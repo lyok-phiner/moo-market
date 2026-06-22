@@ -11,6 +11,7 @@ pub use subscribe::{subscribe, unsubscribe, QOT_SUB_PROTO_ID, QOT_UPDATE_BASIC_Q
 pub use watchlist::{
     build_get_user_security_group_request, build_get_user_security_request,
     build_modify_user_security_request, decode_groups_for_test, get_user_securities,
-    get_user_security_groups, modify_user_security, QOT_GET_USER_SECURITY_GROUP_PROTO_ID,
-    QOT_GET_USER_SECURITY_PROTO_ID, QOT_MODIFY_USER_SECURITY_PROTO_ID,
+    get_user_security_groups, get_user_security_groups_by_type, modify_user_security,
+    QOT_GET_USER_SECURITY_GROUP_PROTO_ID, QOT_GET_USER_SECURITY_PROTO_ID,
+    QOT_MODIFY_USER_SECURITY_PROTO_ID,
 };

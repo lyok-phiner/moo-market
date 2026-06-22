@@ -3,7 +3,8 @@ use moo::{
         read_framed_message, read_framed_message_checked, write_framed_message, IpcCodec,
         IpcFrameReadError,
     },
-    BasicQuote, GetSnapshotResult, GetSnapshotSource, IpcMessage, IpcRequest, IpcResponse,
+    BasicQuote, CustomGroupMutationResult, CustomGroupMutationStatus, CustomGroupSetResult,
+    CustomGroupSymbolOp, GetSnapshotResult, GetSnapshotSource, IpcMessage, IpcRequest, IpcResponse,
     JsonIpcCodec, Market, Security, SubType, WatchlistGroup, WatchlistGroupType,
     WatchlistLoadStatus, WatchlistModifyOp, WatchlistSnapshot, WatchlistSource,
 };
@@ -210,6 +211,92 @@ fn ipc_message_variants_serialize() {
         }),
         IpcMessage::Response(IpcResponse::ConnectionError {
             message: "connection error".to_string(),
+        }),
+        IpcMessage::Request(IpcRequest::ListCustomGroups {
+            request_id: Some(9),
+        }),
+        IpcMessage::Request(IpcRequest::GetCustomGroupSymbols {
+            request_id: Some(10),
+            group_name: "RustTest".to_string(),
+        }),
+        IpcMessage::Request(IpcRequest::AddSymbolsToCustomGroup {
+            request_id: Some(11),
+            group_name: "RustTest".to_string(),
+            securities: vec![us_aapl()],
+        }),
+        IpcMessage::Request(IpcRequest::RemoveSymbolsFromCustomGroup {
+            request_id: Some(12),
+            group_name: "RustTest".to_string(),
+            securities: vec![us_aapl()],
+        }),
+        IpcMessage::Request(IpcRequest::SetCustomGroupSymbols {
+            request_id: Some(13),
+            group_name: "RustTest".to_string(),
+            securities: vec![us_aapl()],
+        }),
+        IpcMessage::Response(IpcResponse::CustomGroups {
+            request_id: Some(14),
+            groups: vec![WatchlistGroup {
+                name: "RustTest".to_string(),
+                group_type: WatchlistGroupType::Custom,
+                raw_name_hex: None,
+            }],
+        }),
+        IpcMessage::Response(IpcResponse::CustomGroupSymbols {
+            request_id: Some(15),
+            group_name: "RustTest".to_string(),
+            items: Vec::new(),
+        }),
+        IpcMessage::Response(IpcResponse::CustomGroupMutation {
+            request_id: Some(16),
+            result: CustomGroupMutationResult {
+                group_name: "RustTest".to_string(),
+                operation: CustomGroupSymbolOp::Add,
+                requested_symbols: vec![us_aapl()],
+                before_items: Vec::new(),
+                after_items: vec![moo::WatchlistItem {
+                    security: us_aapl(),
+                    name: Some("Apple".to_string()),
+                    groups: vec!["RustTest".to_string()],
+                    security_type: moo::WatchlistSecurityType::Equity,
+                    is_us_market: true,
+                    eligible_for_auto_subscribe: true,
+                }],
+                changed_symbols: vec![us_aapl()],
+                unchanged_symbols: Vec::new(),
+                missing_symbols: Vec::new(),
+                status: CustomGroupMutationStatus::Complete,
+                warnings: Vec::new(),
+            },
+        }),
+        IpcMessage::Response(IpcResponse::CustomGroupSet {
+            request_id: Some(17),
+            result: CustomGroupSetResult {
+                group_name: "RustTest".to_string(),
+                desired_symbols: vec![us_aapl()],
+                before_items: Vec::new(),
+                after_items: vec![moo::WatchlistItem {
+                    security: us_aapl(),
+                    name: Some("Apple".to_string()),
+                    groups: vec!["RustTest".to_string()],
+                    security_type: moo::WatchlistSecurityType::Equity,
+                    is_us_market: true,
+                    eligible_for_auto_subscribe: true,
+                }],
+                to_add: vec![us_aapl()],
+                to_remove: Vec::new(),
+                added: vec![us_aapl()],
+                removed: Vec::new(),
+                missing_after_set: Vec::new(),
+                unexpected_after_set: Vec::new(),
+                status: CustomGroupMutationStatus::Complete,
+                warnings: Vec::new(),
+            },
+        }),
+        IpcMessage::Response(IpcResponse::CustomGroupError {
+            request_id: Some(18),
+            group_name: Some("RustTest".to_string()),
+            message: "custom group not found".to_string(),
         }),
     ];
 

@@ -15,8 +15,9 @@ use tokio::{
 
 use crate::{
     api::{
-        BasicQuote, BasicQuoteStream, GetBasicQuoteResult, GetSnapshotResult, MooClient, Security,
-        SubType, WatchlistGroup, WatchlistItem, WatchlistModifyOp, WatchlistSnapshot,
+        BasicQuote, BasicQuoteStream, CustomGroupMutationResult, CustomGroupSetResult,
+        GetBasicQuoteResult, GetSnapshotResult, MooClient, Security, SubType, WatchlistGroup,
+        WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp, WatchlistSnapshot,
     },
     daemon::{
         fanout::{run_push_router, FanoutState},
@@ -27,7 +28,11 @@ use crate::{
         subscription_table::{
             PersistedSubscription, SubscriberId, SubscriptionKey, SubscriptionTable,
         },
-        watchlist::{build_watchlist_snapshot, modify_watchlist},
+        watchlist::{
+            add_symbols_to_custom_group, build_watchlist_snapshot, get_custom_group_symbols,
+            list_custom_groups, modify_watchlist, remove_symbols_from_custom_group,
+            set_custom_group_symbols, validate_custom_group,
+        },
         BootstrapSource, WatchlistBootstrapMode, WatchlistGroupSelection,
     },
     MooError,
@@ -47,6 +52,11 @@ pub struct SubscriptionLease {
 pub trait DaemonWatchlistClient: Send + Sync {
     fn get_user_security_groups<'a>(
         &'a self,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>>;
+
+    fn get_user_security_groups_by_type<'a>(
+        &'a self,
+        group_type: WatchlistGroupTypeFilter,
     ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>>;
 
     fn get_user_securities<'a>(
@@ -88,6 +98,15 @@ impl DaemonWatchlistClient for MooClient {
         &'a self,
     ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>> {
         Box::pin(MooClient::get_user_security_groups(self))
+    }
+
+    fn get_user_security_groups_by_type<'a>(
+        &'a self,
+        group_type: WatchlistGroupTypeFilter,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>> {
+        Box::pin(MooClient::get_user_security_groups_by_type(
+            self, group_type,
+        ))
     }
 
     fn get_user_securities<'a>(
@@ -411,6 +430,66 @@ impl DaemonService {
         modify_watchlist(self.client.as_ref(), group_name, op, securities).await?;
         self.refresh_watchlist_and_subscribe(groups, max_groups, mode)
             .await
+    }
+
+    pub async fn validate_configured_custom_group(
+        &self,
+        group_name: &str,
+    ) -> Result<WatchlistGroup, MooError> {
+        validate_custom_group(self.client.as_ref(), group_name).await
+    }
+
+    pub async fn list_configured_custom_groups(&self) -> Result<Vec<WatchlistGroup>, MooError> {
+        list_custom_groups(self.client.as_ref()).await
+    }
+
+    pub async fn get_configured_custom_group_symbols(
+        &self,
+        group_name: &str,
+    ) -> Result<Vec<WatchlistItem>, MooError> {
+        get_custom_group_symbols(self.client.as_ref(), group_name).await
+    }
+
+    pub async fn add_symbols_to_configured_custom_group(
+        &self,
+        group_name: &str,
+        symbols: Vec<Security>,
+    ) -> Result<CustomGroupMutationResult, MooError> {
+        if !self.inner.lock().await.enable_watchlist_write {
+            return Err(MooError::InvalidConfig(
+                "MOO_ENABLE_WATCHLIST_WRITE is false; refusing to modify server-side watchlist"
+                    .to_string(),
+            ));
+        }
+        add_symbols_to_custom_group(self.client.as_ref(), group_name, symbols).await
+    }
+
+    pub async fn remove_symbols_from_configured_custom_group(
+        &self,
+        group_name: &str,
+        symbols: Vec<Security>,
+    ) -> Result<CustomGroupMutationResult, MooError> {
+        if !self.inner.lock().await.enable_watchlist_write {
+            return Err(MooError::InvalidConfig(
+                "MOO_ENABLE_WATCHLIST_WRITE is false; refusing to modify server-side watchlist"
+                    .to_string(),
+            ));
+        }
+        remove_symbols_from_custom_group(self.client.as_ref(), group_name, symbols).await
+    }
+
+    pub async fn set_configured_custom_group_symbols(
+        &self,
+        group_name: &str,
+        symbols: Vec<Security>,
+    ) -> Result<CustomGroupSetResult, MooError> {
+        if !self.inner.lock().await.enable_watchlist_write {
+            return Err(MooError::InvalidConfig(
+                "MOO_ENABLE_WATCHLIST_WRITE is false; refusing to modify server-side watchlist"
+                    .to_string(),
+            ));
+        }
+        set_custom_group_symbols(self.client.as_ref(), group_name, symbols).await
     }
 
     pub async fn restore_global_subscriptions(

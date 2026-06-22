@@ -1,5 +1,8 @@
 use crate::{
-    api::{BasicQuote, GetSnapshotResult, Security, SubType, WatchlistModifyOp, WatchlistSnapshot},
+    api::{
+        BasicQuote, CustomGroupMutationResult, CustomGroupSetResult, GetSnapshotResult, Security,
+        SubType, WatchlistGroup, WatchlistModifyOp, WatchlistSnapshot,
+    },
     daemon::DaemonStatus,
 };
 
@@ -35,6 +38,28 @@ pub enum IpcRequest {
         securities: Vec<Security>,
     },
     RemoveFromWatchlist {
+        request_id: Option<u64>,
+        group_name: String,
+        securities: Vec<Security>,
+    },
+    ListCustomGroups {
+        request_id: Option<u64>,
+    },
+    GetCustomGroupSymbols {
+        request_id: Option<u64>,
+        group_name: String,
+    },
+    AddSymbolsToCustomGroup {
+        request_id: Option<u64>,
+        group_name: String,
+        securities: Vec<Security>,
+    },
+    RemoveSymbolsFromCustomGroup {
+        request_id: Option<u64>,
+        group_name: String,
+        securities: Vec<Security>,
+    },
+    SetCustomGroupSymbols {
         request_id: Option<u64>,
         group_name: String,
         securities: Vec<Security>,
@@ -103,9 +128,32 @@ pub enum IpcResponse {
     ConnectionError {
         message: String,
     },
+    CustomGroups {
+        request_id: Option<u64>,
+        groups: Vec<WatchlistGroup>,
+    },
+    CustomGroupSymbols {
+        request_id: Option<u64>,
+        group_name: String,
+        items: Vec<crate::api::WatchlistItem>,
+    },
+    CustomGroupMutation {
+        request_id: Option<u64>,
+        result: CustomGroupMutationResult,
+    },
+    CustomGroupSet {
+        request_id: Option<u64>,
+        result: CustomGroupSetResult,
+    },
+    CustomGroupError {
+        request_id: Option<u64>,
+        group_name: Option<String>,
+        message: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[allow(clippy::large_enum_variant)]
 pub enum IpcMessage {
     Request(IpcRequest),
     Response(IpcResponse),

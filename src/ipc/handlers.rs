@@ -244,6 +244,177 @@ where
                 }
             }
         }
+        IpcRequest::ListCustomGroups { request_id } => {
+            tracing::info!(?request_id, "IPC ListCustomGroups request");
+            match service.list_configured_custom_groups().await {
+                Ok(groups) => {
+                    write_response(
+                        writer,
+                        codec,
+                        IpcResponse::CustomGroups { request_id, groups },
+                    )
+                    .await
+                }
+                Err(err) => {
+                    write_response(
+                        writer,
+                        codec,
+                        IpcResponse::CustomGroupError {
+                            request_id,
+                            group_name: None,
+                            message: err.to_string(),
+                        },
+                    )
+                    .await
+                }
+            }
+        }
+        IpcRequest::GetCustomGroupSymbols {
+            request_id,
+            group_name,
+        } => {
+            tracing::info!(?request_id, group_name = %group_name, "IPC GetCustomGroupSymbols request");
+            match service
+                .get_configured_custom_group_symbols(&group_name)
+                .await
+            {
+                Ok(items) => {
+                    write_response(
+                        writer,
+                        codec,
+                        IpcResponse::CustomGroupSymbols {
+                            request_id,
+                            group_name,
+                            items,
+                        },
+                    )
+                    .await
+                }
+                Err(err) => {
+                    write_response(
+                        writer,
+                        codec,
+                        IpcResponse::CustomGroupError {
+                            request_id,
+                            group_name: Some(group_name),
+                            message: err.to_string(),
+                        },
+                    )
+                    .await
+                }
+            }
+        }
+        IpcRequest::AddSymbolsToCustomGroup {
+            request_id,
+            group_name,
+            securities,
+        } => {
+            tracing::info!(
+                ?request_id,
+                group_name = %group_name,
+                securities = securities.len(),
+                "IPC AddSymbolsToCustomGroup request"
+            );
+            match service
+                .add_symbols_to_configured_custom_group(&group_name, securities)
+                .await
+            {
+                Ok(result) => {
+                    write_response(
+                        writer,
+                        codec,
+                        IpcResponse::CustomGroupMutation { request_id, result },
+                    )
+                    .await
+                }
+                Err(err) => {
+                    write_response(
+                        writer,
+                        codec,
+                        IpcResponse::CustomGroupError {
+                            request_id,
+                            group_name: Some(group_name),
+                            message: err.to_string(),
+                        },
+                    )
+                    .await
+                }
+            }
+        }
+        IpcRequest::RemoveSymbolsFromCustomGroup {
+            request_id,
+            group_name,
+            securities,
+        } => {
+            tracing::info!(
+                ?request_id,
+                group_name = %group_name,
+                securities = securities.len(),
+                "IPC RemoveSymbolsFromCustomGroup request"
+            );
+            match service
+                .remove_symbols_from_configured_custom_group(&group_name, securities)
+                .await
+            {
+                Ok(result) => {
+                    write_response(
+                        writer,
+                        codec,
+                        IpcResponse::CustomGroupMutation { request_id, result },
+                    )
+                    .await
+                }
+                Err(err) => {
+                    write_response(
+                        writer,
+                        codec,
+                        IpcResponse::CustomGroupError {
+                            request_id,
+                            group_name: Some(group_name),
+                            message: err.to_string(),
+                        },
+                    )
+                    .await
+                }
+            }
+        }
+        IpcRequest::SetCustomGroupSymbols {
+            request_id,
+            group_name,
+            securities,
+        } => {
+            tracing::info!(
+                ?request_id,
+                group_name = %group_name,
+                securities = securities.len(),
+                "IPC SetCustomGroupSymbols request"
+            );
+            match service
+                .set_configured_custom_group_symbols(&group_name, securities)
+                .await
+            {
+                Ok(result) => {
+                    write_response(
+                        writer,
+                        codec,
+                        IpcResponse::CustomGroupSet { request_id, result },
+                    )
+                    .await
+                }
+                Err(err) => {
+                    write_response(
+                        writer,
+                        codec,
+                        IpcResponse::CustomGroupError {
+                            request_id,
+                            group_name: Some(group_name),
+                            message: err.to_string(),
+                        },
+                    )
+                    .await
+                }
+            }
+        }
     }
 }
 

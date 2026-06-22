@@ -2,9 +2,10 @@ use std::collections::{BTreeMap, HashSet};
 
 use crate::{
     api::{
-        Market, Security, WatchlistGroup, WatchlistGroupType, WatchlistIgnoreReason, WatchlistItem,
-        WatchlistLoadStatus, WatchlistModifyOp, WatchlistSnapshot, WatchlistSource,
-        WatchlistWarning,
+        CustomGroupMutationResult, CustomGroupMutationStatus, CustomGroupSetResult,
+        CustomGroupSymbolOp, Market, Security, WatchlistGroup, WatchlistGroupType,
+        WatchlistGroupTypeFilter, WatchlistIgnoreReason, WatchlistItem, WatchlistLoadStatus,
+        WatchlistModifyOp, WatchlistSnapshot, WatchlistSource, WatchlistWarning,
     },
     daemon::{DaemonWatchlistClient, WatchlistBootstrapMode, WatchlistGroupSelection},
     MooError,
@@ -82,6 +83,342 @@ pub(crate) async fn modify_watchlist(
         .await
 }
 
+/// Validate that a named group exists and is a Custom group.
+pub(crate) async fn validate_custom_group(
+    client: &dyn DaemonWatchlistClient,
+    group_name: &str,
+) -> Result<WatchlistGroup, MooError> {
+    let groups = client
+        .get_user_security_groups_by_type(WatchlistGroupTypeFilter::Custom)
+        .await?;
+    groups
+        .iter()
+        .find(|g| g.name == group_name)
+        .cloned()
+        .ok_or_else(|| {
+            MooError::UnexpectedResponse(format!("custom group not found: {group_name}"))
+        })
+        .and_then(|g| {
+            if g.group_type != WatchlistGroupType::Custom {
+                Err(MooError::UnexpectedResponse(format!(
+                    "watchlist group is not custom: {}",
+                    g.name
+                )))
+            } else {
+                Ok(g)
+            }
+        })
+}
+
+fn dedup_securities(securities: Vec<Security>) -> Vec<Security> {
+    let mut seen = HashSet::new();
+    securities
+        .into_iter()
+        .filter(|s| seen.insert(s.clone()))
+        .collect()
+}
+
+fn security_key(security: &Security) -> String {
+    format!("{:?}:{}", security.market, security.code)
+}
+
+pub(crate) async fn list_custom_groups(
+    client: &dyn DaemonWatchlistClient,
+) -> Result<Vec<WatchlistGroup>, MooError> {
+    client
+        .get_user_security_groups_by_type(WatchlistGroupTypeFilter::Custom)
+        .await
+}
+
+pub(crate) async fn get_custom_group_symbols(
+    client: &dyn DaemonWatchlistClient,
+    group_name: &str,
+) -> Result<Vec<WatchlistItem>, MooError> {
+    validate_custom_group(client, group_name).await?;
+    client.get_user_securities(group_name).await
+}
+
+pub(crate) async fn add_symbols_to_custom_group(
+    client: &dyn DaemonWatchlistClient,
+    group_name: &str,
+    symbols: Vec<Security>,
+) -> Result<CustomGroupMutationResult, MooError> {
+    validate_custom_group(client, group_name).await?;
+    let deduped = dedup_securities(symbols);
+    let before = client.get_user_securities(group_name).await?;
+    let before_set: HashSet<String> = before.iter().map(|i| security_key(&i.security)).collect();
+
+    if deduped.is_empty() {
+        return Ok(CustomGroupMutationResult {
+            group_name: group_name.to_string(),
+            operation: CustomGroupSymbolOp::Add,
+            requested_symbols: Vec::new(),
+            before_items: before.clone(),
+            after_items: before,
+            changed_symbols: Vec::new(),
+            unchanged_symbols: Vec::new(),
+            missing_symbols: Vec::new(),
+            status: CustomGroupMutationStatus::NoOp,
+            warnings: vec![WatchlistWarning {
+                code: "empty_symbols".to_string(),
+                message: "no symbols to add".to_string(),
+            }],
+        });
+    }
+
+    let already_present: Vec<Security> = deduped
+        .iter()
+        .filter(|s| before_set.contains(&security_key(s)))
+        .cloned()
+        .collect();
+    let to_add: Vec<Security> = deduped
+        .iter()
+        .filter(|s| !before_set.contains(&security_key(s)))
+        .cloned()
+        .collect();
+
+    if to_add.is_empty() {
+        return Ok(CustomGroupMutationResult {
+            group_name: group_name.to_string(),
+            operation: CustomGroupSymbolOp::Add,
+            requested_symbols: deduped,
+            before_items: before.clone(),
+            after_items: before,
+            changed_symbols: Vec::new(),
+            unchanged_symbols: already_present,
+            missing_symbols: Vec::new(),
+            status: CustomGroupMutationStatus::NoOp,
+            warnings: vec![WatchlistWarning {
+                code: "all_already_present".to_string(),
+                message: "all requested symbols already in group".to_string(),
+            }],
+        });
+    }
+
+    client
+        .modify_user_security(group_name, WatchlistModifyOp::Add, to_add.clone())
+        .await?;
+    let after = client.get_user_securities(group_name).await?;
+    let after_set: HashSet<String> = after.iter().map(|i| security_key(&i.security)).collect();
+    let changed: Vec<Security> = to_add
+        .iter()
+        .filter(|s| after_set.contains(&security_key(s)))
+        .cloned()
+        .collect();
+    let missing: Vec<Security> = to_add
+        .iter()
+        .filter(|s| !after_set.contains(&security_key(s)))
+        .cloned()
+        .collect();
+    let unchanged: Vec<Security> = deduped
+        .iter()
+        .filter(|s| before_set.contains(&security_key(s)))
+        .cloned()
+        .collect();
+    let status = if missing.is_empty() {
+        CustomGroupMutationStatus::Complete
+    } else if changed.is_empty() {
+        CustomGroupMutationStatus::Failed
+    } else {
+        CustomGroupMutationStatus::PartialFailure
+    };
+
+    Ok(CustomGroupMutationResult {
+        group_name: group_name.to_string(),
+        operation: CustomGroupSymbolOp::Add,
+        requested_symbols: deduped,
+        before_items: before,
+        after_items: after,
+        changed_symbols: changed,
+        unchanged_symbols: unchanged,
+        missing_symbols: missing,
+        status,
+        warnings: Vec::new(),
+    })
+}
+
+pub(crate) async fn remove_symbols_from_custom_group(
+    client: &dyn DaemonWatchlistClient,
+    group_name: &str,
+    symbols: Vec<Security>,
+) -> Result<CustomGroupMutationResult, MooError> {
+    validate_custom_group(client, group_name).await?;
+    let deduped = dedup_securities(symbols);
+    let before = client.get_user_securities(group_name).await?;
+    let before_set: HashSet<String> = before.iter().map(|i| security_key(&i.security)).collect();
+
+    if deduped.is_empty() {
+        return Ok(CustomGroupMutationResult {
+            group_name: group_name.to_string(),
+            operation: CustomGroupSymbolOp::MoveOut,
+            requested_symbols: Vec::new(),
+            before_items: before.clone(),
+            after_items: before,
+            changed_symbols: Vec::new(),
+            unchanged_symbols: Vec::new(),
+            missing_symbols: Vec::new(),
+            status: CustomGroupMutationStatus::NoOp,
+            warnings: vec![WatchlistWarning {
+                code: "empty_symbols".to_string(),
+                message: "no symbols to remove".to_string(),
+            }],
+        });
+    }
+
+    let missing_from_before: Vec<Security> = deduped
+        .iter()
+        .filter(|s| !before_set.contains(&security_key(s)))
+        .cloned()
+        .collect();
+    let to_remove: Vec<Security> = deduped
+        .iter()
+        .filter(|s| before_set.contains(&security_key(s)))
+        .cloned()
+        .collect();
+
+    if to_remove.is_empty() {
+        return Ok(CustomGroupMutationResult {
+            group_name: group_name.to_string(),
+            operation: CustomGroupSymbolOp::MoveOut,
+            requested_symbols: deduped,
+            before_items: before.clone(),
+            after_items: before,
+            changed_symbols: Vec::new(),
+            unchanged_symbols: missing_from_before,
+            missing_symbols: Vec::new(),
+            status: CustomGroupMutationStatus::NoOp,
+            warnings: vec![WatchlistWarning {
+                code: "none_to_remove".to_string(),
+                message: "none of the requested symbols are present in group".to_string(),
+            }],
+        });
+    }
+
+    client
+        .modify_user_security(group_name, WatchlistModifyOp::MoveOut, to_remove.clone())
+        .await?;
+    let after = client.get_user_securities(group_name).await?;
+    let after_set: HashSet<String> = after.iter().map(|i| security_key(&i.security)).collect();
+    let removed: Vec<Security> = to_remove
+        .iter()
+        .filter(|s| !after_set.contains(&security_key(s)))
+        .cloned()
+        .collect();
+    let still_present: Vec<Security> = to_remove
+        .iter()
+        .filter(|s| after_set.contains(&security_key(s)))
+        .cloned()
+        .collect();
+    let status = if still_present.is_empty() {
+        CustomGroupMutationStatus::Complete
+    } else if removed.is_empty() {
+        CustomGroupMutationStatus::Failed
+    } else {
+        CustomGroupMutationStatus::PartialFailure
+    };
+
+    Ok(CustomGroupMutationResult {
+        group_name: group_name.to_string(),
+        operation: CustomGroupSymbolOp::MoveOut,
+        requested_symbols: deduped,
+        before_items: before,
+        after_items: after,
+        changed_symbols: removed,
+        unchanged_symbols: missing_from_before,
+        missing_symbols: still_present,
+        status,
+        warnings: Vec::new(),
+    })
+}
+
+pub(crate) async fn set_custom_group_symbols(
+    client: &dyn DaemonWatchlistClient,
+    group_name: &str,
+    desired_symbols: Vec<Security>,
+) -> Result<CustomGroupSetResult, MooError> {
+    validate_custom_group(client, group_name).await?;
+    let desired = dedup_securities(desired_symbols);
+    let before = client.get_user_securities(group_name).await?;
+    let before_set: HashSet<String> = before.iter().map(|i| security_key(&i.security)).collect();
+    let desired_set: HashSet<String> = desired.iter().map(security_key).collect();
+
+    let to_add: Vec<Security> = desired
+        .iter()
+        .filter(|s| !before_set.contains(&security_key(s)))
+        .cloned()
+        .collect();
+    let to_remove: Vec<Security> = before
+        .iter()
+        .filter(|i| !desired_set.contains(&security_key(&i.security)))
+        .map(|i| i.security.clone())
+        .collect();
+
+    let mut added: Vec<Security> = Vec::new();
+    let mut removed: Vec<Security> = Vec::new();
+    let mut warnings: Vec<WatchlistWarning> = Vec::new();
+
+    if !to_add.is_empty() {
+        match client
+            .modify_user_security(group_name, WatchlistModifyOp::Add, to_add.clone())
+            .await
+        {
+            Ok(()) => added = to_add.clone(),
+            Err(e) => warnings.push(WatchlistWarning {
+                code: "add_failed".to_string(),
+                message: format!("failed to add symbols to {group_name}: {e}"),
+            }),
+        }
+    }
+    if !to_remove.is_empty() {
+        match client
+            .modify_user_security(group_name, WatchlistModifyOp::MoveOut, to_remove.clone())
+            .await
+        {
+            Ok(()) => removed = to_remove.clone(),
+            Err(e) => warnings.push(WatchlistWarning {
+                code: "remove_failed".to_string(),
+                message: format!("failed to remove symbols from {group_name}: {e}"),
+            }),
+        }
+    }
+
+    let after = client.get_user_securities(group_name).await?;
+    let after_set: HashSet<String> = after.iter().map(|i| security_key(&i.security)).collect();
+    let missing_after_set: Vec<Security> = desired
+        .iter()
+        .filter(|s| !after_set.contains(&security_key(s)))
+        .cloned()
+        .collect();
+    let unexpected_after_set: Vec<Security> = after
+        .iter()
+        .filter(|i| !desired_set.contains(&security_key(&i.security)))
+        .map(|i| i.security.clone())
+        .collect();
+    let status = if missing_after_set.is_empty() && unexpected_after_set.is_empty() {
+        CustomGroupMutationStatus::Complete
+    } else if added.is_empty() && removed.is_empty() && !to_add.is_empty() && !to_remove.is_empty()
+    {
+        CustomGroupMutationStatus::Failed
+    } else {
+        CustomGroupMutationStatus::PartialFailure
+    };
+
+    Ok(CustomGroupSetResult {
+        group_name: group_name.to_string(),
+        desired_symbols: desired,
+        before_items: before,
+        after_items: after,
+        to_add,
+        to_remove,
+        added,
+        removed,
+        missing_after_set,
+        unexpected_after_set,
+        status,
+        warnings,
+    })
+}
+
 fn select_groups(
     groups: &[WatchlistGroup],
     selection: &WatchlistGroupSelection,
@@ -98,7 +435,7 @@ fn select_groups(
                 .cloned()
                 .collect()
         }
-        WatchlistBootstrapMode::CustomGroups => {
+        WatchlistBootstrapMode::CustomGroups | WatchlistBootstrapMode::CustomGroupsOnly => {
             // Only custom groups (group_type = Custom)
             groups
                 .iter()
@@ -114,6 +451,33 @@ fn select_groups(
                     .filter(|group| names.iter().any(|name| name == &group.name))
                     .cloned()
                     .collect(),
+            }
+        }
+        WatchlistBootstrapMode::SelectedCustomGroups => {
+            let custom: Vec<WatchlistGroup> = groups
+                .iter()
+                .filter(|g| g.group_type == WatchlistGroupType::Custom)
+                .cloned()
+                .collect();
+            match selection {
+                WatchlistGroupSelection::All => custom,
+                WatchlistGroupSelection::Names(names) => {
+                    let custom_map: std::collections::HashMap<&str, &WatchlistGroup> =
+                        custom.iter().map(|g| (g.name.as_str(), g)).collect();
+                    let mut result = Vec::new();
+                    for name in names {
+                        match custom_map.get(name.as_str()) {
+                            Some(g) => result.push((*g).clone()),
+                            None => warnings.push(WatchlistWarning {
+                                code: "custom_group_not_found".to_string(),
+                                message: format!(
+                                    "custom group not found: {name}; not falling back to system groups"
+                                ),
+                            }),
+                        }
+                    }
+                    result
+                }
             }
         }
     };
@@ -172,8 +536,4 @@ fn dedup_auto_subscribe(items: &[WatchlistItem]) -> Vec<Security> {
         }
     }
     securities
-}
-
-fn security_key(security: &Security) -> String {
-    format!("{:?}:{}", security.market, security.code)
 }

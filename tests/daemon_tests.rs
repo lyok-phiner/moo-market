@@ -17,8 +17,8 @@ use moo::{
         WatchlistBootstrapMode, WatchlistGroupSelection,
     },
     BasicQuote, BasicQuoteStream, GetBasicQuoteResult, GetSnapshotSource, Market, MooError,
-    Security, SubType, WatchlistGroup, WatchlistGroupType, WatchlistItem, WatchlistModifyOp,
-    WatchlistSecurityType,
+    Security, SubType, WatchlistGroup, WatchlistGroupType, WatchlistGroupTypeFilter, WatchlistItem,
+    WatchlistModifyOp, WatchlistSecurityType,
 };
 use tokio::sync::Mutex;
 
@@ -143,6 +143,13 @@ impl FakeQuoteClient {
 impl DaemonWatchlistClient for FakeQuoteClient {
     fn get_user_security_groups<'a>(
         &'a self,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>> {
+        Box::pin(async move { Ok(self.watchlist_groups.lock().await.clone()) })
+    }
+
+    fn get_user_security_groups_by_type<'a>(
+        &'a self,
+        _group_type: WatchlistGroupTypeFilter,
     ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>> {
         Box::pin(async move { Ok(self.watchlist_groups.lock().await.clone()) })
     }

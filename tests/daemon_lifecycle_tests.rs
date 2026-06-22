@@ -10,7 +10,8 @@ use moo::{
     ipc::{IpcCodec, JsonIpcCodec},
     prepare_socket_path, BasicQuoteStream, DaemonQuoteClient, DaemonRuntimeConfig, DaemonService,
     GetBasicQuoteResult, IpcMessage, IpcRequest, IpcResponse, Market, MooError,
-    PersistedSubscription, Security, SubType, WatchlistGroup, WatchlistItem, WatchlistModifyOp,
+    PersistedSubscription, Security, SubType, WatchlistGroup, WatchlistGroupTypeFilter,
+    WatchlistItem, WatchlistModifyOp,
 };
 use tokio::sync::Mutex;
 
@@ -35,6 +36,13 @@ impl FakeQuoteClient {
 impl DaemonWatchlistClient for FakeQuoteClient {
     fn get_user_security_groups<'a>(
         &'a self,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn get_user_security_groups_by_type<'a>(
+        &'a self,
+        _group_type: WatchlistGroupTypeFilter,
     ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>> {
         Box::pin(async { Ok(Vec::new()) })
     }

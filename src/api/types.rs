@@ -215,3 +215,64 @@ pub struct BasicQuote {
     pub update_time: Option<String>,
     pub update_timestamp: Option<f64>,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum WatchlistGroupTypeFilter {
+    Custom,
+    System,
+    All,
+}
+
+impl WatchlistGroupTypeFilter {
+    pub fn to_group_type_i32(&self) -> i32 {
+        match self {
+            WatchlistGroupTypeFilter::Custom => 1,
+            WatchlistGroupTypeFilter::System => 2,
+            WatchlistGroupTypeFilter::All => 3,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum CustomGroupSymbolOp {
+    Add,
+    MoveOut,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum CustomGroupMutationStatus {
+    Complete,
+    NoOp,
+    PartialFailure,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct CustomGroupMutationResult {
+    pub group_name: String,
+    pub operation: CustomGroupSymbolOp,
+    pub requested_symbols: Vec<Security>,
+    pub before_items: Vec<WatchlistItem>,
+    pub after_items: Vec<WatchlistItem>,
+    pub changed_symbols: Vec<Security>,
+    pub unchanged_symbols: Vec<Security>,
+    pub missing_symbols: Vec<Security>,
+    pub status: CustomGroupMutationStatus,
+    pub warnings: Vec<WatchlistWarning>,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct CustomGroupSetResult {
+    pub group_name: String,
+    pub desired_symbols: Vec<Security>,
+    pub before_items: Vec<WatchlistItem>,
+    pub after_items: Vec<WatchlistItem>,
+    pub to_add: Vec<Security>,
+    pub to_remove: Vec<Security>,
+    pub added: Vec<Security>,
+    pub removed: Vec<Security>,
+    pub missing_after_set: Vec<Security>,
+    pub unexpected_after_set: Vec<Security>,
+    pub status: CustomGroupMutationStatus,
+    pub warnings: Vec<WatchlistWarning>,
+}

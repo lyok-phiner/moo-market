@@ -23,6 +23,20 @@ pub const QOT_GET_USER_SECURITY_GROUP_PROTO_ID: u32 = 3222;
 pub const QOT_GET_USER_SECURITY_PROTO_ID: u32 = 3213;
 pub const QOT_MODIFY_USER_SECURITY_PROTO_ID: u32 = 3214;
 
+pub async fn get_user_security_groups_by_type(
+    transport: &OpendTransport,
+    group_type: i32,
+) -> Result<Vec<WatchlistGroup>, MooError> {
+    let request = build_get_user_security_group_request(group_type);
+    let packet = transport
+        .request(
+            QOT_GET_USER_SECURITY_GROUP_PROTO_ID,
+            request.encode_to_vec(),
+        )
+        .await?;
+    decode_groups_response(packet.body)
+}
+
 pub async fn get_user_security_groups(
     transport: &OpendTransport,
 ) -> Result<Vec<WatchlistGroup>, MooError> {

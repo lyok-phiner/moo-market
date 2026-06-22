@@ -21,6 +21,10 @@ pub enum WatchlistBootstrapMode {
     SelectedGroups,
     /// Read only custom groups.
     CustomGroups,
+    /// Read only custom groups (alias for CustomGroups).
+    CustomGroupsOnly,
+    /// Read selected groups, validating they are custom groups.
+    SelectedCustomGroups,
     /// Read all groups (for diagnostic purposes).
     AllGroups,
 }
@@ -173,9 +177,11 @@ fn parse_bootstrap_mode(value: &str) -> Result<WatchlistBootstrapMode, MooError>
         "all_group_only" => Ok(WatchlistBootstrapMode::AllGroupOnly),
         "selected_groups" => Ok(WatchlistBootstrapMode::SelectedGroups),
         "custom_groups" => Ok(WatchlistBootstrapMode::CustomGroups),
+        "custom_groups_only" => Ok(WatchlistBootstrapMode::CustomGroupsOnly),
+        "selected_custom_groups" => Ok(WatchlistBootstrapMode::SelectedCustomGroups),
         "all_groups" => Ok(WatchlistBootstrapMode::AllGroups),
         other => Err(MooError::InvalidConfig(format!(
-            "{} must be all_group_only, selected_groups, custom_groups, or all_groups; got {other}",
+            "{} must be all_group_only, selected_groups, custom_groups, custom_groups_only, selected_custom_groups, or all_groups; got {other}",
             DaemonRuntimeConfig::BOOTSTRAP_MODE_ENV
         ))),
     }
