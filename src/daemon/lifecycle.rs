@@ -46,6 +46,7 @@ pub struct DaemonRuntimeConfig {
     pub watchlist_max_groups: usize,
     pub enable_watchlist_write: bool,
     pub watchlist_bootstrap_mode: WatchlistBootstrapMode,
+    pub custom_group_cache_ttl_ms: u64,
 }
 
 impl Default for DaemonRuntimeConfig {
@@ -59,6 +60,7 @@ impl Default for DaemonRuntimeConfig {
             watchlist_max_groups: 10,
             enable_watchlist_write: false,
             watchlist_bootstrap_mode: WatchlistBootstrapMode::AllGroupOnly,
+            custom_group_cache_ttl_ms: 30_000,
         }
     }
 }
@@ -72,6 +74,7 @@ impl DaemonRuntimeConfig {
     pub const WATCHLIST_MAX_GROUPS_ENV: &'static str = "MOO_WATCHLIST_MAX_GROUPS";
     pub const ENABLE_WATCHLIST_WRITE_ENV: &'static str = "MOO_ENABLE_WATCHLIST_WRITE";
     pub const BOOTSTRAP_MODE_ENV: &'static str = "MOO_WATCHLIST_BOOTSTRAP_MODE";
+    pub const CUSTOM_GROUP_CACHE_TTL_ENV: &'static str = "MOO_CUSTOM_GROUP_CACHE_TTL_MS";
 
     pub fn from_env() -> Result<Self, MooError> {
         let mut config = Self::default();
@@ -129,6 +132,15 @@ impl DaemonRuntimeConfig {
         }
         if let Ok(mode) = std::env::var(Self::BOOTSTRAP_MODE_ENV) {
             config.watchlist_bootstrap_mode = parse_bootstrap_mode(&mode)?;
+        }
+        if let Ok(ttl_str) = std::env::var(Self::CUSTOM_GROUP_CACHE_TTL_ENV) {
+            config.custom_group_cache_ttl_ms =
+                ttl_str.parse::<u64>().map_err(|err| {
+                    MooError::InvalidConfig(format!(
+                        "{} must be a non-negative integer (milliseconds): {err}",
+                        Self::CUSTOM_GROUP_CACHE_TTL_ENV
+                    ))
+                })?;
         }
         Ok(config)
     }

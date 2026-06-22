@@ -1,4 +1,7 @@
-use std::collections::{BTreeMap, HashSet};
+use std::{
+    collections::{BTreeMap, HashSet},
+    time::Instant,
+};
 
 use crate::{
     api::{
@@ -10,6 +13,42 @@ use crate::{
     daemon::{DaemonWatchlistClient, WatchlistBootstrapMode, WatchlistGroupSelection},
     MooError,
 };
+
+/// TTL cache for custom group list (GetUserSecurityGroup Custom=1 result).
+pub struct CustomGroupCache {
+    groups: Vec<WatchlistGroup>,
+    loaded_at: Instant,
+}
+
+impl CustomGroupCache {
+    pub fn new(groups: Vec<WatchlistGroup>) -> Self {
+        Self {
+            groups,
+            loaded_at: Instant::now(),
+        }
+    }
+
+    pub fn groups(&self) -> &[WatchlistGroup] {
+        &self.groups
+    }
+
+    pub fn is_fresh(&self, ttl: std::time::Duration) -> bool {
+        self.loaded_at.elapsed() < ttl
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.groups.is_empty()
+    }
+}
+
+/// Check if a MooError is an OpenD rate-limit / high-frequency error.
+pub fn is_opend_rate_limit_error(err: &MooError) -> bool {
+    let msg = err.to_string().to_lowercase();
+    msg.contains("high frequency")
+        || msg.contains("too frequent")
+        || msg.contains("frequency")
+        || msg.contains("rate limit")
+}
 
 pub(crate) async fn build_watchlist_snapshot(
     client: &dyn DaemonWatchlistClient,
@@ -331,12 +370,11 @@ pub(crate) async fn remove_symbols_from_custom_group(
     })
 }
 
-pub(crate) async fn set_custom_group_symbols(
+pub(crate) async fn set_custom_group_symbols_without_validation(
     client: &dyn DaemonWatchlistClient,
     group_name: &str,
     desired_symbols: Vec<Security>,
 ) -> Result<CustomGroupSetResult, MooError> {
-    validate_custom_group(client, group_name).await?;
     let desired = dedup_securities(desired_symbols);
     let before = client.get_user_securities(group_name).await?;
     let before_set: HashSet<String> = before.iter().map(|i| security_key(&i.security)).collect();
@@ -417,6 +455,16 @@ pub(crate) async fn set_custom_group_symbols(
         status,
         warnings,
     })
+}
+
+#[allow(dead_code)]
+pub(crate) async fn set_custom_group_symbols(
+    client: &dyn DaemonWatchlistClient,
+    group_name: &str,
+    desired_symbols: Vec<Security>,
+) -> Result<CustomGroupSetResult, MooError> {
+    validate_custom_group(client, group_name).await?;
+    set_custom_group_symbols_without_validation(client, group_name, desired_symbols).await
 }
 
 fn select_groups(
@@ -536,4 +584,81 @@ fn dedup_auto_subscribe(items: &[WatchlistItem]) -> Vec<Security> {
         }
     }
     securities
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn test_custom_group_cache_is_fresh() {
+        let cache = CustomGroupCache::new(vec![]);
+        assert!(cache.is_fresh(Duration::from_secs(3600)));
+    }
+
+    #[test]
+    fn test_custom_group_cache_is_not_fresh() {
+        let cache = CustomGroupCache::new(vec![]);
+        assert!(!cache.is_fresh(Duration::from_nanos(1)));
+    }
+
+    #[test]
+    fn test_custom_group_cache_groups() {
+        let groups = vec![WatchlistGroup {
+            name: "test".to_string(),
+            group_type: WatchlistGroupType::Custom,
+            raw_name_hex: None,
+        }];
+        let cache = CustomGroupCache::new(groups.clone());
+        assert_eq!(cache.groups(), &groups);
+    }
+
+    #[test]
+    fn test_custom_group_cache_is_empty() {
+        let cache = CustomGroupCache::new(vec![]);
+        assert!(cache.is_empty());
+    }
+
+    #[test]
+    fn test_custom_group_cache_not_empty() {
+        let cache = CustomGroupCache::new(vec![WatchlistGroup {
+            name: "test".to_string(),
+            group_type: WatchlistGroupType::Custom,
+            raw_name_hex: None,
+        }]);
+        assert!(!cache.is_empty());
+    }
+
+    #[test]
+    fn test_is_opend_rate_limit_error_high_frequency() {
+        let err = MooError::Internal(
+            "Get Watchlist Groups request failed due to high frequency".to_string(),
+        );
+        assert!(is_opend_rate_limit_error(&err));
+    }
+
+    #[test]
+    fn test_is_opend_rate_limit_error_too_frequent() {
+        let err = MooError::Internal("request too frequent, try again later".to_string());
+        assert!(is_opend_rate_limit_error(&err));
+    }
+
+    #[test]
+    fn test_is_opend_rate_limit_error_case_insensitive() {
+        let err = MooError::Internal("High Frequency request".to_string());
+        assert!(is_opend_rate_limit_error(&err));
+    }
+
+    #[test]
+    fn test_is_opend_rate_limit_error_other_error() {
+        let err = MooError::Internal("some other error".to_string());
+        assert!(!is_opend_rate_limit_error(&err));
+    }
+
+    #[test]
+    fn test_is_opend_rate_limit_error_timeout() {
+        let err = MooError::Timeout;
+        assert!(!is_opend_rate_limit_error(&err));
+    }
 }

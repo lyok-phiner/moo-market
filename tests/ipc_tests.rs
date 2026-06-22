@@ -214,6 +214,7 @@ fn ipc_message_variants_serialize() {
         }),
         IpcMessage::Request(IpcRequest::ListCustomGroups {
             request_id: Some(9),
+            force_refresh: None,
         }),
         IpcMessage::Request(IpcRequest::GetCustomGroupSymbols {
             request_id: Some(10),

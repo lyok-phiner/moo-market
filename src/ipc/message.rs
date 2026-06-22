@@ -44,6 +44,7 @@ pub enum IpcRequest {
     },
     ListCustomGroups {
         request_id: Option<u64>,
+        force_refresh: Option<bool>,
     },
     GetCustomGroupSymbols {
         request_id: Option<u64>,

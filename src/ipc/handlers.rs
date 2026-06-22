@@ -244,9 +244,13 @@ where
                 }
             }
         }
-        IpcRequest::ListCustomGroups { request_id } => {
+        IpcRequest::ListCustomGroups {
+            request_id,
+            force_refresh,
+        } => {
             tracing::info!(?request_id, "IPC ListCustomGroups request");
-            match service.list_configured_custom_groups().await {
+            let force = force_refresh.unwrap_or(false);
+            match service.list_custom_groups_cached(force).await {
                 Ok(groups) => {
                     write_response(
                         writer,

@@ -17,9 +17,10 @@ pub use api::{
 };
 pub use config::MooConfig;
 pub use daemon::{
-    cleanup_socket_path, prepare_socket_path, BootstrapSource, DaemonEvent, DaemonQuoteClient,
-    DaemonRuntimeConfig, DaemonService, DaemonStatus, DaemonWatchlistClient, PersistedSubscription,
-    SubscriberId, SubscriptionLease, WatchlistBootstrapMode, WatchlistGroupSelection,
+    cleanup_socket_path, prepare_socket_path, BootstrapSource, CustomGroupCache, DaemonEvent,
+    DaemonQuoteClient, DaemonRuntimeConfig, DaemonService, DaemonStatus, DaemonWatchlistClient,
+    PersistedSubscription, SubscriberId, SubscriptionLease, WatchlistBootstrapMode,
+    WatchlistGroupSelection, is_opend_rate_limit_error,
 };
 pub use error::MooError;
 pub use ipc::{

@@ -30,8 +30,9 @@ use crate::{
         },
         watchlist::{
             add_symbols_to_custom_group, build_watchlist_snapshot, get_custom_group_symbols,
-            list_custom_groups, modify_watchlist, remove_symbols_from_custom_group,
-            set_custom_group_symbols, validate_custom_group,
+            list_custom_groups, modify_watchlist,
+            remove_symbols_from_custom_group, set_custom_group_symbols_without_validation,
+            CustomGroupCache,
         },
         BootstrapSource, WatchlistBootstrapMode, WatchlistGroupSelection,
     },
@@ -180,6 +181,8 @@ struct Inner {
     watchlist_groups: WatchlistGroupSelection,
     watchlist_max_groups: usize,
     watchlist_bootstrap_mode: WatchlistBootstrapMode,
+    custom_group_cache: Option<CustomGroupCache>,
+    custom_group_cache_ttl: Duration,
 }
 
 impl DaemonService {
@@ -206,6 +209,7 @@ impl DaemonService {
                 watchlist_snapshot: WatchlistSnapshot::empty(),
                 watchlist_max_groups: 10,
                 watchlist_bootstrap_mode: WatchlistBootstrapMode::AllGroupOnly,
+                custom_group_cache_ttl: Duration::from_millis(30_000),
                 ..Inner::default()
             })),
             min_subscription_duration,
@@ -223,12 +227,57 @@ impl DaemonService {
         max_groups: usize,
         write_enabled: bool,
         mode: WatchlistBootstrapMode,
+        custom_group_cache_ttl_ms: u64,
     ) {
         let mut inner = self.inner.lock().await;
         inner.watchlist_groups = groups;
         inner.watchlist_max_groups = max_groups;
         inner.enable_watchlist_write = write_enabled;
         inner.watchlist_bootstrap_mode = mode;
+        inner.custom_group_cache_ttl = Duration::from_millis(custom_group_cache_ttl_ms);
+    }
+
+    pub async fn invalidate_custom_group_cache(&self) {
+        self.inner.lock().await.custom_group_cache = None;
+    }
+
+    /// Returns a copy of the cached group list if fresh, else fetches and caches.
+    pub(crate)     async fn list_custom_groups_cached(
+        &self,
+        force_refresh: bool,
+    ) -> Result<Vec<WatchlistGroup>, MooError> {
+        {
+            let inner = self.inner.lock().await;
+            if !force_refresh {
+                if let Some(ref cache) = inner.custom_group_cache {
+                    if cache.is_fresh(inner.custom_group_cache_ttl) {
+                        return Ok(cache.groups().to_vec());
+                    }
+                }
+            }
+        }
+        let groups = list_custom_groups(self.client.as_ref()).await?;
+        let mut inner = self.inner.lock().await;
+        inner.custom_group_cache = Some(CustomGroupCache::new(groups.clone()));
+        Ok(groups)
+    }
+
+    /// Validates a custom group exists, using cache if possible.
+    pub(crate) async fn validate_custom_group_cached(
+        &self,
+        group_name: &str,
+        force_refresh: bool,
+    ) -> Result<WatchlistGroup, MooError> {
+        let groups = self.list_custom_groups_cached(force_refresh).await?;
+        let group = groups
+            .into_iter()
+            .find(|g| g.name == group_name)
+            .ok_or_else(|| {
+                MooError::InvalidConfig(format!(
+                    "Custom group '{group_name}' does not exist"
+                ))
+            })?;
+        Ok(group)
     }
 
     pub fn start_push_router(&self) {
@@ -436,11 +485,11 @@ impl DaemonService {
         &self,
         group_name: &str,
     ) -> Result<WatchlistGroup, MooError> {
-        validate_custom_group(self.client.as_ref(), group_name).await
+        self.validate_custom_group_cached(group_name, false).await
     }
 
     pub async fn list_configured_custom_groups(&self) -> Result<Vec<WatchlistGroup>, MooError> {
-        list_custom_groups(self.client.as_ref()).await
+        self.list_custom_groups_cached(false).await
     }
 
     pub async fn get_configured_custom_group_symbols(
@@ -489,7 +538,8 @@ impl DaemonService {
                     .to_string(),
             ));
         }
-        set_custom_group_symbols(self.client.as_ref(), group_name, symbols).await
+        self.validate_custom_group_cached(group_name, false).await?;
+        set_custom_group_symbols_without_validation(self.client.as_ref(), group_name, symbols).await
     }
 
     pub async fn restore_global_subscriptions(
