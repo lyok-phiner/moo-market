@@ -146,11 +146,27 @@ pub struct WatchlistItem {
     pub eligible_for_auto_subscribe: bool,
 }
 
+impl WatchlistItem {
+    /// Returns true if this watchlist item should be auto-subscribed
+    /// during daemon bootstrap. Currently includes US equity, trust/ETF-like,
+    /// and ETF types. Options, crypto, futures, and non-US items are excluded.
+    pub fn is_auto_subscribe_eligible(&self) -> bool {
+        self.is_us_market
+            && matches!(
+                self.security_type,
+                WatchlistSecurityType::Equity
+                    | WatchlistSecurityType::Trust
+                    | WatchlistSecurityType::Etf
+            )
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum WatchlistSecurityType {
     Equity,
     Etf,
     Index,
+    Trust,
     Unknown(i32),
 }
 

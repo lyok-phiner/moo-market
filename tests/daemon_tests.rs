@@ -52,14 +52,28 @@ fn watchlist_group(name: &str) -> WatchlistGroup {
 }
 
 fn watchlist_item(security: Security) -> WatchlistItem {
+    watchlist_item_with_type(security, WatchlistSecurityType::Equity)
+}
+
+fn watchlist_item_with_type(
+    security: Security,
+    security_type: WatchlistSecurityType,
+) -> WatchlistItem {
     let is_us_market = security.market == Market::Us;
+    let eligible_for_auto_subscribe = is_us_market
+        && matches!(
+            security_type,
+            WatchlistSecurityType::Equity
+                | WatchlistSecurityType::Trust
+                | WatchlistSecurityType::Etf
+        );
     WatchlistItem {
         security,
         name: None,
         groups: Vec::new(),
-        security_type: WatchlistSecurityType::Equity,
+        security_type,
         is_us_market,
-        eligible_for_auto_subscribe: is_us_market,
+        eligible_for_auto_subscribe,
     }
 }
 
@@ -256,14 +270,28 @@ async fn delayed_unsubscribe_timing_window_can_be_modeled() {
 }
 
 #[tokio::test]
-async fn watchlist_bootstrap_auto_subscribes_only_us_and_retains_non_us() {
+async fn watchlist_bootstrap_auto_subscribes_us_equity_trust_and_retains_non_us() {
     let fake = Arc::new(FakeQuoteClient::default());
-    // Use group named "All" since default mode is AllGroupOnly
+    // Use different securities to avoid dedup merging them
+    let us_trust = Security {
+        market: Market::Us,
+        code: "IGV".to_string(),
+    };
+    let us_etf = Security {
+        market: Market::Us,
+        code: "SPY".to_string(),
+    };
     fake.set_watchlist(
         vec![watchlist_group("All")],
         vec![(
             "All",
-            vec![watchlist_item(us_aapl()), watchlist_item(hk_700())],
+            vec![
+                watchlist_item(us_aapl()), // US equity -> subscribe
+                watchlist_item_with_type(us_trust, WatchlistSecurityType::Trust), // US trust -> subscribe
+                watchlist_item_with_type(us_etf, WatchlistSecurityType::Etf), // US ETF -> subscribe
+                watchlist_item_with_type(us_nvda(), WatchlistSecurityType::Unknown(8)), // US option/drv -> ignored unsupported
+                watchlist_item(hk_700()), // HK -> ignored non-US
+            ],
         )],
     )
     .await;
@@ -282,10 +310,13 @@ async fn watchlist_bootstrap_auto_subscribes_only_us_and_retains_non_us() {
         .await
         .unwrap();
 
-    assert_eq!(snapshot.items.len(), 2);
-    assert_eq!(snapshot.subscribed_from_watchlist, vec![us_aapl()]);
-    assert_eq!(snapshot.ignored_for_subscription.len(), 1);
-    assert_eq!(service.subscription_count().await, 1);
+    // 5 items total: 3 eligible US, 1 unsupported US, 1 HK
+    assert_eq!(snapshot.items.len(), 5);
+    // 3 subscribed (equity, trust, etf)
+    assert_eq!(snapshot.subscribed_from_watchlist.len(), 3);
+    // 2 ignored: HK (non-US) + NVDA/option (unsupported)
+    assert_eq!(snapshot.ignored_for_subscription.len(), 2);
+    assert_eq!(service.subscription_count().await, 3);
     assert_eq!(fake.modify_call_count().await, 0);
 }
 
@@ -460,11 +491,59 @@ fn encode_modify_user_security_request_contains_group_name_op_and_security_list(
 
 #[test]
 fn non_utf8_group_name_does_not_crash_decode() {
-    // Verify that the decode function handles the error gracefully by
-    // checking that a non-protobuf body returns a proper error, not a panic.
     let bad_body = bytes::Bytes::from(vec![0xFF, 0xFF, 0xFF]);
     let result = moo::opend::watchlist::decode_groups_for_test(bad_body);
     assert!(result.is_err(), "expected decode error for bad body");
+}
+
+#[test]
+fn watchlist_item_is_auto_subscribe_eligible_helper() {
+    let base = Security {
+        market: Market::Us,
+        code: "TEST".to_string(),
+    };
+    let hk = Security {
+        market: Market::Hk,
+        code: "TEST".to_string(),
+    };
+
+    // US equity is eligible
+    assert!(
+        make_item(base.clone(), WatchlistSecurityType::Equity, true).is_auto_subscribe_eligible()
+    );
+    // US trust is eligible
+    assert!(
+        make_item(base.clone(), WatchlistSecurityType::Trust, true).is_auto_subscribe_eligible()
+    );
+    // US ETF is eligible
+    assert!(make_item(base.clone(), WatchlistSecurityType::Etf, true).is_auto_subscribe_eligible());
+    // US index is NOT eligible
+    assert!(
+        !make_item(base.clone(), WatchlistSecurityType::Index, false).is_auto_subscribe_eligible()
+    );
+    // US unknown is NOT eligible
+    assert!(
+        !make_item(base.clone(), WatchlistSecurityType::Unknown(8), false)
+            .is_auto_subscribe_eligible()
+    );
+    // HK equity is NOT eligible
+    assert!(
+        !make_item(hk.clone(), WatchlistSecurityType::Equity, false).is_auto_subscribe_eligible()
+    );
+    // Non-US trust is NOT eligible
+    assert!(!make_item(hk, WatchlistSecurityType::Trust, false).is_auto_subscribe_eligible());
+}
+
+fn make_item(security: Security, sec_type: WatchlistSecurityType, eligible: bool) -> WatchlistItem {
+    let is_us = matches!(security.market, Market::Us);
+    WatchlistItem {
+        security,
+        name: None,
+        groups: Vec::new(),
+        security_type: sec_type,
+        is_us_market: is_us,
+        eligible_for_auto_subscribe: eligible,
+    }
 }
 
 #[tokio::test]

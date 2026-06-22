@@ -140,8 +140,13 @@ pub fn watchlist_item_from_proto(
     let security = from_proto_security(basic.security);
     let is_us_market = security.market == Market::Us;
     let security_type = security_type_from_i32(basic.sec_type);
-    let eligible_for_auto_subscribe =
-        is_us_market && matches!(security_type, WatchlistSecurityType::Equity);
+    let eligible_for_auto_subscribe = is_us_market
+        && matches!(
+            security_type,
+            WatchlistSecurityType::Equity
+                | WatchlistSecurityType::Trust
+                | WatchlistSecurityType::Etf
+        );
     WatchlistItem {
         security,
         name: Some(basic.name).filter(|value| !value.is_empty()),
@@ -155,6 +160,8 @@ pub fn watchlist_item_from_proto(
 pub fn security_type_from_i32(raw: i32) -> WatchlistSecurityType {
     match raw {
         x if x == proto::qot_common::SecurityType::Eqty as i32 => WatchlistSecurityType::Equity,
+        x if x == proto::qot_common::SecurityType::Trust as i32 => WatchlistSecurityType::Trust,
+        x if x == proto::qot_common::SecurityType::Index as i32 => WatchlistSecurityType::Index,
         other => WatchlistSecurityType::Unknown(other),
     }
 }
