@@ -6,10 +6,28 @@ use crate::{
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum BootstrapSource {
+    Watchlist,
+    State,
+    None,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum WatchlistGroupSelection {
+    #[default]
+    All,
+    Names(Vec<String>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DaemonRuntimeConfig {
     pub ipc_socket_path: PathBuf,
     pub subscription_state_path: PathBuf,
     pub log_level: String,
+    pub bootstrap_source: BootstrapSource,
+    pub watchlist_groups: WatchlistGroupSelection,
+    pub watchlist_max_groups: usize,
+    pub enable_watchlist_write: bool,
 }
 
 impl Default for DaemonRuntimeConfig {
@@ -18,6 +36,10 @@ impl Default for DaemonRuntimeConfig {
             ipc_socket_path: PathBuf::from("/tmp/moo.sock"),
             subscription_state_path: PathBuf::from("data/subscriptions.json"),
             log_level: "info".to_string(),
+            bootstrap_source: BootstrapSource::Watchlist,
+            watchlist_groups: WatchlistGroupSelection::All,
+            watchlist_max_groups: 10,
+            enable_watchlist_write: false,
         }
     }
 }
@@ -26,6 +48,10 @@ impl DaemonRuntimeConfig {
     pub const IPC_SOCKET_PATH_ENV: &'static str = "MOO_IPC_SOCKET_PATH";
     pub const SUBSCRIPTION_STATE_PATH_ENV: &'static str = "MOO_SUBSCRIPTION_STATE_PATH";
     pub const LOG_LEVEL_ENV: &'static str = "MOO_LOG_LEVEL";
+    pub const BOOTSTRAP_SOURCE_ENV: &'static str = "MOO_BOOTSTRAP_SOURCE";
+    pub const WATCHLIST_GROUPS_ENV: &'static str = "MOO_WATCHLIST_GROUPS";
+    pub const WATCHLIST_MAX_GROUPS_ENV: &'static str = "MOO_WATCHLIST_MAX_GROUPS";
+    pub const ENABLE_WATCHLIST_WRITE_ENV: &'static str = "MOO_ENABLE_WATCHLIST_WRITE";
 
     pub fn from_env() -> Result<Self, MooError> {
         let mut config = Self::default();
@@ -57,7 +83,79 @@ impl DaemonRuntimeConfig {
             }
             config.log_level = level;
         }
+        if let Ok(source) = std::env::var(Self::BOOTSTRAP_SOURCE_ENV) {
+            config.bootstrap_source = parse_bootstrap_source(&source)?;
+        }
+        if let Ok(groups) = std::env::var(Self::WATCHLIST_GROUPS_ENV) {
+            config.watchlist_groups = parse_watchlist_groups(&groups)?;
+        }
+        if let Ok(max_groups) = std::env::var(Self::WATCHLIST_MAX_GROUPS_ENV) {
+            config.watchlist_max_groups = max_groups.parse::<usize>().map_err(|err| {
+                MooError::InvalidConfig(format!(
+                    "{} must be a positive integer: {err}",
+                    Self::WATCHLIST_MAX_GROUPS_ENV
+                ))
+            })?;
+            if config.watchlist_max_groups == 0 {
+                return Err(MooError::InvalidConfig(format!(
+                    "{} must be greater than zero",
+                    Self::WATCHLIST_MAX_GROUPS_ENV
+                )));
+            }
+        }
+        if let Ok(enabled) = std::env::var(Self::ENABLE_WATCHLIST_WRITE_ENV) {
+            config.enable_watchlist_write =
+                parse_bool_env(Self::ENABLE_WATCHLIST_WRITE_ENV, &enabled)?;
+        }
         Ok(config)
+    }
+}
+
+fn parse_bootstrap_source(value: &str) -> Result<BootstrapSource, MooError> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "watchlist" => Ok(BootstrapSource::Watchlist),
+        "state" => Ok(BootstrapSource::State),
+        "none" => Ok(BootstrapSource::None),
+        other => Err(MooError::InvalidConfig(format!(
+            "{} must be watchlist, state, or none; got {other}",
+            DaemonRuntimeConfig::BOOTSTRAP_SOURCE_ENV
+        ))),
+    }
+}
+
+fn parse_watchlist_groups(value: &str) -> Result<WatchlistGroupSelection, MooError> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Err(MooError::InvalidConfig(format!(
+            "{} is empty",
+            DaemonRuntimeConfig::WATCHLIST_GROUPS_ENV
+        )));
+    }
+    if trimmed.eq_ignore_ascii_case("all") {
+        return Ok(WatchlistGroupSelection::All);
+    }
+    let names = trimmed
+        .split(',')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(ToOwned::to_owned)
+        .collect::<Vec<_>>();
+    if names.is_empty() {
+        return Err(MooError::InvalidConfig(format!(
+            "{} must be all or a comma-separated list",
+            DaemonRuntimeConfig::WATCHLIST_GROUPS_ENV
+        )));
+    }
+    Ok(WatchlistGroupSelection::Names(names))
+}
+
+fn parse_bool_env(name: &str, value: &str) -> Result<bool, MooError> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "true" | "1" => Ok(true),
+        "false" | "0" => Ok(false),
+        other => Err(MooError::InvalidConfig(format!(
+            "{name} must be true, false, 1, or 0; got {other}"
+        ))),
     }
 }
 

@@ -5,11 +5,12 @@ use moo::{
     daemon::{
         lifecycle::{load_persisted_subscriptions_for_startup, restore_persisted_subscriptions},
         service::{read_subscriptions, write_subscriptions},
+        DaemonWatchlistClient,
     },
     ipc::{IpcCodec, JsonIpcCodec},
     prepare_socket_path, BasicQuoteStream, DaemonQuoteClient, DaemonRuntimeConfig, DaemonService,
     GetBasicQuoteResult, IpcMessage, IpcRequest, IpcResponse, Market, MooError,
-    PersistedSubscription, Security, SubType,
+    PersistedSubscription, Security, SubType, WatchlistGroup, WatchlistItem, WatchlistModifyOp,
 };
 use tokio::sync::Mutex;
 
@@ -28,6 +29,30 @@ struct FakeQuoteClient {
 impl FakeQuoteClient {
     async fn subscribe_call_count(&self) -> usize {
         self.subscribe_calls.lock().await.len()
+    }
+}
+
+impl DaemonWatchlistClient for FakeQuoteClient {
+    fn get_user_security_groups<'a>(
+        &'a self,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn get_user_securities<'a>(
+        &'a self,
+        _group_name: &'a str,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistItem>, MooError>> + Send + 'a>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn modify_user_security<'a>(
+        &'a self,
+        _group_name: &'a str,
+        _op: WatchlistModifyOp,
+        _securities: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>> {
+        Box::pin(async { Ok(()) })
     }
 }
 

@@ -28,6 +28,10 @@ async fn run() -> Result<(), MooError> {
         opend_port = opend_config.opend_port,
         ipc_socket_path = %runtime_config.ipc_socket_path.display(),
         subscription_state_path = %runtime_config.subscription_state_path.display(),
+        bootstrap_source = ?runtime_config.bootstrap_source,
+        watchlist_groups = ?runtime_config.watchlist_groups,
+        watchlist_max_groups = runtime_config.watchlist_max_groups,
+        enable_watchlist_write = runtime_config.enable_watchlist_write,
         "daemon configuration loaded"
     );
 
@@ -54,15 +58,55 @@ async fn run() -> Result<(), MooError> {
         Arc::clone(&client),
         runtime_config.subscription_state_path.clone(),
     ));
+    service
+        .configure_watchlist(
+            runtime_config.watchlist_groups.clone(),
+            runtime_config.watchlist_max_groups,
+            runtime_config.enable_watchlist_write,
+        )
+        .await;
 
-    let persisted =
-        load_persisted_subscriptions_for_startup(&runtime_config.subscription_state_path)?;
-    if persisted.is_empty() {
-        tracing::info!("no persisted subscriptions found");
-    } else {
-        tracing::info!(count = persisted.len(), "restoring persisted subscriptions");
-        restore_persisted_subscriptions(&service, persisted).await?;
-        tracing::info!(status = ?service.status().await, "persisted subscriptions restored");
+    match runtime_config.bootstrap_source {
+        moo::BootstrapSource::Watchlist => {
+            match service
+                .refresh_watchlist_and_subscribe(
+                    &runtime_config.watchlist_groups,
+                    runtime_config.watchlist_max_groups,
+                )
+                .await
+            {
+                Ok(snapshot) => {
+                    tracing::info!(
+                        groups = snapshot.groups.len(),
+                        items = snapshot.items.len(),
+                        subscribed = snapshot.subscribed_from_watchlist.len(),
+                        ignored = snapshot.ignored_for_subscription.len(),
+                        warnings = snapshot.warnings.len(),
+                        "watchlist bootstrap completed"
+                    );
+                }
+                Err(err) => {
+                    tracing::warn!(
+                        error = %err,
+                        "watchlist bootstrap failed; continuing with empty watchlist"
+                    );
+                }
+            }
+        }
+        moo::BootstrapSource::State => {
+            let persisted =
+                load_persisted_subscriptions_for_startup(&runtime_config.subscription_state_path)?;
+            if persisted.is_empty() {
+                tracing::info!("no persisted subscriptions found");
+            } else {
+                tracing::info!(count = persisted.len(), "restoring persisted subscriptions");
+                restore_persisted_subscriptions(&service, persisted).await?;
+                tracing::info!(status = ?service.status().await, "persisted subscriptions restored");
+            }
+        }
+        moo::BootstrapSource::None => {
+            tracing::info!("daemon bootstrap disabled");
+        }
     }
 
     service.start_push_router();

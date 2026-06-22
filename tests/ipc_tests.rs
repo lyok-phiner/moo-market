@@ -4,7 +4,8 @@ use moo::{
         IpcFrameReadError,
     },
     BasicQuote, GetSnapshotResult, GetSnapshotSource, IpcMessage, IpcRequest, IpcResponse,
-    JsonIpcCodec, Market, Security, SubType,
+    JsonIpcCodec, Market, Security, SubType, WatchlistGroup, WatchlistGroupType, WatchlistModifyOp,
+    WatchlistSnapshot, WatchlistSource,
 };
 use tokio::io::duplex;
 
@@ -12,6 +13,20 @@ fn us_aapl() -> Security {
     Security {
         market: Market::Us,
         code: "AAPL".to_string(),
+    }
+}
+
+fn sample_watchlist_snapshot() -> WatchlistSnapshot {
+    WatchlistSnapshot {
+        source: WatchlistSource::Empty,
+        groups: vec![WatchlistGroup {
+            name: "Tech".to_string(),
+            group_type: WatchlistGroupType::Custom,
+        }],
+        items: Vec::new(),
+        ignored_for_subscription: Vec::new(),
+        subscribed_from_watchlist: Vec::new(),
+        warnings: Vec::new(),
     }
 }
 
@@ -109,6 +124,22 @@ fn ipc_message_variants_serialize() {
         IpcMessage::Request(IpcRequest::GetStatus {
             request_id: Some(4),
         }),
+        IpcMessage::Request(IpcRequest::GetWatchlist {
+            request_id: Some(5),
+        }),
+        IpcMessage::Request(IpcRequest::RefreshWatchlist {
+            request_id: Some(6),
+        }),
+        IpcMessage::Request(IpcRequest::AddToWatchlist {
+            request_id: Some(7),
+            group_name: "Tech".to_string(),
+            securities: vec![us_aapl()],
+        }),
+        IpcMessage::Request(IpcRequest::RemoveFromWatchlist {
+            request_id: Some(8),
+            group_name: "Tech".to_string(),
+            securities: vec![us_aapl()],
+        }),
         IpcMessage::Response(IpcResponse::SubscribeAck {
             request_id: Some(1),
             securities: vec![us_aapl()],
@@ -155,6 +186,25 @@ fn ipc_message_variants_serialize() {
                 subscription_count: 1,
                 pending_unsubscribe_count: 0,
             },
+        }),
+        IpcMessage::Response(IpcResponse::WatchlistSnapshot {
+            request_id: Some(5),
+            snapshot: sample_watchlist_snapshot(),
+        }),
+        IpcMessage::Response(IpcResponse::RefreshWatchlistAck {
+            request_id: Some(6),
+            snapshot: sample_watchlist_snapshot(),
+        }),
+        IpcMessage::Response(IpcResponse::WatchlistModifyAck {
+            request_id: Some(7),
+            group_name: "Tech".to_string(),
+            securities: vec![us_aapl()],
+            op: WatchlistModifyOp::Add,
+            snapshot: sample_watchlist_snapshot(),
+        }),
+        IpcMessage::Response(IpcResponse::WatchlistError {
+            request_id: Some(8),
+            message: "disabled".to_string(),
         }),
         IpcMessage::Response(IpcResponse::ConnectionError {
             message: "connection error".to_string(),

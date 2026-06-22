@@ -12,6 +12,9 @@ fn main() {
         "Qot_GetRT.proto",
         "Qot_Sub.proto",
         "Qot_UpdateBasicQot.proto",
+        "Qot_GetUserSecurityGroup.proto",
+        "Qot_GetUserSecurity.proto",
+        "Qot_ModifyUserSecurity.proto",
     ];
 
     for entry in fs::read_dir(&proto_dir).expect("read proto dir") {
@@ -34,6 +37,12 @@ fn main() {
         ("qot_get_rt", "qot_get_rt.rs"),
         ("qot_sub", "qot_sub.rs"),
         ("qot_update_basic_qot", "qot_update_basic_qot.rs"),
+        (
+            "qot_get_user_security_group",
+            "qot_get_user_security_group.rs",
+        ),
+        ("qot_get_user_security", "qot_get_user_security.rs"),
+        ("qot_modify_user_security", "qot_modify_user_security.rs"),
     ];
     let mut mod_file = String::new();
     for (module, file) in modules {

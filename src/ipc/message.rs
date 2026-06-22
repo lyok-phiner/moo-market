@@ -1,5 +1,5 @@
 use crate::{
-    api::{BasicQuote, GetSnapshotResult, Security, SubType},
+    api::{BasicQuote, GetSnapshotResult, Security, SubType, WatchlistModifyOp, WatchlistSnapshot},
     daemon::DaemonStatus,
 };
 
@@ -22,6 +22,22 @@ pub enum IpcRequest {
     },
     GetStatus {
         request_id: Option<u64>,
+    },
+    GetWatchlist {
+        request_id: Option<u64>,
+    },
+    RefreshWatchlist {
+        request_id: Option<u64>,
+    },
+    AddToWatchlist {
+        request_id: Option<u64>,
+        group_name: String,
+        securities: Vec<Security>,
+    },
+    RemoveFromWatchlist {
+        request_id: Option<u64>,
+        group_name: String,
+        securities: Vec<Security>,
     },
 }
 
@@ -64,6 +80,25 @@ pub enum IpcResponse {
     Status {
         request_id: Option<u64>,
         status: DaemonStatus,
+    },
+    WatchlistSnapshot {
+        request_id: Option<u64>,
+        snapshot: WatchlistSnapshot,
+    },
+    RefreshWatchlistAck {
+        request_id: Option<u64>,
+        snapshot: WatchlistSnapshot,
+    },
+    WatchlistModifyAck {
+        request_id: Option<u64>,
+        group_name: String,
+        securities: Vec<Security>,
+        op: WatchlistModifyOp,
+        snapshot: WatchlistSnapshot,
+    },
+    WatchlistError {
+        request_id: Option<u64>,
+        message: String,
     },
     ConnectionError {
         message: String,

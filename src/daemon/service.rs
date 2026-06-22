@@ -16,7 +16,7 @@ use tokio::{
 use crate::{
     api::{
         BasicQuote, BasicQuoteStream, GetBasicQuoteResult, GetSnapshotResult, MooClient, Security,
-        SubType,
+        SubType, WatchlistGroup, WatchlistItem, WatchlistModifyOp, WatchlistSnapshot,
     },
     daemon::{
         fanout::{run_push_router, FanoutState},
@@ -27,6 +27,8 @@ use crate::{
         subscription_table::{
             PersistedSubscription, SubscriberId, SubscriptionKey, SubscriptionTable,
         },
+        watchlist::{build_watchlist_snapshot, modify_watchlist},
+        BootstrapSource, WatchlistGroupSelection,
     },
     MooError,
 };
@@ -42,7 +44,25 @@ pub struct SubscriptionLease {
     pub initial_snapshot: Option<BasicQuote>,
 }
 
-pub trait DaemonQuoteClient: Send + Sync {
+pub trait DaemonWatchlistClient: Send + Sync {
+    fn get_user_security_groups<'a>(
+        &'a self,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>>;
+
+    fn get_user_securities<'a>(
+        &'a self,
+        group_name: &'a str,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistItem>, MooError>> + Send + 'a>>;
+
+    fn modify_user_security<'a>(
+        &'a self,
+        group_name: &'a str,
+        op: WatchlistModifyOp,
+        securities: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>>;
+}
+
+pub trait DaemonQuoteClient: DaemonWatchlistClient + Send + Sync {
     fn subscribe_push_stream(&self) -> BasicQuoteStream;
 
     fn subscribe<'a>(
@@ -61,6 +81,32 @@ pub trait DaemonQuoteClient: Send + Sync {
         &'a self,
         securities: Vec<Security>,
     ) -> Pin<Box<dyn Future<Output = Result<Vec<GetBasicQuoteResult>, MooError>> + Send + 'a>>;
+}
+
+impl DaemonWatchlistClient for MooClient {
+    fn get_user_security_groups<'a>(
+        &'a self,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>> {
+        Box::pin(MooClient::get_user_security_groups(self))
+    }
+
+    fn get_user_securities<'a>(
+        &'a self,
+        group_name: &'a str,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistItem>, MooError>> + Send + 'a>> {
+        Box::pin(MooClient::get_user_securities(self, group_name))
+    }
+
+    fn modify_user_security<'a>(
+        &'a self,
+        group_name: &'a str,
+        op: WatchlistModifyOp,
+        securities: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>> {
+        Box::pin(MooClient::modify_user_security(
+            self, group_name, op, securities,
+        ))
+    }
 }
 
 impl DaemonQuoteClient for MooClient {
@@ -110,6 +156,10 @@ struct Inner {
     push_router_started: bool,
     next_subscriber_id: u64,
     stats: DaemonStats,
+    watchlist_snapshot: WatchlistSnapshot,
+    enable_watchlist_write: bool,
+    watchlist_groups: WatchlistGroupSelection,
+    watchlist_max_groups: usize,
 }
 
 impl DaemonService {
@@ -132,10 +182,30 @@ impl DaemonService {
     ) -> Self {
         Self {
             client,
-            inner: Arc::new(Mutex::new(Inner::default())),
+            inner: Arc::new(Mutex::new(Inner {
+                watchlist_snapshot: WatchlistSnapshot::empty(),
+                watchlist_max_groups: 10,
+                ..Inner::default()
+            })),
             min_subscription_duration,
             persistence_path: persistence_path.into(),
         }
+    }
+
+    pub async fn set_watchlist_write_enabled(&self, enabled: bool) {
+        self.inner.lock().await.enable_watchlist_write = enabled;
+    }
+
+    pub async fn configure_watchlist(
+        &self,
+        groups: WatchlistGroupSelection,
+        max_groups: usize,
+        write_enabled: bool,
+    ) {
+        let mut inner = self.inner.lock().await;
+        inner.watchlist_groups = groups;
+        inner.watchlist_max_groups = max_groups;
+        inner.enable_watchlist_write = write_enabled;
     }
 
     pub fn start_push_router(&self) {
@@ -243,6 +313,88 @@ impl DaemonService {
 
         self.persist_current_subscriptions().await?;
         Ok(snapshots)
+    }
+
+    pub async fn bootstrap(
+        &self,
+        source: BootstrapSource,
+        groups: &WatchlistGroupSelection,
+        max_groups: usize,
+    ) -> Result<(), MooError> {
+        match source {
+            BootstrapSource::Watchlist => self
+                .refresh_watchlist_and_subscribe(groups, max_groups)
+                .await
+                .map(|_| ()),
+            BootstrapSource::State | BootstrapSource::None => Ok(()),
+        }
+    }
+
+    pub async fn refresh_configured_watchlist_and_subscribe(
+        &self,
+    ) -> Result<WatchlistSnapshot, MooError> {
+        let (groups, max_groups) = {
+            let inner = self.inner.lock().await;
+            (inner.watchlist_groups.clone(), inner.watchlist_max_groups)
+        };
+        self.refresh_watchlist_and_subscribe(&groups, max_groups)
+            .await
+    }
+
+    pub async fn refresh_watchlist_and_subscribe(
+        &self,
+        groups: &WatchlistGroupSelection,
+        max_groups: usize,
+    ) -> Result<WatchlistSnapshot, MooError> {
+        let snapshot = build_watchlist_snapshot(self.client.as_ref(), groups, max_groups).await?;
+        self.restore_global_subscriptions(
+            snapshot
+                .subscribed_from_watchlist
+                .iter()
+                .cloned()
+                .map(|security| (security, SubType::Basic))
+                .collect(),
+        )
+        .await?;
+        self.inner.lock().await.watchlist_snapshot = snapshot.clone();
+        Ok(snapshot)
+    }
+
+    pub async fn watchlist_snapshot(&self) -> WatchlistSnapshot {
+        self.inner.lock().await.watchlist_snapshot.clone()
+    }
+
+    pub async fn modify_configured_watchlist(
+        &self,
+        group_name: &str,
+        op: WatchlistModifyOp,
+        securities: Vec<Security>,
+    ) -> Result<WatchlistSnapshot, MooError> {
+        let (groups, max_groups) = {
+            let inner = self.inner.lock().await;
+            (inner.watchlist_groups.clone(), inner.watchlist_max_groups)
+        };
+        self.modify_watchlist(group_name, op, securities, &groups, max_groups)
+            .await
+    }
+
+    pub async fn modify_watchlist(
+        &self,
+        group_name: &str,
+        op: WatchlistModifyOp,
+        securities: Vec<Security>,
+        groups: &WatchlistGroupSelection,
+        max_groups: usize,
+    ) -> Result<WatchlistSnapshot, MooError> {
+        if !self.inner.lock().await.enable_watchlist_write {
+            return Err(MooError::InvalidConfig(
+                "MOO_ENABLE_WATCHLIST_WRITE is false; refusing to modify server-side watchlist"
+                    .to_string(),
+            ));
+        }
+        modify_watchlist(self.client.as_ref(), group_name, op, securities).await?;
+        self.refresh_watchlist_and_subscribe(groups, max_groups)
+            .await
     }
 
     pub async fn restore_global_subscriptions(

@@ -6,12 +6,16 @@ pub mod snapshot_cache;
 mod snapshot_query;
 pub mod stats;
 pub mod subscription_table;
+mod watchlist;
 
 pub use lifecycle::{
     cleanup_socket_path, load_persisted_subscriptions_for_startup, prepare_socket_path,
-    restore_persisted_subscriptions, DaemonRuntimeConfig, DaemonStatus,
+    restore_persisted_subscriptions, BootstrapSource, DaemonRuntimeConfig, DaemonStatus,
+    WatchlistGroupSelection,
 };
-pub use service::{DaemonEvent, DaemonQuoteClient, DaemonService, SubscriptionLease};
+pub use service::{
+    DaemonEvent, DaemonQuoteClient, DaemonService, DaemonWatchlistClient, SubscriptionLease,
+};
 pub use snapshot_cache::SnapshotCache;
 pub use stats::DaemonStats;
 pub use subscription_table::{

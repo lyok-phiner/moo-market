@@ -9,12 +9,15 @@ pub mod transport;
 
 pub use api::{
     BasicQuote, BasicQuoteStream, GetBasicQuoteResult, GetSnapshotResult, GetSnapshotSource,
-    Market, MarketState, MarketStateKind, MarketStateSource, MooClient, Security, SubType,
+    IgnoredWatchlistItem, Market, MarketState, MarketStateKind, MarketStateSource, MooClient,
+    Security, SubType, WatchlistGroup, WatchlistGroupType, WatchlistIgnoreReason, WatchlistItem,
+    WatchlistModifyOp, WatchlistSecurityType, WatchlistSnapshot, WatchlistSource, WatchlistWarning,
 };
 pub use config::MooConfig;
 pub use daemon::{
-    cleanup_socket_path, prepare_socket_path, DaemonEvent, DaemonQuoteClient, DaemonRuntimeConfig,
-    DaemonService, DaemonStatus, PersistedSubscription, SubscriberId, SubscriptionLease,
+    cleanup_socket_path, prepare_socket_path, BootstrapSource, DaemonEvent, DaemonQuoteClient,
+    DaemonRuntimeConfig, DaemonService, DaemonStatus, DaemonWatchlistClient, PersistedSubscription,
+    SubscriberId, SubscriptionLease, WatchlistGroupSelection,
 };
 pub use error::MooError;
 pub use ipc::{

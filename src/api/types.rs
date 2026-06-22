@@ -60,6 +60,116 @@ pub enum GetSnapshotSource {
     OpenD,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct WatchlistSnapshot {
+    pub source: WatchlistSource,
+    pub groups: Vec<WatchlistGroup>,
+    pub items: Vec<WatchlistItem>,
+    pub ignored_for_subscription: Vec<IgnoredWatchlistItem>,
+    pub subscribed_from_watchlist: Vec<Security>,
+    pub warnings: Vec<WatchlistWarning>,
+}
+
+impl Default for WatchlistSnapshot {
+    fn default() -> Self {
+        Self::empty()
+    }
+}
+
+impl WatchlistSnapshot {
+    pub fn empty() -> Self {
+        Self {
+            source: WatchlistSource::Empty,
+            groups: Vec::new(),
+            items: Vec::new(),
+            ignored_for_subscription: Vec::new(),
+            subscribed_from_watchlist: Vec::new(),
+            warnings: Vec::new(),
+        }
+    }
+
+    pub fn unavailable(message: impl Into<String>) -> Self {
+        Self {
+            source: WatchlistSource::Unavailable,
+            groups: Vec::new(),
+            items: Vec::new(),
+            ignored_for_subscription: Vec::new(),
+            subscribed_from_watchlist: Vec::new(),
+            warnings: vec![WatchlistWarning {
+                code: "watchlist_unavailable".to_string(),
+                message: message.into(),
+            }],
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum WatchlistSource {
+    OpendServer,
+    Empty,
+    Unavailable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct WatchlistGroup {
+    pub name: String,
+    pub group_type: WatchlistGroupType,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum WatchlistGroupType {
+    System,
+    Custom,
+    All,
+    Unknown(i32),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct WatchlistItem {
+    pub security: Security,
+    pub name: Option<String>,
+    pub groups: Vec<String>,
+    pub security_type: WatchlistSecurityType,
+    pub is_us_market: bool,
+    pub eligible_for_auto_subscribe: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum WatchlistSecurityType {
+    Equity,
+    Etf,
+    Index,
+    Unknown(i32),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct IgnoredWatchlistItem {
+    pub item: WatchlistItem,
+    pub reason: WatchlistIgnoreReason,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum WatchlistIgnoreReason {
+    NonUsMarket,
+    UnsupportedSecurityType,
+    InvalidSecurity,
+    UnsupportedGroup,
+    OpendError,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct WatchlistWarning {
+    pub code: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum WatchlistModifyOp {
+    Add,
+    Remove,
+    MoveOut,
+}
+
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct BasicQuote {
     pub security: Security,

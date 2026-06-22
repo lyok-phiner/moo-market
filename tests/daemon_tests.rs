@@ -1,4 +1,5 @@
 use std::{
+    collections::HashMap,
     future::Future,
     pin::Pin,
     sync::{
@@ -11,11 +12,13 @@ use std::{
 use moo::{
     daemon::{
         service::{read_subscriptions, write_subscriptions},
-        DaemonQuoteClient, DaemonService, PersistedSubscription, SnapshotCache, SubscriberId,
-        SubscriptionTable,
+        BootstrapSource, DaemonQuoteClient, DaemonService, DaemonWatchlistClient,
+        PersistedSubscription, SnapshotCache, SubscriberId, SubscriptionTable,
+        WatchlistGroupSelection,
     },
     BasicQuote, BasicQuoteStream, GetBasicQuoteResult, GetSnapshotSource, Market, MooError,
-    Security, SubType,
+    Security, SubType, WatchlistGroup, WatchlistGroupType, WatchlistItem, WatchlistModifyOp,
+    WatchlistSecurityType,
 };
 use tokio::sync::Mutex;
 
@@ -37,6 +40,25 @@ fn us_nvda() -> Security {
     Security {
         market: Market::Us,
         code: "NVDA".to_string(),
+    }
+}
+
+fn watchlist_group(name: &str) -> WatchlistGroup {
+    WatchlistGroup {
+        name: name.to_string(),
+        group_type: WatchlistGroupType::Custom,
+    }
+}
+
+fn watchlist_item(security: Security) -> WatchlistItem {
+    let is_us_market = security.market == Market::Us;
+    WatchlistItem {
+        security,
+        name: None,
+        groups: Vec::new(),
+        security_type: WatchlistSecurityType::Equity,
+        is_us_market,
+        eligible_for_auto_subscribe: is_us_market,
     }
 }
 
@@ -67,6 +89,9 @@ fn quote_for(security: Security, price: f64) -> BasicQuote {
 struct FakeQuoteClient {
     get_calls: Mutex<Vec<Vec<Security>>>,
     get_results: Mutex<Vec<GetBasicQuoteResult>>,
+    watchlist_groups: Mutex<Vec<WatchlistGroup>>,
+    watchlist_items: Mutex<HashMap<String, Vec<WatchlistItem>>>,
+    modify_calls: Mutex<Vec<(String, WatchlistModifyOp, Vec<Security>)>>,
     push_stream_calls: AtomicUsize,
 }
 
@@ -81,6 +106,60 @@ impl FakeQuoteClient {
 
     fn push_stream_call_count(&self) -> usize {
         self.push_stream_calls.load(Ordering::SeqCst)
+    }
+
+    async fn set_watchlist(
+        &self,
+        groups: Vec<WatchlistGroup>,
+        items: Vec<(&str, Vec<WatchlistItem>)>,
+    ) {
+        *self.watchlist_groups.lock().await = groups;
+        *self.watchlist_items.lock().await = items
+            .into_iter()
+            .map(|(group, items)| (group.to_string(), items))
+            .collect();
+    }
+
+    async fn modify_call_count(&self) -> usize {
+        self.modify_calls.lock().await.len()
+    }
+}
+
+impl DaemonWatchlistClient for FakeQuoteClient {
+    fn get_user_security_groups<'a>(
+        &'a self,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>> {
+        Box::pin(async move { Ok(self.watchlist_groups.lock().await.clone()) })
+    }
+
+    fn get_user_securities<'a>(
+        &'a self,
+        group_name: &'a str,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistItem>, MooError>> + Send + 'a>> {
+        Box::pin(async move {
+            Ok(self
+                .watchlist_items
+                .lock()
+                .await
+                .get(group_name)
+                .cloned()
+                .unwrap_or_default())
+        })
+    }
+
+    fn modify_user_security<'a>(
+        &'a self,
+        group_name: &'a str,
+        op: WatchlistModifyOp,
+        securities: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>> {
+        Box::pin(async move {
+            self.modify_calls
+                .lock()
+                .await
+                .push((group_name.to_string(), op, securities));
+            Ok(())
+        })
     }
 }
 
@@ -173,6 +252,140 @@ async fn delayed_unsubscribe_timing_window_can_be_modeled() {
     assert!(delay <= min_duration);
     tokio::time::sleep(delay).await;
     assert!(started.elapsed() >= min_duration);
+}
+
+#[tokio::test]
+async fn watchlist_bootstrap_auto_subscribes_only_us_and_retains_non_us() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_watchlist(
+        vec![watchlist_group("Tech")],
+        vec![(
+            "Tech",
+            vec![watchlist_item(us_aapl()), watchlist_item(hk_700())],
+        )],
+    )
+    .await;
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    let snapshot = service
+        .refresh_watchlist_and_subscribe(&WatchlistGroupSelection::All, 10)
+        .await
+        .unwrap();
+
+    assert_eq!(snapshot.items.len(), 2);
+    assert_eq!(snapshot.subscribed_from_watchlist, vec![us_aapl()]);
+    assert_eq!(snapshot.ignored_for_subscription.len(), 1);
+    assert_eq!(service.subscription_count().await, 1);
+    assert_eq!(fake.modify_call_count().await, 0);
+}
+
+#[tokio::test]
+async fn watchlist_duplicate_security_dedups_subscribe_and_keeps_groups() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_watchlist(
+        vec![watchlist_group("One"), watchlist_group("Two")],
+        vec![
+            ("One", vec![watchlist_item(us_aapl())]),
+            ("Two", vec![watchlist_item(us_aapl())]),
+        ],
+    )
+    .await;
+    let service =
+        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
+
+    let snapshot = service
+        .refresh_watchlist_and_subscribe(&WatchlistGroupSelection::All, 10)
+        .await
+        .unwrap();
+
+    assert_eq!(snapshot.items.len(), 1);
+    assert_eq!(snapshot.items[0].groups, vec!["One", "Two"]);
+    assert_eq!(snapshot.subscribed_from_watchlist, vec![us_aapl()]);
+    assert_eq!(service.stats().await.opend_subscribe_requests, 1);
+}
+
+#[tokio::test]
+async fn bootstrap_none_does_not_auto_subscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_watchlist(
+        vec![watchlist_group("Tech")],
+        vec![("Tech", vec![watchlist_item(us_aapl())])],
+    )
+    .await;
+    let service =
+        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
+
+    service
+        .bootstrap(BootstrapSource::None, &WatchlistGroupSelection::All, 10)
+        .await
+        .unwrap();
+
+    assert_eq!(service.subscription_count().await, 0);
+    assert!(service.watchlist_snapshot().await.items.is_empty());
+}
+
+#[tokio::test]
+async fn watchlist_write_disabled_blocks_modify() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    let err = service
+        .modify_watchlist(
+            "Tech",
+            WatchlistModifyOp::Add,
+            vec![us_aapl()],
+            &WatchlistGroupSelection::All,
+            10,
+        )
+        .await
+        .unwrap_err();
+
+    assert!(err.to_string().contains("MOO_ENABLE_WATCHLIST_WRITE"));
+    assert_eq!(fake.modify_call_count().await, 0);
+}
+
+#[tokio::test]
+async fn subscribe_and_get_snapshot_do_not_modify_watchlist() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let temp_path = std::env::temp_dir().join(format!(
+        "moo-test-sub-get-watchlist-{}.json",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_file(&temp_path);
+    let service =
+        DaemonService::with_quote_client(fake.clone(), temp_path.clone(), Duration::from_secs(60));
+    let before = service.watchlist_snapshot().await;
+    let lease = service.subscribe_basic(us_aapl()).await.unwrap();
+    let after_subscribe = service.watchlist_snapshot().await;
+    service.get_snapshot(vec![us_nvda()]).await.unwrap();
+    let after_snapshot = service.watchlist_snapshot().await;
+
+    assert_eq!(before, after_subscribe);
+    assert_eq!(before, after_snapshot);
+    assert_eq!(fake.modify_call_count().await, 0);
+    assert_eq!(service.subscription_count().await, 1);
+    assert_eq!(fake.get_call_count().await, 1);
+    drop(lease);
+    let _ = std::fs::remove_file(&temp_path);
+}
+
+#[tokio::test]
+async fn get_snapshot_cache_miss_does_not_enter_subscription_table() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service =
+        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
+
+    service.get_snapshot(vec![us_nvda()]).await.unwrap();
+
+    assert_eq!(service.subscription_count().await, 0);
 }
 
 #[tokio::test]
