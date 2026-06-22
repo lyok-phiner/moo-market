@@ -211,6 +211,7 @@ async fn restore_persisted_subscriptions_does_not_create_subscriber() {
 
     assert_eq!(fake.subscribe_call_count().await, 1);
     assert_eq!(service.status().await.subscriber_count, 0);
+    assert_eq!(service.subscription_count().await, 1);
     assert_eq!(service.status().await.subscription_count, 1);
     assert_eq!(loaded, entries);
 }

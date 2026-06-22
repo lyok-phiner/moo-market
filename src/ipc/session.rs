@@ -8,8 +8,8 @@ use tokio::{
 use crate::{
     daemon::{DaemonEvent, DaemonService, SubscriberId, SubscriptionKey},
     ipc::{
-        read_framed_message, write_framed_message, IpcCodec, IpcMessage, IpcRequest, IpcResponse,
-        JsonIpcCodec, DEFAULT_MAX_FRAME_LEN,
+        read_framed_message_checked, write_framed_message, IpcCodec, IpcFrameReadError, IpcMessage,
+        IpcRequest, IpcResponse, JsonIpcCodec, DEFAULT_MAX_FRAME_LEN,
     },
     MooError,
 };
@@ -87,16 +87,13 @@ where
     W: AsyncWrite + Unpin,
 {
     loop {
-        let bytes = match read_framed_message(reader, DEFAULT_MAX_FRAME_LEN).await {
+        let bytes = match read_framed_message_checked(reader, DEFAULT_MAX_FRAME_LEN).await {
             Ok(bytes) => bytes,
-            Err(MooError::FrameDecode(message))
-                if message.contains("early eof")
-                    || message.contains("unexpected end of file")
-                    || message.contains("UnexpectedEof") =>
-            {
-                return Ok(())
+            Err(IpcFrameReadError::Disconnected(message)) => {
+                tracing::debug!(message, "IPC client disconnected while reading frame");
+                return Ok(());
             }
-            Err(err) => return Err(err),
+            Err(IpcFrameReadError::Malformed(err)) => return Err(err),
         };
         match codec.decode(&bytes)? {
             IpcMessage::Request(request) => {

@@ -4,6 +4,32 @@ use crate::MooError;
 
 pub const DEFAULT_MAX_FRAME_LEN: usize = 16 * 1024 * 1024;
 
+#[derive(Debug)]
+pub enum IpcFrameReadError {
+    Disconnected(String),
+    Malformed(MooError),
+}
+
+impl std::fmt::Display for IpcFrameReadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Disconnected(message) => write!(f, "IPC disconnected: {message}"),
+            Self::Malformed(err) => write!(f, "{err}"),
+        }
+    }
+}
+
+impl std::error::Error for IpcFrameReadError {}
+
+impl From<IpcFrameReadError> for MooError {
+    fn from(value: IpcFrameReadError) -> Self {
+        match value {
+            IpcFrameReadError::Disconnected(message) => MooError::FrameDecode(message),
+            IpcFrameReadError::Malformed(err) => err,
+        }
+    }
+}
+
 pub async fn read_framed_message<R>(
     reader: &mut R,
     max_frame_len: usize,
@@ -11,21 +37,53 @@ pub async fn read_framed_message<R>(
 where
     R: AsyncRead + Unpin,
 {
-    let len = reader
-        .read_u32()
+    read_framed_message_checked(reader, max_frame_len)
         .await
-        .map_err(|err| MooError::FrameDecode(err.to_string()))? as usize;
+        .map_err(MooError::from)
+}
+
+pub async fn read_framed_message_checked<R>(
+    reader: &mut R,
+    max_frame_len: usize,
+) -> Result<Vec<u8>, IpcFrameReadError>
+where
+    R: AsyncRead + Unpin,
+{
+    let len = match reader.read_u32().await {
+        Ok(len) => len as usize,
+        Err(err) if is_disconnect_io_error(&err) => {
+            return Err(IpcFrameReadError::Disconnected(err.to_string()));
+        }
+        Err(err) => {
+            return Err(IpcFrameReadError::Malformed(MooError::FrameDecode(
+                err.to_string(),
+            )))
+        }
+    };
     if len > max_frame_len {
-        return Err(MooError::FrameDecode(format!(
-            "IPC frame length {len} exceeds max {max_frame_len}"
+        return Err(IpcFrameReadError::Malformed(MooError::FrameDecode(
+            format!("IPC frame length {len} exceeds max {max_frame_len}"),
         )));
     }
     let mut body = vec![0_u8; len];
-    reader
-        .read_exact(&mut body)
-        .await
-        .map_err(|err| MooError::FrameDecode(err.to_string()))?;
+    reader.read_exact(&mut body).await.map_err(|err| {
+        if is_disconnect_io_error(&err) {
+            IpcFrameReadError::Disconnected(err.to_string())
+        } else {
+            IpcFrameReadError::Malformed(MooError::FrameDecode(err.to_string()))
+        }
+    })?;
     Ok(body)
+}
+
+fn is_disconnect_io_error(err: &std::io::Error) -> bool {
+    matches!(
+        err.kind(),
+        std::io::ErrorKind::UnexpectedEof
+            | std::io::ErrorKind::ConnectionReset
+            | std::io::ErrorKind::ConnectionAborted
+            | std::io::ErrorKind::BrokenPipe
+    )
 }
 
 pub async fn write_framed_message<W>(writer: &mut W, bytes: &[u8]) -> Result<(), MooError>

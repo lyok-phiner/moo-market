@@ -1,5 +1,8 @@
 use moo::{
-    ipc::{read_framed_message, write_framed_message, IpcCodec},
+    ipc::{
+        read_framed_message, read_framed_message_checked, write_framed_message, IpcCodec,
+        IpcFrameReadError,
+    },
     BasicQuote, GetSnapshotResult, GetSnapshotSource, IpcMessage, IpcRequest, IpcResponse,
     JsonIpcCodec, Market, Security, SubType,
 };
@@ -42,6 +45,32 @@ async fn ipc_frame_round_trip_bytes() {
     writer.await.unwrap().unwrap();
 
     assert_eq!(read, expected);
+}
+
+#[tokio::test]
+async fn ipc_frame_clean_disconnect_is_classified() {
+    let (client, mut server) = duplex(128);
+    drop(client);
+
+    let err = read_framed_message_checked(&mut server, 1024)
+        .await
+        .unwrap_err();
+
+    assert!(matches!(err, IpcFrameReadError::Disconnected(_)));
+}
+
+#[tokio::test]
+async fn ipc_frame_oversize_is_malformed() {
+    let (mut client, mut server) = duplex(128);
+    let writer =
+        tokio::spawn(async move { tokio::io::AsyncWriteExt::write_u32(&mut client, 2048).await });
+
+    let err = read_framed_message_checked(&mut server, 1024)
+        .await
+        .unwrap_err();
+    writer.await.unwrap().unwrap();
+
+    assert!(matches!(err, IpcFrameReadError::Malformed(_)));
 }
 
 #[test]

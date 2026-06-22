@@ -52,10 +52,10 @@ pub fn decode_packet(src: &mut BytesMut) -> Result<Option<OpendPacket>, MooError
         return Err(MooError::FrameDecode("invalid OpenD packet magic".into()));
     }
 
-    let proto_id = u32::from_le_bytes(src[2..6].try_into().expect("header slice"));
+    let proto_id = read_u32_le_at(src, 2);
     let proto_fmt = src[6];
-    let serial_no = u32::from_le_bytes(src[8..12].try_into().expect("header slice"));
-    let body_len = u32::from_le_bytes(src[12..16].try_into().expect("header slice")) as usize;
+    let serial_no = read_u32_le_at(src, 8);
+    let body_len = read_u32_le_at(src, 12) as usize;
     if body_len > MAX_PACKET_BODY_LEN {
         return Err(MooError::FrameDecode(format!(
             "packet body too large: {body_len}"
@@ -82,6 +82,12 @@ pub fn decode_packet(src: &mut BytesMut) -> Result<Option<OpendPacket>, MooError
         serial_no,
         body,
     }))
+}
+
+fn read_u32_le_at(src: &BytesMut, offset: usize) -> u32 {
+    let mut bytes = [0_u8; 4];
+    bytes.copy_from_slice(&src[offset..offset + 4]);
+    u32::from_le_bytes(bytes)
 }
 
 fn body_sha1_prefix(body: &[u8]) -> [u8; 20] {

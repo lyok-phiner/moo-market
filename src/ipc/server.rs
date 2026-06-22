@@ -65,7 +65,7 @@ impl IpcServer {
             let service = Arc::clone(&self.service);
             tokio::spawn(async move {
                 if let Err(err) = serve_connection(service, stream).await {
-                    tracing::warn!(error = %err, "IPC client session ended with error");
+                    tracing::warn!(error = %err, "IPC client session ended with protocol or service error");
                 }
             });
         }

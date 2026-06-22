@@ -38,7 +38,7 @@ fn main() {
     let mut mod_file = String::new();
     for (module, file) in modules {
         mod_file.push_str(&format!(
-            "pub mod {module} {{ include!(concat!(env!(\"OUT_DIR\"), \"/{file}\")); }}\n"
+            "pub mod {module} {{ #![allow(clippy::empty_docs, clippy::tabs_in_doc_comments)] include!(concat!(env!(\"OUT_DIR\"), \"/{file}\")); }}\n"
         ));
     }
     fs::write(generated_mod, mod_file).expect("write generated module list");
