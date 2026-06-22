@@ -190,6 +190,7 @@ fn broken_persisted_json_returns_error() {
     let _ = std::fs::remove_file(&path);
 
     assert!(matches!(err, MooError::PersistenceError(_)));
+    assert!(err.to_string().contains(path.to_string_lossy().as_ref()));
 }
 
 #[tokio::test]

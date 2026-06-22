@@ -1,4 +1,12 @@
-use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
+use std::{
+    future::Future,
+    pin::Pin,
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc,
+    },
+    time::Duration,
+};
 
 use moo::{
     daemon::{
@@ -59,6 +67,7 @@ fn quote_for(security: Security, price: f64) -> BasicQuote {
 struct FakeQuoteClient {
     get_calls: Mutex<Vec<Vec<Security>>>,
     get_results: Mutex<Vec<GetBasicQuoteResult>>,
+    push_stream_calls: AtomicUsize,
 }
 
 impl FakeQuoteClient {
@@ -69,11 +78,16 @@ impl FakeQuoteClient {
     async fn get_call_count(&self) -> usize {
         self.get_calls.lock().await.len()
     }
+
+    fn push_stream_call_count(&self) -> usize {
+        self.push_stream_calls.load(Ordering::SeqCst)
+    }
 }
 
 impl DaemonQuoteClient for FakeQuoteClient {
     fn subscribe_push_stream(&self) -> BasicQuoteStream {
-        panic!("not used by get_snapshot unit tests")
+        self.push_stream_calls.fetch_add(1, Ordering::SeqCst);
+        panic!("fake push stream is not readable in unit tests")
     }
 
     fn subscribe<'a>(
@@ -159,6 +173,22 @@ async fn delayed_unsubscribe_timing_window_can_be_modeled() {
     assert!(delay <= min_duration);
     tokio::time::sleep(delay).await;
     assert!(started.elapsed() >= min_duration);
+}
+
+#[tokio::test]
+async fn start_push_router_is_idempotent() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    service.start_push_router();
+    service.start_push_router();
+    tokio::task::yield_now().await;
+
+    assert_eq!(fake.push_stream_call_count(), 1);
 }
 
 #[tokio::test]

@@ -1,7 +1,7 @@
 use std::{
     collections::{HashMap, HashSet},
     future::Future,
-    path::{Path, PathBuf},
+    path::PathBuf,
     pin::Pin,
     sync::Arc,
     time::Duration,
@@ -15,11 +15,15 @@ use tokio::{
 
 use crate::{
     api::{
-        BasicQuote, BasicQuoteStream, GetBasicQuoteResult, GetSnapshotResult, GetSnapshotSource,
-        MooClient, Security, SubType,
+        BasicQuote, BasicQuoteStream, GetBasicQuoteResult, GetSnapshotResult, MooClient, Security,
+        SubType,
     },
     daemon::{
+        fanout::{run_push_router, FanoutState},
+        persistence,
         snapshot_cache::SnapshotCache,
+        snapshot_query::{fetch_misses, split_cache_hits},
+        stats::DaemonStats,
         subscription_table::{
             PersistedSubscription, SubscriberId, SubscriptionKey, SubscriptionTable,
         },
@@ -36,13 +40,6 @@ pub struct SubscriptionLease {
     pub subscriber_id: SubscriberId,
     pub receiver: mpsc::Receiver<DaemonEvent>,
     pub initial_snapshot: Option<BasicQuote>,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct DaemonStats {
-    pub opend_subscribe_requests: u64,
-    pub opend_unsubscribe_requests: u64,
-    pub opend_get_basic_quote_requests: u64,
 }
 
 pub trait DaemonQuoteClient: Send + Sync {
@@ -110,6 +107,7 @@ struct Inner {
     restored_subscriptions: HashSet<SubscriptionKey>,
     subscribed_at: HashMap<SubscriptionKey, Instant>,
     pending_unsubscribes: HashMap<SubscriptionKey, JoinHandle<()>>,
+    push_router_started: bool,
     next_subscriber_id: u64,
     stats: DaemonStats,
 }
@@ -141,18 +139,19 @@ impl DaemonService {
     }
 
     pub fn start_push_router(&self) {
-        let mut stream = self.client.subscribe_push_stream();
+        let client = Arc::clone(&self.client);
         let inner = Arc::clone(&self.inner);
         tokio::spawn(async move {
-            loop {
-                match stream.recv().await {
-                    Ok(quote) => route_quote(&inner, quote).await,
-                    Err(err) => {
-                        tracing::warn!(error = %err, "daemon push router stopped");
-                        break;
-                    }
+            {
+                let mut inner = inner.lock().await;
+                if inner.push_router_started {
+                    tracing::debug!("daemon push router already started");
+                    return;
                 }
+                inner.push_router_started = true;
             }
+            let stream = client.subscribe_push_stream();
+            run_push_router(stream, inner).await;
         });
     }
 
@@ -375,31 +374,14 @@ impl DaemonService {
         &self,
         securities: Vec<Security>,
     ) -> Result<Vec<GetSnapshotResult>, MooError> {
-        let mut results = Vec::new();
-        let mut misses = Vec::new();
-        {
+        let (mut results, misses) = {
             let inner = self.inner.lock().await;
-            for security in securities {
-                if let Some(quote) = inner.snapshots.get(&security).cloned() {
-                    results.push(GetSnapshotResult {
-                        security,
-                        quote: Some(quote),
-                        source: GetSnapshotSource::Cache,
-                    });
-                } else {
-                    misses.push(security);
-                }
-            }
-        }
+            split_cache_hits(&inner.snapshots, securities)
+        };
 
         if !misses.is_empty() {
             self.inner.lock().await.stats.opend_get_basic_quote_requests += 1;
-            let fetched = self.client.get_basic_quote(misses).await?;
-            results.extend(fetched.into_iter().map(|item| GetSnapshotResult {
-                security: item.security,
-                quote: item.quote,
-                source: GetSnapshotSource::OpenD,
-            }));
+            results.extend(fetch_misses(self.client.as_ref(), misses).await?);
         }
 
         Ok(results)
@@ -466,13 +448,13 @@ impl DaemonService {
                 })
                 .collect::<Vec<_>>()
         };
-        write_subscriptions(&self.persistence_path, &entries)
+        persistence::write_subscriptions(&self.persistence_path, &entries)
     }
 
     pub fn load_persisted_subscriptions(
-        path: impl AsRef<Path>,
+        path: impl AsRef<std::path::Path>,
     ) -> Result<Vec<PersistedSubscription>, MooError> {
-        read_subscriptions(path)
+        persistence::read_subscriptions(path)
     }
 }
 
@@ -482,24 +464,14 @@ fn union_subscription_keys(inner: &Inner) -> HashSet<SubscriptionKey> {
     keys
 }
 
-async fn route_quote(inner: &Arc<Mutex<Inner>>, quote: BasicQuote) {
-    let routes = {
-        let mut inner = inner.lock().await;
-        inner.snapshots.update(quote.clone());
-        let subscribers = inner.table.subscribers_for(&quote.security, SubType::Basic);
-        subscribers
+impl FanoutState for Inner {
+    fn route_basic_quote(&mut self, quote: BasicQuote) -> Vec<mpsc::Sender<DaemonEvent>> {
+        self.snapshots.update(quote.clone());
+        self.table
+            .subscribers_for(&quote.security, SubType::Basic)
             .into_iter()
-            .filter_map(|id| {
-                inner
-                    .subscriber_senders
-                    .get(&id)
-                    .cloned()
-                    .map(|tx| (id, tx))
-            })
-            .collect::<Vec<_>>()
-    };
-    for (_id, tx) in routes {
-        let _ = tx.send(DaemonEvent::BasicQuote(quote.clone())).await;
+            .filter_map(|id| self.subscriber_senders.get(&id).cloned())
+            .collect()
     }
 }
 
@@ -536,48 +508,4 @@ async fn spawn_delayed_unsubscribe(
     })
 }
 
-pub fn write_subscriptions(
-    path: impl AsRef<Path>,
-    subscriptions: &[PersistedSubscription],
-) -> Result<(), MooError> {
-    let path = path.as_ref();
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|err| {
-            MooError::PersistenceError(format!(
-                "failed to create subscription state parent {}: {err}",
-                parent.display()
-            ))
-        })?;
-    }
-    let json = serde_json::to_string_pretty(subscriptions).map_err(|err| {
-        MooError::PersistenceError(format!(
-            "failed to serialize subscriptions for {}: {err}",
-            path.display()
-        ))
-    })?;
-    std::fs::write(path, json).map_err(|err| {
-        MooError::PersistenceError(format!(
-            "failed to write subscriptions to {}: {err}",
-            path.display()
-        ))
-    })
-}
-
-pub fn read_subscriptions(path: impl AsRef<Path>) -> Result<Vec<PersistedSubscription>, MooError> {
-    let path = path.as_ref();
-    if !path.exists() {
-        return Ok(Vec::new());
-    }
-    let json = std::fs::read_to_string(path).map_err(|err| {
-        MooError::PersistenceError(format!(
-            "failed to read subscriptions from {}: {err}",
-            path.display()
-        ))
-    })?;
-    serde_json::from_str(&json).map_err(|err| {
-        MooError::PersistenceError(format!(
-            "failed to parse subscriptions from {}: {err}",
-            path.display()
-        ))
-    })
-}
+pub use crate::daemon::persistence::{read_subscriptions, write_subscriptions};
