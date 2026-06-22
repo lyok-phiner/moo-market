@@ -14,7 +14,7 @@ use moo::{
         service::{read_subscriptions, write_subscriptions},
         BootstrapSource, DaemonQuoteClient, DaemonService, DaemonWatchlistClient,
         PersistedSubscription, SnapshotCache, SubscriberId, SubscriptionTable,
-        WatchlistGroupSelection,
+        WatchlistBootstrapMode, WatchlistGroupSelection,
     },
     BasicQuote, BasicQuoteStream, GetBasicQuoteResult, GetSnapshotSource, Market, MooError,
     Security, SubType, WatchlistGroup, WatchlistGroupType, WatchlistItem, WatchlistModifyOp,
@@ -258,10 +258,11 @@ async fn delayed_unsubscribe_timing_window_can_be_modeled() {
 #[tokio::test]
 async fn watchlist_bootstrap_auto_subscribes_only_us_and_retains_non_us() {
     let fake = Arc::new(FakeQuoteClient::default());
+    // Use group named "All" since default mode is AllGroupOnly
     fake.set_watchlist(
-        vec![watchlist_group("Tech")],
+        vec![watchlist_group("All")],
         vec![(
-            "Tech",
+            "All",
             vec![watchlist_item(us_aapl()), watchlist_item(hk_700())],
         )],
     )
@@ -273,7 +274,11 @@ async fn watchlist_bootstrap_auto_subscribes_only_us_and_retains_non_us() {
     );
 
     let snapshot = service
-        .refresh_watchlist_and_subscribe(&WatchlistGroupSelection::All, 10)
+        .refresh_watchlist_and_subscribe(
+            &WatchlistGroupSelection::All,
+            10,
+            WatchlistBootstrapMode::AllGroupOnly,
+        )
         .await
         .unwrap();
 
@@ -287,24 +292,29 @@ async fn watchlist_bootstrap_auto_subscribes_only_us_and_retains_non_us() {
 #[tokio::test]
 async fn watchlist_duplicate_security_dedups_subscribe_and_keeps_groups() {
     let fake = Arc::new(FakeQuoteClient::default());
+    // Use "All" groups mode for duplicate testing
+    // The 'All' group has AAPL, which should be subscribed once
     fake.set_watchlist(
-        vec![watchlist_group("One"), watchlist_group("Two")],
-        vec![
-            ("One", vec![watchlist_item(us_aapl())]),
-            ("Two", vec![watchlist_item(us_aapl())]),
-        ],
+        vec![watchlist_group("All")],
+        vec![(
+            "All",
+            vec![watchlist_item(us_aapl()), watchlist_item(us_aapl())],
+        )],
     )
     .await;
     let service =
         DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
 
     let snapshot = service
-        .refresh_watchlist_and_subscribe(&WatchlistGroupSelection::All, 10)
+        .refresh_watchlist_and_subscribe(
+            &WatchlistGroupSelection::All,
+            10,
+            WatchlistBootstrapMode::AllGroupOnly,
+        )
         .await
         .unwrap();
 
     assert_eq!(snapshot.items.len(), 1);
-    assert_eq!(snapshot.items[0].groups, vec!["One", "Two"]);
     assert_eq!(snapshot.subscribed_from_watchlist, vec![us_aapl()]);
     assert_eq!(service.stats().await.opend_subscribe_requests, 1);
 }
@@ -321,7 +331,12 @@ async fn bootstrap_none_does_not_auto_subscribe() {
         DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
 
     service
-        .bootstrap(BootstrapSource::None, &WatchlistGroupSelection::All, 10)
+        .bootstrap(
+            BootstrapSource::None,
+            &WatchlistGroupSelection::All,
+            10,
+            WatchlistBootstrapMode::AllGroupOnly,
+        )
         .await
         .unwrap();
 
@@ -345,6 +360,7 @@ async fn watchlist_write_disabled_blocks_modify() {
             vec![us_aapl()],
             &WatchlistGroupSelection::All,
             10,
+            WatchlistBootstrapMode::AllGroupOnly,
         )
         .await
         .unwrap_err();

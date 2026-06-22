@@ -63,6 +63,7 @@ async fn run() -> Result<(), MooError> {
             runtime_config.watchlist_groups.clone(),
             runtime_config.watchlist_max_groups,
             runtime_config.enable_watchlist_write,
+            runtime_config.watchlist_bootstrap_mode.clone(),
         )
         .await;
 
@@ -72,6 +73,7 @@ async fn run() -> Result<(), MooError> {
                 .refresh_watchlist_and_subscribe(
                     &runtime_config.watchlist_groups,
                     runtime_config.watchlist_max_groups,
+                    runtime_config.watchlist_bootstrap_mode.clone(),
                 )
                 .await
             {

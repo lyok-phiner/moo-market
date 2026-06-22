@@ -28,7 +28,7 @@ use crate::{
             PersistedSubscription, SubscriberId, SubscriptionKey, SubscriptionTable,
         },
         watchlist::{build_watchlist_snapshot, modify_watchlist},
-        BootstrapSource, WatchlistGroupSelection,
+        BootstrapSource, WatchlistBootstrapMode, WatchlistGroupSelection,
     },
     MooError,
 };
@@ -160,6 +160,7 @@ struct Inner {
     enable_watchlist_write: bool,
     watchlist_groups: WatchlistGroupSelection,
     watchlist_max_groups: usize,
+    watchlist_bootstrap_mode: WatchlistBootstrapMode,
 }
 
 impl DaemonService {
@@ -185,6 +186,7 @@ impl DaemonService {
             inner: Arc::new(Mutex::new(Inner {
                 watchlist_snapshot: WatchlistSnapshot::empty(),
                 watchlist_max_groups: 10,
+                watchlist_bootstrap_mode: WatchlistBootstrapMode::AllGroupOnly,
                 ..Inner::default()
             })),
             min_subscription_duration,
@@ -201,11 +203,13 @@ impl DaemonService {
         groups: WatchlistGroupSelection,
         max_groups: usize,
         write_enabled: bool,
+        mode: WatchlistBootstrapMode,
     ) {
         let mut inner = self.inner.lock().await;
         inner.watchlist_groups = groups;
         inner.watchlist_max_groups = max_groups;
         inner.enable_watchlist_write = write_enabled;
+        inner.watchlist_bootstrap_mode = mode;
     }
 
     pub fn start_push_router(&self) {
@@ -320,10 +324,11 @@ impl DaemonService {
         source: BootstrapSource,
         groups: &WatchlistGroupSelection,
         max_groups: usize,
+        mode: WatchlistBootstrapMode,
     ) -> Result<(), MooError> {
         match source {
             BootstrapSource::Watchlist => self
-                .refresh_watchlist_and_subscribe(groups, max_groups)
+                .refresh_watchlist_and_subscribe(groups, max_groups, mode)
                 .await
                 .map(|_| ()),
             BootstrapSource::State | BootstrapSource::None => Ok(()),
@@ -333,11 +338,15 @@ impl DaemonService {
     pub async fn refresh_configured_watchlist_and_subscribe(
         &self,
     ) -> Result<WatchlistSnapshot, MooError> {
-        let (groups, max_groups) = {
+        let (groups, max_groups, mode) = {
             let inner = self.inner.lock().await;
-            (inner.watchlist_groups.clone(), inner.watchlist_max_groups)
+            (
+                inner.watchlist_groups.clone(),
+                inner.watchlist_max_groups,
+                inner.watchlist_bootstrap_mode.clone(),
+            )
         };
-        self.refresh_watchlist_and_subscribe(&groups, max_groups)
+        self.refresh_watchlist_and_subscribe(&groups, max_groups, mode)
             .await
     }
 
@@ -345,8 +354,10 @@ impl DaemonService {
         &self,
         groups: &WatchlistGroupSelection,
         max_groups: usize,
+        mode: WatchlistBootstrapMode,
     ) -> Result<WatchlistSnapshot, MooError> {
-        let snapshot = build_watchlist_snapshot(self.client.as_ref(), groups, max_groups).await?;
+        let snapshot =
+            build_watchlist_snapshot(self.client.as_ref(), groups, max_groups, mode).await?;
         self.restore_global_subscriptions(
             snapshot
                 .subscribed_from_watchlist
@@ -370,11 +381,15 @@ impl DaemonService {
         op: WatchlistModifyOp,
         securities: Vec<Security>,
     ) -> Result<WatchlistSnapshot, MooError> {
-        let (groups, max_groups) = {
+        let (groups, max_groups, mode) = {
             let inner = self.inner.lock().await;
-            (inner.watchlist_groups.clone(), inner.watchlist_max_groups)
+            (
+                inner.watchlist_groups.clone(),
+                inner.watchlist_max_groups,
+                inner.watchlist_bootstrap_mode.clone(),
+            )
         };
-        self.modify_watchlist(group_name, op, securities, &groups, max_groups)
+        self.modify_watchlist(group_name, op, securities, &groups, max_groups, mode)
             .await
     }
 
@@ -385,6 +400,7 @@ impl DaemonService {
         securities: Vec<Security>,
         groups: &WatchlistGroupSelection,
         max_groups: usize,
+        mode: WatchlistBootstrapMode,
     ) -> Result<WatchlistSnapshot, MooError> {
         if !self.inner.lock().await.enable_watchlist_write {
             return Err(MooError::InvalidConfig(
@@ -393,7 +409,7 @@ impl DaemonService {
             ));
         }
         modify_watchlist(self.client.as_ref(), group_name, op, securities).await?;
-        self.refresh_watchlist_and_subscribe(groups, max_groups)
+        self.refresh_watchlist_and_subscribe(groups, max_groups, mode)
             .await
     }
 

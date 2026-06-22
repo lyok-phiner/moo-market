@@ -63,11 +63,20 @@ pub enum GetSnapshotSource {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct WatchlistSnapshot {
     pub source: WatchlistSource,
+    pub load_status: WatchlistLoadStatus,
     pub groups: Vec<WatchlistGroup>,
     pub items: Vec<WatchlistItem>,
     pub ignored_for_subscription: Vec<IgnoredWatchlistItem>,
     pub subscribed_from_watchlist: Vec<Security>,
     pub warnings: Vec<WatchlistWarning>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum WatchlistLoadStatus {
+    Complete,
+    Partial,
+    Empty,
+    Failed,
 }
 
 impl Default for WatchlistSnapshot {
@@ -80,6 +89,7 @@ impl WatchlistSnapshot {
     pub fn empty() -> Self {
         Self {
             source: WatchlistSource::Empty,
+            load_status: WatchlistLoadStatus::Empty,
             groups: Vec::new(),
             items: Vec::new(),
             ignored_for_subscription: Vec::new(),
@@ -91,6 +101,7 @@ impl WatchlistSnapshot {
     pub fn unavailable(message: impl Into<String>) -> Self {
         Self {
             source: WatchlistSource::Unavailable,
+            load_status: WatchlistLoadStatus::Failed,
             groups: Vec::new(),
             items: Vec::new(),
             ignored_for_subscription: Vec::new(),

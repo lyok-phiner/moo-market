@@ -13,6 +13,19 @@ pub enum BootstrapSource {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum WatchlistBootstrapMode {
+    /// Read only the "All" group (contains full watchlist).
+    #[default]
+    AllGroupOnly,
+    /// Read groups specified in MOO_WATCHLIST_GROUPS or all groups.
+    SelectedGroups,
+    /// Read only custom groups.
+    CustomGroups,
+    /// Read all groups (for diagnostic purposes).
+    AllGroups,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum WatchlistGroupSelection {
     #[default]
     All,
@@ -28,6 +41,7 @@ pub struct DaemonRuntimeConfig {
     pub watchlist_groups: WatchlistGroupSelection,
     pub watchlist_max_groups: usize,
     pub enable_watchlist_write: bool,
+    pub watchlist_bootstrap_mode: WatchlistBootstrapMode,
 }
 
 impl Default for DaemonRuntimeConfig {
@@ -40,6 +54,7 @@ impl Default for DaemonRuntimeConfig {
             watchlist_groups: WatchlistGroupSelection::All,
             watchlist_max_groups: 10,
             enable_watchlist_write: false,
+            watchlist_bootstrap_mode: WatchlistBootstrapMode::AllGroupOnly,
         }
     }
 }
@@ -52,6 +67,7 @@ impl DaemonRuntimeConfig {
     pub const WATCHLIST_GROUPS_ENV: &'static str = "MOO_WATCHLIST_GROUPS";
     pub const WATCHLIST_MAX_GROUPS_ENV: &'static str = "MOO_WATCHLIST_MAX_GROUPS";
     pub const ENABLE_WATCHLIST_WRITE_ENV: &'static str = "MOO_ENABLE_WATCHLIST_WRITE";
+    pub const BOOTSTRAP_MODE_ENV: &'static str = "MOO_WATCHLIST_BOOTSTRAP_MODE";
 
     pub fn from_env() -> Result<Self, MooError> {
         let mut config = Self::default();
@@ -107,6 +123,9 @@ impl DaemonRuntimeConfig {
             config.enable_watchlist_write =
                 parse_bool_env(Self::ENABLE_WATCHLIST_WRITE_ENV, &enabled)?;
         }
+        if let Ok(mode) = std::env::var(Self::BOOTSTRAP_MODE_ENV) {
+            config.watchlist_bootstrap_mode = parse_bootstrap_mode(&mode)?;
+        }
         Ok(config)
     }
 }
@@ -147,6 +166,19 @@ fn parse_watchlist_groups(value: &str) -> Result<WatchlistGroupSelection, MooErr
         )));
     }
     Ok(WatchlistGroupSelection::Names(names))
+}
+
+fn parse_bootstrap_mode(value: &str) -> Result<WatchlistBootstrapMode, MooError> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "all_group_only" => Ok(WatchlistBootstrapMode::AllGroupOnly),
+        "selected_groups" => Ok(WatchlistBootstrapMode::SelectedGroups),
+        "custom_groups" => Ok(WatchlistBootstrapMode::CustomGroups),
+        "all_groups" => Ok(WatchlistBootstrapMode::AllGroups),
+        other => Err(MooError::InvalidConfig(format!(
+            "{} must be all_group_only, selected_groups, custom_groups, or all_groups; got {other}",
+            DaemonRuntimeConfig::BOOTSTRAP_MODE_ENV
+        ))),
+    }
 }
 
 fn parse_bool_env(name: &str, value: &str) -> Result<bool, MooError> {

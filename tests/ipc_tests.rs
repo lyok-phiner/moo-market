@@ -4,8 +4,8 @@ use moo::{
         IpcFrameReadError,
     },
     BasicQuote, GetSnapshotResult, GetSnapshotSource, IpcMessage, IpcRequest, IpcResponse,
-    JsonIpcCodec, Market, Security, SubType, WatchlistGroup, WatchlistGroupType, WatchlistModifyOp,
-    WatchlistSnapshot, WatchlistSource,
+    JsonIpcCodec, Market, Security, SubType, WatchlistGroup, WatchlistGroupType,
+    WatchlistLoadStatus, WatchlistModifyOp, WatchlistSnapshot, WatchlistSource,
 };
 use tokio::io::duplex;
 
@@ -19,6 +19,7 @@ fn us_aapl() -> Security {
 fn sample_watchlist_snapshot() -> WatchlistSnapshot {
     WatchlistSnapshot {
         source: WatchlistSource::Empty,
+        load_status: WatchlistLoadStatus::Empty,
         groups: vec![WatchlistGroup {
             name: "Tech".to_string(),
             group_type: WatchlistGroupType::Custom,

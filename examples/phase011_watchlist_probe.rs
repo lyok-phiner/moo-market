@@ -10,8 +10,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Ok(groups) => {
             println!("group count: {}", groups.len());
             for group in &groups {
-                let utf8_status = if group.raw_name_hex.is_some() {
-                    format!("non-UTF8 (hex: {})", group.raw_name_hex.as_ref().unwrap())
+                let utf8_status = if let Some(hex) = &group.raw_name_hex {
+                    format!("non-UTF8 (hex: {hex})")
                 } else {
                     "UTF-8 OK".to_string()
                 };
@@ -29,7 +29,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     Ok(items) => {
                         println!("item count: {}", items.len());
                         let us_count = items.iter().filter(|i| i.is_us_market).count();
-                        let us_eligible = items.iter().filter(|i| i.eligible_for_auto_subscribe).count();
+                        let us_eligible = items
+                            .iter()
+                            .filter(|i| i.eligible_for_auto_subscribe)
+                            .count();
                         let non_us = items.len() - us_count;
                         println!(
                             "  US items: {us_count}, eligible for auto-subscribe: {us_eligible}, non-US: {non_us}"
@@ -37,7 +40,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         for item in items.iter().take(5) {
                             println!(
                                 "  item: sec={:?} name={:?} us={} eligible={}",
-                                item.security, item.name, item.is_us_market, item.eligible_for_auto_subscribe
+                                item.security,
+                                item.name,
+                                item.is_us_market,
+                                item.eligible_for_auto_subscribe
                             );
                         }
                         if items.len() > 5 {
@@ -61,8 +67,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let write_enabled = std::env::var("MOO_ENABLE_WATCHLIST_WRITE").as_deref() == Ok("true");
     let test_write = std::env::var("MOO_PHASE011_TEST_WATCHLIST_WRITE").as_deref() == Ok("true");
     if write_enabled && test_write {
-        let group_name = std::env::var("MOO_PHASE011_TEST_GROUP")
-            .unwrap_or_else(|_| "Test".to_string());
+        let group_name = std::env::var("MOO_PHASE011_TEST_GROUP").unwrap_or_else(|_| "Test".into());
         println!("Write is enabled (be careful!), test_group={group_name}");
         println!("No actual modify performed");
     } else {

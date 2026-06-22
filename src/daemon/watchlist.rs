@@ -2,10 +2,11 @@ use std::collections::{BTreeMap, HashSet};
 
 use crate::{
     api::{
-        Market, Security, WatchlistGroup, WatchlistIgnoreReason, WatchlistItem, WatchlistModifyOp,
-        WatchlistSnapshot, WatchlistSource, WatchlistWarning,
+        Market, Security, WatchlistGroup, WatchlistGroupType, WatchlistIgnoreReason, WatchlistItem,
+        WatchlistLoadStatus, WatchlistModifyOp, WatchlistSnapshot, WatchlistSource,
+        WatchlistWarning,
     },
-    daemon::{DaemonWatchlistClient, WatchlistGroupSelection},
+    daemon::{DaemonWatchlistClient, WatchlistBootstrapMode, WatchlistGroupSelection},
     MooError,
 };
 
@@ -13,10 +14,11 @@ pub(crate) async fn build_watchlist_snapshot(
     client: &dyn DaemonWatchlistClient,
     selection: &crate::daemon::WatchlistGroupSelection,
     max_groups: usize,
+    mode: WatchlistBootstrapMode,
 ) -> Result<WatchlistSnapshot, MooError> {
     let groups = client.get_user_security_groups().await?;
     let mut warnings = Vec::new();
-    let selected = select_groups(&groups, selection, max_groups, &mut warnings);
+    let selected = select_groups(&groups, selection, max_groups, mode, &mut warnings);
     let mut by_security = BTreeMap::<String, WatchlistItem>::new();
 
     for group in &selected {
@@ -44,9 +46,23 @@ pub(crate) async fn build_watchlist_snapshot(
     } else {
         WatchlistSource::OpendServer
     };
+    let has_failures = warnings
+        .iter()
+        .any(|w| w.code == "watchlist_group_read_failed");
+    let has_empty = !has_failures && items.is_empty() && !groups.is_empty();
+    let load_status = if has_failures {
+        WatchlistLoadStatus::Partial
+    } else if groups.is_empty() && items.is_empty() {
+        WatchlistLoadStatus::Empty
+    } else if has_empty {
+        WatchlistLoadStatus::Partial
+    } else {
+        WatchlistLoadStatus::Complete
+    };
 
     Ok(WatchlistSnapshot {
         source,
+        load_status,
         groups,
         items,
         ignored_for_subscription,
@@ -70,15 +86,36 @@ fn select_groups(
     groups: &[WatchlistGroup],
     selection: &WatchlistGroupSelection,
     max_groups: usize,
+    mode: WatchlistBootstrapMode,
     warnings: &mut Vec<WatchlistWarning>,
 ) -> Vec<WatchlistGroup> {
-    let mut selected = match selection {
-        WatchlistGroupSelection::All => groups.to_vec(),
-        WatchlistGroupSelection::Names(names) => groups
-            .iter()
-            .filter(|group| names.iter().any(|name| name == &group.name))
-            .cloned()
-            .collect(),
+    let mut selected = match mode {
+        WatchlistBootstrapMode::AllGroupOnly => {
+            // Only the "All" group (contains full watchlist)
+            groups
+                .iter()
+                .filter(|g| g.name.eq_ignore_ascii_case("all"))
+                .cloned()
+                .collect()
+        }
+        WatchlistBootstrapMode::CustomGroups => {
+            // Only custom groups (group_type = Custom)
+            groups
+                .iter()
+                .filter(|g| g.group_type == WatchlistGroupType::Custom)
+                .cloned()
+                .collect()
+        }
+        WatchlistBootstrapMode::AllGroups | WatchlistBootstrapMode::SelectedGroups => {
+            match selection {
+                WatchlistGroupSelection::All => groups.to_vec(),
+                WatchlistGroupSelection::Names(names) => groups
+                    .iter()
+                    .filter(|group| names.iter().any(|name| name == &group.name))
+                    .cloned()
+                    .collect(),
+            }
+        }
     };
     if selected.len() > max_groups {
         warnings.push(WatchlistWarning {
