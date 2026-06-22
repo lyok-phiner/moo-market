@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use moo::{
     api::{Market, Security},
     ipc::{
@@ -89,8 +87,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     println!("  PASS");
 
-    rate_limit_pause().await;
-
     // --- 3. AddSymbolsToCustomGroup ---
     println!();
     println!("--- 3. AddSymbolsToCustomGroup (US.AAPL) ---");
@@ -133,8 +129,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     println!("  PASS");
 
-    rate_limit_pause().await;
-
     // --- 4. RemoveSymbolsFromCustomGroup ---
     println!();
     println!("--- 4. RemoveSymbolsFromCustomGroup (US.AAPL) ---");
@@ -176,8 +170,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     println!("  PASS");
-
-    rate_limit_pause().await;
 
     // --- 5. SetCustomGroupSymbols [AAPL] ---
     println!();
@@ -228,8 +220,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         has_set_warnings
     );
 
-    rate_limit_pause().await;
-
     // --- 6. Restore to initial state ---
     println!();
     println!("--- 6. Restore to before_state ---");
@@ -273,8 +263,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     println!("  PASS");
-
-    rate_limit_pause().await;
 
     // --- 7. Final verification ---
     println!();
@@ -333,15 +321,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!();
     println!("=== Phase 018 Probe Complete — All PASS ===");
     Ok(())
-}
-
-/// Sleep between mutation steps to avoid OpenD rate limit (10 calls / 30s).
-async fn rate_limit_pause() {
-    let ms = std::env::var("MOO_PHASE018_PAUSE_MS")
-        .ok()
-        .and_then(|v| v.parse::<u64>().ok())
-        .unwrap_or(3500);
-    tokio::time::sleep(Duration::from_millis(ms)).await;
 }
 
 async fn send_recv(

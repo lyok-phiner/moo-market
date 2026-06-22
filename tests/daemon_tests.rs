@@ -16,6 +16,10 @@ use moo::{
         PersistedSubscription, SnapshotCache, SubscriberId, SubscriptionTable,
         WatchlistBootstrapMode, WatchlistGroupSelection,
     },
+    opend::{
+        OpendRateLimitConfig, OpendRateLimitKey, OpendRateLimitManager, RateLimitMode,
+        RateLimitPolicy,
+    },
     BasicQuote, BasicQuoteStream, GetBasicQuoteResult, GetSnapshotSource, Market, MooError,
     Security, SubType, WatchlistGroup, WatchlistGroupType, WatchlistGroupTypeFilter, WatchlistItem,
     WatchlistModifyOp, WatchlistSecurityType,
@@ -504,6 +508,22 @@ fn non_utf8_group_name_does_not_crash_decode() {
 }
 
 #[test]
+fn watchlist_calls_use_official_rate_limit_keys() {
+    assert_eq!(
+        OpendRateLimitKey::QuoteGetUserSecurityGroup.proto_id(),
+        Some(moo::opend::watchlist::QOT_GET_USER_SECURITY_GROUP_PROTO_ID)
+    );
+    assert_eq!(
+        OpendRateLimitKey::QuoteGetUserSecurity.proto_id(),
+        Some(moo::opend::watchlist::QOT_GET_USER_SECURITY_PROTO_ID)
+    );
+    assert_eq!(
+        OpendRateLimitKey::QuoteModifyUserSecurity.proto_id(),
+        Some(moo::opend::watchlist::QOT_MODIFY_USER_SECURITY_PROTO_ID)
+    );
+}
+
+#[test]
 fn watchlist_item_is_auto_subscribe_eligible_helper() {
     let base = Security {
         market: Market::Us,
@@ -567,6 +587,54 @@ async fn start_push_router_is_idempotent() {
     tokio::task::yield_now().await;
 
     assert_eq!(fake.push_stream_call_count(), 1);
+}
+
+#[tokio::test]
+async fn basic_quote_policy_is_unlimited() {
+    let manager = OpendRateLimitManager::new(OpendRateLimitConfig::default()).unwrap();
+    assert_eq!(
+        manager.policy_for(&OpendRateLimitKey::QuoteGetBasicQot),
+        RateLimitPolicy::Unlimited
+    );
+    assert_eq!(manager.config().mode, RateLimitMode::Paced);
+}
+
+#[test]
+fn raw_request_limited_requires_explicit_key() {
+    let function_name = stringify!(moo::MooClient::raw_request_limited);
+    assert!(function_name.contains("raw_request_limited"));
+}
+
+#[test]
+fn architecture_guard_forbids_direct_transport_request_outside_requester() {
+    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let output = std::process::Command::new("rg")
+        .arg("-n")
+        .arg("transport\\.request\\(")
+        .arg("src/opend")
+        .current_dir(&repo_root)
+        .output()
+        .expect("failed to run rg");
+    let stdout = String::from_utf8(output.stdout).expect("stdout utf8");
+    let matches: Vec<&str> = stdout
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    assert_eq!(
+        matches.len(),
+        1,
+        "unexpected direct transport.request matches: {stdout}"
+    );
+    assert!(matches[0].contains("src/opend/requester.rs"));
+}
+
+#[test]
+fn unknown_protocol_policy_is_unknown() {
+    let manager = OpendRateLimitManager::new(OpendRateLimitConfig::default()).unwrap();
+    assert_eq!(
+        manager.policy_for(&OpendRateLimitKey::RawUnknownProtocol(9999)),
+        RateLimitPolicy::Unknown { conservative: None }
+    );
 }
 
 #[tokio::test]

@@ -8,6 +8,7 @@ pub mod stats;
 pub mod subscription_table;
 mod watchlist;
 
+pub use crate::opend::is_opend_rate_limit_error;
 pub use lifecycle::{
     cleanup_socket_path, load_persisted_subscriptions_for_startup, prepare_socket_path,
     restore_persisted_subscriptions, BootstrapSource, DaemonRuntimeConfig, DaemonStatus,
@@ -21,4 +22,4 @@ pub use stats::DaemonStats;
 pub use subscription_table::{
     PersistedSubscription, SubscriberId, SubscriptionKey, SubscriptionTable,
 };
-pub use watchlist::{is_opend_rate_limit_error, CustomGroupCache};
+pub use watchlist::CustomGroupCache;

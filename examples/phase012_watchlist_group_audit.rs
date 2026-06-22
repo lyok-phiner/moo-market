@@ -34,7 +34,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             req.encode_to_vec()
         };
         println!("--- GetUserSecurityGroup(GroupType::{gt_name}) proto_id=3222 ---");
-        match client.raw_request(3222, request_builder()).await {
+        match client
+            .raw_request_limited(
+                moo::OpendRateLimitKey::QuoteGetUserSecurityGroup,
+                3222,
+                request_builder(),
+            )
+            .await
+        {
             Ok(packet) => {
                 use prost::Message;
                 match moo::proto::qot_get_user_security_group::Response::decode(packet.body) {
@@ -73,7 +80,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         use prost::Message;
         let req = moo::opend::watchlist::build_get_user_security_group_request(group_type);
         let bytes = req.encode_to_vec();
-        let packet = client.raw_request(3222, bytes).await?;
+        let packet = client
+            .raw_request_limited(
+                moo::OpendRateLimitKey::QuoteGetUserSecurityGroup,
+                3222,
+                bytes,
+            )
+            .await?;
         let response = moo::proto::qot_get_user_security_group::Response::decode(packet.body)?;
         let groups = response.s2c.map(|s| s.group_list).unwrap_or_default();
         println!("Total groups: {}", groups.len());
@@ -91,7 +104,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 i, group.group_name, group.group_type
             );
 
-            match client.raw_request(3213, sec_bytes).await {
+            match client
+                .raw_request_limited(
+                    moo::OpendRateLimitKey::QuoteGetUserSecurity,
+                    3213,
+                    sec_bytes,
+                )
+                .await
+            {
                 Ok(packet) => {
                     use prost::Message;
                     match moo::proto::qot_get_user_security::Response::decode(packet.body) {

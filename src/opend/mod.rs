@@ -1,12 +1,20 @@
 pub mod get_basic_quote;
 pub mod init_connect;
 pub mod market_state;
+pub mod rate_limit;
+pub mod requester;
 pub mod subscribe;
 pub mod watchlist;
 
 pub use get_basic_quote::{get_basic_quote, QOT_GET_BASIC_QOT_PROTO_ID};
 pub use init_connect::{init_connect, InitConnectInfo, INIT_CONNECT_PROTO_ID};
 pub use market_state::{get_market_state, GET_MARKET_STATE_PROTO_ID};
+pub use rate_limit::{
+    is_opend_rate_limit_error, OpendRateLimitConfig, OpendRateLimitKey, OpendRateLimitManager,
+    RateLimitBucketStats, RateLimitDecision, RateLimitManagerStats, RateLimitMode, RateLimitPolicy,
+    RateLimitPolicySnapshot,
+};
+pub use requester::OpendRequester;
 pub use subscribe::{subscribe, unsubscribe, QOT_SUB_PROTO_ID, QOT_UPDATE_BASIC_QOT_PROTO_ID};
 pub use watchlist::{
     build_get_user_security_group_request, build_get_user_security_request,

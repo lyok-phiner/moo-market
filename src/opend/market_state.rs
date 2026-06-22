@@ -2,15 +2,16 @@ use prost::Message;
 
 use crate::{
     api::{Market, MarketState, MarketStateKind, MarketStateSource, Security},
-    proto,
-    transport::OpendTransport,
-    MooError,
+    opend::OpendRateLimitKey,
+    proto, MooError,
 };
+
+use super::OpendRequester;
 
 pub const GET_MARKET_STATE_PROTO_ID: u32 = 3223;
 
 pub async fn get_market_state(
-    transport: &OpendTransport,
+    requester: &OpendRequester,
     securities: Vec<Security>,
 ) -> Result<Vec<MarketState>, MooError> {
     let request = proto::qot_get_market_state::Request {
@@ -19,8 +20,12 @@ pub async fn get_market_state(
             header: None,
         },
     };
-    let packet = transport
-        .request(GET_MARKET_STATE_PROTO_ID, request.encode_to_vec())
+    let packet = requester
+        .request(
+            OpendRateLimitKey::QuoteGetMarketState,
+            GET_MARKET_STATE_PROTO_ID,
+            request.encode_to_vec(),
+        )
         .await?;
     let response = proto::qot_get_market_state::Response::decode(packet.body)
         .map_err(|err| MooError::ProtobufDecode(err.to_string()))?;

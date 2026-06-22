@@ -1,8 +1,13 @@
+use std::sync::Arc;
+
 use tokio::sync::broadcast;
 
 use crate::{
     config::MooConfig,
-    opend::{self, InitConnectInfo},
+    opend::{
+        self, InitConnectInfo, OpendRateLimitConfig, OpendRateLimitKey, OpendRateLimitManager,
+        OpendRequester,
+    },
     transport::{codec::OpendPacket, OpendTransport},
     MooError,
 };
@@ -19,63 +24,83 @@ use super::{
 };
 
 pub struct MooClient {
-    transport: OpendTransport,
+    requester: OpendRequester,
 }
 
 impl MooClient {
     pub async fn connect(config: MooConfig) -> Result<Self, MooError> {
-        let transport = OpendTransport::connect(&config).await?;
-        Ok(Self { transport })
+        let transport = Arc::new(OpendTransport::connect(&config).await?);
+        let rate_limits = Arc::new(OpendRateLimitManager::new(
+            OpendRateLimitConfig::from_env()?
+        )?);
+        let requester = OpendRequester::new(transport, rate_limits);
+        Ok(Self { requester })
+    }
+
+    pub fn with_requester(requester: OpendRequester) -> Self {
+        Self { requester }
     }
 
     pub async fn init_connect(&self) -> Result<InitConnectInfo, MooError> {
-        opend::init_connect(&self.transport).await
+        opend::init_connect(&self.requester).await
     }
 
     pub async fn get_market_state(
         &self,
         securities: Vec<Security>,
     ) -> Result<Vec<MarketState>, MooError> {
-        opend::get_market_state(&self.transport, securities).await
+        opend::get_market_state(&self.requester, securities).await
     }
 
     pub async fn get_basic_quote(
         &self,
         securities: Vec<Security>,
     ) -> Result<Vec<GetBasicQuoteResult>, MooError> {
-        opend::get_basic_quote(&self.transport, securities).await
+        opend::get_basic_quote(&self.requester, securities).await
     }
 
     pub async fn get_user_security_groups(&self) -> Result<Vec<WatchlistGroup>, MooError> {
-        opend::get_user_security_groups(&self.transport).await
+        opend::get_user_security_groups(&self.requester).await
     }
 
     pub async fn get_user_security_groups_by_type(
         &self,
         group_type: WatchlistGroupTypeFilter,
     ) -> Result<Vec<WatchlistGroup>, MooError> {
-        opend::get_user_security_groups_by_type(&self.transport, group_type.to_group_type_i32())
+        opend::get_user_security_groups_by_type(&self.requester, group_type.to_group_type_i32())
             .await
     }
 
+    #[deprecated(note = "use raw_request_limited with explicit OpendRateLimitKey")]
     pub async fn raw_request(
         &self,
         proto_id: u32,
         body: Vec<u8>,
     ) -> Result<RawOpendResponse, MooError> {
-        let packet = self.transport.request(proto_id, body).await?;
-        Ok(RawOpendResponse {
-            proto_id: packet.proto_id,
-            serial_no: packet.serial_no,
-            body: packet.body,
-        })
+        self.raw_request_limited(
+            OpendRateLimitKey::RawUnknownProtocol(proto_id),
+            proto_id,
+            body,
+        )
+        .await
+    }
+
+    pub async fn raw_request_limited(
+        &self,
+        key: OpendRateLimitKey,
+        proto_id: u32,
+        body: Vec<u8>,
+    ) -> Result<RawOpendResponse, MooError> {
+        self.requester
+            .raw_request_limited(key, proto_id, body)
+            .await
     }
 
     pub async fn get_user_securities(
         &self,
         group_name: &str,
     ) -> Result<Vec<WatchlistItem>, MooError> {
-        opend::get_user_securities(&self.transport, group_name).await
+        opend::get_user_securities(&self.requester, group_name).await
     }
 
     pub async fn modify_user_security(
@@ -84,7 +109,7 @@ impl MooClient {
         op: WatchlistModifyOp,
         securities: Vec<Security>,
     ) -> Result<(), MooError> {
-        opend::modify_user_security(&self.transport, group_name, op, securities).await
+        opend::modify_user_security(&self.requester, group_name, op, securities).await
     }
 
     pub async fn subscribe(
@@ -92,7 +117,7 @@ impl MooClient {
         securities: Vec<Security>,
         sub_types: Vec<SubType>,
     ) -> Result<(), MooError> {
-        opend::subscribe(&self.transport, securities, sub_types).await
+        opend::subscribe(&self.requester, securities, sub_types).await
     }
 
     pub async fn unsubscribe(
@@ -100,12 +125,12 @@ impl MooClient {
         securities: Vec<Security>,
         sub_types: Vec<SubType>,
     ) -> Result<(), MooError> {
-        opend::unsubscribe(&self.transport, securities, sub_types).await
+        opend::unsubscribe(&self.requester, securities, sub_types).await
     }
 
     pub fn subscribe_push_stream(&self) -> BasicQuoteStream {
         BasicQuoteStream {
-            inner: self.transport.subscribe_packets(),
+            inner: self.requester.transport().subscribe_packets(),
         }
     }
 }

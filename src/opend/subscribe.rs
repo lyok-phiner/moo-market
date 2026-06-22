@@ -2,34 +2,38 @@ use prost::Message;
 
 use crate::{
     api::{BasicQuote, SubType},
+    opend::OpendRateLimitKey,
     proto,
-    transport::{codec::OpendPacket, OpendTransport},
+    transport::codec::OpendPacket,
     MooError,
 };
 
-use super::market_state::{from_proto_security, to_proto_security};
+use super::{
+    market_state::{from_proto_security, to_proto_security},
+    OpendRequester,
+};
 
 pub const QOT_SUB_PROTO_ID: u32 = 3001;
 pub const QOT_UPDATE_BASIC_QOT_PROTO_ID: u32 = 3005;
 
 pub async fn subscribe(
-    transport: &OpendTransport,
+    requester: &OpendRequester,
     securities: Vec<crate::api::Security>,
     sub_types: Vec<SubType>,
 ) -> Result<(), MooError> {
-    send_subscription_request(transport, securities, sub_types, true).await
+    send_subscription_request(requester, securities, sub_types, true).await
 }
 
 pub async fn unsubscribe(
-    transport: &OpendTransport,
+    requester: &OpendRequester,
     securities: Vec<crate::api::Security>,
     sub_types: Vec<SubType>,
 ) -> Result<(), MooError> {
-    send_subscription_request(transport, securities, sub_types, false).await
+    send_subscription_request(requester, securities, sub_types, false).await
 }
 
 async fn send_subscription_request(
-    transport: &OpendTransport,
+    requester: &OpendRequester,
     securities: Vec<crate::api::Security>,
     sub_types: Vec<SubType>,
     is_sub_or_unsub: bool,
@@ -50,8 +54,12 @@ async fn send_subscription_request(
         },
     };
 
-    let packet = transport
-        .request(QOT_SUB_PROTO_ID, request.encode_to_vec())
+    let packet = requester
+        .request(
+            OpendRateLimitKey::QuoteSub,
+            QOT_SUB_PROTO_ID,
+            request.encode_to_vec(),
+        )
         .await?;
     let response = proto::qot_sub::Response::decode(packet.body)
         .map_err(|err| MooError::ProtobufDecode(err.to_string()))?;

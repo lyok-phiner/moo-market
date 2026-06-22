@@ -16,7 +16,18 @@ fn config_has_only_connection_env_allowlist() {
             "MOO_OPEND_HOST",
             "MOO_OPEND_PORT",
             "MOO_CONNECT_TIMEOUT_MS",
-            "MOO_REQUEST_TIMEOUT_MS"
+            "MOO_REQUEST_TIMEOUT_MS",
+            "MOO_OPEND_RATE_LIMIT_ENABLED",
+            "MOO_OPEND_RATE_LIMIT_MODE",
+            "MOO_OPEND_RATE_LIMIT_SAFETY_MARGIN_MS",
+            "MOO_RATE_LIMIT_3222_CAPACITY",
+            "MOO_RATE_LIMIT_3222_WINDOW_MS",
+            "MOO_RATE_LIMIT_3213_CAPACITY",
+            "MOO_RATE_LIMIT_3213_WINDOW_MS",
+            "MOO_RATE_LIMIT_3214_CAPACITY",
+            "MOO_RATE_LIMIT_3214_WINDOW_MS",
+            "MOO_RATE_LIMIT_3203_CAPACITY",
+            "MOO_RATE_LIMIT_3203_WINDOW_MS"
         ]
     );
 }

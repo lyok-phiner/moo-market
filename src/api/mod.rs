@@ -1,7 +1,7 @@
 pub mod client;
 pub mod types;
 
-pub use client::{BasicQuoteStream, MooClient};
+pub use client::{BasicQuoteStream, MooClient, RawOpendResponse};
 pub use types::{
     BasicQuote, CustomGroupMutationResult, CustomGroupMutationStatus, CustomGroupSetResult,
     CustomGroupSymbolOp, GetBasicQuoteResult, GetSnapshotResult, GetSnapshotSource,

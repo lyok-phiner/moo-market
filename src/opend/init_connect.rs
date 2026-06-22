@@ -1,6 +1,8 @@
 use prost::Message;
 
-use crate::{proto, transport::OpendTransport, MooError};
+use crate::{opend::OpendRateLimitKey, proto, MooError};
+
+use super::OpendRequester;
 
 pub const INIT_CONNECT_PROTO_ID: u32 = 1001;
 const CLIENT_VERSION: i32 = 100;
@@ -13,7 +15,7 @@ pub struct InitConnectInfo {
     pub raw_proto_version: Option<i32>,
 }
 
-pub async fn init_connect(transport: &OpendTransport) -> Result<InitConnectInfo, MooError> {
+pub async fn init_connect(requester: &OpendRequester) -> Result<InitConnectInfo, MooError> {
     let request = proto::init_connect::Request {
         c2s: proto::init_connect::C2s {
             client_ver: CLIENT_VERSION,
@@ -27,7 +29,9 @@ pub async fn init_connect(transport: &OpendTransport) -> Result<InitConnectInfo,
     };
 
     let body = request.encode_to_vec();
-    let packet = transport.request(INIT_CONNECT_PROTO_ID, body).await?;
+    let packet = requester
+        .request(OpendRateLimitKey::InitConnect, INIT_CONNECT_PROTO_ID, body)
+        .await?;
     let response = proto::init_connect::Response::decode(packet.body)
         .map_err(|err| MooError::ProtobufDecode(err.to_string()))?;
 

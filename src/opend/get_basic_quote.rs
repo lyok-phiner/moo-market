@@ -4,17 +4,18 @@ use prost::Message;
 
 use crate::{
     api::{GetBasicQuoteResult, Security},
-    proto,
-    transport::OpendTransport,
-    MooError,
+    opend::OpendRateLimitKey,
+    proto, MooError,
 };
+
+use super::OpendRequester;
 
 use super::{market_state::to_proto_security, subscribe::basic_quote_from_proto};
 
 pub const QOT_GET_BASIC_QOT_PROTO_ID: u32 = 3004;
 
 pub async fn get_basic_quote(
-    transport: &OpendTransport,
+    requester: &OpendRequester,
     securities: Vec<Security>,
 ) -> Result<Vec<GetBasicQuoteResult>, MooError> {
     let request = proto::qot_get_basic_qot::Request {
@@ -23,8 +24,12 @@ pub async fn get_basic_quote(
             header: None,
         },
     };
-    let packet = transport
-        .request(QOT_GET_BASIC_QOT_PROTO_ID, request.encode_to_vec())
+    let packet = requester
+        .request(
+            OpendRateLimitKey::QuoteGetBasicQot,
+            QOT_GET_BASIC_QOT_PROTO_ID,
+            request.encode_to_vec(),
+        )
         .await?;
     let response = proto::qot_get_basic_qot::Response::decode(packet.body)
         .map_err(|err| MooError::ProtobufDecode(err.to_string()))?;

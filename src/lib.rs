@@ -26,4 +26,8 @@ pub use error::MooError;
 pub use ipc::{
     IpcCodec, IpcMessage, IpcRequest, IpcResponse, IpcServer, IpcServerConfig, JsonIpcCodec,
 };
-pub use opend::InitConnectInfo;
+pub use opend::{
+    InitConnectInfo, OpendRateLimitConfig, OpendRateLimitKey, OpendRateLimitManager,
+    OpendRequester, RateLimitBucketStats, RateLimitDecision, RateLimitManagerStats, RateLimitMode,
+    RateLimitPolicy, RateLimitPolicySnapshot,
+};

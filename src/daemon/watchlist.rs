@@ -41,15 +41,6 @@ impl CustomGroupCache {
     }
 }
 
-/// Check if a MooError is an OpenD rate-limit / high-frequency error.
-pub fn is_opend_rate_limit_error(err: &MooError) -> bool {
-    let msg = err.to_string().to_lowercase();
-    msg.contains("high frequency")
-        || msg.contains("too frequent")
-        || msg.contains("frequency")
-        || msg.contains("rate limit")
-}
-
 pub(crate) async fn build_watchlist_snapshot(
     client: &dyn DaemonWatchlistClient,
     selection: &crate::daemon::WatchlistGroupSelection,
@@ -589,6 +580,7 @@ fn dedup_auto_subscribe(items: &[WatchlistItem]) -> Vec<Security> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::opend::is_opend_rate_limit_error;
     use std::time::Duration;
 
     #[test]
@@ -660,5 +652,11 @@ mod tests {
     fn test_is_opend_rate_limit_error_timeout() {
         let err = MooError::Timeout;
         assert!(!is_opend_rate_limit_error(&err));
+    }
+
+    #[test]
+    fn test_is_opend_rate_limit_error_too_many_requests() {
+        let err = MooError::Internal("too many requests from opend".to_string());
+        assert!(is_opend_rate_limit_error(&err));
     }
 }

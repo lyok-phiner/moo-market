@@ -6,12 +6,14 @@ use crate::{
         Market, Security, WatchlistGroup, WatchlistGroupType, WatchlistItem, WatchlistModifyOp,
         WatchlistSecurityType,
     },
-    proto,
-    transport::OpendTransport,
-    MooError,
+    opend::OpendRateLimitKey,
+    proto, MooError,
 };
 
-use super::market_state::{from_proto_security, to_proto_security};
+use super::{
+    market_state::{from_proto_security, to_proto_security},
+    OpendRequester,
+};
 
 // Official Futu OpenD protocol IDs from API documentation
 // NOTE: The official Futu OpenD documentation IDs are:
@@ -24,12 +26,13 @@ pub const QOT_GET_USER_SECURITY_PROTO_ID: u32 = 3213;
 pub const QOT_MODIFY_USER_SECURITY_PROTO_ID: u32 = 3214;
 
 pub async fn get_user_security_groups_by_type(
-    transport: &OpendTransport,
+    requester: &OpendRequester,
     group_type: i32,
 ) -> Result<Vec<WatchlistGroup>, MooError> {
     let request = build_get_user_security_group_request(group_type);
-    let packet = transport
+    let packet = requester
         .request(
+            OpendRateLimitKey::QuoteGetUserSecurityGroup,
             QOT_GET_USER_SECURITY_GROUP_PROTO_ID,
             request.encode_to_vec(),
         )
@@ -38,13 +41,14 @@ pub async fn get_user_security_groups_by_type(
 }
 
 pub async fn get_user_security_groups(
-    transport: &OpendTransport,
+    requester: &OpendRequester,
 ) -> Result<Vec<WatchlistGroup>, MooError> {
     let request = build_get_user_security_group_request(
         proto::qot_get_user_security_group::GroupType::All as i32,
     );
-    let packet = transport
+    let packet = requester
         .request(
+            OpendRateLimitKey::QuoteGetUserSecurityGroup,
             QOT_GET_USER_SECURITY_GROUP_PROTO_ID,
             request.encode_to_vec(),
         )
@@ -53,12 +57,16 @@ pub async fn get_user_security_groups(
 }
 
 pub async fn get_user_securities(
-    transport: &OpendTransport,
+    requester: &OpendRequester,
     group_name: &str,
 ) -> Result<Vec<WatchlistItem>, MooError> {
     let request = build_get_user_security_request(group_name);
-    let packet = transport
-        .request(QOT_GET_USER_SECURITY_PROTO_ID, request.encode_to_vec())
+    let packet = requester
+        .request(
+            OpendRateLimitKey::QuoteGetUserSecurity,
+            QOT_GET_USER_SECURITY_PROTO_ID,
+            request.encode_to_vec(),
+        )
         .await?;
     let response = proto::qot_get_user_security::Response::decode(packet.body)
         .map_err(|err| MooError::ProtobufDecode(err.to_string()))?;
@@ -80,14 +88,18 @@ pub async fn get_user_securities(
 }
 
 pub async fn modify_user_security(
-    transport: &OpendTransport,
+    requester: &OpendRequester,
     group_name: &str,
     op: WatchlistModifyOp,
     securities: Vec<Security>,
 ) -> Result<(), MooError> {
     let request = build_modify_user_security_request(group_name, op, securities);
-    let packet = transport
-        .request(QOT_MODIFY_USER_SECURITY_PROTO_ID, request.encode_to_vec())
+    let packet = requester
+        .request(
+            OpendRateLimitKey::QuoteModifyUserSecurity,
+            QOT_MODIFY_USER_SECURITY_PROTO_ID,
+            request.encode_to_vec(),
+        )
         .await?;
     let response = proto::qot_modify_user_security::Response::decode(packet.body)
         .map_err(|err| MooError::ProtobufDecode(err.to_string()))?;
