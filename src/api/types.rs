@@ -116,7 +116,12 @@ impl WatchlistSnapshot {
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum WatchlistSource {
-    OpendServer,
+    CustomGroupsOnly,
+    SelectedCustomGroups,
+    AllGroupOnly,
+    SelectedGroups,
+    AllGroups,
+    None,
     Empty,
     Unavailable,
 }

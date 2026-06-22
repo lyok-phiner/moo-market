@@ -29,6 +29,7 @@ async fn run() -> Result<(), MooError> {
         ipc_socket_path = %runtime_config.ipc_socket_path.display(),
         subscription_state_path = %runtime_config.subscription_state_path.display(),
         bootstrap_source = ?runtime_config.bootstrap_source,
+        watchlist_bootstrap_mode = ?runtime_config.watchlist_bootstrap_mode,
         watchlist_groups = ?runtime_config.watchlist_groups,
         watchlist_max_groups = runtime_config.watchlist_max_groups,
         enable_watchlist_write = runtime_config.enable_watchlist_write,
@@ -80,6 +81,8 @@ async fn run() -> Result<(), MooError> {
             {
                 Ok(snapshot) => {
                     tracing::info!(
+                        source = ?snapshot.source,
+                        load_status = ?snapshot.load_status,
                         groups = snapshot.groups.len(),
                         items = snapshot.items.len(),
                         subscribed = snapshot.subscribed_from_watchlist.len(),

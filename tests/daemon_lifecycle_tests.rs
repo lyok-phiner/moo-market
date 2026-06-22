@@ -1,4 +1,9 @@
-use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
+use std::{
+    future::Future,
+    pin::Pin,
+    sync::{Arc, Mutex as StdMutex, OnceLock},
+    time::Duration,
+};
 
 use moo::{
     cleanup_socket_path,
@@ -14,6 +19,11 @@ use moo::{
     WatchlistItem, WatchlistModifyOp,
 };
 use tokio::sync::Mutex;
+
+fn env_lock() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: OnceLock<StdMutex<()>> = OnceLock::new();
+    LOCK.get_or_init(|| StdMutex::new(())).lock().unwrap()
+}
 
 fn us_aapl() -> Security {
     Security {
@@ -119,17 +129,24 @@ fn daemon_runtime_config_default_values() {
         std::path::PathBuf::from("data/subscriptions.json")
     );
     assert_eq!(config.log_level, "info");
+    assert_eq!(
+        config.watchlist_bootstrap_mode,
+        moo::WatchlistBootstrapMode::CustomGroupsOnly
+    );
 }
 
 #[test]
 fn daemon_runtime_config_env_override() {
+    let _guard = env_lock();
     std::env::set_var("MOO_IPC_SOCKET_PATH", "/tmp/moo-test-env.sock");
     std::env::set_var("MOO_SUBSCRIPTION_STATE_PATH", "data/test-state.json");
     std::env::set_var("MOO_LOG_LEVEL", "debug");
+    std::env::set_var("MOO_WATCHLIST_BOOTSTRAP_MODE", "all_group_only");
     let config = DaemonRuntimeConfig::from_env().unwrap();
     std::env::remove_var("MOO_IPC_SOCKET_PATH");
     std::env::remove_var("MOO_SUBSCRIPTION_STATE_PATH");
     std::env::remove_var("MOO_LOG_LEVEL");
+    std::env::remove_var("MOO_WATCHLIST_BOOTSTRAP_MODE");
 
     assert_eq!(
         config.ipc_socket_path,
@@ -140,6 +157,10 @@ fn daemon_runtime_config_env_override() {
         std::path::PathBuf::from("data/test-state.json")
     );
     assert_eq!(config.log_level, "debug");
+    assert_eq!(
+        config.watchlist_bootstrap_mode,
+        moo::WatchlistBootstrapMode::AllGroupOnly
+    );
 }
 
 #[cfg(unix)]
@@ -188,6 +209,32 @@ fn ipc_status_request_response_serializes() {
     });
     let decoded = codec.decode(&codec.encode(&response).unwrap()).unwrap();
     assert_eq!(decoded, response);
+}
+
+#[test]
+fn daemon_runtime_config_selected_custom_groups_override() {
+    let _guard = env_lock();
+    std::env::set_var("MOO_WATCHLIST_BOOTSTRAP_MODE", "selected_custom_groups");
+    let config = DaemonRuntimeConfig::from_env().unwrap();
+    std::env::remove_var("MOO_WATCHLIST_BOOTSTRAP_MODE");
+
+    assert_eq!(
+        config.watchlist_bootstrap_mode,
+        moo::WatchlistBootstrapMode::SelectedCustomGroups
+    );
+}
+
+#[test]
+fn daemon_runtime_config_none_override() {
+    let _guard = env_lock();
+    std::env::set_var("MOO_WATCHLIST_BOOTSTRAP_MODE", "none");
+    let config = DaemonRuntimeConfig::from_env().unwrap();
+    std::env::remove_var("MOO_WATCHLIST_BOOTSTRAP_MODE");
+
+    assert_eq!(
+        config.watchlist_bootstrap_mode,
+        moo::WatchlistBootstrapMode::None
+    );
 }
 
 #[tokio::test]

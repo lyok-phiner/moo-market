@@ -47,9 +47,9 @@ pub(crate) async fn build_watchlist_snapshot(
     max_groups: usize,
     mode: WatchlistBootstrapMode,
 ) -> Result<WatchlistSnapshot, MooError> {
-    let groups = client.get_user_security_groups().await?;
+    let groups = load_groups_for_mode(client, &mode).await?;
     let mut warnings = Vec::new();
-    let selected = select_groups(&groups, selection, max_groups, mode, &mut warnings);
+    let selected = select_groups(&groups, selection, max_groups, mode.clone(), &mut warnings);
     let mut by_security = BTreeMap::<String, WatchlistItem>::new();
 
     for group in &selected {
@@ -62,6 +62,20 @@ pub(crate) async fn build_watchlist_snapshot(
         }
     }
 
+    if selected.is_empty()
+        && matches!(
+            mode,
+            WatchlistBootstrapMode::CustomGroups
+                | WatchlistBootstrapMode::CustomGroupsOnly
+                | WatchlistBootstrapMode::SelectedCustomGroups
+        )
+    {
+        warnings.push(WatchlistWarning {
+            code: "no_custom_groups_found".to_string(),
+            message: "no custom groups found".to_string(),
+        });
+    }
+
     let items = by_security.into_values().collect::<Vec<_>>();
     let ignored_for_subscription = items
         .iter()
@@ -72,21 +86,14 @@ pub(crate) async fn build_watchlist_snapshot(
         })
         .collect::<Vec<_>>();
     let subscribed_from_watchlist = dedup_auto_subscribe(&items);
-    let source = if groups.is_empty() && items.is_empty() {
-        WatchlistSource::Empty
-    } else {
-        WatchlistSource::OpendServer
-    };
+    let source = derive_watchlist_source(&mode, &selected, &items);
     let has_failures = warnings
         .iter()
         .any(|w| w.code == "watchlist_group_read_failed");
-    let has_empty = !has_failures && items.is_empty() && !groups.is_empty();
     let load_status = if has_failures {
         WatchlistLoadStatus::Partial
-    } else if groups.is_empty() && items.is_empty() {
+    } else if selected.is_empty() && items.is_empty() {
         WatchlistLoadStatus::Empty
-    } else if has_empty {
-        WatchlistLoadStatus::Partial
     } else {
         WatchlistLoadStatus::Complete
     };
@@ -94,7 +101,7 @@ pub(crate) async fn build_watchlist_snapshot(
     Ok(WatchlistSnapshot {
         source,
         load_status,
-        groups,
+        groups: selected,
         items,
         ignored_for_subscription,
         subscribed_from_watchlist,
@@ -458,6 +465,45 @@ pub(crate) async fn set_custom_group_symbols(
     set_custom_group_symbols_without_validation(client, group_name, desired_symbols).await
 }
 
+async fn load_groups_for_mode(
+    client: &dyn DaemonWatchlistClient,
+    mode: &WatchlistBootstrapMode,
+) -> Result<Vec<WatchlistGroup>, MooError> {
+    match mode {
+        WatchlistBootstrapMode::CustomGroups
+        | WatchlistBootstrapMode::CustomGroupsOnly
+        | WatchlistBootstrapMode::SelectedCustomGroups => {
+            client
+                .get_user_security_groups_by_type(WatchlistGroupTypeFilter::Custom)
+                .await
+        }
+        WatchlistBootstrapMode::AllGroupOnly
+        | WatchlistBootstrapMode::SelectedGroups
+        | WatchlistBootstrapMode::AllGroups => client.get_user_security_groups().await,
+        WatchlistBootstrapMode::None => Ok(Vec::new()),
+    }
+}
+
+fn derive_watchlist_source(
+    mode: &WatchlistBootstrapMode,
+    selected: &[WatchlistGroup],
+    items: &[WatchlistItem],
+) -> WatchlistSource {
+    if selected.is_empty() && items.is_empty() {
+        return WatchlistSource::Empty;
+    }
+    match mode {
+        WatchlistBootstrapMode::CustomGroups | WatchlistBootstrapMode::CustomGroupsOnly => {
+            WatchlistSource::CustomGroupsOnly
+        }
+        WatchlistBootstrapMode::SelectedCustomGroups => WatchlistSource::SelectedCustomGroups,
+        WatchlistBootstrapMode::AllGroupOnly => WatchlistSource::AllGroupOnly,
+        WatchlistBootstrapMode::SelectedGroups => WatchlistSource::SelectedGroups,
+        WatchlistBootstrapMode::AllGroups => WatchlistSource::AllGroups,
+        WatchlistBootstrapMode::None => WatchlistSource::None,
+    }
+}
+
 fn select_groups(
     groups: &[WatchlistGroup],
     selection: &WatchlistGroupSelection,
@@ -466,21 +512,13 @@ fn select_groups(
     warnings: &mut Vec<WatchlistWarning>,
 ) -> Vec<WatchlistGroup> {
     let mut selected = match mode {
-        WatchlistBootstrapMode::AllGroupOnly => {
-            // Only the "All" group (contains full watchlist)
-            groups
-                .iter()
-                .filter(|g| g.name.eq_ignore_ascii_case("all"))
-                .cloned()
-                .collect()
-        }
+        WatchlistBootstrapMode::AllGroupOnly => groups
+            .iter()
+            .filter(|g| g.name.eq_ignore_ascii_case("all"))
+            .cloned()
+            .collect(),
         WatchlistBootstrapMode::CustomGroups | WatchlistBootstrapMode::CustomGroupsOnly => {
-            // Only custom groups (group_type = Custom)
-            groups
-                .iter()
-                .filter(|g| g.group_type == WatchlistGroupType::Custom)
-                .cloned()
-                .collect()
+            groups.to_vec()
         }
         WatchlistBootstrapMode::AllGroups | WatchlistBootstrapMode::SelectedGroups => {
             match selection {
@@ -492,33 +530,27 @@ fn select_groups(
                     .collect(),
             }
         }
-        WatchlistBootstrapMode::SelectedCustomGroups => {
-            let custom: Vec<WatchlistGroup> = groups
-                .iter()
-                .filter(|g| g.group_type == WatchlistGroupType::Custom)
-                .cloned()
-                .collect();
-            match selection {
-                WatchlistGroupSelection::All => custom,
-                WatchlistGroupSelection::Names(names) => {
-                    let custom_map: std::collections::HashMap<&str, &WatchlistGroup> =
-                        custom.iter().map(|g| (g.name.as_str(), g)).collect();
-                    let mut result = Vec::new();
-                    for name in names {
-                        match custom_map.get(name.as_str()) {
-                            Some(g) => result.push((*g).clone()),
-                            None => warnings.push(WatchlistWarning {
-                                code: "custom_group_not_found".to_string(),
-                                message: format!(
-                                    "custom group not found: {name}; not falling back to system groups"
-                                ),
-                            }),
-                        }
+        WatchlistBootstrapMode::SelectedCustomGroups => match selection {
+            WatchlistGroupSelection::All => groups.to_vec(),
+            WatchlistGroupSelection::Names(names) => {
+                let custom_map: std::collections::HashMap<&str, &WatchlistGroup> =
+                    groups.iter().map(|g| (g.name.as_str(), g)).collect();
+                let mut result = Vec::new();
+                for name in names {
+                    match custom_map.get(name.as_str()) {
+                        Some(g) => result.push((*g).clone()),
+                        None => warnings.push(WatchlistWarning {
+                            code: "custom_group_not_found".to_string(),
+                            message: format!(
+                                "custom group not found: {name}; not falling back to system groups"
+                            ),
+                        }),
                     }
-                    result
                 }
+                result
             }
-        }
+        },
+        WatchlistBootstrapMode::None => Vec::new(),
     };
     if selected.len() > max_groups {
         warnings.push(WatchlistWarning {

@@ -111,6 +111,9 @@ struct FakeQuoteClient {
     watchlist_groups: Mutex<Vec<WatchlistGroup>>,
     watchlist_items: Mutex<HashMap<String, Vec<WatchlistItem>>>,
     modify_calls: Mutex<Vec<(String, WatchlistModifyOp, Vec<Security>)>>,
+    group_type_calls: Mutex<Vec<WatchlistGroupTypeFilter>>,
+    all_group_calls: AtomicUsize,
+    security_reads: Mutex<Vec<String>>,
     push_stream_calls: AtomicUsize,
 }
 
@@ -142,20 +145,50 @@ impl FakeQuoteClient {
     async fn modify_call_count(&self) -> usize {
         self.modify_calls.lock().await.len()
     }
+
+    async fn group_type_calls(&self) -> Vec<WatchlistGroupTypeFilter> {
+        self.group_type_calls.lock().await.clone()
+    }
+
+    fn all_group_call_count(&self) -> usize {
+        self.all_group_calls.load(Ordering::SeqCst)
+    }
+
+    async fn security_reads(&self) -> Vec<String> {
+        self.security_reads.lock().await.clone()
+    }
 }
 
 impl DaemonWatchlistClient for FakeQuoteClient {
     fn get_user_security_groups<'a>(
         &'a self,
     ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>> {
-        Box::pin(async move { Ok(self.watchlist_groups.lock().await.clone()) })
+        Box::pin(async move {
+            self.all_group_calls.fetch_add(1, Ordering::SeqCst);
+            Ok(self.watchlist_groups.lock().await.clone())
+        })
     }
 
     fn get_user_security_groups_by_type<'a>(
         &'a self,
-        _group_type: WatchlistGroupTypeFilter,
+        group_type: WatchlistGroupTypeFilter,
     ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>> {
-        Box::pin(async move { Ok(self.watchlist_groups.lock().await.clone()) })
+        Box::pin(async move {
+            self.group_type_calls.lock().await.push(group_type.clone());
+            let groups = self.watchlist_groups.lock().await.clone();
+            let filtered = match group_type {
+                WatchlistGroupTypeFilter::Custom => groups
+                    .into_iter()
+                    .filter(|group| group.group_type == WatchlistGroupType::Custom)
+                    .collect(),
+                WatchlistGroupTypeFilter::System => groups
+                    .into_iter()
+                    .filter(|group| group.group_type == WatchlistGroupType::System)
+                    .collect(),
+                WatchlistGroupTypeFilter::All => groups,
+            };
+            Ok(filtered)
+        })
     }
 
     fn get_user_securities<'a>(
@@ -163,6 +196,10 @@ impl DaemonWatchlistClient for FakeQuoteClient {
         group_name: &'a str,
     ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistItem>, MooError>> + Send + 'a>> {
         Box::pin(async move {
+            self.security_reads
+                .lock()
+                .await
+                .push(group_name.to_string());
             Ok(self
                 .watchlist_items
                 .lock()
@@ -281,9 +318,8 @@ async fn delayed_unsubscribe_timing_window_can_be_modeled() {
 }
 
 #[tokio::test]
-async fn watchlist_bootstrap_auto_subscribes_us_equity_trust_and_retains_non_us() {
+async fn default_bootstrap_calls_custom_only_and_auto_subscribes_eligible_symbols() {
     let fake = Arc::new(FakeQuoteClient::default());
-    // Use different securities to avoid dedup merging them
     let us_trust = Security {
         market: Market::Us,
         code: "IGV".to_string(),
@@ -293,17 +329,33 @@ async fn watchlist_bootstrap_auto_subscribes_us_equity_trust_and_retains_non_us(
         code: "SPY".to_string(),
     };
     fake.set_watchlist(
-        vec![watchlist_group("All")],
-        vec![(
-            "All",
-            vec![
-                watchlist_item(us_aapl()), // US equity -> subscribe
-                watchlist_item_with_type(us_trust, WatchlistSecurityType::Trust), // US trust -> subscribe
-                watchlist_item_with_type(us_etf, WatchlistSecurityType::Etf), // US ETF -> subscribe
-                watchlist_item_with_type(us_nvda(), WatchlistSecurityType::Unknown(8)), // US option/drv -> ignored unsupported
-                watchlist_item(hk_700()), // HK -> ignored non-US
-            ],
-        )],
+        vec![
+            watchlist_group("RustTest"),
+            WatchlistGroup {
+                name: "US".to_string(),
+                group_type: WatchlistGroupType::System,
+                raw_name_hex: None,
+            },
+            WatchlistGroup {
+                name: "All".to_string(),
+                group_type: WatchlistGroupType::All,
+                raw_name_hex: None,
+            },
+        ],
+        vec![
+            (
+                "RustTest",
+                vec![
+                    watchlist_item(us_aapl()),
+                    watchlist_item_with_type(us_trust, WatchlistSecurityType::Trust),
+                    watchlist_item_with_type(us_etf, WatchlistSecurityType::Etf),
+                    watchlist_item_with_type(us_nvda(), WatchlistSecurityType::Unknown(8)),
+                    watchlist_item(hk_700()),
+                ],
+            ),
+            ("US", vec![watchlist_item(us_nvda())]),
+            ("All", vec![watchlist_item(us_nvda())]),
+        ],
     )
     .await;
     let service = DaemonService::with_quote_client(
@@ -316,32 +368,36 @@ async fn watchlist_bootstrap_auto_subscribes_us_equity_trust_and_retains_non_us(
         .refresh_watchlist_and_subscribe(
             &WatchlistGroupSelection::All,
             10,
-            WatchlistBootstrapMode::AllGroupOnly,
+            WatchlistBootstrapMode::CustomGroupsOnly,
         )
         .await
         .unwrap();
 
-    // 5 items total: 3 eligible US, 1 unsupported US, 1 HK
+    assert_eq!(snapshot.source, moo::WatchlistSource::CustomGroupsOnly);
+    assert_eq!(snapshot.groups.len(), 1);
+    assert_eq!(snapshot.groups[0].name, "RustTest");
     assert_eq!(snapshot.items.len(), 5);
-    // 3 subscribed (equity, trust, etf)
     assert_eq!(snapshot.subscribed_from_watchlist.len(), 3);
-    // 2 ignored: HK (non-US) + NVDA/option (unsupported)
     assert_eq!(snapshot.ignored_for_subscription.len(), 2);
     assert_eq!(service.subscription_count().await, 3);
     assert_eq!(fake.modify_call_count().await, 0);
+    assert_eq!(fake.all_group_call_count(), 0);
+    assert_eq!(
+        fake.group_type_calls().await,
+        vec![WatchlistGroupTypeFilter::Custom]
+    );
+    assert_eq!(fake.security_reads().await, vec!["RustTest".to_string()]);
 }
 
 #[tokio::test]
-async fn watchlist_duplicate_security_dedups_subscribe_and_keeps_groups() {
+async fn duplicate_symbol_across_two_custom_groups_subscribes_once_and_keeps_groups() {
     let fake = Arc::new(FakeQuoteClient::default());
-    // Use "All" groups mode for duplicate testing
-    // The 'All' group has AAPL, which should be subscribed once
     fake.set_watchlist(
-        vec![watchlist_group("All")],
-        vec![(
-            "All",
-            vec![watchlist_item(us_aapl()), watchlist_item(us_aapl())],
-        )],
+        vec![watchlist_group("RustTest"), watchlist_group("AnotherGroup")],
+        vec![
+            ("RustTest", vec![watchlist_item(us_aapl())]),
+            ("AnotherGroup", vec![watchlist_item(us_aapl())]),
+        ],
     )
     .await;
     let service =
@@ -351,14 +407,124 @@ async fn watchlist_duplicate_security_dedups_subscribe_and_keeps_groups() {
         .refresh_watchlist_and_subscribe(
             &WatchlistGroupSelection::All,
             10,
-            WatchlistBootstrapMode::AllGroupOnly,
+            WatchlistBootstrapMode::CustomGroupsOnly,
         )
         .await
         .unwrap();
 
     assert_eq!(snapshot.items.len(), 1);
+    assert_eq!(
+        snapshot.items[0].groups,
+        vec!["AnotherGroup".to_string(), "RustTest".to_string()]
+    );
     assert_eq!(snapshot.subscribed_from_watchlist, vec![us_aapl()]);
     assert_eq!(service.stats().await.opend_subscribe_requests, 1);
+}
+
+#[tokio::test]
+async fn no_custom_groups_yields_empty_without_fallback() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_watchlist(
+        vec![WatchlistGroup {
+            name: "All".to_string(),
+            group_type: WatchlistGroupType::All,
+            raw_name_hex: None,
+        }],
+        vec![("All", vec![watchlist_item(us_aapl())])],
+    )
+    .await;
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    let snapshot = service
+        .refresh_watchlist_and_subscribe(
+            &WatchlistGroupSelection::All,
+            10,
+            WatchlistBootstrapMode::CustomGroupsOnly,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(snapshot.load_status, moo::WatchlistLoadStatus::Empty);
+    assert_eq!(snapshot.source, moo::WatchlistSource::Empty);
+    assert!(snapshot.groups.is_empty());
+    assert!(snapshot.items.is_empty());
+    assert!(snapshot.subscribed_from_watchlist.is_empty());
+    assert!(snapshot
+        .warnings
+        .iter()
+        .any(|warning| warning.code == "no_custom_groups_found"));
+    assert_eq!(service.subscription_count().await, 0);
+    assert_eq!(fake.all_group_call_count(), 0);
+    assert_eq!(fake.security_reads().await, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn selected_custom_groups_missing_group_warns_without_fallback() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_watchlist(
+        vec![watchlist_group("RustTest")],
+        vec![("RustTest", vec![])],
+    )
+    .await;
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    let snapshot = service
+        .refresh_watchlist_and_subscribe(
+            &WatchlistGroupSelection::Names(vec!["All".to_string(), "RustTest".to_string()]),
+            10,
+            WatchlistBootstrapMode::SelectedCustomGroups,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(snapshot.source, moo::WatchlistSource::SelectedCustomGroups);
+    assert_eq!(snapshot.groups.len(), 1);
+    assert_eq!(snapshot.groups[0].name, "RustTest");
+    assert!(
+        snapshot
+            .warnings
+            .iter()
+            .any(|warning| warning.code == "custom_group_not_found"
+                && warning.message.contains("All"))
+    );
+    assert_eq!(fake.all_group_call_count(), 0);
+    assert_eq!(fake.security_reads().await, vec!["RustTest".to_string()]);
+}
+
+#[tokio::test]
+async fn one_custom_group_with_zero_items_is_complete_without_error() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_watchlist(
+        vec![watchlist_group("RustTest")],
+        vec![("RustTest", vec![])],
+    )
+    .await;
+    let service =
+        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
+
+    let snapshot = service
+        .refresh_watchlist_and_subscribe(
+            &WatchlistGroupSelection::All,
+            10,
+            WatchlistBootstrapMode::CustomGroupsOnly,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(snapshot.source, moo::WatchlistSource::CustomGroupsOnly);
+    assert_eq!(snapshot.load_status, moo::WatchlistLoadStatus::Complete);
+    assert_eq!(snapshot.groups.len(), 1);
+    assert!(snapshot.items.is_empty());
+    assert!(snapshot.subscribed_from_watchlist.is_empty());
+    assert!(snapshot.warnings.is_empty());
 }
 
 #[tokio::test]
@@ -384,6 +550,81 @@ async fn bootstrap_none_does_not_auto_subscribe() {
 
     assert_eq!(service.subscription_count().await, 0);
     assert!(service.watchlist_snapshot().await.items.is_empty());
+}
+
+#[tokio::test]
+async fn get_watchlist_default_source_is_custom_groups_only() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_watchlist(
+        vec![watchlist_group("RustTest")],
+        vec![("RustTest", vec![watchlist_item(us_aapl())])],
+    )
+    .await;
+    let service =
+        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
+
+    let snapshot = service
+        .refresh_watchlist_and_subscribe(
+            &WatchlistGroupSelection::All,
+            10,
+            WatchlistBootstrapMode::CustomGroupsOnly,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(snapshot.source, moo::WatchlistSource::CustomGroupsOnly);
+    assert_eq!(snapshot.groups.len(), 1);
+    assert_eq!(snapshot.groups[0].name, "RustTest");
+}
+
+#[tokio::test]
+async fn list_custom_groups_returns_only_custom_groups() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_watchlist(
+        vec![
+            watchlist_group("RustTest"),
+            WatchlistGroup {
+                name: "All".to_string(),
+                group_type: WatchlistGroupType::All,
+                raw_name_hex: None,
+            },
+            WatchlistGroup {
+                name: "US".to_string(),
+                group_type: WatchlistGroupType::System,
+                raw_name_hex: None,
+            },
+        ],
+        vec![],
+    )
+    .await;
+    let service =
+        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
+
+    let groups = service.list_configured_custom_groups().await.unwrap();
+
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].name, "RustTest");
+    assert_eq!(groups[0].group_type, WatchlistGroupType::Custom);
+}
+
+#[tokio::test]
+async fn get_custom_group_symbols_reads_rusttest() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_watchlist(
+        vec![watchlist_group("RustTest")],
+        vec![("RustTest", vec![watchlist_item(us_aapl())])],
+    )
+    .await;
+    let service =
+        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
+
+    let items = service
+        .get_configured_custom_group_symbols("RustTest")
+        .await
+        .unwrap();
+
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].security, us_aapl());
 }
 
 #[tokio::test]

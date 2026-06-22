@@ -14,19 +14,21 @@ pub enum BootstrapSource {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum WatchlistBootstrapMode {
-    /// Read only the "All" group (contains full watchlist).
-    #[default]
-    AllGroupOnly,
-    /// Read groups specified in MOO_WATCHLIST_GROUPS or all groups.
-    SelectedGroups,
-    /// Read only custom groups.
+    /// Read only custom groups (alias retained for compatibility).
     CustomGroups,
-    /// Read only custom groups (alias for CustomGroups).
+    /// Read only custom groups.
+    #[default]
     CustomGroupsOnly,
     /// Read selected groups, validating they are custom groups.
     SelectedCustomGroups,
+    /// Read only the "All" group (contains full watchlist).
+    AllGroupOnly,
+    /// Read groups specified in MOO_WATCHLIST_GROUPS or all groups.
+    SelectedGroups,
     /// Read all groups (for diagnostic purposes).
     AllGroups,
+    /// Disable watchlist bootstrap reads.
+    None,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -59,7 +61,7 @@ impl Default for DaemonRuntimeConfig {
             watchlist_groups: WatchlistGroupSelection::All,
             watchlist_max_groups: 10,
             enable_watchlist_write: false,
-            watchlist_bootstrap_mode: WatchlistBootstrapMode::AllGroupOnly,
+            watchlist_bootstrap_mode: WatchlistBootstrapMode::CustomGroupsOnly,
             custom_group_cache_ttl_ms: 30_000,
         }
     }
@@ -191,8 +193,9 @@ fn parse_bootstrap_mode(value: &str) -> Result<WatchlistBootstrapMode, MooError>
         "custom_groups_only" => Ok(WatchlistBootstrapMode::CustomGroupsOnly),
         "selected_custom_groups" => Ok(WatchlistBootstrapMode::SelectedCustomGroups),
         "all_groups" => Ok(WatchlistBootstrapMode::AllGroups),
+        "none" => Ok(WatchlistBootstrapMode::None),
         other => Err(MooError::InvalidConfig(format!(
-            "{} must be all_group_only, selected_groups, custom_groups, custom_groups_only, selected_custom_groups, or all_groups; got {other}",
+            "{} must be all_group_only, selected_groups, custom_groups, custom_groups_only, selected_custom_groups, all_groups, or none; got {other}",
             DaemonRuntimeConfig::BOOTSTRAP_MODE_ENV
         ))),
     }

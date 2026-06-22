@@ -207,7 +207,7 @@ impl DaemonService {
             inner: Arc::new(Mutex::new(Inner {
                 watchlist_snapshot: WatchlistSnapshot::empty(),
                 watchlist_max_groups: 10,
-                watchlist_bootstrap_mode: WatchlistBootstrapMode::AllGroupOnly,
+                watchlist_bootstrap_mode: WatchlistBootstrapMode::CustomGroupsOnly,
                 custom_group_cache_ttl: Duration::from_millis(30_000),
                 ..Inner::default()
             })),
