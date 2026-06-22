@@ -30,9 +30,8 @@ use crate::{
         },
         watchlist::{
             add_symbols_to_custom_group, build_watchlist_snapshot, get_custom_group_symbols,
-            list_custom_groups, modify_watchlist,
-            remove_symbols_from_custom_group, set_custom_group_symbols_without_validation,
-            CustomGroupCache,
+            list_custom_groups, modify_watchlist, remove_symbols_from_custom_group,
+            set_custom_group_symbols_without_validation, CustomGroupCache,
         },
         BootstrapSource, WatchlistBootstrapMode, WatchlistGroupSelection,
     },
@@ -242,7 +241,7 @@ impl DaemonService {
     }
 
     /// Returns a copy of the cached group list if fresh, else fetches and caches.
-    pub(crate)     async fn list_custom_groups_cached(
+    pub(crate) async fn list_custom_groups_cached(
         &self,
         force_refresh: bool,
     ) -> Result<Vec<WatchlistGroup>, MooError> {
@@ -273,9 +272,7 @@ impl DaemonService {
             .into_iter()
             .find(|g| g.name == group_name)
             .ok_or_else(|| {
-                MooError::InvalidConfig(format!(
-                    "Custom group '{group_name}' does not exist"
-                ))
+                MooError::InvalidConfig(format!("Custom group '{group_name}' does not exist"))
             })?;
         Ok(group)
     }

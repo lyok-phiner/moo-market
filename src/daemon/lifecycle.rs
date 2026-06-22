@@ -134,13 +134,12 @@ impl DaemonRuntimeConfig {
             config.watchlist_bootstrap_mode = parse_bootstrap_mode(&mode)?;
         }
         if let Ok(ttl_str) = std::env::var(Self::CUSTOM_GROUP_CACHE_TTL_ENV) {
-            config.custom_group_cache_ttl_ms =
-                ttl_str.parse::<u64>().map_err(|err| {
-                    MooError::InvalidConfig(format!(
-                        "{} must be a non-negative integer (milliseconds): {err}",
-                        Self::CUSTOM_GROUP_CACHE_TTL_ENV
-                    ))
-                })?;
+            config.custom_group_cache_ttl_ms = ttl_str.parse::<u64>().map_err(|err| {
+                MooError::InvalidConfig(format!(
+                    "{} must be a non-negative integer (milliseconds): {err}",
+                    Self::CUSTOM_GROUP_CACHE_TTL_ENV
+                ))
+            })?;
         }
         Ok(config)
     }

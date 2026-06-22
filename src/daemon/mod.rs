@@ -16,9 +16,9 @@ pub use lifecycle::{
 pub use service::{
     DaemonEvent, DaemonQuoteClient, DaemonService, DaemonWatchlistClient, SubscriptionLease,
 };
-pub use watchlist::{CustomGroupCache, is_opend_rate_limit_error};
 pub use snapshot_cache::SnapshotCache;
 pub use stats::DaemonStats;
 pub use subscription_table::{
     PersistedSubscription, SubscriberId, SubscriptionKey, SubscriptionTable,
 };
+pub use watchlist::{is_opend_rate_limit_error, CustomGroupCache};

@@ -13,8 +13,8 @@ const GROUP_NAME: &str = "RustTest";
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let socket_path = std::env::var("MOO_IPC_SOCKET_PATH")
-        .unwrap_or_else(|_| "/tmp/moo.sock".to_string());
+    let socket_path =
+        std::env::var("MOO_IPC_SOCKET_PATH").unwrap_or_else(|_| "/tmp/moo.sock".to_string());
 
     let codec = JsonIpcCodec;
     let aapl = Security {
@@ -78,10 +78,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 items.len()
             );
             for item in &items {
-                println!(
-                    "    {:?} name={:?}",
-                    item.security, item.name
-                );
+                println!("    {:?} name={:?}", item.security, item.name);
             }
             items
         }
@@ -115,7 +112,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("  status={:?}", result.status);
             println!("  changed={:?}", result.changed_symbols);
             println!("  warnings={:?}", result.warnings);
-            let has_rate_limit = result.warnings.iter().any(|w| w.code == "opend_rate_limited");
+            let has_rate_limit = result
+                .warnings
+                .iter()
+                .any(|w| w.code == "opend_rate_limited");
             assert!(!has_rate_limit, "Rate limit detected in Add!");
         }
         IpcResponse::CustomGroupError {
@@ -156,7 +156,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("  status={:?}", result.status);
             println!("  changed={:?}", result.changed_symbols);
             println!("  warnings={:?}", result.warnings);
-            let has_rate_limit = result.warnings.iter().any(|w| w.code == "opend_rate_limited");
+            let has_rate_limit = result
+                .warnings
+                .iter()
+                .any(|w| w.code == "opend_rate_limited");
             assert!(!has_rate_limit, "Rate limit detected in Remove!");
         }
         IpcResponse::CustomGroupError {
@@ -198,7 +201,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("  added={:?}", result.added);
             println!("  removed={:?}", result.removed);
             println!("  warnings={:?}", result.warnings);
-            let has_rate_limit = result.warnings.iter().any(|w| w.code == "opend_rate_limited");
+            let has_rate_limit = result
+                .warnings
+                .iter()
+                .any(|w| w.code == "opend_rate_limited");
             assert!(!has_rate_limit, "Rate limit detected in Set!");
             (result.added, result.removed, !result.warnings.is_empty())
         }
@@ -215,15 +221,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             std::process::exit(1);
         }
     };
-    println!("  PASS (added={}, removed={}, warnings={})", set_added.len(), set_removed.len(), has_set_warnings);
+    println!(
+        "  PASS (added={}, removed={}, warnings={})",
+        set_added.len(),
+        set_removed.len(),
+        has_set_warnings
+    );
 
     rate_limit_pause().await;
 
     // --- 6. Restore to initial state ---
     println!();
     println!("--- 6. Restore to before_state ---");
-    let restore_symbols: Vec<Security> =
-        before_items.iter().map(|i| i.security.clone()).collect();
+    let restore_symbols: Vec<Security> = before_items.iter().map(|i| i.security.clone()).collect();
     let restore_resp = send_recv(
         &codec,
         &socket_path,
@@ -243,7 +253,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("  desired={:?}", result.desired_symbols);
             println!("  after_items={:?}", result.after_items);
             println!("  warnings={:?}", result.warnings);
-            let has_rate_limit = result.warnings.iter().any(|w| w.code == "opend_rate_limited");
+            let has_rate_limit = result
+                .warnings
+                .iter()
+                .any(|w| w.code == "opend_rate_limited");
             assert!(!has_rate_limit, "Rate limit detected in Restore!");
         }
         IpcResponse::CustomGroupError {
@@ -311,7 +324,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         !final_items.iter().any(|i| i.security == aapl),
         "AAPL still present in final state!"
     );
-    println!("  Before == Final: {} items, no AAPL residue", final_items.len());
+    println!(
+        "  Before == Final: {} items, no AAPL residue",
+        final_items.len()
+    );
     println!("  PASS");
 
     println!();
