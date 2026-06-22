@@ -1,0 +1,91 @@
+use std::{env, time::Duration};
+
+use crate::MooError;
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct MooConfig {
+    pub opend_host: String,
+    pub opend_port: u16,
+    pub connect_timeout_ms: u64,
+    pub request_timeout_ms: u64,
+}
+
+impl Default for MooConfig {
+    fn default() -> Self {
+        Self {
+            opend_host: "127.0.0.1".to_string(),
+            opend_port: 11111,
+            connect_timeout_ms: 5_000,
+            request_timeout_ms: 10_000,
+        }
+    }
+}
+
+impl MooConfig {
+    pub const ALLOWED_ENV: [&'static str; 4] = [
+        "MOO_OPEND_HOST",
+        "MOO_OPEND_PORT",
+        "MOO_CONNECT_TIMEOUT_MS",
+        "MOO_REQUEST_TIMEOUT_MS",
+    ];
+
+    pub fn from_env() -> Result<Self, MooError> {
+        let mut config = Self::default();
+        if let Ok(host) = env::var("MOO_OPEND_HOST") {
+            if host.trim().is_empty() {
+                return Err(MooError::InvalidConfig("MOO_OPEND_HOST is empty".into()));
+            }
+            config.opend_host = host;
+        }
+        if let Ok(port) = env::var("MOO_OPEND_PORT") {
+            config.opend_port = port
+                .parse()
+                .map_err(|_| MooError::InvalidConfig("MOO_OPEND_PORT must be u16".into()))?;
+        }
+        if let Ok(timeout) = env::var("MOO_CONNECT_TIMEOUT_MS") {
+            config.connect_timeout_ms = parse_timeout("MOO_CONNECT_TIMEOUT_MS", &timeout)?;
+        }
+        if let Ok(timeout) = env::var("MOO_REQUEST_TIMEOUT_MS") {
+            config.request_timeout_ms = parse_timeout("MOO_REQUEST_TIMEOUT_MS", &timeout)?;
+        }
+        config.validate()?;
+        Ok(config)
+    }
+
+    pub fn validate(&self) -> Result<(), MooError> {
+        if self.opend_host.trim().is_empty() {
+            return Err(MooError::InvalidConfig("opend_host is empty".into()));
+        }
+        if self.opend_port == 0 {
+            return Err(MooError::InvalidConfig(
+                "opend_port must be non-zero".into(),
+            ));
+        }
+        if self.connect_timeout_ms == 0 || self.request_timeout_ms == 0 {
+            return Err(MooError::InvalidConfig("timeouts must be non-zero".into()));
+        }
+        Ok(())
+    }
+
+    pub fn address(&self) -> String {
+        format!("{}:{}", self.opend_host, self.opend_port)
+    }
+
+    pub fn connect_timeout(&self) -> Duration {
+        Duration::from_millis(self.connect_timeout_ms)
+    }
+
+    pub fn request_timeout(&self) -> Duration {
+        Duration::from_millis(self.request_timeout_ms)
+    }
+}
+
+fn parse_timeout(name: &str, value: &str) -> Result<u64, MooError> {
+    let parsed = value
+        .parse::<u64>()
+        .map_err(|_| MooError::InvalidConfig(format!("{name} must be u64 milliseconds")))?;
+    if parsed == 0 {
+        return Err(MooError::InvalidConfig(format!("{name} must be non-zero")));
+    }
+    Ok(parsed)
+}

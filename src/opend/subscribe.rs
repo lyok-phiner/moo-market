@@ -1,0 +1,117 @@
+use prost::Message;
+
+use crate::{
+    api::{BasicQuote, SubType},
+    proto,
+    transport::{codec::OpendPacket, OpendTransport},
+    MooError,
+};
+
+use super::market_state::{from_proto_security, to_proto_security};
+
+pub const QOT_SUB_PROTO_ID: u32 = 3001;
+pub const QOT_UPDATE_BASIC_QOT_PROTO_ID: u32 = 3005;
+
+pub async fn subscribe(
+    transport: &OpendTransport,
+    securities: Vec<crate::api::Security>,
+    sub_types: Vec<SubType>,
+) -> Result<(), MooError> {
+    send_subscription_request(transport, securities, sub_types, true).await
+}
+
+pub async fn unsubscribe(
+    transport: &OpendTransport,
+    securities: Vec<crate::api::Security>,
+    sub_types: Vec<SubType>,
+) -> Result<(), MooError> {
+    send_subscription_request(transport, securities, sub_types, false).await
+}
+
+async fn send_subscription_request(
+    transport: &OpendTransport,
+    securities: Vec<crate::api::Security>,
+    sub_types: Vec<SubType>,
+    is_sub_or_unsub: bool,
+) -> Result<(), MooError> {
+    let request = proto::qot_sub::Request {
+        c2s: proto::qot_sub::C2s {
+            security_list: securities.iter().map(to_proto_security).collect(),
+            sub_type_list: sub_types.iter().map(sub_type_to_i32).collect(),
+            is_sub_or_un_sub: is_sub_or_unsub,
+            is_reg_or_un_reg_push: Some(is_sub_or_unsub),
+            reg_push_rehab_type_list: Vec::new(),
+            is_first_push: Some(true),
+            is_unsub_all: None,
+            is_sub_order_book_detail: None,
+            extended_time: None,
+            session: None,
+            header: None,
+        },
+    };
+
+    let packet = transport
+        .request(QOT_SUB_PROTO_ID, request.encode_to_vec())
+        .await?;
+    let response = proto::qot_sub::Response::decode(packet.body)
+        .map_err(|err| MooError::ProtobufDecode(err.to_string()))?;
+    if response.ret_type != proto::common::RetType::Succeed as i32 {
+        return Err(MooError::UnexpectedResponse(
+            response
+                .ret_msg
+                .unwrap_or_else(|| format!("Qot_Sub retType={}", response.ret_type)),
+        ));
+    }
+    Ok(())
+}
+
+pub fn decode_basic_quote_push(packet: &OpendPacket) -> Result<Vec<BasicQuote>, MooError> {
+    if packet.proto_id != QOT_UPDATE_BASIC_QOT_PROTO_ID {
+        return Err(MooError::UnexpectedResponse(format!(
+            "expected Qot_UpdateBasicQot proto {}, got {}",
+            QOT_UPDATE_BASIC_QOT_PROTO_ID, packet.proto_id
+        )));
+    }
+    let response = proto::qot_update_basic_qot::Response::decode(packet.body.clone())
+        .map_err(|err| MooError::ProtobufDecode(err.to_string()))?;
+    if response.ret_type != proto::common::RetType::Succeed as i32 {
+        return Err(MooError::UnexpectedResponse(
+            response
+                .ret_msg
+                .unwrap_or_else(|| format!("Qot_UpdateBasicQot retType={}", response.ret_type)),
+        ));
+    }
+    let s2c = response
+        .s2c
+        .ok_or_else(|| MooError::UnexpectedResponse("Qot_UpdateBasicQot missing s2c".into()))?;
+    Ok(s2c
+        .basic_qot_list
+        .into_iter()
+        .map(basic_quote_from_proto)
+        .collect())
+}
+
+pub fn sub_type_to_i32(sub_type: &SubType) -> i32 {
+    match sub_type {
+        SubType::Basic => proto::qot_common::SubType::Basic as i32,
+    }
+}
+
+pub fn basic_quote_from_proto(qot: proto::qot_common::BasicQot) -> BasicQuote {
+    BasicQuote {
+        security: from_proto_security(qot.security),
+        name: qot.name,
+        is_suspended: qot.is_suspended,
+        update_time: Some(qot.update_time).filter(|value| !value.is_empty()),
+        high_price: qot.high_price,
+        open_price: qot.open_price,
+        low_price: qot.low_price,
+        cur_price: qot.cur_price,
+        last_close_price: qot.last_close_price,
+        volume: qot.volume,
+        turnover: qot.turnover,
+        turnover_rate: qot.turnover_rate,
+        amplitude: qot.amplitude,
+        update_timestamp: qot.update_timestamp,
+    }
+}

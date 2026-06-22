@@ -1,0 +1,137 @@
+use std::{sync::Arc, time::Duration};
+
+use moo::{
+    daemon::{
+        cleanup_socket_path, load_persisted_subscriptions_for_startup,
+        restore_persisted_subscriptions,
+    },
+    DaemonRuntimeConfig, DaemonService, IpcServer, IpcServerConfig, MooClient, MooConfig, MooError,
+};
+use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
+
+#[tokio::main]
+async fn main() {
+    if let Err(err) = run().await {
+        eprintln!("moo-daemon failed: {err}");
+        std::process::exit(1);
+    }
+}
+
+async fn run() -> Result<(), MooError> {
+    let opend_config = MooConfig::from_env()?;
+    let runtime_config = DaemonRuntimeConfig::from_env()?;
+    init_logging(&runtime_config.log_level)?;
+
+    tracing::info!("moo daemon starting");
+    tracing::info!(
+        opend_host = %opend_config.opend_host,
+        opend_port = opend_config.opend_port,
+        ipc_socket_path = %runtime_config.ipc_socket_path.display(),
+        subscription_state_path = %runtime_config.subscription_state_path.display(),
+        "daemon configuration loaded"
+    );
+
+    let client = Arc::new(
+        MooClient::connect(opend_config.clone())
+            .await
+            .map_err(|err| {
+                MooError::ConnectFailed(format!(
+                    "failed to connect OpenD at {}: {err}",
+                    opend_config.address()
+                ))
+            })?,
+    );
+    let init = client.init_connect().await?;
+    tracing::info!(
+        server_version = ?init.server_version,
+        login_user_id = ?init.login_user_id,
+        conn_id = ?init.conn_id,
+        raw_proto_version = ?init.raw_proto_version,
+        "OpenD InitConnect completed"
+    );
+
+    let service = Arc::new(DaemonService::new(
+        Arc::clone(&client),
+        runtime_config.subscription_state_path.clone(),
+    ));
+
+    let persisted =
+        load_persisted_subscriptions_for_startup(&runtime_config.subscription_state_path)?;
+    if persisted.is_empty() {
+        tracing::info!("no persisted subscriptions found");
+    } else {
+        tracing::info!(count = persisted.len(), "restoring persisted subscriptions");
+        restore_persisted_subscriptions(&service, persisted).await?;
+        tracing::info!(status = ?service.status().await, "persisted subscriptions restored");
+    }
+
+    service.start_push_router();
+    tracing::info!("L4 push router started");
+
+    let server = IpcServer::new(
+        Arc::clone(&service),
+        IpcServerConfig {
+            socket_path: runtime_config.ipc_socket_path.clone(),
+        },
+    );
+    let socket_path = runtime_config.ipc_socket_path.clone();
+    let mut server_task = tokio::spawn(async move { server.run().await });
+
+    tokio::select! {
+        signal = shutdown_signal() => {
+            signal?;
+            tracing::info!("termination signal received");
+            server_task.abort();
+        }
+        result = &mut server_task => {
+            match result {
+                Ok(Ok(())) => tracing::info!("IPC server exited"),
+                Ok(Err(err)) => return Err(err),
+                Err(err) if err.is_cancelled() => tracing::info!("IPC server task cancelled"),
+                Err(err) => return Err(MooError::Internal(format!("IPC server task failed: {err}"))),
+            }
+        }
+    }
+
+    tracing::info!("shutdown started");
+    service.persist_current_subscriptions().await?;
+    tracing::info!(status = ?service.status().await, "subscription state persisted");
+    cleanup_socket_path(&socket_path)?;
+    tracing::info!(socket_path = %socket_path.display(), "IPC socket cleaned up");
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    tracing::info!("shutdown complete");
+    Ok(())
+}
+
+fn init_logging(log_level: &str) -> Result<(), MooError> {
+    let filter = EnvFilter::try_new(log_level)
+        .map_err(|err| MooError::InvalidConfig(format!("invalid log filter {log_level}: {err}")))?;
+    tracing_subscriber::registry()
+        .with(filter)
+        .with(tracing_subscriber::fmt::layer())
+        .try_init()
+        .map_err(|err| MooError::Internal(format!("failed to initialize logging: {err}")))
+}
+
+async fn shutdown_signal() -> Result<(), MooError> {
+    #[cfg(unix)]
+    {
+        let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+            .map_err(|err| {
+                MooError::Internal(format!("failed to install SIGTERM handler: {err}"))
+            })?;
+        tokio::select! {
+            result = tokio::signal::ctrl_c() => {
+                result.map_err(|err| MooError::Internal(format!("failed to wait for ctrl-c: {err}")))?;
+            }
+            _ = term.recv() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        tokio::signal::ctrl_c()
+            .await
+            .map_err(|err| MooError::Internal(format!("failed to wait for ctrl-c: {err}")))?;
+    }
+    Ok(())
+}

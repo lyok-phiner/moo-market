@@ -1,0 +1,50 @@
+use std::{env, fs, path::PathBuf};
+
+fn main() {
+    let proto_dir = PathBuf::from("proto");
+    let wanted = [
+        "Common.proto",
+        "Qot_Common.proto",
+        "InitConnect.proto",
+        "KeepAlive.proto",
+        "Qot_GetMarketState.proto",
+        "Qot_GetBasicQot.proto",
+        "Qot_GetRT.proto",
+        "Qot_Sub.proto",
+        "Qot_UpdateBasicQot.proto",
+    ];
+
+    for entry in fs::read_dir(&proto_dir).expect("read proto dir") {
+        let path = entry.expect("proto dir entry").path();
+        if path.extension().and_then(|s| s.to_str()) == Some("proto") {
+            println!("cargo:rerun-if-changed={}", path.display());
+        }
+    }
+    println!("cargo:rerun-if-changed=build.rs");
+
+    let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
+    let generated_mod = out_dir.join("generated_protos.rs");
+    let modules = [
+        ("common", "common.rs"),
+        ("qot_common", "qot_common.rs"),
+        ("init_connect", "init_connect.rs"),
+        ("keep_alive", "keep_alive.rs"),
+        ("qot_get_market_state", "qot_get_market_state.rs"),
+        ("qot_get_basic_qot", "qot_get_basic_qot.rs"),
+        ("qot_get_rt", "qot_get_rt.rs"),
+        ("qot_sub", "qot_sub.rs"),
+        ("qot_update_basic_qot", "qot_update_basic_qot.rs"),
+    ];
+    let mut mod_file = String::new();
+    for (module, file) in modules {
+        mod_file.push_str(&format!(
+            "pub mod {module} {{ include!(concat!(env!(\"OUT_DIR\"), \"/{file}\")); }}\n"
+        ));
+    }
+    fs::write(generated_mod, mod_file).expect("write generated module list");
+
+    let protos: Vec<PathBuf> = wanted.iter().map(|name| proto_dir.join(name)).collect();
+    prost_build::Config::new()
+        .compile_protos(&protos, &[proto_dir])
+        .expect("compile OpenD protos");
+}

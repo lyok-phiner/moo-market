@@ -1,0 +1,141 @@
+use moo::{
+    ipc::{read_framed_message, write_framed_message, IpcCodec},
+    BasicQuote, GetSnapshotResult, GetSnapshotSource, IpcMessage, IpcRequest, IpcResponse,
+    JsonIpcCodec, Market, Security, SubType,
+};
+use tokio::io::duplex;
+
+fn us_aapl() -> Security {
+    Security {
+        market: Market::Us,
+        code: "AAPL".to_string(),
+    }
+}
+
+fn quote() -> BasicQuote {
+    BasicQuote {
+        security: us_aapl(),
+        name: Some("Apple".to_string()),
+        is_suspended: false,
+        cur_price: 123.45,
+        last_close_price: 122.0,
+        open_price: 123.0,
+        high_price: 124.0,
+        low_price: 121.5,
+        volume: 1000,
+        turnover: 123450.0,
+        turnover_rate: 0.1,
+        amplitude: 1.2,
+        update_time: Some("2026-06-22 09:30:00".to_string()),
+        update_timestamp: Some(1782130200.0),
+    }
+}
+
+#[tokio::test]
+async fn ipc_frame_round_trip_bytes() {
+    let (mut client, mut server) = duplex(128);
+    let body = b"hello ipc frame".to_vec();
+    let expected = body.clone();
+
+    let writer = tokio::spawn(async move { write_framed_message(&mut client, &body).await });
+    let read = read_framed_message(&mut server, 1024).await.unwrap();
+    writer.await.unwrap().unwrap();
+
+    assert_eq!(read, expected);
+}
+
+#[test]
+fn json_ipc_codec_round_trip() {
+    let codec = JsonIpcCodec;
+    let message = IpcMessage::Request(IpcRequest::Subscribe {
+        request_id: Some(42),
+        securities: vec![us_aapl()],
+        sub_types: vec![SubType::Basic],
+    });
+
+    let encoded = codec.encode(&message).unwrap();
+    let decoded = codec.decode(&encoded).unwrap();
+
+    assert_eq!(decoded, message);
+}
+
+#[test]
+fn ipc_message_variants_serialize() {
+    let messages = vec![
+        IpcMessage::Request(IpcRequest::Subscribe {
+            request_id: Some(1),
+            securities: vec![us_aapl()],
+            sub_types: vec![SubType::Basic],
+        }),
+        IpcMessage::Request(IpcRequest::Unsubscribe {
+            request_id: Some(2),
+            securities: vec![us_aapl()],
+            sub_types: vec![SubType::Basic],
+        }),
+        IpcMessage::Request(IpcRequest::GetSnapshot {
+            request_id: Some(3),
+            securities: vec![us_aapl()],
+            sub_types: vec![SubType::Basic],
+        }),
+        IpcMessage::Request(IpcRequest::GetStatus {
+            request_id: Some(4),
+        }),
+        IpcMessage::Response(IpcResponse::SubscribeAck {
+            request_id: Some(1),
+            securities: vec![us_aapl()],
+            sub_types: vec![SubType::Basic],
+        }),
+        IpcMessage::Response(IpcResponse::SubscribeError {
+            request_id: Some(1),
+            message: "bad subscribe".to_string(),
+        }),
+        IpcMessage::Response(IpcResponse::UnsubscribeAck {
+            request_id: Some(2),
+            securities: vec![us_aapl()],
+            sub_types: vec![SubType::Basic],
+        }),
+        IpcMessage::Response(IpcResponse::UnsubscribeError {
+            request_id: Some(2),
+            message: "bad unsubscribe".to_string(),
+        }),
+        IpcMessage::Response(IpcResponse::GetSnapshotResult {
+            request_id: Some(3),
+            results: vec![GetSnapshotResult {
+                security: us_aapl(),
+                quote: Some(quote()),
+                source: GetSnapshotSource::Cache,
+            }],
+        }),
+        IpcMessage::Response(IpcResponse::GetSnapshotError {
+            request_id: Some(3),
+            message: "not implemented".to_string(),
+        }),
+        IpcMessage::Response(IpcResponse::MarketDataSnapshot {
+            security: us_aapl(),
+            quote: quote(),
+        }),
+        IpcMessage::Response(IpcResponse::MarketDataUpdate {
+            security: us_aapl(),
+            quote: quote(),
+        }),
+        IpcMessage::Response(IpcResponse::Status {
+            request_id: Some(4),
+            status: moo::DaemonStatus {
+                stats: moo::daemon::DaemonStats::default(),
+                subscriber_count: 1,
+                subscription_count: 1,
+                pending_unsubscribe_count: 0,
+            },
+        }),
+        IpcMessage::Response(IpcResponse::ConnectionError {
+            message: "connection error".to_string(),
+        }),
+    ];
+
+    for message in messages {
+        let json = serde_json::to_string(&message).unwrap();
+        assert!(!json.is_empty());
+        let decoded: IpcMessage = serde_json::from_str(&json).unwrap();
+        assert_eq!(decoded, message);
+    }
+}
