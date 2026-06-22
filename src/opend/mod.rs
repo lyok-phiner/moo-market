@@ -9,7 +9,8 @@ pub use init_connect::{init_connect, InitConnectInfo, INIT_CONNECT_PROTO_ID};
 pub use market_state::{get_market_state, GET_MARKET_STATE_PROTO_ID};
 pub use subscribe::{subscribe, unsubscribe, QOT_SUB_PROTO_ID, QOT_UPDATE_BASIC_QOT_PROTO_ID};
 pub use watchlist::{
-    get_user_securities, get_user_security_groups, modify_user_security,
-    QOT_GET_USER_SECURITY_GROUP_PROTO_ID, QOT_GET_USER_SECURITY_PROTO_ID,
-    QOT_MODIFY_USER_SECURITY_PROTO_ID,
+    build_get_user_security_group_request, build_get_user_security_request,
+    build_modify_user_security_request, decode_groups_for_test, get_user_securities,
+    get_user_security_groups, modify_user_security, QOT_GET_USER_SECURITY_GROUP_PROTO_ID,
+    QOT_GET_USER_SECURITY_PROTO_ID, QOT_MODIFY_USER_SECURITY_PROTO_ID,
 };

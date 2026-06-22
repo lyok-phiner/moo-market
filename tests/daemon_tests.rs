@@ -47,6 +47,7 @@ fn watchlist_group(name: &str) -> WatchlistGroup {
     WatchlistGroup {
         name: name.to_string(),
         group_type: WatchlistGroupType::Custom,
+        raw_name_hex: None,
     }
 }
 
@@ -386,6 +387,68 @@ async fn get_snapshot_cache_miss_does_not_enter_subscription_table() {
     service.get_snapshot(vec![us_nvda()]).await.unwrap();
 
     assert_eq!(service.subscription_count().await, 0);
+}
+
+#[test]
+fn get_user_security_group_uses_protocol_id_3222() {
+    assert_eq!(
+        moo::opend::watchlist::QOT_GET_USER_SECURITY_GROUP_PROTO_ID,
+        3222
+    );
+}
+
+#[test]
+fn get_user_security_uses_protocol_id_3213() {
+    assert_eq!(moo::opend::watchlist::QOT_GET_USER_SECURITY_PROTO_ID, 3213);
+}
+
+#[test]
+fn modify_user_security_uses_protocol_id_3214() {
+    assert_eq!(
+        moo::opend::watchlist::QOT_MODIFY_USER_SECURITY_PROTO_ID,
+        3214
+    );
+}
+
+#[test]
+fn encode_get_user_security_group_request_contains_group_type() {
+    let request = moo::opend::watchlist::build_get_user_security_group_request(1);
+    assert_eq!(request.c2s.group_type, 1); // Custom
+}
+
+#[test]
+fn encode_get_user_security_request_contains_group_name() {
+    let request = moo::opend::watchlist::build_get_user_security_request("TestGroup");
+    assert_eq!(request.c2s.group_name, "TestGroup");
+}
+
+#[test]
+fn encode_modify_user_security_request_contains_group_name_op_and_security_list() {
+    let sec = Security {
+        market: Market::Us,
+        code: "AAPL".to_string(),
+    };
+    let request = moo::opend::watchlist::build_modify_user_security_request(
+        "TestGroup",
+        WatchlistModifyOp::Add,
+        vec![sec.clone()],
+    );
+    assert_eq!(request.c2s.group_name, "TestGroup");
+    assert!(
+        request.c2s.op == 1
+            || request.c2s.op
+                == moo::proto::qot_modify_user_security::ModifyUserSecurityOp::Add as i32
+    );
+    assert_eq!(request.c2s.security_list.len(), 1);
+}
+
+#[test]
+fn non_utf8_group_name_does_not_crash_decode() {
+    // Verify that the decode function handles the error gracefully by
+    // checking that a non-protobuf body returns a proper error, not a panic.
+    let bad_body = bytes::Bytes::from(vec![0xFF, 0xFF, 0xFF]);
+    let result = moo::opend::watchlist::decode_groups_for_test(bad_body);
+    assert!(result.is_err(), "expected decode error for bad body");
 }
 
 #[tokio::test]

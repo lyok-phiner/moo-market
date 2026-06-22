@@ -22,6 +22,7 @@ fn sample_watchlist_snapshot() -> WatchlistSnapshot {
         groups: vec![WatchlistGroup {
             name: "Tech".to_string(),
             group_type: WatchlistGroupType::Custom,
+            raw_name_hex: None,
         }],
         items: Vec::new(),
         ignored_for_subscription: Vec::new(),

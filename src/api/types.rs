@@ -114,6 +114,7 @@ pub enum WatchlistSource {
 pub struct WatchlistGroup {
     pub name: String,
     pub group_type: WatchlistGroupType,
+    pub raw_name_hex: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
