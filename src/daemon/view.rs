@@ -212,6 +212,10 @@ pub(crate) fn basic_quote_requested(feeds: &[MarketDataFeed]) -> bool {
     feeds.contains(&MarketDataFeed::BasicQuote)
 }
 
+pub(crate) fn order_book_requested(feeds: &[MarketDataFeed]) -> bool {
+    feeds.contains(&MarketDataFeed::OrderBook)
+}
+
 pub(crate) fn is_basic_subscribed(
     table: &SubscriptionTable,
     restored: &std::collections::HashSet<SubscriptionKey>,

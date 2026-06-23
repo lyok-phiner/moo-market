@@ -2050,6 +2050,316 @@ async fn release_order_book_does_not_call_immediate_unsubscribe() {
 }
 
 #[tokio::test]
+async fn first_order_book_ensure_calls_subscribe_once() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::OrderBook])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.subscribe_call_count().await, 1);
+    assert!(service.order_book_is_opend_subscribed(&us_aapl()).await);
+}
+
+#[tokio::test]
+async fn duplicate_order_book_ensure_does_not_duplicate_subscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::OrderBook])
+        .await
+        .unwrap();
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::OrderBook])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.subscribe_call_count().await, 1);
+}
+
+#[tokio::test]
+async fn second_owner_order_book_ensure_does_not_duplicate_subscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+    let owner1 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(1));
+    let owner2 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(2));
+
+    service
+        .ensure_symbol_feeds_for(owner1, us_aapl(), vec![MarketDataFeed::OrderBook])
+        .await
+        .unwrap();
+    service
+        .ensure_symbol_feeds_for(owner2, us_aapl(), vec![MarketDataFeed::OrderBook])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.subscribe_call_count().await, 1);
+    assert!(service.order_book_is_opend_subscribed(&us_aapl()).await);
+}
+
+#[tokio::test]
+async fn one_owner_order_book_release_does_not_unsubscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_get_order_book_results(vec![GetOrderBookResult {
+        security: us_aapl(),
+        snapshot: Some(order_book_snapshot(us_aapl())),
+    }])
+    .await;
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+    let owner1 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(1));
+    let owner2 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(2));
+
+    service
+        .ensure_symbol_feeds_for(owner1, us_aapl(), vec![MarketDataFeed::OrderBook])
+        .await
+        .unwrap();
+    service
+        .ensure_symbol_feeds_for(owner2, us_aapl(), vec![MarketDataFeed::OrderBook])
+        .await
+        .unwrap();
+
+    service
+        .release_symbol_feeds_for(owner1, us_aapl(), vec![MarketDataFeed::OrderBook])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.unsubscribe_call_count().await, 0);
+    assert_eq!(
+        service.order_book_view(us_aapl()).await.status,
+        FeedDataStatus::Live
+    );
+}
+
+#[tokio::test]
+async fn final_order_book_release_schedules_delayed_unsubscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_get_order_book_results(vec![GetOrderBookResult {
+        security: us_aapl(),
+        snapshot: Some(order_book_snapshot(us_aapl())),
+    }])
+    .await;
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(41));
+
+    service
+        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::OrderBook])
+        .await
+        .unwrap();
+    assert!(service.order_book_is_opend_subscribed(&us_aapl()).await);
+
+    service
+        .release_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::OrderBook])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.unsubscribe_call_count().await, 0);
+    assert_eq!(service.order_book_pending_unsubscribe_count().await, 1);
+}
+
+#[tokio::test]
+async fn order_book_disconnect_schedules_delayed_unsubscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_get_order_book_results(vec![GetOrderBookResult {
+        security: us_aapl(),
+        snapshot: Some(order_book_snapshot(us_aapl())),
+    }])
+    .await;
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir().join("moo-order-book-disconnect-delayed-test.json"),
+        Duration::from_secs(60),
+    );
+    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(51));
+
+    service
+        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::OrderBook])
+        .await
+        .unwrap();
+    assert!(service.order_book_is_opend_subscribed(&us_aapl()).await);
+
+    service
+        .remove_subscriber(moo::daemon::SubscriberId(51))
+        .await
+        .unwrap();
+
+    assert_eq!(fake.unsubscribe_call_count().await, 0);
+    assert_eq!(service.order_book_pending_unsubscribe_count().await, 1);
+}
+
+#[tokio::test]
+async fn ensure_before_order_book_unsub_due_cancels_pending() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(61));
+
+    service
+        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::OrderBook])
+        .await
+        .unwrap();
+    assert!(service.order_book_is_opend_subscribed(&us_aapl()).await);
+
+    service
+        .release_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::OrderBook])
+        .await
+        .unwrap();
+    assert_eq!(service.order_book_pending_unsubscribe_count().await, 1);
+
+    service
+        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::OrderBook])
+        .await
+        .unwrap();
+
+    assert_eq!(service.order_book_pending_unsubscribe_count().await, 0);
+}
+
+#[tokio::test]
+async fn draining_due_order_book_unsubscribe_calls_unsubscribe_once() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = crate::DaemonService::with_quote_client_and_order_book_unsub_delay(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_millis(0),
+    );
+    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(71));
+
+    service
+        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::OrderBook])
+        .await
+        .unwrap();
+    service
+        .release_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::OrderBook])
+        .await
+        .unwrap();
+
+    service.drain_due_order_book_unsubscribes().await;
+
+    assert_eq!(fake.unsubscribe_call_count().await, 1);
+    assert!(!service.order_book_is_opend_subscribed(&us_aapl()).await);
+    assert_eq!(service.order_book_pending_unsubscribe_count().await, 0);
+
+    service.drain_due_order_book_unsubscribes().await;
+    assert_eq!(fake.unsubscribe_call_count().await, 1);
+}
+
+#[tokio::test]
+async fn not_due_order_book_unsubscribe_does_not_drain() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = crate::DaemonService::with_quote_client_and_order_book_unsub_delay(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+    );
+    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(81));
+
+    service
+        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::OrderBook])
+        .await
+        .unwrap();
+    service
+        .release_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::OrderBook])
+        .await
+        .unwrap();
+
+    assert_eq!(service.order_book_pending_unsubscribe_count().await, 1);
+    let due_in = service
+        .order_book_pending_unsubscribe_due_in(&us_aapl())
+        .await;
+    assert!(due_in.is_some() && due_in.unwrap() > Duration::from_millis(0));
+
+    service.drain_due_order_book_unsubscribes().await;
+
+    assert_eq!(fake.unsubscribe_call_count().await, 0);
+    assert_eq!(service.order_book_pending_unsubscribe_count().await, 1);
+}
+
+#[tokio::test]
+async fn order_book_subscribe_failure_keeps_lease_and_safe_status() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_subscribe_error("order book subscribe unavailable")
+        .await;
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    let ensured = service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::OrderBook])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.subscribe_call_count().await, 1);
+    assert!(!service.order_book_is_opend_subscribed(&us_aapl()).await);
+    assert_eq!(
+        ensured.feed_status.order_book,
+        FeedDataStatus::SubscribedNoData
+    );
+}
+
+#[tokio::test]
+async fn order_book_unsubscribe_failure_keeps_pending_state_safe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_unsubscribe_error("order book unsub unavailable")
+        .await;
+    let service = crate::DaemonService::with_quote_client_and_order_book_unsub_delay(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_millis(0),
+    );
+    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(91));
+
+    service
+        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::OrderBook])
+        .await
+        .unwrap();
+    assert!(service.order_book_is_opend_subscribed(&us_aapl()).await);
+
+    service
+        .release_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::OrderBook])
+        .await
+        .unwrap();
+
+    service.drain_due_order_book_unsubscribes().await;
+
+    assert_eq!(fake.unsubscribe_call_count().await, 1);
+    assert!(service.order_book_is_opend_subscribed(&us_aapl()).await);
+    assert_eq!(service.order_book_pending_unsubscribe_count().await, 1);
+}
+
+#[tokio::test]
 async fn ticker_view_status_tracks_feed_intent_and_clamps_limit() {
     let fake = Arc::new(FakeQuoteClient::default());
     let service =

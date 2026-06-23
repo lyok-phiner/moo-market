@@ -12,7 +12,7 @@ use moo::{
         service::{read_subscriptions, write_subscriptions},
         DaemonWatchlistClient,
     },
-    daemon::{run_basic_quote_unsub_drain_loop, FeedLeaseOwner},
+    daemon::{run_basic_quote_unsub_drain_loop, run_order_book_unsub_drain_loop, FeedLeaseOwner},
     ipc::{IpcCodec, JsonIpcCodec},
     prepare_socket_path, BasicQuotePolicyStats, BasicQuoteStream, DaemonQuoteClient,
     DaemonRuntimeConfig, DaemonService, GetBasicQuoteResult, GetOrderBookResult, IpcMessage,
@@ -174,6 +174,13 @@ fn daemon_runtime_config_default_values() {
 }
 
 #[test]
+fn daemon_runtime_config_order_book_defaults() {
+    let config = DaemonRuntimeConfig::default();
+    assert_eq!(config.order_book_unsub_delay_ms, 30_000);
+    assert_eq!(config.order_book_unsub_drain_interval_ms, 1_000);
+}
+
+#[test]
 fn daemon_runtime_config_env_override() {
     let _guard = env_lock();
     std::env::set_var("MOO_IPC_SOCKET_PATH", "/tmp/moo-test-env.sock");
@@ -182,6 +189,8 @@ fn daemon_runtime_config_env_override() {
     std::env::set_var("MOO_WATCHLIST_BOOTSTRAP_MODE", "all_group_only");
     std::env::set_var("MOO_BASIC_QUOTE_UNSUB_DELAY_MS", "1234");
     std::env::set_var("MOO_BASIC_QUOTE_UNSUB_DRAIN_INTERVAL_MS", "123");
+    std::env::set_var("MOO_ORDER_BOOK_UNSUB_DELAY_MS", "4321");
+    std::env::set_var("MOO_ORDER_BOOK_UNSUB_DRAIN_INTERVAL_MS", "321");
     let config = DaemonRuntimeConfig::from_env().unwrap();
     std::env::remove_var("MOO_IPC_SOCKET_PATH");
     std::env::remove_var("MOO_SUBSCRIPTION_STATE_PATH");
@@ -189,6 +198,8 @@ fn daemon_runtime_config_env_override() {
     std::env::remove_var("MOO_WATCHLIST_BOOTSTRAP_MODE");
     std::env::remove_var("MOO_BASIC_QUOTE_UNSUB_DELAY_MS");
     std::env::remove_var("MOO_BASIC_QUOTE_UNSUB_DRAIN_INTERVAL_MS");
+    std::env::remove_var("MOO_ORDER_BOOK_UNSUB_DELAY_MS");
+    std::env::remove_var("MOO_ORDER_BOOK_UNSUB_DRAIN_INTERVAL_MS");
 
     assert_eq!(
         config.ipc_socket_path,
@@ -205,6 +216,8 @@ fn daemon_runtime_config_env_override() {
     );
     assert_eq!(config.basic_quote_unsub_delay_ms, 1234);
     assert_eq!(config.basic_quote_unsub_drain_interval_ms, 123);
+    assert_eq!(config.order_book_unsub_delay_ms, 4321);
+    assert_eq!(config.order_book_unsub_drain_interval_ms, 321);
 }
 
 #[test]
@@ -238,6 +251,48 @@ fn daemon_runtime_config_zero_basic_quote_unsub_drain_interval_is_rejected() {
     assert!(err
         .to_string()
         .contains("MOO_BASIC_QUOTE_UNSUB_DRAIN_INTERVAL_MS must be greater than zero"));
+}
+
+#[test]
+fn daemon_runtime_config_order_book_invalid_delay_is_rejected() {
+    let _guard = env_lock();
+    std::env::set_var("MOO_ORDER_BOOK_UNSUB_DELAY_MS", "not-a-number");
+    let err = DaemonRuntimeConfig::from_env().unwrap_err();
+    std::env::remove_var("MOO_ORDER_BOOK_UNSUB_DELAY_MS");
+    assert!(err
+        .to_string()
+        .contains("MOO_ORDER_BOOK_UNSUB_DELAY_MS must be a non-negative integer"));
+}
+
+#[test]
+fn daemon_runtime_config_order_book_invalid_drain_interval_is_rejected() {
+    let _guard = env_lock();
+    std::env::set_var("MOO_ORDER_BOOK_UNSUB_DRAIN_INTERVAL_MS", "not-a-number");
+    let err = DaemonRuntimeConfig::from_env().unwrap_err();
+    std::env::remove_var("MOO_ORDER_BOOK_UNSUB_DRAIN_INTERVAL_MS");
+    assert!(err
+        .to_string()
+        .contains("MOO_ORDER_BOOK_UNSUB_DRAIN_INTERVAL_MS must be a positive integer"));
+}
+
+#[test]
+fn daemon_runtime_config_order_book_zero_drain_interval_is_rejected() {
+    let _guard = env_lock();
+    std::env::set_var("MOO_ORDER_BOOK_UNSUB_DRAIN_INTERVAL_MS", "0");
+    let err = DaemonRuntimeConfig::from_env().unwrap_err();
+    std::env::remove_var("MOO_ORDER_BOOK_UNSUB_DRAIN_INTERVAL_MS");
+    assert!(err
+        .to_string()
+        .contains("MOO_ORDER_BOOK_UNSUB_DRAIN_INTERVAL_MS must be greater than zero"));
+}
+
+#[test]
+fn daemon_runtime_config_order_book_zero_delay_is_allowed() {
+    let _guard = env_lock();
+    std::env::set_var("MOO_ORDER_BOOK_UNSUB_DELAY_MS", "0");
+    let config = DaemonRuntimeConfig::from_env().unwrap();
+    std::env::remove_var("MOO_ORDER_BOOK_UNSUB_DELAY_MS");
+    assert_eq!(config.order_book_unsub_delay_ms, 0);
 }
 
 #[test]
@@ -394,6 +449,51 @@ async fn basic_quote_unsub_drain_loop_stops_on_shutdown_before_tick() {
         .await
         .unwrap()
         .unwrap();
+}
+
+#[tokio::test]
+async fn order_book_unsub_drain_loop_drains_due_pending_unsubscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = Arc::new(DaemonService::with_quote_client_and_order_book_unsub_delay(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+        Duration::from_millis(0),
+        Duration::from_millis(0),
+    ));
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    let loop_task = tokio::spawn(run_order_book_unsub_drain_loop(
+        Arc::clone(&service),
+        Duration::from_millis(5),
+        shutdown_rx,
+    ));
+
+    service
+        .ensure_symbol_feeds_for(
+            FeedLeaseOwner(SubscriberId(1)),
+            us_aapl(),
+            vec![MarketDataFeed::OrderBook],
+        )
+        .await
+        .unwrap();
+    service
+        .release_symbol_feeds_for(
+            FeedLeaseOwner(SubscriberId(1)),
+            us_aapl(),
+            vec![MarketDataFeed::OrderBook],
+        )
+        .await
+        .unwrap();
+
+    wait_until(Duration::from_millis(200), || {
+        let fake = fake.clone();
+        async move { fake.unsubscribe_call_count().await == 1 }
+    })
+    .await;
+    assert_eq!(service.order_book_pending_unsubscribe_count().await, 0);
+
+    let _ = shutdown_tx.send(true);
+    loop_task.await.unwrap();
 }
 
 async fn wait_until<F, Fut>(timeout: Duration, mut condition: F)

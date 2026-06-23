@@ -4,6 +4,7 @@ use moo::{
     daemon::{
         cleanup_socket_path, load_persisted_subscriptions_for_startup,
         restore_persisted_subscriptions, run_basic_quote_unsub_drain_loop,
+        run_order_book_unsub_drain_loop,
     },
     DaemonRuntimeConfig, DaemonService, IpcServer, IpcServerConfig, MooClient, MooConfig, MooError,
 };
@@ -35,6 +36,8 @@ async fn run() -> Result<(), MooError> {
         enable_watchlist_write = runtime_config.enable_watchlist_write,
         basic_quote_unsub_delay_ms = runtime_config.basic_quote_unsub_delay_ms,
         basic_quote_unsub_drain_interval_ms = runtime_config.basic_quote_unsub_drain_interval_ms,
+        order_book_unsub_delay_ms = runtime_config.order_book_unsub_delay_ms,
+        order_book_unsub_drain_interval_ms = runtime_config.order_book_unsub_drain_interval_ms,
         "daemon configuration loaded"
     );
 
@@ -57,14 +60,13 @@ async fn run() -> Result<(), MooError> {
         "OpenD InitConnect completed"
     );
 
-    let service = Arc::new(
-        DaemonService::with_quote_client_and_basic_quote_unsub_delay(
-            client.clone(),
-            runtime_config.subscription_state_path.clone(),
-            Duration::from_secs(60),
-            Duration::from_millis(runtime_config.basic_quote_unsub_delay_ms),
-        ),
-    );
+    let service = Arc::new(DaemonService::with_quote_client_and_order_book_unsub_delay(
+        client.clone(),
+        runtime_config.subscription_state_path.clone(),
+        Duration::from_secs(60),
+        Duration::from_millis(runtime_config.basic_quote_unsub_delay_ms),
+        Duration::from_millis(runtime_config.order_book_unsub_delay_ms),
+    ));
     service
         .configure_watchlist(
             runtime_config.watchlist_groups.clone(),
@@ -136,6 +138,18 @@ async fn run() -> Result<(), MooError> {
         "BasicQuote delayed unsubscribe drain loop started"
     );
 
+    let (order_book_unsub_shutdown_tx, order_book_unsub_shutdown_rx) =
+        tokio::sync::watch::channel(false);
+    let mut order_book_unsub_task = tokio::spawn(run_order_book_unsub_drain_loop(
+        Arc::clone(&service),
+        Duration::from_millis(runtime_config.order_book_unsub_drain_interval_ms),
+        order_book_unsub_shutdown_rx,
+    ));
+    tracing::info!(
+        interval_ms = runtime_config.order_book_unsub_drain_interval_ms,
+        "OrderBook delayed unsubscribe drain loop started"
+    );
+
     let server = IpcServer::new(
         Arc::clone(&service),
         IpcServerConfig {
@@ -175,6 +189,22 @@ async fn run() -> Result<(), MooError> {
             basic_quote_unsub_task.abort();
             tracing::warn!(
                 "BasicQuote delayed unsubscribe drain loop did not stop in time; aborted"
+            );
+        }
+    }
+    let _ = order_book_unsub_shutdown_tx.send(true);
+    match tokio::time::timeout(Duration::from_secs(1), &mut order_book_unsub_task).await {
+        Ok(Ok(())) => tracing::info!("OrderBook delayed unsubscribe drain loop stopped"),
+        Ok(Err(err)) if err.is_cancelled() => {
+            tracing::info!("OrderBook delayed unsubscribe drain loop cancelled")
+        }
+        Ok(Err(err)) => {
+            tracing::warn!(error = %err, "OrderBook delayed unsubscribe drain loop failed")
+        }
+        Err(_) => {
+            order_book_unsub_task.abort();
+            tracing::warn!(
+                "OrderBook delayed unsubscribe drain loop did not stop in time; aborted"
             );
         }
     }
