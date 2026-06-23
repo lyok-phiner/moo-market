@@ -6,7 +6,9 @@
 //!
 //! All types are `Clone` + `Debug` and serialization-friendly.
 
-use crate::{BasicQuotePolicyStats, Market, OrderBookPolicyStats, Security, WatchlistView};
+use crate::{
+    BasicQuotePolicyStats, Market, OrderBookPolicyStats, Security, TickerPolicyStats, WatchlistView,
+};
 
 // ---------------------------------------------------------------------------
 // Connection state
@@ -33,6 +35,7 @@ pub struct GuiDashboardData {
     pub status: GuiStatusSummary,
     pub basic_quote_policy: GuiBasicQuotePolicySummary,
     pub order_book_policy: GuiOrderBookPolicySummary,
+    pub ticker_policy: GuiTickerPolicySummary,
     pub watchlist: GuiWatchlistSummary,
     /// Display label of the selected symbol (e.g. "US.AAPL").
     pub selected_symbol: String,
@@ -74,6 +77,29 @@ pub struct GuiOrderBookPolicySummary {
 
 impl From<&OrderBookPolicyStats> for GuiOrderBookPolicySummary {
     fn from(stats: &OrderBookPolicyStats) -> Self {
+        Self {
+            active_lease_count: stats.active_lease_count,
+            active_symbol_count: stats.active_symbol_count,
+            backend_subscribed_count: stats.backend_subscribed_count,
+            pending_unsubscribe_count: stats.pending_unsubscribe_count,
+            subscribe_failed_count: stats.subscribe_failed_count,
+            unsubscribe_failed_count: stats.unsubscribe_failed_count,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GuiTickerPolicySummary {
+    pub active_lease_count: usize,
+    pub active_symbol_count: usize,
+    pub backend_subscribed_count: usize,
+    pub pending_unsubscribe_count: usize,
+    pub subscribe_failed_count: usize,
+    pub unsubscribe_failed_count: usize,
+}
+
+impl From<&TickerPolicyStats> for GuiTickerPolicySummary {
+    fn from(stats: &TickerPolicyStats) -> Self {
         Self {
             active_lease_count: stats.active_lease_count,
             active_symbol_count: stats.active_symbol_count,
@@ -407,6 +433,14 @@ mod tests {
                 subscribe_failed_count: 0,
                 unsubscribe_failed_count: 0,
             },
+            ticker_policy: GuiTickerPolicySummary {
+                active_lease_count: 4,
+                active_symbol_count: 2,
+                backend_subscribed_count: 2,
+                pending_unsubscribe_count: 0,
+                subscribe_failed_count: 0,
+                unsubscribe_failed_count: 0,
+            },
             watchlist: GuiWatchlistSummary {
                 source: "CustomGroupsOnly".into(),
                 group_count: 2,
@@ -651,6 +685,29 @@ mod tests {
     fn order_book_policy_converts_from_daemon_stats() {
         let stats = OrderBookPolicyStats::new(10, 5, 8, 2, 1, 3);
         let summary = GuiOrderBookPolicySummary::from(&stats);
+        assert_eq!(summary.active_lease_count, 10);
+        assert_eq!(summary.active_symbol_count, 5);
+        assert_eq!(summary.backend_subscribed_count, 8);
+        assert_eq!(summary.pending_unsubscribe_count, 2);
+        assert_eq!(summary.subscribe_failed_count, 1);
+        assert_eq!(summary.unsubscribe_failed_count, 3);
+    }
+
+    #[test]
+    fn ticker_policy_default_values_are_explicit() {
+        let summary = GuiTickerPolicySummary::default();
+        assert_eq!(summary.active_lease_count, 0);
+        assert_eq!(summary.active_symbol_count, 0);
+        assert_eq!(summary.backend_subscribed_count, 0);
+        assert_eq!(summary.pending_unsubscribe_count, 0);
+        assert_eq!(summary.subscribe_failed_count, 0);
+        assert_eq!(summary.unsubscribe_failed_count, 0);
+    }
+
+    #[test]
+    fn ticker_policy_converts_from_daemon_stats() {
+        let stats = TickerPolicyStats::new(10, 5, 8, 2, 1, 3);
+        let summary = GuiTickerPolicySummary::from(&stats);
         assert_eq!(summary.active_lease_count, 10);
         assert_eq!(summary.active_symbol_count, 5);
         assert_eq!(summary.backend_subscribed_count, 8);

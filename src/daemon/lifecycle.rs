@@ -457,6 +457,36 @@ impl OrderBookPolicyStats {
     }
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TickerPolicyStats {
+    pub active_lease_count: usize,
+    pub active_symbol_count: usize,
+    pub backend_subscribed_count: usize,
+    pub pending_unsubscribe_count: usize,
+    pub subscribe_failed_count: usize,
+    pub unsubscribe_failed_count: usize,
+}
+
+impl TickerPolicyStats {
+    pub fn new(
+        active_lease_count: usize,
+        active_symbol_count: usize,
+        backend_subscribed_count: usize,
+        pending_unsubscribe_count: usize,
+        subscribe_failed_count: usize,
+        unsubscribe_failed_count: usize,
+    ) -> Self {
+        Self {
+            active_lease_count,
+            active_symbol_count,
+            backend_subscribed_count,
+            pending_unsubscribe_count,
+            subscribe_failed_count,
+            unsubscribe_failed_count,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DaemonStatus {
     pub stats: crate::daemon::DaemonStats,
@@ -465,6 +495,7 @@ pub struct DaemonStatus {
     pub pending_unsubscribe_count: usize,
     pub basic_quote_policy: BasicQuotePolicyStats,
     pub order_book_policy: OrderBookPolicyStats,
+    pub ticker_policy: TickerPolicyStats,
 }
 
 pub fn prepare_socket_path(path: impl AsRef<Path>) -> Result<(), MooError> {

@@ -23,6 +23,7 @@ use moo::{
         read_framed_message, write_framed_message, IpcCodec, JsonIpcCodec, DEFAULT_MAX_FRAME_LEN,
     },
     IpcMessage, IpcRequest, IpcResponse, KlinePeriod, MarketDataFeed, OrderBookPolicyStats,
+    TickerPolicyStats,
 };
 use tokio::net::UnixStream;
 
@@ -201,6 +202,29 @@ pub fn order_book_policy_lines(stats: &OrderBookPolicyStats) -> [String; 6] {
     ]
 }
 
+pub fn ticker_policy_lines(stats: &TickerPolicyStats) -> [String; 6] {
+    [
+        format!("ticker_policy_active_leases={}", stats.active_lease_count),
+        format!("ticker_policy_active_symbols={}", stats.active_symbol_count),
+        format!(
+            "ticker_policy_subscribed_symbols={}",
+            stats.backend_subscribed_count
+        ),
+        format!(
+            "ticker_policy_pending_unsubscribes={}",
+            stats.pending_unsubscribe_count
+        ),
+        format!(
+            "ticker_policy_subscribe_failures={}",
+            stats.subscribe_failed_count
+        ),
+        format!(
+            "ticker_policy_unsubscribe_failures={}",
+            stats.unsubscribe_failed_count
+        ),
+    ]
+}
+
 // ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
@@ -246,6 +270,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 println!("{line}");
             }
             for line in order_book_policy_lines(&status.order_book_policy) {
+                println!("{line}");
+            }
+            for line in ticker_policy_lines(&status.ticker_policy) {
                 println!("{line}");
             }
         }
@@ -602,5 +629,17 @@ mod tests {
         assert_eq!(lines[3], "order_book_policy_pending_unsubscribes=10");
         assert_eq!(lines[4], "order_book_policy_subscribe_failures=11");
         assert_eq!(lines[5], "order_book_policy_unsubscribe_failures=12");
+    }
+
+    #[test]
+    fn ticker_policy_lines_are_readable_and_gui_safe() {
+        let stats = moo::TickerPolicyStats::new(13, 14, 15, 16, 17, 18);
+        let lines = ticker_policy_lines(&stats);
+        assert_eq!(lines[0], "ticker_policy_active_leases=13");
+        assert_eq!(lines[1], "ticker_policy_active_symbols=14");
+        assert_eq!(lines[2], "ticker_policy_subscribed_symbols=15");
+        assert_eq!(lines[3], "ticker_policy_pending_unsubscribes=16");
+        assert_eq!(lines[4], "ticker_policy_subscribe_failures=17");
+        assert_eq!(lines[5], "ticker_policy_unsubscribe_failures=18");
     }
 }

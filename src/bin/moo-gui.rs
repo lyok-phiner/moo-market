@@ -11,7 +11,7 @@ use moo::{
     gui::{
         format_symbol, select_symbol, GuiBasicQuotePolicySummary, GuiConnectionState,
         GuiDashboardData, GuiFeedSummary, GuiOrderBookPolicySummary, GuiStatusSummary,
-        GuiWatchlistSummary,
+        GuiTickerPolicySummary, GuiWatchlistSummary,
     },
     ipc::{
         read_framed_message, write_framed_message, IpcCodec, JsonIpcCodec, DEFAULT_MAX_FRAME_LEN,
@@ -213,6 +213,7 @@ fn render_dashboard<'a>(data: &'a GuiDashboardData) -> iced::widget::Row<'a, Mes
         &data.status,
         &data.basic_quote_policy,
         &data.order_book_policy,
+        &data.ticker_policy,
         &data.watchlist,
     );
     let right = render_right_panel(&data.selected_symbol, &data.feeds);
@@ -227,6 +228,7 @@ fn render_left_panel<'a>(
     status: &'a GuiStatusSummary,
     bq_policy: &'a GuiBasicQuotePolicySummary,
     ob_policy: &'a GuiOrderBookPolicySummary,
+    tk_policy: &'a GuiTickerPolicySummary,
     wl: &'a GuiWatchlistSummary,
 ) -> Column<'a, Message> {
     let mut col = Column::new().spacing(4).width(320);
@@ -297,6 +299,34 @@ fn render_left_panel<'a>(
         .push(row_lab(
             "unsubscribe failures:",
             ob_policy.unsubscribe_failed_count.to_string(),
+        ));
+
+    // Ticker Policy block
+    col = col
+        .push(text("Ticker Policy").size(16))
+        .push(row_lab(
+            "active leases:",
+            tk_policy.active_lease_count.to_string(),
+        ))
+        .push(row_lab(
+            "active symbols:",
+            tk_policy.active_symbol_count.to_string(),
+        ))
+        .push(row_lab(
+            "backend subscribed:",
+            tk_policy.backend_subscribed_count.to_string(),
+        ))
+        .push(row_lab(
+            "pending delayed unsub:",
+            tk_policy.pending_unsubscribe_count.to_string(),
+        ))
+        .push(row_lab(
+            "subscribe failures:",
+            tk_policy.subscribe_failed_count.to_string(),
+        ))
+        .push(row_lab(
+            "unsubscribe failures:",
+            tk_policy.unsubscribe_failed_count.to_string(),
         ));
 
     // Watchlist block
@@ -699,6 +729,7 @@ fn build_dashboard(
         },
         basic_quote_policy: GuiBasicQuotePolicySummary::from(&payload.status.basic_quote_policy),
         order_book_policy: GuiOrderBookPolicySummary::from(&payload.status.order_book_policy),
+        ticker_policy: GuiTickerPolicySummary::from(&payload.status.ticker_policy),
         watchlist,
         selected_symbol,
         selected_security: payload.selected_symbol.clone(),
@@ -866,6 +897,7 @@ mod tests {
                 pending_unsubscribe_count: 3,
                 basic_quote_policy: moo::BasicQuotePolicyStats::new(4, 5, 6, 7, 8, 9),
                 order_book_policy: moo::OrderBookPolicyStats::new(10, 11, 12, 13, 14, 15),
+                ticker_policy: moo::TickerPolicyStats::new(16, 17, 18, 19, 20, 21),
             },
             watchlist: empty_watchlist(),
             selected_symbol: symbol.clone(),
@@ -925,5 +957,11 @@ mod tests {
         assert_eq!(dashboard.order_book_policy.pending_unsubscribe_count, 13);
         assert_eq!(dashboard.order_book_policy.subscribe_failed_count, 14);
         assert_eq!(dashboard.order_book_policy.unsubscribe_failed_count, 15);
+        assert_eq!(dashboard.ticker_policy.active_lease_count, 16);
+        assert_eq!(dashboard.ticker_policy.active_symbol_count, 17);
+        assert_eq!(dashboard.ticker_policy.backend_subscribed_count, 18);
+        assert_eq!(dashboard.ticker_policy.pending_unsubscribe_count, 19);
+        assert_eq!(dashboard.ticker_policy.subscribe_failed_count, 20);
+        assert_eq!(dashboard.ticker_policy.unsubscribe_failed_count, 21);
     }
 }

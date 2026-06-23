@@ -41,8 +41,8 @@ use crate::{
             list_custom_groups, modify_watchlist, remove_symbols_from_custom_group,
             set_custom_group_symbols_without_validation, CustomGroupCache,
         },
-        BasicQuotePolicyStats, BootstrapSource, OrderBookPolicyStats, WatchlistBootstrapMode,
-        WatchlistGroupSelection,
+        BasicQuotePolicyStats, BootstrapSource, OrderBookPolicyStats, TickerPolicyStats,
+        WatchlistBootstrapMode, WatchlistGroupSelection,
     },
     MooError,
 };
@@ -953,6 +953,11 @@ impl DaemonService {
         order_book_policy_stats_from_inner(&inner)
     }
 
+    pub async fn ticker_policy_stats(&self) -> TickerPolicyStats {
+        let inner = self.inner.lock().await;
+        ticker_policy_stats_from_inner(&inner)
+    }
+
     pub async fn basic_quote_is_opend_subscribed(&self, security: &Security) -> bool {
         self.inner
             .lock()
@@ -1700,6 +1705,7 @@ impl DaemonService {
             pending_unsubscribe_count: inner.pending_unsubscribes.len(),
             basic_quote_policy: basic_quote_policy_stats_from_inner(&inner),
             order_book_policy: order_book_policy_stats_from_inner(&inner),
+            ticker_policy: ticker_policy_stats_from_inner(&inner),
         }
     }
 
@@ -1757,6 +1763,21 @@ fn order_book_policy_stats_from_inner(inner: &Inner) -> OrderBookPolicyStats {
         pending_unsubscribe_count: inner.order_book_pending_unsubscribes.len(),
         subscribe_failed_count: inner.order_book_subscribe_failed.len(),
         unsubscribe_failed_count: inner.order_book_unsubscribe_failed.len(),
+    }
+}
+
+fn ticker_policy_stats_from_inner(inner: &Inner) -> TickerPolicyStats {
+    TickerPolicyStats {
+        active_lease_count: inner
+            .feed_leases
+            .lease_count_for_feed(&MarketDataFeed::Ticker),
+        active_symbol_count: inner
+            .feed_leases
+            .active_symbol_count_for_feed(&MarketDataFeed::Ticker),
+        backend_subscribed_count: inner.ticker_opend_subscribed.len(),
+        pending_unsubscribe_count: inner.ticker_pending_unsubscribes.len(),
+        subscribe_failed_count: inner.ticker_subscribe_failed.len(),
+        unsubscribe_failed_count: inner.ticker_unsubscribe_failed.len(),
     }
 }
 
