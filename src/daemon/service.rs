@@ -490,8 +490,38 @@ impl DaemonService {
                     .ensure(owner, security.clone(), feed.clone());
             }
         }
-        let _ = basic_quote_requested(&feeds);
+        if basic_quote_requested(&feeds) {
+            self.refresh_basic_quote_cache_if_missing(&security).await;
+        }
         Ok(self.symbol_view(security).await)
+    }
+
+    async fn refresh_basic_quote_cache_if_missing(&self, security: &Security) {
+        {
+            let mut inner = self.inner.lock().await;
+            if inner.snapshots.get(security).is_some() {
+                return;
+            }
+            inner.stats.opend_get_basic_quote_requests += 1;
+        }
+
+        match self.client.get_basic_quote(vec![security.clone()]).await {
+            Ok(results) => {
+                let mut inner = self.inner.lock().await;
+                for result in results {
+                    if let Some(quote) = result.quote {
+                        inner.snapshots.update(quote);
+                    }
+                }
+            }
+            Err(err) => {
+                tracing::warn!(
+                    ?security,
+                    error = %err,
+                    "BasicQuote cache refresh failed during EnsureSymbolFeeds"
+                );
+            }
+        }
     }
 
     /// Release feed leases for a specific owner (called from IPC session).

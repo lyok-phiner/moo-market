@@ -109,6 +109,9 @@ fn quote_for(security: Security, price: f64) -> BasicQuote {
 struct FakeQuoteClient {
     get_calls: Mutex<Vec<Vec<Security>>>,
     get_results: Mutex<Vec<GetBasicQuoteResult>>,
+    get_error: Mutex<Option<String>>,
+    subscribe_calls: Mutex<Vec<(Vec<Security>, Vec<SubType>)>>,
+    unsubscribe_calls: Mutex<Vec<(Vec<Security>, Vec<SubType>)>>,
     watchlist_groups: Mutex<Vec<WatchlistGroup>>,
     watchlist_items: Mutex<HashMap<String, Vec<WatchlistItem>>>,
     modify_calls: Mutex<Vec<(String, WatchlistModifyOp, Vec<Security>)>>,
@@ -123,8 +126,16 @@ impl FakeQuoteClient {
         *self.get_results.lock().await = results;
     }
 
+    async fn set_get_error(&self, message: impl Into<String>) {
+        *self.get_error.lock().await = Some(message.into());
+    }
+
     async fn get_call_count(&self) -> usize {
         self.get_calls.lock().await.len()
+    }
+
+    async fn unsubscribe_call_count(&self) -> usize {
+        self.unsubscribe_calls.lock().await.len()
     }
 
     fn push_stream_call_count(&self) -> usize {
@@ -235,18 +246,30 @@ impl DaemonQuoteClient for FakeQuoteClient {
 
     fn subscribe<'a>(
         &'a self,
-        _securities: Vec<Security>,
-        _sub_types: Vec<SubType>,
+        securities: Vec<Security>,
+        sub_types: Vec<SubType>,
     ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>> {
-        Box::pin(async { Ok(()) })
+        Box::pin(async move {
+            self.subscribe_calls
+                .lock()
+                .await
+                .push((securities, sub_types));
+            Ok(())
+        })
     }
 
     fn unsubscribe<'a>(
         &'a self,
-        _securities: Vec<Security>,
-        _sub_types: Vec<SubType>,
+        securities: Vec<Security>,
+        sub_types: Vec<SubType>,
     ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>> {
-        Box::pin(async { Ok(()) })
+        Box::pin(async move {
+            self.unsubscribe_calls
+                .lock()
+                .await
+                .push((securities, sub_types));
+            Ok(())
+        })
     }
 
     fn get_basic_quote<'a>(
@@ -255,6 +278,9 @@ impl DaemonQuoteClient for FakeQuoteClient {
     ) -> Pin<Box<dyn Future<Output = Result<Vec<GetBasicQuoteResult>, MooError>> + Send + 'a>> {
         Box::pin(async move {
             self.get_calls.lock().await.push(securities);
+            if let Some(message) = self.get_error.lock().await.clone() {
+                return Err(MooError::OpendNotReady(message));
+            }
             Ok(self.get_results.lock().await.clone())
         })
     }
@@ -775,6 +801,137 @@ async fn symbol_view_reports_missing_and_cached_quote_without_raw_f64_display() 
     );
     // Quote data is still returned even without an active lease
     assert!(no_lease_cached.quote.is_some());
+}
+
+#[tokio::test]
+async fn ensure_basic_quote_refreshes_cache_after_recording_lease() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_get_results(vec![GetBasicQuoteResult {
+        security: us_aapl(),
+        quote: Some(quote_for(us_aapl(), 175.0)),
+    }])
+    .await;
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    let view = service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+
+    assert_eq!(view.feed_status.basic_quote, FeedDataStatus::Live);
+    assert_eq!(
+        view.quote.unwrap().last_price.as_deref(),
+        Some("175.000000")
+    );
+    assert_eq!(fake.get_call_count().await, 1);
+    assert_eq!(service.stats().await.opend_get_basic_quote_requests, 1);
+    assert!(service.snapshot(&us_aapl()).await.is_some());
+}
+
+#[tokio::test]
+async fn ensure_basic_quote_uses_existing_cache_without_duplicate_fetch() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_get_results(vec![GetBasicQuoteResult {
+        security: us_aapl(),
+        quote: Some(quote_for(us_aapl(), 999.0)),
+    }])
+    .await;
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+    service.update_snapshot(quote_for(us_aapl(), 250.0)).await;
+
+    let view = service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+
+    assert_eq!(view.feed_status.basic_quote, FeedDataStatus::Live);
+    assert_eq!(
+        view.quote.unwrap().last_price.as_deref(),
+        Some("250.000000")
+    );
+    assert_eq!(fake.get_call_count().await, 0);
+    assert_eq!(service.stats().await.opend_get_basic_quote_requests, 0);
+}
+
+#[tokio::test]
+async fn ensure_basic_quote_fetch_error_keeps_lease_and_returns_subscribed_no_data() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_get_error("simulated quote fetch failure").await;
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    let view = service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+
+    assert_eq!(
+        view.feed_status.basic_quote,
+        FeedDataStatus::SubscribedNoData
+    );
+    assert!(view.quote.is_none());
+    assert_eq!(fake.get_call_count().await, 1);
+    assert_eq!(service.stats().await.opend_get_basic_quote_requests, 1);
+}
+
+#[tokio::test]
+async fn release_basic_quote_does_not_call_immediate_opend_unsubscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+    service
+        .release_symbol_feeds(us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.unsubscribe_call_count().await, 0);
+}
+
+#[tokio::test]
+async fn ensure_non_basic_feeds_do_not_refresh_basic_quote_cache() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    service
+        .ensure_symbol_feeds(
+            us_aapl(),
+            vec![
+                MarketDataFeed::OrderBook,
+                MarketDataFeed::Ticker,
+                MarketDataFeed::Kline {
+                    period: KlinePeriod::Min1,
+                },
+                MarketDataFeed::Timeline,
+            ],
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(fake.get_call_count().await, 0);
+    assert_eq!(service.stats().await.opend_get_basic_quote_requests, 0);
 }
 
 #[tokio::test]
