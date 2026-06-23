@@ -239,6 +239,7 @@ async fn send_recv(
         .map_err(|err| format!("failed to read frame body: {err}"))?;
     match codec.decode(&body)? {
         IpcMessage::Response(response) => Ok(response),
+        IpcMessage::Event(_) => Err("unexpected event message; only Responses expected".into()),
         IpcMessage::Request(request) => {
             Err(format!("unexpected request in response path: {request:?}").into())
         }

@@ -899,6 +899,7 @@ async fn send_recv(
     {
         IpcMessage::Response(response) => Ok(response),
         IpcMessage::Request(request) => Err(format!("unexpected request: {request:?}")),
+        IpcMessage::Event(_) => Err("unexpected event message; only Requests are expected".into()),
     }
 }
 

@@ -160,5 +160,6 @@ async fn send_recv(
     match codec.decode(&bytes)? {
         IpcMessage::Response(response) => Ok(response),
         IpcMessage::Request(request) => Err(format!("unexpected request: {request:?}").into()),
+        IpcMessage::Event(_) => Err("unexpected event message; only Requests are expected".into()),
     }
 }

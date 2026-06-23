@@ -229,9 +229,30 @@ pub enum IpcResponse {
     },
 }
 
+/// Daemon-originated event pushed to GUI clients.
+///
+/// Semantics:
+/// - best-effort in-memory delivery
+/// - no persistence
+/// - no replay
+/// - slow receiver may drop or disconnect
+/// - events are daemon-originated, not client-issued
+/// - payloads are GUI-facing view models only (no OpenD proto types)
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub enum IpcEvent {
+    StatusChanged(DaemonStatus),
+    SymbolViewUpdated(SymbolView),
+    OrderBookViewUpdated(OrderBookView),
+    TickerViewUpdated(TickerView),
+    CandlesViewUpdated(CandlesView),
+    TimelineViewUpdated(TimelineView),
+    Heartbeat { unix_ms: i64 },
+}
+
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[allow(clippy::large_enum_variant)]
 pub enum IpcMessage {
     Request(IpcRequest),
     Response(IpcResponse),
+    Event(IpcEvent),
 }

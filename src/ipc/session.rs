@@ -109,6 +109,17 @@ where
                 )
                 .await?;
             }
+            IpcMessage::Event(_) => {
+                // Events are daemon-to-client only; clients should not send them.
+                write_response(
+                    writer,
+                    codec,
+                    IpcResponse::ConnectionError {
+                        message: "client must send IpcRequest messages, not Events".to_string(),
+                    },
+                )
+                .await?;
+            }
         }
     }
 }

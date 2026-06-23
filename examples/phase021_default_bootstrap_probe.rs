@@ -141,6 +141,7 @@ async fn send_recv(
     stream.read_exact(&mut body).await?;
     match codec.decode(&body)? {
         IpcMessage::Response(response) => Ok(response),
+        IpcMessage::Event(_) => Err("unexpected event message; only Responses expected".into()),
         IpcMessage::Request(request) => {
             Err(format!("unexpected request in response path: {request:?}").into())
         }

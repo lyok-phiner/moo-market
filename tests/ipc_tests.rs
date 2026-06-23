@@ -4,12 +4,13 @@ use moo::{
         IpcFrameReadError,
     },
     BasicQuote, BasicQuotePolicyStats, CandleView, CandlesView, CustomGroupMutationResult,
-    CustomGroupMutationStatus, CustomGroupSetResult, CustomGroupSymbolOp, FeedDataStatus,
-    GetSnapshotResult, GetSnapshotSource, IpcMessage, IpcRequest, IpcResponse, JsonIpcCodec,
-    KlinePeriod, Market, MarketDataFeed, OrderBookLevelView, OrderBookView, Security, SubType,
-    SymbolDisplay, SymbolFeedStatus, SymbolView, TickerItemView, TickerView, TimelinePointView,
-    TimelineView, WatchlistGroup, WatchlistGroupType, WatchlistGroupView, WatchlistLoadStatus,
-    WatchlistModifyOp, WatchlistSnapshot, WatchlistSource, WatchlistView,
+    CustomGroupMutationStatus, CustomGroupSetResult, CustomGroupSymbolOp, DaemonStatus,
+    FeedDataStatus, GetSnapshotResult, GetSnapshotSource, IpcEvent, IpcMessage, IpcRequest,
+    IpcResponse, JsonIpcCodec, KlinePeriod, Market, MarketDataFeed, OrderBookLevelView,
+    OrderBookView, Security, SubType, SymbolDisplay, SymbolFeedStatus, SymbolView, TickerItemView,
+    TickerView, TimelinePointView, TimelineView, WatchlistGroup, WatchlistGroupType,
+    WatchlistGroupView, WatchlistLoadStatus, WatchlistModifyOp, WatchlistSnapshot, WatchlistSource,
+    WatchlistView,
 };
 use tokio::io::duplex;
 
@@ -486,4 +487,152 @@ fn ipc_message_variants_serialize() {
         let decoded: IpcMessage = serde_json::from_str(&json).unwrap();
         assert_eq!(decoded, message);
     }
+}
+
+// ---- IpcEvent tests ----
+
+#[test]
+fn ipc_event_json_roundtrip_heartbeat() {
+    let event = IpcMessage::Event(IpcEvent::Heartbeat {
+        unix_ms: 1234567890,
+    });
+    let json = serde_json::to_string(&event).unwrap();
+    let decoded: IpcMessage = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, event);
+}
+
+#[test]
+fn ipc_event_json_roundtrip_status_changed() {
+    let status = DaemonStatus {
+        stats: moo::daemon::DaemonStats::default(),
+        subscriber_count: 1,
+        subscription_count: 2,
+        pending_unsubscribe_count: 3,
+        basic_quote_policy: BasicQuotePolicyStats::default(),
+        order_book_policy: moo::OrderBookPolicyStats::default(),
+        ticker_policy: moo::TickerPolicyStats::default(),
+        kline_policy: moo::KlinePolicyStats::default(),
+        timeline_policy: moo::TimelinePolicyStats::default(),
+    };
+    let event = IpcMessage::Event(IpcEvent::StatusChanged(status));
+    let json = serde_json::to_string(&event).unwrap();
+    let decoded: IpcMessage = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, event);
+}
+
+#[test]
+fn ipc_event_json_roundtrip_symbol_view_updated() {
+    let view = moo::SymbolView {
+        symbol: us_aapl(),
+        display: moo::SymbolDisplay {
+            market: "US".into(),
+            code: "AAPL".into(),
+            name: Some("Apple".into()),
+            label: "US.AAPL".into(),
+        },
+        quote: None,
+        feed_status: moo::SymbolFeedStatus {
+            basic_quote: FeedDataStatus::NotRequested,
+            order_book: FeedDataStatus::NotRequested,
+            ticker: FeedDataStatus::NotRequested,
+            timeline: FeedDataStatus::NotRequested,
+            kline: vec![],
+        },
+        freshness: None,
+        warnings: vec![],
+    };
+    let event = IpcMessage::Event(IpcEvent::SymbolViewUpdated(view));
+    let json = serde_json::to_string(&event).unwrap();
+    let decoded: IpcMessage = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, event);
+}
+
+#[test]
+fn ipc_event_json_roundtrip_order_book_view_updated() {
+    let view = OrderBookView {
+        symbol: us_aapl(),
+        bids: vec![],
+        asks: vec![],
+        update_time: None,
+        freshness: None,
+        status: FeedDataStatus::NotRequested,
+    };
+    let event = IpcMessage::Event(IpcEvent::OrderBookViewUpdated(view));
+    let json = serde_json::to_string(&event).unwrap();
+    let decoded: IpcMessage = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, event);
+}
+
+#[test]
+fn ipc_event_json_roundtrip_ticker_view_updated() {
+    let view = TickerView {
+        symbol: us_aapl(),
+        items: vec![],
+        freshness: None,
+        status: FeedDataStatus::NotRequested,
+    };
+    let event = IpcMessage::Event(IpcEvent::TickerViewUpdated(view));
+    let json = serde_json::to_string(&event).unwrap();
+    let decoded: IpcMessage = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, event);
+}
+
+#[test]
+fn ipc_event_json_roundtrip_candles_view_updated() {
+    let view = CandlesView {
+        symbol: us_aapl(),
+        period: KlinePeriod::Min1,
+        items: vec![],
+        freshness: None,
+        status: FeedDataStatus::NotRequested,
+    };
+    let event = IpcMessage::Event(IpcEvent::CandlesViewUpdated(view));
+    let json = serde_json::to_string(&event).unwrap();
+    let decoded: IpcMessage = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, event);
+}
+
+#[test]
+fn ipc_event_json_roundtrip_timeline_view_updated() {
+    let view = TimelineView {
+        symbol: us_aapl(),
+        items: vec![],
+        freshness: None,
+        status: FeedDataStatus::NotRequested,
+    };
+    let event = IpcMessage::Event(IpcEvent::TimelineViewUpdated(view));
+    let json = serde_json::to_string(&event).unwrap();
+    let decoded: IpcMessage = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, event);
+}
+
+#[test]
+fn existing_request_response_ipc_roundtrip_with_event_variant() {
+    let codec = JsonIpcCodec;
+
+    let request = IpcMessage::Request(IpcRequest::GetStatus {
+        request_id: Some(1),
+    });
+    let encoded = codec.encode(&request).unwrap();
+    let decoded: IpcMessage = codec.decode(&encoded).unwrap();
+    assert_eq!(decoded, request);
+
+    let status = DaemonStatus {
+        stats: moo::daemon::DaemonStats::default(),
+        subscriber_count: 0,
+        subscription_count: 0,
+        pending_unsubscribe_count: 0,
+        basic_quote_policy: BasicQuotePolicyStats::default(),
+        order_book_policy: moo::OrderBookPolicyStats::default(),
+        ticker_policy: moo::TickerPolicyStats::default(),
+        kline_policy: moo::KlinePolicyStats::default(),
+        timeline_policy: moo::TimelinePolicyStats::default(),
+    };
+    let response = IpcMessage::Response(IpcResponse::Status {
+        request_id: Some(1),
+        status,
+    });
+    let encoded = codec.encode(&response).unwrap();
+    let decoded: IpcMessage = codec.decode(&encoded).unwrap();
+    assert_eq!(decoded, response);
 }

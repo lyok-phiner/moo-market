@@ -3579,6 +3579,58 @@ async fn regression_all_feeds_due_drain_calls_unsub_once() {
     assert_eq!(fake.unsubscribe_call_count().await, 5);
 }
 
+// ---- Event broadcast tests (Phase 054) ----
+
+#[tokio::test]
+async fn daemon_broadcast_event_received_by_subscriber() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        std::time::Duration::from_secs(60),
+    ));
+
+    let mut rx = service.subscribe_events().await;
+
+    service
+        .broadcast_event(moo::IpcEvent::Heartbeat { unix_ms: 42 })
+        .await;
+
+    let received = tokio::time::timeout(std::time::Duration::from_millis(100), rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(received, moo::IpcEvent::Heartbeat { unix_ms: 42 });
+}
+
+#[tokio::test]
+async fn daemon_broadcast_event_reaches_multiple_subscribers() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        std::time::Duration::from_secs(60),
+    ));
+
+    let mut rx1 = service.subscribe_events().await;
+    let mut rx2 = service.subscribe_events().await;
+
+    service
+        .broadcast_event(moo::IpcEvent::Heartbeat { unix_ms: 99 })
+        .await;
+
+    let received1 = tokio::time::timeout(std::time::Duration::from_millis(100), rx1.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    let received2 = tokio::time::timeout(std::time::Duration::from_millis(100), rx2.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(received1, moo::IpcEvent::Heartbeat { unix_ms: 99 });
+    assert_eq!(received2, moo::IpcEvent::Heartbeat { unix_ms: 99 });
+}
+
 #[tokio::test]
 async fn ticker_view_status_tracks_feed_intent_and_clamps_limit() {
     let fake = Arc::new(FakeQuoteClient::default());

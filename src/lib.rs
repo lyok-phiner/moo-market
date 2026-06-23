@@ -31,7 +31,8 @@ pub use daemon::{
 };
 pub use error::MooError;
 pub use ipc::{
-    IpcCodec, IpcMessage, IpcRequest, IpcResponse, IpcServer, IpcServerConfig, JsonIpcCodec,
+    IpcCodec, IpcEvent, IpcMessage, IpcRequest, IpcResponse, IpcServer, IpcServerConfig,
+    JsonIpcCodec,
 };
 pub use opend::{
     InitConnectInfo, OpendRateLimitConfig, OpendRateLimitKey, OpendRateLimitManager,

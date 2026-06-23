@@ -45,7 +45,7 @@ use crate::{
         BasicQuotePolicyStats, BootstrapSource, KlinePolicyStats, OrderBookPolicyStats,
         TickerPolicyStats, TimelinePolicyStats, WatchlistBootstrapMode, WatchlistGroupSelection,
     },
-    MooError,
+    IpcEvent, MooError,
 };
 
 #[derive(Debug, Clone)]
@@ -233,11 +233,69 @@ pub struct DaemonService {
     kline_unsub_delay: Duration,
 }
 
-#[derive(Default)]
+impl Default for Inner {
+    fn default() -> Self {
+        let (event_tx, _) = tokio::sync::broadcast::channel(256);
+        Self {
+            event_broadcast: event_tx,
+            table: SubscriptionTable::default(),
+            snapshots: SnapshotCache::default(),
+            subscriber_senders: HashMap::new(),
+            restored_subscriptions: HashSet::new(),
+            subscribed_at: HashMap::new(),
+            pending_unsubscribes: HashMap::new(),
+            push_router_started: false,
+            next_subscriber_id: 0,
+            stats: DaemonStats::default(),
+            watchlist_snapshot: WatchlistSnapshot::default(),
+            enable_watchlist_write: false,
+            watchlist_groups: WatchlistGroupSelection::All,
+            watchlist_max_groups: 10,
+            watchlist_bootstrap_mode: WatchlistBootstrapMode::CustomGroupsOnly,
+            custom_group_cache: None,
+            custom_group_cache_ttl: Duration::from_millis(30_000),
+            feed_leases: FeedLeaseTable::default(),
+            order_books: HashMap::new(),
+            ticker_cache: HashMap::new(),
+            candles_cache: HashMap::new(),
+            timeline_cache: HashMap::new(),
+            basic_quote_refresh_attempted: HashSet::new(),
+            basic_quote_refresh_failed: HashSet::new(),
+            basic_quote_partial_released: HashSet::new(),
+            basic_quote_final_released: HashSet::new(),
+            order_book_partial_released: HashSet::new(),
+            order_book_final_released: HashSet::new(),
+            basic_quote_opend_subscribed: HashSet::new(),
+            basic_quote_pending_unsubscribes: HashMap::new(),
+            basic_quote_subscribe_failed: HashSet::new(),
+            basic_quote_unsubscribe_failed: HashSet::new(),
+            order_book_opend_subscribed: HashSet::new(),
+            order_book_pending_unsubscribes: HashMap::new(),
+            order_book_subscribe_failed: HashSet::new(),
+            order_book_unsubscribe_failed: HashSet::new(),
+            ticker_partial_released: HashSet::new(),
+            ticker_final_released: HashSet::new(),
+            ticker_opend_subscribed: HashSet::new(),
+            ticker_pending_unsubscribes: HashMap::new(),
+            ticker_subscribe_failed: HashSet::new(),
+            ticker_unsubscribe_failed: HashSet::new(),
+            kline_opend_subscribed: HashSet::new(),
+            kline_pending_unsubscribes: HashMap::new(),
+            kline_subscribe_failed: HashSet::new(),
+            kline_unsubscribe_failed: HashSet::new(),
+            timeline_opend_subscribed: HashSet::new(),
+            timeline_pending_unsubscribes: HashMap::new(),
+            timeline_subscribe_failed: HashSet::new(),
+            timeline_unsubscribe_failed: HashSet::new(),
+        }
+    }
+}
+
 struct Inner {
     table: SubscriptionTable,
     snapshots: SnapshotCache,
     subscriber_senders: HashMap<SubscriberId, mpsc::Sender<DaemonEvent>>,
+    event_broadcast: tokio::sync::broadcast::Sender<IpcEvent>,
     restored_subscriptions: HashSet<SubscriptionKey>,
     subscribed_at: HashMap<SubscriptionKey, Instant>,
     pending_unsubscribes: HashMap<SubscriptionKey, JoinHandle<()>>,
@@ -1720,6 +1778,17 @@ impl DaemonService {
             .timeline_pending_unsubscribes
             .get(security)
             .map(|due_at| due_at.saturating_duration_since(now))
+    }
+
+    /// Subscribe to daemon-originated IPC events.
+    /// Returns a receiver that can be used by an IPC session.
+    pub async fn subscribe_events(&self) -> tokio::sync::broadcast::Receiver<IpcEvent> {
+        self.inner.lock().await.event_broadcast.subscribe()
+    }
+
+    /// Broadcast an event to all connected IPC session event subscribers.
+    pub async fn broadcast_event(&self, event: IpcEvent) {
+        let _ = self.inner.lock().await.event_broadcast.send(event);
     }
 
     /// Compatibility helper for tests.
