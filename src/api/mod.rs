@@ -3,10 +3,14 @@ pub mod types;
 
 pub use client::{BasicQuoteStream, MooClient, RawOpendResponse};
 pub use types::{
-    BasicQuote, CustomGroupMutationResult, CustomGroupMutationStatus, CustomGroupSetResult,
-    CustomGroupSymbolOp, GetBasicQuoteResult, GetSnapshotResult, GetSnapshotSource,
-    IgnoredWatchlistItem, Market, MarketState, MarketStateKind, MarketStateSource, Security,
-    SubType, WatchlistGroup, WatchlistGroupType, WatchlistGroupTypeFilter, WatchlistIgnoreReason,
-    WatchlistItem, WatchlistLoadStatus, WatchlistModifyOp, WatchlistSecurityType,
-    WatchlistSnapshot, WatchlistSource, WatchlistWarning,
+    BasicQuote, CandleView, CandlesView, CustomGroupMutationResult, CustomGroupMutationStatus,
+    CustomGroupSetResult, CustomGroupSymbolOp, DataFreshness, FeedDataStatus, GetBasicQuoteResult,
+    GetSnapshotResult, GetSnapshotSource, IgnoredWatchlistItem, KlineFeedStatus, KlinePeriod,
+    Market, MarketDataFeed, MarketState, MarketStateKind, MarketStateSource, OrderBookLevelView,
+    OrderBookView, QuoteView, Security, SubType, SymbolDisplay, SymbolFeedStatus, SymbolView,
+    SymbolViewWarning, TickDirection, TickerItemView, TickerView, TimelinePointView, TimelineView,
+    WatchlistGroup, WatchlistGroupType, WatchlistGroupTypeFilter, WatchlistGroupView,
+    WatchlistIgnoreReason, WatchlistItem, WatchlistLoadStatus, WatchlistModifyOp,
+    WatchlistSecurityType, WatchlistSnapshot, WatchlistSource, WatchlistSymbolView, WatchlistView,
+    WatchlistWarning,
 };

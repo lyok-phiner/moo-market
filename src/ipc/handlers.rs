@@ -44,6 +44,102 @@ where
             )
             .await
         }
+        IpcRequest::GetWatchlistView { request_id } => {
+            tracing::info!(?request_id, "IPC GetWatchlistView request");
+            write_response(
+                writer,
+                codec,
+                IpcResponse::WatchlistView {
+                    request_id,
+                    view: service.watchlist_view().await,
+                },
+            )
+            .await
+        }
+        IpcRequest::GetSymbolView { request_id, symbol } => {
+            tracing::info!(?request_id, symbol = ?symbol, "IPC GetSymbolView request");
+            write_response(
+                writer,
+                codec,
+                IpcResponse::SymbolView {
+                    request_id,
+                    view: service.symbol_view(symbol).await,
+                },
+            )
+            .await
+        }
+        IpcRequest::EnsureSymbolFeeds {
+            request_id,
+            symbol,
+            feeds,
+        } => {
+            tracing::info!(?request_id, symbol = ?symbol, feeds = feeds.len(), "IPC EnsureSymbolFeeds request");
+            match service
+                .ensure_symbol_feeds(symbol.clone(), feeds.clone())
+                .await
+            {
+                Ok(view) => {
+                    write_response(
+                        writer,
+                        codec,
+                        IpcResponse::SymbolFeedsAck {
+                            request_id,
+                            symbol,
+                            feeds,
+                            view,
+                        },
+                    )
+                    .await
+                }
+                Err(err) => {
+                    write_response(
+                        writer,
+                        codec,
+                        IpcResponse::SymbolViewError {
+                            request_id,
+                            message: err.to_string(),
+                        },
+                    )
+                    .await
+                }
+            }
+        }
+        IpcRequest::ReleaseSymbolFeeds {
+            request_id,
+            symbol,
+            feeds,
+        } => {
+            tracing::info!(?request_id, symbol = ?symbol, feeds = feeds.len(), "IPC ReleaseSymbolFeeds request");
+            match service
+                .release_symbol_feeds(symbol.clone(), feeds.clone())
+                .await
+            {
+                Ok(view) => {
+                    write_response(
+                        writer,
+                        codec,
+                        IpcResponse::SymbolFeedsAck {
+                            request_id,
+                            symbol,
+                            feeds,
+                            view,
+                        },
+                    )
+                    .await
+                }
+                Err(err) => {
+                    write_response(
+                        writer,
+                        codec,
+                        IpcResponse::SymbolViewError {
+                            request_id,
+                            message: err.to_string(),
+                        },
+                    )
+                    .await
+                }
+            }
+        }
         IpcRequest::RefreshWatchlist { request_id } => {
             tracing::info!(?request_id, "IPC RefreshWatchlist request");
             match service.refresh_configured_watchlist_and_subscribe().await {

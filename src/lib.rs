@@ -8,12 +8,16 @@ pub mod proto;
 pub mod transport;
 
 pub use api::{
-    BasicQuote, BasicQuoteStream, CustomGroupMutationResult, CustomGroupMutationStatus,
-    CustomGroupSetResult, CustomGroupSymbolOp, GetBasicQuoteResult, GetSnapshotResult,
-    GetSnapshotSource, IgnoredWatchlistItem, Market, MarketState, MarketStateKind,
-    MarketStateSource, MooClient, Security, SubType, WatchlistGroup, WatchlistGroupType,
-    WatchlistGroupTypeFilter, WatchlistIgnoreReason, WatchlistItem, WatchlistLoadStatus,
-    WatchlistModifyOp, WatchlistSecurityType, WatchlistSnapshot, WatchlistSource, WatchlistWarning,
+    BasicQuote, BasicQuoteStream, CandleView, CandlesView, CustomGroupMutationResult,
+    CustomGroupMutationStatus, CustomGroupSetResult, CustomGroupSymbolOp, DataFreshness,
+    FeedDataStatus, GetBasicQuoteResult, GetSnapshotResult, GetSnapshotSource,
+    IgnoredWatchlistItem, KlineFeedStatus, KlinePeriod, Market, MarketDataFeed, MarketState,
+    MarketStateKind, MarketStateSource, MooClient, OrderBookLevelView, OrderBookView, QuoteView,
+    Security, SubType, SymbolDisplay, SymbolFeedStatus, SymbolView, SymbolViewWarning,
+    TickDirection, TickerItemView, TickerView, TimelinePointView, TimelineView, WatchlistGroup,
+    WatchlistGroupType, WatchlistGroupTypeFilter, WatchlistGroupView, WatchlistIgnoreReason,
+    WatchlistItem, WatchlistLoadStatus, WatchlistModifyOp, WatchlistSecurityType,
+    WatchlistSnapshot, WatchlistSource, WatchlistSymbolView, WatchlistView, WatchlistWarning,
 };
 pub use config::MooConfig;
 pub use daemon::{

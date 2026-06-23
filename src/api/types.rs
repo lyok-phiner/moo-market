@@ -196,6 +196,215 @@ pub struct WatchlistWarning {
     pub message: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct WatchlistView {
+    pub source: WatchlistSource,
+    pub load_status: WatchlistLoadStatus,
+    pub groups: Vec<WatchlistGroupView>,
+    pub total_symbols: usize,
+    pub subscribed_count: usize,
+    pub warnings: Vec<WatchlistWarning>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct WatchlistGroupView {
+    pub name: String,
+    pub group_type: WatchlistGroupType,
+    pub symbols: Vec<WatchlistSymbolView>,
+    pub symbol_count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct WatchlistSymbolView {
+    pub symbol: Security,
+    pub display: SymbolDisplay,
+    pub subscribed: bool,
+    pub quote_status: FeedDataStatus,
+    pub freshness: Option<DataFreshness>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SymbolView {
+    pub symbol: Security,
+    pub display: SymbolDisplay,
+    pub quote: Option<QuoteView>,
+    pub feed_status: SymbolFeedStatus,
+    pub freshness: Option<DataFreshness>,
+    pub warnings: Vec<SymbolViewWarning>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SymbolDisplay {
+    pub market: String,
+    pub code: String,
+    pub name: Option<String>,
+    pub label: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct QuoteView {
+    pub last_price: Option<String>,
+    pub open_price: Option<String>,
+    pub high_price: Option<String>,
+    pub low_price: Option<String>,
+    pub prev_close_price: Option<String>,
+    pub volume: Option<i64>,
+    pub turnover: Option<String>,
+    pub change: Option<String>,
+    pub change_rate: Option<String>,
+    pub update_time: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SymbolFeedStatus {
+    pub basic_quote: FeedDataStatus,
+    pub order_book: FeedDataStatus,
+    pub ticker: FeedDataStatus,
+    pub timeline: FeedDataStatus,
+    pub kline: Vec<KlineFeedStatus>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct KlineFeedStatus {
+    pub period: KlinePeriod,
+    pub status: FeedDataStatus,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SymbolViewWarning {
+    pub code: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum MarketDataFeed {
+    BasicQuote,
+    OrderBook,
+    Ticker,
+    Kline { period: KlinePeriod },
+    Timeline,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum KlinePeriod {
+    Min1,
+    Min5,
+    Min15,
+    Min30,
+    Day,
+    Week,
+    Month,
+}
+
+impl KlinePeriod {
+    pub fn all() -> Vec<Self> {
+        vec![
+            Self::Min1,
+            Self::Min5,
+            Self::Min15,
+            Self::Min30,
+            Self::Day,
+            Self::Week,
+            Self::Month,
+        ]
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum FeedDataStatus {
+    NotRequested,
+    Subscribing,
+    SubscribedNoData,
+    Live,
+    Stale,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct DataFreshness {
+    pub last_update_ms: Option<i64>,
+    pub age_ms: Option<i64>,
+    pub stale_after_ms: i64,
+    pub is_stale: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct OrderBookView {
+    pub symbol: Security,
+    pub bids: Vec<OrderBookLevelView>,
+    pub asks: Vec<OrderBookLevelView>,
+    pub update_time: Option<String>,
+    pub freshness: Option<DataFreshness>,
+    pub status: FeedDataStatus,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct OrderBookLevelView {
+    pub price: String,
+    pub volume: i64,
+    pub order_count: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TickerView {
+    pub symbol: Security,
+    pub items: Vec<TickerItemView>,
+    pub freshness: Option<DataFreshness>,
+    pub status: FeedDataStatus,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TickerItemView {
+    pub time: String,
+    pub price: String,
+    pub volume: i64,
+    pub direction: Option<TickDirection>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum TickDirection {
+    Buy,
+    Sell,
+    Neutral,
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct CandlesView {
+    pub symbol: Security,
+    pub period: KlinePeriod,
+    pub items: Vec<CandleView>,
+    pub freshness: Option<DataFreshness>,
+    pub status: FeedDataStatus,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct CandleView {
+    pub time: String,
+    pub open: String,
+    pub high: String,
+    pub low: String,
+    pub close: String,
+    pub volume: i64,
+    pub turnover: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TimelineView {
+    pub symbol: Security,
+    pub items: Vec<TimelinePointView>,
+    pub freshness: Option<DataFreshness>,
+    pub status: FeedDataStatus,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TimelinePointView {
+    pub time: String,
+    pub price: String,
+    pub volume: Option<i64>,
+    pub avg_price: Option<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum WatchlistModifyOp {
     Add,

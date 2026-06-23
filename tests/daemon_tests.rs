@@ -20,9 +20,10 @@ use moo::{
         OpendRateLimitConfig, OpendRateLimitKey, OpendRateLimitManager, RateLimitMode,
         RateLimitPolicy,
     },
-    BasicQuote, BasicQuoteStream, GetBasicQuoteResult, GetSnapshotSource, Market, MooError,
-    Security, SubType, WatchlistGroup, WatchlistGroupType, WatchlistGroupTypeFilter, WatchlistItem,
-    WatchlistModifyOp, WatchlistSecurityType,
+    BasicQuote, BasicQuoteStream, FeedDataStatus, GetBasicQuoteResult, GetSnapshotSource,
+    KlinePeriod, Market, MarketDataFeed, MooError, Security, SubType, WatchlistGroup,
+    WatchlistGroupType, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
+    WatchlistSecurityType,
 };
 use tokio::sync::Mutex;
 
@@ -628,6 +629,170 @@ async fn get_custom_group_symbols_reads_rusttest() {
 }
 
 #[tokio::test]
+async fn watchlist_view_distinguishes_no_custom_groups_from_empty_custom_group() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    service
+        .refresh_watchlist_and_subscribe(
+            &WatchlistGroupSelection::All,
+            10,
+            WatchlistBootstrapMode::CustomGroupsOnly,
+        )
+        .await
+        .unwrap();
+    let no_custom = service.watchlist_view().await;
+    assert_eq!(no_custom.groups.len(), 0);
+    assert_eq!(no_custom.total_symbols, 0);
+    assert_eq!(no_custom.load_status, moo::WatchlistLoadStatus::Empty);
+    assert!(no_custom
+        .warnings
+        .iter()
+        .any(|warning| warning.code == "no_custom_groups_found"));
+
+    fake.set_watchlist(vec![watchlist_group("RustTest")], vec![])
+        .await;
+    service
+        .refresh_watchlist_and_subscribe(
+            &WatchlistGroupSelection::All,
+            10,
+            WatchlistBootstrapMode::CustomGroupsOnly,
+        )
+        .await
+        .unwrap();
+    let empty_group = service.watchlist_view().await;
+    assert_eq!(empty_group.groups.len(), 1);
+    assert_eq!(empty_group.groups[0].name, "RustTest");
+    assert_eq!(empty_group.groups[0].symbol_count, 0);
+    assert_eq!(empty_group.total_symbols, 0);
+    assert_eq!(empty_group.load_status, moo::WatchlistLoadStatus::Complete);
+    assert!(empty_group.warnings.is_empty());
+}
+
+#[tokio::test]
+async fn watchlist_view_preserves_duplicate_group_membership_and_quote_status() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let mut item_a = watchlist_item(us_aapl());
+    item_a.name = Some("Apple".to_string());
+    let mut item_b = watchlist_item(us_aapl());
+    item_b.name = Some("Apple".to_string());
+    fake.set_watchlist(
+        vec![watchlist_group("Growth"), watchlist_group("Tech")],
+        vec![("Growth", vec![item_a]), ("Tech", vec![item_b])],
+    )
+    .await;
+    let service =
+        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
+
+    service
+        .refresh_watchlist_and_subscribe(
+            &WatchlistGroupSelection::All,
+            10,
+            WatchlistBootstrapMode::CustomGroupsOnly,
+        )
+        .await
+        .unwrap();
+    let view = service.watchlist_view().await;
+
+    assert_eq!(view.groups.len(), 2);
+    assert_eq!(view.total_symbols, 1);
+    assert_eq!(view.subscribed_count, 1);
+    assert!(view.groups.iter().all(|group| group.symbol_count == 1));
+    assert!(
+        view.groups
+            .iter()
+            .flat_map(|group| group.symbols.iter())
+            .all(|symbol| symbol.subscribed
+                && symbol.quote_status == FeedDataStatus::SubscribedNoData)
+    );
+}
+
+#[tokio::test]
+async fn symbol_view_reports_missing_and_cached_quote_without_raw_f64_display() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service =
+        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
+
+    let missing = service.symbol_view(us_aapl()).await;
+    assert_eq!(
+        missing.feed_status.basic_quote,
+        FeedDataStatus::NotRequested
+    );
+    assert!(missing.quote.is_none());
+    assert!(missing.freshness.is_none());
+
+    service.update_snapshot(quote_for(us_aapl(), 123.45)).await;
+    let cached = service.symbol_view(us_aapl()).await;
+    assert_eq!(cached.feed_status.basic_quote, FeedDataStatus::Live);
+    let quote = cached.quote.unwrap();
+    assert_eq!(quote.last_price.as_deref(), Some("123.450000"));
+    assert_eq!(quote.open_price.as_deref(), Some("439.000000"));
+}
+
+#[tokio::test]
+async fn ensure_and_release_symbol_feeds_track_display_intent_without_subscription_count() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    let ensured = service
+        .ensure_symbol_feeds(
+            us_aapl(),
+            vec![
+                MarketDataFeed::BasicQuote,
+                MarketDataFeed::BasicQuote,
+                MarketDataFeed::Kline {
+                    period: KlinePeriod::Min1,
+                },
+            ],
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        ensured.feed_status.basic_quote,
+        FeedDataStatus::SubscribedNoData
+    );
+    assert!(ensured.feed_status.kline.iter().any(|status| {
+        status.period == KlinePeriod::Min1 && status.status == FeedDataStatus::SubscribedNoData
+    }));
+    assert_eq!(service.subscription_count().await, 0);
+    assert_eq!(fake.modify_call_count().await, 0);
+
+    let released = service
+        .release_symbol_feeds(us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+    assert_eq!(
+        released.feed_status.basic_quote,
+        FeedDataStatus::NotRequested
+    );
+    assert!(released.feed_status.kline.iter().any(|status| {
+        status.period == KlinePeriod::Min1 && status.status == FeedDataStatus::SubscribedNoData
+    }));
+}
+
+#[test]
+fn market_data_feed_nested_kline_is_serializable_and_hashable() {
+    let feeds = vec![
+        MarketDataFeed::BasicQuote,
+        MarketDataFeed::Kline {
+            period: KlinePeriod::Min5,
+        },
+    ];
+    let json = serde_json::to_string(&feeds).unwrap();
+    let decoded: Vec<MarketDataFeed> = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, feeds);
+}
+
+#[tokio::test]
 async fn watchlist_write_disabled_blocks_modify() {
     let fake = Arc::new(FakeQuoteClient::default());
     let service = DaemonService::with_quote_client(
@@ -867,6 +1032,39 @@ fn architecture_guard_forbids_direct_transport_request_outside_requester() {
         "unexpected direct transport.request matches: {stdout}"
     );
     assert!(matches[0].contains("src/opend/requester.rs"));
+}
+
+#[test]
+fn architecture_guard_gui_view_module_does_not_bypass_daemon_boundary() {
+    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let view_path = repo_root.join("src/daemon/view.rs");
+    let source = std::fs::read_to_string(view_path).expect("view source readable");
+    for forbidden in [
+        "opend",
+        "transport.request",
+        "raw_request",
+        "OpendTransport",
+        "MooClient",
+        "proto::",
+    ] {
+        assert!(
+            !source.contains(forbidden),
+            "GUI-facing view module contains forbidden boundary token: {forbidden}"
+        );
+    }
+}
+
+#[test]
+fn architecture_guard_gui_ipc_types_do_not_depend_on_gui_or_raw_proto() {
+    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let message = std::fs::read_to_string(repo_root.join("src/ipc/message.rs"))
+        .expect("IPC message source readable");
+    for forbidden in ["iced", "egui", "tauri", "proto::", "Qot_", "raw_request"] {
+        assert!(
+            !message.contains(forbidden),
+            "IPC message module contains forbidden GUI/proto token: {forbidden}"
+        );
+    }
 }
 
 #[test]

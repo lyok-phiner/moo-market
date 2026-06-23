@@ -4,9 +4,11 @@ use moo::{
         IpcFrameReadError,
     },
     BasicQuote, CustomGroupMutationResult, CustomGroupMutationStatus, CustomGroupSetResult,
-    CustomGroupSymbolOp, GetSnapshotResult, GetSnapshotSource, IpcMessage, IpcRequest, IpcResponse,
-    JsonIpcCodec, Market, Security, SubType, WatchlistGroup, WatchlistGroupType,
-    WatchlistLoadStatus, WatchlistModifyOp, WatchlistSnapshot, WatchlistSource,
+    CustomGroupSymbolOp, FeedDataStatus, GetSnapshotResult, GetSnapshotSource, IpcMessage,
+    IpcRequest, IpcResponse, JsonIpcCodec, KlinePeriod, Market, MarketDataFeed, Security, SubType,
+    SymbolDisplay, SymbolFeedStatus, SymbolView, WatchlistGroup, WatchlistGroupType,
+    WatchlistGroupView, WatchlistLoadStatus, WatchlistModifyOp, WatchlistSnapshot, WatchlistSource,
+    WatchlistView,
 };
 use tokio::io::duplex;
 
@@ -29,6 +31,47 @@ fn sample_watchlist_snapshot() -> WatchlistSnapshot {
         items: Vec::new(),
         ignored_for_subscription: Vec::new(),
         subscribed_from_watchlist: Vec::new(),
+        warnings: Vec::new(),
+    }
+}
+
+fn sample_watchlist_view() -> WatchlistView {
+    WatchlistView {
+        source: WatchlistSource::CustomGroupsOnly,
+        load_status: WatchlistLoadStatus::Complete,
+        groups: vec![WatchlistGroupView {
+            name: "RustTest".to_string(),
+            group_type: WatchlistGroupType::Custom,
+            symbols: Vec::new(),
+            symbol_count: 0,
+        }],
+        total_symbols: 0,
+        subscribed_count: 0,
+        warnings: Vec::new(),
+    }
+}
+
+fn sample_symbol_view() -> SymbolView {
+    SymbolView {
+        symbol: us_aapl(),
+        display: SymbolDisplay {
+            market: "US".to_string(),
+            code: "AAPL".to_string(),
+            name: Some("Apple".to_string()),
+            label: "US.AAPL".to_string(),
+        },
+        quote: None,
+        feed_status: SymbolFeedStatus {
+            basic_quote: FeedDataStatus::NotRequested,
+            order_book: FeedDataStatus::NotRequested,
+            ticker: FeedDataStatus::NotRequested,
+            timeline: FeedDataStatus::NotRequested,
+            kline: vec![moo::KlineFeedStatus {
+                period: KlinePeriod::Min1,
+                status: FeedDataStatus::NotRequested,
+            }],
+        },
+        freshness: None,
         warnings: Vec::new(),
     }
 }
@@ -130,6 +173,28 @@ fn ipc_message_variants_serialize() {
         IpcMessage::Request(IpcRequest::GetWatchlist {
             request_id: Some(5),
         }),
+        IpcMessage::Request(IpcRequest::GetWatchlistView {
+            request_id: Some(51),
+        }),
+        IpcMessage::Request(IpcRequest::GetSymbolView {
+            request_id: Some(52),
+            symbol: us_aapl(),
+        }),
+        IpcMessage::Request(IpcRequest::EnsureSymbolFeeds {
+            request_id: Some(53),
+            symbol: us_aapl(),
+            feeds: vec![
+                MarketDataFeed::BasicQuote,
+                MarketDataFeed::Kline {
+                    period: KlinePeriod::Min1,
+                },
+            ],
+        }),
+        IpcMessage::Request(IpcRequest::ReleaseSymbolFeeds {
+            request_id: Some(54),
+            symbol: us_aapl(),
+            feeds: vec![MarketDataFeed::OrderBook],
+        }),
         IpcMessage::Request(IpcRequest::RefreshWatchlist {
             request_id: Some(6),
         }),
@@ -193,6 +258,29 @@ fn ipc_message_variants_serialize() {
         IpcMessage::Response(IpcResponse::WatchlistSnapshot {
             request_id: Some(5),
             snapshot: sample_watchlist_snapshot(),
+        }),
+        IpcMessage::Response(IpcResponse::WatchlistView {
+            request_id: Some(51),
+            view: sample_watchlist_view(),
+        }),
+        IpcMessage::Response(IpcResponse::SymbolView {
+            request_id: Some(52),
+            view: sample_symbol_view(),
+        }),
+        IpcMessage::Response(IpcResponse::SymbolFeedsAck {
+            request_id: Some(53),
+            symbol: us_aapl(),
+            feeds: vec![
+                MarketDataFeed::BasicQuote,
+                MarketDataFeed::Kline {
+                    period: KlinePeriod::Min1,
+                },
+            ],
+            view: sample_symbol_view(),
+        }),
+        IpcMessage::Response(IpcResponse::SymbolViewError {
+            request_id: Some(54),
+            message: "symbol failed".to_string(),
         }),
         IpcMessage::Response(IpcResponse::RefreshWatchlistAck {
             request_id: Some(6),

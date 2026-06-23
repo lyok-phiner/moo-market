@@ -6,6 +6,7 @@ pub mod snapshot_cache;
 mod snapshot_query;
 pub mod stats;
 pub mod subscription_table;
+mod view;
 mod watchlist;
 
 pub use crate::opend::is_opend_rate_limit_error;

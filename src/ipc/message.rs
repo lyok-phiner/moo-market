@@ -1,7 +1,8 @@
 use crate::{
     api::{
-        BasicQuote, CustomGroupMutationResult, CustomGroupSetResult, GetSnapshotResult, Security,
-        SubType, WatchlistGroup, WatchlistModifyOp, WatchlistSnapshot,
+        BasicQuote, CustomGroupMutationResult, CustomGroupSetResult, GetSnapshotResult,
+        MarketDataFeed, Security, SubType, SymbolView, WatchlistGroup, WatchlistModifyOp,
+        WatchlistSnapshot, WatchlistView,
     },
     daemon::DaemonStatus,
 };
@@ -28,6 +29,23 @@ pub enum IpcRequest {
     },
     GetWatchlist {
         request_id: Option<u64>,
+    },
+    GetWatchlistView {
+        request_id: Option<u64>,
+    },
+    GetSymbolView {
+        request_id: Option<u64>,
+        symbol: Security,
+    },
+    EnsureSymbolFeeds {
+        request_id: Option<u64>,
+        symbol: Security,
+        feeds: Vec<MarketDataFeed>,
+    },
+    ReleaseSymbolFeeds {
+        request_id: Option<u64>,
+        symbol: Security,
+        feeds: Vec<MarketDataFeed>,
     },
     RefreshWatchlist {
         request_id: Option<u64>,
@@ -110,6 +128,24 @@ pub enum IpcResponse {
     WatchlistSnapshot {
         request_id: Option<u64>,
         snapshot: WatchlistSnapshot,
+    },
+    WatchlistView {
+        request_id: Option<u64>,
+        view: WatchlistView,
+    },
+    SymbolView {
+        request_id: Option<u64>,
+        view: SymbolView,
+    },
+    SymbolFeedsAck {
+        request_id: Option<u64>,
+        symbol: Security,
+        feeds: Vec<MarketDataFeed>,
+        view: SymbolView,
+    },
+    SymbolViewError {
+        request_id: Option<u64>,
+        message: String,
     },
     RefreshWatchlistAck {
         request_id: Option<u64>,

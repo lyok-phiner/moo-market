@@ -16,8 +16,9 @@ use tokio::{
 use crate::{
     api::{
         BasicQuote, BasicQuoteStream, CustomGroupMutationResult, CustomGroupSetResult,
-        GetBasicQuoteResult, GetSnapshotResult, MooClient, Security, SubType, WatchlistGroup,
-        WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp, WatchlistSnapshot,
+        GetBasicQuoteResult, GetSnapshotResult, MarketDataFeed, MooClient, Security, SubType,
+        SymbolView, WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
+        WatchlistSnapshot, WatchlistView,
     },
     daemon::{
         fanout::{run_push_router, FanoutState},
@@ -27,6 +28,10 @@ use crate::{
         stats::DaemonStats,
         subscription_table::{
             PersistedSubscription, SubscriberId, SubscriptionKey, SubscriptionTable,
+        },
+        view::{
+            basic_quote_requested, feed_keys, is_basic_subscribed, symbol_view,
+            watchlist_view_from_snapshot,
         },
         watchlist::{
             add_symbols_to_custom_group, build_watchlist_snapshot, get_custom_group_symbols,
@@ -182,6 +187,7 @@ struct Inner {
     watchlist_bootstrap_mode: WatchlistBootstrapMode,
     custom_group_cache: Option<CustomGroupCache>,
     custom_group_cache_ttl: Duration,
+    gui_feed_intents: HashSet<(Security, MarketDataFeed)>,
 }
 
 impl DaemonService {
@@ -438,6 +444,59 @@ impl DaemonService {
 
     pub async fn watchlist_snapshot(&self) -> WatchlistSnapshot {
         self.inner.lock().await.watchlist_snapshot.clone()
+    }
+
+    pub async fn watchlist_view(&self) -> WatchlistView {
+        let inner = self.inner.lock().await;
+        watchlist_view_from_snapshot(
+            &inner.watchlist_snapshot,
+            |security| inner.snapshots.get(security).cloned(),
+            |security, _sub_type| {
+                is_basic_subscribed(&inner.table, &inner.restored_subscriptions, security)
+            },
+        )
+    }
+
+    pub async fn symbol_view(&self, security: Security) -> SymbolView {
+        let inner = self.inner.lock().await;
+        let quote = inner.snapshots.get(&security).cloned();
+        let basic_subscribed =
+            is_basic_subscribed(&inner.table, &inner.restored_subscriptions, &security);
+        let requested_security = security.clone();
+        symbol_view(security, quote, basic_subscribed, |feed| {
+            inner
+                .gui_feed_intents
+                .contains(&(requested_security.clone(), feed.clone()))
+        })
+    }
+
+    pub async fn ensure_symbol_feeds(
+        &self,
+        security: Security,
+        feeds: Vec<MarketDataFeed>,
+    ) -> Result<SymbolView, MooError> {
+        let deduped = feed_keys(&security, &feeds);
+        {
+            let mut inner = self.inner.lock().await;
+            inner.gui_feed_intents.extend(deduped);
+        }
+        let _ = basic_quote_requested(&feeds);
+        Ok(self.symbol_view(security).await)
+    }
+
+    pub async fn release_symbol_feeds(
+        &self,
+        security: Security,
+        feeds: Vec<MarketDataFeed>,
+    ) -> Result<SymbolView, MooError> {
+        let keys = feed_keys(&security, &feeds);
+        {
+            let mut inner = self.inner.lock().await;
+            for key in keys {
+                inner.gui_feed_intents.remove(&key);
+            }
+        }
+        Ok(self.symbol_view(security).await)
     }
 
     pub async fn modify_configured_watchlist(
