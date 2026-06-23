@@ -14,10 +14,10 @@ use moo::{
     },
     daemon::{run_basic_quote_unsub_drain_loop, FeedLeaseOwner},
     ipc::{IpcCodec, JsonIpcCodec},
-    prepare_socket_path, BasicQuoteStream, DaemonQuoteClient, DaemonRuntimeConfig, DaemonService,
-    GetBasicQuoteResult, IpcMessage, IpcRequest, IpcResponse, Market, MarketDataFeed, MooError,
-    PersistedSubscription, Security, SubType, SubscriberId, WatchlistGroup,
-    WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
+    prepare_socket_path, BasicQuotePolicyStats, BasicQuoteStream, DaemonQuoteClient,
+    DaemonRuntimeConfig, DaemonService, GetBasicQuoteResult, IpcMessage, IpcRequest, IpcResponse,
+    Market, MarketDataFeed, MooError, PersistedSubscription, Security, SubType, SubscriberId,
+    WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
 };
 use tokio::sync::Mutex;
 
@@ -441,6 +441,14 @@ fn ipc_status_request_response_serializes() {
             subscriber_count: 1,
             subscription_count: 2,
             pending_unsubscribe_count: 3,
+            basic_quote_policy: BasicQuotePolicyStats {
+                active_lease_count: 4,
+                active_symbol_count: 2,
+                opend_subscribed_count: 2,
+                pending_unsubscribe_count: 1,
+                subscribe_failed_count: 0,
+                unsubscribe_failed_count: 0,
+            },
         },
     });
     let decoded = codec.decode(&codec.encode(&response).unwrap()).unwrap();

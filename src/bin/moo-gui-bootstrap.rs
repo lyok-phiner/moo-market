@@ -184,6 +184,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 status.subscription_count,
                 status.pending_unsubscribe_count
             );
+            println!("basic_quote_policy={:?}", status.basic_quote_policy);
         }
         other => return Err(format!("unexpected status response: {other:?}").into()),
     }

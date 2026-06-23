@@ -3,13 +3,13 @@ use moo::{
         read_framed_message, read_framed_message_checked, write_framed_message, IpcCodec,
         IpcFrameReadError,
     },
-    BasicQuote, CandleView, CandlesView, CustomGroupMutationResult, CustomGroupMutationStatus,
-    CustomGroupSetResult, CustomGroupSymbolOp, FeedDataStatus, GetSnapshotResult,
-    GetSnapshotSource, IpcMessage, IpcRequest, IpcResponse, JsonIpcCodec, KlinePeriod, Market,
-    MarketDataFeed, OrderBookLevelView, OrderBookView, Security, SubType, SymbolDisplay,
-    SymbolFeedStatus, SymbolView, TickerItemView, TickerView, TimelinePointView, TimelineView,
-    WatchlistGroup, WatchlistGroupType, WatchlistGroupView, WatchlistLoadStatus, WatchlistModifyOp,
-    WatchlistSnapshot, WatchlistSource, WatchlistView,
+    BasicQuote, BasicQuotePolicyStats, CandleView, CandlesView, CustomGroupMutationResult,
+    CustomGroupMutationStatus, CustomGroupSetResult, CustomGroupSymbolOp, FeedDataStatus,
+    GetSnapshotResult, GetSnapshotSource, IpcMessage, IpcRequest, IpcResponse, JsonIpcCodec,
+    KlinePeriod, Market, MarketDataFeed, OrderBookLevelView, OrderBookView, Security, SubType,
+    SymbolDisplay, SymbolFeedStatus, SymbolView, TickerItemView, TickerView, TimelinePointView,
+    TimelineView, WatchlistGroup, WatchlistGroupType, WatchlistGroupView, WatchlistLoadStatus,
+    WatchlistModifyOp, WatchlistSnapshot, WatchlistSource, WatchlistView,
 };
 use tokio::io::duplex;
 
@@ -312,6 +312,14 @@ fn ipc_message_variants_serialize() {
                 subscriber_count: 1,
                 subscription_count: 1,
                 pending_unsubscribe_count: 0,
+                basic_quote_policy: BasicQuotePolicyStats {
+                    active_lease_count: 2,
+                    active_symbol_count: 1,
+                    opend_subscribed_count: 1,
+                    pending_unsubscribe_count: 0,
+                    subscribe_failed_count: 0,
+                    unsubscribe_failed_count: 0,
+                },
             },
         }),
         IpcMessage::Response(IpcResponse::WatchlistSnapshot {

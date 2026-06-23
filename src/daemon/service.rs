@@ -40,7 +40,7 @@ use crate::{
             list_custom_groups, modify_watchlist, remove_symbols_from_custom_group,
             set_custom_group_symbols_without_validation, CustomGroupCache,
         },
-        BootstrapSource, WatchlistBootstrapMode, WatchlistGroupSelection,
+        BasicQuotePolicyStats, BootstrapSource, WatchlistBootstrapMode, WatchlistGroupSelection,
     },
     MooError,
 };
@@ -683,6 +683,11 @@ impl DaemonService {
             .len()
     }
 
+    pub async fn basic_quote_policy_stats(&self) -> BasicQuotePolicyStats {
+        let inner = self.inner.lock().await;
+        basic_quote_policy_stats_from_inner(&inner)
+    }
+
     pub async fn basic_quote_is_opend_subscribed(&self, security: &Security) -> bool {
         self.inner
             .lock()
@@ -1154,6 +1159,7 @@ impl DaemonService {
             subscriber_count: inner.subscriber_senders.len(),
             subscription_count: union_subscription_keys(&inner).len(),
             pending_unsubscribe_count: inner.pending_unsubscribes.len(),
+            basic_quote_policy: basic_quote_policy_stats_from_inner(&inner),
         }
     }
 
@@ -1182,6 +1188,21 @@ fn union_subscription_keys(inner: &Inner) -> HashSet<SubscriptionKey> {
     let mut keys = inner.table.keys().into_iter().collect::<HashSet<_>>();
     keys.extend(inner.restored_subscriptions.iter().cloned());
     keys
+}
+
+fn basic_quote_policy_stats_from_inner(inner: &Inner) -> BasicQuotePolicyStats {
+    BasicQuotePolicyStats {
+        active_lease_count: inner
+            .feed_leases
+            .lease_count_for_feed(&MarketDataFeed::BasicQuote),
+        active_symbol_count: inner
+            .feed_leases
+            .active_symbol_count_for_feed(&MarketDataFeed::BasicQuote),
+        opend_subscribed_count: inner.basic_quote_opend_subscribed.len(),
+        pending_unsubscribe_count: inner.basic_quote_pending_unsubscribes.len(),
+        subscribe_failed_count: inner.basic_quote_subscribe_failed.len(),
+        unsubscribe_failed_count: inner.basic_quote_unsubscribe_failed.len(),
+    }
 }
 
 impl FanoutState for Inner {

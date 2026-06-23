@@ -277,12 +277,23 @@ pub async fn run_basic_quote_unsub_drain_loop(
     }
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct BasicQuotePolicyStats {
+    pub active_lease_count: usize,
+    pub active_symbol_count: usize,
+    pub opend_subscribed_count: usize,
+    pub pending_unsubscribe_count: usize,
+    pub subscribe_failed_count: usize,
+    pub unsubscribe_failed_count: usize,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DaemonStatus {
     pub stats: crate::daemon::DaemonStats,
     pub subscriber_count: usize,
     pub subscription_count: usize,
     pub pending_unsubscribe_count: usize,
+    pub basic_quote_policy: BasicQuotePolicyStats,
 }
 
 pub fn prepare_socket_path(path: impl AsRef<Path>) -> Result<(), MooError> {

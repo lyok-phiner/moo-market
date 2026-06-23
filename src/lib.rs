@@ -22,10 +22,10 @@ pub use api::{
 };
 pub use config::MooConfig;
 pub use daemon::{
-    cleanup_socket_path, is_opend_rate_limit_error, prepare_socket_path, BootstrapSource,
-    CustomGroupCache, DaemonEvent, DaemonQuoteClient, DaemonRuntimeConfig, DaemonService,
-    DaemonStatus, DaemonWatchlistClient, PersistedSubscription, SubscriberId, SubscriptionLease,
-    WatchlistBootstrapMode, WatchlistGroupSelection,
+    cleanup_socket_path, is_opend_rate_limit_error, prepare_socket_path, BasicQuotePolicyStats,
+    BootstrapSource, CustomGroupCache, DaemonEvent, DaemonQuoteClient, DaemonRuntimeConfig,
+    DaemonService, DaemonStatus, DaemonWatchlistClient, PersistedSubscription, SubscriberId,
+    SubscriptionLease, WatchlistBootstrapMode, WatchlistGroupSelection,
 };
 pub use error::MooError;
 pub use ipc::{

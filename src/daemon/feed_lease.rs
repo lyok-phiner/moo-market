@@ -177,6 +177,21 @@ impl FeedLeaseTable {
             .unwrap_or(0)
     }
 
+    /// Returns the total number of leases across all owners for a feed.
+    pub fn lease_count_for_feed(&self, feed: &MarketDataFeed) -> usize {
+        self.leases.iter().filter(|(_, _, f)| f == feed).count()
+    }
+
+    /// Returns the number of distinct symbols with an active lease for a feed.
+    pub fn active_symbol_count_for_feed(&self, feed: &MarketDataFeed) -> usize {
+        self.aggregate_counts
+            .keys()
+            .filter(|(_, f)| f == feed)
+            .map(|(security, _)| security)
+            .collect::<HashSet<_>>()
+            .len()
+    }
+
     /// Returns the total number of leases across all owners, symbols, and feeds.
     pub fn total_leases(&self) -> usize {
         self.leases.len()
