@@ -1,4 +1,5 @@
 mod fanout;
+pub mod feed_lease;
 pub mod lifecycle;
 pub mod persistence;
 pub mod service;
@@ -10,6 +11,7 @@ mod view;
 mod watchlist;
 
 pub use crate::opend::is_opend_rate_limit_error;
+pub use feed_lease::{FeedLeaseOwner, FeedLeaseTable};
 pub use lifecycle::{
     cleanup_socket_path, load_persisted_subscriptions_for_startup, prepare_socket_path,
     restore_persisted_subscriptions, BootstrapSource, DaemonRuntimeConfig, DaemonStatus,

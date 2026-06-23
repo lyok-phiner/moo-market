@@ -3,7 +3,7 @@ use std::{collections::HashSet, sync::Arc};
 use tokio::{io::AsyncWrite, sync::Mutex};
 
 use crate::{
-    daemon::{DaemonService, SubscriberId, SubscriptionKey},
+    daemon::{DaemonService, FeedLeaseOwner, SubscriberId, SubscriptionKey},
     ipc::{writer::write_response, IpcCodec, IpcRequest, IpcResponse},
     MooError, SubType, WatchlistModifyOp,
 };
@@ -131,8 +131,9 @@ where
             feeds,
         } => {
             tracing::info!(?request_id, symbol = ?symbol, feeds = feeds.len(), "IPC EnsureSymbolFeeds request");
+            let owner = FeedLeaseOwner(subscriber_id);
             match service
-                .ensure_symbol_feeds(symbol.clone(), feeds.clone())
+                .ensure_symbol_feeds_for(owner, symbol.clone(), feeds.clone())
                 .await
             {
                 Ok(view) => {
@@ -167,8 +168,9 @@ where
             feeds,
         } => {
             tracing::info!(?request_id, symbol = ?symbol, feeds = feeds.len(), "IPC ReleaseSymbolFeeds request");
+            let owner = FeedLeaseOwner(subscriber_id);
             match service
-                .release_symbol_feeds(symbol.clone(), feeds.clone())
+                .release_symbol_feeds_for(owner, symbol.clone(), feeds.clone())
                 .await
             {
                 Ok(view) => {

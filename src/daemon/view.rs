@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const MAX_TICKER_VIEW_LIMIT: usize = 500;
 pub const MAX_CANDLES_VIEW_LIMIT: usize = 1000;
@@ -150,17 +150,6 @@ pub(crate) fn timeline_view(security: Security, requested: bool) -> TimelineView
         freshness: None,
         status: feed_status_for_empty_cache(requested),
     }
-}
-
-pub(crate) fn feed_keys(
-    symbol: &Security,
-    feeds: &[MarketDataFeed],
-) -> HashSet<(Security, MarketDataFeed)> {
-    feeds
-        .iter()
-        .cloned()
-        .map(|feed| (symbol.clone(), feed))
-        .collect()
 }
 
 pub(crate) fn basic_quote_requested(feeds: &[MarketDataFeed]) -> bool {

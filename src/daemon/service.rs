@@ -23,6 +23,7 @@ use crate::{
     },
     daemon::{
         fanout::{run_push_router, FanoutState},
+        feed_lease::{FeedLeaseOwner, FeedLeaseTable},
         persistence,
         snapshot_cache::SnapshotCache,
         snapshot_query::{fetch_misses, split_cache_hits},
@@ -31,8 +32,8 @@ use crate::{
             PersistedSubscription, SubscriberId, SubscriptionKey, SubscriptionTable,
         },
         view::{
-            basic_quote_requested, candles_view, feed_keys, is_basic_subscribed, order_book_view,
-            symbol_view, ticker_view, timeline_view, watchlist_view_from_snapshot,
+            basic_quote_requested, candles_view, is_basic_subscribed, order_book_view, symbol_view,
+            ticker_view, timeline_view, watchlist_view_from_snapshot,
         },
         watchlist::{
             add_symbols_to_custom_group, build_watchlist_snapshot, get_custom_group_symbols,
@@ -188,7 +189,7 @@ struct Inner {
     watchlist_bootstrap_mode: WatchlistBootstrapMode,
     custom_group_cache: Option<CustomGroupCache>,
     custom_group_cache_ttl: Duration,
-    gui_feed_intents: HashSet<(Security, MarketDataFeed)>,
+    feed_leases: FeedLeaseTable,
 }
 
 impl DaemonService {
@@ -466,53 +467,87 @@ impl DaemonService {
         let requested_security = security.clone();
         symbol_view(security, quote, basic_subscribed, |feed| {
             inner
-                .gui_feed_intents
-                .contains(&(requested_security.clone(), feed.clone()))
+                .feed_leases
+                .has_active_lease(&requested_security, feed)
         })
     }
 
-    pub async fn ensure_symbol_feeds(
+    /// Ensure feed leases for a specific owner (called from IPC session).
+    pub async fn ensure_symbol_feeds_for(
         &self,
+        owner: FeedLeaseOwner,
         security: Security,
         feeds: Vec<MarketDataFeed>,
     ) -> Result<SymbolView, MooError> {
-        let deduped = feed_keys(&security, &feeds);
         {
             let mut inner = self.inner.lock().await;
-            inner.gui_feed_intents.extend(deduped);
+            for feed in &feeds {
+                inner
+                    .feed_leases
+                    .ensure(owner, security.clone(), feed.clone());
+            }
         }
         let _ = basic_quote_requested(&feeds);
         Ok(self.symbol_view(security).await)
     }
 
-    pub async fn release_symbol_feeds(
+    /// Release feed leases for a specific owner (called from IPC session).
+    pub async fn release_symbol_feeds_for(
         &self,
+        owner: FeedLeaseOwner,
         security: Security,
         feeds: Vec<MarketDataFeed>,
     ) -> Result<SymbolView, MooError> {
-        let keys = feed_keys(&security, &feeds);
         {
             let mut inner = self.inner.lock().await;
-            for key in keys {
-                inner.gui_feed_intents.remove(&key);
+            for feed in &feeds {
+                inner.feed_leases.release(owner, &security, feed);
             }
         }
         Ok(self.symbol_view(security).await)
     }
 
+    /// Compatibility helper for tests.
+    ///
+    /// Uses a synthetic `FeedLeaseOwner(SubscriberId(0))` as a placeholder
+    /// for single-owner test scenarios. Do not use in production IPC paths.
+    #[doc(hidden)]
+    pub async fn ensure_symbol_feeds(
+        &self,
+        security: Security,
+        feeds: Vec<MarketDataFeed>,
+    ) -> Result<SymbolView, MooError> {
+        self.ensure_symbol_feeds_for(FeedLeaseOwner(SubscriberId(0)), security, feeds)
+            .await
+    }
+
+    /// Compatibility helper for tests.
+    ///
+    /// Uses a synthetic `FeedLeaseOwner(SubscriberId(0))` as a placeholder
+    /// for single-owner test scenarios. Do not use in production IPC paths.
+    #[doc(hidden)]
+    pub async fn release_symbol_feeds(
+        &self,
+        security: Security,
+        feeds: Vec<MarketDataFeed>,
+    ) -> Result<SymbolView, MooError> {
+        self.release_symbol_feeds_for(FeedLeaseOwner(SubscriberId(0)), security, feeds)
+            .await
+    }
+
     pub async fn order_book_view(&self, security: Security) -> OrderBookView {
         let inner = self.inner.lock().await;
         let requested = inner
-            .gui_feed_intents
-            .contains(&(security.clone(), MarketDataFeed::OrderBook));
+            .feed_leases
+            .has_active_lease(&security, &MarketDataFeed::OrderBook);
         order_book_view(security, requested)
     }
 
     pub async fn ticker_view(&self, security: Security, limit: usize) -> TickerView {
         let inner = self.inner.lock().await;
         let requested = inner
-            .gui_feed_intents
-            .contains(&(security.clone(), MarketDataFeed::Ticker));
+            .feed_leases
+            .has_active_lease(&security, &MarketDataFeed::Ticker);
         ticker_view(security, requested, limit)
     }
 
@@ -524,16 +559,16 @@ impl DaemonService {
     ) -> CandlesView {
         let inner = self.inner.lock().await;
         let requested = inner
-            .gui_feed_intents
-            .contains(&(security.clone(), MarketDataFeed::Kline { period }));
+            .feed_leases
+            .has_active_lease(&security, &MarketDataFeed::Kline { period });
         candles_view(security, period, requested, limit)
     }
 
     pub async fn timeline_view(&self, security: Security) -> TimelineView {
         let inner = self.inner.lock().await;
         let requested = inner
-            .gui_feed_intents
-            .contains(&(security.clone(), MarketDataFeed::Timeline));
+            .feed_leases
+            .has_active_lease(&security, &MarketDataFeed::Timeline);
         timeline_view(security, requested)
     }
 
@@ -688,6 +723,13 @@ impl DaemonService {
     }
 
     pub async fn remove_subscriber(&self, subscriber_id: SubscriberId) -> Result<(), MooError> {
+        // Clean up feed leases owned by this subscriber
+        {
+            let mut inner = self.inner.lock().await;
+            inner
+                .feed_leases
+                .release_all_for_owner(FeedLeaseOwner(subscriber_id));
+        }
         let emptied = {
             let mut inner = self.inner.lock().await;
             inner.subscriber_senders.remove(&subscriber_id);
