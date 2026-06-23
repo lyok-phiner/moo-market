@@ -20,10 +20,10 @@ use moo::{
         OpendRateLimitConfig, OpendRateLimitKey, OpendRateLimitManager, RateLimitMode,
         RateLimitPolicy,
     },
-    BasicQuote, BasicQuoteStream, FeedDataStatus, GetBasicQuoteResult, GetSnapshotSource,
-    KlinePeriod, Market, MarketDataFeed, MooError, Security, SubType, TickerItemView,
-    WatchlistGroup, WatchlistGroupType, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
-    WatchlistSecurityType,
+    BasicQuote, BasicQuoteStream, CandleView, FeedDataStatus, GetBasicQuoteResult,
+    GetSnapshotSource, KlinePeriod, Market, MarketDataFeed, MooError, Security, SubType,
+    TickerItemView, TimelinePointView, WatchlistGroup, WatchlistGroupType,
+    WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp, WatchlistSecurityType,
 };
 use tokio::sync::Mutex;
 
@@ -888,6 +888,166 @@ fn orderbook_and_ticker_view_empty_payloads_serialize() {
     let json = serde_json::to_string(&(order_book.clone(), ticker.clone())).unwrap();
     let decoded: (moo::OrderBookView, moo::TickerView) = serde_json::from_str(&json).unwrap();
     assert_eq!(decoded, (order_book, ticker));
+}
+
+#[tokio::test]
+async fn candles_view_status_tracks_period_specific_feed_intent() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service =
+        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
+
+    let initial = service
+        .candles_view(us_aapl(), KlinePeriod::Min1, 2_000)
+        .await;
+    assert_eq!(initial.status, FeedDataStatus::NotRequested);
+    assert_eq!(initial.period, KlinePeriod::Min1);
+    assert!(initial.items.is_empty());
+    assert!(initial.freshness.is_none());
+
+    service
+        .ensure_symbol_feeds(
+            us_aapl(),
+            vec![MarketDataFeed::Kline {
+                period: KlinePeriod::Min1,
+            }],
+        )
+        .await
+        .unwrap();
+    let requested = service
+        .candles_view(us_aapl(), KlinePeriod::Min1, 2_000)
+        .await;
+    assert_eq!(requested.status, FeedDataStatus::SubscribedNoData);
+    assert!(requested.items.len() <= 1000);
+    assert!(requested.items.is_empty());
+
+    service
+        .release_symbol_feeds(
+            us_aapl(),
+            vec![MarketDataFeed::Kline {
+                period: KlinePeriod::Min1,
+            }],
+        )
+        .await
+        .unwrap();
+    let released = service.candles_view(us_aapl(), KlinePeriod::Min1, 10).await;
+    assert_eq!(released.status, FeedDataStatus::NotRequested);
+}
+
+#[tokio::test]
+async fn timeline_view_status_tracks_feed_intent() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service =
+        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
+
+    let initial = service.timeline_view(us_aapl()).await;
+    assert_eq!(initial.status, FeedDataStatus::NotRequested);
+    assert!(initial.items.is_empty());
+    assert!(initial.freshness.is_none());
+
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::Timeline])
+        .await
+        .unwrap();
+    let requested = service.timeline_view(us_aapl()).await;
+    assert_eq!(requested.status, FeedDataStatus::SubscribedNoData);
+    assert!(requested.items.is_empty());
+
+    service
+        .release_symbol_feeds(us_aapl(), vec![MarketDataFeed::Timeline])
+        .await
+        .unwrap();
+    let released = service.timeline_view(us_aapl()).await;
+    assert_eq!(released.status, FeedDataStatus::NotRequested);
+}
+
+#[tokio::test]
+async fn release_candles_timeline_without_matching_ensure_is_safe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service =
+        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
+
+    service
+        .release_symbol_feeds(
+            us_aapl(),
+            vec![
+                MarketDataFeed::Kline {
+                    period: KlinePeriod::Min1,
+                },
+                MarketDataFeed::Timeline,
+            ],
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        service
+            .candles_view(us_aapl(), KlinePeriod::Min1, 1000)
+            .await
+            .status,
+        FeedDataStatus::NotRequested
+    );
+    assert_eq!(
+        service.timeline_view(us_aapl()).await.status,
+        FeedDataStatus::NotRequested
+    );
+}
+
+#[tokio::test]
+async fn different_kline_period_feed_intents_are_independent() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service =
+        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
+
+    service
+        .ensure_symbol_feeds(
+            us_aapl(),
+            vec![MarketDataFeed::Kline {
+                period: KlinePeriod::Min1,
+            }],
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        service
+            .candles_view(us_aapl(), KlinePeriod::Min1, 1000)
+            .await
+            .status,
+        FeedDataStatus::SubscribedNoData
+    );
+    assert_eq!(
+        service
+            .candles_view(us_aapl(), KlinePeriod::Day, 1000)
+            .await
+            .status,
+        FeedDataStatus::NotRequested
+    );
+}
+
+#[test]
+fn candles_view_limit_policy_constant_is_1000() {
+    assert_eq!(moo::daemon::MAX_CANDLES_VIEW_LIMIT, 1000);
+}
+
+#[test]
+fn candles_and_timeline_empty_payloads_serialize() {
+    let candles = moo::CandlesView {
+        symbol: us_aapl(),
+        period: KlinePeriod::Min1,
+        items: Vec::<CandleView>::new(),
+        freshness: None,
+        status: FeedDataStatus::NotRequested,
+    };
+    let timeline = moo::TimelineView {
+        symbol: us_aapl(),
+        items: Vec::<TimelinePointView>::new(),
+        freshness: None,
+        status: FeedDataStatus::NotRequested,
+    };
+
+    let json = serde_json::to_string(&(candles.clone(), timeline.clone())).unwrap();
+    let decoded: (moo::CandlesView, moo::TimelineView) = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, (candles, timeline));
 }
 
 #[test]

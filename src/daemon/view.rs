@@ -1,13 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 pub const MAX_TICKER_VIEW_LIMIT: usize = 500;
+pub const MAX_CANDLES_VIEW_LIMIT: usize = 1000;
 
 use crate::{
     api::{
-        BasicQuote, DataFreshness, FeedDataStatus, KlineFeedStatus, KlinePeriod, Market,
-        MarketDataFeed, OrderBookView, QuoteView, Security, SubType, SymbolDisplay,
-        SymbolFeedStatus, SymbolView, SymbolViewWarning, TickerView, WatchlistGroupView,
-        WatchlistSnapshot, WatchlistSymbolView, WatchlistView,
+        BasicQuote, CandlesView, DataFreshness, FeedDataStatus, KlineFeedStatus, KlinePeriod,
+        Market, MarketDataFeed, OrderBookView, QuoteView, Security, SubType, SymbolDisplay,
+        SymbolFeedStatus, SymbolView, SymbolViewWarning, TickerView, TimelineView,
+        WatchlistGroupView, WatchlistSnapshot, WatchlistSymbolView, WatchlistView,
     },
     daemon::{SubscriptionKey, SubscriptionTable},
 };
@@ -119,6 +120,31 @@ pub(crate) fn order_book_view(security: Security, requested: bool) -> OrderBookV
 pub(crate) fn ticker_view(security: Security, requested: bool, limit: usize) -> TickerView {
     let _clamped_limit = limit.min(MAX_TICKER_VIEW_LIMIT);
     TickerView {
+        symbol: security,
+        items: Vec::new(),
+        freshness: None,
+        status: feed_status_for_empty_cache(requested),
+    }
+}
+
+pub(crate) fn candles_view(
+    security: Security,
+    period: KlinePeriod,
+    requested: bool,
+    limit: usize,
+) -> CandlesView {
+    let _clamped_limit = limit.min(MAX_CANDLES_VIEW_LIMIT);
+    CandlesView {
+        symbol: security,
+        period,
+        items: Vec::new(),
+        freshness: None,
+        status: feed_status_for_empty_cache(requested),
+    }
+}
+
+pub(crate) fn timeline_view(security: Security, requested: bool) -> TimelineView {
+    TimelineView {
         symbol: security,
         items: Vec::new(),
         freshness: None,

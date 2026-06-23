@@ -96,6 +96,35 @@ where
             )
             .await
         }
+        IpcRequest::GetCandlesView {
+            request_id,
+            symbol,
+            period,
+            limit,
+        } => {
+            tracing::info!(?request_id, symbol = ?symbol, ?period, limit, "IPC GetCandlesView request");
+            write_response(
+                writer,
+                codec,
+                IpcResponse::CandlesView {
+                    request_id,
+                    view: service.candles_view(symbol, period, limit).await,
+                },
+            )
+            .await
+        }
+        IpcRequest::GetTimelineView { request_id, symbol } => {
+            tracing::info!(?request_id, symbol = ?symbol, "IPC GetTimelineView request");
+            write_response(
+                writer,
+                codec,
+                IpcResponse::TimelineView {
+                    request_id,
+                    view: service.timeline_view(symbol).await,
+                },
+            )
+            .await
+        }
         IpcRequest::EnsureSymbolFeeds {
             request_id,
             symbol,

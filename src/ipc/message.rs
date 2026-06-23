@@ -1,8 +1,9 @@
 use crate::{
     api::{
-        BasicQuote, CustomGroupMutationResult, CustomGroupSetResult, GetSnapshotResult,
-        MarketDataFeed, OrderBookView, Security, SubType, SymbolView, TickerView, WatchlistGroup,
-        WatchlistModifyOp, WatchlistSnapshot, WatchlistView,
+        BasicQuote, CandlesView, CustomGroupMutationResult, CustomGroupSetResult,
+        GetSnapshotResult, KlinePeriod, MarketDataFeed, OrderBookView, Security, SubType,
+        SymbolView, TickerView, TimelineView, WatchlistGroup, WatchlistModifyOp, WatchlistSnapshot,
+        WatchlistView,
     },
     daemon::DaemonStatus,
 };
@@ -45,6 +46,16 @@ pub enum IpcRequest {
         request_id: Option<u64>,
         symbol: Security,
         limit: usize,
+    },
+    GetCandlesView {
+        request_id: Option<u64>,
+        symbol: Security,
+        period: KlinePeriod,
+        limit: usize,
+    },
+    GetTimelineView {
+        request_id: Option<u64>,
+        symbol: Security,
     },
     EnsureSymbolFeeds {
         request_id: Option<u64>,
@@ -153,6 +164,14 @@ pub enum IpcResponse {
     TickerView {
         request_id: Option<u64>,
         view: TickerView,
+    },
+    CandlesView {
+        request_id: Option<u64>,
+        view: CandlesView,
+    },
+    TimelineView {
+        request_id: Option<u64>,
+        view: TimelineView,
     },
     MarketDataViewError {
         request_id: Option<u64>,

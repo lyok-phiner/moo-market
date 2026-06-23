@@ -23,5 +23,5 @@ pub use stats::DaemonStats;
 pub use subscription_table::{
     PersistedSubscription, SubscriberId, SubscriptionKey, SubscriptionTable,
 };
-pub use view::MAX_TICKER_VIEW_LIMIT;
+pub use view::{MAX_CANDLES_VIEW_LIMIT, MAX_TICKER_VIEW_LIMIT};
 pub use watchlist::CustomGroupCache;

@@ -3,12 +3,13 @@ use moo::{
         read_framed_message, read_framed_message_checked, write_framed_message, IpcCodec,
         IpcFrameReadError,
     },
-    BasicQuote, CustomGroupMutationResult, CustomGroupMutationStatus, CustomGroupSetResult,
-    CustomGroupSymbolOp, FeedDataStatus, GetSnapshotResult, GetSnapshotSource, IpcMessage,
-    IpcRequest, IpcResponse, JsonIpcCodec, KlinePeriod, Market, MarketDataFeed, OrderBookLevelView,
-    OrderBookView, Security, SubType, SymbolDisplay, SymbolFeedStatus, SymbolView, TickerItemView,
-    TickerView, WatchlistGroup, WatchlistGroupType, WatchlistGroupView, WatchlistLoadStatus,
-    WatchlistModifyOp, WatchlistSnapshot, WatchlistSource, WatchlistView,
+    BasicQuote, CandleView, CandlesView, CustomGroupMutationResult, CustomGroupMutationStatus,
+    CustomGroupSetResult, CustomGroupSymbolOp, FeedDataStatus, GetSnapshotResult,
+    GetSnapshotSource, IpcMessage, IpcRequest, IpcResponse, JsonIpcCodec, KlinePeriod, Market,
+    MarketDataFeed, OrderBookLevelView, OrderBookView, Security, SubType, SymbolDisplay,
+    SymbolFeedStatus, SymbolView, TickerItemView, TickerView, TimelinePointView, TimelineView,
+    WatchlistGroup, WatchlistGroupType, WatchlistGroupView, WatchlistLoadStatus, WatchlistModifyOp,
+    WatchlistSnapshot, WatchlistSource, WatchlistView,
 };
 use tokio::io::duplex;
 
@@ -91,6 +92,25 @@ fn sample_ticker_view() -> TickerView {
     TickerView {
         symbol: us_aapl(),
         items: Vec::<TickerItemView>::new(),
+        freshness: None,
+        status: FeedDataStatus::NotRequested,
+    }
+}
+
+fn sample_candles_view() -> CandlesView {
+    CandlesView {
+        symbol: us_aapl(),
+        period: KlinePeriod::Min1,
+        items: Vec::<CandleView>::new(),
+        freshness: None,
+        status: FeedDataStatus::NotRequested,
+    }
+}
+
+fn sample_timeline_view() -> TimelineView {
+    TimelineView {
+        symbol: us_aapl(),
+        items: Vec::<TimelinePointView>::new(),
         freshness: None,
         status: FeedDataStatus::NotRequested,
     }
@@ -209,6 +229,16 @@ fn ipc_message_variants_serialize() {
             symbol: us_aapl(),
             limit: 500,
         }),
+        IpcMessage::Request(IpcRequest::GetCandlesView {
+            request_id: Some(58),
+            symbol: us_aapl(),
+            period: KlinePeriod::Min1,
+            limit: 1000,
+        }),
+        IpcMessage::Request(IpcRequest::GetTimelineView {
+            request_id: Some(59),
+            symbol: us_aapl(),
+        }),
         IpcMessage::Request(IpcRequest::EnsureSymbolFeeds {
             request_id: Some(53),
             symbol: us_aapl(),
@@ -303,6 +333,14 @@ fn ipc_message_variants_serialize() {
         IpcMessage::Response(IpcResponse::TickerView {
             request_id: Some(56),
             view: sample_ticker_view(),
+        }),
+        IpcMessage::Response(IpcResponse::CandlesView {
+            request_id: Some(58),
+            view: sample_candles_view(),
+        }),
+        IpcMessage::Response(IpcResponse::TimelineView {
+            request_id: Some(59),
+            view: sample_timeline_view(),
         }),
         IpcMessage::Response(IpcResponse::MarketDataViewError {
             request_id: Some(57),
