@@ -229,6 +229,7 @@ pub struct DaemonService {
     basic_quote_unsub_delay: Duration,
     order_book_unsub_delay: Duration,
     ticker_unsub_delay: Duration,
+    timeline_unsub_delay: Duration,
     kline_unsub_delay: Duration,
 }
 
@@ -279,6 +280,10 @@ struct Inner {
     kline_pending_unsubscribes: HashMap<(Security, KlinePeriod), Instant>,
     kline_subscribe_failed: HashSet<(Security, KlinePeriod)>,
     kline_unsubscribe_failed: HashSet<(Security, KlinePeriod)>,
+    timeline_opend_subscribed: HashSet<Security>,
+    timeline_pending_unsubscribes: HashMap<Security, Instant>,
+    timeline_subscribe_failed: HashSet<Security>,
+    timeline_unsubscribe_failed: HashSet<Security>,
 }
 
 impl DaemonService {
@@ -367,6 +372,29 @@ impl DaemonService {
         ticker_unsub_delay: Duration,
         kline_unsub_delay: Duration,
     ) -> Self {
+        Self::with_quote_client_and_timeline_unsub_delay(
+            client,
+            persistence_path,
+            min_subscription_duration,
+            basic_quote_unsub_delay,
+            order_book_unsub_delay,
+            ticker_unsub_delay,
+            kline_unsub_delay,
+            crate::daemon::DaemonRuntimeConfig::DEFAULT_TIMELINE_UNSUB_DELAY,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn with_quote_client_and_timeline_unsub_delay(
+        client: Arc<dyn DaemonQuoteClient>,
+        persistence_path: impl Into<PathBuf>,
+        min_subscription_duration: Duration,
+        basic_quote_unsub_delay: Duration,
+        order_book_unsub_delay: Duration,
+        ticker_unsub_delay: Duration,
+        kline_unsub_delay: Duration,
+        timeline_unsub_delay: Duration,
+    ) -> Self {
         Self {
             client,
             inner: Arc::new(Mutex::new(Inner {
@@ -382,6 +410,7 @@ impl DaemonService {
             order_book_unsub_delay,
             ticker_unsub_delay,
             kline_unsub_delay,
+            timeline_unsub_delay,
         }
     }
 
@@ -658,11 +687,13 @@ impl DaemonService {
             should_prepare_order_book,
             should_prepare_ticker,
             should_prepare_kline_periods,
+            should_prepare_timeline,
         ) = {
             let mut inner = self.inner.lock().await;
             let mut first_basic_quote_lease = false;
             let mut first_order_book_lease = false;
             let mut first_ticker_lease = false;
+            let mut first_timeline_lease = false;
             for feed in &feeds {
                 let inserted = inner
                     .feed_leases
@@ -675,6 +706,9 @@ impl DaemonService {
                 }
                 if inserted && feed == &MarketDataFeed::Ticker {
                     first_ticker_lease = inner.feed_leases.owner_count(&security, feed) == 1;
+                }
+                if inserted && feed == &MarketDataFeed::Timeline {
+                    first_timeline_lease = true;
                 }
             }
             if basic_quote_requested(&feeds) {
@@ -713,6 +747,9 @@ impl DaemonService {
                     tracing::debug!(?security, "cancelled pending Ticker delayed unsubscribe");
                 }
             }
+            if feeds.iter().any(|f| f == &MarketDataFeed::Timeline) {
+                inner.timeline_pending_unsubscribes.remove(&security);
+            }
             let should_prepare_kline_periods: Vec<KlinePeriod> = feeds
                 .iter()
                 .filter_map(|feed| match feed {
@@ -735,6 +772,7 @@ impl DaemonService {
                 order_book_requested(&feeds) && first_order_book_lease,
                 ticker_requested(&feeds) && first_ticker_lease,
                 should_prepare_kline_periods,
+                feeds.iter().any(|f| f == &MarketDataFeed::Timeline) && first_timeline_lease,
             )
         };
         if should_prepare_basic_quote {
@@ -770,6 +808,9 @@ impl DaemonService {
         for period in should_prepare_kline_periods {
             self.ensure_kline_opend_subscription(&security, period)
                 .await;
+        }
+        if should_prepare_timeline {
+            self.ensure_timeline_opend_subscription(&security).await;
         }
         Ok(self.symbol_view(security).await)
     }
@@ -1052,6 +1093,27 @@ impl DaemonService {
                                 ?security,
                                 delay_ms = self.ticker_unsub_delay.as_millis(),
                                 "scheduled Ticker delayed unsubscribe"
+                            );
+                        }
+                    }
+                }
+                if released && feed == &MarketDataFeed::Timeline {
+                    if inner
+                        .feed_leases
+                        .has_active_lease(&security, &MarketDataFeed::Timeline)
+                    {
+                        // other owners remain
+                    } else {
+                        inner.timeline_pending_unsubscribes.remove(&security);
+                        if inner.timeline_opend_subscribed.contains(&security) {
+                            let due_at = Instant::now() + self.timeline_unsub_delay;
+                            inner
+                                .timeline_pending_unsubscribes
+                                .insert(security.clone(), due_at);
+                            tracing::debug!(
+                                ?security,
+                                delay_ms = self.timeline_unsub_delay.as_millis(),
+                                "scheduled Timeline delayed unsubscribe"
                             );
                         }
                     }
@@ -1534,6 +1596,127 @@ impl DaemonService {
             .contains(&key)
     }
 
+    async fn ensure_timeline_opend_subscription(&self, security: &Security) {
+        {
+            let inner = self.inner.lock().await;
+            if inner.timeline_opend_subscribed.contains(security) {
+                return;
+            }
+        }
+        match self
+            .client
+            .subscribe(vec![security.clone()], vec![SubType::Timeline])
+            .await
+        {
+            Ok(()) => {
+                let mut inner = self.inner.lock().await;
+                inner.timeline_opend_subscribed.insert(security.clone());
+                inner.timeline_subscribe_failed.remove(security);
+                inner.stats.opend_subscribe_requests += 1;
+            }
+            Err(err) => {
+                self.inner
+                    .lock()
+                    .await
+                    .timeline_subscribe_failed
+                    .insert(security.clone());
+                tracing::warn!(
+                    ?security,
+                    error = %err,
+                    "Timeline OpenD subscribe failed during EnsureSymbolFeeds"
+                );
+            }
+        }
+    }
+
+    pub async fn drain_due_timeline_unsubscribes(&self) {
+        let due = {
+            let mut inner = self.inner.lock().await;
+            let now = Instant::now();
+            let due = inner
+                .timeline_pending_unsubscribes
+                .iter()
+                .filter_map(|(security, due_at)| {
+                    if *due_at <= now {
+                        Some(security.clone())
+                    } else {
+                        None
+                    }
+                })
+                .collect::<Vec<_>>();
+            for security in &due {
+                inner.timeline_pending_unsubscribes.remove(security);
+            }
+            due
+        };
+        for security in due {
+            self.run_timeline_unsubscribe_if_still_due(security).await;
+        }
+    }
+
+    async fn run_timeline_unsubscribe_if_still_due(&self, security: Security) {
+        {
+            let inner = self.inner.lock().await;
+            if inner
+                .feed_leases
+                .has_active_lease(&security, &MarketDataFeed::Timeline)
+                || !inner.timeline_opend_subscribed.contains(&security)
+            {
+                return;
+            }
+        }
+        match self
+            .client
+            .unsubscribe(vec![security.clone()], vec![SubType::Timeline])
+            .await
+        {
+            Ok(()) => {
+                let mut inner = self.inner.lock().await;
+                inner.timeline_opend_subscribed.remove(&security);
+                inner.timeline_unsubscribe_failed.remove(&security);
+                inner.stats.opend_unsubscribe_requests += 1;
+            }
+            Err(err) => {
+                let mut inner = self.inner.lock().await;
+                let retry_due_at = Instant::now() + self.timeline_unsub_delay;
+                inner
+                    .timeline_pending_unsubscribes
+                    .insert(security.clone(), retry_due_at);
+                inner.timeline_unsubscribe_failed.insert(security.clone());
+                tracing::warn!(
+                    ?security,
+                    error = %err,
+                    retry_delay_ms = self.timeline_unsub_delay.as_millis(),
+                    "Timeline delayed OpenD unsubscribe failed; rescheduled"
+                );
+            }
+        }
+    }
+
+    pub async fn timeline_is_opend_subscribed(&self, security: &Security) -> bool {
+        self.inner
+            .lock()
+            .await
+            .timeline_opend_subscribed
+            .contains(security)
+    }
+
+    pub async fn timeline_pending_unsubscribe_count(&self) -> usize {
+        self.inner.lock().await.timeline_pending_unsubscribes.len()
+    }
+
+    pub async fn timeline_pending_unsubscribe_due_in(
+        &self,
+        security: &Security,
+    ) -> Option<Duration> {
+        let inner = self.inner.lock().await;
+        let now = Instant::now();
+        inner
+            .timeline_pending_unsubscribes
+            .get(security)
+            .map(|due_at| due_at.saturating_duration_since(now))
+    }
+
     /// Compatibility helper for tests.
     ///
     /// Uses a synthetic `FeedLeaseOwner(SubscriberId(0))` as a placeholder
@@ -1879,6 +2062,27 @@ impl DaemonService {
                                 ?security,
                                 delay_ms = self.ticker_unsub_delay.as_millis(),
                                 "scheduled Ticker delayed unsubscribe after subscriber disconnect"
+                            );
+                        }
+                    }
+                }
+                if feed == MarketDataFeed::Timeline {
+                    if inner
+                        .feed_leases
+                        .has_active_lease(&security, &MarketDataFeed::Timeline)
+                    {
+                        // other owners remain
+                    } else {
+                        inner.timeline_pending_unsubscribes.remove(&security);
+                        if inner.timeline_opend_subscribed.contains(&security) {
+                            let due_at = Instant::now() + self.timeline_unsub_delay;
+                            inner
+                                .timeline_pending_unsubscribes
+                                .insert(security.clone(), due_at);
+                            tracing::debug!(
+                                ?security,
+                                delay_ms = self.timeline_unsub_delay.as_millis(),
+                                "scheduled Timeline delayed unsubscribe after subscriber disconnect"
                             );
                         }
                     }

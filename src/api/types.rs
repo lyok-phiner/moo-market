@@ -42,6 +42,7 @@ pub enum SubType {
     OrderBook,
     Ticker,
     Kline(KlinePeriod),
+    Timeline,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]

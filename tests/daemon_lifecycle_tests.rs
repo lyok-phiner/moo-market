@@ -14,7 +14,8 @@ use moo::{
     },
     daemon::{
         run_basic_quote_unsub_drain_loop, run_kline_unsub_drain_loop,
-        run_order_book_unsub_drain_loop, run_ticker_unsub_drain_loop, FeedLeaseOwner,
+        run_order_book_unsub_drain_loop, run_ticker_unsub_drain_loop,
+        run_timeline_unsub_drain_loop, FeedLeaseOwner,
     },
     ipc::{IpcCodec, JsonIpcCodec},
     prepare_socket_path, BasicQuotePolicyStats, BasicQuoteStream, DaemonQuoteClient,
@@ -244,6 +245,13 @@ fn daemon_runtime_config_kline_defaults() {
 }
 
 #[test]
+fn daemon_runtime_config_timeline_defaults() {
+    let config = DaemonRuntimeConfig::default();
+    assert_eq!(config.timeline_unsub_delay_ms, 30_000);
+    assert_eq!(config.timeline_unsub_drain_interval_ms, 1_000);
+}
+
+#[test]
 fn daemon_runtime_config_env_override() {
     let _guard = env_lock();
     std::env::set_var("MOO_IPC_SOCKET_PATH", "/tmp/moo-test-env.sock");
@@ -258,6 +266,8 @@ fn daemon_runtime_config_env_override() {
     std::env::set_var("MOO_TICKER_UNSUB_DRAIN_INTERVAL_MS", "444");
     std::env::set_var("MOO_KLINE_UNSUB_DELAY_MS", "6666");
     std::env::set_var("MOO_KLINE_UNSUB_DRAIN_INTERVAL_MS", "777");
+    std::env::set_var("MOO_TIMELINE_UNSUB_DELAY_MS", "8888");
+    std::env::set_var("MOO_TIMELINE_UNSUB_DRAIN_INTERVAL_MS", "999");
     let config = DaemonRuntimeConfig::from_env().unwrap();
     std::env::remove_var("MOO_IPC_SOCKET_PATH");
     std::env::remove_var("MOO_SUBSCRIPTION_STATE_PATH");
@@ -271,6 +281,8 @@ fn daemon_runtime_config_env_override() {
     std::env::remove_var("MOO_TICKER_UNSUB_DRAIN_INTERVAL_MS");
     std::env::remove_var("MOO_KLINE_UNSUB_DELAY_MS");
     std::env::remove_var("MOO_KLINE_UNSUB_DRAIN_INTERVAL_MS");
+    std::env::remove_var("MOO_TIMELINE_UNSUB_DELAY_MS");
+    std::env::remove_var("MOO_TIMELINE_UNSUB_DRAIN_INTERVAL_MS");
 
     assert_eq!(
         config.ipc_socket_path,
@@ -293,6 +305,8 @@ fn daemon_runtime_config_env_override() {
     assert_eq!(config.ticker_unsub_drain_interval_ms, 444);
     assert_eq!(config.kline_unsub_delay_ms, 6666);
     assert_eq!(config.kline_unsub_drain_interval_ms, 777);
+    assert_eq!(config.timeline_unsub_delay_ms, 8888);
+    assert_eq!(config.timeline_unsub_drain_interval_ms, 999);
 }
 
 #[test]
@@ -452,6 +466,48 @@ fn daemon_runtime_config_kline_zero_delay_is_allowed() {
     let config = DaemonRuntimeConfig::from_env().unwrap();
     std::env::remove_var("MOO_KLINE_UNSUB_DELAY_MS");
     assert_eq!(config.kline_unsub_delay_ms, 0);
+}
+
+#[test]
+fn daemon_runtime_config_timeline_invalid_delay_is_rejected() {
+    let _guard = env_lock();
+    std::env::set_var("MOO_TIMELINE_UNSUB_DELAY_MS", "not-a-number");
+    let err = DaemonRuntimeConfig::from_env().unwrap_err();
+    std::env::remove_var("MOO_TIMELINE_UNSUB_DELAY_MS");
+    assert!(err
+        .to_string()
+        .contains("MOO_TIMELINE_UNSUB_DELAY_MS must be a non-negative integer"));
+}
+
+#[test]
+fn daemon_runtime_config_timeline_invalid_drain_interval_is_rejected() {
+    let _guard = env_lock();
+    std::env::set_var("MOO_TIMELINE_UNSUB_DRAIN_INTERVAL_MS", "not-a-number");
+    let err = DaemonRuntimeConfig::from_env().unwrap_err();
+    std::env::remove_var("MOO_TIMELINE_UNSUB_DRAIN_INTERVAL_MS");
+    assert!(err
+        .to_string()
+        .contains("MOO_TIMELINE_UNSUB_DRAIN_INTERVAL_MS must be a positive integer"));
+}
+
+#[test]
+fn daemon_runtime_config_timeline_zero_drain_interval_is_rejected() {
+    let _guard = env_lock();
+    std::env::set_var("MOO_TIMELINE_UNSUB_DRAIN_INTERVAL_MS", "0");
+    let err = DaemonRuntimeConfig::from_env().unwrap_err();
+    std::env::remove_var("MOO_TIMELINE_UNSUB_DRAIN_INTERVAL_MS");
+    assert!(err
+        .to_string()
+        .contains("MOO_TIMELINE_UNSUB_DRAIN_INTERVAL_MS must be greater than zero"));
+}
+
+#[test]
+fn daemon_runtime_config_timeline_zero_delay_is_allowed() {
+    let _guard = env_lock();
+    std::env::set_var("MOO_TIMELINE_UNSUB_DELAY_MS", "0");
+    let config = DaemonRuntimeConfig::from_env().unwrap();
+    std::env::remove_var("MOO_TIMELINE_UNSUB_DELAY_MS");
+    assert_eq!(config.timeline_unsub_delay_ms, 0);
 }
 
 #[test]
@@ -737,6 +793,53 @@ async fn kline_unsub_drain_loop_drains_due_pending_unsubscribe() {
             vec![MarketDataFeed::Kline {
                 period: KlinePeriod::Min1,
             }],
+        )
+        .await
+        .unwrap();
+
+    wait_until(Duration::from_millis(200), || {
+        let fake = fake.clone();
+        async move { fake.unsubscribe_call_count().await == 1 }
+    })
+    .await;
+
+    let _ = shutdown_tx.send(true);
+    loop_task.await.unwrap();
+}
+
+#[tokio::test]
+async fn timeline_unsub_drain_loop_drains_due_pending_unsubscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = Arc::new(DaemonService::with_quote_client_and_timeline_unsub_delay(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+        Duration::from_millis(0),
+        Duration::from_millis(0),
+        Duration::from_millis(0),
+        Duration::from_millis(0),
+        Duration::from_millis(0),
+    ));
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    let loop_task = tokio::spawn(run_timeline_unsub_drain_loop(
+        Arc::clone(&service),
+        Duration::from_millis(5),
+        shutdown_rx,
+    ));
+
+    service
+        .ensure_symbol_feeds_for(
+            FeedLeaseOwner(SubscriberId(1)),
+            us_aapl(),
+            vec![MarketDataFeed::Timeline],
+        )
+        .await
+        .unwrap();
+    service
+        .release_symbol_feeds_for(
+            FeedLeaseOwner(SubscriberId(1)),
+            us_aapl(),
+            vec![MarketDataFeed::Timeline],
         )
         .await
         .unwrap();

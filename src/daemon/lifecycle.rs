@@ -63,6 +63,8 @@ pub struct DaemonRuntimeConfig {
     pub ticker_unsub_drain_interval_ms: u64,
     pub kline_unsub_delay_ms: u64,
     pub kline_unsub_drain_interval_ms: u64,
+    pub timeline_unsub_delay_ms: u64,
+    pub timeline_unsub_drain_interval_ms: u64,
 }
 
 impl Default for DaemonRuntimeConfig {
@@ -85,6 +87,8 @@ impl Default for DaemonRuntimeConfig {
             ticker_unsub_drain_interval_ms: Self::DEFAULT_TICKER_UNSUB_DRAIN_INTERVAL_MS,
             kline_unsub_delay_ms: Self::DEFAULT_KLINE_UNSUB_DELAY_MS,
             kline_unsub_drain_interval_ms: Self::DEFAULT_KLINE_UNSUB_DRAIN_INTERVAL_MS,
+            timeline_unsub_delay_ms: Self::DEFAULT_TIMELINE_UNSUB_DELAY_MS,
+            timeline_unsub_drain_interval_ms: Self::DEFAULT_TIMELINE_UNSUB_DRAIN_INTERVAL_MS,
         }
     }
 }
@@ -125,6 +129,13 @@ impl DaemonRuntimeConfig {
         Duration::from_millis(Self::DEFAULT_KLINE_UNSUB_DELAY_MS);
     pub const KLINE_UNSUB_DRAIN_INTERVAL_ENV: &'static str = "MOO_KLINE_UNSUB_DRAIN_INTERVAL_MS";
     pub const DEFAULT_KLINE_UNSUB_DRAIN_INTERVAL_MS: u64 = 1_000;
+    pub const TIMELINE_UNSUB_DELAY_ENV: &'static str = "MOO_TIMELINE_UNSUB_DELAY_MS";
+    pub const DEFAULT_TIMELINE_UNSUB_DELAY_MS: u64 = 30_000;
+    pub const DEFAULT_TIMELINE_UNSUB_DELAY: Duration =
+        Duration::from_millis(Self::DEFAULT_TIMELINE_UNSUB_DELAY_MS);
+    pub const TIMELINE_UNSUB_DRAIN_INTERVAL_ENV: &'static str =
+        "MOO_TIMELINE_UNSUB_DRAIN_INTERVAL_MS";
+    pub const DEFAULT_TIMELINE_UNSUB_DRAIN_INTERVAL_MS: u64 = 1_000;
 
     pub fn from_env() -> Result<Self, MooError> {
         let mut config = Self::default();
@@ -278,6 +289,29 @@ impl DaemonRuntimeConfig {
                 return Err(MooError::InvalidConfig(format!(
                     "{} must be greater than zero",
                     Self::KLINE_UNSUB_DRAIN_INTERVAL_ENV
+                )));
+            }
+        }
+        if let Ok(delay_str) = std::env::var(Self::TIMELINE_UNSUB_DELAY_ENV) {
+            config.timeline_unsub_delay_ms = delay_str.parse::<u64>().map_err(|err| {
+                MooError::InvalidConfig(format!(
+                    "{} must be a non-negative integer (milliseconds): {err}",
+                    Self::TIMELINE_UNSUB_DELAY_ENV
+                ))
+            })?;
+        }
+        if let Ok(interval_str) = std::env::var(Self::TIMELINE_UNSUB_DRAIN_INTERVAL_ENV) {
+            config.timeline_unsub_drain_interval_ms =
+                interval_str.parse::<u64>().map_err(|err| {
+                    MooError::InvalidConfig(format!(
+                        "{} must be a positive integer (milliseconds): {err}",
+                        Self::TIMELINE_UNSUB_DRAIN_INTERVAL_ENV
+                    ))
+                })?;
+            if config.timeline_unsub_drain_interval_ms == 0 {
+                return Err(MooError::InvalidConfig(format!(
+                    "{} must be greater than zero",
+                    Self::TIMELINE_UNSUB_DRAIN_INTERVAL_ENV
                 )));
             }
         }
@@ -444,6 +478,32 @@ pub async fn run_kline_unsub_drain_loop(
             }
             _ = tokio::time::sleep(interval) => {
                 service.drain_due_kline_unsubscribes().await;
+            }
+        }
+    }
+}
+
+pub async fn run_timeline_unsub_drain_loop(
+    service: Arc<DaemonService>,
+    interval: Duration,
+    mut shutdown: watch::Receiver<bool>,
+) {
+    if interval.is_zero() {
+        tracing::warn!(
+            "Timeline delayed unsubscribe drain loop interval is zero; loop not started"
+        );
+        return;
+    }
+    loop {
+        tokio::select! {
+            changed = shutdown.changed() => {
+                if changed.is_err() || *shutdown.borrow() {
+                    tracing::debug!("Timeline delayed unsubscribe drain loop stopping");
+                    return;
+                }
+            }
+            _ = tokio::time::sleep(interval) => {
+                service.drain_due_timeline_unsubscribes().await;
             }
         }
     }

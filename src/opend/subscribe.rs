@@ -105,6 +105,7 @@ pub fn sub_type_to_i32(sub_type: &SubType) -> i32 {
         SubType::OrderBook => proto::qot_common::SubType::OrderBook as i32,
         SubType::Ticker => proto::qot_common::SubType::Ticker as i32,
         SubType::Kline(period) => kline_sub_type_to_i32(*period),
+        SubType::Timeline => proto::qot_common::SubType::Rt as i32,
     }
 }
 

@@ -3150,6 +3150,76 @@ async fn kline_unsubscribe_failure_keeps_pending() {
     assert!(service.kline_is_opend_subscribed(&us_aapl(), period).await);
 }
 
+// ---- Timeline policy tests ----
+
+#[tokio::test]
+async fn first_timeline_ensure_calls_subscribe_once() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::Timeline])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.subscribe_call_count().await, 1);
+    assert!(service.timeline_is_opend_subscribed(&us_aapl()).await);
+}
+
+#[tokio::test]
+async fn timeline_duplicate_ensure_does_not_duplicate_subscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::Timeline])
+        .await
+        .unwrap();
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::Timeline])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.subscribe_call_count().await, 1);
+}
+
+#[tokio::test]
+async fn timeline_final_release_schedules_delayed_unsubscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = crate::DaemonService::with_quote_client_and_timeline_unsub_delay(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_millis(0),
+    );
+    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(41));
+
+    service
+        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Timeline])
+        .await
+        .unwrap();
+    assert!(service.timeline_is_opend_subscribed(&us_aapl()).await);
+
+    service
+        .release_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Timeline])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.unsubscribe_call_count().await, 0);
+}
+
 #[tokio::test]
 async fn ticker_view_status_tracks_feed_intent_and_clamps_limit() {
     let fake = Arc::new(FakeQuoteClient::default());
