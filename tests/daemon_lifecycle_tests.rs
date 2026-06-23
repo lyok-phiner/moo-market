@@ -12,11 +12,12 @@ use moo::{
         service::{read_subscriptions, write_subscriptions},
         DaemonWatchlistClient,
     },
+    daemon::{run_basic_quote_unsub_drain_loop, FeedLeaseOwner},
     ipc::{IpcCodec, JsonIpcCodec},
     prepare_socket_path, BasicQuoteStream, DaemonQuoteClient, DaemonRuntimeConfig, DaemonService,
-    GetBasicQuoteResult, IpcMessage, IpcRequest, IpcResponse, Market, MooError,
-    PersistedSubscription, Security, SubType, WatchlistGroup, WatchlistGroupTypeFilter,
-    WatchlistItem, WatchlistModifyOp,
+    GetBasicQuoteResult, IpcMessage, IpcRequest, IpcResponse, Market, MarketDataFeed, MooError,
+    PersistedSubscription, Security, SubType, SubscriberId, WatchlistGroup,
+    WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
 };
 use tokio::sync::Mutex;
 
@@ -35,11 +36,21 @@ fn us_aapl() -> Security {
 #[derive(Default)]
 struct FakeQuoteClient {
     subscribe_calls: Mutex<Vec<(Vec<Security>, Vec<SubType>)>>,
+    unsubscribe_calls: Mutex<Vec<(Vec<Security>, Vec<SubType>)>>,
+    unsubscribe_error: Mutex<Option<String>>,
 }
 
 impl FakeQuoteClient {
     async fn subscribe_call_count(&self) -> usize {
         self.subscribe_calls.lock().await.len()
+    }
+
+    async fn unsubscribe_call_count(&self) -> usize {
+        self.unsubscribe_calls.lock().await.len()
+    }
+
+    async fn set_unsubscribe_error(&self, message: impl Into<String>) {
+        *self.unsubscribe_error.lock().await = Some(message.into());
     }
 }
 
@@ -95,10 +106,19 @@ impl DaemonQuoteClient for FakeQuoteClient {
 
     fn unsubscribe<'a>(
         &'a self,
-        _securities: Vec<Security>,
-        _sub_types: Vec<SubType>,
+        securities: Vec<Security>,
+        sub_types: Vec<SubType>,
     ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>> {
-        Box::pin(async { Ok(()) })
+        Box::pin(async move {
+            self.unsubscribe_calls
+                .lock()
+                .await
+                .push((securities, sub_types));
+            if let Some(message) = self.unsubscribe_error.lock().await.clone() {
+                return Err(MooError::OpendNotReady(message));
+            }
+            Ok(())
+        })
     }
 
     fn get_basic_quote<'a>(
@@ -134,6 +154,7 @@ fn daemon_runtime_config_default_values() {
         moo::WatchlistBootstrapMode::CustomGroupsOnly
     );
     assert_eq!(config.basic_quote_unsub_delay_ms, 30_000);
+    assert_eq!(config.basic_quote_unsub_drain_interval_ms, 1_000);
 }
 
 #[test]
@@ -144,12 +165,14 @@ fn daemon_runtime_config_env_override() {
     std::env::set_var("MOO_LOG_LEVEL", "debug");
     std::env::set_var("MOO_WATCHLIST_BOOTSTRAP_MODE", "all_group_only");
     std::env::set_var("MOO_BASIC_QUOTE_UNSUB_DELAY_MS", "1234");
+    std::env::set_var("MOO_BASIC_QUOTE_UNSUB_DRAIN_INTERVAL_MS", "123");
     let config = DaemonRuntimeConfig::from_env().unwrap();
     std::env::remove_var("MOO_IPC_SOCKET_PATH");
     std::env::remove_var("MOO_SUBSCRIPTION_STATE_PATH");
     std::env::remove_var("MOO_LOG_LEVEL");
     std::env::remove_var("MOO_WATCHLIST_BOOTSTRAP_MODE");
     std::env::remove_var("MOO_BASIC_QUOTE_UNSUB_DELAY_MS");
+    std::env::remove_var("MOO_BASIC_QUOTE_UNSUB_DRAIN_INTERVAL_MS");
 
     assert_eq!(
         config.ipc_socket_path,
@@ -165,6 +188,7 @@ fn daemon_runtime_config_env_override() {
         moo::WatchlistBootstrapMode::AllGroupOnly
     );
     assert_eq!(config.basic_quote_unsub_delay_ms, 1234);
+    assert_eq!(config.basic_quote_unsub_drain_interval_ms, 123);
 }
 
 #[test]
@@ -179,12 +203,200 @@ fn daemon_runtime_config_invalid_basic_quote_unsub_delay_is_rejected() {
 }
 
 #[test]
+fn daemon_runtime_config_invalid_basic_quote_unsub_drain_interval_is_rejected() {
+    let _guard = env_lock();
+    std::env::set_var("MOO_BASIC_QUOTE_UNSUB_DRAIN_INTERVAL_MS", "not-a-number");
+    let err = DaemonRuntimeConfig::from_env().unwrap_err();
+    std::env::remove_var("MOO_BASIC_QUOTE_UNSUB_DRAIN_INTERVAL_MS");
+    assert!(err
+        .to_string()
+        .contains("MOO_BASIC_QUOTE_UNSUB_DRAIN_INTERVAL_MS must be a positive integer"));
+}
+
+#[test]
+fn daemon_runtime_config_zero_basic_quote_unsub_drain_interval_is_rejected() {
+    let _guard = env_lock();
+    std::env::set_var("MOO_BASIC_QUOTE_UNSUB_DRAIN_INTERVAL_MS", "0");
+    let err = DaemonRuntimeConfig::from_env().unwrap_err();
+    std::env::remove_var("MOO_BASIC_QUOTE_UNSUB_DRAIN_INTERVAL_MS");
+    assert!(err
+        .to_string()
+        .contains("MOO_BASIC_QUOTE_UNSUB_DRAIN_INTERVAL_MS must be greater than zero"));
+}
+
+#[test]
 fn daemon_runtime_config_zero_basic_quote_unsub_delay_is_allowed() {
     let _guard = env_lock();
     std::env::set_var("MOO_BASIC_QUOTE_UNSUB_DELAY_MS", "0");
     let config = DaemonRuntimeConfig::from_env().unwrap();
     std::env::remove_var("MOO_BASIC_QUOTE_UNSUB_DELAY_MS");
     assert_eq!(config.basic_quote_unsub_delay_ms, 0);
+}
+
+#[tokio::test]
+async fn basic_quote_unsub_drain_loop_drains_due_pending_unsubscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = Arc::new(
+        DaemonService::with_quote_client_and_basic_quote_unsub_delay(
+            fake.clone(),
+            std::env::temp_dir(),
+            Duration::from_secs(60),
+            Duration::from_millis(0),
+        ),
+    );
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    let loop_task = tokio::spawn(run_basic_quote_unsub_drain_loop(
+        Arc::clone(&service),
+        Duration::from_millis(5),
+        shutdown_rx,
+    ));
+
+    service
+        .ensure_symbol_feeds_for(
+            FeedLeaseOwner(SubscriberId(1)),
+            us_aapl(),
+            vec![MarketDataFeed::BasicQuote],
+        )
+        .await
+        .unwrap();
+    service
+        .release_symbol_feeds_for(
+            FeedLeaseOwner(SubscriberId(1)),
+            us_aapl(),
+            vec![MarketDataFeed::BasicQuote],
+        )
+        .await
+        .unwrap();
+
+    wait_until(Duration::from_millis(200), || {
+        let fake = fake.clone();
+        async move { fake.unsubscribe_call_count().await == 1 }
+    })
+    .await;
+    assert_eq!(service.basic_quote_pending_unsubscribe_count().await, 0);
+
+    let _ = shutdown_tx.send(true);
+    loop_task.await.unwrap();
+}
+
+#[tokio::test]
+async fn basic_quote_unsub_drain_loop_does_not_drain_not_due_unsubscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = Arc::new(
+        DaemonService::with_quote_client_and_basic_quote_unsub_delay(
+            fake.clone(),
+            std::env::temp_dir(),
+            Duration::from_secs(60),
+            Duration::from_secs(60),
+        ),
+    );
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    let loop_task = tokio::spawn(run_basic_quote_unsub_drain_loop(
+        Arc::clone(&service),
+        Duration::from_millis(5),
+        shutdown_rx,
+    ));
+
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+    service
+        .release_symbol_feeds(us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+
+    tokio::time::sleep(Duration::from_millis(25)).await;
+    assert_eq!(fake.unsubscribe_call_count().await, 0);
+    assert_eq!(service.basic_quote_pending_unsubscribe_count().await, 1);
+
+    let _ = shutdown_tx.send(true);
+    loop_task.await.unwrap();
+}
+
+#[tokio::test]
+async fn basic_quote_unsub_drain_loop_continues_after_unsubscribe_failure() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_unsubscribe_error("simulated unsubscribe failure")
+        .await;
+    let service = Arc::new(
+        DaemonService::with_quote_client_and_basic_quote_unsub_delay(
+            fake.clone(),
+            std::env::temp_dir(),
+            Duration::from_secs(60),
+            Duration::from_millis(0),
+        ),
+    );
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    let loop_task = tokio::spawn(run_basic_quote_unsub_drain_loop(
+        Arc::clone(&service),
+        Duration::from_millis(5),
+        shutdown_rx,
+    ));
+
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+    service
+        .release_symbol_feeds(us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+
+    wait_until(Duration::from_millis(200), || {
+        let fake = fake.clone();
+        async move { fake.unsubscribe_call_count().await >= 2 }
+    })
+    .await;
+    assert!(service.basic_quote_is_opend_subscribed(&us_aapl()).await);
+    assert_eq!(service.basic_quote_pending_unsubscribe_count().await, 1);
+
+    let _ = shutdown_tx.send(true);
+    loop_task.await.unwrap();
+}
+
+#[tokio::test]
+async fn basic_quote_unsub_drain_loop_stops_on_shutdown_before_tick() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = Arc::new(
+        DaemonService::with_quote_client_and_basic_quote_unsub_delay(
+            fake,
+            std::env::temp_dir(),
+            Duration::from_secs(60),
+            Duration::from_millis(0),
+        ),
+    );
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    let loop_task = tokio::spawn(run_basic_quote_unsub_drain_loop(
+        service,
+        Duration::from_secs(60),
+        shutdown_rx,
+    ));
+
+    let _ = shutdown_tx.send(true);
+    tokio::time::timeout(Duration::from_millis(100), loop_task)
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+async fn wait_until<F, Fut>(timeout: Duration, mut condition: F)
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = bool>,
+{
+    let deadline = tokio::time::Instant::now() + timeout;
+    loop {
+        if condition().await {
+            return;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "condition was not met within {:?}",
+            timeout
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
 }
 
 #[cfg(unix)]

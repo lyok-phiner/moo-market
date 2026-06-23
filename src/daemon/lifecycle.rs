@@ -1,7 +1,10 @@
 use std::{
     path::{Path, PathBuf},
+    sync::Arc,
     time::Duration,
 };
+
+use tokio::sync::watch;
 
 use crate::{
     daemon::{DaemonService, PersistedSubscription},
@@ -53,6 +56,7 @@ pub struct DaemonRuntimeConfig {
     pub watchlist_bootstrap_mode: WatchlistBootstrapMode,
     pub custom_group_cache_ttl_ms: u64,
     pub basic_quote_unsub_delay_ms: u64,
+    pub basic_quote_unsub_drain_interval_ms: u64,
 }
 
 impl Default for DaemonRuntimeConfig {
@@ -68,6 +72,7 @@ impl Default for DaemonRuntimeConfig {
             watchlist_bootstrap_mode: WatchlistBootstrapMode::CustomGroupsOnly,
             custom_group_cache_ttl_ms: 30_000,
             basic_quote_unsub_delay_ms: Self::DEFAULT_BASIC_QUOTE_UNSUB_DELAY_MS,
+            basic_quote_unsub_drain_interval_ms: Self::DEFAULT_BASIC_QUOTE_UNSUB_DRAIN_INTERVAL_MS,
         }
     }
 }
@@ -86,6 +91,9 @@ impl DaemonRuntimeConfig {
     pub const DEFAULT_BASIC_QUOTE_UNSUB_DELAY_MS: u64 = 30_000;
     pub const DEFAULT_BASIC_QUOTE_UNSUB_DELAY: Duration =
         Duration::from_millis(Self::DEFAULT_BASIC_QUOTE_UNSUB_DELAY_MS);
+    pub const BASIC_QUOTE_UNSUB_DRAIN_INTERVAL_ENV: &'static str =
+        "MOO_BASIC_QUOTE_UNSUB_DRAIN_INTERVAL_MS";
+    pub const DEFAULT_BASIC_QUOTE_UNSUB_DRAIN_INTERVAL_MS: u64 = 1_000;
 
     pub fn from_env() -> Result<Self, MooError> {
         let mut config = Self::default();
@@ -160,6 +168,21 @@ impl DaemonRuntimeConfig {
                 ))
             })?;
         }
+        if let Ok(interval_str) = std::env::var(Self::BASIC_QUOTE_UNSUB_DRAIN_INTERVAL_ENV) {
+            config.basic_quote_unsub_drain_interval_ms =
+                interval_str.parse::<u64>().map_err(|err| {
+                    MooError::InvalidConfig(format!(
+                        "{} must be a positive integer (milliseconds): {err}",
+                        Self::BASIC_QUOTE_UNSUB_DRAIN_INTERVAL_ENV
+                    ))
+                })?;
+            if config.basic_quote_unsub_drain_interval_ms == 0 {
+                return Err(MooError::InvalidConfig(format!(
+                    "{} must be greater than zero",
+                    Self::BASIC_QUOTE_UNSUB_DRAIN_INTERVAL_ENV
+                )));
+            }
+        }
         Ok(config)
     }
 }
@@ -225,6 +248,32 @@ fn parse_bool_env(name: &str, value: &str) -> Result<bool, MooError> {
         other => Err(MooError::InvalidConfig(format!(
             "{name} must be true, false, 1, or 0; got {other}"
         ))),
+    }
+}
+
+pub async fn run_basic_quote_unsub_drain_loop(
+    service: Arc<DaemonService>,
+    interval: Duration,
+    mut shutdown: watch::Receiver<bool>,
+) {
+    if interval.is_zero() {
+        tracing::warn!(
+            "BasicQuote delayed unsubscribe drain loop interval is zero; loop not started"
+        );
+        return;
+    }
+    loop {
+        tokio::select! {
+            changed = shutdown.changed() => {
+                if changed.is_err() || *shutdown.borrow() {
+                    tracing::debug!("BasicQuote delayed unsubscribe drain loop stopping");
+                    return;
+                }
+            }
+            _ = tokio::time::sleep(interval) => {
+                service.drain_due_basic_quote_unsubscribes().await;
+            }
+        }
     }
 }
 

@@ -3,7 +3,7 @@ use std::{sync::Arc, time::Duration};
 use moo::{
     daemon::{
         cleanup_socket_path, load_persisted_subscriptions_for_startup,
-        restore_persisted_subscriptions,
+        restore_persisted_subscriptions, run_basic_quote_unsub_drain_loop,
     },
     DaemonRuntimeConfig, DaemonService, IpcServer, IpcServerConfig, MooClient, MooConfig, MooError,
 };
@@ -34,6 +34,7 @@ async fn run() -> Result<(), MooError> {
         watchlist_max_groups = runtime_config.watchlist_max_groups,
         enable_watchlist_write = runtime_config.enable_watchlist_write,
         basic_quote_unsub_delay_ms = runtime_config.basic_quote_unsub_delay_ms,
+        basic_quote_unsub_drain_interval_ms = runtime_config.basic_quote_unsub_drain_interval_ms,
         "daemon configuration loaded"
     );
 
@@ -123,6 +124,18 @@ async fn run() -> Result<(), MooError> {
     service.start_push_router();
     tracing::info!("L4 push router started");
 
+    let (basic_quote_unsub_shutdown_tx, basic_quote_unsub_shutdown_rx) =
+        tokio::sync::watch::channel(false);
+    let mut basic_quote_unsub_task = tokio::spawn(run_basic_quote_unsub_drain_loop(
+        Arc::clone(&service),
+        Duration::from_millis(runtime_config.basic_quote_unsub_drain_interval_ms),
+        basic_quote_unsub_shutdown_rx,
+    ));
+    tracing::info!(
+        interval_ms = runtime_config.basic_quote_unsub_drain_interval_ms,
+        "BasicQuote delayed unsubscribe drain loop started"
+    );
+
     let server = IpcServer::new(
         Arc::clone(&service),
         IpcServerConfig {
@@ -149,6 +162,22 @@ async fn run() -> Result<(), MooError> {
     }
 
     tracing::info!("shutdown started");
+    let _ = basic_quote_unsub_shutdown_tx.send(true);
+    match tokio::time::timeout(Duration::from_secs(1), &mut basic_quote_unsub_task).await {
+        Ok(Ok(())) => tracing::info!("BasicQuote delayed unsubscribe drain loop stopped"),
+        Ok(Err(err)) if err.is_cancelled() => {
+            tracing::info!("BasicQuote delayed unsubscribe drain loop cancelled")
+        }
+        Ok(Err(err)) => {
+            tracing::warn!(error = %err, "BasicQuote delayed unsubscribe drain loop failed")
+        }
+        Err(_) => {
+            basic_quote_unsub_task.abort();
+            tracing::warn!(
+                "BasicQuote delayed unsubscribe drain loop did not stop in time; aborted"
+            );
+        }
+    }
     service.persist_current_subscriptions().await?;
     tracing::info!(status = ?service.status().await, "subscription state persisted");
     cleanup_socket_path(&socket_path)?;
