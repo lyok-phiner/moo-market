@@ -21,10 +21,10 @@ use moo::{
         RateLimitPolicy,
     },
     BasicQuote, BasicQuoteStream, CandleView, DataFreshness, FeedDataStatus, GetBasicQuoteResult,
-    GetOrderBookResult, GetSnapshotSource, KlinePeriod, Market, MarketDataFeed, MooError,
-    OrderBookLevelView, OrderBookSnapshot, Security, SubType, TickerItemView, TimelinePointView,
-    WatchlistGroup, WatchlistGroupType, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
-    WatchlistSecurityType,
+    GetOrderBookResult, GetSnapshotSource, GetTickerResult, KlinePeriod, Market, MarketDataFeed,
+    MooError, OrderBookLevelView, OrderBookSnapshot, Security, SubType, TickerItemView,
+    TimelinePointView, WatchlistGroup, WatchlistGroupType, WatchlistGroupTypeFilter, WatchlistItem,
+    WatchlistModifyOp, WatchlistSecurityType,
 };
 use tokio::sync::Mutex;
 
@@ -145,6 +145,9 @@ struct FakeQuoteClient {
     get_order_book_calls: Mutex<Vec<Vec<Security>>>,
     get_order_book_results: Mutex<Vec<GetOrderBookResult>>,
     get_order_book_error: Mutex<Option<String>>,
+    get_ticker_calls: Mutex<Vec<Security>>,
+    get_ticker_results: Mutex<Vec<GetTickerResult>>,
+    get_ticker_error: Mutex<Option<String>>,
     subscribe_error: Mutex<Option<String>>,
     unsubscribe_error: Mutex<Option<String>>,
     subscribe_calls: Mutex<Vec<(Vec<Security>, Vec<SubType>)>>,
@@ -181,6 +184,18 @@ impl FakeQuoteClient {
 
     async fn get_order_book_call_count(&self) -> usize {
         self.get_order_book_calls.lock().await.len()
+    }
+
+    async fn set_get_ticker_results(&self, results: Vec<GetTickerResult>) {
+        *self.get_ticker_results.lock().await = results;
+    }
+
+    async fn set_get_ticker_error(&self, message: impl Into<String>) {
+        *self.get_ticker_error.lock().await = Some(message.into());
+    }
+
+    async fn get_ticker_call_count(&self) -> usize {
+        self.get_ticker_calls.lock().await.len()
     }
 
     async fn set_subscribe_error(&self, message: impl Into<String>) {
@@ -362,6 +377,29 @@ impl DaemonQuoteClient for FakeQuoteClient {
                 return Err(MooError::OpendNotReady(message));
             }
             Ok(self.get_order_book_results.lock().await.clone())
+        })
+    }
+
+    fn get_ticker<'a>(
+        &'a self,
+        security: Security,
+        _limit: i32,
+    ) -> Pin<Box<dyn Future<Output = Result<GetTickerResult, MooError>> + Send + 'a>> {
+        Box::pin(async move {
+            self.get_ticker_calls.lock().await.push(security.clone());
+            if let Some(message) = self.get_ticker_error.lock().await.clone() {
+                return Err(MooError::OpendNotReady(message));
+            }
+            let all_results = self.get_ticker_results.lock().await.clone();
+            Ok(all_results
+                .into_iter()
+                .find(|r| r.security == security)
+                .unwrap_or_else(|| GetTickerResult {
+                    security,
+                    items: Vec::new(),
+                    update_time: None,
+                    freshness: None,
+                }))
         })
     }
 }
@@ -2378,8 +2416,9 @@ async fn ticker_view_status_tracks_feed_intent_and_clamps_limit() {
         .await
         .unwrap();
     let requested = service.ticker_view(us_aapl(), 999).await;
-    assert_eq!(requested.status, FeedDataStatus::SubscribedNoData);
-    assert!(requested.items.len() <= 500);
+    // With ticker cache refresh, a successful (but empty) ticker response
+    // from the fake results in Live status with empty items.
+    assert_eq!(requested.status, FeedDataStatus::Live);
     assert!(requested.items.is_empty());
 
     service
@@ -2388,6 +2427,156 @@ async fn ticker_view_status_tracks_feed_intent_and_clamps_limit() {
         .unwrap();
     let released = service.ticker_view(us_aapl(), 1).await;
     assert_eq!(released.status, FeedDataStatus::NotRequested);
+}
+
+#[tokio::test]
+async fn ensure_ticker_refreshes_cache_after_recording_lease() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_get_ticker_results(vec![GetTickerResult {
+        security: us_aapl(),
+        items: vec![moo::TickerItemView {
+            time: "10:00:00".into(),
+            price: "100.25".into(),
+            volume: 500,
+            direction: Some(moo::TickDirection::Buy),
+        }],
+        update_time: Some("2026-06-22".into()),
+        freshness: None,
+    }])
+    .await;
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    let ensured = service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::Ticker])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.get_ticker_call_count().await, 1);
+    assert_eq!(ensured.feed_status.ticker, FeedDataStatus::Live);
+    let view = service.ticker_view(us_aapl(), 10).await;
+    assert_eq!(view.status, FeedDataStatus::Live);
+    assert_eq!(view.items.len(), 1);
+    assert_eq!(view.items[0].price, "100.25");
+}
+
+#[tokio::test]
+async fn ensure_ticker_uses_existing_cache_without_duplicate_fetch() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_get_ticker_results(vec![GetTickerResult {
+        security: us_aapl(),
+        items: vec![moo::TickerItemView {
+            time: "10:00:00".into(),
+            price: "100.25".into(),
+            volume: 500,
+            direction: Some(moo::TickDirection::Buy),
+        }],
+        update_time: None,
+        freshness: None,
+    }])
+    .await;
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    service
+        .update_ticker_snapshot(GetTickerResult {
+            security: us_aapl(),
+            items: vec![moo::TickerItemView {
+                time: "10:00:00".into(),
+                price: "100.25".into(),
+                volume: 500,
+                direction: Some(moo::TickDirection::Buy),
+            }],
+            update_time: None,
+            freshness: None,
+        })
+        .await;
+
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::Ticker])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.get_ticker_call_count().await, 0);
+    let view = service.ticker_view(us_aapl(), 10).await;
+    assert_eq!(view.status, FeedDataStatus::Live);
+    assert_eq!(view.items.len(), 1);
+}
+
+#[tokio::test]
+async fn ensure_ticker_fetch_error_keeps_lease_and_returns_subscribed_no_data() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_get_ticker_error("ticker unavailable").await;
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    let ensured = service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::Ticker])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.get_ticker_call_count().await, 1);
+    assert_eq!(ensured.feed_status.ticker, FeedDataStatus::SubscribedNoData);
+    let view = service.ticker_view(us_aapl(), 10).await;
+    assert_eq!(view.status, FeedDataStatus::SubscribedNoData);
+    assert!(view.items.is_empty());
+}
+
+#[tokio::test]
+async fn non_ticker_ensures_do_not_populate_ticker_cache() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    service
+        .ensure_symbol_feeds(
+            us_aapl(),
+            vec![MarketDataFeed::BasicQuote, MarketDataFeed::OrderBook],
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(fake.get_ticker_call_count().await, 0);
+    let view = service.ticker_view(us_aapl(), 10).await;
+    assert_eq!(view.status, FeedDataStatus::NotRequested);
+    assert!(view.items.is_empty());
+}
+
+#[tokio::test]
+async fn release_ticker_does_not_call_immediate_unsubscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::Ticker])
+        .await
+        .unwrap();
+    service
+        .release_symbol_feeds(us_aapl(), vec![MarketDataFeed::Ticker])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.unsubscribe_call_count().await, 0);
+    assert_eq!(
+        service.ticker_view(us_aapl(), 10).await.status,
+        FeedDataStatus::NotRequested
+    );
 }
 
 #[tokio::test]

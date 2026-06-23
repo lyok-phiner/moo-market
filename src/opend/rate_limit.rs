@@ -26,6 +26,7 @@ pub enum OpendRateLimitKey {
     QuoteSub,
     QuoteGetBasicQot,
     QuoteGetOrderBook,
+    QuoteGetTicker,
     QuoteGetUserSecurityGroup,
     QuoteGetUserSecurity,
     QuoteModifyUserSecurity,
@@ -41,6 +42,7 @@ impl OpendRateLimitKey {
             Self::QuoteSub => Some(3001),
             Self::QuoteGetBasicQot => Some(3004),
             Self::QuoteGetOrderBook => Some(3012),
+            Self::QuoteGetTicker => Some(3007),
             Self::QuoteGetUserSecurityGroup => Some(3222),
             Self::QuoteGetUserSecurity => Some(3213),
             Self::QuoteModifyUserSecurity => Some(3214),
@@ -399,6 +401,10 @@ fn build_policy_registry(
         RateLimitPolicy::Unlimited,
     );
     registry.insert(
+        OpendRateLimitKey::QuoteGetTicker,
+        RateLimitPolicy::Unlimited,
+    );
+    registry.insert(
         OpendRateLimitKey::QuoteGetUserSecurityGroup,
         fixed_window_policy(3222, config)?,
     );
@@ -584,6 +590,7 @@ mod tests {
             OpendRateLimitKey::QuoteSub,
             OpendRateLimitKey::QuoteGetBasicQot,
             OpendRateLimitKey::QuoteGetOrderBook,
+            OpendRateLimitKey::QuoteGetTicker,
             OpendRateLimitKey::QuoteGetUserSecurityGroup,
             OpendRateLimitKey::QuoteGetUserSecurity,
             OpendRateLimitKey::QuoteModifyUserSecurity,
@@ -634,6 +641,10 @@ mod tests {
         );
         assert_eq!(
             manager.policy_for(&OpendRateLimitKey::QuoteGetOrderBook),
+            RateLimitPolicy::Unlimited
+        );
+        assert_eq!(
+            manager.policy_for(&OpendRateLimitKey::QuoteGetTicker),
             RateLimitPolicy::Unlimited
         );
         assert_eq!(

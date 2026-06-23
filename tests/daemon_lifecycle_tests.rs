@@ -15,9 +15,9 @@ use moo::{
     daemon::{run_basic_quote_unsub_drain_loop, run_order_book_unsub_drain_loop, FeedLeaseOwner},
     ipc::{IpcCodec, JsonIpcCodec},
     prepare_socket_path, BasicQuotePolicyStats, BasicQuoteStream, DaemonQuoteClient,
-    DaemonRuntimeConfig, DaemonService, GetBasicQuoteResult, GetOrderBookResult, IpcMessage,
-    IpcRequest, IpcResponse, Market, MarketDataFeed, MooError, PersistedSubscription, Security,
-    SubType, SubscriberId, WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem,
+    DaemonRuntimeConfig, DaemonService, GetBasicQuoteResult, GetOrderBookResult, GetTickerResult,
+    IpcMessage, IpcRequest, IpcResponse, Market, MarketDataFeed, MooError, PersistedSubscription,
+    Security, SubType, SubscriberId, WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem,
     WatchlistModifyOp,
 };
 use tokio::sync::Mutex;
@@ -149,6 +149,21 @@ impl DaemonQuoteClient for FakeQuoteClient {
                     snapshot: None,
                 })
                 .collect())
+        })
+    }
+
+    fn get_ticker<'a>(
+        &'a self,
+        security: Security,
+        _limit: i32,
+    ) -> Pin<Box<dyn Future<Output = Result<GetTickerResult, MooError>> + Send + 'a>> {
+        Box::pin(async move {
+            Ok(GetTickerResult {
+                security,
+                items: Vec::new(),
+                update_time: None,
+                freshness: None,
+            })
         })
     }
 }

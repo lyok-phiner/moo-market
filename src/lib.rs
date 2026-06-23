@@ -12,14 +12,14 @@ pub use api::{
     BasicQuote, BasicQuoteStream, CandleView, CandlesView, CustomGroupMutationResult,
     CustomGroupMutationStatus, CustomGroupSetResult, CustomGroupSymbolOp, DataFreshness,
     FeedDataStatus, GetBasicQuoteResult, GetOrderBookResult, GetSnapshotResult, GetSnapshotSource,
-    IgnoredWatchlistItem, KlineFeedStatus, KlinePeriod, Market, MarketDataFeed, MarketState,
-    MarketStateKind, MarketStateSource, MooClient, OrderBookLevelView, OrderBookSnapshot,
-    OrderBookView, QuoteView, Security, SubType, SymbolDisplay, SymbolFeedStatus, SymbolView,
-    SymbolViewWarning, TickDirection, TickerItemView, TickerView, TimelinePointView, TimelineView,
-    WatchlistGroup, WatchlistGroupType, WatchlistGroupTypeFilter, WatchlistGroupView,
-    WatchlistIgnoreReason, WatchlistItem, WatchlistLoadStatus, WatchlistModifyOp,
-    WatchlistSecurityType, WatchlistSnapshot, WatchlistSource, WatchlistSymbolView, WatchlistView,
-    WatchlistWarning,
+    GetTickerResult, IgnoredWatchlistItem, KlineFeedStatus, KlinePeriod, Market, MarketDataFeed,
+    MarketState, MarketStateKind, MarketStateSource, MooClient, OrderBookLevelView,
+    OrderBookSnapshot, OrderBookView, QuoteView, Security, SubType, SymbolDisplay,
+    SymbolFeedStatus, SymbolView, SymbolViewWarning, TickDirection, TickerItemView, TickerView,
+    TimelinePointView, TimelineView, WatchlistGroup, WatchlistGroupType, WatchlistGroupTypeFilter,
+    WatchlistGroupView, WatchlistIgnoreReason, WatchlistItem, WatchlistLoadStatus,
+    WatchlistModifyOp, WatchlistSecurityType, WatchlistSnapshot, WatchlistSource,
+    WatchlistSymbolView, WatchlistView, WatchlistWarning,
 };
 pub use config::MooConfig;
 pub use daemon::{

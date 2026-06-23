@@ -16,10 +16,10 @@ use tokio::{
 use crate::{
     api::{
         BasicQuote, BasicQuoteStream, CandlesView, CustomGroupMutationResult, CustomGroupSetResult,
-        GetBasicQuoteResult, GetOrderBookResult, GetSnapshotResult, KlinePeriod, MarketDataFeed,
-        MooClient, OrderBookSnapshot, OrderBookView, Security, SubType, SymbolView, TickerView,
-        TimelineView, WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
-        WatchlistSnapshot, WatchlistView,
+        GetBasicQuoteResult, GetOrderBookResult, GetSnapshotResult, GetTickerResult, KlinePeriod,
+        MarketDataFeed, MooClient, OrderBookSnapshot, OrderBookView, Security, SubType, SymbolView,
+        TickerView, TimelineView, WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem,
+        WatchlistModifyOp, WatchlistSnapshot, WatchlistView,
     },
     daemon::{
         fanout::{run_push_router, FanoutState},
@@ -33,7 +33,8 @@ use crate::{
         },
         view::{
             basic_quote_requested, candles_view, is_basic_subscribed, order_book_requested,
-            order_book_view, symbol_view, ticker_view, timeline_view, watchlist_view_from_snapshot,
+            order_book_view, symbol_view, ticker_requested, ticker_view, timeline_view,
+            watchlist_view_from_snapshot,
         },
         watchlist::{
             add_symbols_to_custom_group, build_watchlist_snapshot, get_custom_group_symbols,
@@ -104,6 +105,12 @@ pub trait DaemonQuoteClient: DaemonWatchlistClient + Send + Sync {
         &'a self,
         securities: Vec<Security>,
     ) -> Pin<Box<dyn Future<Output = Result<Vec<GetOrderBookResult>, MooError>> + Send + 'a>>;
+
+    fn get_ticker<'a>(
+        &'a self,
+        security: Security,
+        limit: i32,
+    ) -> Pin<Box<dyn Future<Output = Result<GetTickerResult, MooError>> + Send + 'a>>;
 }
 
 impl DaemonWatchlistClient for MooClient {
@@ -175,6 +182,14 @@ impl DaemonQuoteClient for MooClient {
     ) -> Pin<Box<dyn Future<Output = Result<Vec<GetOrderBookResult>, MooError>> + Send + 'a>> {
         Box::pin(MooClient::get_order_book(self, securities))
     }
+
+    fn get_ticker<'a>(
+        &'a self,
+        security: Security,
+        limit: i32,
+    ) -> Pin<Box<dyn Future<Output = Result<GetTickerResult, MooError>> + Send + 'a>> {
+        Box::pin(MooClient::get_ticker(self, security, limit))
+    }
 }
 
 pub struct DaemonService {
@@ -206,6 +221,7 @@ struct Inner {
     custom_group_cache_ttl: Duration,
     feed_leases: FeedLeaseTable,
     order_books: HashMap<Security, OrderBookSnapshot>,
+    ticker_cache: HashMap<Security, GetTickerResult>,
     basic_quote_refresh_attempted: HashSet<Security>,
     basic_quote_refresh_failed: HashSet<Security>,
     basic_quote_partial_released: HashSet<Security>,
@@ -530,12 +546,19 @@ impl DaemonService {
         let inner = self.inner.lock().await;
         let quote = inner.snapshots.get(&security).cloned();
         let order_book_present = inner.order_books.contains_key(&security);
+        let ticker_present = inner.ticker_cache.contains_key(&security);
         let requested_security = security.clone();
-        symbol_view(security, quote, order_book_present, |feed| {
-            inner
-                .feed_leases
-                .has_active_lease(&requested_security, feed)
-        })
+        symbol_view(
+            security,
+            quote,
+            order_book_present,
+            ticker_present,
+            |feed| {
+                inner
+                    .feed_leases
+                    .has_active_lease(&requested_security, feed)
+            },
+        )
     }
 
     /// Ensure feed leases for a specific owner (called from IPC session).
@@ -601,6 +624,9 @@ impl DaemonService {
         }
         if should_prepare_order_book {
             self.ensure_order_book_opend_subscription(&security).await;
+        }
+        if ticker_requested(&feeds) {
+            self.refresh_ticker_cache_if_missing(&security).await;
         }
         Ok(self.symbol_view(security).await)
     }
@@ -754,6 +780,29 @@ impl DaemonService {
                     ?security,
                     error = %err,
                     "OrderBook cache refresh failed during EnsureSymbolFeeds"
+                );
+            }
+        }
+    }
+
+    async fn refresh_ticker_cache_if_missing(&self, security: &Security) {
+        {
+            let inner = self.inner.lock().await;
+            if inner.ticker_cache.contains_key(security) {
+                return;
+            }
+        }
+
+        match self.client.get_ticker(security.clone(), 100).await {
+            Ok(result) => {
+                let mut inner = self.inner.lock().await;
+                inner.ticker_cache.insert(result.security.clone(), result);
+            }
+            Err(err) => {
+                tracing::warn!(
+                    ?security,
+                    error = %err,
+                    "Ticker cache refresh failed during EnsureSymbolFeeds"
                 );
             }
         }
@@ -1045,6 +1094,15 @@ impl DaemonService {
     }
 
     #[doc(hidden)]
+    pub async fn update_ticker_snapshot(&self, result: GetTickerResult) {
+        self.inner
+            .lock()
+            .await
+            .ticker_cache
+            .insert(result.security.clone(), result);
+    }
+
+    #[doc(hidden)]
     pub async fn update_order_book_snapshot(&self, snapshot: OrderBookSnapshot) {
         self.inner
             .lock()
@@ -1067,7 +1125,8 @@ impl DaemonService {
         let requested = inner
             .feed_leases
             .has_active_lease(&security, &MarketDataFeed::Ticker);
-        ticker_view(security, requested, limit)
+        let ticker = inner.ticker_cache.get(&security);
+        ticker_view(security, ticker, requested, limit)
     }
 
     pub async fn candles_view(

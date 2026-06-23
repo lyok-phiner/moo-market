@@ -8,10 +8,10 @@ pub const MAX_CANDLES_VIEW_LIMIT: usize = 1000;
 
 use crate::{
     api::{
-        BasicQuote, CandlesView, DataFreshness, FeedDataStatus, KlineFeedStatus, KlinePeriod,
-        Market, MarketDataFeed, OrderBookSnapshot, OrderBookView, QuoteView, Security, SubType,
-        SymbolDisplay, SymbolFeedStatus, SymbolView, SymbolViewWarning, TickerView, TimelineView,
-        WatchlistGroupView, WatchlistSnapshot, WatchlistSymbolView, WatchlistView,
+        BasicQuote, CandlesView, DataFreshness, FeedDataStatus, GetTickerResult, KlineFeedStatus,
+        KlinePeriod, Market, MarketDataFeed, OrderBookSnapshot, OrderBookView, QuoteView, Security,
+        SubType, SymbolDisplay, SymbolFeedStatus, SymbolView, SymbolViewWarning, TickerView,
+        TimelineView, WatchlistGroupView, WatchlistSnapshot, WatchlistSymbolView, WatchlistView,
     },
     daemon::{SubscriptionKey, SubscriptionTable},
 };
@@ -73,6 +73,7 @@ pub(crate) fn symbol_view(
     security: Security,
     quote: Option<BasicQuote>,
     order_book_present: bool,
+    ticker_present: bool,
     feed_requested: impl Fn(&MarketDataFeed) -> bool,
 ) -> SymbolView {
     let display = symbol_display(&security, quote.as_ref().and_then(|q| q.name.clone()));
@@ -106,7 +107,7 @@ pub(crate) fn symbol_view(
         feed_status: SymbolFeedStatus {
             basic_quote,
             order_book,
-            ticker: feed_status_without_data(&MarketDataFeed::Ticker, &feed_requested),
+            ticker: ticker_feed_status(feed_requested(&MarketDataFeed::Ticker), ticker_present),
             timeline: feed_status_without_data(&MarketDataFeed::Timeline, &feed_requested),
             kline,
         },
@@ -142,13 +143,28 @@ pub(crate) fn order_book_view(
     }
 }
 
-pub(crate) fn ticker_view(security: Security, requested: bool, limit: usize) -> TickerView {
-    let _clamped_limit = limit.min(MAX_TICKER_VIEW_LIMIT);
-    TickerView {
-        symbol: security,
-        items: Vec::new(),
-        freshness: None,
-        status: feed_status_for_empty_cache(requested),
+pub(crate) fn ticker_view(
+    security: Security,
+    ticker: Option<&GetTickerResult>,
+    requested: bool,
+    limit: usize,
+) -> TickerView {
+    let clamped_limit = limit.min(MAX_TICKER_VIEW_LIMIT);
+    let has_ticker = ticker.is_some();
+    if let Some(ticker) = ticker {
+        TickerView {
+            symbol: security,
+            items: ticker.items.iter().take(clamped_limit).cloned().collect(),
+            freshness: ticker.freshness.clone(),
+            status: ticker_feed_status(requested, has_ticker),
+        }
+    } else {
+        TickerView {
+            symbol: security,
+            items: Vec::new(),
+            freshness: None,
+            status: ticker_feed_status(requested, has_ticker),
+        }
     }
 }
 
@@ -208,8 +224,22 @@ pub(crate) fn order_book_feed_status(
     }
 }
 
+pub(crate) fn ticker_feed_status(has_active_lease: bool, has_ticker: bool) -> FeedDataStatus {
+    if has_active_lease && has_ticker {
+        FeedDataStatus::Live
+    } else if has_active_lease {
+        FeedDataStatus::SubscribedNoData
+    } else {
+        FeedDataStatus::NotRequested
+    }
+}
+
 pub(crate) fn basic_quote_requested(feeds: &[MarketDataFeed]) -> bool {
     feeds.contains(&MarketDataFeed::BasicQuote)
+}
+
+pub(crate) fn ticker_requested(feeds: &[MarketDataFeed]) -> bool {
+    feeds.contains(&MarketDataFeed::Ticker)
 }
 
 pub(crate) fn order_book_requested(feeds: &[MarketDataFeed]) -> bool {

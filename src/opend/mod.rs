@@ -1,5 +1,6 @@
 pub mod get_basic_quote;
 pub mod get_order_book;
+pub mod get_ticker;
 pub mod init_connect;
 pub mod market_state;
 pub mod rate_limit;
@@ -9,6 +10,7 @@ pub mod watchlist;
 
 pub use get_basic_quote::{get_basic_quote, QOT_GET_BASIC_QOT_PROTO_ID};
 pub use get_order_book::{get_order_book, QOT_GET_ORDER_BOOK_PROTO_ID};
+pub use get_ticker::{get_ticker, TickerRequestResult, QOT_GET_TICKER_PROTO_ID};
 pub use init_connect::{init_connect, InitConnectInfo, INIT_CONNECT_PROTO_ID};
 pub use market_state::{get_market_state, GET_MARKET_STATE_PROTO_ID};
 pub use rate_limit::{

@@ -54,6 +54,14 @@ pub struct GetOrderBookResult {
     pub snapshot: Option<OrderBookSnapshot>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct GetTickerResult {
+    pub security: Security,
+    pub items: Vec<TickerItemView>,
+    pub update_time: Option<String>,
+    pub freshness: Option<DataFreshness>,
+}
+
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct GetSnapshotResult {
     pub security: Security,
