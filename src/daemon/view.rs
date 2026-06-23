@@ -9,8 +9,8 @@ pub const MAX_CANDLES_VIEW_LIMIT: usize = 1000;
 use crate::{
     api::{
         BasicQuote, CandlesView, DataFreshness, FeedDataStatus, KlineFeedStatus, KlinePeriod,
-        Market, MarketDataFeed, OrderBookView, QuoteView, Security, SubType, SymbolDisplay,
-        SymbolFeedStatus, SymbolView, SymbolViewWarning, TickerView, TimelineView,
+        Market, MarketDataFeed, OrderBookSnapshot, OrderBookView, QuoteView, Security, SubType,
+        SymbolDisplay, SymbolFeedStatus, SymbolView, SymbolViewWarning, TickerView, TimelineView,
         WatchlistGroupView, WatchlistSnapshot, WatchlistSymbolView, WatchlistView,
     },
     daemon::{SubscriptionKey, SubscriptionTable},
@@ -72,6 +72,7 @@ pub(crate) fn watchlist_view_from_snapshot(
 pub(crate) fn symbol_view(
     security: Security,
     quote: Option<BasicQuote>,
+    order_book_present: bool,
     feed_requested: impl Fn(&MarketDataFeed) -> bool,
 ) -> SymbolView {
     let display = symbol_display(&security, quote.as_ref().and_then(|q| q.name.clone()));
@@ -79,6 +80,10 @@ pub(crate) fn symbol_view(
     let freshness = quote.as_ref().and_then(basic_quote_freshness);
     let basic_quote =
         basic_quote_feed_status(feed_requested(&MarketDataFeed::BasicQuote), quote.is_some());
+    let order_book = order_book_feed_status(
+        feed_requested(&MarketDataFeed::OrderBook),
+        order_book_present,
+    );
     let kline = KlinePeriod::all()
         .into_iter()
         .map(|period| {
@@ -100,7 +105,7 @@ pub(crate) fn symbol_view(
         quote: quote_view,
         feed_status: SymbolFeedStatus {
             basic_quote,
-            order_book: feed_status_without_data(&MarketDataFeed::OrderBook, &feed_requested),
+            order_book,
             ticker: feed_status_without_data(&MarketDataFeed::Ticker, &feed_requested),
             timeline: feed_status_without_data(&MarketDataFeed::Timeline, &feed_requested),
             kline,
@@ -110,14 +115,30 @@ pub(crate) fn symbol_view(
     }
 }
 
-pub(crate) fn order_book_view(security: Security, requested: bool) -> OrderBookView {
-    OrderBookView {
-        symbol: security,
-        bids: Vec::new(),
-        asks: Vec::new(),
-        update_time: None,
-        freshness: None,
-        status: feed_status_for_empty_cache(requested),
+pub(crate) fn order_book_view(
+    security: Security,
+    snapshot: Option<OrderBookSnapshot>,
+    requested: bool,
+) -> OrderBookView {
+    let has_snapshot = snapshot.is_some();
+    if let Some(snapshot) = snapshot {
+        OrderBookView {
+            symbol: security,
+            bids: snapshot.bids,
+            asks: snapshot.asks,
+            update_time: snapshot.update_time,
+            freshness: snapshot.freshness,
+            status: order_book_feed_status(requested, has_snapshot),
+        }
+    } else {
+        OrderBookView {
+            symbol: security,
+            bids: Vec::new(),
+            asks: Vec::new(),
+            update_time: None,
+            freshness: None,
+            status: order_book_feed_status(requested, has_snapshot),
+        }
     }
 }
 
@@ -166,6 +187,19 @@ pub(crate) fn timeline_view(security: Security, requested: bool) -> TimelineView
 /// | no          | yes         | `NotRequested` (quote returned but not marked live) |
 pub(crate) fn basic_quote_feed_status(has_active_lease: bool, has_quote: bool) -> FeedDataStatus {
     if has_active_lease && has_quote {
+        FeedDataStatus::Live
+    } else if has_active_lease {
+        FeedDataStatus::SubscribedNoData
+    } else {
+        FeedDataStatus::NotRequested
+    }
+}
+
+pub(crate) fn order_book_feed_status(
+    has_active_lease: bool,
+    has_order_book: bool,
+) -> FeedDataStatus {
+    if has_active_lease && has_order_book {
         FeedDataStatus::Live
     } else if has_active_lease {
         FeedDataStatus::SubscribedNoData

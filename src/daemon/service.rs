@@ -17,9 +17,9 @@ use crate::{
     api::{
         BasicQuote, BasicQuoteStream, CandlesView, CustomGroupMutationResult, CustomGroupSetResult,
         GetBasicQuoteResult, GetSnapshotResult, KlinePeriod, MarketDataFeed, MooClient,
-        OrderBookView, Security, SubType, SymbolView, TickerView, TimelineView, WatchlistGroup,
-        WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp, WatchlistSnapshot,
-        WatchlistView,
+        OrderBookSnapshot, OrderBookView, Security, SubType, SymbolView, TickerView, TimelineView,
+        WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
+        WatchlistSnapshot, WatchlistView,
     },
     daemon::{
         fanout::{run_push_router, FanoutState},
@@ -191,6 +191,7 @@ struct Inner {
     custom_group_cache: Option<CustomGroupCache>,
     custom_group_cache_ttl: Duration,
     feed_leases: FeedLeaseTable,
+    order_books: HashMap<Security, OrderBookSnapshot>,
     basic_quote_refresh_attempted: HashSet<Security>,
     basic_quote_refresh_failed: HashSet<Security>,
     basic_quote_partial_released: HashSet<Security>,
@@ -491,8 +492,9 @@ impl DaemonService {
     pub async fn symbol_view(&self, security: Security) -> SymbolView {
         let inner = self.inner.lock().await;
         let quote = inner.snapshots.get(&security).cloned();
+        let order_book_present = inner.order_books.contains_key(&security);
         let requested_security = security.clone();
-        symbol_view(security, quote, |feed| {
+        symbol_view(security, quote, order_book_present, |feed| {
             inner
                 .feed_leases
                 .has_active_lease(&requested_security, feed)
@@ -803,12 +805,22 @@ impl DaemonService {
             .await
     }
 
+    #[doc(hidden)]
+    pub async fn update_order_book_snapshot(&self, snapshot: OrderBookSnapshot) {
+        self.inner
+            .lock()
+            .await
+            .order_books
+            .insert(snapshot.symbol.clone(), snapshot);
+    }
+
     pub async fn order_book_view(&self, security: Security) -> OrderBookView {
         let inner = self.inner.lock().await;
         let requested = inner
             .feed_leases
             .has_active_lease(&security, &MarketDataFeed::OrderBook);
-        order_book_view(security, requested)
+        let snapshot = inner.order_books.get(&security).cloned();
+        order_book_view(security, snapshot, requested)
     }
 
     pub async fn ticker_view(&self, security: Security, limit: usize) -> TickerView {

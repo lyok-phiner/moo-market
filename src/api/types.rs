@@ -339,6 +339,15 @@ pub struct OrderBookView {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct OrderBookSnapshot {
+    pub symbol: Security,
+    pub bids: Vec<OrderBookLevelView>,
+    pub asks: Vec<OrderBookLevelView>,
+    pub update_time: Option<String>,
+    pub freshness: Option<DataFreshness>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct OrderBookLevelView {
     pub price: String,
     pub volume: i64,
