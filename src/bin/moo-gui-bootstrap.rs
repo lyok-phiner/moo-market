@@ -143,6 +143,35 @@ pub fn display_feeds(period: KlinePeriod) -> Vec<MarketDataFeed> {
     ]
 }
 
+pub fn basic_quote_policy_lines(stats: &moo::BasicQuotePolicyStats) -> [String; 6] {
+    [
+        format!(
+            "basic_quote_policy_active_leases={}",
+            stats.active_lease_count
+        ),
+        format!(
+            "basic_quote_policy_active_symbols={}",
+            stats.active_symbol_count
+        ),
+        format!(
+            "basic_quote_policy_subscribed_symbols={}",
+            stats.backend_subscribed_count()
+        ),
+        format!(
+            "basic_quote_policy_pending_unsubscribes={}",
+            stats.pending_unsubscribe_count
+        ),
+        format!(
+            "basic_quote_policy_subscribe_failures={}",
+            stats.subscribe_failed_count
+        ),
+        format!(
+            "basic_quote_policy_unsubscribe_failures={}",
+            stats.unsubscribe_failed_count
+        ),
+    ]
+}
+
 // ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
@@ -184,7 +213,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 status.subscription_count,
                 status.pending_unsubscribe_count
             );
-            println!("basic_quote_policy={:?}", status.basic_quote_policy);
+            for line in basic_quote_policy_lines(&status.basic_quote_policy) {
+                println!("{line}");
+            }
         }
         other => return Err(format!("unexpected status response: {other:?}").into()),
     }
@@ -516,5 +547,16 @@ mod tests {
             .filter(|f| matches!(f, MarketDataFeed::Kline { .. }))
             .count();
         assert_eq!(kline_count, 1);
+    }
+
+    #[test]
+    fn basic_quote_policy_lines_are_readable_and_gui_safe() {
+        let lines = basic_quote_policy_lines(&moo::BasicQuotePolicyStats::new(1, 2, 3, 4, 5, 6));
+        assert_eq!(lines[0], "basic_quote_policy_active_leases=1");
+        assert_eq!(lines[1], "basic_quote_policy_active_symbols=2");
+        assert_eq!(lines[2], "basic_quote_policy_subscribed_symbols=3");
+        assert_eq!(lines[3], "basic_quote_policy_pending_unsubscribes=4");
+        assert_eq!(lines[4], "basic_quote_policy_subscribe_failures=5");
+        assert_eq!(lines[5], "basic_quote_policy_unsubscribe_failures=6");
     }
 }

@@ -9,8 +9,8 @@ use iced::Element;
 
 use moo::{
     gui::{
-        format_symbol, select_symbol, GuiConnectionState, GuiDashboardData, GuiFeedSummary,
-        GuiStatusSummary, GuiWatchlistSummary,
+        format_symbol, select_symbol, GuiBasicQuotePolicySummary, GuiConnectionState,
+        GuiDashboardData, GuiFeedSummary, GuiStatusSummary, GuiWatchlistSummary,
     },
     ipc::{
         read_framed_message, write_framed_message, IpcCodec, JsonIpcCodec, DEFAULT_MAX_FRAME_LEN,
@@ -208,7 +208,7 @@ fn view(state: &GuiApp) -> Element<'_, Message> {
 // ---------------------------------------------------------------------------
 
 fn render_dashboard<'a>(data: &'a GuiDashboardData) -> iced::widget::Row<'a, Message> {
-    let left = render_left_panel(&data.status, &data.watchlist);
+    let left = render_left_panel(&data.status, &data.policy, &data.watchlist);
     let right = render_right_panel(&data.selected_symbol, &data.feeds);
     row![left, right].spacing(16).padding(4)
 }
@@ -219,6 +219,7 @@ fn render_dashboard<'a>(data: &'a GuiDashboardData) -> iced::widget::Row<'a, Mes
 
 fn render_left_panel<'a>(
     status: &'a GuiStatusSummary,
+    policy: &'a GuiBasicQuotePolicySummary,
     wl: &'a GuiWatchlistSummary,
 ) -> Column<'a, Message> {
     let mut col = Column::new().spacing(4).width(320);
@@ -234,6 +235,33 @@ fn render_left_panel<'a>(
         .push(row_lab(
             "pending unsub:",
             status.pending_unsubscribe_count.to_string(),
+        ));
+
+    col = col
+        .push(text("Basic Quote Policy").size(16))
+        .push(row_lab(
+            "active leases:",
+            policy.active_lease_count.to_string(),
+        ))
+        .push(row_lab(
+            "active symbols:",
+            policy.active_symbol_count.to_string(),
+        ))
+        .push(row_lab(
+            "subscribed symbols:",
+            policy.backend_subscribed_count.to_string(),
+        ))
+        .push(row_lab(
+            "pending delayed unsub:",
+            policy.pending_unsubscribe_count.to_string(),
+        ))
+        .push(row_lab(
+            "subscribe failures:",
+            policy.subscribe_failed_count.to_string(),
+        ))
+        .push(row_lab(
+            "unsubscribe failures:",
+            policy.unsubscribe_failed_count.to_string(),
         ));
 
     // Watchlist block
@@ -634,6 +662,7 @@ fn build_dashboard(
             subscription_count: payload.status.subscription_count,
             pending_unsubscribe_count: payload.status.pending_unsubscribe_count,
         },
+        policy: GuiBasicQuotePolicySummary::from(&payload.status.basic_quote_policy),
         watchlist,
         selected_symbol,
         selected_security: payload.selected_symbol.clone(),
@@ -737,5 +766,121 @@ async fn send_recv(
     {
         IpcMessage::Response(response) => Ok(response),
         IpcMessage::Request(request) => Err(format!("unexpected request: {request:?}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_security() -> Security {
+        Security {
+            market: moo::Market::Us,
+            code: "AAPL".to_string(),
+        }
+    }
+
+    fn empty_watchlist() -> WatchlistView {
+        WatchlistView {
+            source: moo::WatchlistSource::CustomGroupsOnly,
+            load_status: moo::WatchlistLoadStatus::Complete,
+            groups: vec![],
+            total_symbols: 0,
+            subscribed_count: 0,
+            warnings: vec![],
+        }
+    }
+
+    fn symbol_response(symbol: Security) -> Box<IpcResponse> {
+        Box::new(IpcResponse::SymbolView {
+            request_id: Some(20),
+            view: moo::SymbolView {
+                symbol,
+                display: moo::SymbolDisplay {
+                    market: "US".to_string(),
+                    code: "AAPL".to_string(),
+                    name: None,
+                    label: "US.AAPL".to_string(),
+                },
+                quote: None,
+                feed_status: moo::SymbolFeedStatus {
+                    basic_quote: moo::FeedDataStatus::SubscribedNoData,
+                    order_book: moo::FeedDataStatus::NotRequested,
+                    ticker: moo::FeedDataStatus::NotRequested,
+                    timeline: moo::FeedDataStatus::NotRequested,
+                    kline: vec![moo::KlineFeedStatus {
+                        period: KlinePeriod::Min1,
+                        status: moo::FeedDataStatus::NotRequested,
+                    }],
+                },
+                freshness: None,
+                warnings: vec![],
+            },
+        })
+    }
+
+    #[test]
+    fn dashboard_construction_preserves_policy_stats() {
+        let symbol = test_security();
+        let payload = IpcPayload {
+            status: DaemonStatus {
+                stats: moo::daemon::DaemonStats::default(),
+                subscriber_count: 1,
+                subscription_count: 2,
+                pending_unsubscribe_count: 3,
+                basic_quote_policy: moo::BasicQuotePolicyStats::new(4, 5, 6, 7, 8, 9),
+            },
+            watchlist: empty_watchlist(),
+            selected_symbol: symbol.clone(),
+            symbol_resp: symbol_response(symbol.clone()),
+            order_book_resp: Box::new(IpcResponse::OrderBookView {
+                request_id: Some(21),
+                view: moo::OrderBookView {
+                    symbol: symbol.clone(),
+                    bids: vec![],
+                    asks: vec![],
+                    update_time: None,
+                    freshness: None,
+                    status: moo::FeedDataStatus::NotRequested,
+                },
+            }),
+            ticker_resp: Box::new(IpcResponse::TickerView {
+                request_id: Some(22),
+                view: moo::TickerView {
+                    symbol: symbol.clone(),
+                    items: vec![],
+                    freshness: None,
+                    status: moo::FeedDataStatus::NotRequested,
+                },
+            }),
+            candles_resp: Box::new(IpcResponse::CandlesView {
+                request_id: Some(23),
+                view: moo::CandlesView {
+                    symbol: symbol.clone(),
+                    period: KlinePeriod::Min1,
+                    items: vec![],
+                    freshness: None,
+                    status: moo::FeedDataStatus::NotRequested,
+                },
+            }),
+            timeline_resp: Box::new(IpcResponse::TimelineView {
+                request_id: Some(24),
+                view: moo::TimelineView {
+                    symbol: symbol.clone(),
+                    items: vec![],
+                    freshness: None,
+                    status: moo::FeedDataStatus::NotRequested,
+                },
+            }),
+        };
+
+        let dashboard = build_dashboard(&payload, "/tmp/test.sock", Some(&symbol));
+
+        assert_eq!(dashboard.policy.active_lease_count, 4);
+        assert_eq!(dashboard.policy.active_symbol_count, 5);
+        assert_eq!(dashboard.policy.backend_subscribed_count, 6);
+        assert_eq!(dashboard.policy.pending_unsubscribe_count, 7);
+        assert_eq!(dashboard.policy.subscribe_failed_count, 8);
+        assert_eq!(dashboard.policy.unsubscribe_failed_count, 9);
     }
 }

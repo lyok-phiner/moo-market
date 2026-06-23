@@ -287,6 +287,30 @@ pub struct BasicQuotePolicyStats {
     pub unsubscribe_failed_count: usize,
 }
 
+impl BasicQuotePolicyStats {
+    pub fn new(
+        active_lease_count: usize,
+        active_symbol_count: usize,
+        backend_subscribed_count: usize,
+        pending_unsubscribe_count: usize,
+        subscribe_failed_count: usize,
+        unsubscribe_failed_count: usize,
+    ) -> Self {
+        Self {
+            active_lease_count,
+            active_symbol_count,
+            opend_subscribed_count: backend_subscribed_count,
+            pending_unsubscribe_count,
+            subscribe_failed_count,
+            unsubscribe_failed_count,
+        }
+    }
+
+    pub fn backend_subscribed_count(&self) -> usize {
+        self.opend_subscribed_count
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DaemonStatus {
     pub stats: crate::daemon::DaemonStats,
