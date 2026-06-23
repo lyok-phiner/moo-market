@@ -8,7 +8,7 @@
 
 use crate::{
     BasicQuotePolicyStats, KlinePolicyStats, Market, OrderBookPolicyStats, Security,
-    TickerPolicyStats, WatchlistView,
+    TickerPolicyStats, TimelinePolicyStats, WatchlistView,
 };
 
 // ---------------------------------------------------------------------------
@@ -55,6 +55,29 @@ impl From<&KlinePolicyStats> for GuiKlinePolicySummary {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct GuiTimelinePolicySummary {
+    pub active_lease_count: usize,
+    pub active_symbol_count: usize,
+    pub backend_subscribed_count: usize,
+    pub pending_unsubscribe_count: usize,
+    pub subscribe_failed_count: usize,
+    pub unsubscribe_failed_count: usize,
+}
+
+impl From<&TimelinePolicyStats> for GuiTimelinePolicySummary {
+    fn from(stats: &TimelinePolicyStats) -> Self {
+        Self {
+            active_lease_count: stats.active_lease_count,
+            active_symbol_count: stats.active_symbol_count,
+            backend_subscribed_count: stats.backend_subscribed_count,
+            pending_unsubscribe_count: stats.pending_unsubscribe_count,
+            subscribe_failed_count: stats.subscribe_failed_count,
+            unsubscribe_failed_count: stats.unsubscribe_failed_count,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiDashboardData {
     pub socket_path: String,
@@ -63,6 +86,7 @@ pub struct GuiDashboardData {
     pub order_book_policy: GuiOrderBookPolicySummary,
     pub ticker_policy: GuiTickerPolicySummary,
     pub kline_policy: GuiKlinePolicySummary,
+    pub timeline_policy: GuiTimelinePolicySummary,
     pub watchlist: GuiWatchlistSummary,
     /// Display label of the selected symbol (e.g. "US.AAPL").
     pub selected_symbol: String,
@@ -477,6 +501,14 @@ mod tests {
                 subscribe_failed_count: 0,
                 unsubscribe_failed_count: 0,
             },
+            timeline_policy: GuiTimelinePolicySummary {
+                active_lease_count: 6,
+                active_symbol_count: 2,
+                backend_subscribed_count: 3,
+                pending_unsubscribe_count: 0,
+                subscribe_failed_count: 0,
+                unsubscribe_failed_count: 0,
+            },
             watchlist: GuiWatchlistSummary {
                 source: "CustomGroupsOnly".into(),
                 group_count: 2,
@@ -775,6 +807,29 @@ mod tests {
         assert_eq!(summary.pending_unsubscribe_count, 2);
         assert_eq!(summary.subscribe_failed_count, 1);
         assert_eq!(summary.unsubscribe_failed_count, 4);
+    }
+
+    #[test]
+    fn timeline_policy_default_values_are_explicit() {
+        let summary = GuiTimelinePolicySummary::default();
+        assert_eq!(summary.active_lease_count, 0);
+        assert_eq!(summary.active_symbol_count, 0);
+        assert_eq!(summary.backend_subscribed_count, 0);
+        assert_eq!(summary.pending_unsubscribe_count, 0);
+        assert_eq!(summary.subscribe_failed_count, 0);
+        assert_eq!(summary.unsubscribe_failed_count, 0);
+    }
+
+    #[test]
+    fn timeline_policy_converts_from_daemon_stats() {
+        let stats = TimelinePolicyStats::new(10, 5, 8, 2, 1, 3);
+        let summary = GuiTimelinePolicySummary::from(&stats);
+        assert_eq!(summary.active_lease_count, 10);
+        assert_eq!(summary.active_symbol_count, 5);
+        assert_eq!(summary.backend_subscribed_count, 8);
+        assert_eq!(summary.pending_unsubscribe_count, 2);
+        assert_eq!(summary.subscribe_failed_count, 1);
+        assert_eq!(summary.unsubscribe_failed_count, 3);
     }
 
     // --- Feed summary tests ---

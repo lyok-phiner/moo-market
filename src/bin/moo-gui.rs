@@ -11,7 +11,7 @@ use moo::{
     gui::{
         format_symbol, select_symbol, GuiBasicQuotePolicySummary, GuiConnectionState,
         GuiDashboardData, GuiFeedSummary, GuiKlinePolicySummary, GuiOrderBookPolicySummary,
-        GuiStatusSummary, GuiTickerPolicySummary, GuiWatchlistSummary,
+        GuiStatusSummary, GuiTickerPolicySummary, GuiTimelinePolicySummary, GuiWatchlistSummary,
     },
     ipc::{
         read_framed_message, write_framed_message, IpcCodec, JsonIpcCodec, DEFAULT_MAX_FRAME_LEN,
@@ -215,6 +215,7 @@ fn render_dashboard<'a>(data: &'a GuiDashboardData) -> iced::widget::Row<'a, Mes
         &data.order_book_policy,
         &data.ticker_policy,
         &data.kline_policy,
+        &data.timeline_policy,
         &data.watchlist,
     );
     let right = render_right_panel(&data.selected_symbol, &data.feeds);
@@ -231,6 +232,7 @@ fn render_left_panel<'a>(
     ob_policy: &'a GuiOrderBookPolicySummary,
     tk_policy: &'a GuiTickerPolicySummary,
     kl_policy: &'a GuiKlinePolicySummary,
+    tl_policy: &'a GuiTimelinePolicySummary,
     wl: &'a GuiWatchlistSummary,
 ) -> Column<'a, Message> {
     let mut col = Column::new().spacing(4).width(320);
@@ -361,6 +363,34 @@ fn render_left_panel<'a>(
         .push(row_lab(
             "unsubscribe failures:",
             kl_policy.unsubscribe_failed_count.to_string(),
+        ));
+
+    // Timeline Policy block
+    col = col
+        .push(text("Timeline Policy").size(16))
+        .push(row_lab(
+            "active leases:",
+            tl_policy.active_lease_count.to_string(),
+        ))
+        .push(row_lab(
+            "active symbols:",
+            tl_policy.active_symbol_count.to_string(),
+        ))
+        .push(row_lab(
+            "backend subscribed:",
+            tl_policy.backend_subscribed_count.to_string(),
+        ))
+        .push(row_lab(
+            "pending delayed unsub:",
+            tl_policy.pending_unsubscribe_count.to_string(),
+        ))
+        .push(row_lab(
+            "subscribe failures:",
+            tl_policy.subscribe_failed_count.to_string(),
+        ))
+        .push(row_lab(
+            "unsubscribe failures:",
+            tl_policy.unsubscribe_failed_count.to_string(),
         ));
 
     // Watchlist block
@@ -765,6 +795,7 @@ fn build_dashboard(
         order_book_policy: GuiOrderBookPolicySummary::from(&payload.status.order_book_policy),
         ticker_policy: GuiTickerPolicySummary::from(&payload.status.ticker_policy),
         kline_policy: GuiKlinePolicySummary::from(&payload.status.kline_policy),
+        timeline_policy: GuiTimelinePolicySummary::from(&payload.status.timeline_policy),
         watchlist,
         selected_symbol,
         selected_security: payload.selected_symbol.clone(),
@@ -934,6 +965,7 @@ mod tests {
                 order_book_policy: moo::OrderBookPolicyStats::new(10, 11, 12, 13, 14, 15),
                 ticker_policy: moo::TickerPolicyStats::new(16, 17, 18, 19, 20, 21),
                 kline_policy: moo::KlinePolicyStats::new(22, 23, 24, 25, 26, 27, 28),
+                timeline_policy: moo::TimelinePolicyStats::new(29, 30, 31, 32, 33, 34),
             },
             watchlist: empty_watchlist(),
             selected_symbol: symbol.clone(),
@@ -1006,5 +1038,11 @@ mod tests {
         assert_eq!(dashboard.kline_policy.pending_unsubscribe_count, 26);
         assert_eq!(dashboard.kline_policy.subscribe_failed_count, 27);
         assert_eq!(dashboard.kline_policy.unsubscribe_failed_count, 28);
+        assert_eq!(dashboard.timeline_policy.active_lease_count, 29);
+        assert_eq!(dashboard.timeline_policy.active_symbol_count, 30);
+        assert_eq!(dashboard.timeline_policy.backend_subscribed_count, 31);
+        assert_eq!(dashboard.timeline_policy.pending_unsubscribe_count, 32);
+        assert_eq!(dashboard.timeline_policy.subscribe_failed_count, 33);
+        assert_eq!(dashboard.timeline_policy.unsubscribe_failed_count, 34);
     }
 }

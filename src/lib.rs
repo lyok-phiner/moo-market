@@ -26,7 +26,7 @@ pub use daemon::{
     cleanup_socket_path, is_opend_rate_limit_error, prepare_socket_path, BasicQuotePolicyStats,
     BootstrapSource, CustomGroupCache, DaemonEvent, DaemonQuoteClient, DaemonRuntimeConfig,
     DaemonService, DaemonStatus, DaemonWatchlistClient, KlinePolicyStats, OrderBookPolicyStats,
-    PersistedSubscription, SubscriberId, SubscriptionLease, TickerPolicyStats,
+    PersistedSubscription, SubscriberId, SubscriptionLease, TickerPolicyStats, TimelinePolicyStats,
     WatchlistBootstrapMode, WatchlistGroupSelection,
 };
 pub use error::MooError;

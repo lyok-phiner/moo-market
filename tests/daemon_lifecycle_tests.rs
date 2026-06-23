@@ -952,6 +952,7 @@ fn ipc_status_request_response_serializes() {
             order_book_policy: moo::OrderBookPolicyStats::default(),
             ticker_policy: moo::TickerPolicyStats::default(),
             kline_policy: moo::KlinePolicyStats::default(),
+            timeline_policy: moo::TimelinePolicyStats::default(),
         },
     });
     let decoded = codec.decode(&codec.encode(&response).unwrap()).unwrap();

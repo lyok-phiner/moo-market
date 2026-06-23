@@ -17,7 +17,8 @@ pub use lifecycle::{
     restore_persisted_subscriptions, run_basic_quote_unsub_drain_loop, run_kline_unsub_drain_loop,
     run_order_book_unsub_drain_loop, run_ticker_unsub_drain_loop, run_timeline_unsub_drain_loop,
     BasicQuotePolicyStats, BootstrapSource, DaemonRuntimeConfig, DaemonStatus, KlinePolicyStats,
-    OrderBookPolicyStats, TickerPolicyStats, WatchlistBootstrapMode, WatchlistGroupSelection,
+    OrderBookPolicyStats, TickerPolicyStats, TimelinePolicyStats, WatchlistBootstrapMode,
+    WatchlistGroupSelection,
 };
 pub use service::{
     DaemonEvent, DaemonQuoteClient, DaemonService, DaemonWatchlistClient, SubscriptionLease,

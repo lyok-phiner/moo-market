@@ -3220,6 +3220,242 @@ async fn timeline_final_release_schedules_delayed_unsubscribe() {
     assert_eq!(fake.unsubscribe_call_count().await, 0);
 }
 
+// ---- Timeline policy backfill ----
+
+#[tokio::test]
+async fn timeline_second_owner_does_not_duplicate_subscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+    let owner1 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(1));
+    let owner2 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(2));
+
+    service
+        .ensure_symbol_feeds_for(owner1, us_aapl(), vec![MarketDataFeed::Timeline])
+        .await
+        .unwrap();
+    service
+        .ensure_symbol_feeds_for(owner2, us_aapl(), vec![MarketDataFeed::Timeline])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.subscribe_call_count().await, 1);
+}
+
+#[tokio::test]
+async fn timeline_one_owner_release_other_remains() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+    let owner1 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(1));
+    let owner2 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(2));
+
+    service
+        .ensure_symbol_feeds_for(owner1, us_aapl(), vec![MarketDataFeed::Timeline])
+        .await
+        .unwrap();
+    service
+        .ensure_symbol_feeds_for(owner2, us_aapl(), vec![MarketDataFeed::Timeline])
+        .await
+        .unwrap();
+
+    service
+        .release_symbol_feeds_for(owner1, us_aapl(), vec![MarketDataFeed::Timeline])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.unsubscribe_call_count().await, 0);
+    assert!(service.timeline_is_opend_subscribed(&us_aapl()).await);
+}
+
+#[tokio::test]
+async fn timeline_disconnect_schedules_delayed_unsubscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir().join("moo-timeline-disconnect-test.json"),
+        Duration::from_secs(60),
+    );
+    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(51));
+
+    service
+        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Timeline])
+        .await
+        .unwrap();
+    assert!(service.timeline_is_opend_subscribed(&us_aapl()).await);
+
+    service
+        .remove_subscriber(moo::daemon::SubscriberId(51))
+        .await
+        .unwrap();
+
+    assert_eq!(fake.unsubscribe_call_count().await, 0);
+}
+
+#[tokio::test]
+async fn timeline_ensure_before_due_cancels_pending() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = crate::DaemonService::with_quote_client_and_timeline_unsub_delay(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_millis(0),
+    );
+    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(61));
+
+    service
+        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Timeline])
+        .await
+        .unwrap();
+    assert!(service.timeline_is_opend_subscribed(&us_aapl()).await);
+
+    service
+        .release_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Timeline])
+        .await
+        .unwrap();
+
+    service
+        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Timeline])
+        .await
+        .unwrap();
+
+    assert!(service
+        .timeline_pending_unsubscribe_due_in(&us_aapl())
+        .await
+        .is_none());
+    assert_eq!(fake.subscribe_call_count().await, 1);
+}
+
+#[tokio::test]
+async fn timeline_not_due_does_not_drain() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let long_delay = Duration::from_secs(60);
+    let service = crate::DaemonService::with_quote_client_and_timeline_unsub_delay(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+        long_delay,
+        long_delay,
+        long_delay,
+        long_delay,
+        long_delay,
+    );
+    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(81));
+
+    service
+        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Timeline])
+        .await
+        .unwrap();
+    service
+        .release_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Timeline])
+        .await
+        .unwrap();
+
+    assert!(service
+        .timeline_pending_unsubscribe_due_in(&us_aapl())
+        .await
+        .is_some());
+
+    service.drain_due_timeline_unsubscribes().await;
+
+    assert_eq!(fake.unsubscribe_call_count().await, 0);
+}
+
+#[tokio::test]
+async fn timeline_due_drains_once() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = crate::DaemonService::with_quote_client_and_timeline_unsub_delay(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_millis(0),
+    );
+    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(71));
+
+    service
+        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Timeline])
+        .await
+        .unwrap();
+    service
+        .release_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Timeline])
+        .await
+        .unwrap();
+
+    service.drain_due_timeline_unsubscribes().await;
+
+    assert_eq!(fake.unsubscribe_call_count().await, 1);
+    assert!(!service.timeline_is_opend_subscribed(&us_aapl()).await);
+
+    service.drain_due_timeline_unsubscribes().await;
+    assert_eq!(fake.unsubscribe_call_count().await, 1);
+}
+
+#[tokio::test]
+async fn timeline_subscribe_failure_keeps_lease() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_subscribe_error("timeline sub fail").await;
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::Timeline])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.subscribe_call_count().await, 1);
+    assert!(!service.timeline_is_opend_subscribed(&us_aapl()).await);
+}
+
+#[tokio::test]
+async fn timeline_unsubscribe_failure_keeps_pending() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_unsubscribe_error("timeline unsub fail").await;
+    let service = crate::DaemonService::with_quote_client_and_timeline_unsub_delay(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_millis(0),
+    );
+    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(91));
+
+    service
+        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Timeline])
+        .await
+        .unwrap();
+    assert!(service.timeline_is_opend_subscribed(&us_aapl()).await);
+
+    service
+        .release_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Timeline])
+        .await
+        .unwrap();
+
+    service.drain_due_timeline_unsubscribes().await;
+
+    assert_eq!(fake.unsubscribe_call_count().await, 1);
+    assert!(service.timeline_is_opend_subscribed(&us_aapl()).await);
+}
+
 #[tokio::test]
 async fn ticker_view_status_tracks_feed_intent_and_clamps_limit() {
     let fake = Arc::new(FakeQuoteClient::default());

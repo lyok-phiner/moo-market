@@ -43,7 +43,7 @@ use crate::{
             set_custom_group_symbols_without_validation, CustomGroupCache,
         },
         BasicQuotePolicyStats, BootstrapSource, KlinePolicyStats, OrderBookPolicyStats,
-        TickerPolicyStats, WatchlistBootstrapMode, WatchlistGroupSelection,
+        TickerPolicyStats, TimelinePolicyStats, WatchlistBootstrapMode, WatchlistGroupSelection,
     },
     MooError,
 };
@@ -1174,6 +1174,11 @@ impl DaemonService {
         kline_policy_stats_from_inner(&inner)
     }
 
+    pub async fn timeline_policy_stats(&self) -> TimelinePolicyStats {
+        let inner = self.inner.lock().await;
+        timeline_policy_stats_from_inner(&inner)
+    }
+
     pub async fn basic_quote_is_opend_subscribed(&self, security: &Security) -> bool {
         self.inner
             .lock()
@@ -2251,6 +2256,7 @@ impl DaemonService {
             order_book_policy: order_book_policy_stats_from_inner(&inner),
             ticker_policy: ticker_policy_stats_from_inner(&inner),
             kline_policy: kline_policy_stats_from_inner(&inner),
+            timeline_policy: timeline_policy_stats_from_inner(&inner),
         }
     }
 
@@ -2335,6 +2341,21 @@ fn kline_policy_stats_from_inner(inner: &Inner) -> KlinePolicyStats {
         pending_unsubscribe_count: inner.kline_pending_unsubscribes.len(),
         subscribe_failed_count: inner.kline_subscribe_failed.len(),
         unsubscribe_failed_count: inner.kline_unsubscribe_failed.len(),
+    }
+}
+
+fn timeline_policy_stats_from_inner(inner: &Inner) -> TimelinePolicyStats {
+    TimelinePolicyStats {
+        active_lease_count: inner
+            .feed_leases
+            .lease_count_for_feed(&MarketDataFeed::Timeline),
+        active_symbol_count: inner
+            .feed_leases
+            .active_symbol_count_for_feed(&MarketDataFeed::Timeline),
+        backend_subscribed_count: inner.timeline_opend_subscribed.len(),
+        pending_unsubscribe_count: inner.timeline_pending_unsubscribes.len(),
+        subscribe_failed_count: inner.timeline_subscribe_failed.len(),
+        unsubscribe_failed_count: inner.timeline_unsubscribe_failed.len(),
     }
 }
 

@@ -23,7 +23,7 @@ use moo::{
         read_framed_message, write_framed_message, IpcCodec, JsonIpcCodec, DEFAULT_MAX_FRAME_LEN,
     },
     IpcMessage, IpcRequest, IpcResponse, KlinePeriod, KlinePolicyStats, MarketDataFeed,
-    OrderBookPolicyStats, TickerPolicyStats,
+    OrderBookPolicyStats, TickerPolicyStats, TimelinePolicyStats,
 };
 use tokio::net::UnixStream;
 
@@ -252,6 +252,32 @@ pub fn kline_policy_lines(stats: &KlinePolicyStats) -> [String; 7] {
     ]
 }
 
+pub fn timeline_policy_lines(stats: &TimelinePolicyStats) -> [String; 6] {
+    [
+        format!("timeline_policy_active_leases={}", stats.active_lease_count),
+        format!(
+            "timeline_policy_active_symbols={}",
+            stats.active_symbol_count
+        ),
+        format!(
+            "timeline_policy_subscribed_symbols={}",
+            stats.backend_subscribed_count
+        ),
+        format!(
+            "timeline_policy_pending_unsubscribes={}",
+            stats.pending_unsubscribe_count
+        ),
+        format!(
+            "timeline_policy_subscribe_failures={}",
+            stats.subscribe_failed_count
+        ),
+        format!(
+            "timeline_policy_unsubscribe_failures={}",
+            stats.unsubscribe_failed_count
+        ),
+    ]
+}
+
 // ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
@@ -303,6 +329,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 println!("{line}");
             }
             for line in kline_policy_lines(&status.kline_policy) {
+                println!("{line}");
+            }
+            for line in timeline_policy_lines(&status.timeline_policy) {
                 println!("{line}");
             }
         }
@@ -684,5 +713,17 @@ mod tests {
         assert_eq!(lines[4], "kline_policy_pending_unsubscribes=23");
         assert_eq!(lines[5], "kline_policy_subscribe_failures=24");
         assert_eq!(lines[6], "kline_policy_unsubscribe_failures=25");
+    }
+
+    #[test]
+    fn timeline_policy_lines_are_readable_and_gui_safe() {
+        let stats = moo::TimelinePolicyStats::new(35, 36, 37, 38, 39, 40);
+        let lines = timeline_policy_lines(&stats);
+        assert_eq!(lines[0], "timeline_policy_active_leases=35");
+        assert_eq!(lines[1], "timeline_policy_active_symbols=36");
+        assert_eq!(lines[2], "timeline_policy_subscribed_symbols=37");
+        assert_eq!(lines[3], "timeline_policy_pending_unsubscribes=38");
+        assert_eq!(lines[4], "timeline_policy_subscribe_failures=39");
+        assert_eq!(lines[5], "timeline_policy_unsubscribe_failures=40");
     }
 }
