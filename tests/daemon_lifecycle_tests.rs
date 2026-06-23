@@ -133,6 +133,7 @@ fn daemon_runtime_config_default_values() {
         config.watchlist_bootstrap_mode,
         moo::WatchlistBootstrapMode::CustomGroupsOnly
     );
+    assert_eq!(config.basic_quote_unsub_delay_ms, 30_000);
 }
 
 #[test]
@@ -142,11 +143,13 @@ fn daemon_runtime_config_env_override() {
     std::env::set_var("MOO_SUBSCRIPTION_STATE_PATH", "data/test-state.json");
     std::env::set_var("MOO_LOG_LEVEL", "debug");
     std::env::set_var("MOO_WATCHLIST_BOOTSTRAP_MODE", "all_group_only");
+    std::env::set_var("MOO_BASIC_QUOTE_UNSUB_DELAY_MS", "1234");
     let config = DaemonRuntimeConfig::from_env().unwrap();
     std::env::remove_var("MOO_IPC_SOCKET_PATH");
     std::env::remove_var("MOO_SUBSCRIPTION_STATE_PATH");
     std::env::remove_var("MOO_LOG_LEVEL");
     std::env::remove_var("MOO_WATCHLIST_BOOTSTRAP_MODE");
+    std::env::remove_var("MOO_BASIC_QUOTE_UNSUB_DELAY_MS");
 
     assert_eq!(
         config.ipc_socket_path,
@@ -161,6 +164,27 @@ fn daemon_runtime_config_env_override() {
         config.watchlist_bootstrap_mode,
         moo::WatchlistBootstrapMode::AllGroupOnly
     );
+    assert_eq!(config.basic_quote_unsub_delay_ms, 1234);
+}
+
+#[test]
+fn daemon_runtime_config_invalid_basic_quote_unsub_delay_is_rejected() {
+    let _guard = env_lock();
+    std::env::set_var("MOO_BASIC_QUOTE_UNSUB_DELAY_MS", "not-a-number");
+    let err = DaemonRuntimeConfig::from_env().unwrap_err();
+    std::env::remove_var("MOO_BASIC_QUOTE_UNSUB_DELAY_MS");
+    assert!(err
+        .to_string()
+        .contains("MOO_BASIC_QUOTE_UNSUB_DELAY_MS must be a non-negative integer"));
+}
+
+#[test]
+fn daemon_runtime_config_zero_basic_quote_unsub_delay_is_allowed() {
+    let _guard = env_lock();
+    std::env::set_var("MOO_BASIC_QUOTE_UNSUB_DELAY_MS", "0");
+    let config = DaemonRuntimeConfig::from_env().unwrap();
+    std::env::remove_var("MOO_BASIC_QUOTE_UNSUB_DELAY_MS");
+    assert_eq!(config.basic_quote_unsub_delay_ms, 0);
 }
 
 #[cfg(unix)]

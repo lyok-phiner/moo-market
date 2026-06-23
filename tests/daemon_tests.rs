@@ -1053,10 +1053,11 @@ async fn ensure_before_delayed_unsubscribe_due_cancels_pending_unsubscribe() {
 #[tokio::test]
 async fn draining_due_basic_quote_unsubscribe_calls_unsubscribe_once() {
     let fake = Arc::new(FakeQuoteClient::default());
-    let service = DaemonService::with_quote_client(
+    let service = DaemonService::with_quote_client_and_basic_quote_unsub_delay(
         fake.clone(),
         std::env::temp_dir(),
         Duration::from_secs(60),
+        Duration::from_millis(0),
     );
 
     service
@@ -1103,10 +1104,11 @@ async fn basic_quote_unsubscribe_failure_keeps_pending_state_safe() {
     let fake = Arc::new(FakeQuoteClient::default());
     fake.set_unsubscribe_error("simulated unsubscribe failure")
         .await;
-    let service = DaemonService::with_quote_client(
+    let service = DaemonService::with_quote_client_and_basic_quote_unsub_delay(
         fake.clone(),
         std::env::temp_dir(),
         Duration::from_secs(60),
+        Duration::from_millis(0),
     );
 
     service
@@ -1122,6 +1124,62 @@ async fn basic_quote_unsubscribe_failure_keeps_pending_state_safe() {
     assert_eq!(fake.unsubscribe_call_count().await, 1);
     assert!(service.basic_quote_is_opend_subscribed(&us_aapl()).await);
     assert_eq!(service.basic_quote_pending_unsubscribe_count().await, 1);
+}
+
+#[tokio::test]
+async fn not_due_basic_quote_unsubscribe_does_not_drain() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client_and_basic_quote_unsub_delay(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+    );
+
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+    service
+        .release_symbol_feeds(us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+    service.drain_due_basic_quote_unsubscribes().await;
+
+    assert_eq!(fake.unsubscribe_call_count().await, 0);
+    assert_eq!(service.basic_quote_pending_unsubscribe_count().await, 1);
+    let due_in = service
+        .basic_quote_pending_unsubscribe_due_in(&us_aapl())
+        .await
+        .unwrap();
+    assert!(due_in > Duration::from_secs(0));
+}
+
+#[tokio::test]
+async fn zero_delay_basic_quote_unsubscribe_is_due_immediately_but_not_inline() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client_and_basic_quote_unsub_delay(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+        Duration::from_millis(0),
+    );
+
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+    service
+        .release_symbol_feeds(us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+    assert_eq!(fake.unsubscribe_call_count().await, 0);
+    assert_eq!(service.basic_quote_pending_unsubscribe_count().await, 1);
+
+    service.drain_due_basic_quote_unsubscribes().await;
+
+    assert_eq!(fake.unsubscribe_call_count().await, 1);
+    assert_eq!(service.basic_quote_pending_unsubscribe_count().await, 0);
 }
 
 #[tokio::test]

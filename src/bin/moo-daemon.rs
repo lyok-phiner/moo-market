@@ -33,6 +33,7 @@ async fn run() -> Result<(), MooError> {
         watchlist_groups = ?runtime_config.watchlist_groups,
         watchlist_max_groups = runtime_config.watchlist_max_groups,
         enable_watchlist_write = runtime_config.enable_watchlist_write,
+        basic_quote_unsub_delay_ms = runtime_config.basic_quote_unsub_delay_ms,
         "daemon configuration loaded"
     );
 
@@ -55,10 +56,14 @@ async fn run() -> Result<(), MooError> {
         "OpenD InitConnect completed"
     );
 
-    let service = Arc::new(DaemonService::new(
-        Arc::clone(&client),
-        runtime_config.subscription_state_path.clone(),
-    ));
+    let service = Arc::new(
+        DaemonService::with_quote_client_and_basic_quote_unsub_delay(
+            client.clone(),
+            runtime_config.subscription_state_path.clone(),
+            Duration::from_secs(60),
+            Duration::from_millis(runtime_config.basic_quote_unsub_delay_ms),
+        ),
+    );
     service
         .configure_watchlist(
             runtime_config.watchlist_groups.clone(),

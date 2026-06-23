@@ -1,4 +1,7 @@
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use crate::{
     daemon::{DaemonService, PersistedSubscription},
@@ -49,6 +52,7 @@ pub struct DaemonRuntimeConfig {
     pub enable_watchlist_write: bool,
     pub watchlist_bootstrap_mode: WatchlistBootstrapMode,
     pub custom_group_cache_ttl_ms: u64,
+    pub basic_quote_unsub_delay_ms: u64,
 }
 
 impl Default for DaemonRuntimeConfig {
@@ -63,6 +67,7 @@ impl Default for DaemonRuntimeConfig {
             enable_watchlist_write: false,
             watchlist_bootstrap_mode: WatchlistBootstrapMode::CustomGroupsOnly,
             custom_group_cache_ttl_ms: 30_000,
+            basic_quote_unsub_delay_ms: Self::DEFAULT_BASIC_QUOTE_UNSUB_DELAY_MS,
         }
     }
 }
@@ -77,6 +82,10 @@ impl DaemonRuntimeConfig {
     pub const ENABLE_WATCHLIST_WRITE_ENV: &'static str = "MOO_ENABLE_WATCHLIST_WRITE";
     pub const BOOTSTRAP_MODE_ENV: &'static str = "MOO_WATCHLIST_BOOTSTRAP_MODE";
     pub const CUSTOM_GROUP_CACHE_TTL_ENV: &'static str = "MOO_CUSTOM_GROUP_CACHE_TTL_MS";
+    pub const BASIC_QUOTE_UNSUB_DELAY_ENV: &'static str = "MOO_BASIC_QUOTE_UNSUB_DELAY_MS";
+    pub const DEFAULT_BASIC_QUOTE_UNSUB_DELAY_MS: u64 = 30_000;
+    pub const DEFAULT_BASIC_QUOTE_UNSUB_DELAY: Duration =
+        Duration::from_millis(Self::DEFAULT_BASIC_QUOTE_UNSUB_DELAY_MS);
 
     pub fn from_env() -> Result<Self, MooError> {
         let mut config = Self::default();
@@ -140,6 +149,14 @@ impl DaemonRuntimeConfig {
                 MooError::InvalidConfig(format!(
                     "{} must be a non-negative integer (milliseconds): {err}",
                     Self::CUSTOM_GROUP_CACHE_TTL_ENV
+                ))
+            })?;
+        }
+        if let Ok(delay_str) = std::env::var(Self::BASIC_QUOTE_UNSUB_DELAY_ENV) {
+            config.basic_quote_unsub_delay_ms = delay_str.parse::<u64>().map_err(|err| {
+                MooError::InvalidConfig(format!(
+                    "{} must be a non-negative integer (milliseconds): {err}",
+                    Self::BASIC_QUOTE_UNSUB_DELAY_ENV
                 ))
             })?;
         }

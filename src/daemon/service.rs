@@ -169,6 +169,7 @@ pub struct DaemonService {
     inner: Arc<Mutex<Inner>>,
     min_subscription_duration: Duration,
     persistence_path: PathBuf,
+    basic_quote_unsub_delay: Duration,
 }
 
 #[derive(Default)]
@@ -195,7 +196,7 @@ struct Inner {
     basic_quote_partial_released: HashSet<Security>,
     basic_quote_final_released: HashSet<Security>,
     basic_quote_opend_subscribed: HashSet<Security>,
-    basic_quote_pending_unsubscribes: HashSet<Security>,
+    basic_quote_pending_unsubscribes: HashMap<Security, Instant>,
     basic_quote_subscribe_failed: HashSet<Security>,
     basic_quote_unsubscribe_failed: HashSet<Security>,
 }
@@ -218,6 +219,20 @@ impl DaemonService {
         persistence_path: impl Into<PathBuf>,
         min_subscription_duration: Duration,
     ) -> Self {
+        Self::with_quote_client_and_basic_quote_unsub_delay(
+            client,
+            persistence_path,
+            min_subscription_duration,
+            crate::daemon::DaemonRuntimeConfig::DEFAULT_BASIC_QUOTE_UNSUB_DELAY,
+        )
+    }
+
+    pub fn with_quote_client_and_basic_quote_unsub_delay(
+        client: Arc<dyn DaemonQuoteClient>,
+        persistence_path: impl Into<PathBuf>,
+        min_subscription_duration: Duration,
+        basic_quote_unsub_delay: Duration,
+    ) -> Self {
         Self {
             client,
             inner: Arc::new(Mutex::new(Inner {
@@ -229,6 +244,7 @@ impl DaemonService {
             })),
             min_subscription_duration,
             persistence_path: persistence_path.into(),
+            basic_quote_unsub_delay,
         }
     }
 
@@ -504,7 +520,16 @@ impl DaemonService {
             if basic_quote_requested(&feeds) {
                 inner.basic_quote_partial_released.remove(&security);
                 inner.basic_quote_final_released.remove(&security);
-                inner.basic_quote_pending_unsubscribes.remove(&security);
+                if inner
+                    .basic_quote_pending_unsubscribes
+                    .remove(&security)
+                    .is_some()
+                {
+                    tracing::debug!(
+                        ?security,
+                        "cancelled pending BasicQuote delayed unsubscribe"
+                    );
+                }
             }
             basic_quote_requested(&feeds) && first_basic_quote_lease
         };
@@ -633,9 +658,15 @@ impl DaemonService {
                         inner.basic_quote_partial_released.remove(&security);
                         inner.basic_quote_final_released.insert(security.clone());
                         if inner.basic_quote_opend_subscribed.contains(&security) {
+                            let due_at = Instant::now() + self.basic_quote_unsub_delay;
                             inner
                                 .basic_quote_pending_unsubscribes
-                                .insert(security.clone());
+                                .insert(security.clone(), due_at);
+                            tracing::debug!(
+                                ?security,
+                                delay_ms = self.basic_quote_unsub_delay.as_millis(),
+                                "scheduled BasicQuote delayed unsubscribe"
+                            );
                         }
                     }
                 }
@@ -660,13 +691,37 @@ impl DaemonService {
             .contains(security)
     }
 
+    pub async fn basic_quote_pending_unsubscribe_due_in(
+        &self,
+        security: &Security,
+    ) -> Option<Duration> {
+        let inner = self.inner.lock().await;
+        let now = Instant::now();
+        inner
+            .basic_quote_pending_unsubscribes
+            .get(security)
+            .map(|due_at| due_at.saturating_duration_since(now))
+    }
+
     pub async fn drain_due_basic_quote_unsubscribes(&self) {
         let due = {
             let mut inner = self.inner.lock().await;
-            inner
+            let now = Instant::now();
+            let due = inner
                 .basic_quote_pending_unsubscribes
-                .drain()
-                .collect::<Vec<_>>()
+                .iter()
+                .filter_map(|(security, due_at)| {
+                    if *due_at <= now {
+                        Some(security.clone())
+                    } else {
+                        None
+                    }
+                })
+                .collect::<Vec<_>>();
+            for security in &due {
+                inner.basic_quote_pending_unsubscribes.remove(security);
+            }
+            due
         };
         for security in due {
             self.run_basic_quote_unsubscribe_if_still_due(security)
@@ -698,16 +753,18 @@ impl DaemonService {
             }
             Err(err) => {
                 let mut inner = self.inner.lock().await;
+                let retry_due_at = Instant::now() + self.basic_quote_unsub_delay;
                 inner
                     .basic_quote_pending_unsubscribes
-                    .insert(security.clone());
+                    .insert(security.clone(), retry_due_at);
                 inner
                     .basic_quote_unsubscribe_failed
                     .insert(security.clone());
                 tracing::warn!(
                     ?security,
                     error = %err,
-                    "BasicQuote delayed OpenD unsubscribe failed"
+                    retry_delay_ms = self.basic_quote_unsub_delay.as_millis(),
+                    "BasicQuote delayed OpenD unsubscribe failed; rescheduled"
                 );
             }
         }
@@ -946,7 +1003,15 @@ impl DaemonService {
                         inner.basic_quote_partial_released.remove(&security);
                         inner.basic_quote_final_released.insert(security.clone());
                         if inner.basic_quote_opend_subscribed.contains(&security) {
-                            inner.basic_quote_pending_unsubscribes.insert(security);
+                            let due_at = Instant::now() + self.basic_quote_unsub_delay;
+                            inner
+                                .basic_quote_pending_unsubscribes
+                                .insert(security.clone(), due_at);
+                            tracing::debug!(
+                                ?security,
+                                delay_ms = self.basic_quote_unsub_delay.as_millis(),
+                                "scheduled BasicQuote delayed unsubscribe after subscriber disconnect"
+                            );
                         }
                     }
                 }
