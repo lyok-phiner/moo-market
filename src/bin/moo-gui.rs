@@ -1,6 +1,7 @@
-// Phase 028: Iced GUI Watchlist and Symbol Panel Foundation
+// Phase 029: Iced GUI Interactive Symbol Selection
 //
-// Two-panel dashboard: left = watchlist, right = selected symbol.
+// Two-panel dashboard with clickable watchlist symbols.
+// Clicking a symbol releases old feeds, ensures new feeds, and refreshes.
 // Communicates only with daemon IPC. No OpenD access.
 
 use iced::widget::{button, row, scrollable, text, Column};
@@ -24,8 +25,13 @@ use moo::{
 
 #[derive(Debug, Clone)]
 enum Message {
+    /// Initial connect / retry.
     Connect,
+    /// Refresh currently selected symbol.
     Refresh,
+    /// User clicked a symbol in the watchlist.
+    SelectSymbol(Security),
+    /// Async IPC result from any data-fetching operation.
     IpcResult(Result<Box<IpcPayload>, String>),
 }
 
@@ -49,6 +55,9 @@ struct IpcPayload {
 struct GuiApp {
     connection: GuiConnectionState,
     socket_path: String,
+    /// The currently selected symbol's Security, tracked separately from the
+    /// dashboard display data so we can detect changes on symbol click.
+    currently_selected: Option<Security>,
     kline_period: KlinePeriod,
     ticker_limit: usize,
     candle_limit: usize,
@@ -60,6 +69,7 @@ impl Default for GuiApp {
             connection: GuiConnectionState::Disconnected,
             socket_path: std::env::var("MOO_IPC_SOCKET_PATH")
                 .unwrap_or_else(|_| "/tmp/moo.sock".into()),
+            currently_selected: None,
             kline_period: KlinePeriod::Min1,
             ticker_limit: 50,
             candle_limit: 100,
@@ -94,12 +104,41 @@ fn update(state: &mut GuiApp, message: Message) -> iced::Task<Message> {
                 Message::IpcResult,
             )
         }
+        Message::SelectSymbol(new_sym) => {
+            // Skip if the same symbol is already selected
+            if state.currently_selected.as_ref() == Some(&new_sym) {
+                return iced::Task::none();
+            }
+            state.connection = GuiConnectionState::Connecting;
+            let socket_path = state.socket_path.clone();
+            let old_sym = state.currently_selected.clone();
+            let kline_period = state.kline_period;
+            let ticker_limit = state.ticker_limit;
+            let candle_limit = state.candle_limit;
+            iced::Task::perform(
+                async move {
+                    switch_symbol(
+                        &socket_path,
+                        old_sym.as_ref(),
+                        &new_sym,
+                        kline_period,
+                        ticker_limit,
+                        candle_limit,
+                    )
+                    .await
+                },
+                Message::IpcResult,
+            )
+        }
         Message::IpcResult(result) => {
             match result {
                 Ok(payload) => {
+                    let sec = payload.selected_symbol.clone();
+                    state.currently_selected = Some(sec);
                     state.connection = GuiConnectionState::Connected(Box::new(build_dashboard(
                         &payload,
                         &state.socket_path,
+                        state.currently_selected.as_ref(),
                     )));
                 }
                 Err(err) => {
@@ -175,7 +214,7 @@ fn render_dashboard<'a>(data: &'a GuiDashboardData) -> iced::widget::Row<'a, Mes
 }
 
 // ---------------------------------------------------------------------------
-// Left panel: daemon status + watchlist
+// Left panel: daemon status + watchlist with clickable symbols
 // ---------------------------------------------------------------------------
 
 fn render_left_panel<'a>(
@@ -208,7 +247,7 @@ fn render_left_panel<'a>(
         col = col.push(text(msg).color(iced::Color::from_rgb(0.6, 0.6, 0.6)));
     }
 
-    // Groups
+    // Groups with clickable symbol rows
     for g in &wl.groups {
         let header = if g.symbol_count == 0 {
             format!("  {} (0 symbols)", g.name)
@@ -217,8 +256,22 @@ fn render_left_panel<'a>(
         };
         col = col.push(text(header).size(14));
 
-        for sym in &g.symbols_preview {
-            col = col.push(text(format!("    {sym}")).size(13));
+        for sel_sym in &g.symbols_preview {
+            let label = if sel_sym.selected {
+                format!("  ▶ {} ◀", sel_sym.label)
+            } else {
+                format!("    {}", sel_sym.label)
+            };
+            // Make each symbol a clickable button
+            col = col.push(
+                button(text(label).size(13))
+                    .on_press(Message::SelectSymbol(sel_sym.security.clone()))
+                    .style(if sel_sym.selected {
+                        iced::widget::button::primary
+                    } else {
+                        iced::widget::button::text
+                    }),
+            );
         }
         if g.truncated {
             col = col.push(
@@ -299,9 +352,10 @@ fn row_lab(
 }
 
 // ---------------------------------------------------------------------------
-// IPC data fetching (same pattern as Phase 027)
+// IPC data fetching
 // ---------------------------------------------------------------------------
 
+/// Full initial load: status + watchlist + feeds for the default symbol.
 async fn fetch_all_data(
     socket_path: &str,
     kline_period: KlinePeriod,
@@ -311,51 +365,156 @@ async fn fetch_all_data(
     let codec = JsonIpcCodec;
 
     // 1. GetStatus
-    let status_resp = send_recv(
+    let status = get_status(socket_path, &codec).await?;
+
+    // 2. GetWatchlistView
+    let watchlist = get_watchlist_view(socket_path, &codec).await?;
+
+    // 3. Select symbol
+    let symbol = select_symbol(&watchlist);
+
+    // 4. EnsureSymbolFeeds for the new symbol
+    ensure_feeds(socket_path, &codec, &symbol, kline_period).await?;
+
+    // 5. Fetch all five views
+    let payload = fetch_views(
         socket_path,
         &codec,
+        &symbol,
+        kline_period,
+        ticker_limit,
+        candle_limit,
+    )
+    .await?;
+
+    Ok(Box::new(IpcPayload {
+        status,
+        watchlist,
+        selected_symbol: symbol,
+        symbol_resp: payload.0,
+        order_book_resp: payload.1,
+        ticker_resp: payload.2,
+        candles_resp: payload.3,
+        timeline_resp: payload.4,
+    }))
+}
+
+/// Switch from one symbol to another: release old, ensure new, fetch views.
+async fn switch_symbol(
+    socket_path: &str,
+    old_symbol: Option<&Security>,
+    new_symbol: &Security,
+    kline_period: KlinePeriod,
+    ticker_limit: usize,
+    candle_limit: usize,
+) -> Result<Box<IpcPayload>, String> {
+    let codec = JsonIpcCodec;
+
+    // 1. Release feeds for old symbol (best effort)
+    if let Some(old) = old_symbol {
+        let _ = send_recv(
+            socket_path,
+            &codec,
+            IpcRequest::ReleaseSymbolFeeds {
+                request_id: Some(40),
+                symbol: old.clone(),
+                feeds: display_feed_set(kline_period),
+            },
+        )
+        .await;
+    }
+
+    // 2. EnsureSymbolFeeds for new symbol
+    ensure_feeds(socket_path, &codec, new_symbol, kline_period).await?;
+
+    // 3. Get updated watchlist view
+    let watchlist = get_watchlist_view(socket_path, &codec).await?;
+
+    // 4. Get daemon status
+    let status = get_status(socket_path, &codec).await?;
+
+    // 5. Fetch all five views for the new symbol
+    let payload = fetch_views(
+        socket_path,
+        &codec,
+        new_symbol,
+        kline_period,
+        ticker_limit,
+        candle_limit,
+    )
+    .await?;
+
+    Ok(Box::new(IpcPayload {
+        status,
+        watchlist,
+        selected_symbol: new_symbol.clone(),
+        symbol_resp: payload.0,
+        order_book_resp: payload.1,
+        ticker_resp: payload.2,
+        candles_resp: payload.3,
+        timeline_resp: payload.4,
+    }))
+}
+
+// ---------------------------------------------------------------------------
+// Sub-operations
+// ---------------------------------------------------------------------------
+
+fn display_feed_set(period: KlinePeriod) -> Vec<MarketDataFeed> {
+    vec![
+        MarketDataFeed::BasicQuote,
+        MarketDataFeed::OrderBook,
+        MarketDataFeed::Ticker,
+        MarketDataFeed::Kline { period },
+        MarketDataFeed::Timeline,
+    ]
+}
+
+async fn get_status(socket_path: &str, codec: &JsonIpcCodec) -> Result<DaemonStatus, String> {
+    let resp = send_recv(
+        socket_path,
+        codec,
         IpcRequest::GetStatus {
             request_id: Some(1),
         },
     )
     .await
     .map_err(|e| format!("GetStatus failed: {e}"))?;
-    let status = match &status_resp {
-        IpcResponse::Status { status, .. } => status.clone(),
-        other => return Err(format!("unexpected status response: {other:?}")),
-    };
+    match resp {
+        IpcResponse::Status { status, .. } => Ok(status),
+        other => Err(format!("unexpected status response: {other:?}")),
+    }
+}
 
-    // 2. GetWatchlistView
-    let wl_resp = send_recv(
+async fn get_watchlist_view(
+    socket_path: &str,
+    codec: &JsonIpcCodec,
+) -> Result<WatchlistView, String> {
+    let resp = send_recv(
         socket_path,
-        &codec,
+        codec,
         IpcRequest::GetWatchlistView {
             request_id: Some(2),
         },
     )
     .await
     .map_err(|e| format!("GetWatchlistView failed: {e}"))?;
-    let watchlist = match &wl_resp {
-        IpcResponse::WatchlistView { view, .. } => view.clone(),
-        other => return Err(format!("unexpected watchlist response: {other:?}")),
-    };
+    match resp {
+        IpcResponse::WatchlistView { view, .. } => Ok(view),
+        other => Err(format!("unexpected watchlist response: {other:?}")),
+    }
+}
 
-    // 3. Select symbol
-    let symbol = select_symbol(&watchlist);
-
-    // 4. EnsureSymbolFeeds
-    let feeds = vec![
-        MarketDataFeed::BasicQuote,
-        MarketDataFeed::OrderBook,
-        MarketDataFeed::Ticker,
-        MarketDataFeed::Kline {
-            period: kline_period,
-        },
-        MarketDataFeed::Timeline,
-    ];
-    let ensure_resp = send_recv(
+async fn ensure_feeds(
+    socket_path: &str,
+    codec: &JsonIpcCodec,
+    symbol: &Security,
+    kline_period: KlinePeriod,
+) -> Result<(), String> {
+    let feeds = display_feed_set(kline_period);
+    let resp = send_recv(
         socket_path,
-        &codec,
+        codec,
         IpcRequest::EnsureSymbolFeeds {
             request_id: Some(10),
             symbol: symbol.clone(),
@@ -364,15 +523,32 @@ async fn fetch_all_data(
     )
     .await
     .map_err(|e| format!("EnsureSymbolFeeds failed: {e}"))?;
-    match &ensure_resp {
-        IpcResponse::SymbolFeedsAck { .. } => {}
-        other => return Err(format!("unexpected ensure_feeds response: {other:?}")),
+    match resp {
+        IpcResponse::SymbolFeedsAck { .. } => Ok(()),
+        other => Err(format!("unexpected ensure_feeds response: {other:?}")),
     }
+}
 
-    // 5. Collect all view data
+async fn fetch_views(
+    socket_path: &str,
+    codec: &JsonIpcCodec,
+    symbol: &Security,
+    kline_period: KlinePeriod,
+    ticker_limit: usize,
+    candle_limit: usize,
+) -> Result<
+    (
+        Box<IpcResponse>,
+        Box<IpcResponse>,
+        Box<IpcResponse>,
+        Box<IpcResponse>,
+        Box<IpcResponse>,
+    ),
+    String,
+> {
     let sym_resp = send_recv(
         socket_path,
-        &codec,
+        codec,
         IpcRequest::GetSymbolView {
             request_id: Some(20),
             symbol: symbol.clone(),
@@ -383,7 +559,7 @@ async fn fetch_all_data(
 
     let ob_resp = send_recv(
         socket_path,
-        &codec,
+        codec,
         IpcRequest::GetOrderBookView {
             request_id: Some(21),
             symbol: symbol.clone(),
@@ -394,7 +570,7 @@ async fn fetch_all_data(
 
     let ticker_resp = send_recv(
         socket_path,
-        &codec,
+        codec,
         IpcRequest::GetTickerView {
             request_id: Some(22),
             symbol: symbol.clone(),
@@ -406,7 +582,7 @@ async fn fetch_all_data(
 
     let candles_resp = send_recv(
         socket_path,
-        &codec,
+        codec,
         IpcRequest::GetCandlesView {
             request_id: Some(23),
             symbol: symbol.clone(),
@@ -419,7 +595,7 @@ async fn fetch_all_data(
 
     let timeline_resp = send_recv(
         socket_path,
-        &codec,
+        codec,
         IpcRequest::GetTimelineView {
             request_id: Some(24),
             symbol: symbol.clone(),
@@ -428,42 +604,27 @@ async fn fetch_all_data(
     .await
     .map_err(|e| format!("GetTimelineView failed: {e}"))?;
 
-    // 6. ReleaseSymbolFeeds (best effort)
-    let _ = send_recv(
-        socket_path,
-        &codec,
-        IpcRequest::ReleaseSymbolFeeds {
-            request_id: Some(30),
-            symbol: symbol.clone(),
-            feeds: vec![
-                MarketDataFeed::BasicQuote,
-                MarketDataFeed::OrderBook,
-                MarketDataFeed::Ticker,
-                MarketDataFeed::Kline {
-                    period: kline_period,
-                },
-                MarketDataFeed::Timeline,
-            ],
-        },
-    )
-    .await;
-
-    Ok(Box::new(IpcPayload {
-        status,
-        watchlist,
-        selected_symbol: symbol,
-        symbol_resp: Box::new(sym_resp),
-        order_book_resp: Box::new(ob_resp),
-        ticker_resp: Box::new(ticker_resp),
-        candles_resp: Box::new(candles_resp),
-        timeline_resp: Box::new(timeline_resp),
-    }))
+    Ok((
+        Box::new(sym_resp),
+        Box::new(ob_resp),
+        Box::new(ticker_resp),
+        Box::new(candles_resp),
+        Box::new(timeline_resp),
+    ))
 }
 
-fn build_dashboard(payload: &IpcPayload, socket_path: &str) -> GuiDashboardData {
-    let watchlist = GuiWatchlistSummary::from_watchlist_view(&payload.watchlist);
-    let selected_symbol = format_symbol(&payload.selected_symbol);
+// ---------------------------------------------------------------------------
+// Dashboard construction
+// ---------------------------------------------------------------------------
 
+fn build_dashboard(
+    payload: &IpcPayload,
+    socket_path: &str,
+    currently_selected: Option<&Security>,
+) -> GuiDashboardData {
+    let watchlist =
+        GuiWatchlistSummary::from_watchlist_view(&payload.watchlist, currently_selected);
+    let selected_symbol = format_symbol(&payload.selected_symbol);
     let feeds = build_feed_summary(payload);
 
     GuiDashboardData {
@@ -475,6 +636,7 @@ fn build_dashboard(payload: &IpcPayload, socket_path: &str) -> GuiDashboardData 
         },
         watchlist,
         selected_symbol,
+        selected_security: payload.selected_symbol.clone(),
         feeds,
     }
 }

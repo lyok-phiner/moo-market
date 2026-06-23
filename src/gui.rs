@@ -1,7 +1,7 @@
 //! GUI-facing state model for the moo GUI shell.
 //!
 //! This module contains pure data types for representing daemon connection
-//! state, watchlist summaries, and feed status summaries.
+//! state, watchlist summaries with selectable symbols, and feed status summaries.
 //! It does NOT access OpenD, tokio, IPC codecs, or daemon internals.
 //!
 //! All types are `Clone` + `Debug` and serialization-friendly.
@@ -32,7 +32,10 @@ pub struct GuiDashboardData {
     pub socket_path: String,
     pub status: GuiStatusSummary,
     pub watchlist: GuiWatchlistSummary,
+    /// Display label of the selected symbol (e.g. "US.AAPL").
     pub selected_symbol: String,
+    /// Structured security for the selected symbol, used for IPC.
+    pub selected_security: Security,
     pub feeds: GuiFeedSummary,
 }
 
@@ -45,6 +48,18 @@ pub struct GuiStatusSummary {
     pub subscriber_count: usize,
     pub subscription_count: usize,
     pub pending_unsubscribe_count: usize,
+}
+
+// ---------------------------------------------------------------------------
+// Selectable symbol
+// ---------------------------------------------------------------------------
+
+/// A single symbol in the watchlist that can be clicked to select.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiSelectableSymbol {
+    pub security: Security,
+    pub label: String,
+    pub selected: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -68,15 +83,16 @@ pub struct GuiWatchlistSummary {
 pub struct GuiWatchlistGroupSummary {
     pub name: String,
     pub symbol_count: usize,
-    /// Bounded list of formatted symbol strings for display (e.g. "US.AAPL").
-    pub symbols_preview: Vec<String>,
+    /// Bounded list of selectable symbols for display and interaction.
+    pub symbols_preview: Vec<GuiSelectableSymbol>,
     /// True if the full list was truncated for display.
     pub truncated: bool,
 }
 
 impl GuiWatchlistSummary {
     /// Build from a daemon WatchlistView.
-    pub fn from_watchlist_view(view: &WatchlistView) -> Self {
+    /// `selected` is the currently selected Security (if any) to mark the selected symbol.
+    pub fn from_watchlist_view(view: &WatchlistView, selected: Option<&Security>) -> Self {
         let source = format!("{:?}", view.source);
         let group_count = view.groups.len();
         let total_symbols = view.total_symbols;
@@ -98,11 +114,18 @@ impl GuiWatchlistSummary {
             .iter()
             .map(|g| {
                 let symbol_count = g.symbols.len();
-                let symbols_preview: Vec<String> = g
+                let symbols_preview: Vec<GuiSelectableSymbol> = g
                     .symbols
                     .iter()
                     .take(SYMBOLS_PREVIEW_MAX)
-                    .map(|sv| format_symbol(&sv.symbol))
+                    .map(|sv| {
+                        let selected = selected.map(|s| s == &sv.symbol).unwrap_or(false);
+                        GuiSelectableSymbol {
+                            security: sv.symbol.clone(),
+                            label: format_symbol(&sv.symbol),
+                            selected,
+                        }
+                    })
                     .collect();
                 let truncated = symbol_count > SYMBOLS_PREVIEW_MAX;
                 GuiWatchlistGroupSummary {
@@ -328,6 +351,10 @@ mod tests {
                 empty_message: None,
             },
             selected_symbol: "US.AAPL".into(),
+            selected_security: Security {
+                market: Market::Us,
+                code: "AAPL".into(),
+            },
             feeds: GuiFeedSummary {
                 quote_status: "Live".into(),
                 quote_present: true,
@@ -376,12 +403,36 @@ mod tests {
         );
     }
 
+    // --- GuiSelectableSymbol tests ---
+
+    #[test]
+    fn selectable_symbol_marks_selected() {
+        let sym = GuiSelectableSymbol {
+            security: us_aapl(),
+            label: "US.AAPL".into(),
+            selected: true,
+        };
+        assert!(sym.selected);
+        assert_eq!(sym.security, us_aapl());
+        assert_eq!(sym.label, "US.AAPL");
+    }
+
+    #[test]
+    fn selectable_symbol_can_be_not_selected() {
+        let sym = GuiSelectableSymbol {
+            security: us_nvda(),
+            label: "US.NVDA".into(),
+            selected: false,
+        };
+        assert!(!sym.selected);
+    }
+
     // --- Watchlist summary tests ---
 
     #[test]
     fn watchlist_summary_empty_when_no_groups() {
         let view = make_watchlist_view(vec![]);
-        let summary = GuiWatchlistSummary::from_watchlist_view(&view);
+        let summary = GuiWatchlistSummary::from_watchlist_view(&view, None);
         assert_eq!(summary.group_count, 0);
         assert_eq!(summary.total_symbols, 0);
         assert_eq!(summary.groups.len(), 0);
@@ -399,7 +450,7 @@ mod tests {
             symbols: vec![],
             symbol_count: 0,
         }]);
-        let summary = GuiWatchlistSummary::from_watchlist_view(&view);
+        let summary = GuiWatchlistSummary::from_watchlist_view(&view, None);
         assert_eq!(summary.group_count, 1);
         assert_eq!(summary.total_symbols, 0);
         assert_eq!(summary.groups.len(), 1);
@@ -414,7 +465,7 @@ mod tests {
             symbols: vec![symbol_view(us_aapl()), symbol_view(us_nvda())],
             symbol_count: 2,
         }]);
-        let summary = GuiWatchlistSummary::from_watchlist_view(&view);
+        let summary = GuiWatchlistSummary::from_watchlist_view(&view, None);
         assert_eq!(summary.group_count, 1);
         assert_eq!(summary.total_symbols, 2);
         assert_eq!(summary.empty_message, None);
@@ -422,7 +473,7 @@ mod tests {
         assert_eq!(summary.groups[0].name, "Tech");
         assert_eq!(summary.groups[0].symbol_count, 2);
         assert_eq!(summary.groups[0].symbols_preview.len(), 2);
-        assert_eq!(summary.groups[0].symbols_preview[0], "US.AAPL");
+        assert_eq!(summary.groups[0].symbols_preview[0].label, "US.AAPL");
         assert!(!summary.groups[0].truncated);
     }
 
@@ -442,7 +493,7 @@ mod tests {
             symbols,
             symbol_count: 10,
         }]);
-        let summary = GuiWatchlistSummary::from_watchlist_view(&view);
+        let summary = GuiWatchlistSummary::from_watchlist_view(&view, None);
         assert_eq!(summary.groups[0].symbol_count, 10);
         assert_eq!(summary.groups[0].symbols_preview.len(), SYMBOLS_PREVIEW_MAX);
         assert!(summary.groups[0].truncated);
@@ -464,8 +515,36 @@ mod tests {
                 symbol_count: 1,
             },
         ]);
-        let summary = GuiWatchlistSummary::from_watchlist_view(&view);
-        assert_eq!(summary.empty_message, None); // at least one group has symbols
+        let summary = GuiWatchlistSummary::from_watchlist_view(&view, None);
+        assert_eq!(summary.empty_message, None);
+    }
+
+    #[test]
+    fn watchlist_summary_marks_selected_symbol() {
+        let view = make_watchlist_view(vec![WatchlistGroupView {
+            name: "Tech".into(),
+            group_type: WatchlistGroupType::Custom,
+            symbols: vec![symbol_view(us_aapl()), symbol_view(us_nvda())],
+            symbol_count: 2,
+        }]);
+        // Pass aapl as selected
+        let summary = GuiWatchlistSummary::from_watchlist_view(&view, Some(&us_aapl()));
+        assert_eq!(summary.groups[0].symbols_preview[0].security, us_aapl());
+        assert!(summary.groups[0].symbols_preview[0].selected);
+        assert!(!summary.groups[0].symbols_preview[1].selected);
+    }
+
+    #[test]
+    fn watchlist_summary_marks_selected_when_no_match() {
+        let view = make_watchlist_view(vec![WatchlistGroupView {
+            name: "Tech".into(),
+            group_type: WatchlistGroupType::Custom,
+            symbols: vec![symbol_view(us_nvda())],
+            symbol_count: 1,
+        }]);
+        // Pass aapl as selected but only nvda is present
+        let summary = GuiWatchlistSummary::from_watchlist_view(&view, Some(&us_aapl()));
+        assert!(!summary.groups[0].symbols_preview[0].selected);
     }
 
     // --- Feed summary tests ---
