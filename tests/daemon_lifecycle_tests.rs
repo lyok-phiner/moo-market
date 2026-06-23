@@ -223,6 +223,13 @@ fn daemon_runtime_config_ticker_defaults() {
 }
 
 #[test]
+fn daemon_runtime_config_kline_defaults() {
+    let config = DaemonRuntimeConfig::default();
+    assert_eq!(config.kline_unsub_delay_ms, 30_000);
+    assert_eq!(config.kline_unsub_drain_interval_ms, 1_000);
+}
+
+#[test]
 fn daemon_runtime_config_env_override() {
     let _guard = env_lock();
     std::env::set_var("MOO_IPC_SOCKET_PATH", "/tmp/moo-test-env.sock");
@@ -235,6 +242,8 @@ fn daemon_runtime_config_env_override() {
     std::env::set_var("MOO_ORDER_BOOK_UNSUB_DRAIN_INTERVAL_MS", "321");
     std::env::set_var("MOO_TICKER_UNSUB_DELAY_MS", "5555");
     std::env::set_var("MOO_TICKER_UNSUB_DRAIN_INTERVAL_MS", "444");
+    std::env::set_var("MOO_KLINE_UNSUB_DELAY_MS", "6666");
+    std::env::set_var("MOO_KLINE_UNSUB_DRAIN_INTERVAL_MS", "777");
     let config = DaemonRuntimeConfig::from_env().unwrap();
     std::env::remove_var("MOO_IPC_SOCKET_PATH");
     std::env::remove_var("MOO_SUBSCRIPTION_STATE_PATH");
@@ -246,6 +255,8 @@ fn daemon_runtime_config_env_override() {
     std::env::remove_var("MOO_ORDER_BOOK_UNSUB_DRAIN_INTERVAL_MS");
     std::env::remove_var("MOO_TICKER_UNSUB_DELAY_MS");
     std::env::remove_var("MOO_TICKER_UNSUB_DRAIN_INTERVAL_MS");
+    std::env::remove_var("MOO_KLINE_UNSUB_DELAY_MS");
+    std::env::remove_var("MOO_KLINE_UNSUB_DRAIN_INTERVAL_MS");
 
     assert_eq!(
         config.ipc_socket_path,
@@ -266,6 +277,8 @@ fn daemon_runtime_config_env_override() {
     assert_eq!(config.order_book_unsub_drain_interval_ms, 321);
     assert_eq!(config.ticker_unsub_delay_ms, 5555);
     assert_eq!(config.ticker_unsub_drain_interval_ms, 444);
+    assert_eq!(config.kline_unsub_delay_ms, 6666);
+    assert_eq!(config.kline_unsub_drain_interval_ms, 777);
 }
 
 #[test]
@@ -383,6 +396,48 @@ fn daemon_runtime_config_ticker_zero_delay_is_allowed() {
     let config = DaemonRuntimeConfig::from_env().unwrap();
     std::env::remove_var("MOO_TICKER_UNSUB_DELAY_MS");
     assert_eq!(config.ticker_unsub_delay_ms, 0);
+}
+
+#[test]
+fn daemon_runtime_config_kline_invalid_delay_is_rejected() {
+    let _guard = env_lock();
+    std::env::set_var("MOO_KLINE_UNSUB_DELAY_MS", "not-a-number");
+    let err = DaemonRuntimeConfig::from_env().unwrap_err();
+    std::env::remove_var("MOO_KLINE_UNSUB_DELAY_MS");
+    assert!(err
+        .to_string()
+        .contains("MOO_KLINE_UNSUB_DELAY_MS must be a non-negative integer"));
+}
+
+#[test]
+fn daemon_runtime_config_kline_invalid_drain_interval_is_rejected() {
+    let _guard = env_lock();
+    std::env::set_var("MOO_KLINE_UNSUB_DRAIN_INTERVAL_MS", "not-a-number");
+    let err = DaemonRuntimeConfig::from_env().unwrap_err();
+    std::env::remove_var("MOO_KLINE_UNSUB_DRAIN_INTERVAL_MS");
+    assert!(err
+        .to_string()
+        .contains("MOO_KLINE_UNSUB_DRAIN_INTERVAL_MS must be a positive integer"));
+}
+
+#[test]
+fn daemon_runtime_config_kline_zero_drain_interval_is_rejected() {
+    let _guard = env_lock();
+    std::env::set_var("MOO_KLINE_UNSUB_DRAIN_INTERVAL_MS", "0");
+    let err = DaemonRuntimeConfig::from_env().unwrap_err();
+    std::env::remove_var("MOO_KLINE_UNSUB_DRAIN_INTERVAL_MS");
+    assert!(err
+        .to_string()
+        .contains("MOO_KLINE_UNSUB_DRAIN_INTERVAL_MS must be greater than zero"));
+}
+
+#[test]
+fn daemon_runtime_config_kline_zero_delay_is_allowed() {
+    let _guard = env_lock();
+    std::env::set_var("MOO_KLINE_UNSUB_DELAY_MS", "0");
+    let config = DaemonRuntimeConfig::from_env().unwrap();
+    std::env::remove_var("MOO_KLINE_UNSUB_DELAY_MS");
+    assert_eq!(config.kline_unsub_delay_ms, 0);
 }
 
 #[test]

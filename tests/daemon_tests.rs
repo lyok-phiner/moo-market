@@ -2701,6 +2701,114 @@ async fn ticker_unsubscribe_failure_keeps_pending_state_safe() {
 }
 
 #[tokio::test]
+async fn first_kline_ensure_calls_subscribe_once() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    service
+        .ensure_symbol_feeds(
+            us_aapl(),
+            vec![MarketDataFeed::Kline {
+                period: KlinePeriod::Min1,
+            }],
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(fake.subscribe_call_count().await, 1);
+    assert!(
+        service
+            .kline_is_opend_subscribed(&us_aapl(), KlinePeriod::Min1)
+            .await
+    );
+}
+
+#[tokio::test]
+async fn kline_period_independence_subscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    service
+        .ensure_symbol_feeds(
+            us_aapl(),
+            vec![
+                MarketDataFeed::Kline {
+                    period: KlinePeriod::Min1,
+                },
+                MarketDataFeed::Kline {
+                    period: KlinePeriod::Day,
+                },
+            ],
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(fake.subscribe_call_count().await, 2);
+    assert!(
+        service
+            .kline_is_opend_subscribed(&us_aapl(), KlinePeriod::Min1)
+            .await
+    );
+    assert!(
+        service
+            .kline_is_opend_subscribed(&us_aapl(), KlinePeriod::Day)
+            .await
+    );
+}
+
+#[tokio::test]
+async fn final_kline_release_schedules_delayed_unsubscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = crate::DaemonService::with_quote_client_and_kline_unsub_delay(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_millis(0),
+    );
+    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(41));
+
+    service
+        .ensure_symbol_feeds_for(
+            owner,
+            us_aapl(),
+            vec![MarketDataFeed::Kline {
+                period: KlinePeriod::Min1,
+            }],
+        )
+        .await
+        .unwrap();
+    assert!(
+        service
+            .kline_is_opend_subscribed(&us_aapl(), KlinePeriod::Min1)
+            .await
+    );
+
+    service
+        .release_symbol_feeds_for(
+            owner,
+            us_aapl(),
+            vec![MarketDataFeed::Kline {
+                period: KlinePeriod::Min1,
+            }],
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(fake.unsubscribe_call_count().await, 0);
+}
+
+#[tokio::test]
 async fn ticker_view_status_tracks_feed_intent_and_clamps_limit() {
     let fake = Arc::new(FakeQuoteClient::default());
     let service =

@@ -14,7 +14,7 @@ pub use crate::opend::is_opend_rate_limit_error;
 pub use feed_lease::{BasicQuoteFeedPolicyState, FeedLeaseOwner, FeedLeaseTable};
 pub use lifecycle::{
     cleanup_socket_path, load_persisted_subscriptions_for_startup, prepare_socket_path,
-    restore_persisted_subscriptions, run_basic_quote_unsub_drain_loop,
+    restore_persisted_subscriptions, run_basic_quote_unsub_drain_loop, run_kline_unsub_drain_loop,
     run_order_book_unsub_drain_loop, run_ticker_unsub_drain_loop, BasicQuotePolicyStats,
     BootstrapSource, DaemonRuntimeConfig, DaemonStatus, OrderBookPolicyStats, TickerPolicyStats,
     WatchlistBootstrapMode, WatchlistGroupSelection,

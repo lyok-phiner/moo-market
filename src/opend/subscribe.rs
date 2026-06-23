@@ -1,7 +1,7 @@
 use prost::Message;
 
 use crate::{
-    api::{BasicQuote, SubType},
+    api::{BasicQuote, KlinePeriod, SubType},
     opend::OpendRateLimitKey,
     proto,
     transport::codec::OpendPacket,
@@ -104,6 +104,19 @@ pub fn sub_type_to_i32(sub_type: &SubType) -> i32 {
         SubType::Basic => proto::qot_common::SubType::Basic as i32,
         SubType::OrderBook => proto::qot_common::SubType::OrderBook as i32,
         SubType::Ticker => proto::qot_common::SubType::Ticker as i32,
+        SubType::Kline(period) => kline_sub_type_to_i32(*period),
+    }
+}
+
+fn kline_sub_type_to_i32(period: KlinePeriod) -> i32 {
+    match period {
+        KlinePeriod::Min1 => proto::qot_common::SubType::Kl1min as i32,
+        KlinePeriod::Min5 => proto::qot_common::SubType::Kl5min as i32,
+        KlinePeriod::Min15 => proto::qot_common::SubType::Kl15min as i32,
+        KlinePeriod::Min30 => proto::qot_common::SubType::Kl30min as i32,
+        KlinePeriod::Day => proto::qot_common::SubType::KlDay as i32,
+        KlinePeriod::Week => proto::qot_common::SubType::KlWeek as i32,
+        KlinePeriod::Month => proto::qot_common::SubType::KlMonth as i32,
     }
 }
 

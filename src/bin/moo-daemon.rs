@@ -4,7 +4,7 @@ use moo::{
     daemon::{
         cleanup_socket_path, load_persisted_subscriptions_for_startup,
         restore_persisted_subscriptions, run_basic_quote_unsub_drain_loop,
-        run_order_book_unsub_drain_loop, run_ticker_unsub_drain_loop,
+        run_kline_unsub_drain_loop, run_order_book_unsub_drain_loop, run_ticker_unsub_drain_loop,
     },
     DaemonRuntimeConfig, DaemonService, IpcServer, IpcServerConfig, MooClient, MooConfig, MooError,
 };
@@ -40,6 +40,8 @@ async fn run() -> Result<(), MooError> {
         order_book_unsub_drain_interval_ms = runtime_config.order_book_unsub_drain_interval_ms,
         ticker_unsub_delay_ms = runtime_config.ticker_unsub_delay_ms,
         ticker_unsub_drain_interval_ms = runtime_config.ticker_unsub_drain_interval_ms,
+        kline_unsub_delay_ms = runtime_config.kline_unsub_delay_ms,
+        kline_unsub_drain_interval_ms = runtime_config.kline_unsub_drain_interval_ms,
         "daemon configuration loaded"
     );
 
@@ -62,12 +64,14 @@ async fn run() -> Result<(), MooError> {
         "OpenD InitConnect completed"
     );
 
-    let service = Arc::new(DaemonService::with_quote_client_and_order_book_unsub_delay(
+    let service = Arc::new(DaemonService::with_quote_client_and_kline_unsub_delay(
         client.clone(),
         runtime_config.subscription_state_path.clone(),
         Duration::from_secs(60),
         Duration::from_millis(runtime_config.basic_quote_unsub_delay_ms),
         Duration::from_millis(runtime_config.order_book_unsub_delay_ms),
+        Duration::from_millis(runtime_config.ticker_unsub_delay_ms),
+        Duration::from_millis(runtime_config.kline_unsub_delay_ms),
     ));
     service
         .configure_watchlist(
@@ -163,6 +167,17 @@ async fn run() -> Result<(), MooError> {
         "Ticker delayed unsubscribe drain loop started"
     );
 
+    let (kline_unsub_shutdown_tx, kline_unsub_shutdown_rx) = tokio::sync::watch::channel(false);
+    let mut kline_unsub_task = tokio::spawn(run_kline_unsub_drain_loop(
+        Arc::clone(&service),
+        Duration::from_millis(runtime_config.kline_unsub_drain_interval_ms),
+        kline_unsub_shutdown_rx,
+    ));
+    tracing::info!(
+        interval_ms = runtime_config.kline_unsub_drain_interval_ms,
+        "Kline delayed unsubscribe drain loop started"
+    );
+
     let server = IpcServer::new(
         Arc::clone(&service),
         IpcServerConfig {
@@ -233,6 +248,20 @@ async fn run() -> Result<(), MooError> {
         Err(_) => {
             ticker_unsub_task.abort();
             tracing::warn!("Ticker delayed unsubscribe drain loop did not stop in time; aborted");
+        }
+    }
+    let _ = kline_unsub_shutdown_tx.send(true);
+    match tokio::time::timeout(Duration::from_secs(1), &mut kline_unsub_task).await {
+        Ok(Ok(())) => tracing::info!("Kline delayed unsubscribe drain loop stopped"),
+        Ok(Err(err)) if err.is_cancelled() => {
+            tracing::info!("Kline delayed unsubscribe drain loop cancelled")
+        }
+        Ok(Err(err)) => {
+            tracing::warn!(error = %err, "Kline delayed unsubscribe drain loop failed")
+        }
+        Err(_) => {
+            kline_unsub_task.abort();
+            tracing::warn!("Kline delayed unsubscribe drain loop did not stop in time; aborted");
         }
     }
     service.persist_current_subscriptions().await?;

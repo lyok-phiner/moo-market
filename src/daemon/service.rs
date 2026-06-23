@@ -217,6 +217,7 @@ pub struct DaemonService {
     basic_quote_unsub_delay: Duration,
     order_book_unsub_delay: Duration,
     ticker_unsub_delay: Duration,
+    kline_unsub_delay: Duration,
 }
 
 #[derive(Default)]
@@ -261,6 +262,10 @@ struct Inner {
     ticker_pending_unsubscribes: HashMap<Security, Instant>,
     ticker_subscribe_failed: HashSet<Security>,
     ticker_unsubscribe_failed: HashSet<Security>,
+    kline_opend_subscribed: HashSet<(Security, KlinePeriod)>,
+    kline_pending_unsubscribes: HashMap<(Security, KlinePeriod), Instant>,
+    kline_subscribe_failed: HashSet<(Security, KlinePeriod)>,
+    kline_unsubscribe_failed: HashSet<(Security, KlinePeriod)>,
 }
 
 impl DaemonService {
@@ -329,6 +334,26 @@ impl DaemonService {
         order_book_unsub_delay: Duration,
         ticker_unsub_delay: Duration,
     ) -> Self {
+        Self::with_quote_client_and_kline_unsub_delay(
+            client,
+            persistence_path,
+            min_subscription_duration,
+            basic_quote_unsub_delay,
+            order_book_unsub_delay,
+            ticker_unsub_delay,
+            crate::daemon::DaemonRuntimeConfig::DEFAULT_KLINE_UNSUB_DELAY,
+        )
+    }
+
+    pub fn with_quote_client_and_kline_unsub_delay(
+        client: Arc<dyn DaemonQuoteClient>,
+        persistence_path: impl Into<PathBuf>,
+        min_subscription_duration: Duration,
+        basic_quote_unsub_delay: Duration,
+        order_book_unsub_delay: Duration,
+        ticker_unsub_delay: Duration,
+        kline_unsub_delay: Duration,
+    ) -> Self {
         Self {
             client,
             inner: Arc::new(Mutex::new(Inner {
@@ -343,6 +368,7 @@ impl DaemonService {
             basic_quote_unsub_delay,
             order_book_unsub_delay,
             ticker_unsub_delay,
+            kline_unsub_delay,
         }
     }
 
@@ -612,7 +638,12 @@ impl DaemonService {
         security: Security,
         feeds: Vec<MarketDataFeed>,
     ) -> Result<SymbolView, MooError> {
-        let (should_prepare_basic_quote, should_prepare_order_book, should_prepare_ticker) = {
+        let (
+            should_prepare_basic_quote,
+            should_prepare_order_book,
+            should_prepare_ticker,
+            should_prepare_kline_periods,
+        ) = {
             let mut inner = self.inner.lock().await;
             let mut first_basic_quote_lease = false;
             let mut first_order_book_lease = false;
@@ -667,10 +698,28 @@ impl DaemonService {
                     tracing::debug!(?security, "cancelled pending Ticker delayed unsubscribe");
                 }
             }
+            let should_prepare_kline_periods: Vec<KlinePeriod> = feeds
+                .iter()
+                .filter_map(|feed| match feed {
+                    MarketDataFeed::Kline { period } => {
+                        inner
+                            .kline_pending_unsubscribes
+                            .remove(&(security.clone(), *period));
+                        let is_first = inner.feed_leases.owner_count(&security, feed) == 1;
+                        if is_first {
+                            Some(*period)
+                        } else {
+                            None
+                        }
+                    }
+                    _ => None,
+                })
+                .collect();
             (
                 basic_quote_requested(&feeds) && first_basic_quote_lease,
                 order_book_requested(&feeds) && first_order_book_lease,
                 ticker_requested(&feeds) && first_ticker_lease,
+                should_prepare_kline_periods,
             )
         };
         if should_prepare_basic_quote {
@@ -697,6 +746,11 @@ impl DaemonService {
                 self.refresh_candles_cache_if_missing(&security, *period)
                     .await;
             }
+        }
+        // Subscribe for first-active Kline periods
+        for period in should_prepare_kline_periods {
+            self.ensure_kline_opend_subscription(&security, period)
+                .await;
         }
         Ok(self.symbol_view(security).await)
     }
@@ -980,6 +1034,29 @@ impl DaemonService {
                                 delay_ms = self.ticker_unsub_delay.as_millis(),
                                 "scheduled Ticker delayed unsubscribe"
                             );
+                        }
+                    }
+                }
+                if released {
+                    if let MarketDataFeed::Kline { period } = feed {
+                        let key = (security.clone(), *period);
+                        if inner
+                            .feed_leases
+                            .has_active_lease(&security, &MarketDataFeed::Kline { period: *period })
+                        {
+                            // partial release - other owners remain, no action
+                        } else {
+                            inner.kline_pending_unsubscribes.remove(&key);
+                            if inner.kline_opend_subscribed.contains(&key) {
+                                let due_at = Instant::now() + self.kline_unsub_delay;
+                                inner.kline_pending_unsubscribes.insert(key, due_at);
+                                tracing::debug!(
+                                    ?security,
+                                    ?period,
+                                    delay_ms = self.kline_unsub_delay.as_millis(),
+                                    "scheduled Kline delayed unsubscribe"
+                                );
+                            }
                         }
                     }
                 }
@@ -1308,6 +1385,117 @@ impl DaemonService {
             .map(|due_at| due_at.saturating_duration_since(now))
     }
 
+    async fn ensure_kline_opend_subscription(&self, security: &Security, period: KlinePeriod) {
+        let key = (security.clone(), period);
+        {
+            let inner = self.inner.lock().await;
+            if inner.kline_opend_subscribed.contains(&key) {
+                return;
+            }
+        }
+        match self
+            .client
+            .subscribe(vec![security.clone()], vec![SubType::Kline(period)])
+            .await
+        {
+            Ok(()) => {
+                let mut inner = self.inner.lock().await;
+                inner.kline_opend_subscribed.insert(key.clone());
+                inner.kline_subscribe_failed.remove(&key);
+                inner.stats.opend_subscribe_requests += 1;
+            }
+            Err(err) => {
+                self.inner.lock().await.kline_subscribe_failed.insert(key);
+                tracing::warn!(
+                    ?security,
+                    ?period,
+                    error = %err,
+                    "Kline OpenD subscribe failed during EnsureSymbolFeeds"
+                );
+            }
+        }
+    }
+
+    pub async fn drain_due_kline_unsubscribes(&self) {
+        let due = {
+            let mut inner = self.inner.lock().await;
+            let now = Instant::now();
+            let due = inner
+                .kline_pending_unsubscribes
+                .iter()
+                .filter_map(|(key, due_at)| {
+                    if *due_at <= now {
+                        Some(key.clone())
+                    } else {
+                        None
+                    }
+                })
+                .collect::<Vec<_>>();
+            for key in &due {
+                inner.kline_pending_unsubscribes.remove(key);
+            }
+            due
+        };
+        for (security, period) in due {
+            self.run_kline_unsubscribe_if_still_due(security, period)
+                .await;
+        }
+    }
+
+    async fn run_kline_unsubscribe_if_still_due(&self, security: Security, period: KlinePeriod) {
+        let key = (security.clone(), period);
+        {
+            let inner = self.inner.lock().await;
+            if inner
+                .feed_leases
+                .has_active_lease(&security, &MarketDataFeed::Kline { period })
+                || !inner.kline_opend_subscribed.contains(&key)
+            {
+                return;
+            }
+        }
+        match self
+            .client
+            .unsubscribe(vec![security.clone()], vec![SubType::Kline(period)])
+            .await
+        {
+            Ok(()) => {
+                let mut inner = self.inner.lock().await;
+                inner.kline_opend_subscribed.remove(&key);
+                inner.kline_unsubscribe_failed.remove(&key);
+                inner.stats.opend_unsubscribe_requests += 1;
+            }
+            Err(err) => {
+                let mut inner = self.inner.lock().await;
+                let retry_due_at = Instant::now() + self.kline_unsub_delay;
+                inner
+                    .kline_pending_unsubscribes
+                    .insert(key.clone(), retry_due_at);
+                inner.kline_unsubscribe_failed.insert(key);
+                tracing::warn!(
+                    ?security,
+                    ?period,
+                    error = %err,
+                    retry_delay_ms = self.kline_unsub_delay.as_millis(),
+                    "Kline delayed OpenD unsubscribe failed; rescheduled"
+                );
+            }
+        }
+    }
+
+    pub async fn kline_is_opend_subscribed(
+        &self,
+        security: &Security,
+        period: KlinePeriod,
+    ) -> bool {
+        let key = (security.clone(), period);
+        self.inner
+            .lock()
+            .await
+            .kline_opend_subscribed
+            .contains(&key)
+    }
+
     /// Compatibility helper for tests.
     ///
     /// Uses a synthetic `FeedLeaseOwner(SubscriberId(0))` as a placeholder
@@ -1620,6 +1808,27 @@ impl DaemonService {
                                 ?security,
                                 delay_ms = self.ticker_unsub_delay.as_millis(),
                                 "scheduled Ticker delayed unsubscribe after subscriber disconnect"
+                            );
+                        }
+                    }
+                }
+                if let MarketDataFeed::Kline { period } = feed {
+                    let key = (security.clone(), period);
+                    if inner
+                        .feed_leases
+                        .has_active_lease(&security, &MarketDataFeed::Kline { period })
+                    {
+                        // other owners remain
+                    } else {
+                        inner.kline_pending_unsubscribes.remove(&key);
+                        if inner.kline_opend_subscribed.contains(&key) {
+                            let due_at = Instant::now() + self.kline_unsub_delay;
+                            inner.kline_pending_unsubscribes.insert(key, due_at);
+                            tracing::debug!(
+                                ?security,
+                                ?period,
+                                delay_ms = self.kline_unsub_delay.as_millis(),
+                                "scheduled Kline delayed unsubscribe after subscriber disconnect"
                             );
                         }
                     }
