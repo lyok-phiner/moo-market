@@ -17,10 +17,10 @@ use crate::{
     api::{
         BasicQuote, BasicQuoteStream, CandlesView, CustomGroupMutationResult, CustomGroupSetResult,
         GetBasicQuoteResult, GetCandlesResult, GetOrderBookResult, GetSnapshotResult,
-        GetTickerResult, KlinePeriod, MarketDataFeed, MooClient, OrderBookSnapshot, OrderBookView,
-        Security, SubType, SymbolView, TickerView, TimelineView, WatchlistGroup,
-        WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp, WatchlistSnapshot,
-        WatchlistView,
+        GetTickerResult, GetTimelineResult, KlinePeriod, MarketDataFeed, MooClient,
+        OrderBookSnapshot, OrderBookView, Security, SubType, SymbolView, TickerView, TimelineView,
+        WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
+        WatchlistSnapshot, WatchlistView,
     },
     daemon::{
         fanout::{run_push_router, FanoutState},
@@ -119,6 +119,11 @@ pub trait DaemonQuoteClient: DaemonWatchlistClient + Send + Sync {
         period: KlinePeriod,
         limit: i32,
     ) -> Pin<Box<dyn Future<Output = Result<GetCandlesResult, MooError>> + Send + 'a>>;
+
+    fn get_timeline<'a>(
+        &'a self,
+        security: Security,
+    ) -> Pin<Box<dyn Future<Output = Result<GetTimelineResult, MooError>> + Send + 'a>>;
 }
 
 impl DaemonWatchlistClient for MooClient {
@@ -207,6 +212,13 @@ impl DaemonQuoteClient for MooClient {
     ) -> Pin<Box<dyn Future<Output = Result<GetCandlesResult, MooError>> + Send + 'a>> {
         Box::pin(MooClient::get_candles(self, security, period, limit))
     }
+
+    fn get_timeline<'a>(
+        &'a self,
+        security: Security,
+    ) -> Pin<Box<dyn Future<Output = Result<GetTimelineResult, MooError>> + Send + 'a>> {
+        Box::pin(MooClient::get_timeline(self, security))
+    }
 }
 
 pub struct DaemonService {
@@ -242,6 +254,7 @@ struct Inner {
     order_books: HashMap<Security, OrderBookSnapshot>,
     ticker_cache: HashMap<Security, GetTickerResult>,
     candles_cache: HashMap<(Security, KlinePeriod), GetCandlesResult>,
+    timeline_cache: HashMap<Security, GetTimelineResult>,
     basic_quote_refresh_attempted: HashSet<Security>,
     basic_quote_refresh_failed: HashSet<Security>,
     basic_quote_partial_released: HashSet<Security>,
@@ -617,12 +630,14 @@ impl DaemonService {
         let quote = inner.snapshots.get(&security).cloned();
         let order_book_present = inner.order_books.contains_key(&security);
         let ticker_present = inner.ticker_cache.contains_key(&security);
+        let timeline_present = inner.timeline_cache.contains_key(&security);
         let requested_security = security.clone();
         symbol_view(
             security,
             quote,
             order_book_present,
             ticker_present,
+            timeline_present,
             |feed| {
                 inner
                     .feed_leases
@@ -746,6 +761,10 @@ impl DaemonService {
                 self.refresh_candles_cache_if_missing(&security, *period)
                     .await;
             }
+        }
+        // Refresh timeline cache if Timeline feed is requested
+        if feeds.iter().any(|f| f == &MarketDataFeed::Timeline) {
+            self.refresh_timeline_cache_if_missing(&security).await;
         }
         // Subscribe for first-active Kline periods
         for period in should_prepare_kline_periods {
@@ -1599,12 +1618,45 @@ impl DaemonService {
         candles_view(security, period, candles, requested, limit)
     }
 
+    #[doc(hidden)]
+    pub async fn update_timeline_snapshot(&self, result: GetTimelineResult) {
+        self.inner
+            .lock()
+            .await
+            .timeline_cache
+            .insert(result.security.clone(), result);
+    }
+
+    async fn refresh_timeline_cache_if_missing(&self, security: &Security) {
+        {
+            let inner = self.inner.lock().await;
+            if inner.timeline_cache.contains_key(security) {
+                return;
+            }
+        }
+
+        match self.client.get_timeline(security.clone()).await {
+            Ok(result) => {
+                let mut inner = self.inner.lock().await;
+                inner.timeline_cache.insert(result.security.clone(), result);
+            }
+            Err(err) => {
+                tracing::warn!(
+                    ?security,
+                    error = %err,
+                    "Timeline cache refresh failed during EnsureSymbolFeeds"
+                );
+            }
+        }
+    }
+
     pub async fn timeline_view(&self, security: Security) -> TimelineView {
         let inner = self.inner.lock().await;
         let requested = inner
             .feed_leases
             .has_active_lease(&security, &MarketDataFeed::Timeline);
-        timeline_view(security, requested)
+        let timeline = inner.timeline_cache.get(&security);
+        timeline_view(security, timeline, requested)
     }
 
     pub async fn modify_configured_watchlist(

@@ -73,6 +73,14 @@ pub struct GetCandlesResult {
     pub freshness: Option<DataFreshness>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct GetTimelineResult {
+    pub security: Security,
+    pub points: Vec<TimelinePointView>,
+    pub update_time: Option<String>,
+    pub freshness: Option<DataFreshness>,
+}
+
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct GetSnapshotResult {
     pub security: Security,

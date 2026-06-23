@@ -21,9 +21,9 @@ use moo::{
         RateLimitPolicy,
     },
     BasicQuote, BasicQuoteStream, CandleView, DataFreshness, FeedDataStatus, GetBasicQuoteResult,
-    GetCandlesResult, GetOrderBookResult, GetSnapshotSource, GetTickerResult, KlinePeriod, Market,
-    MarketDataFeed, MooError, OrderBookLevelView, OrderBookSnapshot, Security, SubType,
-    TickerItemView, TimelinePointView, WatchlistGroup, WatchlistGroupType,
+    GetCandlesResult, GetOrderBookResult, GetSnapshotSource, GetTickerResult, GetTimelineResult,
+    KlinePeriod, Market, MarketDataFeed, MooError, OrderBookLevelView, OrderBookSnapshot, Security,
+    SubType, TickerItemView, TimelinePointView, WatchlistGroup, WatchlistGroupType,
     WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp, WatchlistSecurityType,
 };
 use tokio::sync::Mutex;
@@ -414,6 +414,20 @@ impl DaemonQuoteClient for FakeQuoteClient {
                 security,
                 period,
                 candles: Vec::new(),
+                update_time: None,
+                freshness: None,
+            })
+        })
+    }
+
+    fn get_timeline<'a>(
+        &'a self,
+        security: Security,
+    ) -> Pin<Box<dyn Future<Output = Result<GetTimelineResult, MooError>> + Send + 'a>> {
+        Box::pin(async move {
+            Ok(GetTimelineResult {
+                security,
+                points: Vec::new(),
                 update_time: None,
                 freshness: None,
             })
@@ -3429,7 +3443,9 @@ async fn timeline_view_status_tracks_feed_intent() {
         .await
         .unwrap();
     let requested = service.timeline_view(us_aapl()).await;
-    assert_eq!(requested.status, FeedDataStatus::SubscribedNoData);
+    // With cache refresh on ensure, a successful (even if empty) response
+    // from the fake results in Live status.
+    assert_eq!(requested.status, FeedDataStatus::Live);
     assert!(requested.items.is_empty());
 
     service

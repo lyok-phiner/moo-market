@@ -9,8 +9,8 @@ pub const MAX_CANDLES_VIEW_LIMIT: usize = 1000;
 use crate::{
     api::{
         BasicQuote, CandlesView, DataFreshness, FeedDataStatus, GetCandlesResult, GetTickerResult,
-        KlineFeedStatus, KlinePeriod, Market, MarketDataFeed, OrderBookSnapshot, OrderBookView,
-        QuoteView, Security, SubType, SymbolDisplay, SymbolFeedStatus, SymbolView,
+        GetTimelineResult, KlineFeedStatus, KlinePeriod, Market, MarketDataFeed, OrderBookSnapshot,
+        OrderBookView, QuoteView, Security, SubType, SymbolDisplay, SymbolFeedStatus, SymbolView,
         SymbolViewWarning, TickerView, TimelineView, WatchlistGroupView, WatchlistSnapshot,
         WatchlistSymbolView, WatchlistView,
     },
@@ -75,6 +75,7 @@ pub(crate) fn symbol_view(
     quote: Option<BasicQuote>,
     order_book_present: bool,
     ticker_present: bool,
+    timeline_present: bool,
     feed_requested: impl Fn(&MarketDataFeed) -> bool,
 ) -> SymbolView {
     let display = symbol_display(&security, quote.as_ref().and_then(|q| q.name.clone()));
@@ -109,7 +110,10 @@ pub(crate) fn symbol_view(
             basic_quote,
             order_book,
             ticker: ticker_feed_status(feed_requested(&MarketDataFeed::Ticker), ticker_present),
-            timeline: feed_status_without_data(&MarketDataFeed::Timeline, &feed_requested),
+            timeline: timeline_feed_status(
+                feed_requested(&MarketDataFeed::Timeline),
+                timeline_present,
+            ),
             kline,
         },
         freshness,
@@ -202,12 +206,26 @@ pub(crate) fn candles_view(
     }
 }
 
-pub(crate) fn timeline_view(security: Security, requested: bool) -> TimelineView {
-    TimelineView {
-        symbol: security,
-        items: Vec::new(),
-        freshness: None,
-        status: feed_status_for_empty_cache(requested),
+pub(crate) fn timeline_view(
+    security: Security,
+    timeline: Option<&GetTimelineResult>,
+    requested: bool,
+) -> TimelineView {
+    let has_timeline = timeline.is_some();
+    if let Some(timeline) = timeline {
+        TimelineView {
+            symbol: security,
+            items: timeline.points.clone(),
+            freshness: timeline.freshness.clone(),
+            status: timeline_feed_status(requested, has_timeline),
+        }
+    } else {
+        TimelineView {
+            symbol: security,
+            items: Vec::new(),
+            freshness: None,
+            status: timeline_feed_status(requested, has_timeline),
+        }
     }
 }
 
@@ -252,6 +270,16 @@ pub(crate) fn ticker_feed_status(has_active_lease: bool, has_ticker: bool) -> Fe
     }
 }
 
+pub(crate) fn timeline_feed_status(has_active_lease: bool, has_timeline: bool) -> FeedDataStatus {
+    if has_active_lease && has_timeline {
+        FeedDataStatus::Live
+    } else if has_active_lease {
+        FeedDataStatus::SubscribedNoData
+    } else {
+        FeedDataStatus::NotRequested
+    }
+}
+
 pub(crate) fn kline_feed_status(has_active_lease: bool, has_candles: bool) -> FeedDataStatus {
     if has_active_lease && has_candles {
         FeedDataStatus::Live
@@ -281,21 +309,6 @@ pub(crate) fn is_basic_subscribed(
 ) -> bool {
     table.is_interested(security, SubType::Basic)
         || restored.contains(&SubscriptionKey::new(security.clone(), SubType::Basic))
-}
-
-fn feed_status_for_empty_cache(requested: bool) -> FeedDataStatus {
-    if requested {
-        FeedDataStatus::SubscribedNoData
-    } else {
-        FeedDataStatus::NotRequested
-    }
-}
-
-fn feed_status_without_data(
-    feed: &MarketDataFeed,
-    feed_requested: &impl Fn(&MarketDataFeed) -> bool,
-) -> FeedDataStatus {
-    feed_status_for_empty_cache(feed_requested(feed))
 }
 
 fn symbol_display(security: &Security, name: Option<String>) -> SymbolDisplay {

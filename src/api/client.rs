@@ -20,8 +20,8 @@ pub struct RawOpendResponse {
 
 use super::{
     BasicQuote, GetBasicQuoteResult, GetCandlesResult, GetOrderBookResult, GetTickerResult,
-    KlinePeriod, MarketState, Security, SubType, WatchlistGroup, WatchlistGroupTypeFilter,
-    WatchlistItem, WatchlistModifyOp,
+    GetTimelineResult, KlinePeriod, MarketState, Security, SubType, WatchlistGroup,
+    WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
 };
 
 pub struct MooClient {
@@ -76,6 +76,16 @@ impl MooClient {
         Ok(GetTickerResult {
             security,
             items: result.items,
+            update_time: result.update_time,
+            freshness: result.freshness,
+        })
+    }
+
+    pub async fn get_timeline(&self, security: Security) -> Result<GetTimelineResult, MooError> {
+        let result = opend::get_timeline(&self.requester, security.clone()).await?;
+        Ok(GetTimelineResult {
+            security,
+            points: result.points,
             update_time: result.update_time,
             freshness: result.freshness,
         })

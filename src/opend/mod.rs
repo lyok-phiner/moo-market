@@ -2,6 +2,7 @@ pub mod get_basic_quote;
 pub mod get_kline;
 pub mod get_order_book;
 pub mod get_ticker;
+pub mod get_timeline;
 pub mod init_connect;
 pub mod market_state;
 pub mod rate_limit;
@@ -13,6 +14,7 @@ pub use get_basic_quote::{get_basic_quote, QOT_GET_BASIC_QOT_PROTO_ID};
 pub use get_kline::{get_kline, kline_period_to_kl_type, GetCandlesResult, QOT_GET_KL_PROTO_ID};
 pub use get_order_book::{get_order_book, QOT_GET_ORDER_BOOK_PROTO_ID};
 pub use get_ticker::{get_ticker, TickerRequestResult, QOT_GET_TICKER_PROTO_ID};
+pub use get_timeline::{get_timeline, GetTimelineResult, QOT_GET_RT_PROTO_ID};
 pub use init_connect::{init_connect, InitConnectInfo, INIT_CONNECT_PROTO_ID};
 pub use market_state::{get_market_state, GET_MARKET_STATE_PROTO_ID};
 pub use rate_limit::{

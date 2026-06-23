@@ -19,9 +19,9 @@ use moo::{
     ipc::{IpcCodec, JsonIpcCodec},
     prepare_socket_path, BasicQuotePolicyStats, BasicQuoteStream, DaemonQuoteClient,
     DaemonRuntimeConfig, DaemonService, GetBasicQuoteResult, GetCandlesResult, GetOrderBookResult,
-    GetTickerResult, IpcMessage, IpcRequest, IpcResponse, KlinePeriod, Market, MarketDataFeed,
-    MooError, PersistedSubscription, Security, SubType, SubscriberId, WatchlistGroup,
-    WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
+    GetTickerResult, GetTimelineResult, IpcMessage, IpcRequest, IpcResponse, KlinePeriod, Market,
+    MarketDataFeed, MooError, PersistedSubscription, Security, SubType, SubscriberId,
+    WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
 };
 use tokio::sync::Mutex;
 
@@ -181,6 +181,20 @@ impl DaemonQuoteClient for FakeQuoteClient {
                 security,
                 period,
                 candles: Vec::new(),
+                update_time: None,
+                freshness: None,
+            })
+        })
+    }
+
+    fn get_timeline<'a>(
+        &'a self,
+        security: Security,
+    ) -> Pin<Box<dyn Future<Output = Result<GetTimelineResult, MooError>> + Send + 'a>> {
+        Box::pin(async move {
+            Ok(GetTimelineResult {
+                security,
+                points: Vec::new(),
                 update_time: None,
                 freshness: None,
             })
