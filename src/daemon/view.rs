@@ -17,6 +17,7 @@ pub(crate) fn watchlist_view_from_snapshot(
     snapshot: &WatchlistSnapshot,
     snapshots: impl Fn(&Security) -> Option<BasicQuote>,
     is_subscribed: impl Fn(&Security, SubType) -> bool,
+    has_basic_quote_lease: impl Fn(&Security) -> bool,
 ) -> WatchlistView {
     let mut symbols_by_group = BTreeMap::<String, Vec<WatchlistSymbolView>>::new();
     let mut unique_symbols = BTreeSet::<String>::new();
@@ -26,6 +27,7 @@ pub(crate) fn watchlist_view_from_snapshot(
         for group in &item.groups {
             let quote = snapshots(&item.security);
             let subscribed = is_subscribed(&item.security, SubType::Basic);
+            let has_lease = has_basic_quote_lease(&item.security);
             symbols_by_group
                 .entry(group.clone())
                 .or_default()
@@ -33,7 +35,7 @@ pub(crate) fn watchlist_view_from_snapshot(
                     symbol: item.security.clone(),
                     display: symbol_display(&item.security, item.name.clone()),
                     subscribed,
-                    quote_status: quote_status(quote.as_ref(), subscribed),
+                    quote_status: basic_quote_feed_status(has_lease, quote.is_some()),
                     freshness: None,
                 });
         }
@@ -66,15 +68,12 @@ pub(crate) fn watchlist_view_from_snapshot(
 pub(crate) fn symbol_view(
     security: Security,
     quote: Option<BasicQuote>,
-    basic_subscribed: bool,
     feed_requested: impl Fn(&MarketDataFeed) -> bool,
 ) -> SymbolView {
     let display = symbol_display(&security, quote.as_ref().and_then(|q| q.name.clone()));
     let quote_view = quote.as_ref().map(quote_view);
-    let basic_quote = quote_status(
-        quote.as_ref(),
-        basic_subscribed || feed_requested(&MarketDataFeed::BasicQuote),
-    );
+    let basic_quote =
+        basic_quote_feed_status(feed_requested(&MarketDataFeed::BasicQuote), quote.is_some());
     let kline = KlinePeriod::all()
         .into_iter()
         .map(|period| {
@@ -152,6 +151,24 @@ pub(crate) fn timeline_view(security: Security, requested: bool) -> TimelineView
     }
 }
 
+/// Compute BasicQuote feed status based on active lease and cached quote.
+///
+/// | Active lease | Cached quote | Status |
+/// |-------------|-------------|--------|
+/// | no          | no          | `NotRequested` |
+/// | yes         | no          | `SubscribedNoData` |
+/// | yes         | yes         | `Live` |
+/// | no          | yes         | `NotRequested` (quote returned but not marked live) |
+pub(crate) fn basic_quote_feed_status(has_active_lease: bool, has_quote: bool) -> FeedDataStatus {
+    if has_active_lease && has_quote {
+        FeedDataStatus::Live
+    } else if has_active_lease {
+        FeedDataStatus::SubscribedNoData
+    } else {
+        FeedDataStatus::NotRequested
+    }
+}
+
 pub(crate) fn basic_quote_requested(feeds: &[MarketDataFeed]) -> bool {
     feeds.contains(&MarketDataFeed::BasicQuote)
 }
@@ -178,16 +195,6 @@ fn feed_status_without_data(
     feed_requested: &impl Fn(&MarketDataFeed) -> bool,
 ) -> FeedDataStatus {
     feed_status_for_empty_cache(feed_requested(feed))
-}
-
-fn quote_status(quote: Option<&BasicQuote>, subscribed: bool) -> FeedDataStatus {
-    if quote.is_some() {
-        FeedDataStatus::Live
-    } else if subscribed {
-        FeedDataStatus::SubscribedNoData
-    } else {
-        FeedDataStatus::NotRequested
-    }
 }
 
 fn symbol_display(security: &Security, name: Option<String>) -> SymbolDisplay {

@@ -702,13 +702,30 @@ async fn watchlist_view_preserves_duplicate_group_membership_and_quote_status() 
     assert_eq!(view.total_symbols, 1);
     assert_eq!(view.subscribed_count, 1);
     assert!(view.groups.iter().all(|group| group.symbol_count == 1));
-    assert!(
-        view.groups
-            .iter()
-            .flat_map(|group| group.symbols.iter())
-            .all(|symbol| symbol.subscribed
-                && symbol.quote_status == FeedDataStatus::SubscribedNoData)
-    );
+    assert!(view
+        .groups
+        .iter()
+        .flat_map(|group| group.symbols.iter())
+        .all(|symbol| symbol.subscribed));
+    // Without a feed lease, quote_status is NotRequested even though
+    // the symbol is OpenD-subscribed (Phase 031 policy).
+    assert!(view
+        .groups
+        .iter()
+        .flat_map(|group| group.symbols.iter())
+        .all(|symbol| symbol.quote_status == FeedDataStatus::NotRequested));
+
+    // Create a feed lease for BasicQuote → status becomes SubscribedNoData
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+    let with_lease = service.watchlist_view().await;
+    assert!(with_lease
+        .groups
+        .iter()
+        .flat_map(|group| group.symbols.iter())
+        .all(|symbol| symbol.quote_status == FeedDataStatus::SubscribedNoData));
 }
 
 #[tokio::test]
@@ -717,6 +734,7 @@ async fn symbol_view_reports_missing_and_cached_quote_without_raw_f64_display() 
     let service =
         DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
 
+    // 1. No lease, no quote → NotRequested
     let missing = service.symbol_view(us_aapl()).await;
     assert_eq!(
         missing.feed_status.basic_quote,
@@ -725,12 +743,157 @@ async fn symbol_view_reports_missing_and_cached_quote_without_raw_f64_display() 
     assert!(missing.quote.is_none());
     assert!(missing.freshness.is_none());
 
+    // 2. Active lease, no quote → SubscribedNoData
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+    let lease_no_quote = service.symbol_view(us_aapl()).await;
+    assert_eq!(
+        lease_no_quote.feed_status.basic_quote,
+        FeedDataStatus::SubscribedNoData
+    );
+    assert!(lease_no_quote.quote.is_none());
+
+    // 3. Active lease, cached quote → Live
     service.update_snapshot(quote_for(us_aapl(), 123.45)).await;
-    let cached = service.symbol_view(us_aapl()).await;
-    assert_eq!(cached.feed_status.basic_quote, FeedDataStatus::Live);
-    let quote = cached.quote.unwrap();
+    let live = service.symbol_view(us_aapl()).await;
+    assert_eq!(live.feed_status.basic_quote, FeedDataStatus::Live);
+    let quote = live.quote.unwrap();
     assert_eq!(quote.last_price.as_deref(), Some("123.450000"));
     assert_eq!(quote.open_price.as_deref(), Some("439.000000"));
+
+    // 4. Release lease, cached quote still exists → NotRequested (quote returned but not live)
+    service
+        .release_symbol_feeds(us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+    let no_lease_cached = service.symbol_view(us_aapl()).await;
+    assert_eq!(
+        no_lease_cached.feed_status.basic_quote,
+        FeedDataStatus::NotRequested
+    );
+    // Quote data is still returned even without an active lease
+    assert!(no_lease_cached.quote.is_some());
+}
+
+#[tokio::test]
+async fn basic_quote_status_never_live_without_active_lease() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service =
+        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
+
+    // Cached quote exists without any feed lease → NotRequested (not Live)
+    service.update_snapshot(quote_for(us_aapl(), 150.0)).await;
+    let view = service.symbol_view(us_aapl()).await;
+    assert_eq!(view.feed_status.basic_quote, FeedDataStatus::NotRequested);
+    // Quote data is still returned
+    assert!(view.quote.is_some());
+    assert_eq!(
+        view.quote.unwrap().last_price.as_deref(),
+        Some("150.000000")
+    );
+}
+
+#[tokio::test]
+async fn basic_quote_status_live_only_with_active_lease_and_cache() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service =
+        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
+
+    // Step 1: ensure feeds, no quote → SubscribedNoData
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+    let lease_no_quote = service.symbol_view(us_aapl()).await;
+    assert_eq!(
+        lease_no_quote.feed_status.basic_quote,
+        FeedDataStatus::SubscribedNoData
+    );
+
+    // Step 2: add cached quote → Live
+    service.update_snapshot(quote_for(us_aapl(), 200.0)).await;
+    let live = service.symbol_view(us_aapl()).await;
+    assert_eq!(live.feed_status.basic_quote, FeedDataStatus::Live);
+
+    // Step 3: release lease → NotRequested even though quote still cached
+    service
+        .release_symbol_feeds(us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+    let released = service.symbol_view(us_aapl()).await;
+    assert_eq!(
+        released.feed_status.basic_quote,
+        FeedDataStatus::NotRequested
+    );
+    assert!(released.quote.is_some());
+}
+
+#[tokio::test]
+async fn basic_quote_multi_owner_lease_preserves_live_status() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service =
+        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
+
+    // Owner 1 ensures BasicQuote
+    service
+        .ensure_symbol_feeds_for(
+            moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(1)),
+            us_aapl(),
+            vec![MarketDataFeed::BasicQuote],
+        )
+        .await
+        .unwrap();
+
+    // Owner 2 ensures BasicQuote
+    service
+        .ensure_symbol_feeds_for(
+            moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(2)),
+            us_aapl(),
+            vec![MarketDataFeed::BasicQuote],
+        )
+        .await
+        .unwrap();
+
+    // Add cached quote
+    service.update_snapshot(quote_for(us_aapl(), 300.0)).await;
+
+    // Both owners active → Live
+    let both = service.symbol_view(us_aapl()).await;
+    assert_eq!(both.feed_status.basic_quote, FeedDataStatus::Live);
+
+    // Release owner 1 → still Live (owner 2 remains)
+    service
+        .release_symbol_feeds_for(
+            moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(1)),
+            us_aapl(),
+            vec![MarketDataFeed::BasicQuote],
+        )
+        .await
+        .unwrap();
+    let after_one_release = service.symbol_view(us_aapl()).await;
+    assert_eq!(
+        after_one_release.feed_status.basic_quote,
+        FeedDataStatus::Live
+    );
+
+    // Release owner 2 → NotRequested (no active leases)
+    service
+        .release_symbol_feeds_for(
+            moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(2)),
+            us_aapl(),
+            vec![MarketDataFeed::BasicQuote],
+        )
+        .await
+        .unwrap();
+    let after_both_released = service.symbol_view(us_aapl()).await;
+    assert_eq!(
+        after_both_released.feed_status.basic_quote,
+        FeedDataStatus::NotRequested
+    );
+    // Quote data still returned
+    assert!(after_both_released.quote.is_some());
 }
 
 #[tokio::test]

@@ -456,16 +456,19 @@ impl DaemonService {
             |security, _sub_type| {
                 is_basic_subscribed(&inner.table, &inner.restored_subscriptions, security)
             },
+            |security| {
+                inner
+                    .feed_leases
+                    .has_active_lease(security, &MarketDataFeed::BasicQuote)
+            },
         )
     }
 
     pub async fn symbol_view(&self, security: Security) -> SymbolView {
         let inner = self.inner.lock().await;
         let quote = inner.snapshots.get(&security).cloned();
-        let basic_subscribed =
-            is_basic_subscribed(&inner.table, &inner.restored_subscriptions, &security);
         let requested_security = security.clone();
-        symbol_view(security, quote, basic_subscribed, |feed| {
+        symbol_view(security, quote, |feed| {
             inner
                 .feed_leases
                 .has_active_lease(&requested_security, feed)
