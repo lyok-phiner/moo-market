@@ -40,6 +40,7 @@ pub enum MarketStateSource {
 pub enum SubType {
     Basic,
     OrderBook,
+    Ticker,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]

@@ -103,6 +103,7 @@ pub fn sub_type_to_i32(sub_type: &SubType) -> i32 {
     match sub_type {
         SubType::Basic => proto::qot_common::SubType::Basic as i32,
         SubType::OrderBook => proto::qot_common::SubType::OrderBook as i32,
+        SubType::Ticker => proto::qot_common::SubType::Ticker as i32,
     }
 }
 

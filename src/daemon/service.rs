@@ -199,6 +199,7 @@ pub struct DaemonService {
     persistence_path: PathBuf,
     basic_quote_unsub_delay: Duration,
     order_book_unsub_delay: Duration,
+    ticker_unsub_delay: Duration,
 }
 
 #[derive(Default)]
@@ -236,6 +237,12 @@ struct Inner {
     order_book_pending_unsubscribes: HashMap<Security, Instant>,
     order_book_subscribe_failed: HashSet<Security>,
     order_book_unsubscribe_failed: HashSet<Security>,
+    ticker_partial_released: HashSet<Security>,
+    ticker_final_released: HashSet<Security>,
+    ticker_opend_subscribed: HashSet<Security>,
+    ticker_pending_unsubscribes: HashMap<Security, Instant>,
+    ticker_subscribe_failed: HashSet<Security>,
+    ticker_unsubscribe_failed: HashSet<Security>,
 }
 
 impl DaemonService {
@@ -286,6 +293,24 @@ impl DaemonService {
         basic_quote_unsub_delay: Duration,
         order_book_unsub_delay: Duration,
     ) -> Self {
+        Self::with_quote_client_and_ticker_unsub_delay(
+            client,
+            persistence_path,
+            min_subscription_duration,
+            basic_quote_unsub_delay,
+            order_book_unsub_delay,
+            crate::daemon::DaemonRuntimeConfig::DEFAULT_TICKER_UNSUB_DELAY,
+        )
+    }
+
+    pub fn with_quote_client_and_ticker_unsub_delay(
+        client: Arc<dyn DaemonQuoteClient>,
+        persistence_path: impl Into<PathBuf>,
+        min_subscription_duration: Duration,
+        basic_quote_unsub_delay: Duration,
+        order_book_unsub_delay: Duration,
+        ticker_unsub_delay: Duration,
+    ) -> Self {
         Self {
             client,
             inner: Arc::new(Mutex::new(Inner {
@@ -299,6 +324,7 @@ impl DaemonService {
             persistence_path: persistence_path.into(),
             basic_quote_unsub_delay,
             order_book_unsub_delay,
+            ticker_unsub_delay,
         }
     }
 
@@ -568,10 +594,11 @@ impl DaemonService {
         security: Security,
         feeds: Vec<MarketDataFeed>,
     ) -> Result<SymbolView, MooError> {
-        let (should_prepare_basic_quote, should_prepare_order_book) = {
+        let (should_prepare_basic_quote, should_prepare_order_book, should_prepare_ticker) = {
             let mut inner = self.inner.lock().await;
             let mut first_basic_quote_lease = false;
             let mut first_order_book_lease = false;
+            let mut first_ticker_lease = false;
             for feed in &feeds {
                 let inserted = inner
                     .feed_leases
@@ -581,6 +608,9 @@ impl DaemonService {
                 }
                 if inserted && feed == &MarketDataFeed::OrderBook {
                     first_order_book_lease = inner.feed_leases.owner_count(&security, feed) == 1;
+                }
+                if inserted && feed == &MarketDataFeed::Ticker {
+                    first_ticker_lease = inner.feed_leases.owner_count(&security, feed) == 1;
                 }
             }
             if basic_quote_requested(&feeds) {
@@ -608,9 +638,21 @@ impl DaemonService {
                     tracing::debug!(?security, "cancelled pending OrderBook delayed unsubscribe");
                 }
             }
+            if ticker_requested(&feeds) {
+                inner.ticker_partial_released.remove(&security);
+                inner.ticker_final_released.remove(&security);
+                if inner
+                    .ticker_pending_unsubscribes
+                    .remove(&security)
+                    .is_some()
+                {
+                    tracing::debug!(?security, "cancelled pending Ticker delayed unsubscribe");
+                }
+            }
             (
                 basic_quote_requested(&feeds) && first_basic_quote_lease,
                 order_book_requested(&feeds) && first_order_book_lease,
+                ticker_requested(&feeds) && first_ticker_lease,
             )
         };
         if should_prepare_basic_quote {
@@ -627,6 +669,9 @@ impl DaemonService {
         }
         if ticker_requested(&feeds) {
             self.refresh_ticker_cache_if_missing(&security).await;
+        }
+        if should_prepare_ticker {
+            self.ensure_ticker_opend_subscription(&security).await;
         }
         Ok(self.symbol_view(security).await)
     }
@@ -863,6 +908,28 @@ impl DaemonService {
                         }
                     }
                 }
+                if released && feed == &MarketDataFeed::Ticker {
+                    if inner
+                        .feed_leases
+                        .has_active_lease(&security, &MarketDataFeed::Ticker)
+                    {
+                        inner.ticker_partial_released.insert(security.clone());
+                    } else {
+                        inner.ticker_partial_released.remove(&security);
+                        inner.ticker_final_released.insert(security.clone());
+                        if inner.ticker_opend_subscribed.contains(&security) {
+                            let due_at = Instant::now() + self.ticker_unsub_delay;
+                            inner
+                                .ticker_pending_unsubscribes
+                                .insert(security.clone(), due_at);
+                            tracing::debug!(
+                                ?security,
+                                delay_ms = self.ticker_unsub_delay.as_millis(),
+                                "scheduled Ticker delayed unsubscribe"
+                            );
+                        }
+                    }
+                }
             }
         }
         Ok(self.symbol_view(security).await)
@@ -1061,6 +1128,124 @@ impl DaemonService {
         let now = Instant::now();
         inner
             .order_book_pending_unsubscribes
+            .get(security)
+            .map(|due_at| due_at.saturating_duration_since(now))
+    }
+
+    async fn ensure_ticker_opend_subscription(&self, security: &Security) {
+        {
+            let inner = self.inner.lock().await;
+            if inner.ticker_opend_subscribed.contains(security) {
+                return;
+            }
+        }
+        match self
+            .client
+            .subscribe(vec![security.clone()], vec![SubType::Ticker])
+            .await
+        {
+            Ok(()) => {
+                let mut inner = self.inner.lock().await;
+                inner.ticker_opend_subscribed.insert(security.clone());
+                inner.ticker_subscribe_failed.remove(security);
+                inner.stats.opend_subscribe_requests += 1;
+            }
+            Err(err) => {
+                self.inner
+                    .lock()
+                    .await
+                    .ticker_subscribe_failed
+                    .insert(security.clone());
+                tracing::warn!(
+                    ?security,
+                    error = %err,
+                    "Ticker OpenD subscribe failed during EnsureSymbolFeeds"
+                );
+            }
+        }
+    }
+
+    pub async fn drain_due_ticker_unsubscribes(&self) {
+        let due = {
+            let mut inner = self.inner.lock().await;
+            let now = Instant::now();
+            let due = inner
+                .ticker_pending_unsubscribes
+                .iter()
+                .filter_map(|(security, due_at)| {
+                    if *due_at <= now {
+                        Some(security.clone())
+                    } else {
+                        None
+                    }
+                })
+                .collect::<Vec<_>>();
+            for security in &due {
+                inner.ticker_pending_unsubscribes.remove(security);
+            }
+            due
+        };
+        for security in due {
+            self.run_ticker_unsubscribe_if_still_due(security).await;
+        }
+    }
+
+    async fn run_ticker_unsubscribe_if_still_due(&self, security: Security) {
+        {
+            let inner = self.inner.lock().await;
+            if inner
+                .feed_leases
+                .has_active_lease(&security, &MarketDataFeed::Ticker)
+                || !inner.ticker_opend_subscribed.contains(&security)
+            {
+                return;
+            }
+        }
+        match self
+            .client
+            .unsubscribe(vec![security.clone()], vec![SubType::Ticker])
+            .await
+        {
+            Ok(()) => {
+                let mut inner = self.inner.lock().await;
+                inner.ticker_opend_subscribed.remove(&security);
+                inner.ticker_unsubscribe_failed.remove(&security);
+                inner.stats.opend_unsubscribe_requests += 1;
+            }
+            Err(err) => {
+                let mut inner = self.inner.lock().await;
+                let retry_due_at = Instant::now() + self.ticker_unsub_delay;
+                inner
+                    .ticker_pending_unsubscribes
+                    .insert(security.clone(), retry_due_at);
+                inner.ticker_unsubscribe_failed.insert(security.clone());
+                tracing::warn!(
+                    ?security,
+                    error = %err,
+                    retry_delay_ms = self.ticker_unsub_delay.as_millis(),
+                    "Ticker delayed OpenD unsubscribe failed; rescheduled"
+                );
+            }
+        }
+    }
+
+    pub async fn ticker_pending_unsubscribe_count(&self) -> usize {
+        self.inner.lock().await.ticker_pending_unsubscribes.len()
+    }
+
+    pub async fn ticker_is_opend_subscribed(&self, security: &Security) -> bool {
+        self.inner
+            .lock()
+            .await
+            .ticker_opend_subscribed
+            .contains(security)
+    }
+
+    pub async fn ticker_pending_unsubscribe_due_in(&self, security: &Security) -> Option<Duration> {
+        let inner = self.inner.lock().await;
+        let now = Instant::now();
+        inner
+            .ticker_pending_unsubscribes
             .get(security)
             .map(|due_at| due_at.saturating_duration_since(now))
     }
@@ -1348,6 +1533,28 @@ impl DaemonService {
                                 ?security,
                                 delay_ms = self.order_book_unsub_delay.as_millis(),
                                 "scheduled OrderBook delayed unsubscribe after subscriber disconnect"
+                            );
+                        }
+                    }
+                }
+                if feed == MarketDataFeed::Ticker {
+                    if inner
+                        .feed_leases
+                        .has_active_lease(&security, &MarketDataFeed::Ticker)
+                    {
+                        inner.ticker_partial_released.insert(security.clone());
+                    } else {
+                        inner.ticker_partial_released.remove(&security);
+                        inner.ticker_final_released.insert(security.clone());
+                        if inner.ticker_opend_subscribed.contains(&security) {
+                            let due_at = Instant::now() + self.ticker_unsub_delay;
+                            inner
+                                .ticker_pending_unsubscribes
+                                .insert(security.clone(), due_at);
+                            tracing::debug!(
+                                ?security,
+                                delay_ms = self.ticker_unsub_delay.as_millis(),
+                                "scheduled Ticker delayed unsubscribe after subscriber disconnect"
                             );
                         }
                     }

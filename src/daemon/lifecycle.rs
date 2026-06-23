@@ -59,6 +59,8 @@ pub struct DaemonRuntimeConfig {
     pub basic_quote_unsub_drain_interval_ms: u64,
     pub order_book_unsub_delay_ms: u64,
     pub order_book_unsub_drain_interval_ms: u64,
+    pub ticker_unsub_delay_ms: u64,
+    pub ticker_unsub_drain_interval_ms: u64,
 }
 
 impl Default for DaemonRuntimeConfig {
@@ -77,6 +79,8 @@ impl Default for DaemonRuntimeConfig {
             basic_quote_unsub_drain_interval_ms: Self::DEFAULT_BASIC_QUOTE_UNSUB_DRAIN_INTERVAL_MS,
             order_book_unsub_delay_ms: Self::DEFAULT_ORDER_BOOK_UNSUB_DELAY_MS,
             order_book_unsub_drain_interval_ms: Self::DEFAULT_ORDER_BOOK_UNSUB_DRAIN_INTERVAL_MS,
+            ticker_unsub_delay_ms: Self::DEFAULT_TICKER_UNSUB_DELAY_MS,
+            ticker_unsub_drain_interval_ms: Self::DEFAULT_TICKER_UNSUB_DRAIN_INTERVAL_MS,
         }
     }
 }
@@ -105,6 +109,12 @@ impl DaemonRuntimeConfig {
     pub const ORDER_BOOK_UNSUB_DRAIN_INTERVAL_ENV: &'static str =
         "MOO_ORDER_BOOK_UNSUB_DRAIN_INTERVAL_MS";
     pub const DEFAULT_ORDER_BOOK_UNSUB_DRAIN_INTERVAL_MS: u64 = 1_000;
+    pub const TICKER_UNSUB_DELAY_ENV: &'static str = "MOO_TICKER_UNSUB_DELAY_MS";
+    pub const DEFAULT_TICKER_UNSUB_DELAY_MS: u64 = 30_000;
+    pub const DEFAULT_TICKER_UNSUB_DELAY: Duration =
+        Duration::from_millis(Self::DEFAULT_TICKER_UNSUB_DELAY_MS);
+    pub const TICKER_UNSUB_DRAIN_INTERVAL_ENV: &'static str = "MOO_TICKER_UNSUB_DRAIN_INTERVAL_MS";
+    pub const DEFAULT_TICKER_UNSUB_DRAIN_INTERVAL_MS: u64 = 1_000;
 
     pub fn from_env() -> Result<Self, MooError> {
         let mut config = Self::default();
@@ -214,6 +224,28 @@ impl DaemonRuntimeConfig {
                 return Err(MooError::InvalidConfig(format!(
                     "{} must be greater than zero",
                     Self::ORDER_BOOK_UNSUB_DRAIN_INTERVAL_ENV
+                )));
+            }
+        }
+        if let Ok(delay_str) = std::env::var(Self::TICKER_UNSUB_DELAY_ENV) {
+            config.ticker_unsub_delay_ms = delay_str.parse::<u64>().map_err(|err| {
+                MooError::InvalidConfig(format!(
+                    "{} must be a non-negative integer (milliseconds): {err}",
+                    Self::TICKER_UNSUB_DELAY_ENV
+                ))
+            })?;
+        }
+        if let Ok(interval_str) = std::env::var(Self::TICKER_UNSUB_DRAIN_INTERVAL_ENV) {
+            config.ticker_unsub_drain_interval_ms = interval_str.parse::<u64>().map_err(|err| {
+                MooError::InvalidConfig(format!(
+                    "{} must be a positive integer (milliseconds): {err}",
+                    Self::TICKER_UNSUB_DRAIN_INTERVAL_ENV
+                ))
+            })?;
+            if config.ticker_unsub_drain_interval_ms == 0 {
+                return Err(MooError::InvalidConfig(format!(
+                    "{} must be greater than zero",
+                    Self::TICKER_UNSUB_DRAIN_INTERVAL_ENV
                 )));
             }
         }
@@ -332,6 +364,30 @@ pub async fn run_order_book_unsub_drain_loop(
             }
             _ = tokio::time::sleep(interval) => {
                 service.drain_due_order_book_unsubscribes().await;
+            }
+        }
+    }
+}
+
+pub async fn run_ticker_unsub_drain_loop(
+    service: Arc<DaemonService>,
+    interval: Duration,
+    mut shutdown: watch::Receiver<bool>,
+) {
+    if interval.is_zero() {
+        tracing::warn!("Ticker delayed unsubscribe drain loop interval is zero; loop not started");
+        return;
+    }
+    loop {
+        tokio::select! {
+            changed = shutdown.changed() => {
+                if changed.is_err() || *shutdown.borrow() {
+                    tracing::debug!("Ticker delayed unsubscribe drain loop stopping");
+                    return;
+                }
+            }
+            _ = tokio::time::sleep(interval) => {
+                service.drain_due_ticker_unsubscribes().await;
             }
         }
     }

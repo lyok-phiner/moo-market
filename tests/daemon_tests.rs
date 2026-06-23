@@ -2398,6 +2398,292 @@ async fn order_book_unsubscribe_failure_keeps_pending_state_safe() {
 }
 
 #[tokio::test]
+async fn first_ticker_ensure_calls_subscribe_once() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::Ticker])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.subscribe_call_count().await, 1);
+    assert!(service.ticker_is_opend_subscribed(&us_aapl()).await);
+}
+
+#[tokio::test]
+async fn duplicate_ticker_ensure_does_not_duplicate_subscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::Ticker])
+        .await
+        .unwrap();
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::Ticker])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.subscribe_call_count().await, 1);
+}
+
+#[tokio::test]
+async fn second_owner_ticker_ensure_does_not_duplicate_subscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+    let owner1 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(1));
+    let owner2 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(2));
+
+    service
+        .ensure_symbol_feeds_for(owner1, us_aapl(), vec![MarketDataFeed::Ticker])
+        .await
+        .unwrap();
+    service
+        .ensure_symbol_feeds_for(owner2, us_aapl(), vec![MarketDataFeed::Ticker])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.subscribe_call_count().await, 1);
+}
+
+#[tokio::test]
+async fn one_owner_ticker_release_does_not_unsubscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+    let owner1 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(1));
+    let owner2 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(2));
+
+    service
+        .ensure_symbol_feeds_for(owner1, us_aapl(), vec![MarketDataFeed::Ticker])
+        .await
+        .unwrap();
+    service
+        .ensure_symbol_feeds_for(owner2, us_aapl(), vec![MarketDataFeed::Ticker])
+        .await
+        .unwrap();
+
+    service
+        .release_symbol_feeds_for(owner1, us_aapl(), vec![MarketDataFeed::Ticker])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.unsubscribe_call_count().await, 0);
+    assert!(service.ticker_is_opend_subscribed(&us_aapl()).await);
+}
+
+#[tokio::test]
+async fn final_ticker_release_schedules_delayed_unsubscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(41));
+
+    service
+        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Ticker])
+        .await
+        .unwrap();
+    assert!(service.ticker_is_opend_subscribed(&us_aapl()).await);
+
+    service
+        .release_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Ticker])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.unsubscribe_call_count().await, 0);
+    assert_eq!(service.ticker_pending_unsubscribe_count().await, 1);
+}
+
+#[tokio::test]
+async fn ticker_disconnect_schedules_delayed_unsubscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir().join("moo-ticker-disconnect-delayed-test.json"),
+        Duration::from_secs(60),
+    );
+    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(51));
+
+    service
+        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Ticker])
+        .await
+        .unwrap();
+    assert!(service.ticker_is_opend_subscribed(&us_aapl()).await);
+
+    service
+        .remove_subscriber(moo::daemon::SubscriberId(51))
+        .await
+        .unwrap();
+
+    assert_eq!(fake.unsubscribe_call_count().await, 0);
+    assert_eq!(service.ticker_pending_unsubscribe_count().await, 1);
+}
+
+#[tokio::test]
+async fn ensure_before_ticker_unsub_due_cancels_pending() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(61));
+
+    service
+        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Ticker])
+        .await
+        .unwrap();
+    assert!(service.ticker_is_opend_subscribed(&us_aapl()).await);
+
+    service
+        .release_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Ticker])
+        .await
+        .unwrap();
+    assert_eq!(service.ticker_pending_unsubscribe_count().await, 1);
+
+    service
+        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Ticker])
+        .await
+        .unwrap();
+
+    assert_eq!(service.ticker_pending_unsubscribe_count().await, 0);
+}
+
+#[tokio::test]
+async fn draining_due_ticker_unsubscribe_calls_unsubscribe_once() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = crate::DaemonService::with_quote_client_and_ticker_unsub_delay(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_millis(0),
+    );
+    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(71));
+
+    service
+        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Ticker])
+        .await
+        .unwrap();
+    service
+        .release_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Ticker])
+        .await
+        .unwrap();
+
+    service.drain_due_ticker_unsubscribes().await;
+
+    assert_eq!(fake.unsubscribe_call_count().await, 1);
+    assert!(!service.ticker_is_opend_subscribed(&us_aapl()).await);
+    assert_eq!(service.ticker_pending_unsubscribe_count().await, 0);
+
+    service.drain_due_ticker_unsubscribes().await;
+    assert_eq!(fake.unsubscribe_call_count().await, 1);
+}
+
+#[tokio::test]
+async fn not_due_ticker_unsubscribe_does_not_drain() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = crate::DaemonService::with_quote_client_and_ticker_unsub_delay(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+    );
+    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(81));
+
+    service
+        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Ticker])
+        .await
+        .unwrap();
+    service
+        .release_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Ticker])
+        .await
+        .unwrap();
+
+    assert_eq!(service.ticker_pending_unsubscribe_count().await, 1);
+
+    service.drain_due_ticker_unsubscribes().await;
+
+    assert_eq!(fake.unsubscribe_call_count().await, 0);
+    assert_eq!(service.ticker_pending_unsubscribe_count().await, 1);
+}
+
+#[tokio::test]
+async fn ticker_subscribe_failure_keeps_lease_and_safe_status() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_subscribe_error("ticker subscribe unavailable")
+        .await;
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    let ensured = service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::Ticker])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.subscribe_call_count().await, 1);
+    assert!(!service.ticker_is_opend_subscribed(&us_aapl()).await);
+    assert_eq!(ensured.feed_status.ticker, FeedDataStatus::Live);
+}
+
+#[tokio::test]
+async fn ticker_unsubscribe_failure_keeps_pending_state_safe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_unsubscribe_error("ticker unsub unavailable").await;
+    let service = crate::DaemonService::with_quote_client_and_ticker_unsub_delay(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_millis(0),
+    );
+    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(91));
+
+    service
+        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Ticker])
+        .await
+        .unwrap();
+    assert!(service.ticker_is_opend_subscribed(&us_aapl()).await);
+
+    service
+        .release_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Ticker])
+        .await
+        .unwrap();
+
+    service.drain_due_ticker_unsubscribes().await;
+
+    assert_eq!(fake.unsubscribe_call_count().await, 1);
+    assert!(service.ticker_is_opend_subscribed(&us_aapl()).await);
+    assert_eq!(service.ticker_pending_unsubscribe_count().await, 1);
+}
+
+#[tokio::test]
 async fn ticker_view_status_tracks_feed_intent_and_clamps_limit() {
     let fake = Arc::new(FakeQuoteClient::default());
     let service =

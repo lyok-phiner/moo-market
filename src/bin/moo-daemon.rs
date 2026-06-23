@@ -4,7 +4,7 @@ use moo::{
     daemon::{
         cleanup_socket_path, load_persisted_subscriptions_for_startup,
         restore_persisted_subscriptions, run_basic_quote_unsub_drain_loop,
-        run_order_book_unsub_drain_loop,
+        run_order_book_unsub_drain_loop, run_ticker_unsub_drain_loop,
     },
     DaemonRuntimeConfig, DaemonService, IpcServer, IpcServerConfig, MooClient, MooConfig, MooError,
 };
@@ -38,6 +38,8 @@ async fn run() -> Result<(), MooError> {
         basic_quote_unsub_drain_interval_ms = runtime_config.basic_quote_unsub_drain_interval_ms,
         order_book_unsub_delay_ms = runtime_config.order_book_unsub_delay_ms,
         order_book_unsub_drain_interval_ms = runtime_config.order_book_unsub_drain_interval_ms,
+        ticker_unsub_delay_ms = runtime_config.ticker_unsub_delay_ms,
+        ticker_unsub_drain_interval_ms = runtime_config.ticker_unsub_drain_interval_ms,
         "daemon configuration loaded"
     );
 
@@ -150,6 +152,17 @@ async fn run() -> Result<(), MooError> {
         "OrderBook delayed unsubscribe drain loop started"
     );
 
+    let (ticker_unsub_shutdown_tx, ticker_unsub_shutdown_rx) = tokio::sync::watch::channel(false);
+    let mut ticker_unsub_task = tokio::spawn(run_ticker_unsub_drain_loop(
+        Arc::clone(&service),
+        Duration::from_millis(runtime_config.ticker_unsub_drain_interval_ms),
+        ticker_unsub_shutdown_rx,
+    ));
+    tracing::info!(
+        interval_ms = runtime_config.ticker_unsub_drain_interval_ms,
+        "Ticker delayed unsubscribe drain loop started"
+    );
+
     let server = IpcServer::new(
         Arc::clone(&service),
         IpcServerConfig {
@@ -206,6 +219,20 @@ async fn run() -> Result<(), MooError> {
             tracing::warn!(
                 "OrderBook delayed unsubscribe drain loop did not stop in time; aborted"
             );
+        }
+    }
+    let _ = ticker_unsub_shutdown_tx.send(true);
+    match tokio::time::timeout(Duration::from_secs(1), &mut ticker_unsub_task).await {
+        Ok(Ok(())) => tracing::info!("Ticker delayed unsubscribe drain loop stopped"),
+        Ok(Err(err)) if err.is_cancelled() => {
+            tracing::info!("Ticker delayed unsubscribe drain loop cancelled")
+        }
+        Ok(Err(err)) => {
+            tracing::warn!(error = %err, "Ticker delayed unsubscribe drain loop failed")
+        }
+        Err(_) => {
+            ticker_unsub_task.abort();
+            tracing::warn!("Ticker delayed unsubscribe drain loop did not stop in time; aborted");
         }
     }
     service.persist_current_subscriptions().await?;
