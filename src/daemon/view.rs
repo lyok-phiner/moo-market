@@ -1,4 +1,7 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 pub const MAX_TICKER_VIEW_LIMIT: usize = 500;
 pub const MAX_CANDLES_VIEW_LIMIT: usize = 1000;
@@ -28,6 +31,7 @@ pub(crate) fn watchlist_view_from_snapshot(
             let quote = snapshots(&item.security);
             let subscribed = is_subscribed(&item.security, SubType::Basic);
             let has_lease = has_basic_quote_lease(&item.security);
+            let freshness = quote.as_ref().and_then(basic_quote_freshness);
             symbols_by_group
                 .entry(group.clone())
                 .or_default()
@@ -36,7 +40,7 @@ pub(crate) fn watchlist_view_from_snapshot(
                     display: symbol_display(&item.security, item.name.clone()),
                     subscribed,
                     quote_status: basic_quote_feed_status(has_lease, quote.is_some()),
-                    freshness: None,
+                    freshness,
                 });
         }
     }
@@ -72,6 +76,7 @@ pub(crate) fn symbol_view(
 ) -> SymbolView {
     let display = symbol_display(&security, quote.as_ref().and_then(|q| q.name.clone()));
     let quote_view = quote.as_ref().map(quote_view);
+    let freshness = quote.as_ref().and_then(basic_quote_freshness);
     let basic_quote =
         basic_quote_feed_status(feed_requested(&MarketDataFeed::BasicQuote), quote.is_some());
     let kline = KlinePeriod::all()
@@ -100,7 +105,7 @@ pub(crate) fn symbol_view(
             timeline: feed_status_without_data(&MarketDataFeed::Timeline, &feed_requested),
             kline,
         },
-        freshness: None::<DataFreshness>,
+        freshness,
         warnings: Vec::<SymbolViewWarning>::new(),
     }
 }
@@ -210,6 +215,28 @@ fn symbol_display(security: &Security, name: Option<String>) -> SymbolDisplay {
         name,
         label: format!("{market}.{}", security.code),
     }
+}
+
+fn basic_quote_freshness(quote: &BasicQuote) -> Option<DataFreshness> {
+    let update_timestamp = quote.update_timestamp?;
+    if !update_timestamp.is_finite() || update_timestamp < 0.0 {
+        return None;
+    }
+    let last_update_ms = (update_timestamp * 1000.0).round() as i64;
+    let now_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .map(|duration| duration.as_millis().min(i64::MAX as u128) as i64);
+    let age_ms = now_ms.map(|now| now.saturating_sub(last_update_ms).max(0));
+    Some(DataFreshness {
+        last_update_ms: Some(last_update_ms),
+        age_ms,
+        // Phase 033 exposes safe timestamp freshness only. No stale threshold
+        // policy is enforced yet, so use a sentinel max duration and keep live
+        // data from being marked stale.
+        stale_after_ms: i64::MAX,
+        is_stale: false,
+    })
 }
 
 fn quote_view(quote: &BasicQuote) -> QuoteView {

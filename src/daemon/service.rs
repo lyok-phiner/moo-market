@@ -23,7 +23,7 @@ use crate::{
     },
     daemon::{
         fanout::{run_push_router, FanoutState},
-        feed_lease::{FeedLeaseOwner, FeedLeaseTable},
+        feed_lease::{BasicQuoteFeedPolicyState, FeedLeaseOwner, FeedLeaseTable},
         persistence,
         snapshot_cache::SnapshotCache,
         snapshot_query::{fetch_misses, split_cache_hits},
@@ -190,6 +190,10 @@ struct Inner {
     custom_group_cache: Option<CustomGroupCache>,
     custom_group_cache_ttl: Duration,
     feed_leases: FeedLeaseTable,
+    basic_quote_refresh_attempted: HashSet<Security>,
+    basic_quote_refresh_failed: HashSet<Security>,
+    basic_quote_partial_released: HashSet<Security>,
+    basic_quote_final_released: HashSet<Security>,
 }
 
 impl DaemonService {
@@ -489,6 +493,10 @@ impl DaemonService {
                     .feed_leases
                     .ensure(owner, security.clone(), feed.clone());
             }
+            if basic_quote_requested(&feeds) {
+                inner.basic_quote_partial_released.remove(&security);
+                inner.basic_quote_final_released.remove(&security);
+            }
         }
         if basic_quote_requested(&feeds) {
             self.refresh_basic_quote_cache_if_missing(&security).await;
@@ -496,12 +504,39 @@ impl DaemonService {
         Ok(self.symbol_view(security).await)
     }
 
+    pub async fn basic_quote_policy_state(&self, security: &Security) -> BasicQuoteFeedPolicyState {
+        let inner = self.inner.lock().await;
+        let cache_present = inner.snapshots.get(security).is_some();
+        let active = inner
+            .feed_leases
+            .has_active_lease(security, &MarketDataFeed::BasicQuote);
+        if active {
+            if inner.basic_quote_partial_released.contains(security) {
+                BasicQuoteFeedPolicyState::ReleaseRemovedOwnerOthersRemain
+            } else if inner.basic_quote_refresh_failed.contains(security) {
+                BasicQuoteFeedPolicyState::RefreshFailedLeaseRemains
+            } else if cache_present {
+                BasicQuoteFeedPolicyState::ActiveGuiLeaseCacheHit
+            } else if inner.basic_quote_refresh_attempted.contains(security) {
+                BasicQuoteFeedPolicyState::ActiveGuiLeaseCacheMissRefreshAttempted
+            } else {
+                BasicQuoteFeedPolicyState::NoActiveGuiLease { cache_present }
+            }
+        } else if inner.basic_quote_final_released.contains(security) {
+            BasicQuoteFeedPolicyState::AllOwnersReleasedIntentInactive { cache_present }
+        } else {
+            BasicQuoteFeedPolicyState::NoActiveGuiLease { cache_present }
+        }
+    }
+
     async fn refresh_basic_quote_cache_if_missing(&self, security: &Security) {
         {
             let mut inner = self.inner.lock().await;
             if inner.snapshots.get(security).is_some() {
+                inner.basic_quote_refresh_failed.remove(security);
                 return;
             }
+            inner.basic_quote_refresh_attempted.insert(security.clone());
             inner.stats.opend_get_basic_quote_requests += 1;
         }
 
@@ -510,11 +545,17 @@ impl DaemonService {
                 let mut inner = self.inner.lock().await;
                 for result in results {
                     if let Some(quote) = result.quote {
+                        inner.basic_quote_refresh_failed.remove(&quote.security);
                         inner.snapshots.update(quote);
                     }
                 }
             }
             Err(err) => {
+                self.inner
+                    .lock()
+                    .await
+                    .basic_quote_refresh_failed
+                    .insert(security.clone());
                 tracing::warn!(
                     ?security,
                     error = %err,
@@ -534,7 +575,19 @@ impl DaemonService {
         {
             let mut inner = self.inner.lock().await;
             for feed in &feeds {
-                inner.feed_leases.release(owner, &security, feed);
+                if inner.feed_leases.release(owner, &security, feed)
+                    && feed == &MarketDataFeed::BasicQuote
+                {
+                    if inner
+                        .feed_leases
+                        .has_active_lease(&security, &MarketDataFeed::BasicQuote)
+                    {
+                        inner.basic_quote_partial_released.insert(security.clone());
+                    } else {
+                        inner.basic_quote_partial_released.remove(&security);
+                        inner.basic_quote_final_released.insert(security.clone());
+                    }
+                }
             }
         }
         Ok(self.symbol_view(security).await)

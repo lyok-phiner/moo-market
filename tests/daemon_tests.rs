@@ -12,9 +12,9 @@ use std::{
 use moo::{
     daemon::{
         service::{read_subscriptions, write_subscriptions},
-        BootstrapSource, DaemonQuoteClient, DaemonService, DaemonWatchlistClient,
-        PersistedSubscription, SnapshotCache, SubscriberId, SubscriptionTable,
-        WatchlistBootstrapMode, WatchlistGroupSelection,
+        BasicQuoteFeedPolicyState, BootstrapSource, DaemonQuoteClient, DaemonService,
+        DaemonWatchlistClient, PersistedSubscription, SnapshotCache, SubscriberId,
+        SubscriptionTable, WatchlistBootstrapMode, WatchlistGroupSelection,
     },
     opend::{
         OpendRateLimitConfig, OpendRateLimitKey, OpendRateLimitManager, RateLimitMode,
@@ -87,6 +87,14 @@ fn quote(price: f64) -> BasicQuote {
 }
 
 fn quote_for(security: Security, price: f64) -> BasicQuote {
+    quote_for_with_timestamp(security, price, Some(1782093600.0))
+}
+
+fn quote_for_with_timestamp(
+    security: Security,
+    price: f64,
+    update_timestamp: Option<f64>,
+) -> BasicQuote {
     BasicQuote {
         security,
         name: Some("TENCENT".to_string()),
@@ -101,7 +109,7 @@ fn quote_for(security: Security, price: f64) -> BasicQuote {
         turnover_rate: 0.1,
         amplitude: 1.0,
         update_time: Some("2026-06-22 10:00:00".to_string()),
-        update_timestamp: Some(1782093600.0),
+        update_timestamp,
     }
 }
 
@@ -760,6 +768,13 @@ async fn symbol_view_reports_missing_and_cached_quote_without_raw_f64_display() 
     let service =
         DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
 
+    assert_eq!(
+        service.basic_quote_policy_state(&us_aapl()).await,
+        BasicQuoteFeedPolicyState::NoActiveGuiLease {
+            cache_present: false
+        }
+    );
+
     // 1. No lease, no quote → NotRequested
     let missing = service.symbol_view(us_aapl()).await;
     assert_eq!(
@@ -779,12 +794,21 @@ async fn symbol_view_reports_missing_and_cached_quote_without_raw_f64_display() 
         lease_no_quote.feed_status.basic_quote,
         FeedDataStatus::SubscribedNoData
     );
+    assert_eq!(
+        service.basic_quote_policy_state(&us_aapl()).await,
+        BasicQuoteFeedPolicyState::ActiveGuiLeaseCacheMissRefreshAttempted
+    );
     assert!(lease_no_quote.quote.is_none());
 
     // 3. Active lease, cached quote → Live
     service.update_snapshot(quote_for(us_aapl(), 123.45)).await;
     let live = service.symbol_view(us_aapl()).await;
     assert_eq!(live.feed_status.basic_quote, FeedDataStatus::Live);
+    assert_eq!(
+        service.basic_quote_policy_state(&us_aapl()).await,
+        BasicQuoteFeedPolicyState::ActiveGuiLeaseCacheHit
+    );
+    assert!(live.freshness.is_some());
     let quote = live.quote.unwrap();
     assert_eq!(quote.last_price.as_deref(), Some("123.450000"));
     assert_eq!(quote.open_price.as_deref(), Some("439.000000"));
@@ -801,6 +825,49 @@ async fn symbol_view_reports_missing_and_cached_quote_without_raw_f64_display() 
     );
     // Quote data is still returned even without an active lease
     assert!(no_lease_cached.quote.is_some());
+    assert_eq!(
+        service.basic_quote_policy_state(&us_aapl()).await,
+        BasicQuoteFeedPolicyState::AllOwnersReleasedIntentInactive {
+            cache_present: true
+        }
+    );
+}
+
+#[tokio::test]
+async fn basic_quote_freshness_uses_safe_quote_update_timestamp() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service =
+        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
+    service
+        .update_snapshot(quote_for_with_timestamp(
+            us_aapl(),
+            123.0,
+            Some(1782093600.0),
+        ))
+        .await;
+
+    let view = service.symbol_view(us_aapl()).await;
+
+    let freshness = view.freshness.expect("freshness from quote timestamp");
+    assert_eq!(freshness.last_update_ms, Some(1_782_093_600_000));
+    assert!(freshness.age_ms.is_some());
+    assert_eq!(freshness.stale_after_ms, i64::MAX);
+    assert!(!freshness.is_stale);
+}
+
+#[tokio::test]
+async fn basic_quote_freshness_none_without_safe_timestamp() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service =
+        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
+    service
+        .update_snapshot(quote_for_with_timestamp(us_aapl(), 123.0, None))
+        .await;
+
+    let view = service.symbol_view(us_aapl()).await;
+
+    assert!(view.quote.is_some());
+    assert!(view.freshness.is_none());
 }
 
 #[tokio::test]
@@ -881,6 +948,10 @@ async fn ensure_basic_quote_fetch_error_keeps_lease_and_returns_subscribed_no_da
         FeedDataStatus::SubscribedNoData
     );
     assert!(view.quote.is_none());
+    assert_eq!(
+        service.basic_quote_policy_state(&us_aapl()).await,
+        BasicQuoteFeedPolicyState::RefreshFailedLeaseRemains
+    );
     assert_eq!(fake.get_call_count().await, 1);
     assert_eq!(service.stats().await.opend_get_basic_quote_requests, 1);
 }
@@ -1034,6 +1105,10 @@ async fn basic_quote_multi_owner_lease_preserves_live_status() {
         after_one_release.feed_status.basic_quote,
         FeedDataStatus::Live
     );
+    assert_eq!(
+        service.basic_quote_policy_state(&us_aapl()).await,
+        BasicQuoteFeedPolicyState::ReleaseRemovedOwnerOthersRemain
+    );
 
     // Release owner 2 → NotRequested (no active leases)
     service
@@ -1051,6 +1126,12 @@ async fn basic_quote_multi_owner_lease_preserves_live_status() {
     );
     // Quote data still returned
     assert!(after_both_released.quote.is_some());
+    assert_eq!(
+        service.basic_quote_policy_state(&us_aapl()).await,
+        BasicQuoteFeedPolicyState::AllOwnersReleasedIntentInactive {
+            cache_present: true
+        }
+    );
 }
 
 #[tokio::test]

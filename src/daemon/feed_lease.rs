@@ -20,6 +20,21 @@ use std::collections::{HashMap, HashSet};
 use crate::api::{MarketDataFeed, Security};
 use crate::daemon::SubscriberId;
 
+/// Observable daemon-internal BasicQuote policy state.
+///
+/// This is intentionally not exposed through IPC. Service tests use it to
+/// verify that GUI feed lease intent, cache availability, and future OpenD
+/// subscription policy remain separate concepts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BasicQuoteFeedPolicyState {
+    NoActiveGuiLease { cache_present: bool },
+    ActiveGuiLeaseCacheMissRefreshAttempted,
+    ActiveGuiLeaseCacheHit,
+    RefreshFailedLeaseRemains,
+    ReleaseRemovedOwnerOthersRemain,
+    AllOwnersReleasedIntentInactive { cache_present: bool },
+}
+
 /// Owner of a set of feed leases.
 ///
 /// Created from `SubscriberId` when an IPC session is established.
