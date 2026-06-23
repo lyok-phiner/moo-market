@@ -118,6 +118,8 @@ struct FakeQuoteClient {
     get_calls: Mutex<Vec<Vec<Security>>>,
     get_results: Mutex<Vec<GetBasicQuoteResult>>,
     get_error: Mutex<Option<String>>,
+    subscribe_error: Mutex<Option<String>>,
+    unsubscribe_error: Mutex<Option<String>>,
     subscribe_calls: Mutex<Vec<(Vec<Security>, Vec<SubType>)>>,
     unsubscribe_calls: Mutex<Vec<(Vec<Security>, Vec<SubType>)>>,
     watchlist_groups: Mutex<Vec<WatchlistGroup>>,
@@ -140,6 +142,18 @@ impl FakeQuoteClient {
 
     async fn get_call_count(&self) -> usize {
         self.get_calls.lock().await.len()
+    }
+
+    async fn set_subscribe_error(&self, message: impl Into<String>) {
+        *self.subscribe_error.lock().await = Some(message.into());
+    }
+
+    async fn set_unsubscribe_error(&self, message: impl Into<String>) {
+        *self.unsubscribe_error.lock().await = Some(message.into());
+    }
+
+    async fn subscribe_call_count(&self) -> usize {
+        self.subscribe_calls.lock().await.len()
     }
 
     async fn unsubscribe_call_count(&self) -> usize {
@@ -262,6 +276,9 @@ impl DaemonQuoteClient for FakeQuoteClient {
                 .lock()
                 .await
                 .push((securities, sub_types));
+            if let Some(message) = self.subscribe_error.lock().await.clone() {
+                return Err(MooError::OpendNotReady(message));
+            }
             Ok(())
         })
     }
@@ -276,6 +293,9 @@ impl DaemonQuoteClient for FakeQuoteClient {
                 .lock()
                 .await
                 .push((securities, sub_types));
+            if let Some(message) = self.unsubscribe_error.lock().await.clone() {
+                return Err(MooError::OpendNotReady(message));
+            }
             Ok(())
         })
     }
@@ -868,6 +888,240 @@ async fn basic_quote_freshness_none_without_safe_timestamp() {
 
     assert!(view.quote.is_some());
     assert!(view.freshness.is_none());
+}
+
+#[tokio::test]
+async fn first_basic_quote_ensure_calls_subscribe_once() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.subscribe_call_count().await, 1);
+    assert!(service.basic_quote_is_opend_subscribed(&us_aapl()).await);
+}
+
+#[tokio::test]
+async fn duplicate_and_second_owner_basic_quote_ensure_do_not_duplicate_subscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+    let owner1 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(1));
+    let owner2 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(2));
+
+    service
+        .ensure_symbol_feeds_for(owner1, us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+    service
+        .ensure_symbol_feeds_for(owner1, us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+    service
+        .ensure_symbol_feeds_for(owner2, us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.subscribe_call_count().await, 1);
+}
+
+#[tokio::test]
+async fn one_owner_release_does_not_unsubscribe_while_other_remains() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+    let owner1 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(1));
+    let owner2 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(2));
+
+    service
+        .ensure_symbol_feeds_for(owner1, us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+    service
+        .ensure_symbol_feeds_for(owner2, us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+    service
+        .release_symbol_feeds_for(owner1, us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.unsubscribe_call_count().await, 0);
+    assert_eq!(service.basic_quote_pending_unsubscribe_count().await, 0);
+    assert!(service.basic_quote_is_opend_subscribed(&us_aapl()).await);
+}
+
+#[tokio::test]
+async fn final_basic_quote_release_schedules_delayed_unsubscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+    let released = service
+        .release_symbol_feeds(us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+
+    assert_eq!(
+        released.feed_status.basic_quote,
+        FeedDataStatus::NotRequested
+    );
+    assert_eq!(fake.unsubscribe_call_count().await, 0);
+    assert_eq!(service.basic_quote_pending_unsubscribe_count().await, 1);
+}
+
+#[tokio::test]
+async fn final_owner_disconnect_schedules_delayed_unsubscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let temp_path = std::env::temp_dir().join(format!(
+        "moo-test-basic-quote-disconnect-{}.json",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_file(&temp_path);
+    let service =
+        DaemonService::with_quote_client(fake.clone(), temp_path.clone(), Duration::from_secs(60));
+    let subscriber = moo::daemon::SubscriberId(77);
+
+    service
+        .ensure_symbol_feeds_for(
+            moo::daemon::FeedLeaseOwner(subscriber),
+            us_aapl(),
+            vec![MarketDataFeed::BasicQuote],
+        )
+        .await
+        .unwrap();
+    service.remove_subscriber(subscriber).await.unwrap();
+
+    assert_eq!(fake.unsubscribe_call_count().await, 0);
+    assert_eq!(service.basic_quote_pending_unsubscribe_count().await, 1);
+    let _ = std::fs::remove_file(&temp_path);
+}
+
+#[tokio::test]
+async fn ensure_before_delayed_unsubscribe_due_cancels_pending_unsubscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+    service
+        .release_symbol_feeds(us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+    assert_eq!(service.basic_quote_pending_unsubscribe_count().await, 1);
+    service
+        .ensure_symbol_feeds_for(
+            moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(2)),
+            us_aapl(),
+            vec![MarketDataFeed::BasicQuote],
+        )
+        .await
+        .unwrap();
+    service.drain_due_basic_quote_unsubscribes().await;
+
+    assert_eq!(service.basic_quote_pending_unsubscribe_count().await, 0);
+    assert_eq!(fake.subscribe_call_count().await, 1);
+    assert_eq!(fake.unsubscribe_call_count().await, 0);
+}
+
+#[tokio::test]
+async fn draining_due_basic_quote_unsubscribe_calls_unsubscribe_once() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+    service
+        .release_symbol_feeds(us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+    service.drain_due_basic_quote_unsubscribes().await;
+    service.drain_due_basic_quote_unsubscribes().await;
+
+    assert_eq!(fake.unsubscribe_call_count().await, 1);
+    assert!(!service.basic_quote_is_opend_subscribed(&us_aapl()).await);
+}
+
+#[tokio::test]
+async fn basic_quote_subscribe_failure_keeps_gui_lease_and_safe_status() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_subscribe_error("simulated subscribe failure")
+        .await;
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    let view = service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.subscribe_call_count().await, 1);
+    assert!(!service.basic_quote_is_opend_subscribed(&us_aapl()).await);
+    assert_eq!(
+        view.feed_status.basic_quote,
+        FeedDataStatus::SubscribedNoData
+    );
+}
+
+#[tokio::test]
+async fn basic_quote_unsubscribe_failure_keeps_pending_state_safe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_unsubscribe_error("simulated unsubscribe failure")
+        .await;
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+    service
+        .release_symbol_feeds(us_aapl(), vec![MarketDataFeed::BasicQuote])
+        .await
+        .unwrap();
+    service.drain_due_basic_quote_unsubscribes().await;
+
+    assert_eq!(fake.unsubscribe_call_count().await, 1);
+    assert!(service.basic_quote_is_opend_subscribed(&us_aapl()).await);
+    assert_eq!(service.basic_quote_pending_unsubscribe_count().await, 1);
 }
 
 #[tokio::test]

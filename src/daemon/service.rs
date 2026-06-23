@@ -194,6 +194,10 @@ struct Inner {
     basic_quote_refresh_failed: HashSet<Security>,
     basic_quote_partial_released: HashSet<Security>,
     basic_quote_final_released: HashSet<Security>,
+    basic_quote_opend_subscribed: HashSet<Security>,
+    basic_quote_pending_unsubscribes: HashSet<Security>,
+    basic_quote_subscribe_failed: HashSet<Security>,
+    basic_quote_unsubscribe_failed: HashSet<Security>,
 }
 
 impl DaemonService {
@@ -486,22 +490,64 @@ impl DaemonService {
         security: Security,
         feeds: Vec<MarketDataFeed>,
     ) -> Result<SymbolView, MooError> {
-        {
+        let should_prepare_basic_quote = {
             let mut inner = self.inner.lock().await;
+            let mut first_basic_quote_lease = false;
             for feed in &feeds {
-                inner
+                let inserted = inner
                     .feed_leases
                     .ensure(owner, security.clone(), feed.clone());
+                if inserted && feed == &MarketDataFeed::BasicQuote {
+                    first_basic_quote_lease = inner.feed_leases.owner_count(&security, feed) == 1;
+                }
             }
             if basic_quote_requested(&feeds) {
                 inner.basic_quote_partial_released.remove(&security);
                 inner.basic_quote_final_released.remove(&security);
+                inner.basic_quote_pending_unsubscribes.remove(&security);
             }
+            basic_quote_requested(&feeds) && first_basic_quote_lease
+        };
+        if should_prepare_basic_quote {
+            self.ensure_basic_quote_opend_subscription(&security).await;
         }
         if basic_quote_requested(&feeds) {
             self.refresh_basic_quote_cache_if_missing(&security).await;
         }
         Ok(self.symbol_view(security).await)
+    }
+
+    async fn ensure_basic_quote_opend_subscription(&self, security: &Security) {
+        {
+            let inner = self.inner.lock().await;
+            if inner.basic_quote_opend_subscribed.contains(security) {
+                return;
+            }
+        }
+        match self
+            .client
+            .subscribe(vec![security.clone()], vec![SubType::Basic])
+            .await
+        {
+            Ok(()) => {
+                let mut inner = self.inner.lock().await;
+                inner.basic_quote_opend_subscribed.insert(security.clone());
+                inner.basic_quote_subscribe_failed.remove(security);
+                inner.stats.opend_subscribe_requests += 1;
+            }
+            Err(err) => {
+                self.inner
+                    .lock()
+                    .await
+                    .basic_quote_subscribe_failed
+                    .insert(security.clone());
+                tracing::warn!(
+                    ?security,
+                    error = %err,
+                    "BasicQuote OpenD subscribe failed during EnsureSymbolFeeds"
+                );
+            }
+        }
     }
 
     pub async fn basic_quote_policy_state(&self, security: &Security) -> BasicQuoteFeedPolicyState {
@@ -586,11 +632,85 @@ impl DaemonService {
                     } else {
                         inner.basic_quote_partial_released.remove(&security);
                         inner.basic_quote_final_released.insert(security.clone());
+                        if inner.basic_quote_opend_subscribed.contains(&security) {
+                            inner
+                                .basic_quote_pending_unsubscribes
+                                .insert(security.clone());
+                        }
                     }
                 }
             }
         }
         Ok(self.symbol_view(security).await)
+    }
+
+    pub async fn basic_quote_pending_unsubscribe_count(&self) -> usize {
+        self.inner
+            .lock()
+            .await
+            .basic_quote_pending_unsubscribes
+            .len()
+    }
+
+    pub async fn basic_quote_is_opend_subscribed(&self, security: &Security) -> bool {
+        self.inner
+            .lock()
+            .await
+            .basic_quote_opend_subscribed
+            .contains(security)
+    }
+
+    pub async fn drain_due_basic_quote_unsubscribes(&self) {
+        let due = {
+            let mut inner = self.inner.lock().await;
+            inner
+                .basic_quote_pending_unsubscribes
+                .drain()
+                .collect::<Vec<_>>()
+        };
+        for security in due {
+            self.run_basic_quote_unsubscribe_if_still_due(security)
+                .await;
+        }
+    }
+
+    async fn run_basic_quote_unsubscribe_if_still_due(&self, security: Security) {
+        {
+            let inner = self.inner.lock().await;
+            if inner
+                .feed_leases
+                .has_active_lease(&security, &MarketDataFeed::BasicQuote)
+                || !inner.basic_quote_opend_subscribed.contains(&security)
+            {
+                return;
+            }
+        }
+        match self
+            .client
+            .unsubscribe(vec![security.clone()], vec![SubType::Basic])
+            .await
+        {
+            Ok(()) => {
+                let mut inner = self.inner.lock().await;
+                inner.basic_quote_opend_subscribed.remove(&security);
+                inner.basic_quote_unsubscribe_failed.remove(&security);
+                inner.stats.opend_unsubscribe_requests += 1;
+            }
+            Err(err) => {
+                let mut inner = self.inner.lock().await;
+                inner
+                    .basic_quote_pending_unsubscribes
+                    .insert(security.clone());
+                inner
+                    .basic_quote_unsubscribe_failed
+                    .insert(security.clone());
+                tracing::warn!(
+                    ?security,
+                    error = %err,
+                    "BasicQuote delayed OpenD unsubscribe failed"
+                );
+            }
+        }
     }
 
     /// Compatibility helper for tests.
@@ -812,9 +932,25 @@ impl DaemonService {
         // Clean up feed leases owned by this subscriber
         {
             let mut inner = self.inner.lock().await;
-            inner
+            let released = inner
                 .feed_leases
                 .release_all_for_owner(FeedLeaseOwner(subscriber_id));
+            for (security, feed) in released {
+                if feed == MarketDataFeed::BasicQuote {
+                    if inner
+                        .feed_leases
+                        .has_active_lease(&security, &MarketDataFeed::BasicQuote)
+                    {
+                        inner.basic_quote_partial_released.insert(security);
+                    } else {
+                        inner.basic_quote_partial_released.remove(&security);
+                        inner.basic_quote_final_released.insert(security.clone());
+                        if inner.basic_quote_opend_subscribed.contains(&security) {
+                            inner.basic_quote_pending_unsubscribes.insert(security);
+                        }
+                    }
+                }
+            }
         }
         let emptied = {
             let mut inner = self.inner.lock().await;
