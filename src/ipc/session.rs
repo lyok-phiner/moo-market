@@ -8,8 +8,9 @@ use tokio::{
 use crate::{
     daemon::{DaemonEvent, DaemonService, SubscriberId, SubscriptionKey},
     ipc::{
-        handlers::handle_request, read_framed_message_checked, writer::write_response, IpcCodec,
-        IpcFrameReadError, IpcMessage, IpcResponse, JsonIpcCodec, DEFAULT_MAX_FRAME_LEN,
+        handlers::handle_request, read_framed_message_checked, writer::write_event,
+        writer::write_response, IpcCodec, IpcFrameReadError, IpcMessage, IpcRequest, IpcResponse,
+        JsonIpcCodec, DEFAULT_MAX_FRAME_LEN,
     },
     MooError,
 };
@@ -55,17 +56,24 @@ where
         tokio::spawn(async move { push_loop(&mut receiver, &writer, codec.as_ref()).await })
     };
 
+    let event_task = Arc::new(tokio::sync::Mutex::new(None::<tokio::task::JoinHandle<()>>));
+
     let read_result = read_loop(
         &mut reader,
         &writer,
         codec.as_ref(),
+        &codec,
         &service,
         subscriber_id,
         &interests,
+        &event_task,
     )
     .await;
 
     write_task.abort();
+    if let Some(handle) = event_task.lock().await.take() {
+        handle.abort();
+    }
     let cleanup_result = service.remove_subscriber(subscriber_id).await;
     tracing::info!(
         ?subscriber_id,
@@ -74,17 +82,20 @@ where
     read_result.and(cleanup_result)
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn read_loop<R, W>(
     reader: &mut R,
     writer: &Arc<Mutex<W>>,
     codec: &dyn IpcCodec,
+    codec_arc: &Arc<dyn IpcCodec>,
     service: &DaemonService,
     subscriber_id: SubscriberId,
     interests: &Arc<Mutex<HashSet<SubscriptionKey>>>,
+    event_task: &Arc<tokio::sync::Mutex<Option<tokio::task::JoinHandle<()>>>>,
 ) -> Result<(), MooError>
 where
     R: AsyncRead + Unpin,
-    W: AsyncWrite + Unpin,
+    W: AsyncWrite + Unpin + Send + 'static,
 {
     loop {
         let bytes = match read_framed_message_checked(reader, DEFAULT_MAX_FRAME_LEN).await {
@@ -96,9 +107,45 @@ where
             Err(IpcFrameReadError::Malformed(err)) => return Err(err),
         };
         match codec.decode(&bytes)? {
-            IpcMessage::Request(request) => {
-                handle_request(writer, codec, service, subscriber_id, interests, request).await?;
-            }
+            IpcMessage::Request(request) => match request {
+                IpcRequest::SubscribeEvents { request_id } => {
+                    let mut ev_task = event_task.lock().await;
+                    if ev_task.is_some() {
+                        // Already subscribed
+                        write_response(writer, codec, IpcResponse::EventsSubscribed { request_id })
+                            .await?;
+                    } else {
+                        let mut rx = service.subscribe_events().await;
+                        let event_writer = Arc::clone(writer);
+                        let event_codec = Arc::clone(codec_arc);
+                        let handle = tokio::spawn(async move {
+                            loop {
+                                match rx.recv().await {
+                                    Ok(event) => {
+                                        if write_event(&event_writer, event_codec.as_ref(), event)
+                                            .await
+                                            .is_err()
+                                        {
+                                            break;
+                                        }
+                                    }
+                                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                                        continue
+                                    }
+                                }
+                            }
+                        });
+                        *ev_task = Some(handle);
+                        write_response(writer, codec, IpcResponse::EventsSubscribed { request_id })
+                            .await?;
+                    }
+                }
+                _ => {
+                    handle_request(writer, codec, service, subscriber_id, interests, request)
+                        .await?;
+                }
+            },
             IpcMessage::Response(_) => {
                 write_response(
                     writer,

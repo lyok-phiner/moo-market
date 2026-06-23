@@ -67,6 +67,9 @@ pub enum IpcRequest {
         symbol: Security,
         feeds: Vec<MarketDataFeed>,
     },
+    SubscribeEvents {
+        request_id: Option<u64>,
+    },
     RefreshWatchlist {
         request_id: Option<u64>,
     },
@@ -124,6 +127,9 @@ pub enum IpcResponse {
     UnsubscribeError {
         request_id: Option<u64>,
         message: String,
+    },
+    EventsSubscribed {
+        request_id: Option<u64>,
     },
     GetSnapshotResult {
         request_id: Option<u64>,

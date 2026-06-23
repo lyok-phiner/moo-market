@@ -574,9 +574,15 @@ where
                 }
             }
         }
+        IpcRequest::SubscribeEvents { request_id } => {
+            // SubscribeEvents is handled in session.rs read_loop.
+            // This arm exists for pattern exhaustiveness.
+            write_response(writer, codec, IpcResponse::EventsSubscribed { request_id }).await
+        }
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn handle_watchlist_modify<W>(
     writer: &Arc<Mutex<W>>,
     codec: &dyn IpcCodec,

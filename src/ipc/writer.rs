@@ -7,7 +7,6 @@ use crate::{
     MooError,
 };
 
-#[allow(dead_code)]
 pub(crate) async fn write_event<W>(
     writer: &Arc<Mutex<W>>,
     codec: &dyn IpcCodec,

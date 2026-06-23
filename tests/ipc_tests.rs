@@ -636,3 +636,21 @@ fn existing_request_response_ipc_roundtrip_with_event_variant() {
     let decoded: IpcMessage = codec.decode(&encoded).unwrap();
     assert_eq!(decoded, response);
 }
+
+#[test]
+fn subscribe_events_request_response_roundtrip() {
+    let codec = JsonIpcCodec;
+    let request = IpcMessage::Request(IpcRequest::SubscribeEvents {
+        request_id: Some(42),
+    });
+    let encoded = codec.encode(&request).unwrap();
+    let decoded: IpcMessage = codec.decode(&encoded).unwrap();
+    assert_eq!(decoded, request);
+
+    let response = IpcMessage::Response(IpcResponse::EventsSubscribed {
+        request_id: Some(42),
+    });
+    let encoded = codec.encode(&response).unwrap();
+    let decoded: IpcMessage = codec.decode(&encoded).unwrap();
+    assert_eq!(decoded, response);
+}
