@@ -1,11 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
+pub const MAX_TICKER_VIEW_LIMIT: usize = 500;
+
 use crate::{
     api::{
         BasicQuote, DataFreshness, FeedDataStatus, KlineFeedStatus, KlinePeriod, Market,
-        MarketDataFeed, QuoteView, Security, SubType, SymbolDisplay, SymbolFeedStatus, SymbolView,
-        SymbolViewWarning, WatchlistGroupView, WatchlistSnapshot, WatchlistSymbolView,
-        WatchlistView,
+        MarketDataFeed, OrderBookView, QuoteView, Security, SubType, SymbolDisplay,
+        SymbolFeedStatus, SymbolView, SymbolViewWarning, TickerView, WatchlistGroupView,
+        WatchlistSnapshot, WatchlistSymbolView, WatchlistView,
     },
     daemon::{SubscriptionKey, SubscriptionTable},
 };
@@ -103,6 +105,27 @@ pub(crate) fn symbol_view(
     }
 }
 
+pub(crate) fn order_book_view(security: Security, requested: bool) -> OrderBookView {
+    OrderBookView {
+        symbol: security,
+        bids: Vec::new(),
+        asks: Vec::new(),
+        update_time: None,
+        freshness: None,
+        status: feed_status_for_empty_cache(requested),
+    }
+}
+
+pub(crate) fn ticker_view(security: Security, requested: bool, limit: usize) -> TickerView {
+    let _clamped_limit = limit.min(MAX_TICKER_VIEW_LIMIT);
+    TickerView {
+        symbol: security,
+        items: Vec::new(),
+        freshness: None,
+        status: feed_status_for_empty_cache(requested),
+    }
+}
+
 pub(crate) fn feed_keys(
     symbol: &Security,
     feeds: &[MarketDataFeed],
@@ -127,15 +150,19 @@ pub(crate) fn is_basic_subscribed(
         || restored.contains(&SubscriptionKey::new(security.clone(), SubType::Basic))
 }
 
-fn feed_status_without_data(
-    feed: &MarketDataFeed,
-    feed_requested: &impl Fn(&MarketDataFeed) -> bool,
-) -> FeedDataStatus {
-    if feed_requested(feed) {
+fn feed_status_for_empty_cache(requested: bool) -> FeedDataStatus {
+    if requested {
         FeedDataStatus::SubscribedNoData
     } else {
         FeedDataStatus::NotRequested
     }
+}
+
+fn feed_status_without_data(
+    feed: &MarketDataFeed,
+    feed_requested: &impl Fn(&MarketDataFeed) -> bool,
+) -> FeedDataStatus {
+    feed_status_for_empty_cache(feed_requested(feed))
 }
 
 fn quote_status(quote: Option<&BasicQuote>, subscribed: bool) -> FeedDataStatus {

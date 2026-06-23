@@ -68,6 +68,34 @@ where
             )
             .await
         }
+        IpcRequest::GetOrderBookView { request_id, symbol } => {
+            tracing::info!(?request_id, symbol = ?symbol, "IPC GetOrderBookView request");
+            write_response(
+                writer,
+                codec,
+                IpcResponse::OrderBookView {
+                    request_id,
+                    view: service.order_book_view(symbol).await,
+                },
+            )
+            .await
+        }
+        IpcRequest::GetTickerView {
+            request_id,
+            symbol,
+            limit,
+        } => {
+            tracing::info!(?request_id, symbol = ?symbol, limit, "IPC GetTickerView request");
+            write_response(
+                writer,
+                codec,
+                IpcResponse::TickerView {
+                    request_id,
+                    view: service.ticker_view(symbol, limit).await,
+                },
+            )
+            .await
+        }
         IpcRequest::EnsureSymbolFeeds {
             request_id,
             symbol,

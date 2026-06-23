@@ -5,10 +5,10 @@ use moo::{
     },
     BasicQuote, CustomGroupMutationResult, CustomGroupMutationStatus, CustomGroupSetResult,
     CustomGroupSymbolOp, FeedDataStatus, GetSnapshotResult, GetSnapshotSource, IpcMessage,
-    IpcRequest, IpcResponse, JsonIpcCodec, KlinePeriod, Market, MarketDataFeed, Security, SubType,
-    SymbolDisplay, SymbolFeedStatus, SymbolView, WatchlistGroup, WatchlistGroupType,
-    WatchlistGroupView, WatchlistLoadStatus, WatchlistModifyOp, WatchlistSnapshot, WatchlistSource,
-    WatchlistView,
+    IpcRequest, IpcResponse, JsonIpcCodec, KlinePeriod, Market, MarketDataFeed, OrderBookLevelView,
+    OrderBookView, Security, SubType, SymbolDisplay, SymbolFeedStatus, SymbolView, TickerItemView,
+    TickerView, WatchlistGroup, WatchlistGroupType, WatchlistGroupView, WatchlistLoadStatus,
+    WatchlistModifyOp, WatchlistSnapshot, WatchlistSource, WatchlistView,
 };
 use tokio::io::duplex;
 
@@ -73,6 +73,26 @@ fn sample_symbol_view() -> SymbolView {
         },
         freshness: None,
         warnings: Vec::new(),
+    }
+}
+
+fn sample_order_book_view() -> OrderBookView {
+    OrderBookView {
+        symbol: us_aapl(),
+        bids: Vec::<OrderBookLevelView>::new(),
+        asks: Vec::<OrderBookLevelView>::new(),
+        update_time: None,
+        freshness: None,
+        status: FeedDataStatus::NotRequested,
+    }
+}
+
+fn sample_ticker_view() -> TickerView {
+    TickerView {
+        symbol: us_aapl(),
+        items: Vec::<TickerItemView>::new(),
+        freshness: None,
+        status: FeedDataStatus::NotRequested,
     }
 }
 
@@ -180,6 +200,15 @@ fn ipc_message_variants_serialize() {
             request_id: Some(52),
             symbol: us_aapl(),
         }),
+        IpcMessage::Request(IpcRequest::GetOrderBookView {
+            request_id: Some(55),
+            symbol: us_aapl(),
+        }),
+        IpcMessage::Request(IpcRequest::GetTickerView {
+            request_id: Some(56),
+            symbol: us_aapl(),
+            limit: 500,
+        }),
         IpcMessage::Request(IpcRequest::EnsureSymbolFeeds {
             request_id: Some(53),
             symbol: us_aapl(),
@@ -266,6 +295,18 @@ fn ipc_message_variants_serialize() {
         IpcMessage::Response(IpcResponse::SymbolView {
             request_id: Some(52),
             view: sample_symbol_view(),
+        }),
+        IpcMessage::Response(IpcResponse::OrderBookView {
+            request_id: Some(55),
+            view: sample_order_book_view(),
+        }),
+        IpcMessage::Response(IpcResponse::TickerView {
+            request_id: Some(56),
+            view: sample_ticker_view(),
+        }),
+        IpcMessage::Response(IpcResponse::MarketDataViewError {
+            request_id: Some(57),
+            message: "view error".to_string(),
         }),
         IpcMessage::Response(IpcResponse::SymbolFeedsAck {
             request_id: Some(53),

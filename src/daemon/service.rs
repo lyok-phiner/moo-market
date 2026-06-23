@@ -16,9 +16,9 @@ use tokio::{
 use crate::{
     api::{
         BasicQuote, BasicQuoteStream, CustomGroupMutationResult, CustomGroupSetResult,
-        GetBasicQuoteResult, GetSnapshotResult, MarketDataFeed, MooClient, Security, SubType,
-        SymbolView, WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
-        WatchlistSnapshot, WatchlistView,
+        GetBasicQuoteResult, GetSnapshotResult, MarketDataFeed, MooClient, OrderBookView, Security,
+        SubType, SymbolView, TickerView, WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem,
+        WatchlistModifyOp, WatchlistSnapshot, WatchlistView,
     },
     daemon::{
         fanout::{run_push_router, FanoutState},
@@ -30,8 +30,8 @@ use crate::{
             PersistedSubscription, SubscriberId, SubscriptionKey, SubscriptionTable,
         },
         view::{
-            basic_quote_requested, feed_keys, is_basic_subscribed, symbol_view,
-            watchlist_view_from_snapshot,
+            basic_quote_requested, feed_keys, is_basic_subscribed, order_book_view, symbol_view,
+            ticker_view, watchlist_view_from_snapshot,
         },
         watchlist::{
             add_symbols_to_custom_group, build_watchlist_snapshot, get_custom_group_symbols,
@@ -497,6 +497,22 @@ impl DaemonService {
             }
         }
         Ok(self.symbol_view(security).await)
+    }
+
+    pub async fn order_book_view(&self, security: Security) -> OrderBookView {
+        let inner = self.inner.lock().await;
+        let requested = inner
+            .gui_feed_intents
+            .contains(&(security.clone(), MarketDataFeed::OrderBook));
+        order_book_view(security, requested)
+    }
+
+    pub async fn ticker_view(&self, security: Security, limit: usize) -> TickerView {
+        let inner = self.inner.lock().await;
+        let requested = inner
+            .gui_feed_intents
+            .contains(&(security.clone(), MarketDataFeed::Ticker));
+        ticker_view(security, requested, limit)
     }
 
     pub async fn modify_configured_watchlist(

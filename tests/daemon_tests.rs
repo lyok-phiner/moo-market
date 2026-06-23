@@ -21,8 +21,8 @@ use moo::{
         RateLimitPolicy,
     },
     BasicQuote, BasicQuoteStream, FeedDataStatus, GetBasicQuoteResult, GetSnapshotSource,
-    KlinePeriod, Market, MarketDataFeed, MooError, Security, SubType, WatchlistGroup,
-    WatchlistGroupType, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
+    KlinePeriod, Market, MarketDataFeed, MooError, Security, SubType, TickerItemView,
+    WatchlistGroup, WatchlistGroupType, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
     WatchlistSecurityType,
 };
 use tokio::sync::Mutex;
@@ -777,6 +777,117 @@ async fn ensure_and_release_symbol_feeds_track_display_intent_without_subscripti
     assert!(released.feed_status.kline.iter().any(|status| {
         status.period == KlinePeriod::Min1 && status.status == FeedDataStatus::SubscribedNoData
     }));
+}
+
+#[tokio::test]
+async fn order_book_view_status_tracks_feed_intent() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service =
+        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
+
+    let initial = service.order_book_view(us_aapl()).await;
+    assert_eq!(initial.status, FeedDataStatus::NotRequested);
+    assert!(initial.bids.is_empty());
+    assert!(initial.asks.is_empty());
+    assert!(initial.freshness.is_none());
+
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::OrderBook])
+        .await
+        .unwrap();
+    let requested = service.order_book_view(us_aapl()).await;
+    assert_eq!(requested.status, FeedDataStatus::SubscribedNoData);
+    assert!(requested.bids.is_empty());
+    assert!(requested.asks.is_empty());
+
+    service
+        .release_symbol_feeds(us_aapl(), vec![MarketDataFeed::OrderBook])
+        .await
+        .unwrap();
+    let released = service.order_book_view(us_aapl()).await;
+    assert_eq!(released.status, FeedDataStatus::NotRequested);
+}
+
+#[tokio::test]
+async fn ticker_view_status_tracks_feed_intent_and_clamps_limit() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service =
+        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
+
+    let initial = service.ticker_view(us_aapl(), 999).await;
+    assert_eq!(initial.status, FeedDataStatus::NotRequested);
+    assert!(initial.items.is_empty());
+    assert!(initial.freshness.is_none());
+
+    service
+        .ensure_symbol_feeds(
+            us_aapl(),
+            vec![MarketDataFeed::Ticker, MarketDataFeed::Ticker],
+        )
+        .await
+        .unwrap();
+    let requested = service.ticker_view(us_aapl(), 999).await;
+    assert_eq!(requested.status, FeedDataStatus::SubscribedNoData);
+    assert!(requested.items.len() <= 500);
+    assert!(requested.items.is_empty());
+
+    service
+        .release_symbol_feeds(us_aapl(), vec![MarketDataFeed::Ticker])
+        .await
+        .unwrap();
+    let released = service.ticker_view(us_aapl(), 1).await;
+    assert_eq!(released.status, FeedDataStatus::NotRequested);
+}
+
+#[tokio::test]
+async fn release_orderbook_ticker_without_matching_ensure_is_safe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service =
+        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
+
+    service
+        .release_symbol_feeds(
+            us_aapl(),
+            vec![MarketDataFeed::OrderBook, MarketDataFeed::Ticker],
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        service.order_book_view(us_aapl()).await.status,
+        FeedDataStatus::NotRequested
+    );
+    assert_eq!(
+        service.ticker_view(us_aapl(), 500).await.status,
+        FeedDataStatus::NotRequested
+    );
+}
+
+#[test]
+fn ticker_view_limit_policy_constant_is_500() {
+    assert_eq!(moo::daemon::MAX_TICKER_VIEW_LIMIT, 500);
+}
+
+#[test]
+fn orderbook_and_ticker_view_empty_payloads_serialize() {
+    let order_book = moo::OrderBookView {
+        symbol: us_aapl(),
+        bids: Vec::new(),
+        asks: Vec::new(),
+        update_time: None,
+        freshness: None,
+        status: FeedDataStatus::NotRequested,
+    };
+    let ticker = moo::TickerView {
+        symbol: us_aapl(),
+        items: Vec::<TickerItemView>::new(),
+        freshness: None,
+        status: FeedDataStatus::NotRequested,
+    };
+
+    let json = serde_json::to_string(&(order_book.clone(), ticker.clone())).unwrap();
+    let decoded: (moo::OrderBookView, moo::TickerView) = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, (order_book, ticker));
 }
 
 #[test]
