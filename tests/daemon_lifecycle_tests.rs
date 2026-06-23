@@ -13,8 +13,8 @@ use moo::{
         DaemonWatchlistClient,
     },
     daemon::{
-        run_basic_quote_unsub_drain_loop, run_order_book_unsub_drain_loop,
-        run_ticker_unsub_drain_loop, FeedLeaseOwner,
+        run_basic_quote_unsub_drain_loop, run_kline_unsub_drain_loop,
+        run_order_book_unsub_drain_loop, run_ticker_unsub_drain_loop, FeedLeaseOwner,
     },
     ipc::{IpcCodec, JsonIpcCodec},
     prepare_socket_path, BasicQuotePolicyStats, BasicQuoteStream, DaemonQuoteClient,
@@ -685,6 +685,82 @@ async fn order_book_unsub_drain_loop_drains_due_pending_unsubscribe() {
 
     let _ = shutdown_tx.send(true);
     loop_task.await.unwrap();
+}
+
+#[tokio::test]
+async fn kline_unsub_drain_loop_drains_due_pending_unsubscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = Arc::new(DaemonService::with_quote_client_and_kline_unsub_delay(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+        Duration::from_millis(0),
+        Duration::from_millis(0),
+        Duration::from_millis(0),
+        Duration::from_millis(0),
+    ));
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    let loop_task = tokio::spawn(run_kline_unsub_drain_loop(
+        Arc::clone(&service),
+        Duration::from_millis(5),
+        shutdown_rx,
+    ));
+
+    service
+        .ensure_symbol_feeds_for(
+            FeedLeaseOwner(SubscriberId(1)),
+            us_aapl(),
+            vec![MarketDataFeed::Kline {
+                period: KlinePeriod::Min1,
+            }],
+        )
+        .await
+        .unwrap();
+    service
+        .release_symbol_feeds_for(
+            FeedLeaseOwner(SubscriberId(1)),
+            us_aapl(),
+            vec![MarketDataFeed::Kline {
+                period: KlinePeriod::Min1,
+            }],
+        )
+        .await
+        .unwrap();
+
+    wait_until(Duration::from_millis(200), || {
+        let fake = fake.clone();
+        async move { fake.unsubscribe_call_count().await == 1 }
+    })
+    .await;
+
+    let _ = shutdown_tx.send(true);
+    loop_task.await.unwrap();
+}
+
+#[tokio::test]
+async fn kline_unsub_drain_loop_stops_on_shutdown_before_tick() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = Arc::new(DaemonService::with_quote_client_and_kline_unsub_delay(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+        Duration::from_millis(0),
+        Duration::from_millis(0),
+        Duration::from_millis(0),
+        Duration::from_millis(0),
+    ));
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    let loop_task = tokio::spawn(run_kline_unsub_drain_loop(
+        service,
+        Duration::from_secs(60),
+        shutdown_rx,
+    ));
+
+    let _ = shutdown_tx.send(true);
+    tokio::time::timeout(Duration::from_millis(100), loop_task)
+        .await
+        .unwrap()
+        .unwrap();
 }
 
 async fn wait_until<F, Fut>(timeout: Duration, mut condition: F)

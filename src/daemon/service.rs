@@ -1390,6 +1390,20 @@ impl DaemonService {
             .map(|due_at| due_at.saturating_duration_since(now))
     }
 
+    pub async fn kline_pending_unsubscribe_due_in(
+        &self,
+        security: &Security,
+        period: KlinePeriod,
+    ) -> Option<Duration> {
+        let key = (security.clone(), period);
+        let inner = self.inner.lock().await;
+        let now = Instant::now();
+        inner
+            .kline_pending_unsubscribes
+            .get(&key)
+            .map(|due_at| due_at.saturating_duration_since(now))
+    }
+
     async fn ensure_kline_opend_subscription(&self, security: &Security, period: KlinePeriod) {
         let key = (security.clone(), period);
         {

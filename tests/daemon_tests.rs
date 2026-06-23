@@ -2808,6 +2808,334 @@ async fn final_kline_release_schedules_delayed_unsubscribe() {
     assert_eq!(fake.unsubscribe_call_count().await, 0);
 }
 
+// ---- Kline policy transition backfill (Phase 049) ----
+
+#[tokio::test]
+async fn kline_duplicate_ensure_does_not_duplicate_subscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    service
+        .ensure_symbol_feeds(
+            us_aapl(),
+            vec![MarketDataFeed::Kline {
+                period: KlinePeriod::Day,
+            }],
+        )
+        .await
+        .unwrap();
+    service
+        .ensure_symbol_feeds(
+            us_aapl(),
+            vec![MarketDataFeed::Kline {
+                period: KlinePeriod::Day,
+            }],
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(fake.subscribe_call_count().await, 1);
+}
+
+#[tokio::test]
+async fn kline_second_owner_does_not_duplicate_subscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+    let owner1 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(1));
+    let owner2 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(2));
+
+    service
+        .ensure_symbol_feeds_for(
+            owner1,
+            us_aapl(),
+            vec![MarketDataFeed::Kline {
+                period: KlinePeriod::Day,
+            }],
+        )
+        .await
+        .unwrap();
+    service
+        .ensure_symbol_feeds_for(
+            owner2,
+            us_aapl(),
+            vec![MarketDataFeed::Kline {
+                period: KlinePeriod::Day,
+            }],
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(fake.subscribe_call_count().await, 1);
+    assert!(
+        service
+            .kline_is_opend_subscribed(&us_aapl(), KlinePeriod::Day)
+            .await
+    );
+}
+
+#[tokio::test]
+async fn kline_one_owner_release_other_remains() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+    let owner1 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(1));
+    let owner2 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(2));
+
+    service
+        .ensure_symbol_feeds_for(
+            owner1,
+            us_aapl(),
+            vec![MarketDataFeed::Kline {
+                period: KlinePeriod::Day,
+            }],
+        )
+        .await
+        .unwrap();
+    service
+        .ensure_symbol_feeds_for(
+            owner2,
+            us_aapl(),
+            vec![MarketDataFeed::Kline {
+                period: KlinePeriod::Day,
+            }],
+        )
+        .await
+        .unwrap();
+
+    service
+        .release_symbol_feeds_for(
+            owner1,
+            us_aapl(),
+            vec![MarketDataFeed::Kline {
+                period: KlinePeriod::Day,
+            }],
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(fake.unsubscribe_call_count().await, 0);
+    assert!(
+        service
+            .kline_is_opend_subscribed(&us_aapl(), KlinePeriod::Day)
+            .await
+    );
+}
+
+#[tokio::test]
+async fn kline_disconnect_schedules_delayed_unsubscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir().join("moo-kline-disconnect-test.json"),
+        Duration::from_secs(60),
+    );
+    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(51));
+
+    service
+        .ensure_symbol_feeds_for(
+            owner,
+            us_aapl(),
+            vec![MarketDataFeed::Kline {
+                period: KlinePeriod::Day,
+            }],
+        )
+        .await
+        .unwrap();
+    assert!(
+        service
+            .kline_is_opend_subscribed(&us_aapl(), KlinePeriod::Day)
+            .await
+    );
+
+    service
+        .remove_subscriber(moo::daemon::SubscriberId(51))
+        .await
+        .unwrap();
+
+    assert_eq!(fake.unsubscribe_call_count().await, 0);
+}
+
+#[tokio::test]
+async fn kline_ensure_before_due_cancels_pending() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = crate::DaemonService::with_quote_client_and_kline_unsub_delay(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_millis(0),
+    );
+    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(61));
+    let period = KlinePeriod::Min1;
+
+    service
+        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Kline { period }])
+        .await
+        .unwrap();
+    assert!(service.kline_is_opend_subscribed(&us_aapl(), period).await);
+
+    service
+        .release_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Kline { period }])
+        .await
+        .unwrap();
+
+    service
+        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Kline { period }])
+        .await
+        .unwrap();
+
+    // After ensure, pending should be cancelled and subscribe should not duplicate
+    assert!(service
+        .kline_pending_unsubscribe_due_in(&us_aapl(), period)
+        .await
+        .is_none());
+    assert_eq!(fake.subscribe_call_count().await, 1);
+}
+
+#[tokio::test]
+async fn kline_not_due_does_not_drain() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let long_delay = Duration::from_secs(60);
+    let service = crate::DaemonService::with_quote_client_and_kline_unsub_delay(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+        long_delay,
+        long_delay,
+        long_delay,
+        long_delay,
+    );
+    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(81));
+    let period = KlinePeriod::Min1;
+
+    service
+        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Kline { period }])
+        .await
+        .unwrap();
+    service
+        .release_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Kline { period }])
+        .await
+        .unwrap();
+
+    assert!(service
+        .kline_pending_unsubscribe_due_in(&us_aapl(), period)
+        .await
+        .is_some());
+
+    service.drain_due_kline_unsubscribes().await;
+
+    assert_eq!(fake.unsubscribe_call_count().await, 0);
+}
+
+#[tokio::test]
+async fn kline_due_drains_once() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = crate::DaemonService::with_quote_client_and_kline_unsub_delay(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_millis(0),
+    );
+    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(71));
+    let period = KlinePeriod::Min1;
+
+    service
+        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Kline { period }])
+        .await
+        .unwrap();
+    service
+        .release_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Kline { period }])
+        .await
+        .unwrap();
+
+    service.drain_due_kline_unsubscribes().await;
+
+    assert_eq!(fake.unsubscribe_call_count().await, 1);
+    assert!(!service.kline_is_opend_subscribed(&us_aapl(), period).await);
+
+    // Repeated drain does not duplicate
+    service.drain_due_kline_unsubscribes().await;
+    assert_eq!(fake.unsubscribe_call_count().await, 1);
+}
+
+#[tokio::test]
+async fn kline_subscribe_failure_keeps_lease() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_subscribe_error("kline sub fail").await;
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    service
+        .ensure_symbol_feeds(
+            us_aapl(),
+            vec![MarketDataFeed::Kline {
+                period: KlinePeriod::Min1,
+            }],
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(fake.subscribe_call_count().await, 1);
+    assert!(
+        !service
+            .kline_is_opend_subscribed(&us_aapl(), KlinePeriod::Min1)
+            .await
+    );
+}
+
+#[tokio::test]
+async fn kline_unsubscribe_failure_keeps_pending() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_unsubscribe_error("kline unsub fail").await;
+    let service = crate::DaemonService::with_quote_client_and_kline_unsub_delay(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_secs(60),
+        Duration::from_millis(0),
+    );
+    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(91));
+    let period = KlinePeriod::Min1;
+
+    service
+        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Kline { period }])
+        .await
+        .unwrap();
+    assert!(service.kline_is_opend_subscribed(&us_aapl(), period).await);
+
+    service
+        .release_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Kline { period }])
+        .await
+        .unwrap();
+
+    service.drain_due_kline_unsubscribes().await;
+
+    assert_eq!(fake.unsubscribe_call_count().await, 1);
+    // After failed unsub, should still be considered subscribed
+    assert!(service.kline_is_opend_subscribed(&us_aapl(), period).await);
+}
+
 #[tokio::test]
 async fn ticker_view_status_tracks_feed_intent_and_clamps_limit() {
     let fake = Arc::new(FakeQuoteClient::default());
