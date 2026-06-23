@@ -64,6 +64,15 @@ pub struct GetTickerResult {
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct GetCandlesResult {
+    pub security: Security,
+    pub period: KlinePeriod,
+    pub candles: Vec<CandleView>,
+    pub update_time: Option<String>,
+    pub freshness: Option<DataFreshness>,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct GetSnapshotResult {
     pub security: Security,
     pub quote: Option<BasicQuote>,

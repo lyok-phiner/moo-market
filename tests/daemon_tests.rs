@@ -21,10 +21,10 @@ use moo::{
         RateLimitPolicy,
     },
     BasicQuote, BasicQuoteStream, CandleView, DataFreshness, FeedDataStatus, GetBasicQuoteResult,
-    GetOrderBookResult, GetSnapshotSource, GetTickerResult, KlinePeriod, Market, MarketDataFeed,
-    MooError, OrderBookLevelView, OrderBookSnapshot, Security, SubType, TickerItemView,
-    TimelinePointView, WatchlistGroup, WatchlistGroupType, WatchlistGroupTypeFilter, WatchlistItem,
-    WatchlistModifyOp, WatchlistSecurityType,
+    GetCandlesResult, GetOrderBookResult, GetSnapshotSource, GetTickerResult, KlinePeriod, Market,
+    MarketDataFeed, MooError, OrderBookLevelView, OrderBookSnapshot, Security, SubType,
+    TickerItemView, TimelinePointView, WatchlistGroup, WatchlistGroupType,
+    WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp, WatchlistSecurityType,
 };
 use tokio::sync::Mutex;
 
@@ -400,6 +400,23 @@ impl DaemonQuoteClient for FakeQuoteClient {
                     update_time: None,
                     freshness: None,
                 }))
+        })
+    }
+
+    fn get_candles<'a>(
+        &'a self,
+        security: Security,
+        period: KlinePeriod,
+        _limit: i32,
+    ) -> Pin<Box<dyn Future<Output = Result<GetCandlesResult, MooError>> + Send + 'a>> {
+        Box::pin(async move {
+            Ok(GetCandlesResult {
+                security,
+                period,
+                candles: Vec::new(),
+                update_time: None,
+                freshness: None,
+            })
         })
     }
 }
@@ -2942,8 +2959,9 @@ async fn candles_view_status_tracks_period_specific_feed_intent() {
     let requested = service
         .candles_view(us_aapl(), KlinePeriod::Min1, 2_000)
         .await;
-    assert_eq!(requested.status, FeedDataStatus::SubscribedNoData);
-    assert!(requested.items.len() <= 1000);
+    // With cache refresh on ensure, a successful (even if empty) response
+    // from the fake results in Live status.
+    assert_eq!(requested.status, FeedDataStatus::Live);
     assert!(requested.items.is_empty());
 
     service
@@ -3034,13 +3052,15 @@ async fn different_kline_period_feed_intents_are_independent() {
         .await
         .unwrap();
 
+    // With cache refresh on ensure, Min1 has cached data (even if empty) -> Live
     assert_eq!(
         service
             .candles_view(us_aapl(), KlinePeriod::Min1, 1000)
             .await
             .status,
-        FeedDataStatus::SubscribedNoData
+        FeedDataStatus::Live
     );
+    // Day has no lease and no cache -> NotRequested
     assert_eq!(
         service
             .candles_view(us_aapl(), KlinePeriod::Day, 1000)

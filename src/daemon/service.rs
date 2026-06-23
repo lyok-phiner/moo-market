@@ -16,10 +16,11 @@ use tokio::{
 use crate::{
     api::{
         BasicQuote, BasicQuoteStream, CandlesView, CustomGroupMutationResult, CustomGroupSetResult,
-        GetBasicQuoteResult, GetOrderBookResult, GetSnapshotResult, GetTickerResult, KlinePeriod,
-        MarketDataFeed, MooClient, OrderBookSnapshot, OrderBookView, Security, SubType, SymbolView,
-        TickerView, TimelineView, WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem,
-        WatchlistModifyOp, WatchlistSnapshot, WatchlistView,
+        GetBasicQuoteResult, GetCandlesResult, GetOrderBookResult, GetSnapshotResult,
+        GetTickerResult, KlinePeriod, MarketDataFeed, MooClient, OrderBookSnapshot, OrderBookView,
+        Security, SubType, SymbolView, TickerView, TimelineView, WatchlistGroup,
+        WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp, WatchlistSnapshot,
+        WatchlistView,
     },
     daemon::{
         fanout::{run_push_router, FanoutState},
@@ -111,6 +112,13 @@ pub trait DaemonQuoteClient: DaemonWatchlistClient + Send + Sync {
         security: Security,
         limit: i32,
     ) -> Pin<Box<dyn Future<Output = Result<GetTickerResult, MooError>> + Send + 'a>>;
+
+    fn get_candles<'a>(
+        &'a self,
+        security: Security,
+        period: KlinePeriod,
+        limit: i32,
+    ) -> Pin<Box<dyn Future<Output = Result<GetCandlesResult, MooError>> + Send + 'a>>;
 }
 
 impl DaemonWatchlistClient for MooClient {
@@ -190,6 +198,15 @@ impl DaemonQuoteClient for MooClient {
     ) -> Pin<Box<dyn Future<Output = Result<GetTickerResult, MooError>> + Send + 'a>> {
         Box::pin(MooClient::get_ticker(self, security, limit))
     }
+
+    fn get_candles<'a>(
+        &'a self,
+        security: Security,
+        period: KlinePeriod,
+        limit: i32,
+    ) -> Pin<Box<dyn Future<Output = Result<GetCandlesResult, MooError>> + Send + 'a>> {
+        Box::pin(MooClient::get_candles(self, security, period, limit))
+    }
 }
 
 pub struct DaemonService {
@@ -223,6 +240,7 @@ struct Inner {
     feed_leases: FeedLeaseTable,
     order_books: HashMap<Security, OrderBookSnapshot>,
     ticker_cache: HashMap<Security, GetTickerResult>,
+    candles_cache: HashMap<(Security, KlinePeriod), GetCandlesResult>,
     basic_quote_refresh_attempted: HashSet<Security>,
     basic_quote_refresh_failed: HashSet<Security>,
     basic_quote_partial_released: HashSet<Security>,
@@ -673,6 +691,13 @@ impl DaemonService {
         if should_prepare_ticker {
             self.ensure_ticker_opend_subscription(&security).await;
         }
+        // Refresh candles cache for each requested Kline period
+        for feed in &feeds {
+            if let MarketDataFeed::Kline { period } = feed {
+                self.refresh_candles_cache_if_missing(&security, *period)
+                    .await;
+            }
+        }
         Ok(self.symbol_view(security).await)
     }
 
@@ -848,6 +873,34 @@ impl DaemonService {
                     ?security,
                     error = %err,
                     "Ticker cache refresh failed during EnsureSymbolFeeds"
+                );
+            }
+        }
+    }
+
+    async fn refresh_candles_cache_if_missing(&self, security: &Security, period: KlinePeriod) {
+        {
+            let inner = self.inner.lock().await;
+            if inner
+                .candles_cache
+                .contains_key(&(security.clone(), period))
+            {
+                return;
+            }
+        }
+
+        match self.client.get_candles(security.clone(), period, 200).await {
+            Ok(result) => {
+                let key = (result.security.clone(), result.period);
+                let mut inner = self.inner.lock().await;
+                inner.candles_cache.insert(key, result);
+            }
+            Err(err) => {
+                tracing::warn!(
+                    ?security,
+                    ?period,
+                    error = %err,
+                    "Candles cache refresh failed during EnsureSymbolFeeds"
                 );
             }
         }
@@ -1293,6 +1346,12 @@ impl DaemonService {
     }
 
     #[doc(hidden)]
+    pub async fn update_candles_snapshot(&self, result: GetCandlesResult) {
+        let key = (result.security.clone(), result.period);
+        self.inner.lock().await.candles_cache.insert(key, result);
+    }
+
+    #[doc(hidden)]
     pub async fn update_order_book_snapshot(&self, snapshot: OrderBookSnapshot) {
         self.inner
             .lock()
@@ -1329,7 +1388,8 @@ impl DaemonService {
         let requested = inner
             .feed_leases
             .has_active_lease(&security, &MarketDataFeed::Kline { period });
-        candles_view(security, period, requested, limit)
+        let candles = inner.candles_cache.get(&(security.clone(), period));
+        candles_view(security, period, candles, requested, limit)
     }
 
     pub async fn timeline_view(&self, security: Security) -> TimelineView {

@@ -8,10 +8,11 @@ pub const MAX_CANDLES_VIEW_LIMIT: usize = 1000;
 
 use crate::{
     api::{
-        BasicQuote, CandlesView, DataFreshness, FeedDataStatus, GetTickerResult, KlineFeedStatus,
-        KlinePeriod, Market, MarketDataFeed, OrderBookSnapshot, OrderBookView, QuoteView, Security,
-        SubType, SymbolDisplay, SymbolFeedStatus, SymbolView, SymbolViewWarning, TickerView,
-        TimelineView, WatchlistGroupView, WatchlistSnapshot, WatchlistSymbolView, WatchlistView,
+        BasicQuote, CandlesView, DataFreshness, FeedDataStatus, GetCandlesResult, GetTickerResult,
+        KlineFeedStatus, KlinePeriod, Market, MarketDataFeed, OrderBookSnapshot, OrderBookView,
+        QuoteView, Security, SubType, SymbolDisplay, SymbolFeedStatus, SymbolView,
+        SymbolViewWarning, TickerView, TimelineView, WatchlistGroupView, WatchlistSnapshot,
+        WatchlistSymbolView, WatchlistView,
     },
     daemon::{SubscriptionKey, SubscriptionTable},
 };
@@ -171,16 +172,33 @@ pub(crate) fn ticker_view(
 pub(crate) fn candles_view(
     security: Security,
     period: KlinePeriod,
+    candles: Option<&GetCandlesResult>,
     requested: bool,
     limit: usize,
 ) -> CandlesView {
-    let _clamped_limit = limit.min(MAX_CANDLES_VIEW_LIMIT);
-    CandlesView {
-        symbol: security,
-        period,
-        items: Vec::new(),
-        freshness: None,
-        status: feed_status_for_empty_cache(requested),
+    let clamped_limit = limit.min(MAX_CANDLES_VIEW_LIMIT);
+    let has_candles = candles.is_some();
+    if let Some(candles) = candles {
+        CandlesView {
+            symbol: security,
+            period,
+            items: candles
+                .candles
+                .iter()
+                .take(clamped_limit)
+                .cloned()
+                .collect(),
+            freshness: candles.freshness.clone(),
+            status: kline_feed_status(requested, has_candles),
+        }
+    } else {
+        CandlesView {
+            symbol: security,
+            period,
+            items: Vec::new(),
+            freshness: None,
+            status: kline_feed_status(requested, has_candles),
+        }
     }
 }
 
@@ -226,6 +244,16 @@ pub(crate) fn order_book_feed_status(
 
 pub(crate) fn ticker_feed_status(has_active_lease: bool, has_ticker: bool) -> FeedDataStatus {
     if has_active_lease && has_ticker {
+        FeedDataStatus::Live
+    } else if has_active_lease {
+        FeedDataStatus::SubscribedNoData
+    } else {
+        FeedDataStatus::NotRequested
+    }
+}
+
+pub(crate) fn kline_feed_status(has_active_lease: bool, has_candles: bool) -> FeedDataStatus {
+    if has_active_lease && has_candles {
         FeedDataStatus::Live
     } else if has_active_lease {
         FeedDataStatus::SubscribedNoData

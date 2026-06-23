@@ -1,0 +1,241 @@
+use prost::Message;
+
+use crate::{
+    api::{CandleView, DataFreshness, KlinePeriod, Security},
+    opend::OpendRateLimitKey,
+    proto, MooError,
+};
+
+use super::{market_state::to_proto_security, OpendRequester};
+
+pub const QOT_GET_KL_PROTO_ID: u32 = 3110;
+pub const DEFAULT_REHAB_TYPE: i32 = proto::qot_common::RehabType::None as i32;
+pub const KL_TYPE_1MIN: i32 = proto::qot_common::KlType::KlType1min as i32;
+pub const KL_TYPE_5MIN: i32 = proto::qot_common::KlType::KlType5min as i32;
+pub const KL_TYPE_15MIN: i32 = proto::qot_common::KlType::KlType15min as i32;
+pub const KL_TYPE_30MIN: i32 = proto::qot_common::KlType::KlType30min as i32;
+pub const KL_TYPE_DAY: i32 = proto::qot_common::KlType::Day as i32;
+pub const KL_TYPE_WEEK: i32 = proto::qot_common::KlType::Week as i32;
+pub const KL_TYPE_MONTH: i32 = proto::qot_common::KlType::Month as i32;
+pub const DEFAULT_KL_REQUEST_NUM: i32 = 200;
+
+pub async fn get_kline(
+    requester: &OpendRequester,
+    security: Security,
+    period: KlinePeriod,
+    limit: i32,
+) -> Result<GetCandlesResult, MooError> {
+    let kl_type = kline_period_to_kl_type(period)?;
+    let request = build_get_kl_request(&security, kl_type, limit);
+    let packet = requester
+        .request(
+            OpendRateLimitKey::QuoteGetCandles,
+            QOT_GET_KL_PROTO_ID,
+            request.encode_to_vec(),
+        )
+        .await?;
+    let response = proto::qot_get_kl::Response::decode(packet.body)
+        .map_err(|err| MooError::ProtobufDecode(err.to_string()))?;
+    if response.ret_type != proto::common::RetType::Succeed as i32 {
+        let message = response
+            .ret_msg
+            .unwrap_or_else(|| format!("Qot_GetKL retType={}", response.ret_type));
+        if message.contains("Before calling") {
+            return Ok(GetCandlesResult {
+                security,
+                period,
+                candles: Vec::new(),
+                update_time: None,
+                freshness: None,
+            });
+        }
+        return Err(MooError::UnexpectedResponse(message));
+    }
+    response
+        .s2c
+        .map(|s2c| candles_result_from_proto(s2c, security, period))
+        .ok_or_else(|| MooError::UnexpectedResponse("Qot_GetKL missing s2c".into()))
+}
+
+pub struct GetCandlesResult {
+    pub security: Security,
+    pub period: KlinePeriod,
+    pub candles: Vec<CandleView>,
+    pub update_time: Option<String>,
+    pub freshness: Option<DataFreshness>,
+}
+
+fn build_get_kl_request(
+    security: &Security,
+    kl_type: i32,
+    req_num: i32,
+) -> proto::qot_get_kl::Request {
+    proto::qot_get_kl::Request {
+        c2s: proto::qot_get_kl::C2s {
+            rehab_type: DEFAULT_REHAB_TYPE,
+            kl_type,
+            security: to_proto_security(security),
+            req_num,
+            header: None,
+        },
+    }
+}
+
+pub fn kline_period_to_kl_type(period: KlinePeriod) -> Result<i32, MooError> {
+    match period {
+        KlinePeriod::Min1 => Ok(KL_TYPE_1MIN),
+        KlinePeriod::Min5 => Ok(KL_TYPE_5MIN),
+        KlinePeriod::Min15 => Ok(KL_TYPE_15MIN),
+        KlinePeriod::Min30 => Ok(KL_TYPE_30MIN),
+        KlinePeriod::Day => Ok(KL_TYPE_DAY),
+        KlinePeriod::Week => Ok(KL_TYPE_WEEK),
+        KlinePeriod::Month => Ok(KL_TYPE_MONTH),
+    }
+}
+
+fn candles_result_from_proto(
+    s2c: proto::qot_get_kl::S2c,
+    security: Security,
+    period: KlinePeriod,
+) -> GetCandlesResult {
+    let candles: Vec<CandleView> = s2c
+        .kl_list
+        .into_iter()
+        .filter_map(candle_view_from_proto)
+        .collect();
+    GetCandlesResult {
+        security,
+        period,
+        candles,
+        update_time: s2c.name.filter(|n| !n.is_empty()),
+        freshness: None,
+    }
+}
+
+fn candle_view_from_proto(kl: proto::qot_common::KLine) -> Option<CandleView> {
+    let open = kl.open_price?;
+    let high = kl.high_price?;
+    let low = kl.low_price?;
+    let close = kl.close_price?;
+    if !open.is_finite() || !high.is_finite() || !low.is_finite() || !close.is_finite() {
+        return None;
+    }
+    Some(CandleView {
+        time: kl.time,
+        open: format!("{:.6}", open),
+        high: format!("{:.6}", high),
+        low: format!("{:.6}", low),
+        close: format!("{:.6}", close),
+        volume: kl
+            .hp_volume
+            .map(|v| v.round() as i64)
+            .unwrap_or(kl.volume.unwrap_or(0)),
+        turnover: kl.turnover.map(|t| format!("{:.2}", t)),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::api::Market;
+
+    fn test_security() -> Security {
+        Security {
+            market: Market::Us,
+            code: "AAPL".to_string(),
+        }
+    }
+
+    #[test]
+    fn build_request_maps_security_and_kl_type() {
+        let request =
+            build_get_kl_request(&test_security(), proto::qot_common::KlType::Day as i32, 100);
+        let c2s = request.c2s;
+        assert_eq!(c2s.kl_type, proto::qot_common::KlType::Day as i32);
+        assert_eq!(c2s.req_num, 100);
+        assert_eq!(c2s.security.code, "AAPL");
+    }
+
+    #[test]
+    fn kline_period_maps_all_supported_variants() {
+        assert!(kline_period_to_kl_type(KlinePeriod::Min1).is_ok());
+        assert!(kline_period_to_kl_type(KlinePeriod::Min5).is_ok());
+        assert!(kline_period_to_kl_type(KlinePeriod::Min15).is_ok());
+        assert!(kline_period_to_kl_type(KlinePeriod::Min30).is_ok());
+        assert!(kline_period_to_kl_type(KlinePeriod::Day).is_ok());
+        assert!(kline_period_to_kl_type(KlinePeriod::Week).is_ok());
+        assert!(kline_period_to_kl_type(KlinePeriod::Month).is_ok());
+    }
+
+    #[test]
+    fn candle_view_from_proto_projects_display_safe_fields() {
+        let candle = candle_view_from_proto(proto::qot_common::KLine {
+            time: "2026-06-22".to_string(),
+            is_blank: false,
+            high_price: Some(101.25),
+            open_price: Some(100.50),
+            low_price: Some(99.75),
+            close_price: Some(101.00),
+            volume: Some(10000),
+            turnover: Some(1005000.0),
+            pe: None,
+            change_rate: None,
+            last_close_price: None,
+            timestamp: Some(1_782_093_660.0),
+            hp_volume: None,
+            turnover_rate: None,
+        })
+        .unwrap();
+
+        assert_eq!(candle.time, "2026-06-22");
+        assert_eq!(candle.open, "100.500000");
+        assert_eq!(candle.high, "101.250000");
+        assert_eq!(candle.low, "99.750000");
+        assert_eq!(candle.close, "101.000000");
+        assert_eq!(candle.volume, 10000);
+        assert_eq!(candle.turnover.as_deref(), Some("1005000.00"));
+    }
+
+    #[test]
+    fn non_finite_ohlc_returns_none() {
+        let candle = candle_view_from_proto(proto::qot_common::KLine {
+            time: "test".to_string(),
+            is_blank: false,
+            high_price: Some(f64::NAN),
+            open_price: Some(100.0),
+            low_price: Some(99.0),
+            close_price: Some(100.0),
+            volume: Some(100),
+            turnover: Some(0.0),
+            pe: None,
+            change_rate: None,
+            last_close_price: None,
+            timestamp: None,
+            hp_volume: None,
+            turnover_rate: None,
+        });
+        assert!(candle.is_none());
+    }
+
+    #[test]
+    fn candle_with_hp_volume_uses_hp_volume() {
+        let candle = candle_view_from_proto(proto::qot_common::KLine {
+            time: "test".to_string(),
+            is_blank: false,
+            high_price: Some(101.0),
+            open_price: Some(100.0),
+            low_price: Some(99.0),
+            close_price: Some(100.0),
+            volume: Some(100),
+            turnover: Some(0.0),
+            pe: None,
+            change_rate: None,
+            last_close_price: None,
+            timestamp: None,
+            hp_volume: Some(150.5),
+            turnover_rate: None,
+        })
+        .unwrap();
+        assert_eq!(candle.volume, 151);
+    }
+}

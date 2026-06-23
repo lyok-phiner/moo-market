@@ -11,9 +11,9 @@ pub mod transport;
 pub use api::{
     BasicQuote, BasicQuoteStream, CandleView, CandlesView, CustomGroupMutationResult,
     CustomGroupMutationStatus, CustomGroupSetResult, CustomGroupSymbolOp, DataFreshness,
-    FeedDataStatus, GetBasicQuoteResult, GetOrderBookResult, GetSnapshotResult, GetSnapshotSource,
-    GetTickerResult, IgnoredWatchlistItem, KlineFeedStatus, KlinePeriod, Market, MarketDataFeed,
-    MarketState, MarketStateKind, MarketStateSource, MooClient, OrderBookLevelView,
+    FeedDataStatus, GetBasicQuoteResult, GetCandlesResult, GetOrderBookResult, GetSnapshotResult,
+    GetSnapshotSource, GetTickerResult, IgnoredWatchlistItem, KlineFeedStatus, KlinePeriod, Market,
+    MarketDataFeed, MarketState, MarketStateKind, MarketStateSource, MooClient, OrderBookLevelView,
     OrderBookSnapshot, OrderBookView, QuoteView, Security, SubType, SymbolDisplay,
     SymbolFeedStatus, SymbolView, SymbolViewWarning, TickDirection, TickerItemView, TickerView,
     TimelinePointView, TimelineView, WatchlistGroup, WatchlistGroupType, WatchlistGroupTypeFilter,

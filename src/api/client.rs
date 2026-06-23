@@ -19,8 +19,9 @@ pub struct RawOpendResponse {
 }
 
 use super::{
-    BasicQuote, GetBasicQuoteResult, GetOrderBookResult, GetTickerResult, MarketState, Security,
-    SubType, WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
+    BasicQuote, GetBasicQuoteResult, GetCandlesResult, GetOrderBookResult, GetTickerResult,
+    KlinePeriod, MarketState, Security, SubType, WatchlistGroup, WatchlistGroupTypeFilter,
+    WatchlistItem, WatchlistModifyOp,
 };
 
 pub struct MooClient {
@@ -75,6 +76,22 @@ impl MooClient {
         Ok(GetTickerResult {
             security,
             items: result.items,
+            update_time: result.update_time,
+            freshness: result.freshness,
+        })
+    }
+
+    pub async fn get_candles(
+        &self,
+        security: Security,
+        period: KlinePeriod,
+        limit: i32,
+    ) -> Result<GetCandlesResult, MooError> {
+        let result = opend::get_kline(&self.requester, security.clone(), period, limit).await?;
+        Ok(GetCandlesResult {
+            security,
+            period: result.period,
+            candles: result.candles,
             update_time: result.update_time,
             freshness: result.freshness,
         })

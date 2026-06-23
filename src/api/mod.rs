@@ -5,7 +5,7 @@ pub use client::{BasicQuoteStream, MooClient, RawOpendResponse};
 pub use types::{
     BasicQuote, CandleView, CandlesView, CustomGroupMutationResult, CustomGroupMutationStatus,
     CustomGroupSetResult, CustomGroupSymbolOp, DataFreshness, FeedDataStatus, GetBasicQuoteResult,
-    GetOrderBookResult, GetSnapshotResult, GetSnapshotSource, GetTickerResult,
+    GetCandlesResult, GetOrderBookResult, GetSnapshotResult, GetSnapshotSource, GetTickerResult,
     IgnoredWatchlistItem, KlineFeedStatus, KlinePeriod, Market, MarketDataFeed, MarketState,
     MarketStateKind, MarketStateSource, OrderBookLevelView, OrderBookSnapshot, OrderBookView,
     QuoteView, Security, SubType, SymbolDisplay, SymbolFeedStatus, SymbolView, SymbolViewWarning,

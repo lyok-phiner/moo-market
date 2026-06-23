@@ -25,6 +25,7 @@ pub enum OpendRateLimitKey {
     QuoteGetMarketState,
     QuoteSub,
     QuoteGetBasicQot,
+    QuoteGetCandles,
     QuoteGetOrderBook,
     QuoteGetTicker,
     QuoteGetUserSecurityGroup,
@@ -41,6 +42,7 @@ impl OpendRateLimitKey {
             Self::QuoteGetMarketState => Some(3223),
             Self::QuoteSub => Some(3001),
             Self::QuoteGetBasicQot => Some(3004),
+            Self::QuoteGetCandles => Some(3110),
             Self::QuoteGetOrderBook => Some(3012),
             Self::QuoteGetTicker => Some(3007),
             Self::QuoteGetUserSecurityGroup => Some(3222),
@@ -401,6 +403,10 @@ fn build_policy_registry(
         RateLimitPolicy::Unlimited,
     );
     registry.insert(
+        OpendRateLimitKey::QuoteGetCandles,
+        RateLimitPolicy::Unlimited,
+    );
+    registry.insert(
         OpendRateLimitKey::QuoteGetTicker,
         RateLimitPolicy::Unlimited,
     );
@@ -589,6 +595,7 @@ mod tests {
             OpendRateLimitKey::QuoteGetMarketState,
             OpendRateLimitKey::QuoteSub,
             OpendRateLimitKey::QuoteGetBasicQot,
+            OpendRateLimitKey::QuoteGetCandles,
             OpendRateLimitKey::QuoteGetOrderBook,
             OpendRateLimitKey::QuoteGetTicker,
             OpendRateLimitKey::QuoteGetUserSecurityGroup,
