@@ -2,6 +2,7 @@ pub mod api;
 pub mod config;
 pub mod daemon;
 pub mod error;
+pub mod gui;
 pub mod ipc;
 pub mod opend;
 pub mod proto;

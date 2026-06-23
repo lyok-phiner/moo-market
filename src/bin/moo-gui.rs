@@ -1,662 +1,495 @@
-// Phase 026: GUI Refresh Loop and Feed Intent Bootstrap
+// Phase 027: Iced GUI Shell Boundary Bootstrap
 //
 // This is the GUI-facing entry point for the moo application.
 // It communicates only with the daemon through IPC.
 // It does NOT access OpenD directly.
 //
-// Flow:
-//   1. Connect to daemon IPC
-//   2. GetStatus
-//   3. GetWatchlistView
-//   4. Select symbol (first from first non-empty group, or US.AAPL fallback)
-//   5. EnsureSymbolFeeds for all display feeds
-//   6. Run bounded refresh cycles (GetSymbolView, GetOrderBookView, GetTickerView,
-//      GetCandlesView, GetTimelineView)
-//   7. ReleaseSymbolFeeds before exit
+// GUI framework: iced 0.14
 
-use std::time::Duration;
+use iced::widget::{button, row, scrollable, text, Column};
 
 use moo::{
+    gui::{format_symbol, select_symbol, GuiConnectionState, GuiViewData},
     ipc::{
         read_framed_message, write_framed_message, IpcCodec, JsonIpcCodec, DEFAULT_MAX_FRAME_LEN,
     },
-    IpcMessage, IpcRequest, IpcResponse, KlinePeriod, Market, MarketDataFeed, Security,
+    DaemonStatus, IpcMessage, IpcRequest, IpcResponse, KlinePeriod, MarketDataFeed, Security,
+    WatchlistView,
 };
-use tokio::net::UnixStream;
 
 // ---------------------------------------------------------------------------
-// Refresh configuration
+// Message
 // ---------------------------------------------------------------------------
 
-pub const DEFAULT_SOCKET_PATH: &str = "/tmp/moo.sock";
-
-pub const DEFAULT_REFRESH_CYCLES: usize = 1;
-pub const DEFAULT_REFRESH_INTERVAL_MS: u64 = 1000;
-pub const DEFAULT_TICKER_LIMIT: usize = 50;
-pub const DEFAULT_CANDLE_LIMIT: usize = 100;
-pub const DEFAULT_KLINE_PERIOD: KlinePeriod = KlinePeriod::Min1;
-
-pub const MAX_REFRESH_CYCLES: usize = 100;
-pub const MIN_REFRESH_INTERVAL_MS: u64 = 100;
-pub const MAX_REFRESH_INTERVAL_MS: u64 = 60_000;
-pub const MAX_TICKER_LIMIT: usize = 500;
-pub const MAX_CANDLE_LIMIT: usize = 1000;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GuiRefreshConfig {
-    pub socket_path: String,
-    pub refresh_cycles: usize,
-    pub refresh_interval_ms: u64,
-    pub ticker_limit: usize,
-    pub candle_limit: usize,
-    pub kline_period: KlinePeriod,
+#[derive(Debug, Clone)]
+enum Message {
+    /// User clicked the connect/refresh button.
+    Connect,
+    /// User clicked the refresh feeds button.
+    Refresh,
+    /// Async IPC result
+    IpcResult(Result<Box<IpcPayload>, String>),
 }
 
-impl GuiRefreshConfig {
-    pub fn from_env() -> Self {
-        let socket_path = env_or("MOO_IPC_SOCKET_PATH", DEFAULT_SOCKET_PATH);
+/// All data fetched during a single daemon interaction session.
+#[derive(Debug, Clone)]
+struct IpcPayload {
+    status: DaemonStatus,
+    watchlist: WatchlistView,
+    selected_symbol: Security,
+    symbol_resp: Box<IpcResponse>,
+    order_book_resp: Box<IpcResponse>,
+    ticker_resp: Box<IpcResponse>,
+    candles_resp: Box<IpcResponse>,
+    timeline_resp: Box<IpcResponse>,
+}
 
-        let refresh_cycles = env_or("MOO_GUI_REFRESH_CYCLES", "")
-            .parse::<usize>()
-            .ok()
-            .map(clamp_cycles)
-            .unwrap_or(DEFAULT_REFRESH_CYCLES);
+// ---------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------
 
-        let refresh_interval_ms = env_or("MOO_GUI_REFRESH_INTERVAL_MS", "")
-            .parse::<u64>()
-            .ok()
-            .map(clamp_interval_ms)
-            .unwrap_or(DEFAULT_REFRESH_INTERVAL_MS);
+#[derive(Debug, Clone)]
+struct GuiApp {
+    connection: GuiConnectionState,
+    socket_path: String,
+    kline_period: KlinePeriod,
+    ticker_limit: usize,
+    candle_limit: usize,
+}
 
-        let ticker_limit = env_or("MOO_GUI_TICKER_LIMIT", "")
-            .parse::<usize>()
-            .ok()
-            .map(clamp_ticker_limit)
-            .unwrap_or(DEFAULT_TICKER_LIMIT);
-
-        let candle_limit = env_or("MOO_GUI_CANDLE_LIMIT", "")
-            .parse::<usize>()
-            .ok()
-            .map(clamp_candle_limit)
-            .unwrap_or(DEFAULT_CANDLE_LIMIT);
-
-        let kline_period = parse_kline_period_env().unwrap_or(DEFAULT_KLINE_PERIOD);
-
+impl Default for GuiApp {
+    fn default() -> Self {
         Self {
-            socket_path,
-            refresh_cycles,
-            refresh_interval_ms,
-            ticker_limit,
-            candle_limit,
-            kline_period,
+            connection: GuiConnectionState::Disconnected,
+            socket_path: std::env::var("MOO_IPC_SOCKET_PATH")
+                .unwrap_or_else(|_| "/tmp/moo.sock".into()),
+            kline_period: KlinePeriod::Min1,
+            ticker_limit: 50,
+            candle_limit: 100,
         }
     }
 }
 
-fn env_or(key: &str, default: &str) -> String {
-    std::env::var(key).unwrap_or_else(|_| default.to_string())
+// ---------------------------------------------------------------------------
+// Iced application
+// ---------------------------------------------------------------------------
+
+fn main() -> iced::Result {
+    iced::application(boot, update, view).run()
 }
 
-pub fn clamp_cycles(v: usize) -> usize {
-    v.min(MAX_REFRESH_CYCLES)
+fn boot() -> (GuiApp, iced::Task<Message>) {
+    let app = GuiApp::default();
+    (app, iced::Task::none())
 }
 
-pub fn clamp_interval_ms(v: u64) -> u64 {
-    v.clamp(MIN_REFRESH_INTERVAL_MS, MAX_REFRESH_INTERVAL_MS)
-}
-
-pub fn clamp_ticker_limit(v: usize) -> usize {
-    v.min(MAX_TICKER_LIMIT)
-}
-
-pub fn clamp_candle_limit(v: usize) -> usize {
-    v.min(MAX_CANDLE_LIMIT)
-}
-
-pub fn parse_kline_period_str(s: &str) -> Option<KlinePeriod> {
-    match s.trim().to_ascii_lowercase().as_str() {
-        "min1" => Some(KlinePeriod::Min1),
-        "min5" => Some(KlinePeriod::Min5),
-        "min15" => Some(KlinePeriod::Min15),
-        "min30" => Some(KlinePeriod::Min30),
-        "day" => Some(KlinePeriod::Day),
-        "week" => Some(KlinePeriod::Week),
-        "month" => Some(KlinePeriod::Month),
-        _ => None,
+fn update(state: &mut GuiApp, message: Message) -> iced::Task<Message> {
+    match message {
+        Message::Connect | Message::Refresh => {
+            state.connection = GuiConnectionState::Connecting;
+            let socket_path = state.socket_path.clone();
+            let kline_period = state.kline_period;
+            let ticker_limit = state.ticker_limit;
+            let candle_limit = state.candle_limit;
+            iced::Task::perform(
+                async move {
+                    fetch_all_data(&socket_path, kline_period, ticker_limit, candle_limit).await
+                },
+                Message::IpcResult,
+            )
+        }
+        Message::IpcResult(result) => {
+            match result {
+                Ok(payload) => {
+                    state.connection = GuiConnectionState::Connected(Box::new(build_view_data(
+                        &payload,
+                        &state.socket_path,
+                    )));
+                }
+                Err(err) => {
+                    state.connection = GuiConnectionState::Error(err);
+                }
+            }
+            iced::Task::none()
+        }
     }
 }
 
-fn parse_kline_period_env() -> Option<KlinePeriod> {
-    let val = std::env::var("MOO_GUI_KLINE_PERIOD").ok()?;
-    parse_kline_period_str(&val)
-}
+fn view(state: &GuiApp) -> iced::Element<'_, Message> {
+    let mut col = Column::new()
+        .spacing(4)
+        .padding(10)
+        .push(text("moo-gui iced shell").size(20));
 
-pub fn display_feeds(period: KlinePeriod) -> Vec<MarketDataFeed> {
-    vec![
-        MarketDataFeed::BasicQuote,
-        MarketDataFeed::OrderBook,
-        MarketDataFeed::Ticker,
-        MarketDataFeed::Kline { period },
-        MarketDataFeed::Timeline,
-    ]
-}
+    // Socket path row
+    col = col.push(row![text("socket:").width(120), text(&state.socket_path),].spacing(4));
 
-// ---------------------------------------------------------------------------
-// Main
-// ---------------------------------------------------------------------------
-
-#[tokio::main]
-async fn main() {
-    if let Err(err) = run().await {
-        eprintln!("moo-gui bootstrap failed: {err}");
-        std::process::exit(1);
+    // Connection status / connect button
+    match &state.connection {
+        GuiConnectionState::Disconnected => {
+            col = col.push(
+                row![
+                    text("Status: Disconnected"),
+                    button("Connect").on_press(Message::Connect),
+                ]
+                .spacing(8),
+            );
+        }
+        GuiConnectionState::Connecting => {
+            col = col.push(text("Status: Connecting..."));
+        }
+        GuiConnectionState::Connected(data) => {
+            col = col.push(
+                row![
+                    text("Status: Connected"),
+                    button("Refresh").on_press(Message::Refresh),
+                ]
+                .spacing(8),
+            );
+            col = render_data(col, data);
+        }
+        GuiConnectionState::Error(err) => {
+            col = col.push(
+                row![
+                    text("Status: Error"),
+                    button("Retry").on_press(Message::Connect),
+                ]
+                .spacing(8),
+            );
+            col =
+                col.push(text(format!("Error: {err}")).color(iced::Color::from_rgb(1.0, 0.3, 0.3)));
+        }
     }
+
+    scrollable(col).into()
 }
 
-async fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let config = GuiRefreshConfig::from_env();
+fn render_data<'a>(col: Column<'a, Message>, data: &GuiViewData) -> Column<'a, Message> {
+    // Helper: one data row (returns owned Element, no lifetime tie to args)
+    fn row_lab<'b>(label: String, value: String) -> iced::widget::Row<'b, Message> {
+        row![text(label).width(160), text(value)].spacing(4)
+    }
+
+    let qp = if data.symbol_quote_present {
+        "yes"
+    } else {
+        "no"
+    };
+
+    col.push(text("--- Daemon Status ---").size(16))
+        .push(row_lab(
+            "subscribers:".into(),
+            data.subscriber_count.to_string(),
+        ))
+        .push(row_lab(
+            "subscriptions:".into(),
+            data.subscription_count.to_string(),
+        ))
+        .push(row_lab(
+            "pending unsubscribe:".into(),
+            data.pending_unsubscribe_count.to_string(),
+        ))
+        .push(text("--- Watchlist ---").size(16))
+        .push(row_lab("source:".into(), data.watchlist_source.clone()))
+        .push(row_lab(
+            "groups:".into(),
+            data.watchlist_group_count.to_string(),
+        ))
+        .push(row_lab(
+            "total symbols:".into(),
+            data.watchlist_total_symbols.to_string(),
+        ))
+        .push(text("--- Selected Symbol ---").size(16))
+        .push(row_lab("symbol:".into(), data.selected_symbol.clone()))
+        .push(row_lab(
+            "quote status:".into(),
+            data.symbol_quote_status.clone(),
+        ))
+        .push(row_lab("quote present:".into(), qp.to_string()))
+        .push(text("--- Order Book ---").size(16))
+        .push(row_lab("status:".into(), data.order_book_status.clone()))
+        .push(row_lab("bids:".into(), data.order_book_bids.to_string()))
+        .push(row_lab("asks:".into(), data.order_book_asks.to_string()))
+        .push(text("--- Ticker ---").size(16))
+        .push(row_lab("status:".into(), data.ticker_status.clone()))
+        .push(row_lab("items:".into(), data.ticker_items.to_string()))
+        .push(text("--- Candles ---").size(16))
+        .push(row_lab("status:".into(), data.candles_status.clone()))
+        .push(row_lab("period:".into(), data.candles_period.clone()))
+        .push(row_lab("items:".into(), data.candles_items.to_string()))
+        .push(text("--- Timeline ---").size(16))
+        .push(row_lab("status:".into(), data.timeline_status.clone()))
+        .push(row_lab("items:".into(), data.timeline_items.to_string()))
+}
+
+// ---------------------------------------------------------------------------
+// IPC data fetching
+// ---------------------------------------------------------------------------
+
+async fn fetch_all_data(
+    socket_path: &str,
+    kline_period: KlinePeriod,
+    ticker_limit: usize,
+    candle_limit: usize,
+) -> Result<Box<IpcPayload>, String> {
     let codec = JsonIpcCodec;
 
-    println!("moo-gui bootstrap");
-    println!("socket_path={}", config.socket_path);
-    println!("refresh_cycles={}", config.refresh_cycles);
-    println!("refresh_interval_ms={}", config.refresh_interval_ms);
-    println!("ticker_limit={}", config.ticker_limit);
-    println!("candle_limit={}", config.candle_limit);
-    println!("kline_period={:?}", config.kline_period);
-
-    // 1. GetStatus — confirm daemon is alive and responsive
-    let status = send_recv(
-        &config.socket_path,
+    // 1. GetStatus
+    let status_resp = send_recv(
+        socket_path,
         &codec,
         IpcRequest::GetStatus {
             request_id: Some(1),
         },
     )
-    .await?;
-    match &status {
-        IpcResponse::Status { status, .. } => {
-            println!(
-                "status: subscriber_count={} subscription_count={} pending_unsubscribe={}",
-                status.subscriber_count,
-                status.subscription_count,
-                status.pending_unsubscribe_count
-            );
-        }
-        other => return Err(format!("unexpected status response: {other:?}").into()),
-    }
+    .await
+    .map_err(|e| format!("GetStatus failed: {e}"))?;
+    let status = match &status_resp {
+        IpcResponse::Status { status, .. } => status.clone(),
+        other => return Err(format!("unexpected status response: {other:?}")),
+    };
 
-    // 2. GetWatchlistView — retrieve current daemon watchlist projection
-    let watchlist = send_recv(
-        &config.socket_path,
+    // 2. GetWatchlistView
+    let wl_resp = send_recv(
+        socket_path,
         &codec,
         IpcRequest::GetWatchlistView {
             request_id: Some(2),
         },
     )
-    .await?;
-    let watchlist_view = match &watchlist {
-        IpcResponse::WatchlistView { view, .. } => {
-            println!("watchlist_source={:?}", view.source);
-            println!("watchlist_groups={}", view.groups.len());
-            view
-        }
-        other => return Err(format!("unexpected watchlist response: {other:?}").into()),
+    .await
+    .map_err(|e| format!("GetWatchlistView failed: {e}"))?;
+    let watchlist = match &wl_resp {
+        IpcResponse::WatchlistView { view, .. } => view.clone(),
+        other => return Err(format!("unexpected watchlist response: {other:?}")),
     };
 
     // 3. Select symbol
-    let symbol = select_symbol(watchlist_view);
-    println!("selected_symbol={}", format_symbol(&symbol));
+    let symbol = select_symbol(&watchlist);
 
-    // 4. EnsureSymbolFeeds — express display intent for the selected symbol
-    let feeds = display_feeds(config.kline_period);
+    // 4. EnsureSymbolFeeds
+    let feeds = vec![
+        MarketDataFeed::BasicQuote,
+        MarketDataFeed::OrderBook,
+        MarketDataFeed::Ticker,
+        MarketDataFeed::Kline {
+            period: kline_period,
+        },
+        MarketDataFeed::Timeline,
+    ];
     let ensure_resp = send_recv(
-        &config.socket_path,
+        socket_path,
         &codec,
         IpcRequest::EnsureSymbolFeeds {
             request_id: Some(10),
             symbol: symbol.clone(),
-            feeds: feeds.clone(),
+            feeds,
         },
     )
-    .await?;
+    .await
+    .map_err(|e| format!("EnsureSymbolFeeds failed: {e}"))?;
     match &ensure_resp {
-        IpcResponse::SymbolFeedsAck { .. } => {
-            println!("ensure_feeds_ack=ok");
-        }
-        other => return Err(format!("unexpected ensure_feeds response: {other:?}").into()),
+        IpcResponse::SymbolFeedsAck { .. } => {}
+        other => return Err(format!("unexpected ensure_feeds response: {other:?}")),
     }
 
-    // 5. Bounded refresh cycles
-    for cycle in 1..=config.refresh_cycles {
-        println!("cycle={cycle}");
+    // 5. Collect all view data
+    let sym_resp = send_recv(
+        socket_path,
+        &codec,
+        IpcRequest::GetSymbolView {
+            request_id: Some(20),
+            symbol: symbol.clone(),
+        },
+    )
+    .await
+    .map_err(|e| format!("GetSymbolView failed: {e}"))?;
 
-        // 5a. GetSymbolView
-        let sym_resp = send_recv(
-            &config.socket_path,
-            &codec,
-            IpcRequest::GetSymbolView {
-                request_id: Some(20),
-                symbol: symbol.clone(),
-            },
-        )
-        .await?;
-        match &sym_resp {
-            IpcResponse::SymbolView { view, .. } => {
-                println!("symbol_quote_status={:?}", view.feed_status.basic_quote);
-                println!("quote_present={}", view.quote.is_some());
-            }
-            IpcResponse::SymbolViewError { message, .. } => {
-                println!("symbol_view_error={message}");
-            }
-            other => return Err(format!("unexpected SymbolView response: {other:?}").into()),
-        }
+    let ob_resp = send_recv(
+        socket_path,
+        &codec,
+        IpcRequest::GetOrderBookView {
+            request_id: Some(21),
+            symbol: symbol.clone(),
+        },
+    )
+    .await
+    .map_err(|e| format!("GetOrderBookView failed: {e}"))?;
 
-        // 5b. GetOrderBookView
-        let ob_resp = send_recv(
-            &config.socket_path,
-            &codec,
-            IpcRequest::GetOrderBookView {
-                request_id: Some(21),
-                symbol: symbol.clone(),
-            },
-        )
-        .await?;
-        match &ob_resp {
-            IpcResponse::OrderBookView { view, .. } => {
-                println!(
-                    "order_book_status={:?} bids={} asks={}",
-                    view.status,
-                    view.bids.len(),
-                    view.asks.len()
-                );
-            }
-            IpcResponse::MarketDataViewError { message, .. } => {
-                println!("order_book_error={message}");
-            }
-            other => return Err(format!("unexpected OrderBookView response: {other:?}").into()),
-        }
+    let ticker_resp = send_recv(
+        socket_path,
+        &codec,
+        IpcRequest::GetTickerView {
+            request_id: Some(22),
+            symbol: symbol.clone(),
+            limit: ticker_limit,
+        },
+    )
+    .await
+    .map_err(|e| format!("GetTickerView failed: {e}"))?;
 
-        // 5c. GetTickerView
-        let ticker_resp = send_recv(
-            &config.socket_path,
-            &codec,
-            IpcRequest::GetTickerView {
-                request_id: Some(22),
-                symbol: symbol.clone(),
-                limit: config.ticker_limit,
-            },
-        )
-        .await?;
-        match &ticker_resp {
-            IpcResponse::TickerView { view, .. } => {
-                println!("ticker_status={:?} items={}", view.status, view.items.len());
-            }
-            IpcResponse::MarketDataViewError { message, .. } => {
-                println!("ticker_error={message}");
-            }
-            other => return Err(format!("unexpected TickerView response: {other:?}").into()),
-        }
+    let candles_resp = send_recv(
+        socket_path,
+        &codec,
+        IpcRequest::GetCandlesView {
+            request_id: Some(23),
+            symbol: symbol.clone(),
+            period: kline_period,
+            limit: candle_limit,
+        },
+    )
+    .await
+    .map_err(|e| format!("GetCandlesView failed: {e}"))?;
 
-        // 5d. GetCandlesView
-        let candles_resp = send_recv(
-            &config.socket_path,
-            &codec,
-            IpcRequest::GetCandlesView {
-                request_id: Some(23),
-                symbol: symbol.clone(),
-                period: config.kline_period,
-                limit: config.candle_limit,
-            },
-        )
-        .await?;
-        match &candles_resp {
-            IpcResponse::CandlesView { view, .. } => {
-                println!(
-                    "candles_status={:?} period={:?} items={}",
-                    view.status,
-                    view.period,
-                    view.items.len()
-                );
-            }
-            IpcResponse::MarketDataViewError { message, .. } => {
-                println!("candles_error={message}");
-            }
-            other => return Err(format!("unexpected CandlesView response: {other:?}").into()),
-        }
+    let timeline_resp = send_recv(
+        socket_path,
+        &codec,
+        IpcRequest::GetTimelineView {
+            request_id: Some(24),
+            symbol: symbol.clone(),
+        },
+    )
+    .await
+    .map_err(|e| format!("GetTimelineView failed: {e}"))?;
 
-        // 5e. GetTimelineView
-        let tl_resp = send_recv(
-            &config.socket_path,
-            &codec,
-            IpcRequest::GetTimelineView {
-                request_id: Some(24),
-                symbol: symbol.clone(),
-            },
-        )
-        .await?;
-        match &tl_resp {
-            IpcResponse::TimelineView { view, .. } => {
-                println!(
-                    "timeline_status={:?} items={}",
-                    view.status,
-                    view.items.len()
-                );
-            }
-            IpcResponse::MarketDataViewError { message, .. } => {
-                println!("timeline_error={message}");
-            }
-            other => return Err(format!("unexpected TimelineView response: {other:?}").into()),
-        }
-
-        // Sleep between cycles (skip after last cycle)
-        if cycle < config.refresh_cycles {
-            tokio::time::sleep(Duration::from_millis(config.refresh_interval_ms)).await;
-        }
-    }
-
-    // 6. ReleaseSymbolFeeds — clean up display intent before exit
-    let release_resp = send_recv(
-        &config.socket_path,
+    // 6. ReleaseSymbolFeeds (best effort)
+    let _ = send_recv(
+        socket_path,
         &codec,
         IpcRequest::ReleaseSymbolFeeds {
             request_id: Some(30),
             symbol: symbol.clone(),
-            feeds,
+            feeds: vec![
+                MarketDataFeed::BasicQuote,
+                MarketDataFeed::OrderBook,
+                MarketDataFeed::Ticker,
+                MarketDataFeed::Kline {
+                    period: kline_period,
+                },
+                MarketDataFeed::Timeline,
+            ],
         },
     )
-    .await?;
-    match &release_resp {
-        IpcResponse::SymbolFeedsAck { .. } => {
-            println!("release_feeds_ack=ok");
-        }
-        other => return Err(format!("unexpected release_feeds response: {other:?}").into()),
-    }
+    .await;
 
-    println!("PASS");
-    Ok(())
+    Ok(Box::new(IpcPayload {
+        status,
+        watchlist,
+        selected_symbol: symbol,
+        symbol_resp: Box::new(sym_resp),
+        order_book_resp: Box::new(ob_resp),
+        ticker_resp: Box::new(ticker_resp),
+        candles_resp: Box::new(candles_resp),
+        timeline_resp: Box::new(timeline_resp),
+    }))
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+fn build_view_data(payload: &IpcPayload, socket_path: &str) -> GuiViewData {
+    let watchlist_source = format!("{:?}", payload.watchlist.source);
+    let selected_symbol = format_symbol(&payload.selected_symbol);
 
-fn format_symbol(symbol: &Security) -> String {
-    let market_str = match &symbol.market {
-        Market::Us => "US",
-        Market::Hk => "HK",
-        Market::Cn => "CN",
-        Market::Unknown(s) => s.as_str(),
+    let (symbol_quote_status, symbol_quote_present) = match &*payload.symbol_resp {
+        IpcResponse::SymbolView { view, .. } => (
+            format!("{:?}", view.feed_status.basic_quote),
+            view.quote.is_some(),
+        ),
+        _ => ("error".into(), false),
     };
-    format!("{market_str}.{}", symbol.code)
+
+    let (order_book_status, order_book_bids, order_book_asks) = match &*payload.order_book_resp {
+        IpcResponse::OrderBookView { view, .. } => (
+            format!("{:?}", view.status),
+            view.bids.len(),
+            view.asks.len(),
+        ),
+        IpcResponse::MarketDataViewError { message, .. } => (format!("error: {message}"), 0, 0),
+        _ => ("error".into(), 0, 0),
+    };
+
+    let (ticker_status, ticker_items) = match &*payload.ticker_resp {
+        IpcResponse::TickerView { view, .. } => (format!("{:?}", view.status), view.items.len()),
+        IpcResponse::MarketDataViewError { message, .. } => (format!("error: {message}"), 0),
+        _ => ("error".into(), 0),
+    };
+
+    let (candles_status, candles_period, candles_items) = match &*payload.candles_resp {
+        IpcResponse::CandlesView { view, .. } => (
+            format!("{:?}", view.status),
+            format!("{:?}", view.period),
+            view.items.len(),
+        ),
+        IpcResponse::MarketDataViewError { message, .. } => {
+            (format!("error: {message}"), "?".into(), 0)
+        }
+        _ => ("error".into(), "?".into(), 0),
+    };
+
+    let (timeline_status, timeline_items) = match &*payload.timeline_resp {
+        IpcResponse::TimelineView { view, .. } => (format!("{:?}", view.status), view.items.len()),
+        IpcResponse::MarketDataViewError { message, .. } => (format!("error: {message}"), 0),
+        _ => ("error".into(), 0),
+    };
+
+    GuiViewData {
+        socket_path: socket_path.to_string(),
+        subscriber_count: payload.status.subscriber_count,
+        subscription_count: payload.status.subscription_count,
+        pending_unsubscribe_count: payload.status.pending_unsubscribe_count,
+        watchlist_source,
+        watchlist_group_count: payload.watchlist.groups.len(),
+        watchlist_total_symbols: payload.watchlist.total_symbols,
+        selected_symbol,
+        symbol_quote_status,
+        symbol_quote_present,
+        order_book_status,
+        order_book_bids,
+        order_book_asks,
+        ticker_status,
+        ticker_items,
+        candles_status,
+        candles_period,
+        candles_items,
+        timeline_status,
+        timeline_items,
+    }
 }
 
-/// Select the first symbol from the first non-empty watchlist group.
-///
-/// Selection rule:
-/// - If `GetWatchlistView` returns at least one symbol, select the first symbol
-///   from the first non-empty group.
-/// - If the watchlist is empty, fall back to `US.AAPL` for `GetSymbolView`
-///   boundary validation.
-fn select_symbol(watchlist_view: &moo::WatchlistView) -> Security {
-    for group in &watchlist_view.groups {
-        if !group.symbols.is_empty() {
-            return group.symbols[0].symbol.clone();
-        }
-    }
-    Security {
-        market: Market::Us,
-        code: "AAPL".to_string(),
-    }
-}
+// ---------------------------------------------------------------------------
+// IPC helper
+// ---------------------------------------------------------------------------
 
 async fn send_recv(
     socket_path: &str,
     codec: &JsonIpcCodec,
     request: IpcRequest,
-) -> Result<IpcResponse, Box<dyn std::error::Error>> {
-    let mut stream = UnixStream::connect(socket_path).await.map_err(|err| {
+) -> Result<IpcResponse, String> {
+    use tokio::net::UnixStream;
+
+    let stream = UnixStream::connect(socket_path).await.map_err(|err| {
         format!(
-            "cannot connect to daemon at {socket_path}: {err}. \
-             Is the daemon running? Start it with `cargo run --bin moo-daemon` or \
+            "cannot connect to daemon at {socket_path}: {err}.\
+             \nIs the daemon running? Start it with `cargo run --bin moo-daemon` or \
              set MOO_IPC_SOCKET_PATH to point to a running daemon."
         )
     })?;
-    let bytes = codec.encode(&IpcMessage::Request(request))?;
-    write_framed_message(&mut stream, &bytes).await?;
-    let bytes = read_framed_message(&mut stream, DEFAULT_MAX_FRAME_LEN).await?;
-    match codec.decode(&bytes)? {
+    let (mut reader, mut writer) = stream.into_split();
+
+    let bytes = codec
+        .encode(&IpcMessage::Request(request))
+        .map_err(|e| format!("encode error: {e}"))?;
+    write_framed_message(&mut writer, &bytes)
+        .await
+        .map_err(|e| format!("write error: {e}"))?;
+
+    let bytes = read_framed_message(&mut reader, DEFAULT_MAX_FRAME_LEN)
+        .await
+        .map_err(|e| format!("read error: {e}"))?;
+
+    match codec
+        .decode(&bytes)
+        .map_err(|e| format!("decode error: {e}"))?
+    {
         IpcMessage::Response(response) => Ok(response),
-        IpcMessage::Request(request) => Err(format!("unexpected request: {request:?}").into()),
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use moo::{
-        FeedDataStatus, SymbolDisplay, WatchlistGroupType, WatchlistGroupView, WatchlistLoadStatus,
-        WatchlistSource, WatchlistSymbolView,
-    };
-
-    fn us_aapl() -> Security {
-        Security {
-            market: Market::Us,
-            code: "AAPL".to_string(),
-        }
-    }
-
-    fn us_nvda() -> Security {
-        Security {
-            market: Market::Us,
-            code: "NVDA".to_string(),
-        }
-    }
-
-    fn make_watchlist_view(groups: Vec<WatchlistGroupView>) -> moo::WatchlistView {
-        let count: usize = groups.iter().map(|g| g.symbols.len()).sum();
-        moo::WatchlistView {
-            source: WatchlistSource::CustomGroupsOnly,
-            load_status: WatchlistLoadStatus::Complete,
-            groups,
-            total_symbols: count,
-            subscribed_count: 0,
-            warnings: vec![],
-        }
-    }
-
-    fn symbol_view(sym: Security) -> WatchlistSymbolView {
-        let label = match &sym.market {
-            Market::Us => format!("US.{}", sym.code),
-            Market::Hk => format!("HK.{}", sym.code),
-            Market::Cn => format!("CN.{}", sym.code),
-            Market::Unknown(s) => format!("{}.{}", s, sym.code),
-        };
-        WatchlistSymbolView {
-            display: SymbolDisplay {
-                market: format!("{:?}", sym.market),
-                code: sym.code.clone(),
-                name: None,
-                label,
-            },
-            subscribed: false,
-            quote_status: FeedDataStatus::NotRequested,
-            freshness: None,
-            symbol: sym,
-        }
-    }
-
-    // --- Symbol selection tests (Phase 025, preserved) ---
-
-    #[test]
-    fn select_symbol_returns_first_from_first_non_empty_group() {
-        let view = make_watchlist_view(vec![
-            WatchlistGroupView {
-                name: "EmptyGroup".into(),
-                group_type: WatchlistGroupType::Custom,
-                symbols: vec![],
-                symbol_count: 0,
-            },
-            WatchlistGroupView {
-                name: "TechGroup".into(),
-                group_type: WatchlistGroupType::Custom,
-                symbols: vec![symbol_view(us_aapl()), symbol_view(us_nvda())],
-                symbol_count: 2,
-            },
-        ]);
-        assert_eq!(select_symbol(&view), us_aapl());
-    }
-
-    #[test]
-    fn select_symbol_skips_empty_groups() {
-        let view = make_watchlist_view(vec![
-            WatchlistGroupView {
-                name: "Empty".into(),
-                group_type: WatchlistGroupType::Custom,
-                symbols: vec![],
-                symbol_count: 0,
-            },
-            WatchlistGroupView {
-                name: "Stocks".into(),
-                group_type: WatchlistGroupType::Custom,
-                symbols: vec![symbol_view(us_nvda())],
-                symbol_count: 1,
-            },
-        ]);
-        assert_eq!(select_symbol(&view), us_nvda());
-    }
-
-    #[test]
-    fn select_symbol_falls_back_when_watchlist_empty() {
-        let view = make_watchlist_view(vec![]);
-        assert_eq!(select_symbol(&view), us_aapl());
-    }
-
-    #[test]
-    fn select_symbol_falls_back_when_all_groups_empty() {
-        let view = make_watchlist_view(vec![
-            WatchlistGroupView {
-                name: "Empty1".into(),
-                group_type: WatchlistGroupType::Custom,
-                symbols: vec![],
-                symbol_count: 0,
-            },
-            WatchlistGroupView {
-                name: "Empty2".into(),
-                group_type: WatchlistGroupType::Custom,
-                symbols: vec![],
-                symbol_count: 0,
-            },
-        ]);
-        assert_eq!(select_symbol(&view), us_aapl());
-    }
-
-    // --- Clamping tests (pure functions, no env needed) ---
-
-    #[test]
-    fn clamp_cycles_accepts_valid_value() {
-        assert_eq!(clamp_cycles(5), 5);
-    }
-
-    #[test]
-    fn clamp_cycles_caps_at_max() {
-        assert_eq!(clamp_cycles(MAX_REFRESH_CYCLES + 1), MAX_REFRESH_CYCLES);
-    }
-
-    #[test]
-    fn clamp_interval_ms_accepts_valid_value() {
-        assert_eq!(clamp_interval_ms(500), 500);
-    }
-
-    #[test]
-    fn clamp_interval_ms_floor() {
-        assert_eq!(clamp_interval_ms(0), MIN_REFRESH_INTERVAL_MS);
-    }
-
-    #[test]
-    fn clamp_interval_ms_cap() {
-        assert_eq!(clamp_interval_ms(999_999), MAX_REFRESH_INTERVAL_MS);
-    }
-
-    #[test]
-    fn clamp_ticker_limit_accepts_valid() {
-        assert_eq!(clamp_ticker_limit(100), 100);
-    }
-
-    #[test]
-    fn clamp_ticker_limit_caps_at_max() {
-        assert_eq!(clamp_ticker_limit(MAX_TICKER_LIMIT + 1), MAX_TICKER_LIMIT);
-    }
-
-    #[test]
-    fn clamp_candle_limit_accepts_valid() {
-        assert_eq!(clamp_candle_limit(200), 200);
-    }
-
-    #[test]
-    fn clamp_candle_limit_caps_at_max() {
-        assert_eq!(clamp_candle_limit(MAX_CANDLE_LIMIT + 1), MAX_CANDLE_LIMIT);
-    }
-
-    // --- kline period parsing tests ---
-
-    #[test]
-    fn parse_kline_period_str_all_variants() {
-        assert_eq!(parse_kline_period_str("min1"), Some(KlinePeriod::Min1));
-        assert_eq!(parse_kline_period_str("Min1"), Some(KlinePeriod::Min1));
-        assert_eq!(parse_kline_period_str("MIN1"), Some(KlinePeriod::Min1));
-        assert_eq!(parse_kline_period_str("min5"), Some(KlinePeriod::Min5));
-        assert_eq!(parse_kline_period_str("min15"), Some(KlinePeriod::Min15));
-        assert_eq!(parse_kline_period_str("min30"), Some(KlinePeriod::Min30));
-        assert_eq!(parse_kline_period_str("day"), Some(KlinePeriod::Day));
-        assert_eq!(parse_kline_period_str("week"), Some(KlinePeriod::Week));
-        assert_eq!(parse_kline_period_str("month"), Some(KlinePeriod::Month));
-    }
-
-    #[test]
-    fn parse_kline_period_str_unknown_returns_none() {
-        assert_eq!(parse_kline_period_str("invalid"), None);
-        assert_eq!(parse_kline_period_str(""), None);
-        assert_eq!(parse_kline_period_str("min99"), None);
-    }
-
-    // --- display_feeds tests ---
-
-    #[test]
-    fn display_feeds_includes_all_five_expected_types() {
-        let feeds = display_feeds(KlinePeriod::Min5);
-        assert_eq!(feeds.len(), 5);
-        assert!(feeds.contains(&MarketDataFeed::BasicQuote));
-        assert!(feeds.contains(&MarketDataFeed::OrderBook));
-        assert!(feeds.contains(&MarketDataFeed::Ticker));
-        assert!(feeds.contains(&MarketDataFeed::Kline {
-            period: KlinePeriod::Min5
-        }));
-        assert!(feeds.contains(&MarketDataFeed::Timeline));
-    }
-
-    #[test]
-    fn display_feeds_uses_given_period() {
-        let feeds = display_feeds(KlinePeriod::Day);
-        assert!(feeds.contains(&MarketDataFeed::Kline {
-            period: KlinePeriod::Day
-        }));
-        assert!(!feeds.contains(&MarketDataFeed::Kline {
-            period: KlinePeriod::Min1
-        }));
-    }
-
-    #[test]
-    fn display_feeds_period_is_consistent() {
-        let feeds = display_feeds(KlinePeriod::Week);
-        let kline_count = feeds
-            .iter()
-            .filter(|f| matches!(f, MarketDataFeed::Kline { .. }))
-            .count();
-        assert_eq!(kline_count, 1);
+        IpcMessage::Request(request) => Err(format!("unexpected request: {request:?}")),
     }
 }
