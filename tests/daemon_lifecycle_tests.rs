@@ -565,6 +565,7 @@ fn ipc_status_request_response_serializes() {
                 subscribe_failed_count: 0,
                 unsubscribe_failed_count: 0,
             },
+            order_book_policy: moo::OrderBookPolicyStats::default(),
         },
     });
     let decoded = codec.decode(&codec.encode(&response).unwrap()).unwrap();

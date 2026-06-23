@@ -22,7 +22,7 @@ use moo::{
     ipc::{
         read_framed_message, write_framed_message, IpcCodec, JsonIpcCodec, DEFAULT_MAX_FRAME_LEN,
     },
-    IpcMessage, IpcRequest, IpcResponse, KlinePeriod, MarketDataFeed,
+    IpcMessage, IpcRequest, IpcResponse, KlinePeriod, MarketDataFeed, OrderBookPolicyStats,
 };
 use tokio::net::UnixStream;
 
@@ -172,6 +172,35 @@ pub fn basic_quote_policy_lines(stats: &moo::BasicQuotePolicyStats) -> [String; 
     ]
 }
 
+pub fn order_book_policy_lines(stats: &OrderBookPolicyStats) -> [String; 6] {
+    [
+        format!(
+            "order_book_policy_active_leases={}",
+            stats.active_lease_count
+        ),
+        format!(
+            "order_book_policy_active_symbols={}",
+            stats.active_symbol_count
+        ),
+        format!(
+            "order_book_policy_subscribed_symbols={}",
+            stats.backend_subscribed_count
+        ),
+        format!(
+            "order_book_policy_pending_unsubscribes={}",
+            stats.pending_unsubscribe_count
+        ),
+        format!(
+            "order_book_policy_subscribe_failures={}",
+            stats.subscribe_failed_count
+        ),
+        format!(
+            "order_book_policy_unsubscribe_failures={}",
+            stats.unsubscribe_failed_count
+        ),
+    ]
+}
+
 // ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
@@ -214,6 +243,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 status.pending_unsubscribe_count
             );
             for line in basic_quote_policy_lines(&status.basic_quote_policy) {
+                println!("{line}");
+            }
+            for line in order_book_policy_lines(&status.order_book_policy) {
                 println!("{line}");
             }
         }
@@ -558,5 +590,17 @@ mod tests {
         assert_eq!(lines[3], "basic_quote_policy_pending_unsubscribes=4");
         assert_eq!(lines[4], "basic_quote_policy_subscribe_failures=5");
         assert_eq!(lines[5], "basic_quote_policy_unsubscribe_failures=6");
+    }
+
+    #[test]
+    fn order_book_policy_lines_are_readable_and_gui_safe() {
+        let stats = moo::OrderBookPolicyStats::new(7, 8, 9, 10, 11, 12);
+        let lines = order_book_policy_lines(&stats);
+        assert_eq!(lines[0], "order_book_policy_active_leases=7");
+        assert_eq!(lines[1], "order_book_policy_active_symbols=8");
+        assert_eq!(lines[2], "order_book_policy_subscribed_symbols=9");
+        assert_eq!(lines[3], "order_book_policy_pending_unsubscribes=10");
+        assert_eq!(lines[4], "order_book_policy_subscribe_failures=11");
+        assert_eq!(lines[5], "order_book_policy_unsubscribe_failures=12");
     }
 }

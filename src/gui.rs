@@ -6,7 +6,7 @@
 //!
 //! All types are `Clone` + `Debug` and serialization-friendly.
 
-use crate::{BasicQuotePolicyStats, Market, Security, WatchlistView};
+use crate::{BasicQuotePolicyStats, Market, OrderBookPolicyStats, Security, WatchlistView};
 
 // ---------------------------------------------------------------------------
 // Connection state
@@ -31,7 +31,8 @@ pub enum GuiConnectionState {
 pub struct GuiDashboardData {
     pub socket_path: String,
     pub status: GuiStatusSummary,
-    pub policy: GuiBasicQuotePolicySummary,
+    pub basic_quote_policy: GuiBasicQuotePolicySummary,
+    pub order_book_policy: GuiOrderBookPolicySummary,
     pub watchlist: GuiWatchlistSummary,
     /// Display label of the selected symbol (e.g. "US.AAPL").
     pub selected_symbol: String,
@@ -59,6 +60,29 @@ pub struct GuiBasicQuotePolicySummary {
     pub pending_unsubscribe_count: usize,
     pub subscribe_failed_count: usize,
     pub unsubscribe_failed_count: usize,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GuiOrderBookPolicySummary {
+    pub active_lease_count: usize,
+    pub active_symbol_count: usize,
+    pub backend_subscribed_count: usize,
+    pub pending_unsubscribe_count: usize,
+    pub subscribe_failed_count: usize,
+    pub unsubscribe_failed_count: usize,
+}
+
+impl From<&OrderBookPolicyStats> for GuiOrderBookPolicySummary {
+    fn from(stats: &OrderBookPolicyStats) -> Self {
+        Self {
+            active_lease_count: stats.active_lease_count,
+            active_symbol_count: stats.active_symbol_count,
+            backend_subscribed_count: stats.backend_subscribed_count,
+            pending_unsubscribe_count: stats.pending_unsubscribe_count,
+            subscribe_failed_count: stats.subscribe_failed_count,
+            unsubscribe_failed_count: stats.unsubscribe_failed_count,
+        }
+    }
 }
 
 impl From<&BasicQuotePolicyStats> for GuiBasicQuotePolicySummary {
@@ -367,8 +391,16 @@ mod tests {
                 subscription_count: 5,
                 pending_unsubscribe_count: 0,
             },
-            policy: GuiBasicQuotePolicySummary {
+            basic_quote_policy: GuiBasicQuotePolicySummary {
                 active_lease_count: 2,
+                active_symbol_count: 1,
+                backend_subscribed_count: 1,
+                pending_unsubscribe_count: 0,
+                subscribe_failed_count: 0,
+                unsubscribe_failed_count: 0,
+            },
+            order_book_policy: GuiOrderBookPolicySummary {
+                active_lease_count: 3,
                 active_symbol_count: 1,
                 backend_subscribed_count: 1,
                 pending_unsubscribe_count: 0,
@@ -602,6 +634,29 @@ mod tests {
         assert_eq!(summary.pending_unsubscribe_count, 1);
         assert_eq!(summary.subscribe_failed_count, 4);
         assert_eq!(summary.unsubscribe_failed_count, 5);
+    }
+
+    #[test]
+    fn order_book_policy_default_values_are_explicit() {
+        let summary = GuiOrderBookPolicySummary::default();
+        assert_eq!(summary.active_lease_count, 0);
+        assert_eq!(summary.active_symbol_count, 0);
+        assert_eq!(summary.backend_subscribed_count, 0);
+        assert_eq!(summary.pending_unsubscribe_count, 0);
+        assert_eq!(summary.subscribe_failed_count, 0);
+        assert_eq!(summary.unsubscribe_failed_count, 0);
+    }
+
+    #[test]
+    fn order_book_policy_converts_from_daemon_stats() {
+        let stats = OrderBookPolicyStats::new(10, 5, 8, 2, 1, 3);
+        let summary = GuiOrderBookPolicySummary::from(&stats);
+        assert_eq!(summary.active_lease_count, 10);
+        assert_eq!(summary.active_symbol_count, 5);
+        assert_eq!(summary.backend_subscribed_count, 8);
+        assert_eq!(summary.pending_unsubscribe_count, 2);
+        assert_eq!(summary.subscribe_failed_count, 1);
+        assert_eq!(summary.unsubscribe_failed_count, 3);
     }
 
     // --- Feed summary tests ---

@@ -320,6 +320,7 @@ fn ipc_message_variants_serialize() {
                     subscribe_failed_count: 0,
                     unsubscribe_failed_count: 0,
                 },
+                order_book_policy: moo::OrderBookPolicyStats::default(),
             },
         }),
         IpcMessage::Response(IpcResponse::WatchlistSnapshot {

@@ -10,7 +10,8 @@ use iced::Element;
 use moo::{
     gui::{
         format_symbol, select_symbol, GuiBasicQuotePolicySummary, GuiConnectionState,
-        GuiDashboardData, GuiFeedSummary, GuiStatusSummary, GuiWatchlistSummary,
+        GuiDashboardData, GuiFeedSummary, GuiOrderBookPolicySummary, GuiStatusSummary,
+        GuiWatchlistSummary,
     },
     ipc::{
         read_framed_message, write_framed_message, IpcCodec, JsonIpcCodec, DEFAULT_MAX_FRAME_LEN,
@@ -208,7 +209,12 @@ fn view(state: &GuiApp) -> Element<'_, Message> {
 // ---------------------------------------------------------------------------
 
 fn render_dashboard<'a>(data: &'a GuiDashboardData) -> iced::widget::Row<'a, Message> {
-    let left = render_left_panel(&data.status, &data.policy, &data.watchlist);
+    let left = render_left_panel(
+        &data.status,
+        &data.basic_quote_policy,
+        &data.order_book_policy,
+        &data.watchlist,
+    );
     let right = render_right_panel(&data.selected_symbol, &data.feeds);
     row![left, right].spacing(16).padding(4)
 }
@@ -219,7 +225,8 @@ fn render_dashboard<'a>(data: &'a GuiDashboardData) -> iced::widget::Row<'a, Mes
 
 fn render_left_panel<'a>(
     status: &'a GuiStatusSummary,
-    policy: &'a GuiBasicQuotePolicySummary,
+    bq_policy: &'a GuiBasicQuotePolicySummary,
+    ob_policy: &'a GuiOrderBookPolicySummary,
     wl: &'a GuiWatchlistSummary,
 ) -> Column<'a, Message> {
     let mut col = Column::new().spacing(4).width(320);
@@ -241,27 +248,55 @@ fn render_left_panel<'a>(
         .push(text("Basic Quote Policy").size(16))
         .push(row_lab(
             "active leases:",
-            policy.active_lease_count.to_string(),
+            bq_policy.active_lease_count.to_string(),
         ))
         .push(row_lab(
             "active symbols:",
-            policy.active_symbol_count.to_string(),
+            bq_policy.active_symbol_count.to_string(),
         ))
         .push(row_lab(
             "subscribed symbols:",
-            policy.backend_subscribed_count.to_string(),
+            bq_policy.backend_subscribed_count.to_string(),
         ))
         .push(row_lab(
             "pending delayed unsub:",
-            policy.pending_unsubscribe_count.to_string(),
+            bq_policy.pending_unsubscribe_count.to_string(),
         ))
         .push(row_lab(
             "subscribe failures:",
-            policy.subscribe_failed_count.to_string(),
+            bq_policy.subscribe_failed_count.to_string(),
         ))
         .push(row_lab(
             "unsubscribe failures:",
-            policy.unsubscribe_failed_count.to_string(),
+            bq_policy.unsubscribe_failed_count.to_string(),
+        ));
+
+    // Order Book Policy block
+    col = col
+        .push(text("Order Book Policy").size(16))
+        .push(row_lab(
+            "active leases:",
+            ob_policy.active_lease_count.to_string(),
+        ))
+        .push(row_lab(
+            "active symbols:",
+            ob_policy.active_symbol_count.to_string(),
+        ))
+        .push(row_lab(
+            "backend subscribed:",
+            ob_policy.backend_subscribed_count.to_string(),
+        ))
+        .push(row_lab(
+            "pending delayed unsub:",
+            ob_policy.pending_unsubscribe_count.to_string(),
+        ))
+        .push(row_lab(
+            "subscribe failures:",
+            ob_policy.subscribe_failed_count.to_string(),
+        ))
+        .push(row_lab(
+            "unsubscribe failures:",
+            ob_policy.unsubscribe_failed_count.to_string(),
         ));
 
     // Watchlist block
@@ -662,7 +697,8 @@ fn build_dashboard(
             subscription_count: payload.status.subscription_count,
             pending_unsubscribe_count: payload.status.pending_unsubscribe_count,
         },
-        policy: GuiBasicQuotePolicySummary::from(&payload.status.basic_quote_policy),
+        basic_quote_policy: GuiBasicQuotePolicySummary::from(&payload.status.basic_quote_policy),
+        order_book_policy: GuiOrderBookPolicySummary::from(&payload.status.order_book_policy),
         watchlist,
         selected_symbol,
         selected_security: payload.selected_symbol.clone(),
@@ -829,6 +865,7 @@ mod tests {
                 subscription_count: 2,
                 pending_unsubscribe_count: 3,
                 basic_quote_policy: moo::BasicQuotePolicyStats::new(4, 5, 6, 7, 8, 9),
+                order_book_policy: moo::OrderBookPolicyStats::new(10, 11, 12, 13, 14, 15),
             },
             watchlist: empty_watchlist(),
             selected_symbol: symbol.clone(),
@@ -876,11 +913,17 @@ mod tests {
 
         let dashboard = build_dashboard(&payload, "/tmp/test.sock", Some(&symbol));
 
-        assert_eq!(dashboard.policy.active_lease_count, 4);
-        assert_eq!(dashboard.policy.active_symbol_count, 5);
-        assert_eq!(dashboard.policy.backend_subscribed_count, 6);
-        assert_eq!(dashboard.policy.pending_unsubscribe_count, 7);
-        assert_eq!(dashboard.policy.subscribe_failed_count, 8);
-        assert_eq!(dashboard.policy.unsubscribe_failed_count, 9);
+        assert_eq!(dashboard.basic_quote_policy.active_lease_count, 4);
+        assert_eq!(dashboard.basic_quote_policy.active_symbol_count, 5);
+        assert_eq!(dashboard.basic_quote_policy.backend_subscribed_count, 6);
+        assert_eq!(dashboard.basic_quote_policy.pending_unsubscribe_count, 7);
+        assert_eq!(dashboard.basic_quote_policy.subscribe_failed_count, 8);
+        assert_eq!(dashboard.basic_quote_policy.unsubscribe_failed_count, 9);
+        assert_eq!(dashboard.order_book_policy.active_lease_count, 10);
+        assert_eq!(dashboard.order_book_policy.active_symbol_count, 11);
+        assert_eq!(dashboard.order_book_policy.backend_subscribed_count, 12);
+        assert_eq!(dashboard.order_book_policy.pending_unsubscribe_count, 13);
+        assert_eq!(dashboard.order_book_policy.subscribe_failed_count, 14);
+        assert_eq!(dashboard.order_book_policy.unsubscribe_failed_count, 15);
     }
 }
