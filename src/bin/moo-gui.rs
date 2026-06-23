@@ -1,15 +1,16 @@
-// Phase 027: Iced GUI Shell Boundary Bootstrap
+// Phase 028: Iced GUI Watchlist and Symbol Panel Foundation
 //
-// This is the GUI-facing entry point for the moo application.
-// It communicates only with the daemon through IPC.
-// It does NOT access OpenD directly.
-//
-// GUI framework: iced 0.14
+// Two-panel dashboard: left = watchlist, right = selected symbol.
+// Communicates only with daemon IPC. No OpenD access.
 
 use iced::widget::{button, row, scrollable, text, Column};
+use iced::Element;
 
 use moo::{
-    gui::{format_symbol, select_symbol, GuiConnectionState, GuiViewData},
+    gui::{
+        format_symbol, select_symbol, GuiConnectionState, GuiDashboardData, GuiFeedSummary,
+        GuiStatusSummary, GuiWatchlistSummary,
+    },
     ipc::{
         read_framed_message, write_framed_message, IpcCodec, JsonIpcCodec, DEFAULT_MAX_FRAME_LEN,
     },
@@ -23,15 +24,11 @@ use moo::{
 
 #[derive(Debug, Clone)]
 enum Message {
-    /// User clicked the connect/refresh button.
     Connect,
-    /// User clicked the refresh feeds button.
     Refresh,
-    /// Async IPC result
     IpcResult(Result<Box<IpcPayload>, String>),
 }
 
-/// All data fetched during a single daemon interaction session.
 #[derive(Debug, Clone)]
 struct IpcPayload {
     status: DaemonStatus,
@@ -79,8 +76,7 @@ fn main() -> iced::Result {
 }
 
 fn boot() -> (GuiApp, iced::Task<Message>) {
-    let app = GuiApp::default();
-    (app, iced::Task::none())
+    (GuiApp::default(), iced::Task::none())
 }
 
 fn update(state: &mut GuiApp, message: Message) -> iced::Task<Message> {
@@ -101,7 +97,7 @@ fn update(state: &mut GuiApp, message: Message) -> iced::Task<Message> {
         Message::IpcResult(result) => {
             match result {
                 Ok(payload) => {
-                    state.connection = GuiConnectionState::Connected(Box::new(build_view_data(
+                    state.connection = GuiConnectionState::Connected(Box::new(build_dashboard(
                         &payload,
                         &state.socket_path,
                     )));
@@ -115,16 +111,20 @@ fn update(state: &mut GuiApp, message: Message) -> iced::Task<Message> {
     }
 }
 
-fn view(state: &GuiApp) -> iced::Element<'_, Message> {
-    let mut col = Column::new()
-        .spacing(4)
-        .padding(10)
-        .push(text("moo-gui iced shell").size(20));
+fn view(state: &GuiApp) -> Element<'_, Message> {
+    let mut col = Column::new().spacing(4).padding(10);
 
-    // Socket path row
-    col = col.push(row![text("socket:").width(120), text(&state.socket_path),].spacing(4));
+    // Header
+    col = col.push(
+        row![
+            text("moo-gui dashboard").size(20).width(300),
+            text(format!("socket: {}", state.socket_path)).size(14),
+        ]
+        .spacing(8)
+        .align_y(iced::Alignment::Center),
+    );
 
-    // Connection status / connect button
+    // Connection row
     match &state.connection {
         GuiConnectionState::Disconnected => {
             col = col.push(
@@ -146,7 +146,7 @@ fn view(state: &GuiApp) -> iced::Element<'_, Message> {
                 ]
                 .spacing(8),
             );
-            col = render_data(col, data);
+            col = col.push(render_dashboard(data));
         }
         GuiConnectionState::Error(err) => {
             col = col.push(
@@ -164,66 +164,142 @@ fn view(state: &GuiApp) -> iced::Element<'_, Message> {
     scrollable(col).into()
 }
 
-fn render_data<'a>(col: Column<'a, Message>, data: &GuiViewData) -> Column<'a, Message> {
-    // Helper: one data row (returns owned Element, no lifetime tie to args)
-    fn row_lab<'b>(label: String, value: String) -> iced::widget::Row<'b, Message> {
-        row![text(label).width(160), text(value)].spacing(4)
-    }
+// ---------------------------------------------------------------------------
+// Dashboard layout: left watchlist / right symbol+feeds
+// ---------------------------------------------------------------------------
 
-    let qp = if data.symbol_quote_present {
-        "yes"
-    } else {
-        "no"
-    };
-
-    col.push(text("--- Daemon Status ---").size(16))
-        .push(row_lab(
-            "subscribers:".into(),
-            data.subscriber_count.to_string(),
-        ))
-        .push(row_lab(
-            "subscriptions:".into(),
-            data.subscription_count.to_string(),
-        ))
-        .push(row_lab(
-            "pending unsubscribe:".into(),
-            data.pending_unsubscribe_count.to_string(),
-        ))
-        .push(text("--- Watchlist ---").size(16))
-        .push(row_lab("source:".into(), data.watchlist_source.clone()))
-        .push(row_lab(
-            "groups:".into(),
-            data.watchlist_group_count.to_string(),
-        ))
-        .push(row_lab(
-            "total symbols:".into(),
-            data.watchlist_total_symbols.to_string(),
-        ))
-        .push(text("--- Selected Symbol ---").size(16))
-        .push(row_lab("symbol:".into(), data.selected_symbol.clone()))
-        .push(row_lab(
-            "quote status:".into(),
-            data.symbol_quote_status.clone(),
-        ))
-        .push(row_lab("quote present:".into(), qp.to_string()))
-        .push(text("--- Order Book ---").size(16))
-        .push(row_lab("status:".into(), data.order_book_status.clone()))
-        .push(row_lab("bids:".into(), data.order_book_bids.to_string()))
-        .push(row_lab("asks:".into(), data.order_book_asks.to_string()))
-        .push(text("--- Ticker ---").size(16))
-        .push(row_lab("status:".into(), data.ticker_status.clone()))
-        .push(row_lab("items:".into(), data.ticker_items.to_string()))
-        .push(text("--- Candles ---").size(16))
-        .push(row_lab("status:".into(), data.candles_status.clone()))
-        .push(row_lab("period:".into(), data.candles_period.clone()))
-        .push(row_lab("items:".into(), data.candles_items.to_string()))
-        .push(text("--- Timeline ---").size(16))
-        .push(row_lab("status:".into(), data.timeline_status.clone()))
-        .push(row_lab("items:".into(), data.timeline_items.to_string()))
+fn render_dashboard<'a>(data: &'a GuiDashboardData) -> iced::widget::Row<'a, Message> {
+    let left = render_left_panel(&data.status, &data.watchlist);
+    let right = render_right_panel(&data.selected_symbol, &data.feeds);
+    row![left, right].spacing(16).padding(4)
 }
 
 // ---------------------------------------------------------------------------
-// IPC data fetching
+// Left panel: daemon status + watchlist
+// ---------------------------------------------------------------------------
+
+fn render_left_panel<'a>(
+    status: &'a GuiStatusSummary,
+    wl: &'a GuiWatchlistSummary,
+) -> Column<'a, Message> {
+    let mut col = Column::new().spacing(4).width(320);
+
+    // Daemon status block
+    col = col
+        .push(text("Daemon Status").size(16))
+        .push(row_lab("subscribers:", status.subscriber_count.to_string()))
+        .push(row_lab(
+            "subscriptions:",
+            status.subscription_count.to_string(),
+        ))
+        .push(row_lab(
+            "pending unsub:",
+            status.pending_unsubscribe_count.to_string(),
+        ));
+
+    // Watchlist block
+    col = col.push(text("Watchlist").size(16));
+    col = col.push(row_lab("source:", wl.source.clone()));
+    col = col.push(row_lab("groups:", wl.group_count.to_string()));
+    col = col.push(row_lab("total symbols:", wl.total_symbols.to_string()));
+
+    // Empty message
+    if let Some(msg) = &wl.empty_message {
+        col = col.push(text(msg).color(iced::Color::from_rgb(0.6, 0.6, 0.6)));
+    }
+
+    // Groups
+    for g in &wl.groups {
+        let header = if g.symbol_count == 0 {
+            format!("  {} (0 symbols)", g.name)
+        } else {
+            format!("  {} ({} symbols)", g.name, g.symbol_count)
+        };
+        col = col.push(text(header).size(14));
+
+        for sym in &g.symbols_preview {
+            col = col.push(text(format!("    {sym}")).size(13));
+        }
+        if g.truncated {
+            col = col.push(
+                text(format!(
+                    "    ... and {} more",
+                    g.symbol_count - g.symbols_preview.len()
+                ))
+                .size(13)
+                .color(iced::Color::from_rgb(0.5, 0.5, 0.5)),
+            );
+        }
+    }
+
+    col
+}
+
+// ---------------------------------------------------------------------------
+// Right panel: selected symbol + feeds
+// ---------------------------------------------------------------------------
+
+fn render_right_panel<'a>(
+    selected_symbol: &'a str,
+    feeds: &'a GuiFeedSummary,
+) -> Column<'a, Message> {
+    let mut col = Column::new().spacing(4).width(400);
+
+    col = col
+        .push(text("Selected Symbol").size(16))
+        .push(row_lab("symbol:", selected_symbol.to_string()));
+
+    // Quote
+    col = col
+        .push(text("Basic Quote").size(14))
+        .push(row_lab("status:", feeds.quote_status.clone()))
+        .push(row_lab(
+            "present:",
+            if feeds.quote_present { "yes" } else { "no" },
+        ));
+
+    // Order book
+    col = col
+        .push(text("Order Book").size(14))
+        .push(row_lab("status:", feeds.order_book_status.clone()))
+        .push(row_lab("bids:", feeds.order_book_bids.to_string()))
+        .push(row_lab("asks:", feeds.order_book_asks.to_string()));
+
+    // Ticker
+    col = col
+        .push(text("Ticker").size(14))
+        .push(row_lab("status:", feeds.ticker_status.clone()))
+        .push(row_lab("items:", feeds.ticker_items.to_string()));
+
+    // Candles
+    col = col
+        .push(text("Candles").size(14))
+        .push(row_lab("status:", feeds.candles_status.clone()))
+        .push(row_lab("period:", feeds.candles_period.clone()))
+        .push(row_lab("items:", feeds.candles_items.to_string()));
+
+    // Timeline
+    col = col
+        .push(text("Timeline").size(14))
+        .push(row_lab("status:", feeds.timeline_status.clone()))
+        .push(row_lab("items:", feeds.timeline_items.to_string()));
+
+    col
+}
+
+// ---------------------------------------------------------------------------
+// Widget helpers
+// ---------------------------------------------------------------------------
+
+fn row_lab(
+    label: impl Into<String>,
+    value: impl Into<String>,
+) -> iced::widget::Row<'static, Message> {
+    row![text(label.into()).width(140), text(value.into())].spacing(4)
+}
+
+// ---------------------------------------------------------------------------
+// IPC data fetching (same pattern as Phase 027)
 // ---------------------------------------------------------------------------
 
 async fn fetch_all_data(
@@ -384,11 +460,27 @@ async fn fetch_all_data(
     }))
 }
 
-fn build_view_data(payload: &IpcPayload, socket_path: &str) -> GuiViewData {
-    let watchlist_source = format!("{:?}", payload.watchlist.source);
+fn build_dashboard(payload: &IpcPayload, socket_path: &str) -> GuiDashboardData {
+    let watchlist = GuiWatchlistSummary::from_watchlist_view(&payload.watchlist);
     let selected_symbol = format_symbol(&payload.selected_symbol);
 
-    let (symbol_quote_status, symbol_quote_present) = match &*payload.symbol_resp {
+    let feeds = build_feed_summary(payload);
+
+    GuiDashboardData {
+        socket_path: socket_path.to_string(),
+        status: GuiStatusSummary {
+            subscriber_count: payload.status.subscriber_count,
+            subscription_count: payload.status.subscription_count,
+            pending_unsubscribe_count: payload.status.pending_unsubscribe_count,
+        },
+        watchlist,
+        selected_symbol,
+        feeds,
+    }
+}
+
+fn build_feed_summary(payload: &IpcPayload) -> GuiFeedSummary {
+    let (quote_status, quote_present) = match &*payload.symbol_resp {
         IpcResponse::SymbolView { view, .. } => (
             format!("{:?}", view.feed_status.basic_quote),
             view.quote.is_some(),
@@ -430,17 +522,9 @@ fn build_view_data(payload: &IpcPayload, socket_path: &str) -> GuiViewData {
         _ => ("error".into(), 0),
     };
 
-    GuiViewData {
-        socket_path: socket_path.to_string(),
-        subscriber_count: payload.status.subscriber_count,
-        subscription_count: payload.status.subscription_count,
-        pending_unsubscribe_count: payload.status.pending_unsubscribe_count,
-        watchlist_source,
-        watchlist_group_count: payload.watchlist.groups.len(),
-        watchlist_total_symbols: payload.watchlist.total_symbols,
-        selected_symbol,
-        symbol_quote_status,
-        symbol_quote_present,
+    GuiFeedSummary {
+        quote_status,
+        quote_present,
         order_book_status,
         order_book_bids,
         order_book_asks,

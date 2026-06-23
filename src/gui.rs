@@ -1,12 +1,12 @@
 //! GUI-facing state model for the moo GUI shell.
 //!
 //! This module contains pure data types for representing daemon connection
-//! state and view model summaries. It does NOT access OpenD, tokio, IPC
-//! codecs, or daemon internals.
+//! state, watchlist summaries, and feed status summaries.
+//! It does NOT access OpenD, tokio, IPC codecs, or daemon internals.
 //!
 //! All types are `Clone` + `Debug` and serialization-friendly.
 
-use crate::{Market, Security};
+use crate::{Market, Security, WatchlistView};
 
 // ---------------------------------------------------------------------------
 // Connection state
@@ -15,59 +15,131 @@ use crate::{Market, Security};
 /// The high-level connection status of the GUI shell.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum GuiConnectionState {
-    /// Not yet attempted to connect.
     #[default]
     Disconnected,
-    /// Connection attempt is in progress.
     Connecting,
-    /// Connected and data has been loaded.
-    Connected(Box<GuiViewData>),
-    /// Connection or data load failed.
+    Connected(Box<GuiDashboardData>),
     Error(String),
 }
 
 // ---------------------------------------------------------------------------
-// View data
+// Dashboard data (top-level connected state)
 // ---------------------------------------------------------------------------
 
-/// A summary snapshot of daemon state displayed in the GUI.
+/// All dashboard data displayed after a successful daemon interaction.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GuiViewData {
-    // Meta
+pub struct GuiDashboardData {
     pub socket_path: String,
+    pub status: GuiStatusSummary,
+    pub watchlist: GuiWatchlistSummary,
+    pub selected_symbol: String,
+    pub feeds: GuiFeedSummary,
+}
 
-    // Daemon status
+// ---------------------------------------------------------------------------
+// Status summary
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiStatusSummary {
     pub subscriber_count: usize,
     pub subscription_count: usize,
     pub pending_unsubscribe_count: usize,
+}
 
-    // Watchlist
-    pub watchlist_source: String,
-    pub watchlist_group_count: usize,
-    pub watchlist_total_symbols: usize,
+// ---------------------------------------------------------------------------
+// Watchlist summary
+// ---------------------------------------------------------------------------
 
-    // Selected symbol
-    pub selected_symbol: String,
+/// Bounded preview of symbols per group.
+const SYMBOLS_PREVIEW_MAX: usize = 5;
 
-    // Symbol view
-    pub symbol_quote_status: String,
-    pub symbol_quote_present: bool,
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiWatchlistSummary {
+    pub source: String,
+    pub group_count: usize,
+    pub total_symbols: usize,
+    pub groups: Vec<GuiWatchlistGroupSummary>,
+    /// Set to Some(message) when watchlist is empty or has no groups with symbols.
+    pub empty_message: Option<String>,
+}
 
-    // Order book
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiWatchlistGroupSummary {
+    pub name: String,
+    pub symbol_count: usize,
+    /// Bounded list of formatted symbol strings for display (e.g. "US.AAPL").
+    pub symbols_preview: Vec<String>,
+    /// True if the full list was truncated for display.
+    pub truncated: bool,
+}
+
+impl GuiWatchlistSummary {
+    /// Build from a daemon WatchlistView.
+    pub fn from_watchlist_view(view: &WatchlistView) -> Self {
+        let source = format!("{:?}", view.source);
+        let group_count = view.groups.len();
+        let total_symbols = view.total_symbols;
+
+        let has_symbols = view.groups.iter().any(|g| !g.symbols.is_empty());
+
+        let empty_message = if !has_symbols {
+            if group_count == 0 {
+                Some("No custom groups found.".into())
+            } else {
+                Some("All groups are empty.".into())
+            }
+        } else {
+            None
+        };
+
+        let groups = view
+            .groups
+            .iter()
+            .map(|g| {
+                let symbol_count = g.symbols.len();
+                let symbols_preview: Vec<String> = g
+                    .symbols
+                    .iter()
+                    .take(SYMBOLS_PREVIEW_MAX)
+                    .map(|sv| format_symbol(&sv.symbol))
+                    .collect();
+                let truncated = symbol_count > SYMBOLS_PREVIEW_MAX;
+                GuiWatchlistGroupSummary {
+                    name: g.name.clone(),
+                    symbol_count,
+                    symbols_preview,
+                    truncated,
+                }
+            })
+            .collect();
+
+        Self {
+            source,
+            group_count,
+            total_symbols,
+            groups,
+            empty_message,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Feed summary
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiFeedSummary {
+    pub quote_status: String,
+    pub quote_present: bool,
     pub order_book_status: String,
     pub order_book_bids: usize,
     pub order_book_asks: usize,
-
-    // Ticker
     pub ticker_status: String,
     pub ticker_items: usize,
-
-    // Candles
     pub candles_status: String,
     pub candles_period: String,
     pub candles_items: usize,
-
-    // Timeline
     pub timeline_status: String,
     pub timeline_items: usize,
 }
@@ -89,7 +161,7 @@ pub fn format_symbol(symbol: &Security) -> String {
 
 /// Select the first symbol from the first non-empty watchlist group.
 /// Falls back to `US.AAPL` if the watchlist is empty.
-pub fn select_symbol(watchlist_view: &crate::WatchlistView) -> Security {
+pub fn select_symbol(watchlist_view: &WatchlistView) -> Security {
     for group in &watchlist_view.groups {
         if !group.symbols.is_empty() {
             return group.symbols[0].symbol.clone();
@@ -127,9 +199,9 @@ mod tests {
         }
     }
 
-    fn make_watchlist_view(groups: Vec<WatchlistGroupView>) -> crate::WatchlistView {
+    fn make_watchlist_view(groups: Vec<WatchlistGroupView>) -> WatchlistView {
         let count: usize = groups.iter().map(|g| g.symbols.len()).sum();
-        crate::WatchlistView {
+        WatchlistView {
             source: WatchlistSource::CustomGroupsOnly,
             load_status: WatchlistLoadStatus::Complete,
             groups,
@@ -241,29 +313,37 @@ mod tests {
 
     #[test]
     fn gui_connection_state_can_represent_connected() {
-        let data = GuiViewData {
+        let data = GuiDashboardData {
             socket_path: "/tmp/test.sock".into(),
-            subscriber_count: 1,
-            subscription_count: 5,
-            pending_unsubscribe_count: 0,
-            watchlist_source: "CustomGroupsOnly".into(),
-            watchlist_group_count: 2,
-            watchlist_total_symbols: 3,
+            status: GuiStatusSummary {
+                subscriber_count: 1,
+                subscription_count: 5,
+                pending_unsubscribe_count: 0,
+            },
+            watchlist: GuiWatchlistSummary {
+                source: "CustomGroupsOnly".into(),
+                group_count: 2,
+                total_symbols: 3,
+                groups: vec![],
+                empty_message: None,
+            },
             selected_symbol: "US.AAPL".into(),
-            symbol_quote_status: "Live".into(),
-            symbol_quote_present: true,
-            order_book_status: "SubscribedNoData".into(),
-            order_book_bids: 0,
-            order_book_asks: 0,
-            ticker_status: "NotRequested".into(),
-            ticker_items: 0,
-            candles_status: "NotRequested".into(),
-            candles_period: "Min1".into(),
-            candles_items: 0,
-            timeline_status: "NotRequested".into(),
-            timeline_items: 0,
+            feeds: GuiFeedSummary {
+                quote_status: "Live".into(),
+                quote_present: true,
+                order_book_status: "SubscribedNoData".into(),
+                order_book_bids: 0,
+                order_book_asks: 0,
+                ticker_status: "NotRequested".into(),
+                ticker_items: 0,
+                candles_status: "NotRequested".into(),
+                candles_period: "Min1".into(),
+                candles_items: 0,
+                timeline_status: "NotRequested".into(),
+                timeline_items: 0,
+            },
         };
-        let state = GuiConnectionState::Connected(Box::new(data.clone()));
+        let state = GuiConnectionState::Connected(Box::new(data));
         assert!(
             matches!(&state, GuiConnectionState::Connected(d) if d.socket_path == "/tmp/test.sock")
         );
@@ -294,5 +374,121 @@ mod tests {
             }),
             "CN.000001"
         );
+    }
+
+    // --- Watchlist summary tests ---
+
+    #[test]
+    fn watchlist_summary_empty_when_no_groups() {
+        let view = make_watchlist_view(vec![]);
+        let summary = GuiWatchlistSummary::from_watchlist_view(&view);
+        assert_eq!(summary.group_count, 0);
+        assert_eq!(summary.total_symbols, 0);
+        assert_eq!(summary.groups.len(), 0);
+        assert_eq!(
+            summary.empty_message,
+            Some("No custom groups found.".into())
+        );
+    }
+
+    #[test]
+    fn watchlist_summary_empty_groups_shows_all_empty_message() {
+        let view = make_watchlist_view(vec![WatchlistGroupView {
+            name: "Empty1".into(),
+            group_type: WatchlistGroupType::Custom,
+            symbols: vec![],
+            symbol_count: 0,
+        }]);
+        let summary = GuiWatchlistSummary::from_watchlist_view(&view);
+        assert_eq!(summary.group_count, 1);
+        assert_eq!(summary.total_symbols, 0);
+        assert_eq!(summary.groups.len(), 1);
+        assert_eq!(summary.empty_message, Some("All groups are empty.".into()));
+    }
+
+    #[test]
+    fn watchlist_summary_shows_non_empty_groups() {
+        let view = make_watchlist_view(vec![WatchlistGroupView {
+            name: "Tech".into(),
+            group_type: WatchlistGroupType::Custom,
+            symbols: vec![symbol_view(us_aapl()), symbol_view(us_nvda())],
+            symbol_count: 2,
+        }]);
+        let summary = GuiWatchlistSummary::from_watchlist_view(&view);
+        assert_eq!(summary.group_count, 1);
+        assert_eq!(summary.total_symbols, 2);
+        assert_eq!(summary.empty_message, None);
+        assert_eq!(summary.groups.len(), 1);
+        assert_eq!(summary.groups[0].name, "Tech");
+        assert_eq!(summary.groups[0].symbol_count, 2);
+        assert_eq!(summary.groups[0].symbols_preview.len(), 2);
+        assert_eq!(summary.groups[0].symbols_preview[0], "US.AAPL");
+        assert!(!summary.groups[0].truncated);
+    }
+
+    #[test]
+    fn watchlist_summary_truncates_long_groups() {
+        let symbols: Vec<WatchlistSymbolView> = (0..10)
+            .map(|i| {
+                symbol_view(Security {
+                    market: Market::Us,
+                    code: format!("SYM{i}"),
+                })
+            })
+            .collect();
+        let view = make_watchlist_view(vec![WatchlistGroupView {
+            name: "Many".into(),
+            group_type: WatchlistGroupType::Custom,
+            symbols,
+            symbol_count: 10,
+        }]);
+        let summary = GuiWatchlistSummary::from_watchlist_view(&view);
+        assert_eq!(summary.groups[0].symbol_count, 10);
+        assert_eq!(summary.groups[0].symbols_preview.len(), SYMBOLS_PREVIEW_MAX);
+        assert!(summary.groups[0].truncated);
+    }
+
+    #[test]
+    fn watchlist_summary_shows_empty_message_with_mixed_groups() {
+        let view = make_watchlist_view(vec![
+            WatchlistGroupView {
+                name: "Empty".into(),
+                group_type: WatchlistGroupType::Custom,
+                symbols: vec![],
+                symbol_count: 0,
+            },
+            WatchlistGroupView {
+                name: "HasSymbols".into(),
+                group_type: WatchlistGroupType::Custom,
+                symbols: vec![symbol_view(us_aapl())],
+                symbol_count: 1,
+            },
+        ]);
+        let summary = GuiWatchlistSummary::from_watchlist_view(&view);
+        assert_eq!(summary.empty_message, None); // at least one group has symbols
+    }
+
+    // --- Feed summary tests ---
+
+    #[test]
+    fn feed_summary_default_values_are_explicit() {
+        let feeds = GuiFeedSummary {
+            quote_status: "NotRequested".into(),
+            quote_present: false,
+            order_book_status: "NotRequested".into(),
+            order_book_bids: 0,
+            order_book_asks: 0,
+            ticker_status: "NotRequested".into(),
+            ticker_items: 0,
+            candles_status: "NotRequested".into(),
+            candles_period: "?".into(),
+            candles_items: 0,
+            timeline_status: "NotRequested".into(),
+            timeline_items: 0,
+        };
+        assert_eq!(feeds.quote_status, "NotRequested");
+        assert!(!feeds.quote_present);
+        assert_eq!(feeds.order_book_bids, 0);
+        assert_eq!(feeds.ticker_items, 0);
     }
 }
