@@ -3456,6 +3456,129 @@ async fn timeline_unsubscribe_failure_keeps_pending() {
     assert!(service.timeline_is_opend_subscribed(&us_aapl()).await);
 }
 
+// ---- Feed policy lifecycle regression tests (Phase 053) ----
+
+/// Verify release for every feed does not immediately call OpenD UnSub.
+#[tokio::test]
+async fn regression_all_feeds_release_does_not_immediate_unsub() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    // Ensure and release each feed
+    for feed in [
+        MarketDataFeed::BasicQuote,
+        MarketDataFeed::OrderBook,
+        MarketDataFeed::Ticker,
+        MarketDataFeed::Timeline,
+    ] {
+        service
+            .ensure_symbol_feeds(us_aapl(), vec![feed.clone()])
+            .await
+            .unwrap();
+        service
+            .release_symbol_feeds(us_aapl(), vec![feed])
+            .await
+            .unwrap();
+    }
+    // Ensure and release Kline:Min1
+    service
+        .ensure_symbol_feeds(
+            us_aapl(),
+            vec![MarketDataFeed::Kline {
+                period: KlinePeriod::Min1,
+            }],
+        )
+        .await
+        .unwrap();
+    service
+        .release_symbol_feeds(
+            us_aapl(),
+            vec![MarketDataFeed::Kline {
+                period: KlinePeriod::Min1,
+            }],
+        )
+        .await
+        .unwrap();
+
+    // No immediate unsub should have been called
+    assert_eq!(fake.unsubscribe_call_count().await, 0);
+}
+
+/// Verify due drain for every feed calls OpenD UnSub exactly once.
+#[tokio::test]
+async fn regression_all_feeds_due_drain_calls_unsub_once() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = crate::DaemonService::with_quote_client_and_timeline_unsub_delay(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+        Duration::from_millis(0), // BQ delay
+        Duration::from_millis(0), // OB delay
+        Duration::from_millis(0), // Ticker delay
+        Duration::from_millis(0), // Kline delay
+        Duration::from_millis(0), // Timeline delay
+    );
+
+    // Ensure and release all feeds
+    let feeds = vec![
+        MarketDataFeed::BasicQuote,
+        MarketDataFeed::OrderBook,
+        MarketDataFeed::Ticker,
+        MarketDataFeed::Timeline,
+    ];
+    for feed in &feeds {
+        service
+            .ensure_symbol_feeds(us_aapl(), vec![feed.clone()])
+            .await
+            .unwrap();
+        service
+            .release_symbol_feeds(us_aapl(), vec![feed.clone()])
+            .await
+            .unwrap();
+    }
+    service
+        .ensure_symbol_feeds(
+            us_aapl(),
+            vec![MarketDataFeed::Kline {
+                period: KlinePeriod::Min1,
+            }],
+        )
+        .await
+        .unwrap();
+    service
+        .release_symbol_feeds(
+            us_aapl(),
+            vec![MarketDataFeed::Kline {
+                period: KlinePeriod::Min1,
+            }],
+        )
+        .await
+        .unwrap();
+
+    // Drain each feed type
+    service.drain_due_basic_quote_unsubscribes().await;
+    service.drain_due_order_book_unsubscribes().await;
+    service.drain_due_ticker_unsubscribes().await;
+    service.drain_due_kline_unsubscribes().await;
+    service.drain_due_timeline_unsubscribes().await;
+
+    // Should have called UnSub 5 times (once per feed)
+    assert_eq!(fake.unsubscribe_call_count().await, 5);
+
+    // Repeated drains do not duplicate
+    service.drain_due_basic_quote_unsubscribes().await;
+    service.drain_due_order_book_unsubscribes().await;
+    service.drain_due_ticker_unsubscribes().await;
+    service.drain_due_kline_unsubscribes().await;
+    service.drain_due_timeline_unsubscribes().await;
+
+    assert_eq!(fake.unsubscribe_call_count().await, 5);
+}
+
 #[tokio::test]
 async fn ticker_view_status_tracks_feed_intent_and_clamps_limit() {
     let fake = Arc::new(FakeQuoteClient::default());

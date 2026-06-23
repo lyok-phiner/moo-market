@@ -880,6 +880,72 @@ async fn kline_unsub_drain_loop_stops_on_shutdown_before_tick() {
         .unwrap();
 }
 
+/// Regression: all 5 drain loops stop cleanly on shutdown.
+#[tokio::test]
+async fn regression_all_drain_loops_stop_on_shutdown() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = Arc::new(DaemonService::with_quote_client_and_timeline_unsub_delay(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+        Duration::from_millis(0),
+        Duration::from_millis(0),
+        Duration::from_millis(0),
+        Duration::from_millis(0),
+        Duration::from_millis(0),
+    ));
+
+    let (bq_tx, bq_rx) = tokio::sync::watch::channel(false);
+    let (ob_tx, ob_rx) = tokio::sync::watch::channel(false);
+    let (tk_tx, tk_rx) = tokio::sync::watch::channel(false);
+    let (kl_tx, kl_rx) = tokio::sync::watch::channel(false);
+    let (tl_tx, tl_rx) = tokio::sync::watch::channel(false);
+
+    let bq_task = tokio::spawn(run_basic_quote_unsub_drain_loop(
+        Arc::clone(&service),
+        Duration::from_secs(60),
+        bq_rx,
+    ));
+    let ob_task = tokio::spawn(run_order_book_unsub_drain_loop(
+        Arc::clone(&service),
+        Duration::from_secs(60),
+        ob_rx,
+    ));
+    let tk_task = tokio::spawn(run_ticker_unsub_drain_loop(
+        Arc::clone(&service),
+        Duration::from_secs(60),
+        tk_rx,
+    ));
+    let kl_task = tokio::spawn(run_kline_unsub_drain_loop(
+        Arc::clone(&service),
+        Duration::from_secs(60),
+        kl_rx,
+    ));
+    let tl_task = tokio::spawn(run_timeline_unsub_drain_loop(
+        Arc::clone(&service),
+        Duration::from_secs(60),
+        tl_rx,
+    ));
+
+    // Send shutdown signal to all
+    let _ = bq_tx.send(true);
+    let _ = ob_tx.send(true);
+    let _ = tk_tx.send(true);
+    let _ = kl_tx.send(true);
+    let _ = tl_tx.send(true);
+
+    // All should stop within the timeout
+    for (i, task) in [bq_task, ob_task, tk_task, kl_task, tl_task]
+        .into_iter()
+        .enumerate()
+    {
+        tokio::time::timeout(Duration::from_millis(100), task)
+            .await
+            .unwrap_or_else(|_| panic!("drain loop {i} did not stop in time"))
+            .unwrap();
+    }
+}
+
 async fn wait_until<F, Fut>(timeout: Duration, mut condition: F)
 where
     F: FnMut() -> Fut,
