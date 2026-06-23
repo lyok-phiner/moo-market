@@ -16,9 +16,9 @@ use tokio::{
 use crate::{
     api::{
         BasicQuote, BasicQuoteStream, CandlesView, CustomGroupMutationResult, CustomGroupSetResult,
-        GetBasicQuoteResult, GetSnapshotResult, KlinePeriod, MarketDataFeed, MooClient,
-        OrderBookSnapshot, OrderBookView, Security, SubType, SymbolView, TickerView, TimelineView,
-        WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
+        GetBasicQuoteResult, GetOrderBookResult, GetSnapshotResult, KlinePeriod, MarketDataFeed,
+        MooClient, OrderBookSnapshot, OrderBookView, Security, SubType, SymbolView, TickerView,
+        TimelineView, WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
         WatchlistSnapshot, WatchlistView,
     },
     daemon::{
@@ -98,6 +98,11 @@ pub trait DaemonQuoteClient: DaemonWatchlistClient + Send + Sync {
         &'a self,
         securities: Vec<Security>,
     ) -> Pin<Box<dyn Future<Output = Result<Vec<GetBasicQuoteResult>, MooError>> + Send + 'a>>;
+
+    fn get_order_book<'a>(
+        &'a self,
+        securities: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<GetOrderBookResult>, MooError>> + Send + 'a>>;
 }
 
 impl DaemonWatchlistClient for MooClient {
@@ -161,6 +166,13 @@ impl DaemonQuoteClient for MooClient {
         securities: Vec<Security>,
     ) -> Pin<Box<dyn Future<Output = Result<Vec<GetBasicQuoteResult>, MooError>> + Send + 'a>> {
         Box::pin(MooClient::get_basic_quote(self, securities))
+    }
+
+    fn get_order_book<'a>(
+        &'a self,
+        securities: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<GetOrderBookResult>, MooError>> + Send + 'a>> {
+        Box::pin(MooClient::get_order_book(self, securities))
     }
 }
 
@@ -541,6 +553,9 @@ impl DaemonService {
         if basic_quote_requested(&feeds) {
             self.refresh_basic_quote_cache_if_missing(&security).await;
         }
+        if feeds.iter().any(|feed| feed == &MarketDataFeed::OrderBook) {
+            self.refresh_order_book_cache_if_missing(&security).await;
+        }
         Ok(self.symbol_view(security).await)
     }
 
@@ -633,6 +648,33 @@ impl DaemonService {
                     ?security,
                     error = %err,
                     "BasicQuote cache refresh failed during EnsureSymbolFeeds"
+                );
+            }
+        }
+    }
+
+    async fn refresh_order_book_cache_if_missing(&self, security: &Security) {
+        {
+            let inner = self.inner.lock().await;
+            if inner.order_books.contains_key(security) {
+                return;
+            }
+        }
+
+        match self.client.get_order_book(vec![security.clone()]).await {
+            Ok(results) => {
+                let mut inner = self.inner.lock().await;
+                for result in results {
+                    if let Some(snapshot) = result.snapshot {
+                        inner.order_books.insert(snapshot.symbol.clone(), snapshot);
+                    }
+                }
+            }
+            Err(err) => {
+                tracing::warn!(
+                    ?security,
+                    error = %err,
+                    "OrderBook cache refresh failed during EnsureSymbolFeeds"
                 );
             }
         }

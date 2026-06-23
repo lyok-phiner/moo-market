@@ -47,6 +47,12 @@ pub struct GetBasicQuoteResult {
     pub quote: Option<BasicQuote>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct GetOrderBookResult {
+    pub security: Security,
+    pub snapshot: Option<OrderBookSnapshot>,
+}
+
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct GetSnapshotResult {
     pub security: Security,

@@ -15,9 +15,10 @@ use moo::{
     daemon::{run_basic_quote_unsub_drain_loop, FeedLeaseOwner},
     ipc::{IpcCodec, JsonIpcCodec},
     prepare_socket_path, BasicQuotePolicyStats, BasicQuoteStream, DaemonQuoteClient,
-    DaemonRuntimeConfig, DaemonService, GetBasicQuoteResult, IpcMessage, IpcRequest, IpcResponse,
-    Market, MarketDataFeed, MooError, PersistedSubscription, Security, SubType, SubscriberId,
-    WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
+    DaemonRuntimeConfig, DaemonService, GetBasicQuoteResult, GetOrderBookResult, IpcMessage,
+    IpcRequest, IpcResponse, Market, MarketDataFeed, MooError, PersistedSubscription, Security,
+    SubType, SubscriberId, WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem,
+    WatchlistModifyOp,
 };
 use tokio::sync::Mutex;
 
@@ -131,6 +132,21 @@ impl DaemonQuoteClient for FakeQuoteClient {
                 .map(|security| GetBasicQuoteResult {
                     security,
                     quote: None,
+                })
+                .collect())
+        })
+    }
+
+    fn get_order_book<'a>(
+        &'a self,
+        securities: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<GetOrderBookResult>, MooError>> + Send + 'a>> {
+        Box::pin(async move {
+            Ok(securities
+                .into_iter()
+                .map(|security| GetOrderBookResult {
+                    security,
+                    snapshot: None,
                 })
                 .collect())
         })

@@ -21,9 +21,9 @@ use moo::{
         RateLimitPolicy,
     },
     BasicQuote, BasicQuoteStream, CandleView, DataFreshness, FeedDataStatus, GetBasicQuoteResult,
-    GetSnapshotSource, KlinePeriod, Market, MarketDataFeed, MooError, OrderBookLevelView,
-    OrderBookSnapshot, Security, SubType, TickerItemView, TimelinePointView, WatchlistGroup,
-    WatchlistGroupType, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
+    GetOrderBookResult, GetSnapshotSource, KlinePeriod, Market, MarketDataFeed, MooError,
+    OrderBookLevelView, OrderBookSnapshot, Security, SubType, TickerItemView, TimelinePointView,
+    WatchlistGroup, WatchlistGroupType, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
     WatchlistSecurityType,
 };
 use tokio::sync::Mutex;
@@ -142,6 +142,9 @@ struct FakeQuoteClient {
     get_calls: Mutex<Vec<Vec<Security>>>,
     get_results: Mutex<Vec<GetBasicQuoteResult>>,
     get_error: Mutex<Option<String>>,
+    get_order_book_calls: Mutex<Vec<Vec<Security>>>,
+    get_order_book_results: Mutex<Vec<GetOrderBookResult>>,
+    get_order_book_error: Mutex<Option<String>>,
     subscribe_error: Mutex<Option<String>>,
     unsubscribe_error: Mutex<Option<String>>,
     subscribe_calls: Mutex<Vec<(Vec<Security>, Vec<SubType>)>>,
@@ -166,6 +169,18 @@ impl FakeQuoteClient {
 
     async fn get_call_count(&self) -> usize {
         self.get_calls.lock().await.len()
+    }
+
+    async fn set_get_order_book_results(&self, results: Vec<GetOrderBookResult>) {
+        *self.get_order_book_results.lock().await = results;
+    }
+
+    async fn set_get_order_book_error(&self, message: impl Into<String>) {
+        *self.get_order_book_error.lock().await = Some(message.into());
+    }
+
+    async fn get_order_book_call_count(&self) -> usize {
+        self.get_order_book_calls.lock().await.len()
     }
 
     async fn set_subscribe_error(&self, message: impl Into<String>) {
@@ -334,6 +349,19 @@ impl DaemonQuoteClient for FakeQuoteClient {
                 return Err(MooError::OpendNotReady(message));
             }
             Ok(self.get_results.lock().await.clone())
+        })
+    }
+
+    fn get_order_book<'a>(
+        &'a self,
+        securities: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<GetOrderBookResult>, MooError>> + Send + 'a>> {
+        Box::pin(async move {
+            self.get_order_book_calls.lock().await.push(securities);
+            if let Some(message) = self.get_order_book_error.lock().await.clone() {
+                return Err(MooError::OpendNotReady(message));
+            }
+            Ok(self.get_order_book_results.lock().await.clone())
         })
     }
 }
@@ -1657,8 +1685,11 @@ async fn ensure_and_release_symbol_feeds_track_display_intent_without_subscripti
 #[tokio::test]
 async fn order_book_view_status_matrix_uses_lease_and_cache() {
     let fake = Arc::new(FakeQuoteClient::default());
-    let service =
-        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
 
     let initial = service.order_book_view(us_aapl()).await;
     assert_eq!(initial.status, FeedDataStatus::NotRequested);
@@ -1666,10 +1697,12 @@ async fn order_book_view_status_matrix_uses_lease_and_cache() {
     assert!(initial.asks.is_empty());
     assert!(initial.freshness.is_none());
 
+    assert_eq!(fake.get_order_book_call_count().await, 0);
     service
         .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::OrderBook])
         .await
         .unwrap();
+    assert_eq!(fake.get_order_book_call_count().await, 1);
     let lease_no_cache = service.order_book_view(us_aapl()).await;
     assert_eq!(lease_no_cache.status, FeedDataStatus::SubscribedNoData);
     assert!(lease_no_cache.bids.is_empty());
@@ -1698,8 +1731,11 @@ async fn order_book_view_status_matrix_uses_lease_and_cache() {
 #[tokio::test]
 async fn order_book_view_status_tracks_feed_intent() {
     let fake = Arc::new(FakeQuoteClient::default());
-    let service =
-        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
 
     let initial = service.order_book_view(us_aapl()).await;
     assert_eq!(initial.status, FeedDataStatus::NotRequested);
@@ -1727,8 +1763,16 @@ async fn order_book_view_status_tracks_feed_intent() {
 #[tokio::test]
 async fn order_book_duplicate_ensure_is_idempotent_for_owner() {
     let fake = Arc::new(FakeQuoteClient::default());
-    let service =
-        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
+    fake.set_get_order_book_results(vec![GetOrderBookResult {
+        security: us_aapl(),
+        snapshot: Some(order_book_snapshot(us_aapl())),
+    }])
+    .await;
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
     let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(41));
 
     service
@@ -1739,9 +1783,7 @@ async fn order_book_duplicate_ensure_is_idempotent_for_owner() {
         .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::OrderBook])
         .await
         .unwrap();
-    service
-        .update_order_book_snapshot(order_book_snapshot(us_aapl()))
-        .await;
+    assert_eq!(fake.get_order_book_call_count().await, 1);
 
     let view = service.order_book_view(us_aapl()).await;
     assert_eq!(view.status, FeedDataStatus::Live);
@@ -1759,8 +1801,16 @@ async fn order_book_duplicate_ensure_is_idempotent_for_owner() {
 #[tokio::test]
 async fn order_book_multi_owner_release_preserves_other_owner() {
     let fake = Arc::new(FakeQuoteClient::default());
-    let service =
-        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
+    fake.set_get_order_book_results(vec![GetOrderBookResult {
+        security: us_aapl(),
+        snapshot: Some(order_book_snapshot(us_aapl())),
+    }])
+    .await;
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
     let owner1 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(1));
     let owner2 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(2));
 
@@ -1772,9 +1822,7 @@ async fn order_book_multi_owner_release_preserves_other_owner() {
         .ensure_symbol_feeds_for(owner2, us_aapl(), vec![MarketDataFeed::OrderBook])
         .await
         .unwrap();
-    service
-        .update_order_book_snapshot(order_book_snapshot(us_aapl()))
-        .await;
+    assert_eq!(fake.get_order_book_call_count().await, 1);
     assert_eq!(
         service.order_book_view(us_aapl()).await.status,
         FeedDataStatus::Live
@@ -1801,8 +1849,13 @@ async fn order_book_multi_owner_release_preserves_other_owner() {
 #[tokio::test]
 async fn order_book_disconnect_cleanup_removes_only_that_owner() {
     let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_get_order_book_results(vec![GetOrderBookResult {
+        security: us_aapl(),
+        snapshot: Some(order_book_snapshot(us_aapl())),
+    }])
+    .await;
     let service = DaemonService::with_quote_client(
-        fake,
+        fake.clone(),
         std::env::temp_dir().join("moo-order-book-disconnect-cleanup-test.json"),
         Duration::from_secs(60),
     );
@@ -1817,9 +1870,7 @@ async fn order_book_disconnect_cleanup_removes_only_that_owner() {
         .ensure_symbol_feeds_for(owner2, us_aapl(), vec![MarketDataFeed::OrderBook])
         .await
         .unwrap();
-    service
-        .update_order_book_snapshot(order_book_snapshot(us_aapl()))
-        .await;
+    assert_eq!(fake.get_order_book_call_count().await, 1);
 
     service
         .remove_subscriber(moo::daemon::SubscriberId(11))
@@ -1842,16 +1893,21 @@ async fn order_book_disconnect_cleanup_removes_only_that_owner() {
 #[tokio::test]
 async fn order_book_cache_projection_uses_display_safe_fields() {
     let fake = Arc::new(FakeQuoteClient::default());
-    let service =
-        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
+    fake.set_get_order_book_results(vec![GetOrderBookResult {
+        security: us_aapl(),
+        snapshot: Some(order_book_snapshot(us_aapl())),
+    }])
+    .await;
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
 
     service
         .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::OrderBook])
         .await
         .unwrap();
-    service
-        .update_order_book_snapshot(order_book_snapshot(us_aapl()))
-        .await;
     let view = service.order_book_view(us_aapl()).await;
 
     assert_eq!(view.status, FeedDataStatus::Live);
@@ -1865,8 +1921,11 @@ async fn order_book_cache_projection_uses_display_safe_fields() {
 #[tokio::test]
 async fn non_order_book_ensures_do_not_populate_order_book_cache() {
     let fake = Arc::new(FakeQuoteClient::default());
-    let service =
-        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
 
     service
         .ensure_symbol_feeds(
@@ -1880,6 +1939,114 @@ async fn non_order_book_ensures_do_not_populate_order_book_cache() {
     assert_eq!(view.status, FeedDataStatus::NotRequested);
     assert!(view.bids.is_empty());
     assert!(view.asks.is_empty());
+    assert_eq!(fake.get_order_book_call_count().await, 0);
+}
+
+#[tokio::test]
+async fn ensure_order_book_refreshes_cache_after_recording_lease() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_get_order_book_results(vec![GetOrderBookResult {
+        security: us_aapl(),
+        snapshot: Some(order_book_snapshot(us_aapl())),
+    }])
+    .await;
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    let ensured = service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::OrderBook])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.get_order_book_call_count().await, 1);
+    assert_eq!(ensured.feed_status.order_book, FeedDataStatus::Live);
+    let view = service.order_book_view(us_aapl()).await;
+    assert_eq!(view.status, FeedDataStatus::Live);
+    assert_eq!(view.bids.len(), 1);
+    assert_eq!(view.asks.len(), 1);
+}
+
+#[tokio::test]
+async fn ensure_order_book_uses_existing_cache_without_duplicate_fetch() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+    service
+        .update_order_book_snapshot(order_book_snapshot(us_aapl()))
+        .await;
+
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::OrderBook])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.get_order_book_call_count().await, 0);
+    let view = service.order_book_view(us_aapl()).await;
+    assert_eq!(view.status, FeedDataStatus::Live);
+    assert_eq!(view.bids.len(), 1);
+}
+
+#[tokio::test]
+async fn ensure_order_book_fetch_error_keeps_lease_and_returns_subscribed_no_data() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_get_order_book_error("order book unavailable")
+        .await;
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    let ensured = service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::OrderBook])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.get_order_book_call_count().await, 1);
+    assert_eq!(
+        ensured.feed_status.order_book,
+        FeedDataStatus::SubscribedNoData
+    );
+    let view = service.order_book_view(us_aapl()).await;
+    assert_eq!(view.status, FeedDataStatus::SubscribedNoData);
+    assert!(view.bids.is_empty());
+    assert!(view.asks.is_empty());
+}
+
+#[tokio::test]
+async fn release_order_book_does_not_call_immediate_unsubscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_get_order_book_results(vec![GetOrderBookResult {
+        security: us_aapl(),
+        snapshot: Some(order_book_snapshot(us_aapl())),
+    }])
+    .await;
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::OrderBook])
+        .await
+        .unwrap();
+    service
+        .release_symbol_feeds(us_aapl(), vec![MarketDataFeed::OrderBook])
+        .await
+        .unwrap();
+
+    assert_eq!(fake.unsubscribe_call_count().await, 0);
+    assert_eq!(
+        service.order_book_view(us_aapl()).await.status,
+        FeedDataStatus::NotRequested
+    );
 }
 
 #[tokio::test]

@@ -19,8 +19,8 @@ pub struct RawOpendResponse {
 }
 
 use super::{
-    BasicQuote, GetBasicQuoteResult, MarketState, Security, SubType, WatchlistGroup,
-    WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
+    BasicQuote, GetBasicQuoteResult, GetOrderBookResult, MarketState, Security, SubType,
+    WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
 };
 
 pub struct MooClient {
@@ -57,6 +57,13 @@ impl MooClient {
         securities: Vec<Security>,
     ) -> Result<Vec<GetBasicQuoteResult>, MooError> {
         opend::get_basic_quote(&self.requester, securities).await
+    }
+
+    pub async fn get_order_book(
+        &self,
+        securities: Vec<Security>,
+    ) -> Result<Vec<GetOrderBookResult>, MooError> {
+        opend::get_order_book(&self.requester, securities).await
     }
 
     pub async fn get_user_security_groups(&self) -> Result<Vec<WatchlistGroup>, MooError> {
