@@ -196,6 +196,23 @@ impl FeedLeaseTable {
     pub fn total_leases(&self) -> usize {
         self.leases.len()
     }
+
+    /// Returns the number of Kline leases across all periods.
+    pub fn kline_lease_count(&self) -> usize {
+        self.leases
+            .iter()
+            .filter(|(_, _, feed)| matches!(feed, MarketDataFeed::Kline { .. }))
+            .count()
+    }
+
+    /// Returns the set of distinct symbols with any Kline lease.
+    pub fn kline_active_symbols(&self) -> std::collections::HashSet<Security> {
+        self.leases
+            .iter()
+            .filter(|(_, _, feed)| matches!(feed, MarketDataFeed::Kline { .. }))
+            .map(|(_, security, _)| security.clone())
+            .collect()
+    }
 }
 
 impl Default for FeedLeaseTable {

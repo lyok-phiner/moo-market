@@ -22,8 +22,8 @@ use moo::{
     ipc::{
         read_framed_message, write_framed_message, IpcCodec, JsonIpcCodec, DEFAULT_MAX_FRAME_LEN,
     },
-    IpcMessage, IpcRequest, IpcResponse, KlinePeriod, MarketDataFeed, OrderBookPolicyStats,
-    TickerPolicyStats,
+    IpcMessage, IpcRequest, IpcResponse, KlinePeriod, KlinePolicyStats, MarketDataFeed,
+    OrderBookPolicyStats, TickerPolicyStats,
 };
 use tokio::net::UnixStream;
 
@@ -225,6 +225,33 @@ pub fn ticker_policy_lines(stats: &TickerPolicyStats) -> [String; 6] {
     ]
 }
 
+pub fn kline_policy_lines(stats: &KlinePolicyStats) -> [String; 7] {
+    [
+        format!("kline_policy_active_leases={}", stats.active_lease_count),
+        format!("kline_policy_active_symbols={}", stats.active_symbol_count),
+        format!(
+            "kline_policy_active_symbol_periods={}",
+            stats.active_symbol_period_count
+        ),
+        format!(
+            "kline_policy_subscribed_count={}",
+            stats.backend_subscribed_count
+        ),
+        format!(
+            "kline_policy_pending_unsubscribes={}",
+            stats.pending_unsubscribe_count
+        ),
+        format!(
+            "kline_policy_subscribe_failures={}",
+            stats.subscribe_failed_count
+        ),
+        format!(
+            "kline_policy_unsubscribe_failures={}",
+            stats.unsubscribe_failed_count
+        ),
+    ]
+}
+
 // ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
@@ -273,6 +300,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 println!("{line}");
             }
             for line in ticker_policy_lines(&status.ticker_policy) {
+                println!("{line}");
+            }
+            for line in kline_policy_lines(&status.kline_policy) {
                 println!("{line}");
             }
         }
@@ -641,5 +671,18 @@ mod tests {
         assert_eq!(lines[3], "ticker_policy_pending_unsubscribes=16");
         assert_eq!(lines[4], "ticker_policy_subscribe_failures=17");
         assert_eq!(lines[5], "ticker_policy_unsubscribe_failures=18");
+    }
+
+    #[test]
+    fn kline_policy_lines_are_readable_and_gui_safe() {
+        let stats = moo::KlinePolicyStats::new(19, 20, 21, 22, 23, 24, 25);
+        let lines = kline_policy_lines(&stats);
+        assert_eq!(lines[0], "kline_policy_active_leases=19");
+        assert_eq!(lines[1], "kline_policy_active_symbols=20");
+        assert_eq!(lines[2], "kline_policy_active_symbol_periods=21");
+        assert_eq!(lines[3], "kline_policy_subscribed_count=22");
+        assert_eq!(lines[4], "kline_policy_pending_unsubscribes=23");
+        assert_eq!(lines[5], "kline_policy_subscribe_failures=24");
+        assert_eq!(lines[6], "kline_policy_unsubscribe_failures=25");
     }
 }

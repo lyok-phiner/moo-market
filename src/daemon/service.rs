@@ -42,8 +42,8 @@ use crate::{
             list_custom_groups, modify_watchlist, remove_symbols_from_custom_group,
             set_custom_group_symbols_without_validation, CustomGroupCache,
         },
-        BasicQuotePolicyStats, BootstrapSource, OrderBookPolicyStats, TickerPolicyStats,
-        WatchlistBootstrapMode, WatchlistGroupSelection,
+        BasicQuotePolicyStats, BootstrapSource, KlinePolicyStats, OrderBookPolicyStats,
+        TickerPolicyStats, WatchlistBootstrapMode, WatchlistGroupSelection,
     },
     MooError,
 };
@@ -1088,6 +1088,11 @@ impl DaemonService {
         ticker_policy_stats_from_inner(&inner)
     }
 
+    pub async fn kline_policy_stats(&self) -> KlinePolicyStats {
+        let inner = self.inner.lock().await;
+        kline_policy_stats_from_inner(&inner)
+    }
+
     pub async fn basic_quote_is_opend_subscribed(&self, security: &Security) -> bool {
         self.inner
             .lock()
@@ -1975,6 +1980,7 @@ impl DaemonService {
             basic_quote_policy: basic_quote_policy_stats_from_inner(&inner),
             order_book_policy: order_book_policy_stats_from_inner(&inner),
             ticker_policy: ticker_policy_stats_from_inner(&inner),
+            kline_policy: kline_policy_stats_from_inner(&inner),
         }
     }
 
@@ -2047,6 +2053,18 @@ fn ticker_policy_stats_from_inner(inner: &Inner) -> TickerPolicyStats {
         pending_unsubscribe_count: inner.ticker_pending_unsubscribes.len(),
         subscribe_failed_count: inner.ticker_subscribe_failed.len(),
         unsubscribe_failed_count: inner.ticker_unsubscribe_failed.len(),
+    }
+}
+
+fn kline_policy_stats_from_inner(inner: &Inner) -> KlinePolicyStats {
+    KlinePolicyStats {
+        active_lease_count: inner.feed_leases.kline_lease_count(),
+        active_symbol_count: inner.feed_leases.kline_active_symbols().len(),
+        active_symbol_period_count: inner.kline_opend_subscribed.len(),
+        backend_subscribed_count: inner.kline_opend_subscribed.len(),
+        pending_unsubscribe_count: inner.kline_pending_unsubscribes.len(),
+        subscribe_failed_count: inner.kline_subscribe_failed.len(),
+        unsubscribe_failed_count: inner.kline_unsubscribe_failed.len(),
     }
 }
 
