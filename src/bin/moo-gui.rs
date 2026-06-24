@@ -1347,6 +1347,77 @@ fn compute_sma_points(items: &[moo::gui::GuiCandleRowView], window: usize) -> Ve
     result
 }
 
+/// Chart layout regions for axis labels.
+#[derive(Debug, Clone, Copy)]
+#[allow(dead_code)]
+struct CandleChartLayout {
+    price_region_x: f32,
+    price_region_y: f32,
+    price_region_w: f32,
+    price_region_h: f32,
+    volume_region_x: f32,
+    volume_region_y: f32,
+    volume_region_w: f32,
+    volume_region_h: f32,
+    time_axis_h: f32,
+    price_axis_w: f32,
+}
+
+/// Compute chart layout regions from canvas bounds.
+fn compute_candle_chart_layout(bounds: iced::Rectangle) -> CandleChartLayout {
+    let price_axis_w = 55.0; // right-side price labels
+    let time_axis_h = 20.0; // bottom time labels
+    let draw_w = (bounds.width - price_axis_w).max(1.0);
+    let draw_h = (bounds.height - time_axis_h).max(1.0);
+    let price_h = draw_h * 0.75;
+    let vol_h = draw_h - price_h;
+    CandleChartLayout {
+        price_region_x: 0.0,
+        price_region_y: 0.0,
+        price_region_w: draw_w,
+        price_region_h: price_h,
+        volume_region_x: 0.0,
+        volume_region_y: price_h,
+        volume_region_w: draw_w,
+        volume_region_h: vol_h,
+        time_axis_h,
+        price_axis_w,
+    }
+}
+
+/// Generate price axis labels from chart bounds.
+fn generate_price_labels(bounds: &ChartBounds, count: usize) -> Vec<String> {
+    if count == 0 || bounds.price_range <= 0.0 {
+        return vec!["---".to_string()];
+    }
+    let mut labels = Vec::with_capacity(count);
+    for i in 0..count {
+        let ratio = i as f64 / (count - 1).max(1) as f64;
+        let price = bounds.min_price + bounds.price_range * (1.0 - ratio);
+        labels.push(format!("{:.2}", price));
+    }
+    labels
+}
+
+/// Generate time axis labels from visible candle slice.
+fn generate_time_labels(visible: &[moo::gui::GuiCandleRowView]) -> Vec<(usize, String)> {
+    if visible.is_empty() {
+        return vec![];
+    }
+    let mut labels = Vec::new();
+    // First, middle, last
+    labels.push((0, visible[0].time.clone()));
+    if visible.len() > 2 {
+        let mid = visible.len() / 2;
+        labels.push((mid, visible[mid].time.clone()));
+    }
+    if visible.len() > 1 {
+        let last = visible.len() - 1;
+        labels.push((last, visible[last].time.clone()));
+    }
+    labels
+}
+
 /// The iced canvas program for drawing candlesticks.
 struct CandlestickChart {
     items: Vec<moo::gui::GuiCandleRowView>,
@@ -1392,10 +1463,12 @@ impl<Message> canvas::Program<Message> for CandlestickChart {
             return vec![frame.into_geometry()];
         }
 
-        // Split chart into price region (top 75%) and volume region (bottom 25%)
-        let price_h = h * 0.75;
-        let vol_h = h - price_h;
-        let vol_y0 = price_h; // top of volume region
+        // Compute chart layout
+        let layout = compute_candle_chart_layout(bounds);
+        let price_w = layout.price_region_w;
+        let price_h = layout.price_region_h;
+        let vol_y0 = layout.volume_region_y;
+        let vol_h = layout.volume_region_h;
 
         let chart_bounds = compute_candle_chart_bounds(&self.items);
         let total = self.items.len().min(120);
@@ -1412,8 +1485,8 @@ impl<Message> canvas::Program<Message> for CandlestickChart {
             let low = cv.low.parse::<f64>().unwrap_or(0.0);
             let close = cv.close.parse::<f64>().unwrap_or(0.0);
 
-            let x = map_index_to_x(i, visible.len(), w);
-            let candle_width = (w / visible.len() as f32).max(1.0) * 0.6;
+            let x = map_index_to_x(i, visible.len(), price_w);
+            let candle_width = (price_w / visible.len() as f32).max(1.0) * 0.6;
             let half_width = (candle_width / 2.0).max(1.0);
 
             let y_high = map_price_to_y(high, &chart_bounds, price_h);
@@ -1457,6 +1530,46 @@ impl<Message> canvas::Program<Message> for CandlestickChart {
             }
         }
 
+        // Draw price axis labels
+        let price_labels = generate_price_labels(&chart_bounds, 5);
+        let label_x = bounds.width - layout.price_axis_w + 2.0;
+        for (i, label) in price_labels.iter().enumerate() {
+            let ratio = i as f32 / (price_labels.len().max(2) - 1) as f32;
+            let ly = price_h * ratio;
+            frame.fill_text(canvas::Text {
+                content: label.clone(),
+                position: iced::Point::new(label_x, ly - 5.0),
+                color: iced::Color::from_rgb(0.7, 0.7, 0.7),
+                size: iced::Pixels(9.0),
+                ..Default::default()
+            });
+        }
+
+        // Draw time axis labels
+        let time_labels = generate_time_labels(visible);
+        for (idx, label) in &time_labels {
+            let tx = map_index_to_x(*idx, visible.len(), price_w);
+            frame.fill_text(canvas::Text {
+                content: label.clone(),
+                position: iced::Point::new(tx - 15.0, price_h + vol_h + 2.0),
+                color: iced::Color::from_rgb(0.7, 0.7, 0.7),
+                size: iced::Pixels(9.0),
+                ..Default::default()
+            });
+        }
+
+        // Draw volume axis hint
+        if max_vol > 0 {
+            let vol_label = format!("Vol {}", max_vol);
+            frame.fill_text(canvas::Text {
+                content: vol_label,
+                position: iced::Point::new(2.0, vol_y0 + 2.0),
+                color: iced::Color::from_rgb(0.5, 0.5, 0.5),
+                size: iced::Pixels(9.0),
+                ..Default::default()
+            });
+        }
+
         // Draw overlay (SMA line) if enabled
         let window = match self.overlay {
             CandleOverlay::None => 0,
@@ -1472,7 +1585,7 @@ impl<Message> canvas::Program<Message> for CandlestickChart {
                     let mut first = true;
                     for (i, pt) in visible_sma.iter().enumerate() {
                         if let Some(price) = pt {
-                            let x = map_index_to_x(i, visible.len(), w);
+                            let x = map_index_to_x(i, visible.len(), price_w);
                             let y = map_price_to_y(*price, &chart_bounds, price_h);
                             if first {
                                 builder.move_to(iced::Point::new(x, y));
@@ -3992,6 +4105,108 @@ mod tests {
         assert_eq!(nearest_candle_index_from_x(15.0, 10, 100.0), Some(1));
         assert_eq!(nearest_candle_index_from_x(95.0, 10, 100.0), Some(9));
         assert_eq!(nearest_candle_index_from_x(100.0, 10, 100.0), Some(9));
+    }
+
+    // --- Axis label helper tests ---
+
+    #[test]
+    fn chart_layout_returns_non_negative_regions() {
+        let bounds = iced::Rectangle {
+            x: 0.0,
+            y: 0.0,
+            width: 400.0,
+            height: 300.0,
+        };
+        let layout = compute_candle_chart_layout(bounds);
+        assert!(layout.price_region_w > 0.0);
+        assert!(layout.price_region_h > 0.0);
+        assert!(layout.volume_region_h >= 0.0);
+        assert!(layout.price_axis_w > 0.0);
+        assert!(layout.time_axis_h > 0.0);
+    }
+
+    #[test]
+    fn chart_layout_tiny_bounds_does_not_panic() {
+        let bounds = iced::Rectangle {
+            x: 0.0,
+            y: 0.0,
+            width: 10.0,
+            height: 10.0,
+        };
+        let layout = compute_candle_chart_layout(bounds);
+        assert!(layout.price_region_w >= 1.0);
+    }
+
+    #[test]
+    fn price_labels_handle_empty_bounds() {
+        let bounds = ChartBounds {
+            min_price: 0.0,
+            price_range: 0.0,
+        };
+        let labels = generate_price_labels(&bounds, 3);
+        assert!(!labels.is_empty());
+    }
+
+    #[test]
+    fn price_labels_are_ordered_high_to_low() {
+        let bounds = ChartBounds {
+            min_price: 90.0,
+            price_range: 20.0,
+        };
+        let labels = generate_price_labels(&bounds, 4);
+        assert_eq!(labels.len(), 4);
+        // Parse as f64 and check ordering
+        let vals: Vec<f64> = labels
+            .iter()
+            .filter_map(|l| l.parse::<f64>().ok())
+            .collect();
+        assert_eq!(vals.len(), 4);
+        assert!(vals[0] > vals[1], "first label should be highest");
+        assert!(vals[1] > vals[2]);
+        assert!(vals[2] > vals[3], "last label should be lowest");
+    }
+
+    #[test]
+    fn time_labels_empty_returns_empty() {
+        let labels = generate_time_labels(&[]);
+        assert!(labels.is_empty());
+    }
+
+    #[test]
+    fn time_labels_one_candle_returns_one() {
+        let items = vec![moo::gui::GuiCandleRowView {
+            time: "10:00".into(),
+            open: "100".into(),
+            high: "105".into(),
+            low: "95".into(),
+            close: "100".into(),
+            volume: 1000,
+            turnover_label: "".into(),
+        }];
+        let labels = generate_time_labels(&items);
+        assert_eq!(labels.len(), 1);
+        assert_eq!(labels[0].1, "10:00");
+    }
+
+    #[test]
+    fn time_labels_multiple_candles_returns_first_mid_last() {
+        let items: Vec<_> = (0..10)
+            .map(|i| moo::gui::GuiCandleRowView {
+                time: format!("10:0{i}"),
+                open: "100".into(),
+                high: "105".into(),
+                low: "95".into(),
+                close: "100".into(),
+                volume: 1000,
+                turnover_label: "".into(),
+            })
+            .collect();
+        let labels = generate_time_labels(&items);
+        assert!(labels.len() >= 3); // first, middle, last
+                                    // First should be "10:00"
+        assert_eq!(labels[0].1, "10:00");
+        // Last should be "10:09"
+        assert_eq!(labels[labels.len() - 1].1, "10:09");
     }
 
     // --- Timeline event handling tests ---
