@@ -23,10 +23,7 @@ use crate::{
         WatchlistSnapshot, WatchlistView,
     },
     daemon::{
-        fanout::{
-            run_kline_push_listener, run_order_book_push_listener, run_push_router,
-            run_ticker_push_listener, run_timeline_push_listener, FanoutState,
-        },
+        fanout::{run_push_router, spawn_feed_listener, FanoutState},
         feed_lease::{BasicQuoteFeedPolicyState, FeedLeaseOwner, FeedLeaseTable},
         persistence,
         snapshot_cache::SnapshotCache,
@@ -49,6 +46,11 @@ use crate::{
         TickerPolicyStats, TimelinePolicyStats, WatchlistBootstrapMode, WatchlistGroupSelection,
     },
     IpcEvent, MooError,
+};
+
+use crate::opend::{
+    QOT_UPDATE_KL_PROTO_ID, QOT_UPDATE_ORDER_BOOK_PROTO_ID, QOT_UPDATE_RT_PROTO_ID,
+    QOT_UPDATE_TICKER_PROTO_ID,
 };
 
 #[derive(Debug, Clone)]
@@ -539,10 +541,6 @@ impl DaemonService {
     pub fn start_push_router(&self) {
         let client = Arc::clone(&self.client);
         let inner = Arc::clone(&self.inner);
-        let inner_ob = Arc::clone(&self.inner);
-        let inner_tk = Arc::clone(&self.inner);
-        let inner_kl = Arc::clone(&self.inner);
-        let inner_tl = Arc::clone(&self.inner);
         tokio::spawn(async move {
             {
                 let mut inner = inner.lock().await;
@@ -553,18 +551,17 @@ impl DaemonService {
                 inner.push_router_started = true;
             }
             let stream = client.subscribe_push_stream();
-            // Spawn OrderBook push listener
-            let ob_rx = stream.subscribe_packets();
-            tokio::spawn(run_order_book_push_listener(ob_rx, inner_ob));
-            // Spawn Ticker push listener
-            let tk_rx = stream.subscribe_packets();
-            tokio::spawn(run_ticker_push_listener(tk_rx, inner_tk));
-            // Spawn Kline push listener
-            let kl_rx = stream.subscribe_packets();
-            tokio::spawn(run_kline_push_listener(kl_rx, inner_kl));
-            // Spawn Timeline push listener
-            let tl_rx = stream.subscribe_packets();
-            tokio::spawn(run_timeline_push_listener(tl_rx, inner_tl));
+            // Spawn per-feed push listeners using the shared packet broadcast
+            for (name, proto_id) in &[
+                ("OrderBook", QOT_UPDATE_ORDER_BOOK_PROTO_ID),
+                ("Ticker", QOT_UPDATE_TICKER_PROTO_ID),
+                ("Kline", QOT_UPDATE_KL_PROTO_ID),
+                ("Timeline", QOT_UPDATE_RT_PROTO_ID),
+            ] {
+                let rx = stream.subscribe_packets();
+                let st = Arc::clone(&inner);
+                spawn_feed_listener(rx, st, name, *proto_id);
+            }
             run_push_router(stream, inner).await;
         });
     }
