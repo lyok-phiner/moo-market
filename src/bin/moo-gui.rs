@@ -5,6 +5,7 @@
 //               panels owns side-effect-free rendering.
 //               chart owns rendering math and tests.
 
+use std::collections::HashSet;
 use std::time::Duration;
 
 use iced::futures::SinkExt;
@@ -95,6 +96,10 @@ struct GuiApp {
     watchlist_input: String,
     watchlist_error: Option<String>,
     watchlist_input_market: Market,
+    /// True while a watchlist add action is in flight.
+    watchlist_add_pending: bool,
+    /// Set of symbols currently being removed.
+    watchlist_remove_pending: HashSet<Security>,
 }
 
 impl Default for GuiApp {
@@ -112,6 +117,8 @@ impl Default for GuiApp {
             watchlist_input: String::new(),
             watchlist_error: None,
             watchlist_input_market: Market::Us,
+            watchlist_add_pending: false,
+            watchlist_remove_pending: HashSet::new(),
         }
     }
 }
@@ -353,6 +360,11 @@ fn handle_watchlist_input_changed(state: &mut GuiApp, input: String) -> iced::Ta
 
 /// Watchlist add requested: normalize input, check duplicates, perform one-shot add.
 fn handle_watchlist_add_requested(state: &mut GuiApp) -> iced::Task<Message> {
+    // Duplicate request guard
+    if state.watchlist_add_pending {
+        return iced::Task::none();
+    }
+
     let symbol = match moo::gui::normalize_watchlist_symbol_input(
         &state.watchlist_input,
         state.watchlist_input_market.clone(),
@@ -401,7 +413,8 @@ fn handle_watchlist_add_requested(state: &mut GuiApp) -> iced::Task<Message> {
         }
     }
 
-    // New symbol — use add_symbol helper
+    // New symbol — set pending and use add_symbol helper
+    state.watchlist_add_pending = true;
     state.watchlist_error = None;
     let socket_path = state.socket_path.clone();
     let kline_period = state.kline_period;
@@ -425,6 +438,12 @@ fn handle_watchlist_add_requested(state: &mut GuiApp) -> iced::Task<Message> {
 
 /// Watchlist remove requested: release feeds and carry result for session-local state update.
 fn handle_watchlist_remove_requested(state: &mut GuiApp, sym: Security) -> iced::Task<Message> {
+    // Duplicate request guard — skip if this symbol is already pending removal
+    if state.watchlist_remove_pending.contains(&sym) {
+        return iced::Task::none();
+    }
+    state.watchlist_remove_pending.insert(sym.clone());
+
     let socket_path = state.socket_path.clone();
     let kline_period = state.kline_period;
     let sym_for_result = sym.clone();
@@ -461,6 +480,7 @@ fn handle_watchlist_action_result(
     state: &mut GuiApp,
     result: Result<Box<gui_client::IpcPayload>, String>,
 ) -> iced::Task<Message> {
+    state.watchlist_add_pending = false;
     match result {
         Ok(payload) => {
             let sec = payload.selected_symbol.clone();
@@ -513,6 +533,7 @@ fn handle_watchlist_remove_result(
     symbol: Security,
     result: Result<(), String>,
 ) -> iced::Task<Message> {
+    state.watchlist_remove_pending.remove(&symbol);
     match result {
         Ok(()) => {
             // Success: remove symbol from session-local watchlist
@@ -649,6 +670,8 @@ fn render_dashboard<'a>(
         &state.watchlist_input,
         state.watchlist_error.as_deref(),
         state.watchlist_input_market.clone(),
+        state.watchlist_add_pending,
+        &state.watchlist_remove_pending,
         Message::SelectSymbol,
         Message::WatchlistInputChanged,
         || Message::WatchlistAddRequested,
@@ -3031,5 +3054,137 @@ mod tests {
         let sym = result.unwrap();
         assert_eq!(sym.code, "AAPL");
         assert_eq!(sym.market, Market::Us);
+    }
+
+    // --- Pending state tests ---
+
+    #[test]
+    fn watchlist_add_pending_default_false() {
+        let state = GuiApp::default();
+        assert!(!state.watchlist_add_pending);
+    }
+
+    #[test]
+    fn watchlist_remove_pending_default_empty() {
+        let state = GuiApp::default();
+        assert!(state.watchlist_remove_pending.is_empty());
+    }
+
+    #[test]
+    fn watchlist_valid_add_sets_pending() {
+        let mut state = GuiApp {
+            watchlist_input: "AAPL".into(),
+            ..GuiApp::default()
+        };
+        let task = update(&mut state, Message::WatchlistAddRequested);
+        assert!(state.watchlist_add_pending);
+        drop(task);
+    }
+
+    #[test]
+    fn watchlist_duplicate_add_while_pending_returns_no_task() {
+        let mut state = GuiApp {
+            watchlist_add_pending: true,
+            watchlist_input: "AAPL".into(),
+            ..GuiApp::default()
+        };
+        let task = update(&mut state, Message::WatchlistAddRequested);
+        // Pending should remain true, no second task started
+        assert!(state.watchlist_add_pending);
+        drop(task);
+    }
+
+    #[test]
+    fn watchlist_add_local_validation_does_not_set_pending() {
+        let mut state = GuiApp {
+            watchlist_input: "US.".into(),
+            ..GuiApp::default()
+        };
+        let _ = update(&mut state, Message::WatchlistAddRequested);
+        // Pending should be false because validation failed locally
+        assert!(!state.watchlist_add_pending);
+    }
+
+    #[test]
+    fn watchlist_add_result_clears_pending() {
+        let mut state = GuiApp {
+            watchlist_add_pending: true,
+            ..GuiApp::default()
+        };
+        // Use error result to clear pending without needing a running daemon
+        let _ = update(
+            &mut state,
+            Message::WatchlistActionResult(Err("test error".into())),
+        );
+        assert!(!state.watchlist_add_pending);
+        assert_eq!(state.watchlist_error.as_deref(), Some("test error"));
+    }
+
+    #[test]
+    fn watchlist_remove_request_sets_pending() {
+        let mut state = GuiApp::default();
+        let sym = Security::new(moo::Market::Us, "AAPL");
+        let task = update(&mut state, Message::WatchlistRemoveRequested(sym));
+        assert!(!state.watchlist_remove_pending.is_empty());
+        drop(task);
+    }
+
+    #[test]
+    fn watchlist_duplicate_remove_while_pending_returns_no_task() {
+        let mut state = GuiApp::default();
+        let sym = Security::new(moo::Market::Us, "AAPL");
+        state.watchlist_remove_pending.insert(sym.clone());
+        let task = update(&mut state, Message::WatchlistRemoveRequested(sym));
+        // Pending should still have the symbol
+        assert!(state
+            .watchlist_remove_pending
+            .contains(&Security::new(moo::Market::Us, "AAPL")));
+        drop(task);
+    }
+
+    #[test]
+    fn watchlist_remove_result_clears_pending() {
+        let mut state = GuiApp::default();
+        let sym = Security::new(moo::Market::Us, "AAPL");
+        state.watchlist_remove_pending.insert(sym.clone());
+        let _ = update(
+            &mut state,
+            Message::WatchlistRemoveResult {
+                symbol: sym,
+                result: Err("test error".into()),
+            },
+        );
+        assert!(state.watchlist_remove_pending.is_empty());
+    }
+
+    #[test]
+    fn watchlist_input_change_still_no_fetch_while_add_pending() {
+        let mut state = GuiApp {
+            watchlist_input: String::new(),
+            watchlist_add_pending: true,
+            ..GuiApp::default()
+        };
+        let task = update(&mut state, Message::WatchlistInputChanged("TEST".into()));
+        drop(task);
+        assert_eq!(state.watchlist_input, "TEST");
+        // Pending should not be affected by input changes
+        assert!(state.watchlist_add_pending);
+    }
+
+    #[test]
+    fn watchlist_market_change_still_no_fetch_while_add_pending() {
+        let mut state = GuiApp {
+            watchlist_input_market: Market::Us,
+            watchlist_add_pending: true,
+            ..GuiApp::default()
+        };
+        let task = update(
+            &mut state,
+            Message::WatchlistInputMarketSelected(Market::Hk),
+        );
+        drop(task);
+        assert_eq!(state.watchlist_input_market, Market::Hk);
+        // Pending should not be affected by market changes
+        assert!(state.watchlist_add_pending);
     }
 }

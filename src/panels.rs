@@ -4,6 +4,8 @@
 //! They are side-effect free: they do not fetch data, access OpenD,
 //! or interact with the daemon.
 
+use std::collections::HashSet;
+
 use iced::widget::{button, row, text, Column};
 
 use crate::chart::candle::{self, CandleOverlay};
@@ -51,6 +53,8 @@ pub fn render_left_panel<'a, M>(
     watchlist_input: &'a str,
     watchlist_error: Option<&'a str>,
     watchlist_market: crate::Market,
+    watchlist_add_pending: bool,
+    watchlist_remove_pending: &'a HashSet<crate::Security>,
     on_symbol_select: impl Fn(crate::Security) -> M + 'a,
     on_watchlist_input_changed: impl Fn(String) -> M + 'a,
     on_watchlist_add: impl Fn() -> M + 'a,
@@ -246,9 +250,15 @@ where
     let input_widget = iced::widget::text_input("Add symbol", watchlist_input)
         .on_input(on_watchlist_input_changed)
         .size(14);
-    let add_btn = button(text("Add").size(12))
-        .on_press(on_watchlist_add())
-        .style(iced::widget::button::primary);
+    let add_label = if watchlist_add_pending {
+        "Adding..."
+    } else {
+        "Add"
+    };
+    let mut add_btn = button(text(add_label).size(12)).style(iced::widget::button::primary);
+    if !watchlist_add_pending {
+        add_btn = add_btn.on_press(on_watchlist_add());
+    }
     col = col.push(
         iced::widget::Row::new()
             .spacing(4)
@@ -294,11 +304,14 @@ where
                             iced::widget::button::text
                         }),
                 )
-                .push(
-                    button(text("✕").size(10))
-                        .on_press(on_watchlist_remove(sec))
-                        .style(iced::widget::button::danger),
-                );
+                .push({
+                    let is_remove_pending = watchlist_remove_pending.contains(&sec);
+                    let mut rm_btn = button(text("✕").size(10)).style(iced::widget::button::danger);
+                    if !is_remove_pending {
+                        rm_btn = rm_btn.on_press(on_watchlist_remove(sec));
+                    }
+                    rm_btn
+                });
             col = col.push(sym_row);
         }
         if g.truncated {
