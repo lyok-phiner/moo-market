@@ -7,7 +7,7 @@
 //! All types are `Clone` + `Debug` and serialization-friendly.
 
 use crate::{
-    BasicQuotePolicyStats, KlinePolicyStats, Market, OrderBookPolicyStats, Security,
+    BasicQuotePolicyStats, KlinePolicyStats, Market, OrderBookPolicyStats, Security, SymbolView,
     TickerPolicyStats, TimelinePolicyStats, WatchlistView,
 };
 
@@ -77,6 +77,16 @@ impl From<&TimelinePolicyStats> for GuiTimelinePolicySummary {
         }
     }
 }
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GuiEventDiagnostics {
+    pub subscribed: bool,
+    pub event_count: u64,
+    pub last_event_type: Option<String>,
+    pub last_event_time_secs: u64,
+}
+
+
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiDashboardData {
@@ -275,6 +285,42 @@ impl GuiWatchlistSummary {
 // ---------------------------------------------------------------------------
 // Feed summary
 // ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuoteRowView {
+    pub symbol: Security,
+    pub label: String,
+    pub last_price: Option<String>,
+    pub change: Option<String>,
+    pub change_rate: Option<String>,
+    pub volume: Option<i64>,
+    pub turnover: Option<String>,
+    pub update_time: Option<String>,
+    pub status: String,
+}
+
+/// Live quote store keyed by security label.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GuiQuoteStore {
+    pub rows: std::collections::HashMap<String, QuoteRowView>,
+}
+
+impl GuiQuoteStore {
+    pub fn upsert_from_symbol_view(&mut self, view: &SymbolView, label: &str) {
+        let row = QuoteRowView {
+            symbol: view.symbol.clone(),
+            label: label.to_string(),
+            last_price: view.quote.as_ref().and_then(|q| q.last_price.clone()),
+            change: view.quote.as_ref().and_then(|q| q.change.clone()),
+            change_rate: view.quote.as_ref().and_then(|q| q.change_rate.clone()),
+            volume: view.quote.as_ref().and_then(|q| q.volume),
+            turnover: view.quote.as_ref().and_then(|q| q.turnover.clone()),
+            update_time: view.quote.as_ref().and_then(|q| q.update_time.clone()),
+            status: format!("{:?}", view.feed_status.basic_quote),
+        };
+        self.rows.insert(label.to_string(), row);
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiFeedSummary {
@@ -854,5 +900,109 @@ mod tests {
         assert!(!feeds.quote_present);
         assert_eq!(feeds.order_book_bids, 0);
         assert_eq!(feeds.ticker_items, 0);
+    }
+
+    #[test]
+    fn quote_store_upsert_inserts_new_row() {
+        let mut store = GuiQuoteStore::default();
+        let view = SymbolView {
+            symbol: Security {
+                market: Market::Us,
+                code: "AAPL".into(),
+            },
+            display: crate::SymbolDisplay {
+                market: "US".into(),
+                code: "AAPL".into(),
+                name: Some("Apple".into()),
+                label: "US.AAPL".into(),
+            },
+            quote: None,
+            feed_status: crate::SymbolFeedStatus {
+                basic_quote: crate::FeedDataStatus::NotRequested,
+                order_book: crate::FeedDataStatus::NotRequested,
+                ticker: crate::FeedDataStatus::NotRequested,
+                timeline: crate::FeedDataStatus::NotRequested,
+                kline: vec![],
+            },
+            freshness: None,
+            warnings: vec![],
+        };
+        store.upsert_from_symbol_view(&view, "US.AAPL");
+        assert_eq!(store.rows.len(), 1);
+        assert_eq!(store.rows["US.AAPL"].label, "US.AAPL");
+        assert!(store.rows["US.AAPL"].last_price.is_none());
+    }
+
+    #[test]
+    fn quote_store_upsert_updates_existing_row() {
+        let mut store = GuiQuoteStore::default();
+        let view1 = SymbolView {
+            symbol: Security {
+                market: Market::Us,
+                code: "AAPL".into(),
+            },
+            display: crate::SymbolDisplay {
+                market: "US".into(),
+                code: "AAPL".into(),
+                name: Some("Apple".into()),
+                label: "US.AAPL".into(),
+            },
+            quote: Some(crate::QuoteView {
+                last_price: Some("100.25".into()),
+                open_price: None,
+                high_price: None,
+                low_price: None,
+                prev_close_price: None,
+                volume: Some(5000),
+                turnover: Some("501250.00".into()),
+                change: Some("1.25".into()),
+                change_rate: Some("1.26".into()),
+                update_time: Some("10:00:00".into()),
+            }),
+            feed_status: crate::SymbolFeedStatus {
+                basic_quote: crate::FeedDataStatus::Live,
+                order_book: crate::FeedDataStatus::NotRequested,
+                ticker: crate::FeedDataStatus::NotRequested,
+                timeline: crate::FeedDataStatus::NotRequested,
+                kline: vec![],
+            },
+            freshness: None,
+            warnings: vec![],
+        };
+        store.upsert_from_symbol_view(&view1, "US.AAPL");
+        assert_eq!(store.rows["US.AAPL"].last_price.as_deref(), Some("100.25"));
+        assert_eq!(store.rows["US.AAPL"].volume, Some(5000));
+
+        let view2 = SymbolView {
+            symbol: Security {
+                market: Market::Us,
+                code: "AAPL".into(),
+            },
+            display: view1.display.clone(),
+            quote: Some(crate::QuoteView {
+                last_price: Some("101.50".into()),
+                ..view1.quote.unwrap()
+            }),
+            feed_status: view1.feed_status.clone(),
+            freshness: None,
+            warnings: vec![],
+        };
+        store.upsert_from_symbol_view(&view2, "US.AAPL");
+        assert_eq!(store.rows.len(), 1);
+        assert_eq!(store.rows["US.AAPL"].last_price.as_deref(), Some("101.50"));
+    }
+
+    #[test]
+    fn qoute_store_empty_by_default() {
+        let store = GuiQuoteStore::default();
+        assert!(store.rows.is_empty());
+    }
+
+    #[test]
+    fn event_diagnostics_default_is_unsubscribed() {
+        let diag = GuiEventDiagnostics::default();
+        assert!(!diag.subscribed);
+        assert_eq!(diag.event_count, 0);
+        assert!(diag.last_event_type.is_none());
     }
 }
