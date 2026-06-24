@@ -7,8 +7,9 @@
 //! All types are `Clone` + `Debug` and serialization-friendly.
 
 use crate::{
-    BasicQuotePolicyStats, KlinePolicyStats, Market, OrderBookPolicyStats, OrderBookView, Security,
-    SymbolView, TickDirection, TickerPolicyStats, TickerView, TimelinePolicyStats, WatchlistView,
+    BasicQuotePolicyStats, CandlesView, KlinePolicyStats, Market, OrderBookPolicyStats,
+    OrderBookView, Security, SymbolView, TickDirection, TickerPolicyStats, TickerView,
+    TimelinePolicyStats, WatchlistView,
 };
 
 // ---------------------------------------------------------------------------
@@ -105,6 +106,7 @@ pub struct GuiDashboardData {
     pub quote_store: GuiQuoteStore,
     pub order_book_store: GuiOrderBookStore,
     pub ticker_store: GuiTickerStore,
+    pub candles_store: GuiCandlesStore,
 }
 
 // ---------------------------------------------------------------------------
@@ -416,6 +418,51 @@ impl GuiTickerStore {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Candles store
+// ---------------------------------------------------------------------------
+
+/// A single candle row for display (table, not chart).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiCandleRowView {
+    pub time: String,
+    pub open: String,
+    pub high: String,
+    pub low: String,
+    pub close: String,
+    pub volume: i64,
+    pub turnover_label: String, // empty string if None
+}
+
+/// GUI-side candles store for the selected symbol and active period.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GuiCandlesStore {
+    pub items: Vec<GuiCandleRowView>,
+    pub status: String,
+    pub period_label: String,
+}
+
+impl GuiCandlesStore {
+    /// Update the store from a daemon-projected CandlesView.
+    pub fn update_from_candles_view(&mut self, view: &CandlesView) {
+        self.items = view
+            .items
+            .iter()
+            .map(|cv| GuiCandleRowView {
+                time: cv.time.clone(),
+                open: cv.open.clone(),
+                high: cv.high.clone(),
+                low: cv.low.clone(),
+                close: cv.close.clone(),
+                volume: cv.volume,
+                turnover_label: cv.turnover.clone().unwrap_or_default(),
+            })
+            .collect();
+        self.status = format!("{:?}", view.status);
+        self.period_label = format!("{:?}", view.period);
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiFeedSummary {
     pub quote_status: String,
@@ -679,6 +726,7 @@ mod tests {
             },
             order_book_store: GuiOrderBookStore::default(),
             ticker_store: GuiTickerStore::default(),
+            candles_store: GuiCandlesStore::default(),
         };
         let state = GuiConnectionState::Connected(Box::new(data));
         assert!(
