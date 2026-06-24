@@ -49,6 +49,8 @@ enum Message {
     EventReaderDisconnected,
     /// User selected a new candle K-line period.
     CandlePeriodSelected(KlinePeriod),
+    /// User selected a candle overlay indicator.
+    CandleOverlaySelected(CandleOverlay),
     /// User selected a chart view mode.
     ChartViewModeSelected(ChartViewMode),
 }
@@ -70,6 +72,14 @@ struct IpcPayload {
 // ---------------------------------------------------------------------------
 
 /// Chart view mode for the selected-symbol detail panel.
+/// Candlestick chart overlay indicator selection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CandleOverlay {
+    None,
+    Sma5,
+    Sma10,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ChartViewMode {
     Candles,
@@ -88,6 +98,7 @@ struct GuiApp {
     ticker_limit: usize,
     candle_limit: usize,
     chart_view_mode: ChartViewMode,
+    candle_overlay: CandleOverlay,
 }
 
 impl Default for GuiApp {
@@ -101,6 +112,7 @@ impl Default for GuiApp {
             ticker_limit: 50,
             candle_limit: 100,
             chart_view_mode: ChartViewMode::Both,
+            candle_overlay: CandleOverlay::None,
         }
     }
 }
@@ -277,6 +289,10 @@ fn update(state: &mut GuiApp, message: Message) -> iced::Task<Message> {
             state.chart_view_mode = mode;
             iced::Task::none()
         }
+        Message::CandleOverlaySelected(overlay) => {
+            state.candle_overlay = overlay;
+            iced::Task::none()
+        }
         Message::EventReceived(event) => {
             if let GuiConnectionState::Connected(ref mut data) = state.connection {
                 data.event_diag.event_count += 1;
@@ -388,10 +404,16 @@ struct RightPanelData<'a> {
     timeline_store: &'a GuiTimelineStore,
     active_candle_period: KlinePeriod,
     chart_view_mode: ChartViewMode,
+    candle_overlay: CandleOverlay,
 }
 
 impl<'a> RightPanelData<'a> {
-    fn from_dashboard(d: &'a GuiDashboardData, period: KlinePeriod, mode: ChartViewMode) -> Self {
+    fn from_dashboard(
+        d: &'a GuiDashboardData,
+        period: KlinePeriod,
+        mode: ChartViewMode,
+        overlay: CandleOverlay,
+    ) -> Self {
         Self {
             selected_symbol: &d.selected_symbol,
             quote_store: &d.quote_store,
@@ -402,6 +424,7 @@ impl<'a> RightPanelData<'a> {
             timeline_store: &d.timeline_store,
             active_candle_period: period,
             chart_view_mode: mode,
+            candle_overlay: overlay,
         }
     }
 }
@@ -423,6 +446,7 @@ fn render_dashboard<'a>(
         data,
         state.kline_period,
         state.chart_view_mode,
+        state.candle_overlay,
     ));
     row![left, right].spacing(16).padding(4)
 }
@@ -696,6 +720,7 @@ fn render_right_panel(rpd: RightPanelData<'_>) -> Column<'_, Message> {
             col = col.push(render_candles_panel(
                 rpd.candles_store,
                 rpd.active_candle_period,
+                rpd.candle_overlay,
             ));
             col = col.push(render_timeline_panel(rpd.timeline_store));
         }
@@ -703,6 +728,7 @@ fn render_right_panel(rpd: RightPanelData<'_>) -> Column<'_, Message> {
             col = col.push(render_candles_panel(
                 rpd.candles_store,
                 rpd.active_candle_period,
+                rpd.candle_overlay,
             ));
         }
         ChartViewMode::Timeline => {
@@ -794,6 +820,7 @@ fn render_live_quotes_panel<'a>(store: &'a GuiQuoteStore) -> Column<'a, Message>
 fn render_candles_panel<'a>(
     store: &'a GuiCandlesStore,
     current_period: KlinePeriod,
+    current_overlay: CandleOverlay,
 ) -> Column<'a, Message> {
     let mut col = Column::new().spacing(4);
     col = col.push(text("Candles").size(16));
@@ -819,8 +846,37 @@ fn render_candles_panel<'a>(
     }
     col = col.push(row_lab("period:", store.period_label.clone()));
 
+    // Overlay controls
+    let overlays = [
+        CandleOverlay::None,
+        CandleOverlay::Sma5,
+        CandleOverlay::Sma10,
+    ];
+    let mut overlay_row = iced::widget::Row::new().spacing(4);
+    for ov in &overlays {
+        let label = match ov {
+            CandleOverlay::None => "None",
+            CandleOverlay::Sma5 => "SMA5",
+            CandleOverlay::Sma10 => "SMA10",
+        };
+        let is_selected = *ov == current_overlay;
+        let btn = button(text(label).size(11))
+            .on_press(Message::CandleOverlaySelected(*ov))
+            .style(if is_selected {
+                iced::widget::button::primary
+            } else {
+                iced::widget::button::text
+            });
+        overlay_row = overlay_row.push(btn);
+    }
+    col = col.push(text("Overlay:").size(13));
+    col = col.push(overlay_row);
+
     // Candlestick chart
-    col = col.push(render_candlestick_chart_panel(&store.items));
+    col = col.push(render_candlestick_chart_panel(
+        &store.items,
+        current_overlay,
+    ));
 
     // Compact table / debug view
     if store.items.is_empty() {
@@ -1224,9 +1280,44 @@ fn map_index_to_x(index: usize, total: usize, width: f32) -> f32 {
     index as f32 * spacing + spacing / 2.0
 }
 
+/// Compute simple moving average points from candle close prices.
+/// Returns a vector with the same length as input. For indices where there
+/// are insufficient preceding candles, returns None.
+fn compute_sma_points(items: &[moo::gui::GuiCandleRowView], window: usize) -> Vec<Option<f64>> {
+    if window == 0 || items.is_empty() {
+        return vec![None; items.len()];
+    }
+    let closes: Vec<f64> = items
+        .iter()
+        .map(|c| c.close.parse::<f64>().unwrap_or(f64::NAN))
+        .collect();
+    let mut result = Vec::with_capacity(items.len());
+    for i in 0..items.len() {
+        if i + 1 < window {
+            result.push(None);
+        } else {
+            let mut sum = 0.0;
+            let mut count = 0;
+            for close in closes.iter().take(i + 1).skip(i + 1 - window) {
+                if close.is_finite() {
+                    sum += close;
+                    count += 1;
+                }
+            }
+            if count > 0 {
+                result.push(Some(sum / count as f64));
+            } else {
+                result.push(None);
+            }
+        }
+    }
+    result
+}
+
 /// The iced canvas program for drawing candlesticks.
 struct CandlestickChart {
     items: Vec<moo::gui::GuiCandleRowView>,
+    overlay: CandleOverlay,
 }
 
 impl<Message> canvas::Program<Message> for CandlestickChart {
@@ -1301,6 +1392,42 @@ impl<Message> canvas::Program<Message> for CandlestickChart {
             frame.fill(&rect, color);
         }
 
+        // Draw overlay (SMA line) if enabled
+        let window = match self.overlay {
+            CandleOverlay::None => 0,
+            CandleOverlay::Sma5 => 5,
+            CandleOverlay::Sma10 => 10,
+        };
+        if window > 0 {
+            let sma_points = compute_sma_points(&self.items, window);
+            // Get only the visible slice
+            if start < sma_points.len() {
+                let visible_sma = &sma_points[start..];
+                let overlay_color = iced::Color::from_rgb(1.0, 0.6, 0.0);
+                let sma_path = canvas::Path::new(|builder| {
+                    let mut first = true;
+                    for (i, pt) in visible_sma.iter().enumerate() {
+                        if let Some(price) = pt {
+                            let x = map_index_to_x(i, visible.len(), w);
+                            let y = map_price_to_y(*price, &bounds, h);
+                            if first {
+                                builder.move_to(iced::Point::new(x, y));
+                                first = false;
+                            } else {
+                                builder.line_to(iced::Point::new(x, y));
+                            }
+                        }
+                    }
+                });
+                frame.stroke(
+                    &sma_path,
+                    canvas::Stroke::default()
+                        .with_color(overlay_color)
+                        .with_width(1.5),
+                );
+            }
+        }
+
         vec![frame.into_geometry()]
     }
 }
@@ -1308,9 +1435,11 @@ impl<Message> canvas::Program<Message> for CandlestickChart {
 /// Render the candlestick chart as an iced canvas widget.
 fn render_candlestick_chart_panel(
     items: &[moo::gui::GuiCandleRowView],
+    overlay: CandleOverlay,
 ) -> canvas::Canvas<CandlestickChart, Message> {
     let chart = CandlestickChart {
         items: items.to_vec(),
+        overlay,
     };
     canvas::Canvas::new(chart)
         .width(iced::Length::Fill)
@@ -3494,6 +3623,153 @@ mod tests {
         assert_eq!(state.chart_view_mode, ChartViewMode::Candles);
         // Task::none won't produce any messages
         drop(task);
+    }
+
+    // --- Candle overlay tests ---
+
+    #[test]
+    fn candle_overlay_default_is_none() {
+        let app = GuiApp::default();
+        assert_eq!(app.candle_overlay, CandleOverlay::None);
+    }
+
+    #[test]
+    fn candle_overlay_selection_updates_state() {
+        let mut state = GuiApp::default();
+        let _ = update(
+            &mut state,
+            Message::CandleOverlaySelected(CandleOverlay::Sma5),
+        );
+        assert_eq!(state.candle_overlay, CandleOverlay::Sma5);
+        let _ = update(
+            &mut state,
+            Message::CandleOverlaySelected(CandleOverlay::Sma10),
+        );
+        assert_eq!(state.candle_overlay, CandleOverlay::Sma10);
+        let _ = update(
+            &mut state,
+            Message::CandleOverlaySelected(CandleOverlay::None),
+        );
+        assert_eq!(state.candle_overlay, CandleOverlay::None);
+    }
+
+    #[test]
+    fn candle_overlay_switch_does_not_fetch() {
+        let mut state = GuiApp::default();
+        let task = update(
+            &mut state,
+            Message::CandleOverlaySelected(CandleOverlay::Sma5),
+        );
+        assert_eq!(state.candle_overlay, CandleOverlay::Sma5);
+        drop(task);
+    }
+
+    // --- SMA computation tests ---
+
+    #[test]
+    fn sma_empty_input_returns_empty() {
+        let result = compute_sma_points(&[], 5);
+        assert!(result.is_empty());
+    }
+
+    #[test]
+    fn sma_zero_window_returns_all_none() {
+        let items = vec![moo::gui::GuiCandleRowView {
+            time: "10:00".into(),
+            open: "100".into(),
+            high: "105".into(),
+            low: "95".into(),
+            close: "100".into(),
+            volume: 1000,
+            turnover_label: "".into(),
+        }];
+        let result = compute_sma_points(&items, 0);
+        assert_eq!(result.len(), 1);
+        assert!(result[0].is_none());
+    }
+
+    #[test]
+    fn sma_insufficient_window_returns_none() {
+        let items: Vec<_> = (0..3)
+            .map(|i| moo::gui::GuiCandleRowView {
+                time: format!("10:0{i}"),
+                open: "100".into(),
+                high: "105".into(),
+                low: "95".into(),
+                close: format!("{}", 100 + i),
+                volume: 1000,
+                turnover_label: "".into(),
+            })
+            .collect();
+        let result = compute_sma_points(&items, 5);
+        assert_eq!(result.len(), 3);
+        assert!(result[0].is_none());
+        assert!(result[1].is_none());
+        assert!(result[2].is_none());
+    }
+
+    #[test]
+    fn sma_normal_calculation() {
+        let items: Vec<_> = (0..5)
+            .map(|i| moo::gui::GuiCandleRowView {
+                time: format!("10:0{i}"),
+                open: "100".into(),
+                high: "105".into(),
+                low: "95".into(),
+                close: format!("{}", 100 + i * 10),
+                volume: 1000,
+                turnover_label: "".into(),
+            })
+            .collect();
+        let result = compute_sma_points(&items, 3);
+        assert_eq!(result.len(), 5);
+        assert!(result[0].is_none());
+        assert!(result[1].is_none());
+        // SMA at index 2 = (100 + 110 + 120) / 3 = 110
+        assert_eq!(result[2], Some(110.0));
+        // SMA at index 3 = (110 + 120 + 130) / 3 = 120
+        assert_eq!(result[3], Some(120.0));
+        // SMA at index 4 = (120 + 130 + 140) / 3 = 130
+        assert_eq!(result[4], Some(130.0));
+    }
+
+    #[test]
+    fn sma_handles_non_finite_close_without_panic() {
+        let items = vec![
+            moo::gui::GuiCandleRowView {
+                time: "10:00".into(),
+                open: "100".into(),
+                high: "105".into(),
+                low: "95".into(),
+                close: "100".into(),
+                volume: 1000,
+                turnover_label: "".into(),
+            },
+            moo::gui::GuiCandleRowView {
+                time: "10:01".into(),
+                open: "100".into(),
+                high: "105".into(),
+                low: "95".into(),
+                close: "not_a_number".into(),
+                volume: 1000,
+                turnover_label: "".into(),
+            },
+            moo::gui::GuiCandleRowView {
+                time: "10:02".into(),
+                open: "100".into(),
+                high: "105".into(),
+                low: "95".into(),
+                close: "120".into(),
+                volume: 1000,
+                turnover_label: "".into(),
+            },
+        ];
+        let result = compute_sma_points(&items, 3);
+        assert_eq!(result.len(), 3);
+        assert!(result[0].is_none());
+        assert!(result[1].is_none());
+        // SMA at index 2 = (100 + NaN + 120) / 2 = 110
+        assert_eq!(result[2], Some(110.0));
     }
 
     // --- Timeline event handling tests ---
