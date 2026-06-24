@@ -7,6 +7,7 @@ use crate::{
     MooError,
 };
 
+#[allow(dead_code)]
 pub(crate) async fn write_event<W>(
     writer: &Arc<Mutex<W>>,
     codec: &dyn IpcCodec,
@@ -21,6 +22,7 @@ where
     write_framed_message(&mut *writer, &bytes).await
 }
 
+#[allow(dead_code)]
 pub(crate) async fn write_response<W>(
     writer: &Arc<Mutex<W>>,
     codec: &dyn IpcCodec,

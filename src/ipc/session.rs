@@ -6,11 +6,11 @@ use tokio::{
 };
 
 use crate::{
-    daemon::{DaemonEvent, DaemonService, SubscriberId, SubscriptionKey},
+    daemon::{DaemonService, SubscriberId, SubscriptionKey},
     ipc::{
-        handlers::handle_request, read_framed_message_checked, writer::write_event,
-        writer::write_response, IpcCodec, IpcFrameReadError, IpcMessage, IpcRequest, IpcResponse,
-        JsonIpcCodec, DEFAULT_MAX_FRAME_LEN,
+        handlers::handle_request, read_framed_message_checked, write_framed_message, IpcCodec,
+        IpcFrameReadError, IpcMessage, IpcRequest, IpcResponse, JsonIpcCodec,
+        DEFAULT_MAX_FRAME_LEN,
     },
     MooError,
 };
@@ -31,48 +31,56 @@ where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
     let (mut reader, writer) = tokio::io::split(stream);
-    let writer = Arc::new(Mutex::new(writer));
     let mut lease = service.subscribe(Vec::new()).await?;
     let subscriber_id = lease.subscriber_id;
     tracing::info!(?subscriber_id, "IPC client connected");
-    let mut receiver = lease.receiver;
     let interests = Arc::new(Mutex::new(HashSet::<SubscriptionKey>::new()));
 
-    if let Some(snapshot) = lease.initial_snapshot.take() {
-        write_response(
-            &writer,
-            codec.as_ref(),
-            IpcResponse::MarketDataSnapshot {
-                security: snapshot.security.clone(),
-                quote: snapshot,
-            },
-        )
-        .await?;
-    }
+    // Single outbound channel: requests and events share one writer.
+    let (outbound_tx, mut outbound_rx) = mpsc::channel::<IpcMessage>(256);
+    let writer = Arc::new(Mutex::new(writer));
 
-    let write_task = {
+    // Writer task: drains outbound channel, writes framed messages.
+    let writer_task = {
         let writer = Arc::clone(&writer);
         let codec = Arc::clone(&codec);
-        tokio::spawn(async move { push_loop(&mut receiver, &writer, codec.as_ref()).await })
+        tokio::spawn(async move {
+            while let Some(msg) = outbound_rx.recv().await {
+                let bytes = match codec.encode(&msg) {
+                    Ok(b) => b,
+                    Err(e) => {
+                        tracing::warn!(error = %e, "failed to encode outbound message");
+                        continue;
+                    }
+                };
+                let mut w = writer.lock().await;
+                if let Err(e) = write_framed_message(&mut *w, &bytes).await {
+                    tracing::warn!(error = %e, "failed to write outbound message");
+                    break;
+                }
+            }
+        })
     };
 
-    let event_task = Arc::new(tokio::sync::Mutex::new(None::<tokio::task::JoinHandle<()>>));
+    if let Some(snapshot) = lease.initial_snapshot.take() {
+        let msg = IpcMessage::Response(IpcResponse::MarketDataSnapshot {
+            security: snapshot.security.clone(),
+            quote: snapshot,
+        });
+        let _ = outbound_tx.send(msg).await;
+    }
 
     let read_result = read_loop(
         &mut reader,
-        &writer,
-        &codec,
+        &outbound_tx,
+        codec.as_ref(),
         &service,
         subscriber_id,
         &interests,
-        &event_task,
     )
     .await;
 
-    write_task.abort();
-    if let Some(handle) = event_task.lock().await.take() {
-        handle.abort();
-    }
+    writer_task.abort();
     let cleanup_result = service.remove_subscriber(subscriber_id).await;
     tracing::info!(
         ?subscriber_id,
@@ -81,20 +89,18 @@ where
     read_result.and(cleanup_result)
 }
 
-#[allow(clippy::too_many_arguments)]
-async fn read_loop<R, W>(
+async fn read_loop<R>(
     reader: &mut R,
-    writer: &Arc<Mutex<W>>,
-    codec: &Arc<dyn IpcCodec>,
+    outbound: &mpsc::Sender<IpcMessage>,
+    codec: &dyn IpcCodec,
     service: &DaemonService,
     subscriber_id: SubscriberId,
     interests: &Arc<Mutex<HashSet<SubscriptionKey>>>,
-    event_task: &Arc<tokio::sync::Mutex<Option<tokio::task::JoinHandle<()>>>>,
 ) -> Result<(), MooError>
 where
     R: AsyncRead + Unpin,
-    W: AsyncWrite + Unpin + Send + 'static,
 {
+    let mut event_subscribed = false;
     loop {
         let bytes = match read_framed_message_checked(reader, DEFAULT_MAX_FRAME_LEN).await {
             Ok(bytes) => bytes,
@@ -104,30 +110,18 @@ where
             }
             Err(IpcFrameReadError::Malformed(err)) => return Err(err),
         };
-        match codec.as_ref().decode(&bytes)? {
+        match codec.decode(&bytes)? {
             IpcMessage::Request(request) => match request {
                 IpcRequest::SubscribeEvents { request_id } => {
-                    let mut ev_task = event_task.lock().await;
-                    if ev_task.is_some() {
-                        // Already subscribed
-                        write_response(
-                            writer,
-                            codec.as_ref(),
-                            IpcResponse::EventsSubscribed { request_id },
-                        )
-                        .await?;
-                    } else {
+                    if !event_subscribed {
+                        event_subscribed = true;
                         let mut rx = service.subscribe_events().await;
-                        let event_writer = Arc::clone(writer);
-                        let event_codec = Arc::clone(codec);
-                        let handle = tokio::spawn(async move {
+                        let outbound = outbound.clone();
+                        tokio::spawn(async move {
                             loop {
                                 match rx.recv().await {
                                     Ok(event) => {
-                                        if write_event(&event_writer, event_codec.as_ref(), event)
-                                            .await
-                                            .is_err()
-                                        {
+                                        if outbound.send(IpcMessage::Event(event)).await.is_err() {
                                             break;
                                         }
                                     }
@@ -138,74 +132,27 @@ where
                                 }
                             }
                         });
-                        *ev_task = Some(handle);
-                        write_response(
-                            writer,
-                            codec.as_ref(),
-                            IpcResponse::EventsSubscribed { request_id },
-                        )
-                        .await?;
                     }
+                    let msg = IpcMessage::Response(IpcResponse::EventsSubscribed { request_id });
+                    let _ = outbound.send(msg).await;
                 }
                 _ => {
-                    handle_request(
-                        writer,
-                        codec.as_ref(),
-                        service,
-                        subscriber_id,
-                        interests,
-                        request,
-                    )
-                    .await?;
+                    handle_request(outbound, codec, service, subscriber_id, interests, request)
+                        .await?;
                 }
             },
             IpcMessage::Response(_) => {
-                write_response(
-                    writer,
-                    codec.as_ref(),
-                    IpcResponse::ConnectionError {
-                        message: "client must send IpcRequest messages".to_string(),
-                    },
-                )
-                .await?;
+                let msg = IpcMessage::Response(IpcResponse::ConnectionError {
+                    message: "client must send IpcRequest messages".to_string(),
+                });
+                let _ = outbound.send(msg).await;
             }
             IpcMessage::Event(_) => {
-                // Events are daemon-to-client only; clients should not send them.
-                write_response(
-                    writer,
-                    codec.as_ref(),
-                    IpcResponse::ConnectionError {
-                        message: "client must send IpcRequest messages, not Events".to_string(),
-                    },
-                )
-                .await?;
+                let msg = IpcMessage::Response(IpcResponse::ConnectionError {
+                    message: "client must send IpcRequest messages, not Events".to_string(),
+                });
+                let _ = outbound.send(msg).await;
             }
         }
     }
-}
-
-async fn push_loop<W>(
-    receiver: &mut mpsc::Receiver<DaemonEvent>,
-    writer: &Arc<Mutex<W>>,
-    codec: &dyn IpcCodec,
-) -> Result<(), MooError>
-where
-    W: AsyncWrite + Unpin,
-{
-    while let Some(event) = receiver.recv().await {
-        match event {
-            DaemonEvent::BasicQuote(quote) => {
-                write_response(
-                    writer,
-                    codec,
-                    IpcResponse::MarketDataUpdate {
-                        security: quote.security.clone(),
-                        quote,
-                    },
-                )
-                .await?;
-            }
-        }
-    }
-    Ok(())
 }

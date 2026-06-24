@@ -4375,3 +4375,349 @@ async fn daemon_get_snapshot_misses_call_opend_without_subscription_state() {
     assert!(service.persisted_entries().await.is_empty());
     assert_eq!(service.stats().await.opend_get_basic_quote_requests, 1);
 }
+
+// ---- IPC push event end-to-end session tests (Phase 057) ----
+
+fn e2e_path() -> std::path::PathBuf {
+    let p = std::env::temp_dir().join("moo-e2e-session.json");
+    let _ = std::fs::remove_file(&p);
+    p
+}
+
+/// Helper: send a request and receive response over a framed duplex stream.
+async fn e2e_req(
+    writer: &mut tokio::io::WriteHalf<tokio::io::DuplexStream>,
+    reader: &mut tokio::io::ReadHalf<tokio::io::DuplexStream>,
+    req: moo::ipc::IpcRequest,
+) -> moo::ipc::IpcMessage {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let codec: &dyn moo::ipc::IpcCodec = &moo::ipc::JsonIpcCodec;
+    let bytes = codec.encode(&moo::ipc::IpcMessage::Request(req)).unwrap();
+    writer
+        .write_all(&(bytes.len() as u32).to_be_bytes())
+        .await
+        .unwrap();
+    writer.write_all(&bytes).await.unwrap();
+    let mut lb = [0u8; 4];
+    reader.read_exact(&mut lb).await.unwrap();
+    let l = u32::from_be_bytes(lb) as usize;
+    let mut b = vec![0u8; l];
+    reader.read_exact(&mut b).await.unwrap();
+    codec.decode(&b).unwrap()
+}
+
+/// Helper: read one framed message with timeout.
+async fn e2e_read(
+    reader: &mut tokio::io::ReadHalf<tokio::io::DuplexStream>,
+    timeout_ms: u64,
+) -> Result<moo::ipc::IpcMessage, ()> {
+    use tokio::io::AsyncReadExt;
+    let codec: &dyn moo::ipc::IpcCodec = &moo::ipc::JsonIpcCodec;
+    let mut lb = [0u8; 4];
+    match tokio::time::timeout(
+        std::time::Duration::from_millis(timeout_ms),
+        reader.read_exact(&mut lb),
+    )
+    .await
+    {
+        Ok(_) => {}
+        Err(_) => return Err(()),
+    }
+    let l = u32::from_be_bytes(lb) as usize;
+    let mut b = vec![0u8; l];
+    reader.read_exact(&mut b).await.unwrap();
+    codec.decode(&b).map_err(|_| ())
+}
+
+#[tokio::test]
+async fn e2e_subscribe_receives_heartbeat() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = Arc::new(DaemonService::with_quote_client(
+        fake,
+        e2e_path(),
+        Duration::from_secs(60),
+    ));
+    let (client, server) = tokio::io::duplex(16384);
+    let svc2 = Arc::clone(&service);
+    let _session = tokio::spawn(async move {
+        let _ = moo::ipc::serve_connection(svc2, server).await;
+    });
+    let (mut reader, mut writer) = tokio::io::split(client);
+
+    // Subscribe
+    let resp = e2e_req(
+        &mut writer,
+        &mut reader,
+        moo::ipc::IpcRequest::SubscribeEvents {
+            request_id: Some(1),
+        },
+    )
+    .await;
+    assert_eq!(
+        resp,
+        moo::ipc::IpcMessage::Response(moo::ipc::IpcResponse::EventsSubscribed {
+            request_id: Some(1)
+        })
+    );
+
+    // Broadcast heartbeat from daemon
+    service
+        .broadcast_event(moo::IpcEvent::Heartbeat { unix_ms: 42 })
+        .await;
+
+    // Read event
+    let ev = e2e_read(&mut reader, 500).await.unwrap();
+    assert_eq!(
+        ev,
+        moo::ipc::IpcMessage::Event(moo::ipc::IpcEvent::Heartbeat { unix_ms: 42 })
+    );
+
+    drop(writer);
+}
+
+#[tokio::test]
+async fn e2e_two_clients_both_receive_event() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = Arc::new(DaemonService::with_quote_client(
+        fake,
+        e2e_path(),
+        Duration::from_secs(60),
+    ));
+
+    async fn connect(
+        service: Arc<DaemonService>,
+    ) -> (
+        tokio::io::WriteHalf<tokio::io::DuplexStream>,
+        tokio::io::ReadHalf<tokio::io::DuplexStream>,
+    ) {
+        let (c, s) = tokio::io::duplex(16384);
+        let svc2 = Arc::clone(&service);
+        tokio::spawn(async move {
+            let _ = moo::ipc::serve_connection(svc2, s).await;
+        });
+        let (r, w) = tokio::io::split(c);
+        (w, r)
+    }
+
+    let (mut w1, mut r1) = connect(service.clone()).await;
+    let (mut w2, mut r2) = connect(service.clone()).await;
+
+    for (w, r) in [(&mut w1, &mut r1), (&mut w2, &mut r2)].iter_mut() {
+        let resp = e2e_req(
+            w,
+            r,
+            moo::ipc::IpcRequest::SubscribeEvents {
+                request_id: Some(1),
+            },
+        )
+        .await;
+        assert!(matches!(
+            resp,
+            moo::ipc::IpcMessage::Response(moo::ipc::IpcResponse::EventsSubscribed { .. })
+        ));
+    }
+
+    service
+        .broadcast_event(moo::IpcEvent::Heartbeat { unix_ms: 77 })
+        .await;
+
+    let ev1 = e2e_read(&mut r1, 500).await.unwrap();
+    let ev2 = e2e_read(&mut r2, 500).await.unwrap();
+    assert_eq!(
+        ev1,
+        moo::ipc::IpcMessage::Event(moo::IpcEvent::Heartbeat { unix_ms: 77 })
+    );
+    assert_eq!(
+        ev2,
+        moo::ipc::IpcMessage::Event(moo::IpcEvent::Heartbeat { unix_ms: 77 })
+    );
+
+    drop(w1);
+    drop(w2);
+}
+
+#[tokio::test]
+async fn e2e_non_subscribed_does_not_get_event() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = Arc::new(DaemonService::with_quote_client(
+        fake,
+        e2e_path(),
+        Duration::from_secs(60),
+    ));
+    let svc2 = Arc::clone(&service);
+    let (client, server) = tokio::io::duplex(16384);
+    tokio::spawn(async move {
+        let _ = moo::ipc::serve_connection(svc2, server).await;
+    });
+    let (mut reader, mut writer) = tokio::io::split(client);
+
+    // Send GetStatus without subscribing
+    let resp = e2e_req(
+        &mut writer,
+        &mut reader,
+        moo::ipc::IpcRequest::GetStatus {
+            request_id: Some(1),
+        },
+    )
+    .await;
+    assert!(matches!(
+        resp,
+        moo::ipc::IpcMessage::Response(moo::ipc::IpcResponse::Status { .. })
+    ));
+
+    // Broadcast - non-subscribed client should NOT get it
+    service
+        .broadcast_event(moo::IpcEvent::Heartbeat { unix_ms: 999 })
+        .await;
+
+    // Try to read - should timeout
+    let result = e2e_read(&mut reader, 50).await;
+    assert!(result.is_err(), "non-subscribed client received event");
+
+    drop(writer);
+}
+
+#[tokio::test]
+async fn e2e_get_status_after_subscribe() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = Arc::new(DaemonService::with_quote_client(
+        fake,
+        e2e_path(),
+        Duration::from_secs(60),
+    ));
+    let svc2 = Arc::clone(&service);
+    let (client, server) = tokio::io::duplex(16384);
+    tokio::spawn(async move {
+        let _ = moo::ipc::serve_connection(svc2, server).await;
+    });
+    let (mut reader, mut writer) = tokio::io::split(client);
+
+    // Subscribe
+    let resp = e2e_req(
+        &mut writer,
+        &mut reader,
+        moo::ipc::IpcRequest::SubscribeEvents {
+            request_id: Some(1),
+        },
+    )
+    .await;
+    assert!(matches!(
+        resp,
+        moo::ipc::IpcMessage::Response(moo::ipc::IpcResponse::EventsSubscribed { .. })
+    ));
+
+    // Now GetStatus should still work
+    let resp = e2e_req(
+        &mut writer,
+        &mut reader,
+        moo::ipc::IpcRequest::GetStatus {
+            request_id: Some(2),
+        },
+    )
+    .await;
+    assert!(matches!(
+        resp,
+        moo::ipc::IpcMessage::Response(moo::ipc::IpcResponse::Status { .. })
+    ));
+
+    drop(writer);
+}
+
+#[tokio::test]
+async fn e2e_disconnect_other_client_still_receives() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = Arc::new(DaemonService::with_quote_client(
+        fake,
+        e2e_path(),
+        Duration::from_secs(60),
+    ));
+
+    async fn connect(
+        service: Arc<DaemonService>,
+    ) -> (
+        tokio::io::WriteHalf<tokio::io::DuplexStream>,
+        tokio::io::ReadHalf<tokio::io::DuplexStream>,
+    ) {
+        let (c, s) = tokio::io::duplex(16384);
+        let svc2 = Arc::clone(&service);
+        tokio::spawn(async move {
+            let _ = moo::ipc::serve_connection(svc2, s).await;
+        });
+        let (r, w) = tokio::io::split(c);
+        (w, r)
+    }
+
+    let (mut w1, mut r1) = connect(service.clone()).await;
+    let (mut w2, mut r2) = connect(service.clone()).await;
+
+    // Both subscribe
+    for (w, r) in [(&mut w1, &mut r1), (&mut w2, &mut r2)].iter_mut() {
+        let resp = e2e_req(
+            w,
+            r,
+            moo::ipc::IpcRequest::SubscribeEvents {
+                request_id: Some(1),
+            },
+        )
+        .await;
+        assert!(matches!(
+            resp,
+            moo::ipc::IpcMessage::Response(moo::ipc::IpcResponse::EventsSubscribed { .. })
+        ));
+    }
+
+    // Disconnect client 1
+    drop(w1);
+
+    // Broadcast - client 2 should still get it
+    service
+        .broadcast_event(moo::IpcEvent::Heartbeat { unix_ms: 333 })
+        .await;
+
+    let ev2 = e2e_read(&mut r2, 500).await.unwrap();
+    assert_eq!(
+        ev2,
+        moo::ipc::IpcMessage::Event(moo::ipc::IpcEvent::Heartbeat { unix_ms: 333 })
+    );
+
+    drop(w2);
+}
+
+#[tokio::test]
+async fn e2e_client_sent_event_is_rejected() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = Arc::new(DaemonService::with_quote_client(
+        fake,
+        e2e_path(),
+        Duration::from_secs(60),
+    ));
+    let svc2 = Arc::clone(&service);
+    let (client, server) = tokio::io::duplex(16384);
+    tokio::spawn(async move {
+        let _ = moo::ipc::serve_connection(svc2, server).await;
+    });
+    let (mut reader, mut writer) = tokio::io::split(client);
+
+    // Send an IpcMessage::Event as a client (which is invalid)
+    let codec: &dyn moo::ipc::IpcCodec = &moo::ipc::JsonIpcCodec;
+    let bytes = codec
+        .encode(&moo::ipc::IpcMessage::Event(moo::IpcEvent::Heartbeat {
+            unix_ms: 0,
+        }))
+        .unwrap();
+    use tokio::io::AsyncWriteExt;
+    writer
+        .write_all(&(bytes.len() as u32).to_be_bytes())
+        .await
+        .unwrap();
+    writer.write_all(&bytes).await.unwrap();
+
+    // Should get an error response
+    let resp = e2e_read(&mut reader, 500).await.unwrap();
+    assert!(matches!(
+        resp,
+        moo::ipc::IpcMessage::Response(moo::ipc::IpcResponse::ConnectionError { .. })
+    ));
+
+    drop(writer);
+}

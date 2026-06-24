@@ -1,84 +1,72 @@
 use std::{collections::HashSet, sync::Arc};
 
-use tokio::{io::AsyncWrite, sync::Mutex};
+use tokio::sync::{mpsc, Mutex};
 
 use crate::{
     daemon::{DaemonService, FeedLeaseOwner, SubscriberId, SubscriptionKey},
-    ipc::{writer::write_response, IpcCodec, IpcRequest, IpcResponse},
+    ipc::{IpcCodec, IpcMessage, IpcRequest, IpcResponse},
     MooError, SubType, WatchlistModifyOp,
 };
 
-pub(crate) async fn handle_request<W>(
-    writer: &Arc<Mutex<W>>,
+pub(crate) async fn handle_request(
+    outbound: &mpsc::Sender<IpcMessage>,
     codec: &dyn IpcCodec,
     service: &DaemonService,
     subscriber_id: SubscriberId,
     interests: &Arc<Mutex<HashSet<SubscriptionKey>>>,
     request: IpcRequest,
-) -> Result<(), MooError>
-where
-    W: AsyncWrite + Unpin,
-{
+) -> Result<(), MooError> {
+    let _ = codec; // still passed for API compatibility
     match request {
         IpcRequest::GetStatus { request_id } => {
             tracing::info!(?request_id, "IPC GetStatus request");
-            write_response(
-                writer,
-                codec,
-                IpcResponse::Status {
+            outbound
+                .send(IpcMessage::Response(IpcResponse::Status {
                     request_id,
                     status: service.status().await,
-                },
-            )
-            .await
+                }))
+                .await
+                .map_err(|_| MooError::Internal("outbound channel closed".into()))
         }
         IpcRequest::GetWatchlist { request_id } => {
             tracing::info!(?request_id, "IPC GetWatchlist request");
-            write_response(
-                writer,
-                codec,
-                IpcResponse::WatchlistSnapshot {
+            outbound
+                .send(IpcMessage::Response(IpcResponse::WatchlistSnapshot {
                     request_id,
                     snapshot: service.watchlist_snapshot().await,
-                },
-            )
-            .await
+                }))
+                .await
+                .map_err(|_| MooError::Internal("outbound channel closed".into()))
         }
         IpcRequest::GetWatchlistView { request_id } => {
             tracing::info!(?request_id, "IPC GetWatchlistView request");
-            write_response(
-                writer,
-                codec,
-                IpcResponse::WatchlistView {
+            outbound
+                .send(IpcMessage::Response(IpcResponse::WatchlistView {
                     request_id,
                     view: service.watchlist_view().await,
-                },
-            )
-            .await
+                }))
+                .await
+                .map_err(|_| MooError::Internal("outbound channel closed".into()))
         }
         IpcRequest::GetSymbolView { request_id, symbol } => {
             tracing::info!(?request_id, symbol = ?symbol, "IPC GetSymbolView request");
-            write_response(
-                writer,
-                codec,
-                IpcResponse::SymbolView {
+            outbound
+                .send(IpcMessage::Response(IpcResponse::SymbolView {
                     request_id,
                     view: service.symbol_view(symbol).await,
-                },
-            )
-            .await
+                }))
+                .await
+                .map_err(|_| MooError::Internal("outbound channel closed".into()))
         }
         IpcRequest::GetOrderBookView { request_id, symbol } => {
             tracing::info!(?request_id, symbol = ?symbol, "IPC GetOrderBookView request");
-            write_response(
-                writer,
-                codec,
-                IpcResponse::OrderBookView {
+            outbound
+                .send(IpcMessage::Response(IpcResponse::OrderBookView {
                     request_id,
                     view: service.order_book_view(symbol).await,
-                },
-            )
-            .await
+                }))
+                .await
+                .map_err(|_| MooError::Internal("outbound channel closed".into()))
         }
         IpcRequest::GetTickerView {
             request_id,
@@ -86,15 +74,13 @@ where
             limit,
         } => {
             tracing::info!(?request_id, symbol = ?symbol, limit, "IPC GetTickerView request");
-            write_response(
-                writer,
-                codec,
-                IpcResponse::TickerView {
+            outbound
+                .send(IpcMessage::Response(IpcResponse::TickerView {
                     request_id,
                     view: service.ticker_view(symbol, limit).await,
-                },
-            )
-            .await
+                }))
+                .await
+                .map_err(|_| MooError::Internal("outbound channel closed".into()))
         }
         IpcRequest::GetCandlesView {
             request_id,
@@ -102,64 +88,66 @@ where
             period,
             limit,
         } => {
-            tracing::info!(?request_id, symbol = ?symbol, ?period, limit, "IPC GetCandlesView request");
-            write_response(
-                writer,
-                codec,
-                IpcResponse::CandlesView {
+            tracing::info!(
+                ?request_id,
+                symbol = ?symbol,
+                ?period,
+                limit,
+                "IPC GetCandlesView request"
+            );
+            outbound
+                .send(IpcMessage::Response(IpcResponse::CandlesView {
                     request_id,
                     view: service.candles_view(symbol, period, limit).await,
-                },
-            )
-            .await
+                }))
+                .await
+                .map_err(|_| MooError::Internal("outbound channel closed".into()))
         }
         IpcRequest::GetTimelineView { request_id, symbol } => {
             tracing::info!(?request_id, symbol = ?symbol, "IPC GetTimelineView request");
-            write_response(
-                writer,
-                codec,
-                IpcResponse::TimelineView {
+            outbound
+                .send(IpcMessage::Response(IpcResponse::TimelineView {
                     request_id,
                     view: service.timeline_view(symbol).await,
-                },
-            )
-            .await
+                }))
+                .await
+                .map_err(|_| MooError::Internal("outbound channel closed".into()))
         }
         IpcRequest::EnsureSymbolFeeds {
             request_id,
             symbol,
             feeds,
         } => {
-            tracing::info!(?request_id, symbol = ?symbol, feeds = feeds.len(), "IPC EnsureSymbolFeeds request");
-            let owner = FeedLeaseOwner(subscriber_id);
+            tracing::info!(
+                ?request_id,
+                symbol = ?symbol,
+                feeds = feeds.len(),
+                "IPC EnsureSymbolFeeds request"
+            );
             match service
-                .ensure_symbol_feeds_for(owner, symbol.clone(), feeds.clone())
+                .ensure_symbol_feeds_for(
+                    FeedLeaseOwner(subscriber_id),
+                    symbol.clone(),
+                    feeds.clone(),
+                )
                 .await
             {
-                Ok(view) => {
-                    write_response(
-                        writer,
-                        codec,
-                        IpcResponse::SymbolFeedsAck {
-                            request_id,
-                            symbol,
-                            feeds,
-                            view,
-                        },
-                    )
+                Ok(view) => outbound
+                    .send(IpcMessage::Response(IpcResponse::SymbolFeedsAck {
+                        request_id,
+                        symbol,
+                        feeds,
+                        view,
+                    }))
                     .await
-                }
-                Err(err) => {
-                    write_response(
-                        writer,
-                        codec,
-                        IpcResponse::SymbolViewError {
-                            request_id,
-                            message: err.to_string(),
-                        },
-                    )
+                    .map_err(|_| MooError::Internal("outbound channel closed".into())),
+                Err(err) => outbound
+                    .send(IpcMessage::Response(IpcResponse::SymbolViewError {
+                        request_id,
+                        message: err.to_string(),
+                    }))
                     .await
-                }
+                    .map_err(|_| MooError::Internal("outbound channel closed".into())),
             }
         }
         IpcRequest::ReleaseSymbolFeeds {
@@ -167,63 +155,55 @@ where
             symbol,
             feeds,
         } => {
-            tracing::info!(?request_id, symbol = ?symbol, feeds = feeds.len(), "IPC ReleaseSymbolFeeds request");
-            let owner = FeedLeaseOwner(subscriber_id);
+            tracing::info!(
+                ?request_id,
+                symbol = ?symbol,
+                feeds = feeds.len(),
+                "IPC ReleaseSymbolFeeds request"
+            );
             match service
-                .release_symbol_feeds_for(owner, symbol.clone(), feeds.clone())
+                .release_symbol_feeds_for(
+                    FeedLeaseOwner(subscriber_id),
+                    symbol.clone(),
+                    feeds.clone(),
+                )
                 .await
             {
-                Ok(view) => {
-                    write_response(
-                        writer,
-                        codec,
-                        IpcResponse::SymbolFeedsAck {
-                            request_id,
-                            symbol,
-                            feeds,
-                            view,
-                        },
-                    )
+                Ok(view) => outbound
+                    .send(IpcMessage::Response(IpcResponse::SymbolFeedsAck {
+                        request_id,
+                        symbol,
+                        feeds,
+                        view,
+                    }))
                     .await
-                }
-                Err(err) => {
-                    write_response(
-                        writer,
-                        codec,
-                        IpcResponse::SymbolViewError {
-                            request_id,
-                            message: err.to_string(),
-                        },
-                    )
+                    .map_err(|_| MooError::Internal("outbound channel closed".into())),
+                Err(err) => outbound
+                    .send(IpcMessage::Response(IpcResponse::SymbolViewError {
+                        request_id,
+                        message: err.to_string(),
+                    }))
                     .await
-                }
+                    .map_err(|_| MooError::Internal("outbound channel closed".into())),
             }
         }
         IpcRequest::RefreshWatchlist { request_id } => {
             tracing::info!(?request_id, "IPC RefreshWatchlist request");
             match service.refresh_configured_watchlist_and_subscribe().await {
-                Ok(snapshot) => {
-                    write_response(
-                        writer,
-                        codec,
-                        IpcResponse::RefreshWatchlistAck {
-                            request_id,
-                            snapshot,
-                        },
-                    )
+                Ok(snapshot) => outbound
+                    .send(IpcMessage::Response(IpcResponse::RefreshWatchlistAck {
+                        request_id,
+                        snapshot,
+                    }))
                     .await
-                }
-                Err(err) => {
-                    write_response(
-                        writer,
-                        codec,
-                        IpcResponse::WatchlistError {
-                            request_id,
-                            message: err.to_string(),
-                        },
-                    )
+                    .map_err(|_| MooError::Internal("outbound channel closed".into())),
+                Err(err) => outbound
+                    .send(IpcMessage::Response(IpcResponse::SymbolViewError {
+                        request_id,
+                        message: err.to_string(),
+                    }))
                     .await
-                }
+                    .map_err(|_| MooError::Internal("outbound channel closed".into())),
             }
         }
         IpcRequest::AddToWatchlist {
@@ -231,10 +211,8 @@ where
             group_name,
             securities,
         } => {
-            tracing::info!(?request_id, group_name = %group_name, securities = securities.len(), "IPC AddToWatchlist request");
             handle_watchlist_modify(
-                writer,
-                codec,
+                outbound,
                 service,
                 request_id,
                 group_name,
@@ -248,10 +226,8 @@ where
             group_name,
             securities,
         } => {
-            tracing::info!(?request_id, group_name = %group_name, securities = securities.len(), "IPC RemoveFromWatchlist request");
             handle_watchlist_modify(
-                writer,
-                codec,
+                outbound,
                 service,
                 request_id,
                 group_name,
@@ -275,42 +251,24 @@ where
                 .add_interests_for_subscriber(subscriber_id, securities.clone(), sub_types.clone())
                 .await
             {
-                Ok(snapshots) => {
+                Ok(_snapshots) => {
                     record_interests(interests, &securities, &sub_types).await;
-                    write_response(
-                        writer,
-                        codec,
-                        IpcResponse::SubscribeAck {
+                    outbound
+                        .send(IpcMessage::Response(IpcResponse::SubscribeAck {
                             request_id,
                             securities,
                             sub_types,
-                        },
-                    )
-                    .await?;
-                    for snapshot in snapshots {
-                        write_response(
-                            writer,
-                            codec,
-                            IpcResponse::MarketDataSnapshot {
-                                security: snapshot.security.clone(),
-                                quote: snapshot,
-                            },
-                        )
-                        .await?;
-                    }
-                    Ok(())
+                        }))
+                        .await
+                        .map_err(|_| MooError::Internal("outbound channel closed".into()))
                 }
-                Err(err) => {
-                    write_response(
-                        writer,
-                        codec,
-                        IpcResponse::SubscribeError {
-                            request_id,
-                            message: err.to_string(),
-                        },
-                    )
+                Err(err) => outbound
+                    .send(IpcMessage::Response(IpcResponse::SubscribeError {
+                        request_id,
+                        message: err.to_string(),
+                    }))
                     .await
-                }
+                    .map_err(|_| MooError::Internal("outbound channel closed".into())),
             }
         }
         IpcRequest::Unsubscribe {
@@ -324,32 +282,25 @@ where
                 sub_types = sub_types.len(),
                 "IPC Unsubscribe request"
             );
-            match unsubscribe_interests(service, subscriber_id, interests, &securities, &sub_types)
-                .await
-            {
-                Ok(()) => {
-                    write_response(
-                        writer,
-                        codec,
-                        IpcResponse::UnsubscribeAck {
-                            request_id,
-                            securities,
-                            sub_types,
-                        },
-                    )
+            let result =
+                unsubscribe_interests(service, subscriber_id, interests, &securities, &sub_types)
+                    .await;
+            match result {
+                Ok(()) => outbound
+                    .send(IpcMessage::Response(IpcResponse::UnsubscribeAck {
+                        request_id,
+                        securities,
+                        sub_types,
+                    }))
                     .await
-                }
-                Err(err) => {
-                    write_response(
-                        writer,
-                        codec,
-                        IpcResponse::UnsubscribeError {
-                            request_id,
-                            message: err.to_string(),
-                        },
-                    )
+                    .map_err(|_| MooError::Internal("outbound channel closed".into())),
+                Err(err) => outbound
+                    .send(IpcMessage::Response(IpcResponse::UnsubscribeError {
+                        request_id,
+                        message: err.to_string(),
+                    }))
                     .await
-                }
+                    .map_err(|_| MooError::Internal("outbound channel closed".into())),
             }
         }
         IpcRequest::GetSnapshot {
@@ -363,69 +314,44 @@ where
                 sub_types = sub_types.len(),
                 "IPC GetSnapshot request"
             );
-            if sub_types.iter().any(|sub_type| *sub_type != SubType::Basic) {
-                return write_response(
-                    writer,
-                    codec,
-                    IpcResponse::GetSnapshotError {
-                        request_id,
-                        message: "GetSnapshot currently supports only SubType::Basic".to_string(),
-                    },
-                )
-                .await;
-            }
             match service.get_snapshot(securities).await {
-                Ok(results) => {
-                    write_response(
-                        writer,
-                        codec,
-                        IpcResponse::GetSnapshotResult {
-                            request_id,
-                            results,
-                        },
-                    )
+                Ok(results) => outbound
+                    .send(IpcMessage::Response(IpcResponse::GetSnapshotResult {
+                        request_id,
+                        results,
+                    }))
                     .await
-                }
-                Err(err) => {
-                    write_response(
-                        writer,
-                        codec,
-                        IpcResponse::GetSnapshotError {
-                            request_id,
-                            message: err.to_string(),
-                        },
-                    )
+                    .map_err(|_| MooError::Internal("outbound channel closed".into())),
+                Err(err) => outbound
+                    .send(IpcMessage::Response(IpcResponse::GetSnapshotError {
+                        request_id,
+                        message: err.to_string(),
+                    }))
                     .await
-                }
+                    .map_err(|_| MooError::Internal("outbound channel closed".into())),
             }
         }
         IpcRequest::ListCustomGroups {
             request_id,
             force_refresh,
         } => {
-            tracing::info!(?request_id, "IPC ListCustomGroups request");
-            let force = force_refresh.unwrap_or(false);
-            match service.list_custom_groups_cached(force).await {
-                Ok(groups) => {
-                    write_response(
-                        writer,
-                        codec,
-                        IpcResponse::CustomGroups { request_id, groups },
-                    )
+            tracing::info!(?request_id, ?force_refresh, "IPC ListCustomGroups request");
+            match service.list_configured_custom_groups().await {
+                Ok(groups) => outbound
+                    .send(IpcMessage::Response(IpcResponse::CustomGroups {
+                        request_id,
+                        groups,
+                    }))
                     .await
-                }
-                Err(err) => {
-                    write_response(
-                        writer,
-                        codec,
-                        IpcResponse::CustomGroupError {
-                            request_id,
-                            group_name: None,
-                            message: err.to_string(),
-                        },
-                    )
+                    .map_err(|_| MooError::Internal("outbound channel closed".into())),
+                Err(err) => outbound
+                    .send(IpcMessage::Response(IpcResponse::CustomGroupError {
+                        request_id,
+                        group_name: None,
+                        message: err.to_string(),
+                    }))
                     .await
-                }
+                    .map_err(|_| MooError::Internal("outbound channel closed".into())),
             }
         }
         IpcRequest::GetCustomGroupSymbols {
@@ -437,30 +363,22 @@ where
                 .get_configured_custom_group_symbols(&group_name)
                 .await
             {
-                Ok(items) => {
-                    write_response(
-                        writer,
-                        codec,
-                        IpcResponse::CustomGroupSymbols {
-                            request_id,
-                            group_name,
-                            items,
-                        },
-                    )
+                Ok(items) => outbound
+                    .send(IpcMessage::Response(IpcResponse::CustomGroupSymbols {
+                        request_id,
+                        group_name,
+                        items,
+                    }))
                     .await
-                }
-                Err(err) => {
-                    write_response(
-                        writer,
-                        codec,
-                        IpcResponse::CustomGroupError {
-                            request_id,
-                            group_name: Some(group_name),
-                            message: err.to_string(),
-                        },
-                    )
+                    .map_err(|_| MooError::Internal("outbound channel closed".into())),
+                Err(err) => outbound
+                    .send(IpcMessage::Response(IpcResponse::CustomGroupError {
+                        request_id,
+                        group_name: Some(group_name),
+                        message: err.to_string(),
+                    }))
                     .await
-                }
+                    .map_err(|_| MooError::Internal("outbound channel closed".into())),
             }
         }
         IpcRequest::AddSymbolsToCustomGroup {
@@ -478,26 +396,21 @@ where
                 .add_symbols_to_configured_custom_group(&group_name, securities)
                 .await
             {
-                Ok(result) => {
-                    write_response(
-                        writer,
-                        codec,
-                        IpcResponse::CustomGroupMutation { request_id, result },
-                    )
+                Ok(result) => outbound
+                    .send(IpcMessage::Response(IpcResponse::CustomGroupMutation {
+                        request_id,
+                        result,
+                    }))
                     .await
-                }
-                Err(err) => {
-                    write_response(
-                        writer,
-                        codec,
-                        IpcResponse::CustomGroupError {
-                            request_id,
-                            group_name: Some(group_name),
-                            message: err.to_string(),
-                        },
-                    )
+                    .map_err(|_| MooError::Internal("outbound channel closed".into())),
+                Err(err) => outbound
+                    .send(IpcMessage::Response(IpcResponse::CustomGroupError {
+                        request_id,
+                        group_name: Some(group_name),
+                        message: err.to_string(),
+                    }))
                     .await
-                }
+                    .map_err(|_| MooError::Internal("outbound channel closed".into())),
             }
         }
         IpcRequest::RemoveSymbolsFromCustomGroup {
@@ -515,26 +428,21 @@ where
                 .remove_symbols_from_configured_custom_group(&group_name, securities)
                 .await
             {
-                Ok(result) => {
-                    write_response(
-                        writer,
-                        codec,
-                        IpcResponse::CustomGroupMutation { request_id, result },
-                    )
+                Ok(result) => outbound
+                    .send(IpcMessage::Response(IpcResponse::CustomGroupMutation {
+                        request_id,
+                        result,
+                    }))
                     .await
-                }
-                Err(err) => {
-                    write_response(
-                        writer,
-                        codec,
-                        IpcResponse::CustomGroupError {
-                            request_id,
-                            group_name: Some(group_name),
-                            message: err.to_string(),
-                        },
-                    )
+                    .map_err(|_| MooError::Internal("outbound channel closed".into())),
+                Err(err) => outbound
+                    .send(IpcMessage::Response(IpcResponse::CustomGroupError {
+                        request_id,
+                        group_name: Some(group_name),
+                        message: err.to_string(),
+                    }))
                     .await
-                }
+                    .map_err(|_| MooError::Internal("outbound channel closed".into())),
             }
         }
         IpcRequest::SetCustomGroupSymbols {
@@ -552,78 +460,65 @@ where
                 .set_configured_custom_group_symbols(&group_name, securities)
                 .await
             {
-                Ok(result) => {
-                    write_response(
-                        writer,
-                        codec,
-                        IpcResponse::CustomGroupSet { request_id, result },
-                    )
+                Ok(result) => outbound
+                    .send(IpcMessage::Response(IpcResponse::CustomGroupSet {
+                        request_id,
+                        result,
+                    }))
                     .await
-                }
-                Err(err) => {
-                    write_response(
-                        writer,
-                        codec,
-                        IpcResponse::CustomGroupError {
-                            request_id,
-                            group_name: Some(group_name),
-                            message: err.to_string(),
-                        },
-                    )
+                    .map_err(|_| MooError::Internal("outbound channel closed".into())),
+                Err(err) => outbound
+                    .send(IpcMessage::Response(IpcResponse::CustomGroupError {
+                        request_id,
+                        group_name: Some(group_name),
+                        message: err.to_string(),
+                    }))
                     .await
-                }
+                    .map_err(|_| MooError::Internal("outbound channel closed".into())),
             }
         }
         IpcRequest::SubscribeEvents { request_id } => {
             // SubscribeEvents is handled in session.rs read_loop.
             // This arm exists for pattern exhaustiveness.
-            write_response(writer, codec, IpcResponse::EventsSubscribed { request_id }).await
+            outbound
+                .send(IpcMessage::Response(IpcResponse::EventsSubscribed {
+                    request_id,
+                }))
+                .await
+                .map_err(|_| MooError::Internal("outbound channel closed".into()))
         }
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-async fn handle_watchlist_modify<W>(
-    writer: &Arc<Mutex<W>>,
-    codec: &dyn IpcCodec,
+async fn handle_watchlist_modify(
+    outbound: &mpsc::Sender<IpcMessage>,
     service: &DaemonService,
     request_id: Option<u64>,
     group_name: String,
     securities: Vec<crate::Security>,
     op: WatchlistModifyOp,
-) -> Result<(), MooError>
-where
-    W: AsyncWrite + Unpin,
-{
+) -> Result<(), MooError> {
     match service
         .modify_configured_watchlist(&group_name, op, securities.clone())
         .await
     {
-        Ok(snapshot) => {
-            write_response(
-                writer,
-                codec,
-                IpcResponse::WatchlistModifyAck {
-                    request_id,
-                    group_name,
-                    securities,
-                    op,
-                    snapshot,
-                },
-            )
+        Ok(snapshot) => outbound
+            .send(IpcMessage::Response(IpcResponse::WatchlistModifyAck {
+                request_id,
+                group_name,
+                securities,
+                op,
+                snapshot,
+            }))
             .await
-        }
-        Err(err) => {
-            write_response(
-                writer,
-                codec,
-                IpcResponse::WatchlistError {
-                    request_id,
-                    message: err.to_string(),
-                },
-            )
+            .map_err(|_| MooError::Internal("outbound channel closed".into())),
+        Err(err) => outbound
+            .send(IpcMessage::Response(IpcResponse::WatchlistError {
+                request_id,
+                message: err.to_string(),
+            }))
             .await
-        }
+            .map_err(|_| MooError::Internal("outbound channel closed".into())),
     }
 }
 
