@@ -228,7 +228,13 @@ where
     market_row = market_row.push(text("Market:").size(13));
     for mk in &markets {
         let is_selected = *mk == watchlist_market;
-        let btn = button(text(format!("{mk:?}")).size(11))
+        let label = match mk {
+            crate::Market::Us => "US",
+            crate::Market::Hk => "HK",
+            crate::Market::Cn => "CN",
+            crate::Market::Unknown(_) => "?",
+        };
+        let btn = button(text(label).size(11))
             .on_press(on_watchlist_market_selected(mk.clone()))
             .style(if is_selected {
                 iced::widget::button::primary
