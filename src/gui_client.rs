@@ -337,6 +337,47 @@ pub async fn fetch_views(
 }
 
 // ---------------------------------------------------------------------------
+// Add symbol (without releasing old feeds)
+// ---------------------------------------------------------------------------
+
+/// Add a new symbol: ensure feeds, fetch views, get updated status/watchlist.
+/// Unlike `switch_symbol`, this does NOT release any existing feeds.
+pub async fn add_symbol(
+    socket_path: &str,
+    symbol: &Security,
+    kline_period: KlinePeriod,
+    ticker_limit: usize,
+    candle_limit: usize,
+) -> Result<Box<IpcPayload>, String> {
+    let codec = JsonIpcCodec;
+
+    ensure_feeds(socket_path, &codec, symbol, kline_period).await?;
+    let watchlist = get_watchlist_view(socket_path, &codec).await?;
+    let status = get_status(socket_path, &codec).await?;
+
+    let payload = fetch_views(
+        socket_path,
+        &codec,
+        symbol,
+        kline_period,
+        ticker_limit,
+        candle_limit,
+    )
+    .await?;
+
+    Ok(Box::new(IpcPayload {
+        status,
+        watchlist,
+        selected_symbol: symbol.clone(),
+        symbol_resp: payload.0,
+        order_book_resp: payload.1,
+        ticker_resp: payload.2,
+        candles_resp: payload.3,
+        timeline_resp: payload.4,
+    }))
+}
+
+// ---------------------------------------------------------------------------
 // Dashboard construction
 // ---------------------------------------------------------------------------
 

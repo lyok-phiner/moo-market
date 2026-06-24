@@ -48,7 +48,12 @@ pub fn render_left_panel<'a, M>(
     kl_policy: &'a GuiKlinePolicySummary,
     tl_policy: &'a GuiTimelinePolicySummary,
     wl: &'a GuiWatchlistSummary,
+    watchlist_input: &'a str,
+    watchlist_error: Option<&'a str>,
     on_symbol_select: impl Fn(crate::Security) -> M + 'a,
+    on_watchlist_input_changed: impl Fn(String) -> M + 'a,
+    on_watchlist_add: impl Fn() -> M + 'a,
+    on_watchlist_remove: impl Fn(crate::Security) -> M + 'a,
 ) -> Column<'a, M>
 where
     M: Clone + Send + 'static,
@@ -211,6 +216,29 @@ where
     col = col.push(row_lab("groups:", wl.group_count.to_string()));
     col = col.push(row_lab("total symbols:", wl.total_symbols.to_string()));
 
+    // Watchlist input controls
+    let input_widget = iced::widget::text_input("Add symbol (e.g. AAPL)", watchlist_input)
+        .on_input(on_watchlist_input_changed)
+        .size(14);
+    let add_btn = button(text("Add").size(12))
+        .on_press(on_watchlist_add())
+        .style(iced::widget::button::primary);
+    col = col.push(
+        iced::widget::Row::new()
+            .spacing(4)
+            .push(input_widget)
+            .push(add_btn),
+    );
+
+    // Error display
+    if let Some(err) = watchlist_error {
+        col = col.push(
+            text(err)
+                .size(12)
+                .color(iced::Color::from_rgb(1.0, 0.3, 0.3)),
+        );
+    }
+
     if let Some(msg) = &wl.empty_message {
         col = col.push(text(msg).color(iced::Color::from_rgb(0.6, 0.6, 0.6)));
     }
@@ -223,21 +251,29 @@ where
         };
         col = col.push(text(header).size(14));
         for sel_sym in &g.symbols_preview {
+            let sec = sel_sym.security.clone();
             let label = if sel_sym.selected {
                 format!("  ▶ {} ◀", sel_sym.label)
             } else {
                 format!("    {}", sel_sym.label)
             };
-            let sec = sel_sym.security.clone();
-            col = col.push(
-                button(text(label).size(13))
-                    .on_press(on_symbol_select(sec))
-                    .style(if sel_sym.selected {
-                        iced::widget::button::primary
-                    } else {
-                        iced::widget::button::text
-                    }),
-            );
+            let sym_row = iced::widget::Row::new()
+                .spacing(4)
+                .push(
+                    button(text(label).size(13))
+                        .on_press(on_symbol_select(sec.clone()))
+                        .style(if sel_sym.selected {
+                            iced::widget::button::primary
+                        } else {
+                            iced::widget::button::text
+                        }),
+                )
+                .push(
+                    button(text("✕").size(10))
+                        .on_press(on_watchlist_remove(sec))
+                        .style(iced::widget::button::danger),
+                );
+            col = col.push(sym_row);
         }
         if g.truncated {
             col = col.push(

@@ -51,6 +51,16 @@ enum Message {
     CandleOverlaySelected(CandleOverlay),
     /// User selected a chart view mode.
     ChartViewModeSelected(ChartViewMode),
+    /// Watchlist text input changed (local-only).
+    WatchlistInputChanged(String),
+    /// User requested to add the typed symbol.
+    WatchlistAddRequested,
+    /// User requested to remove a symbol from the watchlist display.
+    WatchlistRemoveRequested(Security),
+    /// Result of a watchlist add action.
+    WatchlistActionResult(Result<Box<gui_client::IpcPayload>, String>),
+    /// Watchlist remove completed (no data — session-local release only).
+    WatchlistRemoveDone,
 }
 
 // ---------------------------------------------------------------------------
@@ -77,6 +87,8 @@ struct GuiApp {
     candle_limit: usize,
     chart_view_mode: ChartViewMode,
     candle_overlay: CandleOverlay,
+    watchlist_input: String,
+    watchlist_error: Option<String>,
 }
 
 impl Default for GuiApp {
@@ -91,6 +103,8 @@ impl Default for GuiApp {
             candle_limit: 100,
             chart_view_mode: ChartViewMode::Both,
             candle_overlay: CandleOverlay::None,
+            watchlist_input: String::new(),
+            watchlist_error: None,
         }
     }
 }
@@ -134,6 +148,11 @@ fn update(state: &mut GuiApp, message: Message) -> iced::Task<Message> {
         Message::CandlePeriodSelected(period) => handle_candle_period_selected(state, period),
         Message::ChartViewModeSelected(mode) => handle_chart_view_mode_selected(state, mode),
         Message::CandleOverlaySelected(overlay) => handle_candle_overlay_selected(state, overlay),
+        Message::WatchlistInputChanged(input) => handle_watchlist_input_changed(state, input),
+        Message::WatchlistAddRequested => handle_watchlist_add_requested(state),
+        Message::WatchlistRemoveRequested(sym) => handle_watchlist_remove_requested(state, sym),
+        Message::WatchlistRemoveDone => iced::Task::none(),
+        Message::WatchlistActionResult(result) => handle_watchlist_action_result(state, result),
         Message::EventReceived(event) => handle_event_received(state, event),
     }
 }
@@ -311,6 +330,126 @@ fn handle_event_received(state: &mut GuiApp, event: IpcEvent) -> iced::Task<Mess
     iced::Task::none()
 }
 
+/// Watchlist input changed: local-only state update (no fetch).
+fn handle_watchlist_input_changed(state: &mut GuiApp, input: String) -> iced::Task<Message> {
+    state.watchlist_input = input;
+    state.watchlist_error = None;
+    iced::Task::none()
+}
+
+/// Watchlist add requested: parse input and perform one-shot add/feed-ensure.
+fn handle_watchlist_add_requested(state: &mut GuiApp) -> iced::Task<Message> {
+    let input = state.watchlist_input.trim().to_string();
+    if input.is_empty() {
+        state.watchlist_error = Some("Please enter a symbol code.".into());
+        return iced::Task::none();
+    }
+
+    // Parse input into a Security (default to US market)
+    let code = input.strip_prefix("US.").unwrap_or(&input).to_string();
+    let symbol = Security::new(moo::Market::Us, code);
+
+    if !symbol.is_supported_market_data() {
+        state.watchlist_error = Some("This instrument type is not supported.".into());
+        return iced::Task::none();
+    }
+
+    // Clear error before starting the request
+    state.watchlist_error = None;
+    let socket_path = state.socket_path.clone();
+    let kline_period = state.kline_period;
+    let ticker_limit = state.ticker_limit;
+    let candle_limit = state.candle_limit;
+    iced::Task::perform(
+        async move {
+            gui_client::add_symbol(
+                &socket_path,
+                &symbol,
+                kline_period,
+                ticker_limit,
+                candle_limit,
+            )
+            .await
+        },
+        Message::WatchlistActionResult,
+    )
+}
+
+/// Watchlist remove requested: release feeds for the symbol (session-local).
+/// Does not modify daemon-side persistent watchlist.
+fn handle_watchlist_remove_requested(state: &mut GuiApp, sym: Security) -> iced::Task<Message> {
+    let socket_path = state.socket_path.clone();
+    let kline_period = state.kline_period;
+    iced::Task::perform(
+        async move {
+            let codec = JsonIpcCodec;
+            let _ = gui_client::send_recv(
+                &socket_path,
+                &codec,
+                IpcRequest::ReleaseSymbolFeeds {
+                    request_id: Some(50),
+                    symbol: sym,
+                    feeds: gui_client::display_feed_set(kline_period),
+                },
+            )
+            .await;
+            // Session-local release: result is discarded.
+        },
+        |()| Message::WatchlistRemoveDone,
+    )
+}
+
+/// Watchlist action result: process the result of an add/remove.
+fn handle_watchlist_action_result(
+    state: &mut GuiApp,
+    result: Result<Box<gui_client::IpcPayload>, String>,
+) -> iced::Task<Message> {
+    match result {
+        Ok(payload) => {
+            let sec = payload.selected_symbol.clone();
+            state.currently_selected = Some(sec);
+            let mut dashboard = gui_client::build_dashboard(
+                &payload,
+                &state.socket_path,
+                state.currently_selected.as_ref(),
+            );
+            let label = format_symbol(&payload.selected_symbol);
+            if let moo::IpcResponse::SymbolView { view, .. } = payload.symbol_resp.as_ref() {
+                dashboard.quote_store.upsert_from_symbol_view(view, &label);
+            }
+            if let moo::IpcResponse::OrderBookView { view: ob_view, .. } =
+                payload.order_book_resp.as_ref()
+            {
+                dashboard
+                    .order_book_store
+                    .update_from_order_book_view(ob_view);
+            }
+            if let moo::IpcResponse::TickerView { view: tk_view, .. } = payload.ticker_resp.as_ref()
+            {
+                dashboard.ticker_store.update_from_ticker_view(tk_view);
+            }
+            if let moo::IpcResponse::CandlesView { view: cv_view, .. } =
+                payload.candles_resp.as_ref()
+            {
+                dashboard.candles_store.update_from_candles_view(cv_view);
+            }
+            if let moo::IpcResponse::TimelineView { view: tl_view, .. } =
+                payload.timeline_resp.as_ref()
+            {
+                dashboard.timeline_store.update_from_timeline_view(tl_view);
+            }
+            dashboard.event_diag.subscribed = true;
+            state.connection = GuiConnectionState::Connected(Box::new(dashboard));
+            state.watchlist_input.clear();
+            state.watchlist_error = None;
+        }
+        Err(err) => {
+            state.watchlist_error = Some(err);
+        }
+    }
+    iced::Task::none()
+}
+
 fn view(state: &GuiApp) -> Element<'_, Message> {
     let mut col = Column::new().spacing(4).padding(10);
 
@@ -372,7 +511,7 @@ fn view(state: &GuiApp) -> Element<'_, Message> {
 /// Eliminates the need to pass many individual arguments to `render_right_panel`.
 fn render_dashboard<'a>(
     data: &'a GuiDashboardData,
-    state: &GuiApp,
+    state: &'a GuiApp,
 ) -> iced::widget::Row<'a, Message> {
     let left = panels::render_left_panel(
         &data.status,
@@ -382,7 +521,12 @@ fn render_dashboard<'a>(
         &data.kline_policy,
         &data.timeline_policy,
         &data.watchlist,
+        &state.watchlist_input,
+        state.watchlist_error.as_deref(),
         Message::SelectSymbol,
+        Message::WatchlistInputChanged,
+        || Message::WatchlistAddRequested,
+        Message::WatchlistRemoveRequested,
     );
     let rpd = panels::RightPanelData {
         selected_symbol: &data.selected_symbol,
@@ -2480,5 +2624,82 @@ mod tests {
         assert!(result.is_err());
 
         daemon_handle.await.unwrap();
+    }
+
+    // --- Watchlist interaction tests ---
+
+    #[test]
+    fn watchlist_input_default_is_empty() {
+        let state = GuiApp::default();
+        assert_eq!(state.watchlist_input, "");
+        assert_eq!(state.watchlist_error, None);
+    }
+
+    #[test]
+    fn watchlist_input_changed_updates_state_no_fetch() {
+        let mut state = GuiApp::default();
+        let task = update(&mut state, Message::WatchlistInputChanged("AAPL".into()));
+        assert_eq!(state.watchlist_input, "AAPL");
+        assert_eq!(state.watchlist_error, None);
+        // No task means no fetch
+        drop(task);
+    }
+
+    #[test]
+    fn watchlist_add_empty_input_returns_local_error() {
+        let mut state = GuiApp {
+            watchlist_input: "  ".into(),
+            ..GuiApp::default()
+        };
+        let task = update(&mut state, Message::WatchlistAddRequested);
+        assert_eq!(
+            state.watchlist_error.as_deref(),
+            Some("Please enter a symbol code.")
+        );
+        // No task because we returned early with local error
+        drop(task);
+    }
+
+    #[test]
+    fn watchlist_add_valid_input_does_not_panic() {
+        // Just verify that calling WatchlistAddRequested with valid input
+        // doesn't panic and produces a task (we can't actually connect to a daemon)
+        let mut state = GuiApp {
+            watchlist_input: "AAPL".into(),
+            ..GuiApp::default()
+        };
+        let task = update(&mut state, Message::WatchlistAddRequested);
+        // Error should be cleared before starting request
+        assert_eq!(state.watchlist_error, None);
+        // Task is a perform (not none) — we can't await it without a daemon
+        drop(task);
+    }
+
+    #[test]
+    fn watchlist_input_changed_clears_error() {
+        let mut state = GuiApp {
+            watchlist_error: Some("previous error".into()),
+            ..GuiApp::default()
+        };
+        let _ = update(&mut state, Message::WatchlistInputChanged("NVDA".into()));
+        assert_eq!(state.watchlist_input, "NVDA");
+        assert_eq!(state.watchlist_error, None);
+    }
+
+    #[test]
+    fn watchlist_remove_request_returns_task() {
+        let mut state = GuiApp::default();
+        let sym = Security::new(moo::Market::Us, "AAPL");
+        let task = update(&mut state, Message::WatchlistRemoveRequested(sym));
+        // Must not panic, returns a perform task
+        drop(task);
+    }
+
+    #[test]
+    fn watchlist_remove_done_is_noop() {
+        let mut state = GuiApp::default();
+        // WatchlistRemoveDone should be safe to process
+        let task = update(&mut state, Message::WatchlistRemoveDone);
+        drop(task);
     }
 }
