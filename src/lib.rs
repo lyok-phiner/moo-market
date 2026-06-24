@@ -6,6 +6,7 @@ pub mod error;
 pub mod gui;
 pub mod ipc;
 pub mod opend;
+pub mod panels;
 pub mod proto;
 pub mod transport;
 

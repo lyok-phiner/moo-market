@@ -11,7 +11,7 @@ use iced::widget::{button, row, scrollable, text, Column};
 use iced::{Element, Subscription};
 
 use moo::{
-    chart::{candle, timeline},
+    chart::candle,
     gui::{
         format_symbol, select_symbol, GuiBasicQuotePolicySummary, GuiCandlesStore,
         GuiConnectionState, GuiDashboardData, GuiEventDiagnostics, GuiFeedSummary,
@@ -22,6 +22,7 @@ use moo::{
     ipc::{
         read_framed_message, write_framed_message, IpcCodec, JsonIpcCodec, DEFAULT_MAX_FRAME_LEN,
     },
+    panels::{self, ChartViewMode},
     DaemonStatus, IpcEvent, IpcMessage, IpcRequest, IpcResponse, KlinePeriod, MarketDataFeed,
     Security, WatchlistView,
 };
@@ -80,12 +81,7 @@ pub struct CandleHoverState {
     pub candle_index: usize,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ChartViewMode {
-    Candles,
-    Timeline,
-    Both,
-}
+// ChartViewMode is imported from panels module above.
 
 #[derive(Debug, Clone)]
 struct GuiApp {
@@ -361,46 +357,11 @@ fn view(state: &GuiApp) -> Element<'_, Message> {
 
 /// View-context struct bundling all right-panel data references.
 /// Eliminates the need to pass many individual arguments to `render_right_panel`.
-struct RightPanelData<'a> {
-    selected_symbol: &'a str,
-    quote_store: &'a GuiQuoteStore,
-    event_diag: &'a GuiEventDiagnostics,
-    order_book_store: &'a GuiOrderBookStore,
-    ticker_store: &'a GuiTickerStore,
-    candles_store: &'a GuiCandlesStore,
-    timeline_store: &'a GuiTimelineStore,
-    active_candle_period: KlinePeriod,
-    chart_view_mode: ChartViewMode,
-    candle_overlay: CandleOverlay,
-}
-
-impl<'a> RightPanelData<'a> {
-    fn from_dashboard(
-        d: &'a GuiDashboardData,
-        period: KlinePeriod,
-        mode: ChartViewMode,
-        overlay: CandleOverlay,
-    ) -> Self {
-        Self {
-            selected_symbol: &d.selected_symbol,
-            quote_store: &d.quote_store,
-            event_diag: &d.event_diag,
-            order_book_store: &d.order_book_store,
-            ticker_store: &d.ticker_store,
-            candles_store: &d.candles_store,
-            timeline_store: &d.timeline_store,
-            active_candle_period: period,
-            chart_view_mode: mode,
-            candle_overlay: overlay,
-        }
-    }
-}
-
 fn render_dashboard<'a>(
     data: &'a GuiDashboardData,
     state: &GuiApp,
 ) -> iced::widget::Row<'a, Message> {
-    let left = render_left_panel(
+    let left = panels::render_left_panel(
         &data.status,
         &data.basic_quote_policy,
         &data.order_book_policy,
@@ -408,629 +369,29 @@ fn render_dashboard<'a>(
         &data.kline_policy,
         &data.timeline_policy,
         &data.watchlist,
+        Message::SelectSymbol,
     );
-    let right = render_right_panel(RightPanelData::from_dashboard(
-        data,
-        state.kline_period,
-        state.chart_view_mode,
-        state.candle_overlay,
-    ));
+    let rpd = panels::RightPanelData {
+        selected_symbol: &data.selected_symbol,
+        quote_store: &data.quote_store,
+        event_diag: &data.event_diag,
+        order_book_store: &data.order_book_store,
+        ticker_store: &data.ticker_store,
+        candles_store: &data.candles_store,
+        timeline_store: &data.timeline_store,
+        active_candle_period: state.kline_period,
+        chart_view_mode: state.chart_view_mode,
+        candle_overlay: state.candle_overlay,
+        on_period_select: Message::CandlePeriodSelected,
+        on_overlay_select: Message::CandleOverlaySelected,
+        on_view_mode_select: Message::ChartViewModeSelected,
+    };
+    let right = panels::render_right_panel(rpd);
     row![left, right].spacing(16).padding(4)
 }
-
-// ---------------------------------------------------------------------------
-// Left panel: daemon status + watchlist with clickable symbols
-// ---------------------------------------------------------------------------
-
-fn render_left_panel<'a>(
-    status: &'a GuiStatusSummary,
-    bq_policy: &'a GuiBasicQuotePolicySummary,
-    ob_policy: &'a GuiOrderBookPolicySummary,
-    tk_policy: &'a GuiTickerPolicySummary,
-    kl_policy: &'a GuiKlinePolicySummary,
-    tl_policy: &'a GuiTimelinePolicySummary,
-    wl: &'a GuiWatchlistSummary,
-) -> Column<'a, Message> {
-    let mut col = Column::new().spacing(4).width(320);
-
-    // Daemon status block
-    col = col
-        .push(text("Daemon Status").size(16))
-        .push(row_lab("subscribers:", status.subscriber_count.to_string()))
-        .push(row_lab(
-            "subscriptions:",
-            status.subscription_count.to_string(),
-        ))
-        .push(row_lab(
-            "pending unsub:",
-            status.pending_unsubscribe_count.to_string(),
-        ));
-
-    col = col
-        .push(text("Basic Quote Policy").size(16))
-        .push(row_lab(
-            "active leases:",
-            bq_policy.active_lease_count.to_string(),
-        ))
-        .push(row_lab(
-            "active symbols:",
-            bq_policy.active_symbol_count.to_string(),
-        ))
-        .push(row_lab(
-            "subscribed symbols:",
-            bq_policy.backend_subscribed_count.to_string(),
-        ))
-        .push(row_lab(
-            "pending delayed unsub:",
-            bq_policy.pending_unsubscribe_count.to_string(),
-        ))
-        .push(row_lab(
-            "subscribe failures:",
-            bq_policy.subscribe_failed_count.to_string(),
-        ))
-        .push(row_lab(
-            "unsubscribe failures:",
-            bq_policy.unsubscribe_failed_count.to_string(),
-        ));
-
-    // Order Book Policy block
-    col = col
-        .push(text("Order Book Policy").size(16))
-        .push(row_lab(
-            "active leases:",
-            ob_policy.active_lease_count.to_string(),
-        ))
-        .push(row_lab(
-            "active symbols:",
-            ob_policy.active_symbol_count.to_string(),
-        ))
-        .push(row_lab(
-            "backend subscribed:",
-            ob_policy.backend_subscribed_count.to_string(),
-        ))
-        .push(row_lab(
-            "pending delayed unsub:",
-            ob_policy.pending_unsubscribe_count.to_string(),
-        ))
-        .push(row_lab(
-            "subscribe failures:",
-            ob_policy.subscribe_failed_count.to_string(),
-        ))
-        .push(row_lab(
-            "unsubscribe failures:",
-            ob_policy.unsubscribe_failed_count.to_string(),
-        ));
-
-    // Ticker Policy block
-    col = col
-        .push(text("Ticker Policy").size(16))
-        .push(row_lab(
-            "active leases:",
-            tk_policy.active_lease_count.to_string(),
-        ))
-        .push(row_lab(
-            "active symbols:",
-            tk_policy.active_symbol_count.to_string(),
-        ))
-        .push(row_lab(
-            "backend subscribed:",
-            tk_policy.backend_subscribed_count.to_string(),
-        ))
-        .push(row_lab(
-            "pending delayed unsub:",
-            tk_policy.pending_unsubscribe_count.to_string(),
-        ))
-        .push(row_lab(
-            "subscribe failures:",
-            tk_policy.subscribe_failed_count.to_string(),
-        ))
-        .push(row_lab(
-            "unsubscribe failures:",
-            tk_policy.unsubscribe_failed_count.to_string(),
-        ));
-
-    // Kline Policy block
-    col = col
-        .push(text("Kline Policy").size(16))
-        .push(row_lab(
-            "active leases:",
-            kl_policy.active_lease_count.to_string(),
-        ))
-        .push(row_lab(
-            "active symbols:",
-            kl_policy.active_symbol_count.to_string(),
-        ))
-        .push(row_lab(
-            "active symbol-periods:",
-            kl_policy.active_symbol_period_count.to_string(),
-        ))
-        .push(row_lab(
-            "backend subscribed:",
-            kl_policy.backend_subscribed_count.to_string(),
-        ))
-        .push(row_lab(
-            "pending delayed unsub:",
-            kl_policy.pending_unsubscribe_count.to_string(),
-        ))
-        .push(row_lab(
-            "subscribe failures:",
-            kl_policy.subscribe_failed_count.to_string(),
-        ))
-        .push(row_lab(
-            "unsubscribe failures:",
-            kl_policy.unsubscribe_failed_count.to_string(),
-        ));
-
-    // Timeline Policy block
-    col = col
-        .push(text("Timeline Policy").size(16))
-        .push(row_lab(
-            "active leases:",
-            tl_policy.active_lease_count.to_string(),
-        ))
-        .push(row_lab(
-            "active symbols:",
-            tl_policy.active_symbol_count.to_string(),
-        ))
-        .push(row_lab(
-            "backend subscribed:",
-            tl_policy.backend_subscribed_count.to_string(),
-        ))
-        .push(row_lab(
-            "pending delayed unsub:",
-            tl_policy.pending_unsubscribe_count.to_string(),
-        ))
-        .push(row_lab(
-            "subscribe failures:",
-            tl_policy.subscribe_failed_count.to_string(),
-        ))
-        .push(row_lab(
-            "unsubscribe failures:",
-            tl_policy.unsubscribe_failed_count.to_string(),
-        ));
-
-    // Watchlist block
-    col = col.push(text("Watchlist").size(16));
-    col = col.push(row_lab("source:", wl.source.clone()));
-    col = col.push(row_lab("groups:", wl.group_count.to_string()));
-    col = col.push(row_lab("total symbols:", wl.total_symbols.to_string()));
-
-    // Empty message
-    if let Some(msg) = &wl.empty_message {
-        col = col.push(text(msg).color(iced::Color::from_rgb(0.6, 0.6, 0.6)));
-    }
-
-    // Groups with clickable symbol rows
-    for g in &wl.groups {
-        let header = if g.symbol_count == 0 {
-            format!("  {} (0 symbols)", g.name)
-        } else {
-            format!("  {} ({} symbols)", g.name, g.symbol_count)
-        };
-        col = col.push(text(header).size(14));
-
-        for sel_sym in &g.symbols_preview {
-            let label = if sel_sym.selected {
-                format!("  ▶ {} ◀", sel_sym.label)
-            } else {
-                format!("    {}", sel_sym.label)
-            };
-            // Make each symbol a clickable button
-            col = col.push(
-                button(text(label).size(13))
-                    .on_press(Message::SelectSymbol(sel_sym.security.clone()))
-                    .style(if sel_sym.selected {
-                        iced::widget::button::primary
-                    } else {
-                        iced::widget::button::text
-                    }),
-            );
-        }
-        if g.truncated {
-            col = col.push(
-                text(format!(
-                    "    ... and {} more",
-                    g.symbol_count - g.symbols_preview.len()
-                ))
-                .size(13)
-                .color(iced::Color::from_rgb(0.5, 0.5, 0.5)),
-            );
-        }
-    }
-
-    col
-}
-
 // ---------------------------------------------------------------------------
 // Right panel: selected symbol + feeds
 // ---------------------------------------------------------------------------
-
-fn render_right_panel(rpd: RightPanelData<'_>) -> Column<'_, Message> {
-    let mut col = Column::new().spacing(4).width(400);
-
-    col = col
-        .push(text("Selected Symbol").size(16))
-        .push(row_lab("symbol:", rpd.selected_symbol.to_string()));
-
-    // Chart view mode controls
-    let modes = [
-        ChartViewMode::Both,
-        ChartViewMode::Candles,
-        ChartViewMode::Timeline,
-    ];
-    let mut mode_row = iced::widget::Row::new().spacing(4);
-    for mode in &modes {
-        let label = match mode {
-            ChartViewMode::Both => "Both",
-            ChartViewMode::Candles => "Candles",
-            ChartViewMode::Timeline => "Timeline",
-        };
-        let is_selected = *mode == rpd.chart_view_mode;
-        let btn = button(text(label).size(12))
-            .on_press(Message::ChartViewModeSelected(*mode))
-            .style(if is_selected {
-                iced::widget::button::primary
-            } else {
-                iced::widget::button::text
-            });
-        mode_row = mode_row.push(btn);
-    }
-    col = col.push(text("Chart View:").size(14));
-    col = col.push(mode_row);
-
-    col = col.push(render_event_stream_panel(rpd.event_diag));
-    col = col.push(render_live_quotes_panel(rpd.quote_store));
-
-    // Selected-symbol detail panels (filtered by chart view mode)
-    match rpd.chart_view_mode {
-        ChartViewMode::Both => {
-            col = col.push(render_candles_panel(
-                rpd.candles_store,
-                rpd.active_candle_period,
-                rpd.candle_overlay,
-            ));
-            col = col.push(render_timeline_panel(rpd.timeline_store));
-        }
-        ChartViewMode::Candles => {
-            col = col.push(render_candles_panel(
-                rpd.candles_store,
-                rpd.active_candle_period,
-                rpd.candle_overlay,
-            ));
-        }
-        ChartViewMode::Timeline => {
-            col = col.push(render_timeline_panel(rpd.timeline_store));
-        }
-    }
-
-    col = col.push(render_ticker_panel(rpd.ticker_store));
-    col = col.push(render_order_book_panel(rpd.order_book_store));
-
-    col
-}
-
-/// Render the "Event Stream" diagnostics panel.
-fn render_event_stream_panel<'a>(diag: &'a GuiEventDiagnostics) -> Column<'a, Message> {
-    let mut col = Column::new().spacing(4);
-    col = col
-        .push(text("Event Stream").size(14))
-        .push(row_lab(
-            "subscribed:",
-            if diag.subscribed { "yes" } else { "no" },
-        ))
-        .push(row_lab("events received:", diag.event_count.to_string()))
-        .push(row_lab(
-            "last event:",
-            diag.last_event_type.as_deref().unwrap_or("none"),
-        ))
-        .push(row_lab(
-            "last event time:",
-            diag.last_event_time_secs.to_string(),
-        ));
-    col
-}
-
-/// Render the live quote table.
-fn render_live_quotes_panel<'a>(store: &'a GuiQuoteStore) -> Column<'a, Message> {
-    let mut col = Column::new().spacing(4);
-    col = col.push(text("Live Quotes").size(16));
-    if store.rows.is_empty() {
-        col = col.push(
-            text("No quotes yet.")
-                .size(12)
-                .color(iced::Color::from_rgb(0.6, 0.6, 0.6)),
-        );
-    } else {
-        let mut rows: Vec<&moo::gui::QuoteRowView> = store.rows.values().collect();
-        rows.sort_by_key(|r| r.label.clone());
-        col = col.push(
-            row![
-                text("Sym").width(70).size(11),
-                text("Last").width(70).size(11),
-                text("Chg").width(60).size(11),
-                text("Chg%").width(60).size(11),
-                text("Vol").width(60).size(11),
-                text("Time").width(70).size(11),
-            ]
-            .spacing(2),
-        );
-        for r in &rows {
-            col = col.push(
-                row![
-                    text(&r.label).width(70).size(11),
-                    text(r.last_price.as_deref().unwrap_or("--"))
-                        .width(70)
-                        .size(11),
-                    text(r.change.as_deref().unwrap_or("--")).width(60).size(11),
-                    text(r.change_rate.as_deref().unwrap_or("--"))
-                        .width(60)
-                        .size(11),
-                    text(if let Some(v) = r.volume {
-                        v.to_string()
-                    } else {
-                        "--".to_string()
-                    },)
-                    .width(60)
-                    .size(11),
-                    text(r.update_time.as_deref().unwrap_or("--"))
-                        .width(70)
-                        .size(11),
-                ]
-                .spacing(2),
-            );
-        }
-    }
-    col
-}
-
-/// Render the candles panel (selected symbol, active period only).
-fn render_candles_panel<'a>(
-    store: &'a GuiCandlesStore,
-    current_period: KlinePeriod,
-    current_overlay: CandleOverlay,
-) -> Column<'a, Message> {
-    let mut col = Column::new().spacing(4);
-    col = col.push(text("Candles").size(16));
-    col = col.push(row_lab("status:", store.status.clone()));
-
-    // Period selector row
-    let periods = KlinePeriod::all();
-    // Show periods in groups per row (compact)
-    for chunk in periods.chunks(5) {
-        let mut period_row = iced::widget::Row::new().spacing(2);
-        for p in chunk {
-            let is_selected = *p == current_period;
-            let btn = button(text(p.label()).size(10))
-                .on_press(Message::CandlePeriodSelected(*p))
-                .style(if is_selected {
-                    iced::widget::button::primary
-                } else {
-                    iced::widget::button::text
-                });
-            period_row = period_row.push(btn);
-        }
-        col = col.push(period_row);
-    }
-    col = col.push(row_lab("period:", store.period_label.clone()));
-
-    // Overlay controls
-    let overlays = [
-        CandleOverlay::None,
-        CandleOverlay::Sma5,
-        CandleOverlay::Sma10,
-    ];
-    let mut overlay_row = iced::widget::Row::new().spacing(4);
-    for ov in &overlays {
-        let label = match ov {
-            CandleOverlay::None => "None",
-            CandleOverlay::Sma5 => "SMA5",
-            CandleOverlay::Sma10 => "SMA10",
-        };
-        let is_selected = *ov == current_overlay;
-        let btn = button(text(label).size(11))
-            .on_press(Message::CandleOverlaySelected(*ov))
-            .style(if is_selected {
-                iced::widget::button::primary
-            } else {
-                iced::widget::button::text
-            });
-        overlay_row = overlay_row.push(btn);
-    }
-    col = col.push(text("Overlay:").size(13));
-    col = col.push(overlay_row);
-
-    // Candlestick chart
-    col = col.push(candle::render_candlestick_chart_panel(
-        &store.items,
-        current_overlay,
-    ));
-
-    // Compact table / debug view
-    if store.items.is_empty() {
-        col = col.push(
-            text("  No candles data yet.")
-                .size(12)
-                .color(iced::Color::from_rgb(0.6, 0.6, 0.6)),
-        );
-    } else {
-        col = col.push(
-            row![
-                text("Time").width(80).size(11),
-                text("Open").width(60).size(11),
-                text("High").width(60).size(11),
-                text("Low").width(60).size(11),
-                text("Close").width(60).size(11),
-                text("Vol").width(60).size(11),
-            ]
-            .spacing(2),
-        );
-        for cv in &store.items {
-            col = col.push(
-                row![
-                    text(&cv.time).width(80).size(11),
-                    text(&cv.open).width(60).size(11),
-                    text(&cv.high).width(60).size(11),
-                    text(&cv.low).width(60).size(11),
-                    text(&cv.close).width(60).size(11),
-                    text(cv.volume.to_string()).width(60).size(11),
-                ]
-                .spacing(2),
-            );
-        }
-    }
-    col
-}
-
-/// Render the timeline panel (selected symbol only).
-fn render_timeline_panel<'a>(store: &'a GuiTimelineStore) -> Column<'a, Message> {
-    let mut col = Column::new().spacing(4);
-    col = col.push(text("Timeline").size(16));
-    col = col.push(row_lab("status:", store.status.clone()));
-
-    // Timeline chart
-    col = col.push(timeline::render_timeline_chart_panel(&store.items));
-
-    // Compact table / debug view
-    if store.items.is_empty() {
-        col = col.push(
-            text("  No timeline data yet.")
-                .size(12)
-                .color(iced::Color::from_rgb(0.6, 0.6, 0.6)),
-        );
-    } else {
-        col = col.push(
-            row![
-                text("Time").width(80).size(11),
-                text("Price").width(70).size(11),
-                text("Vol").width(60).size(11),
-                text("Avg").width(70).size(11),
-            ]
-            .spacing(2),
-        );
-        for tl in &store.items {
-            col = col.push(
-                row![
-                    text(&tl.time).width(80).size(11),
-                    text(&tl.price).width(70).size(11),
-                    text(&tl.volume_label).width(60).size(11),
-                    text(&tl.avg_price_label).width(70).size(11),
-                ]
-                .spacing(2),
-            );
-        }
-    }
-    col
-}
-
-// ---------------------------------------------------------------------------
-fn render_ticker_panel<'a>(store: &'a GuiTickerStore) -> Column<'a, Message> {
-    let mut col = Column::new().spacing(4);
-    col = col.push(text("Ticker").size(16));
-    col = col.push(row_lab("status:", store.status.clone()));
-    if store.items.is_empty() {
-        col = col.push(
-            text("  No ticker data yet.")
-                .size(12)
-                .color(iced::Color::from_rgb(0.6, 0.6, 0.6)),
-        );
-    } else {
-        col = col.push(
-            row![
-                text("Time").width(80).size(11),
-                text("Price").width(70).size(11),
-                text("Vol").width(60).size(11),
-                text("Dir").width(50).size(11),
-            ]
-            .spacing(2),
-        );
-        for item in &store.items {
-            col = col.push(
-                row![
-                    text(&item.time).width(80).size(11),
-                    text(&item.price).width(70).size(11),
-                    text(item.volume.to_string()).width(60).size(11),
-                    text(&item.direction_label).width(50).size(11),
-                ]
-                .spacing(2),
-            );
-        }
-    }
-    col
-}
-
-/// Render the order book panel (selected symbol only).
-fn render_order_book_panel<'a>(store: &'a GuiOrderBookStore) -> Column<'a, Message> {
-    let mut col = Column::new().spacing(4);
-    col = col.push(text("Order Book").size(16));
-    col = col.push(row_lab("status:", store.status.clone()));
-    if let Some(ref t) = store.update_time {
-        col = col.push(row_lab("updated:", t.clone()));
-    }
-
-    if store.asks.is_empty() {
-        col = col.push(
-            text("  No asks.")
-                .size(12)
-                .color(iced::Color::from_rgb(0.6, 0.6, 0.6)),
-        );
-    } else {
-        col = col.push(text("  Asks").size(13));
-        col = col.push(
-            row![
-                text("Price").width(80).size(11),
-                text("Vol").width(65).size(11),
-            ]
-            .spacing(2),
-        );
-        for lv in &store.asks {
-            col = col.push(
-                row![
-                    text(&lv.price).width(80).size(11),
-                    text(lv.volume.to_string()).width(65).size(11),
-                ]
-                .spacing(2),
-            );
-        }
-    }
-
-    if store.bids.is_empty() {
-        col = col.push(
-            text("  No bids.")
-                .size(12)
-                .color(iced::Color::from_rgb(0.6, 0.6, 0.6)),
-        );
-    } else {
-        col = col.push(text("  Bids").size(13));
-        col = col.push(
-            row![
-                text("Price").width(80).size(11),
-                text("Vol").width(65).size(11),
-            ]
-            .spacing(2),
-        );
-        for lv in &store.bids {
-            col = col.push(
-                row![
-                    text(&lv.price).width(80).size(11),
-                    text(lv.volume.to_string()).width(65).size(11),
-                ]
-                .spacing(2),
-            );
-        }
-    }
-    col
-}
-
-// ---------------------------------------------------------------------------
-// Widget helpers
-// ---------------------------------------------------------------------------
-
-fn row_lab(
-    label: impl Into<String>,
-    value: impl Into<String>,
-) -> iced::widget::Row<'static, Message> {
-    row![text(label.into()).width(140), text(value.into())].spacing(4)
-}
 
 // ---------------------------------------------------------------------------
 // IPC data fetching
@@ -1530,9 +891,9 @@ where
 #[cfg(test)]
 mod tests {
     use super::candle;
-    use super::timeline;
     use super::*;
     use iced::futures::StreamExt;
+    use moo::chart::timeline;
 
     fn test_security() -> Security {
         Security::new(moo::Market::Us, "AAPL")
