@@ -7,11 +7,11 @@
 use std::time::Duration;
 
 use iced::futures::SinkExt;
-use iced::widget::canvas;
 use iced::widget::{button, row, scrollable, text, Column};
 use iced::{Element, Subscription};
 
 use moo::{
+    chart::{candle, timeline},
     gui::{
         format_symbol, select_symbol, GuiBasicQuotePolicySummary, GuiCandlesStore,
         GuiConnectionState, GuiDashboardData, GuiEventDiagnostics, GuiFeedSummary,
@@ -72,13 +72,7 @@ struct IpcPayload {
 // ---------------------------------------------------------------------------
 
 /// Chart view mode for the selected-symbol detail panel.
-/// Candlestick chart overlay indicator selection.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum CandleOverlay {
-    None,
-    Sma5,
-    Sma10,
-}
+use candle::CandleOverlay;
 
 /// Hover state for candlestick chart crosshair.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -879,7 +873,7 @@ fn render_candles_panel<'a>(
     col = col.push(overlay_row);
 
     // Candlestick chart
-    col = col.push(render_candlestick_chart_panel(
+    col = col.push(candle::render_candlestick_chart_panel(
         &store.items,
         current_overlay,
     ));
@@ -927,7 +921,7 @@ fn render_timeline_panel<'a>(store: &'a GuiTimelineStore) -> Column<'a, Message>
     col = col.push(row_lab("status:", store.status.clone()));
 
     // Timeline chart
-    col = col.push(render_timeline_chart_panel(&store.items));
+    col = col.push(timeline::render_timeline_chart_panel(&store.items));
 
     // Compact table / debug view
     if store.items.is_empty() {
@@ -962,250 +956,6 @@ fn render_timeline_panel<'a>(store: &'a GuiTimelineStore) -> Column<'a, Message>
 }
 
 // ---------------------------------------------------------------------------
-// Timeline chart
-// ---------------------------------------------------------------------------
-
-/// Chart bounds computed from timeline price data.
-struct TimelineChartBounds {
-    min_price: f64,
-    price_range: f64,
-}
-
-/// Compute chart bounds from timeline items.
-fn compute_timeline_chart_bounds(items: &[moo::gui::GuiTimelineRowView]) -> TimelineChartBounds {
-    if items.is_empty() {
-        return TimelineChartBounds {
-            min_price: 0.0,
-            price_range: 100.0,
-        };
-    }
-    let mut min_price = f64::MAX;
-    let mut max_price = f64::MIN;
-    for item in items {
-        if let Ok(v) = item.price.parse::<f64>() {
-            min_price = min_price.min(v);
-            max_price = max_price.max(v);
-        }
-    }
-    if !max_price.is_finite()
-        || !min_price.is_finite()
-        || (max_price - min_price).abs() < f64::EPSILON
-    {
-        let center = if max_price.is_finite() {
-            max_price
-        } else {
-            100.0
-        };
-        let range = if center > 0.0 {
-            center * 0.1 + 0.01
-        } else {
-            100.0
-        };
-        return TimelineChartBounds {
-            min_price: center - range / 2.0,
-            price_range: range,
-        };
-    }
-    let padding = (max_price - min_price) * 0.05;
-    let min_price = min_price - padding;
-    let price_range = (max_price - min_price) + padding * 2.0;
-    TimelineChartBounds {
-        min_price,
-        price_range,
-    }
-}
-
-/// Map a timeline price value to y-coordinate (0 = top).
-fn map_timeline_price_to_y(price: f64, bounds: &TimelineChartBounds, height: f32) -> f32 {
-    if bounds.price_range <= 0.0 {
-        return height / 2.0;
-    }
-    let ratio = (price - bounds.min_price) / bounds.price_range;
-    height - (ratio as f32 * height)
-}
-
-/// Map a timeline index to x-coordinate.
-fn map_timeline_index_to_x(index: usize, len: usize, width: f32) -> f32 {
-    if len <= 1 {
-        return width / 2.0;
-    }
-    let spacing = width / (len - 1) as f32;
-    index as f32 * spacing
-}
-
-/// The iced canvas program for drawing a timeline line chart.
-struct TimelineChart {
-    items: Vec<moo::gui::GuiTimelineRowView>,
-}
-
-impl<Message> canvas::Program<Message> for TimelineChart {
-    type State = ();
-
-    fn mouse_interaction(
-        &self,
-        _state: &Self::State,
-        bounds: iced::Rectangle,
-        cursor: iced::mouse::Cursor,
-    ) -> iced::mouse::Interaction {
-        if cursor.is_over(bounds) {
-            iced::mouse::Interaction::Crosshair
-        } else {
-            iced::mouse::Interaction::default()
-        }
-    }
-
-    fn draw(
-        &self,
-        _state: &(),
-        renderer: &iced::Renderer,
-        _theme: &iced::Theme,
-        bounds: iced::Rectangle,
-        cursor: iced::mouse::Cursor,
-    ) -> Vec<canvas::Geometry> {
-        let mut frame = canvas::Frame::new(renderer, bounds.size());
-        let w = bounds.width;
-        let h = bounds.height;
-
-        if self.items.is_empty() {
-            frame.fill_text(canvas::Text {
-                content: String::from("No timeline chart data"),
-                position: iced::Point::new(w / 2.0, h / 2.0),
-                color: iced::Color::from_rgb(0.5, 0.5, 0.5),
-                size: iced::Pixels(14.0),
-                ..Default::default()
-            });
-            return vec![frame.into_geometry()];
-        }
-
-        let layout = compute_timeline_chart_layout(bounds);
-        let plot_w = layout.plot_w;
-        let plot_h = layout.plot_h;
-        let chart_bounds = compute_timeline_chart_bounds(&self.items);
-        let line_color = iced::Color::from_rgb(0.2, 0.4, 0.8);
-
-        // Draw price axis labels
-        let price_labels = generate_timeline_price_labels(&chart_bounds, 4);
-        let label_x = bounds.width - layout.price_axis_w + 2.0;
-        for (i, label) in price_labels.iter().enumerate() {
-            let ratio = i as f32 / (price_labels.len().max(2) - 1) as f32;
-            let ly = plot_h * ratio;
-            frame.fill_text(canvas::Text {
-                content: label.clone(),
-                position: iced::Point::new(label_x, ly - 5.0),
-                color: iced::Color::from_rgb(0.7, 0.7, 0.7),
-                size: iced::Pixels(9.0),
-                ..Default::default()
-            });
-        }
-
-        // Draw time axis labels
-        let time_labels = generate_timeline_time_labels(&self.items);
-        for (idx, label) in &time_labels {
-            let tx = map_timeline_index_to_x(*idx, self.items.len(), plot_w);
-            frame.fill_text(canvas::Text {
-                content: label.clone(),
-                position: iced::Point::new(tx - 15.0, plot_h + 2.0),
-                color: iced::Color::from_rgb(0.7, 0.7, 0.7),
-                size: iced::Pixels(9.0),
-                ..Default::default()
-            });
-        }
-
-        // Build the price line path (in plot region)
-        let line_path = canvas::Path::new(|builder| {
-            for (i, item) in self.items.iter().enumerate() {
-                let price = item.price.parse::<f64>().unwrap_or(0.0);
-                let x = map_timeline_index_to_x(i, self.items.len(), plot_w);
-                let y = map_timeline_price_to_y(price, &chart_bounds, plot_h);
-                if i == 0 {
-                    builder.move_to(iced::Point::new(x, y));
-                } else {
-                    builder.line_to(iced::Point::new(x, y));
-                }
-            }
-        });
-        frame.stroke(
-            &line_path,
-            canvas::Stroke::default()
-                .with_color(line_color)
-                .with_width(2.0),
-        );
-
-        // Draw small dots at each data point
-        for (i, item) in self.items.iter().enumerate() {
-            let price = item.price.parse::<f64>().unwrap_or(0.0);
-            let x = map_timeline_index_to_x(i, self.items.len(), plot_w);
-            let y = map_timeline_price_to_y(price, &chart_bounds, plot_h);
-            let dot = canvas::Path::circle(iced::Point::new(x, y), 2.0);
-            frame.fill(&dot, line_color);
-        }
-
-        // Draw crosshair based on cursor position
-        if let iced::mouse::Cursor::Available(position) = cursor {
-            let rel_x = position.x - bounds.x;
-            if rel_x >= 0.0 && rel_x <= bounds.width {
-                if let Some(idx) = nearest_timeline_index_from_x(rel_x, self.items.len(), plot_w) {
-                    if idx < self.items.len() {
-                        let item = &self.items[idx];
-                        let price = item.price.parse::<f64>().unwrap_or(0.0);
-                        let x = map_timeline_index_to_x(idx, self.items.len(), plot_w);
-                        let y = map_timeline_price_to_y(price, &chart_bounds, plot_h);
-                        let crosshair_color = iced::Color::from_rgba(1.0, 1.0, 1.0, 0.5);
-
-                        // Vertical line
-                        let vline = canvas::Path::line(
-                            iced::Point::new(x, 0.0),
-                            iced::Point::new(x, plot_h),
-                        );
-                        frame.stroke(
-                            &vline,
-                            canvas::Stroke::default()
-                                .with_color(crosshair_color)
-                                .with_width(1.0),
-                        );
-
-                        // Horizontal line at price
-                        let hline = canvas::Path::line(
-                            iced::Point::new(0.0, y),
-                            iced::Point::new(plot_w, y),
-                        );
-                        frame.stroke(
-                            &hline,
-                            canvas::Stroke::default()
-                                .with_color(crosshair_color)
-                                .with_width(1.0),
-                        );
-
-                        // Price label near intersection
-                        frame.fill_text(canvas::Text {
-                            content: format!("{} {}", item.time, item.price),
-                            position: iced::Point::new(x + 4.0, y - 12.0),
-                            color: iced::Color::from_rgb(1.0, 1.0, 1.0),
-                            size: iced::Pixels(11.0),
-                            ..Default::default()
-                        });
-                    }
-                }
-            }
-        }
-
-        vec![frame.into_geometry()]
-    }
-}
-
-/// Render the timeline chart as an iced canvas widget.
-fn render_timeline_chart_panel(
-    items: &[moo::gui::GuiTimelineRowView],
-) -> canvas::Canvas<TimelineChart, Message> {
-    let chart = TimelineChart {
-        items: items.to_vec(),
-    };
-    canvas::Canvas::new(chart)
-        .width(iced::Length::Fill)
-        .height(250.0)
-}
-
-/// Render the ticker panel (selected symbol only).
 fn render_ticker_panel<'a>(store: &'a GuiTickerStore) -> Column<'a, Message> {
     let mut col = Column::new().spacing(4);
     col = col.push(text("Ticker").size(16));
@@ -1302,545 +1052,6 @@ fn render_order_book_panel<'a>(store: &'a GuiOrderBookStore) -> Column<'a, Messa
         }
     }
     col
-}
-
-// ---------------------------------------------------------------------------
-// Candlestick chart
-// ---------------------------------------------------------------------------
-
-/// Chart bounds computed from visible candle data.
-struct ChartBounds {
-    min_price: f64,
-    price_range: f64,
-}
-
-/// Compute chart bounds from a slice of candle rows.
-/// Returns default bounds if data is empty or flat.
-fn compute_candle_chart_bounds(items: &[moo::gui::GuiCandleRowView]) -> ChartBounds {
-    if items.is_empty() {
-        return ChartBounds {
-            min_price: 0.0,
-            price_range: 100.0,
-        };
-    }
-    let mut min_price = f64::MAX;
-    let mut max_price = f64::MIN;
-    for c in items {
-        if let Ok(v) = c.low.parse::<f64>() {
-            min_price = min_price.min(v);
-        }
-        if let Ok(v) = c.high.parse::<f64>() {
-            max_price = max_price.max(v);
-        }
-        if let Ok(v) = c.open.parse::<f64>() {
-            min_price = min_price.min(v);
-            max_price = max_price.max(v);
-        }
-        if let Ok(v) = c.close.parse::<f64>() {
-            min_price = min_price.min(v);
-            max_price = max_price.max(v);
-        }
-    }
-    let price_range = if (max_price - min_price).abs() < f64::EPSILON {
-        // Flat price — create artificial range
-        if max_price == f64::MIN || max_price == f64::MAX {
-            100.0
-        } else {
-            max_price * 0.1 + 0.01
-        }
-    } else {
-        max_price - min_price
-    };
-    let padding = price_range * 0.05;
-    let min_price = min_price - padding;
-    let price_range = price_range + padding * 2.0;
-
-    ChartBounds {
-        min_price,
-        price_range,
-    }
-}
-
-/// Map a price value to y-coordinate (0 = top of chart, height = bottom).
-fn map_price_to_y(price: f64, bounds: &ChartBounds, height: f32) -> f32 {
-    if bounds.price_range <= 0.0 {
-        return height / 2.0;
-    }
-    let ratio = (price - bounds.min_price) / bounds.price_range;
-    height - (ratio as f32 * height)
-}
-
-/// Map a candle index to x-coordinate.
-fn map_index_to_x(index: usize, total: usize, width: f32) -> f32 {
-    if total <= 1 {
-        return width / 2.0;
-    }
-    let spacing = width / total as f32;
-    index as f32 * spacing + spacing / 2.0
-}
-
-/// Map a canvas x-coordinate to the nearest visible candle index.
-fn nearest_candle_index_from_x(x: f32, visible_count: usize, width: f32) -> Option<usize> {
-    if visible_count == 0 || width <= 0.0 {
-        return None;
-    }
-    if x < 0.0 || x > width {
-        return None;
-    }
-    if visible_count == 1 {
-        return Some(0);
-    }
-    let spacing = width / visible_count as f32;
-    let index = (x / spacing).min((visible_count - 1) as f32) as usize;
-    Some(index)
-}
-
-/// Compute the maximum volume across all candle items for volume bar scaling.
-fn compute_max_candle_volume(items: &[moo::gui::GuiCandleRowView]) -> i64 {
-    let mut max_vol: i64 = 0;
-    for item in items {
-        if item.volume > 0 && item.volume > max_vol {
-            max_vol = item.volume;
-        }
-    }
-    max_vol
-}
-
-/// Compute simple moving average points from candle close prices.
-/// Returns a vector with the same length as input. For indices where there
-/// are insufficient preceding candles, returns None.
-fn compute_sma_points(items: &[moo::gui::GuiCandleRowView], window: usize) -> Vec<Option<f64>> {
-    if window == 0 || items.is_empty() {
-        return vec![None; items.len()];
-    }
-    let closes: Vec<f64> = items
-        .iter()
-        .map(|c| c.close.parse::<f64>().unwrap_or(f64::NAN))
-        .collect();
-    let mut result = Vec::with_capacity(items.len());
-    for i in 0..items.len() {
-        if i + 1 < window {
-            result.push(None);
-        } else {
-            let mut sum = 0.0;
-            let mut count = 0;
-            for close in closes.iter().take(i + 1).skip(i + 1 - window) {
-                if close.is_finite() {
-                    sum += close;
-                    count += 1;
-                }
-            }
-            if count > 0 {
-                result.push(Some(sum / count as f64));
-            } else {
-                result.push(None);
-            }
-        }
-    }
-    result
-}
-
-/// Timeline chart layout regions for axis labels.
-#[derive(Debug, Clone, Copy)]
-#[allow(dead_code)]
-struct TimelineChartLayout {
-    plot_w: f32,
-    plot_h: f32,
-    price_axis_w: f32,
-    time_axis_h: f32,
-}
-
-/// Compute timeline chart layout regions from canvas bounds.
-fn compute_timeline_chart_layout(bounds: iced::Rectangle) -> TimelineChartLayout {
-    let price_axis_w = 50.0;
-    let time_axis_h = 18.0;
-    let plot_w = (bounds.width - price_axis_w).max(1.0);
-    let plot_h = (bounds.height - time_axis_h).max(1.0);
-    TimelineChartLayout {
-        plot_w,
-        plot_h,
-        price_axis_w,
-        time_axis_h,
-    }
-}
-
-/// Generate timeline price axis labels from timeline chart bounds.
-fn generate_timeline_price_labels(bounds: &TimelineChartBounds, count: usize) -> Vec<String> {
-    if count == 0 || bounds.price_range <= 0.0 {
-        return vec!["---".to_string()];
-    }
-    let mut labels = Vec::with_capacity(count);
-    for i in 0..count {
-        let ratio = i as f64 / (count - 1).max(1) as f64;
-        let price = bounds.min_price + bounds.price_range * (1.0 - ratio);
-        labels.push(format!("{:.2}", price));
-    }
-    labels
-}
-
-/// Generate timeline time labels from visible timeline items.
-fn generate_timeline_time_labels(items: &[moo::gui::GuiTimelineRowView]) -> Vec<(usize, String)> {
-    if items.is_empty() {
-        return vec![];
-    }
-    let mut labels = Vec::new();
-    labels.push((0, items[0].time.clone()));
-    if items.len() > 2 {
-        let mid = items.len() / 2;
-        labels.push((mid, items[mid].time.clone()));
-    }
-    if items.len() > 1 {
-        let last = items.len() - 1;
-        labels.push((last, items[last].time.clone()));
-    }
-    labels
-}
-
-/// Map a canvas x-coordinate to the nearest visible timeline point index.
-fn nearest_timeline_index_from_x(x: f32, visible_count: usize, width: f32) -> Option<usize> {
-    if visible_count == 0 || width <= 0.0 {
-        return None;
-    }
-    if x < 0.0 || x > width {
-        return None;
-    }
-    if visible_count == 1 {
-        return Some(0);
-    }
-    let spacing = width / (visible_count - 1) as f32;
-    let index = (x / spacing + 0.5).min((visible_count - 1) as f32) as usize;
-    Some(index)
-}
-
-/// Chart layout regions for axis labels.
-#[derive(Debug, Clone, Copy)]
-#[allow(dead_code)]
-struct CandleChartLayout {
-    price_region_x: f32,
-    price_region_y: f32,
-    price_region_w: f32,
-    price_region_h: f32,
-    volume_region_x: f32,
-    volume_region_y: f32,
-    volume_region_w: f32,
-    volume_region_h: f32,
-    time_axis_h: f32,
-    price_axis_w: f32,
-}
-
-/// Compute chart layout regions from canvas bounds.
-fn compute_candle_chart_layout(bounds: iced::Rectangle) -> CandleChartLayout {
-    let price_axis_w = 55.0; // right-side price labels
-    let time_axis_h = 20.0; // bottom time labels
-    let draw_w = (bounds.width - price_axis_w).max(1.0);
-    let draw_h = (bounds.height - time_axis_h).max(1.0);
-    let price_h = draw_h * 0.75;
-    let vol_h = draw_h - price_h;
-    CandleChartLayout {
-        price_region_x: 0.0,
-        price_region_y: 0.0,
-        price_region_w: draw_w,
-        price_region_h: price_h,
-        volume_region_x: 0.0,
-        volume_region_y: price_h,
-        volume_region_w: draw_w,
-        volume_region_h: vol_h,
-        time_axis_h,
-        price_axis_w,
-    }
-}
-
-/// Generate price axis labels from chart bounds.
-fn generate_price_labels(bounds: &ChartBounds, count: usize) -> Vec<String> {
-    if count == 0 || bounds.price_range <= 0.0 {
-        return vec!["---".to_string()];
-    }
-    let mut labels = Vec::with_capacity(count);
-    for i in 0..count {
-        let ratio = i as f64 / (count - 1).max(1) as f64;
-        let price = bounds.min_price + bounds.price_range * (1.0 - ratio);
-        labels.push(format!("{:.2}", price));
-    }
-    labels
-}
-
-/// Generate time axis labels from visible candle slice.
-fn generate_time_labels(visible: &[moo::gui::GuiCandleRowView]) -> Vec<(usize, String)> {
-    if visible.is_empty() {
-        return vec![];
-    }
-    let mut labels = Vec::new();
-    // First, middle, last
-    labels.push((0, visible[0].time.clone()));
-    if visible.len() > 2 {
-        let mid = visible.len() / 2;
-        labels.push((mid, visible[mid].time.clone()));
-    }
-    if visible.len() > 1 {
-        let last = visible.len() - 1;
-        labels.push((last, visible[last].time.clone()));
-    }
-    labels
-}
-
-/// The iced canvas program for drawing candlesticks.
-struct CandlestickChart {
-    items: Vec<moo::gui::GuiCandleRowView>,
-    overlay: CandleOverlay,
-}
-
-impl<Message> canvas::Program<Message> for CandlestickChart {
-    type State = ();
-
-    fn mouse_interaction(
-        &self,
-        _state: &Self::State,
-        bounds: iced::Rectangle,
-        cursor: iced::mouse::Cursor,
-    ) -> iced::mouse::Interaction {
-        if cursor.is_over(bounds) {
-            iced::mouse::Interaction::Crosshair
-        } else {
-            iced::mouse::Interaction::default()
-        }
-    }
-
-    fn draw(
-        &self,
-        _state: &(),
-        renderer: &iced::Renderer,
-        _theme: &iced::Theme,
-        bounds: iced::Rectangle,
-        cursor: iced::mouse::Cursor,
-    ) -> Vec<canvas::Geometry> {
-        let mut frame = canvas::Frame::new(renderer, bounds.size());
-        let w = bounds.width;
-        let h = bounds.height;
-
-        if self.items.is_empty() {
-            frame.fill_text(canvas::Text {
-                content: String::from("No chart data"),
-                position: iced::Point::new(w / 2.0, h / 2.0),
-                color: iced::Color::from_rgb(0.5, 0.5, 0.5),
-                size: iced::Pixels(14.0),
-                ..Default::default()
-            });
-            return vec![frame.into_geometry()];
-        }
-
-        // Compute chart layout
-        let layout = compute_candle_chart_layout(bounds);
-        let price_w = layout.price_region_w;
-        let price_h = layout.price_region_h;
-        let vol_y0 = layout.volume_region_y;
-        let vol_h = layout.volume_region_h;
-
-        let chart_bounds = compute_candle_chart_bounds(&self.items);
-        let total = self.items.len().min(120);
-        let start = self.items.len().saturating_sub(total);
-        let visible = &self.items[start..];
-
-        // Max volume for bar scaling
-        let max_vol = compute_max_candle_volume(&self.items);
-
-        // Draw each candle
-        for (i, cv) in visible.iter().enumerate() {
-            let open = cv.open.parse::<f64>().unwrap_or(0.0);
-            let high = cv.high.parse::<f64>().unwrap_or(0.0);
-            let low = cv.low.parse::<f64>().unwrap_or(0.0);
-            let close = cv.close.parse::<f64>().unwrap_or(0.0);
-
-            let x = map_index_to_x(i, visible.len(), price_w);
-            let candle_width = (price_w / visible.len() as f32).max(1.0) * 0.6;
-            let half_width = (candle_width / 2.0).max(1.0);
-
-            let y_high = map_price_to_y(high, &chart_bounds, price_h);
-            let y_low = map_price_to_y(low, &chart_bounds, price_h);
-            let y_open = map_price_to_y(open, &chart_bounds, price_h);
-            let y_close = map_price_to_y(close, &chart_bounds, price_h);
-
-            let color = if close >= open {
-                iced::Color::from_rgb(0.0, 0.8, 0.0)
-            } else {
-                iced::Color::from_rgb(0.8, 0.0, 0.0)
-            };
-
-            // Draw wick
-            let wick = canvas::Path::line(iced::Point::new(x, y_high), iced::Point::new(x, y_low));
-            frame.stroke(
-                &wick,
-                canvas::Stroke::default().with_color(color).with_width(1.0),
-            );
-
-            // Draw body
-            let body_top = y_open.min(y_close);
-            let body_bottom = y_open.max(y_close);
-            let body_height = (body_bottom - body_top).max(1.0);
-            let rect = canvas::Path::rectangle(
-                iced::Point::new(x - half_width, body_top),
-                iced::Size::new(candle_width, body_height),
-            );
-            frame.fill(&rect, color);
-
-            // Draw volume bar in volume region
-            if max_vol > 0 && cv.volume > 0 {
-                let bar_height = (cv.volume as f64 / max_vol as f64) * vol_h as f64;
-                let bar_top = vol_y0 + vol_h - bar_height as f32;
-                let vol_rect = canvas::Path::rectangle(
-                    iced::Point::new(x - half_width, bar_top),
-                    iced::Size::new(candle_width, bar_height as f32),
-                );
-                let vol_color = iced::Color::from_rgb(0.3, 0.3, 0.5);
-                frame.fill(&vol_rect, vol_color);
-            }
-        }
-
-        // Draw price axis labels
-        let price_labels = generate_price_labels(&chart_bounds, 5);
-        let label_x = bounds.width - layout.price_axis_w + 2.0;
-        for (i, label) in price_labels.iter().enumerate() {
-            let ratio = i as f32 / (price_labels.len().max(2) - 1) as f32;
-            let ly = price_h * ratio;
-            frame.fill_text(canvas::Text {
-                content: label.clone(),
-                position: iced::Point::new(label_x, ly - 5.0),
-                color: iced::Color::from_rgb(0.7, 0.7, 0.7),
-                size: iced::Pixels(9.0),
-                ..Default::default()
-            });
-        }
-
-        // Draw time axis labels
-        let time_labels = generate_time_labels(visible);
-        for (idx, label) in &time_labels {
-            let tx = map_index_to_x(*idx, visible.len(), price_w);
-            frame.fill_text(canvas::Text {
-                content: label.clone(),
-                position: iced::Point::new(tx - 15.0, price_h + vol_h + 2.0),
-                color: iced::Color::from_rgb(0.7, 0.7, 0.7),
-                size: iced::Pixels(9.0),
-                ..Default::default()
-            });
-        }
-
-        // Draw volume axis hint
-        if max_vol > 0 {
-            let vol_label = format!("Vol {}", max_vol);
-            frame.fill_text(canvas::Text {
-                content: vol_label,
-                position: iced::Point::new(2.0, vol_y0 + 2.0),
-                color: iced::Color::from_rgb(0.5, 0.5, 0.5),
-                size: iced::Pixels(9.0),
-                ..Default::default()
-            });
-        }
-
-        // Draw overlay (SMA line) if enabled
-        let window = match self.overlay {
-            CandleOverlay::None => 0,
-            CandleOverlay::Sma5 => 5,
-            CandleOverlay::Sma10 => 10,
-        };
-        if window > 0 {
-            let sma_points = compute_sma_points(&self.items, window);
-            if start < sma_points.len() {
-                let visible_sma = &sma_points[start..];
-                let overlay_color = iced::Color::from_rgb(1.0, 0.6, 0.0);
-                let sma_path = canvas::Path::new(|builder| {
-                    let mut first = true;
-                    for (i, pt) in visible_sma.iter().enumerate() {
-                        if let Some(price) = pt {
-                            let x = map_index_to_x(i, visible.len(), price_w);
-                            let y = map_price_to_y(*price, &chart_bounds, price_h);
-                            if first {
-                                builder.move_to(iced::Point::new(x, y));
-                                first = false;
-                            } else {
-                                builder.line_to(iced::Point::new(x, y));
-                            }
-                        }
-                    }
-                });
-                frame.stroke(
-                    &sma_path,
-                    canvas::Stroke::default()
-                        .with_color(overlay_color)
-                        .with_width(1.5),
-                );
-            }
-        }
-
-        // Draw crosshair based on cursor position
-        if let iced::mouse::Cursor::Available(position) = cursor {
-            let total = self.items.len().min(120);
-            let start = self.items.len().saturating_sub(total);
-            let visible_count = self.items.len() - start;
-            if visible_count > 0 {
-                let rel_x = position.x - bounds.x;
-                if rel_x >= 0.0 && rel_x <= bounds.width {
-                    if let Some(vis_idx) = nearest_candle_index_from_x(rel_x, visible_count, w) {
-                        let candle_idx = start + vis_idx;
-                        if candle_idx < self.items.len() {
-                            let cv = &self.items[candle_idx];
-                            let close = cv.close.parse::<f64>().unwrap_or(0.0);
-                            let x = map_index_to_x(vis_idx, visible_count, w);
-                            let y = map_price_to_y(close, &chart_bounds, price_h);
-                            let crosshair_color = iced::Color::from_rgba(1.0, 1.0, 1.0, 0.5);
-
-                            // Vertical line
-                            let vline = canvas::Path::line(
-                                iced::Point::new(x, 0.0),
-                                iced::Point::new(x, price_h),
-                            );
-                            frame.stroke(
-                                &vline,
-                                canvas::Stroke::default()
-                                    .with_color(crosshair_color)
-                                    .with_width(1.0),
-                            );
-
-                            // Horizontal line at close price
-                            let hline = canvas::Path::line(
-                                iced::Point::new(0.0, y),
-                                iced::Point::new(w, y),
-                            );
-                            frame.stroke(
-                                &hline,
-                                canvas::Stroke::default()
-                                    .with_color(crosshair_color)
-                                    .with_width(1.0),
-                            );
-
-                            // Price label near crosshair intersection
-                            frame.fill_text(canvas::Text {
-                                content: format!("{} {}", cv.time, cv.close),
-                                position: iced::Point::new(x + 4.0, y - 12.0),
-                                color: iced::Color::from_rgb(1.0, 1.0, 1.0),
-                                size: iced::Pixels(11.0),
-                                ..Default::default()
-                            });
-                        }
-                    }
-                }
-            }
-        }
-
-        vec![frame.into_geometry()]
-    }
-}
-
-/// Render the candlestick chart as an iced canvas widget.
-fn render_candlestick_chart_panel(
-    items: &[moo::gui::GuiCandleRowView],
-    overlay: CandleOverlay,
-) -> canvas::Canvas<CandlestickChart, Message> {
-    let chart = CandlestickChart {
-        items: items.to_vec(),
-        overlay,
-    };
-    canvas::Canvas::new(chart)
-        .width(iced::Length::Fill)
-        .height(350.0)
 }
 
 // ---------------------------------------------------------------------------
@@ -2351,6 +1562,8 @@ where
 
 #[cfg(test)]
 mod tests {
+    use super::candle;
+    use super::timeline;
     use super::*;
     use iced::futures::StreamExt;
 
@@ -3849,7 +3062,7 @@ mod tests {
 
     #[test]
     fn chart_bounds_empty_does_not_panic() {
-        let bounds = compute_candle_chart_bounds(&[]);
+        let bounds = candle::compute_candle_chart_bounds(&[]);
         assert!(bounds.price_range > 0.0);
     }
 
@@ -3864,7 +3077,7 @@ mod tests {
             volume: 1000,
             turnover_label: "".into(),
         }];
-        let bounds = compute_candle_chart_bounds(&items);
+        let bounds = candle::compute_candle_chart_bounds(&items);
         // min_price should be <= low (95 - 5% padding ≈ 90.25)
         assert!(bounds.min_price < 96.0);
         // max_price should be >= high (105 + 5% padding ≈ 110.25)
@@ -3884,30 +3097,30 @@ mod tests {
             volume: 1000,
             turnover_label: "".into(),
         }];
-        let bounds = compute_candle_chart_bounds(&items);
+        let bounds = candle::compute_candle_chart_bounds(&items);
         assert!(bounds.price_range > 0.0);
         // map_price_to_y should not panic or return NaN
-        let y = map_price_to_y(100.0, &bounds, 100.0);
+        let y = candle::map_price_to_y(100.0, &bounds, 100.0);
         assert!(y.is_finite());
     }
 
     #[test]
     fn chart_map_price_to_y_maps_higher_price_upward() {
-        let bounds = ChartBounds {
+        let bounds = candle::ChartBounds {
             min_price: 90.0,
             price_range: 20.0,
         };
         // Higher price should have LOWER y (closer to top)
-        let y_low = map_price_to_y(95.0, &bounds, 100.0);
-        let y_high = map_price_to_y(105.0, &bounds, 100.0);
+        let y_low = candle::map_price_to_y(95.0, &bounds, 100.0);
+        let y_high = candle::map_price_to_y(105.0, &bounds, 100.0);
         assert!(y_high < y_low, "higher price should map to lower y");
     }
 
     #[test]
     fn chart_map_index_to_x_preserves_order() {
-        let x0 = map_index_to_x(0, 10, 100.0);
-        let x1 = map_index_to_x(1, 10, 100.0);
-        let x2 = map_index_to_x(2, 10, 100.0);
+        let x0 = candle::map_index_to_x(0, 10, 100.0);
+        let x1 = candle::map_index_to_x(1, 10, 100.0);
+        let x2 = candle::map_index_to_x(2, 10, 100.0);
         assert!(x0 < x1);
         assert!(x1 < x2);
     }
@@ -3916,7 +3129,7 @@ mod tests {
 
     #[test]
     fn timeline_chart_bounds_empty_does_not_panic() {
-        let bounds = compute_timeline_chart_bounds(&[]);
+        let bounds = timeline::compute_timeline_chart_bounds(&[]);
         assert!(bounds.price_range > 0.0);
     }
 
@@ -3936,7 +3149,7 @@ mod tests {
                 avg_price_label: "--".into(),
             },
         ];
-        let bounds = compute_timeline_chart_bounds(&items);
+        let bounds = timeline::compute_timeline_chart_bounds(&items);
         assert!(bounds.min_price < 100.0);
         assert!(bounds.price_range > 5.0);
     }
@@ -3949,28 +3162,28 @@ mod tests {
             volume_label: "--".into(),
             avg_price_label: "--".into(),
         }];
-        let bounds = compute_timeline_chart_bounds(&items);
+        let bounds = timeline::compute_timeline_chart_bounds(&items);
         assert!(bounds.price_range > 0.0);
-        let y = map_timeline_price_to_y(100.0, &bounds, 100.0);
+        let y = timeline::map_timeline_price_to_y(100.0, &bounds, 100.0);
         assert!(y.is_finite());
     }
 
     #[test]
     fn timeline_chart_price_to_y_maps_higher_upward() {
-        let bounds = TimelineChartBounds {
+        let bounds = timeline::TimelineChartBounds {
             min_price: 90.0,
             price_range: 20.0,
         };
-        let y_low = map_timeline_price_to_y(95.0, &bounds, 100.0);
-        let y_high = map_timeline_price_to_y(105.0, &bounds, 100.0);
+        let y_low = timeline::map_timeline_price_to_y(95.0, &bounds, 100.0);
+        let y_high = timeline::map_timeline_price_to_y(105.0, &bounds, 100.0);
         assert!(y_high < y_low, "higher price should map to lower y");
     }
 
     #[test]
     fn timeline_chart_index_to_x_increases() {
-        let x0 = map_timeline_index_to_x(0, 10, 100.0);
-        let x1 = map_timeline_index_to_x(1, 10, 100.0);
-        let x2 = map_timeline_index_to_x(2, 10, 100.0);
+        let x0 = timeline::map_timeline_index_to_x(0, 10, 100.0);
+        let x1 = timeline::map_timeline_index_to_x(1, 10, 100.0);
+        let x2 = timeline::map_timeline_index_to_x(2, 10, 100.0);
         assert!(x0 < x1);
         assert!(x1 < x2);
     }
@@ -4065,7 +3278,7 @@ mod tests {
 
     #[test]
     fn sma_empty_input_returns_empty() {
-        let result = compute_sma_points(&[], 5);
+        let result = candle::compute_sma_points(&[], 5);
         assert!(result.is_empty());
     }
 
@@ -4080,7 +3293,7 @@ mod tests {
             volume: 1000,
             turnover_label: "".into(),
         }];
-        let result = compute_sma_points(&items, 0);
+        let result = candle::compute_sma_points(&items, 0);
         assert_eq!(result.len(), 1);
         assert!(result[0].is_none());
     }
@@ -4098,7 +3311,7 @@ mod tests {
                 turnover_label: "".into(),
             })
             .collect();
-        let result = compute_sma_points(&items, 5);
+        let result = candle::compute_sma_points(&items, 5);
         assert_eq!(result.len(), 3);
         assert!(result[0].is_none());
         assert!(result[1].is_none());
@@ -4118,7 +3331,7 @@ mod tests {
                 turnover_label: "".into(),
             })
             .collect();
-        let result = compute_sma_points(&items, 3);
+        let result = candle::compute_sma_points(&items, 3);
         assert_eq!(result.len(), 5);
         assert!(result[0].is_none());
         assert!(result[1].is_none());
@@ -4161,7 +3374,7 @@ mod tests {
                 turnover_label: "".into(),
             },
         ];
-        let result = compute_sma_points(&items, 3);
+        let result = candle::compute_sma_points(&items, 3);
         assert_eq!(result.len(), 3);
         assert!(result[0].is_none());
         assert!(result[1].is_none());
@@ -4173,7 +3386,7 @@ mod tests {
 
     #[test]
     fn max_volume_empty_returns_zero() {
-        assert_eq!(compute_max_candle_volume(&[]), 0);
+        assert_eq!(candle::compute_max_candle_volume(&[]), 0);
     }
 
     #[test]
@@ -4207,7 +3420,7 @@ mod tests {
                 turnover_label: "".into(),
             },
         ];
-        assert_eq!(compute_max_candle_volume(&items), 8000);
+        assert_eq!(candle::compute_max_candle_volume(&items), 8000);
     }
 
     #[test]
@@ -4232,44 +3445,59 @@ mod tests {
                 turnover_label: "".into(),
             },
         ];
-        assert_eq!(compute_max_candle_volume(&items), 0);
+        assert_eq!(candle::compute_max_candle_volume(&items), 0);
     }
 
     // --- Nearest candle helper tests ---
 
     #[test]
     fn nearest_candle_empty_returns_none() {
-        assert_eq!(nearest_candle_index_from_x(50.0, 0, 100.0), None);
+        assert_eq!(candle::nearest_candle_index_from_x(50.0, 0, 100.0), None);
     }
 
     #[test]
     fn nearest_candle_out_of_bounds_returns_none() {
-        assert_eq!(nearest_candle_index_from_x(-1.0, 10, 100.0), None);
-        assert_eq!(nearest_candle_index_from_x(101.0, 10, 100.0), None);
+        assert_eq!(candle::nearest_candle_index_from_x(-1.0, 10, 100.0), None);
+        assert_eq!(candle::nearest_candle_index_from_x(101.0, 10, 100.0), None);
     }
 
     #[test]
     fn nearest_candle_single_returns_zero() {
-        assert_eq!(nearest_candle_index_from_x(0.0, 1, 100.0), Some(0));
-        assert_eq!(nearest_candle_index_from_x(50.0, 1, 100.0), Some(0));
-        assert_eq!(nearest_candle_index_from_x(100.0, 1, 100.0), Some(0));
+        assert_eq!(candle::nearest_candle_index_from_x(0.0, 1, 100.0), Some(0));
+        assert_eq!(candle::nearest_candle_index_from_x(50.0, 1, 100.0), Some(0));
+        assert_eq!(
+            candle::nearest_candle_index_from_x(100.0, 1, 100.0),
+            Some(0)
+        );
     }
 
     #[test]
     fn nearest_candle_zero_width_does_not_panic() {
-        assert_eq!(nearest_candle_index_from_x(50.0, 10, 0.0), None);
+        assert_eq!(candle::nearest_candle_index_from_x(50.0, 10, 0.0), None);
     }
 
     #[test]
     fn nearest_candle_maps_increasing_x_to_increasing_index() {
         // With 10 candles in 100px width, spacing = 10px
         // x in [0,10) -> index 0, [10,20) -> index 1, etc.
-        assert_eq!(nearest_candle_index_from_x(0.0, 10, 100.0), Some(0));
-        assert_eq!(nearest_candle_index_from_x(5.0, 10, 100.0), Some(0));
-        assert_eq!(nearest_candle_index_from_x(10.0, 10, 100.0), Some(1));
-        assert_eq!(nearest_candle_index_from_x(15.0, 10, 100.0), Some(1));
-        assert_eq!(nearest_candle_index_from_x(95.0, 10, 100.0), Some(9));
-        assert_eq!(nearest_candle_index_from_x(100.0, 10, 100.0), Some(9));
+        assert_eq!(candle::nearest_candle_index_from_x(0.0, 10, 100.0), Some(0));
+        assert_eq!(candle::nearest_candle_index_from_x(5.0, 10, 100.0), Some(0));
+        assert_eq!(
+            candle::nearest_candle_index_from_x(10.0, 10, 100.0),
+            Some(1)
+        );
+        assert_eq!(
+            candle::nearest_candle_index_from_x(15.0, 10, 100.0),
+            Some(1)
+        );
+        assert_eq!(
+            candle::nearest_candle_index_from_x(95.0, 10, 100.0),
+            Some(9)
+        );
+        assert_eq!(
+            candle::nearest_candle_index_from_x(100.0, 10, 100.0),
+            Some(9)
+        );
     }
 
     // --- Axis label helper tests ---
@@ -4282,7 +3510,7 @@ mod tests {
             width: 400.0,
             height: 300.0,
         };
-        let layout = compute_candle_chart_layout(bounds);
+        let layout = candle::compute_candle_chart_layout(bounds);
         assert!(layout.price_region_w > 0.0);
         assert!(layout.price_region_h > 0.0);
         assert!(layout.volume_region_h >= 0.0);
@@ -4298,27 +3526,27 @@ mod tests {
             width: 10.0,
             height: 10.0,
         };
-        let layout = compute_candle_chart_layout(bounds);
+        let layout = candle::compute_candle_chart_layout(bounds);
         assert!(layout.price_region_w >= 1.0);
     }
 
     #[test]
     fn price_labels_handle_empty_bounds() {
-        let bounds = ChartBounds {
+        let bounds = candle::ChartBounds {
             min_price: 0.0,
             price_range: 0.0,
         };
-        let labels = generate_price_labels(&bounds, 3);
+        let labels = candle::generate_price_labels(&bounds, 3);
         assert!(!labels.is_empty());
     }
 
     #[test]
     fn price_labels_are_ordered_high_to_low() {
-        let bounds = ChartBounds {
+        let bounds = candle::ChartBounds {
             min_price: 90.0,
             price_range: 20.0,
         };
-        let labels = generate_price_labels(&bounds, 4);
+        let labels = candle::generate_price_labels(&bounds, 4);
         assert_eq!(labels.len(), 4);
         // Parse as f64 and check ordering
         let vals: Vec<f64> = labels
@@ -4333,7 +3561,7 @@ mod tests {
 
     #[test]
     fn time_labels_empty_returns_empty() {
-        let labels = generate_time_labels(&[]);
+        let labels = candle::generate_time_labels(&[]);
         assert!(labels.is_empty());
     }
 
@@ -4348,7 +3576,7 @@ mod tests {
             volume: 1000,
             turnover_label: "".into(),
         }];
-        let labels = generate_time_labels(&items);
+        let labels = candle::generate_time_labels(&items);
         assert_eq!(labels.len(), 1);
         assert_eq!(labels[0].1, "10:00");
     }
@@ -4366,7 +3594,7 @@ mod tests {
                 turnover_label: "".into(),
             })
             .collect();
-        let labels = generate_time_labels(&items);
+        let labels = candle::generate_time_labels(&items);
         assert!(labels.len() >= 3); // first, middle, last
                                     // First should be "10:00"
         assert_eq!(labels[0].1, "10:00");
@@ -4384,7 +3612,7 @@ mod tests {
             width: 300.0,
             height: 250.0,
         };
-        let layout = compute_timeline_chart_layout(bounds);
+        let layout = timeline::compute_timeline_chart_layout(bounds);
         assert!(layout.plot_w > 0.0);
         assert!(layout.plot_h > 0.0);
         assert!(layout.price_axis_w > 0.0);
@@ -4398,28 +3626,28 @@ mod tests {
             width: 5.0,
             height: 5.0,
         };
-        let layout = compute_timeline_chart_layout(bounds);
+        let layout = timeline::compute_timeline_chart_layout(bounds);
         assert!(layout.plot_w >= 1.0);
         assert!(layout.plot_h >= 1.0);
     }
 
     #[test]
     fn timeline_price_labels_handle_empty_bounds() {
-        let bounds = TimelineChartBounds {
+        let bounds = timeline::TimelineChartBounds {
             min_price: 0.0,
             price_range: 0.0,
         };
-        let labels = generate_timeline_price_labels(&bounds, 3);
+        let labels = timeline::generate_timeline_price_labels(&bounds, 3);
         assert!(!labels.is_empty());
     }
 
     #[test]
     fn timeline_price_labels_ordered_high_to_low() {
-        let bounds = TimelineChartBounds {
+        let bounds = timeline::TimelineChartBounds {
             min_price: 90.0,
             price_range: 20.0,
         };
-        let labels = generate_timeline_price_labels(&bounds, 4);
+        let labels = timeline::generate_timeline_price_labels(&bounds, 4);
         assert_eq!(labels.len(), 4);
         let vals: Vec<f64> = labels
             .iter()
@@ -4433,7 +3661,7 @@ mod tests {
 
     #[test]
     fn timeline_time_labels_empty() {
-        let labels = generate_timeline_time_labels(&[]);
+        let labels = timeline::generate_timeline_time_labels(&[]);
         assert!(labels.is_empty());
     }
 
@@ -4445,7 +3673,7 @@ mod tests {
             volume_label: "--".into(),
             avg_price_label: "--".into(),
         }];
-        let labels = generate_timeline_time_labels(&items);
+        let labels = timeline::generate_timeline_time_labels(&items);
         assert_eq!(labels.len(), 1);
         assert_eq!(labels[0].1, "10:00");
     }
@@ -4460,7 +3688,7 @@ mod tests {
                 avg_price_label: "--".into(),
             })
             .collect();
-        let labels = generate_timeline_time_labels(&items);
+        let labels = timeline::generate_timeline_time_labels(&items);
         assert!(labels.len() >= 3);
         assert_eq!(labels[0].1, "10:00");
         assert_eq!(labels[labels.len() - 1].1, "10:09");
@@ -4468,32 +3696,59 @@ mod tests {
 
     #[test]
     fn nearest_timeline_empty_returns_none() {
-        assert_eq!(nearest_timeline_index_from_x(50.0, 0, 100.0), None);
+        assert_eq!(
+            timeline::nearest_timeline_index_from_x(50.0, 0, 100.0),
+            None
+        );
     }
 
     #[test]
     fn nearest_timeline_out_of_bounds() {
-        assert_eq!(nearest_timeline_index_from_x(-1.0, 10, 100.0), None);
-        assert_eq!(nearest_timeline_index_from_x(101.0, 10, 100.0), None);
+        assert_eq!(
+            timeline::nearest_timeline_index_from_x(-1.0, 10, 100.0),
+            None
+        );
+        assert_eq!(
+            timeline::nearest_timeline_index_from_x(101.0, 10, 100.0),
+            None
+        );
     }
 
     #[test]
     fn nearest_timeline_one_point() {
-        assert_eq!(nearest_timeline_index_from_x(0.0, 1, 100.0), Some(0));
-        assert_eq!(nearest_timeline_index_from_x(50.0, 1, 100.0), Some(0));
-        assert_eq!(nearest_timeline_index_from_x(100.0, 1, 100.0), Some(0));
+        assert_eq!(
+            timeline::nearest_timeline_index_from_x(0.0, 1, 100.0),
+            Some(0)
+        );
+        assert_eq!(
+            timeline::nearest_timeline_index_from_x(50.0, 1, 100.0),
+            Some(0)
+        );
+        assert_eq!(
+            timeline::nearest_timeline_index_from_x(100.0, 1, 100.0),
+            Some(0)
+        );
     }
 
     #[test]
     fn nearest_timeline_zero_width_no_panic() {
-        assert_eq!(nearest_timeline_index_from_x(50.0, 10, 0.0), None);
+        assert_eq!(timeline::nearest_timeline_index_from_x(50.0, 10, 0.0), None);
     }
 
     #[test]
     fn nearest_timeline_increasing_x() {
-        assert_eq!(nearest_timeline_index_from_x(0.0, 10, 100.0), Some(0));
-        assert_eq!(nearest_timeline_index_from_x(50.0, 10, 100.0), Some(5));
-        assert_eq!(nearest_timeline_index_from_x(100.0, 10, 100.0), Some(9));
+        assert_eq!(
+            timeline::nearest_timeline_index_from_x(0.0, 10, 100.0),
+            Some(0)
+        );
+        assert_eq!(
+            timeline::nearest_timeline_index_from_x(50.0, 10, 100.0),
+            Some(5)
+        );
+        assert_eq!(
+            timeline::nearest_timeline_index_from_x(100.0, 10, 100.0),
+            Some(9)
+        );
     }
 
     // --- Timeline event handling tests ---
