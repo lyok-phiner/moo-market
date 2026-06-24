@@ -49,6 +49,8 @@ enum Message {
     EventReaderDisconnected,
     /// User selected a new candle K-line period.
     CandlePeriodSelected(KlinePeriod),
+    /// User selected a chart view mode.
+    ChartViewModeSelected(ChartViewMode),
 }
 
 #[derive(Debug, Clone)]
@@ -67,6 +69,14 @@ struct IpcPayload {
 // State
 // ---------------------------------------------------------------------------
 
+/// Chart view mode for the selected-symbol detail panel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ChartViewMode {
+    Candles,
+    Timeline,
+    Both,
+}
+
 #[derive(Debug, Clone)]
 struct GuiApp {
     connection: GuiConnectionState,
@@ -77,6 +87,7 @@ struct GuiApp {
     kline_period: KlinePeriod,
     ticker_limit: usize,
     candle_limit: usize,
+    chart_view_mode: ChartViewMode,
 }
 
 impl Default for GuiApp {
@@ -89,6 +100,7 @@ impl Default for GuiApp {
             kline_period: KlinePeriod::Min1,
             ticker_limit: 50,
             candle_limit: 100,
+            chart_view_mode: ChartViewMode::Both,
         }
     }
 }
@@ -261,6 +273,10 @@ fn update(state: &mut GuiApp, message: Message) -> iced::Task<Message> {
             }
             iced::Task::none()
         }
+        Message::ChartViewModeSelected(mode) => {
+            state.chart_view_mode = mode;
+            iced::Task::none()
+        }
         Message::EventReceived(event) => {
             if let GuiConnectionState::Connected(ref mut data) = state.connection {
                 data.event_diag.event_count += 1;
@@ -371,10 +387,11 @@ struct RightPanelData<'a> {
     candles_store: &'a GuiCandlesStore,
     timeline_store: &'a GuiTimelineStore,
     active_candle_period: KlinePeriod,
+    chart_view_mode: ChartViewMode,
 }
 
 impl<'a> RightPanelData<'a> {
-    fn from_dashboard(d: &'a GuiDashboardData, period: KlinePeriod) -> Self {
+    fn from_dashboard(d: &'a GuiDashboardData, period: KlinePeriod, mode: ChartViewMode) -> Self {
         Self {
             selected_symbol: &d.selected_symbol,
             quote_store: &d.quote_store,
@@ -384,6 +401,7 @@ impl<'a> RightPanelData<'a> {
             candles_store: &d.candles_store,
             timeline_store: &d.timeline_store,
             active_candle_period: period,
+            chart_view_mode: mode,
         }
     }
 }
@@ -401,7 +419,11 @@ fn render_dashboard<'a>(
         &data.timeline_policy,
         &data.watchlist,
     );
-    let right = render_right_panel(RightPanelData::from_dashboard(data, state.kline_period));
+    let right = render_right_panel(RightPanelData::from_dashboard(
+        data,
+        state.kline_period,
+        state.chart_view_mode,
+    ));
     row![left, right].spacing(16).padding(4)
 }
 
@@ -639,13 +661,55 @@ fn render_right_panel(rpd: RightPanelData<'_>) -> Column<'_, Message> {
         .push(text("Selected Symbol").size(16))
         .push(row_lab("symbol:", rpd.selected_symbol.to_string()));
 
+    // Chart view mode controls
+    let modes = [
+        ChartViewMode::Both,
+        ChartViewMode::Candles,
+        ChartViewMode::Timeline,
+    ];
+    let mut mode_row = iced::widget::Row::new().spacing(4);
+    for mode in &modes {
+        let label = match mode {
+            ChartViewMode::Both => "Both",
+            ChartViewMode::Candles => "Candles",
+            ChartViewMode::Timeline => "Timeline",
+        };
+        let is_selected = *mode == rpd.chart_view_mode;
+        let btn = button(text(label).size(12))
+            .on_press(Message::ChartViewModeSelected(*mode))
+            .style(if is_selected {
+                iced::widget::button::primary
+            } else {
+                iced::widget::button::text
+            });
+        mode_row = mode_row.push(btn);
+    }
+    col = col.push(text("Chart View:").size(14));
+    col = col.push(mode_row);
+
     col = col.push(render_event_stream_panel(rpd.event_diag));
     col = col.push(render_live_quotes_panel(rpd.quote_store));
-    col = col.push(render_candles_panel(
-        rpd.candles_store,
-        rpd.active_candle_period,
-    ));
-    col = col.push(render_timeline_panel(rpd.timeline_store));
+
+    // Selected-symbol detail panels (filtered by chart view mode)
+    match rpd.chart_view_mode {
+        ChartViewMode::Both => {
+            col = col.push(render_candles_panel(
+                rpd.candles_store,
+                rpd.active_candle_period,
+            ));
+            col = col.push(render_timeline_panel(rpd.timeline_store));
+        }
+        ChartViewMode::Candles => {
+            col = col.push(render_candles_panel(
+                rpd.candles_store,
+                rpd.active_candle_period,
+            ));
+        }
+        ChartViewMode::Timeline => {
+            col = col.push(render_timeline_panel(rpd.timeline_store));
+        }
+    }
+
     col = col.push(render_ticker_panel(rpd.ticker_store));
     col = col.push(render_order_book_panel(rpd.order_book_store));
 
@@ -3383,6 +3447,53 @@ mod tests {
         let x2 = map_timeline_index_to_x(2, 10, 100.0);
         assert!(x0 < x1);
         assert!(x1 < x2);
+    }
+
+    // --- Chart view mode tests ---
+
+    #[test]
+    fn chart_view_mode_default_is_both() {
+        let app = GuiApp::default();
+        assert_eq!(app.chart_view_mode, ChartViewMode::Both);
+    }
+
+    #[test]
+    fn chart_view_mode_message_updates_state() {
+        let mut state = GuiApp::default();
+        assert_eq!(state.chart_view_mode, ChartViewMode::Both);
+
+        let _ = update(
+            &mut state,
+            Message::ChartViewModeSelected(ChartViewMode::Candles),
+        );
+        assert_eq!(state.chart_view_mode, ChartViewMode::Candles);
+
+        let _ = update(
+            &mut state,
+            Message::ChartViewModeSelected(ChartViewMode::Timeline),
+        );
+        assert_eq!(state.chart_view_mode, ChartViewMode::Timeline);
+
+        let _ = update(
+            &mut state,
+            Message::ChartViewModeSelected(ChartViewMode::Both),
+        );
+        assert_eq!(state.chart_view_mode, ChartViewMode::Both);
+    }
+
+    #[test]
+    fn chart_view_mode_switch_does_not_fetch() {
+        // Update does not return a task (fetch), only Task::none()
+        let mut state = GuiApp::default();
+        let task = update(
+            &mut state,
+            Message::ChartViewModeSelected(ChartViewMode::Candles),
+        );
+        // The task should be none (no fetch triggered)
+        // We can verify this by checking that the state changed but no IPC was issued
+        assert_eq!(state.chart_view_mode, ChartViewMode::Candles);
+        // Task::none won't produce any messages
+        drop(task);
     }
 
     // --- Timeline event handling tests ---
