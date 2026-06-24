@@ -16,7 +16,7 @@ use moo::{
         GuiConnectionState, GuiDashboardData, GuiEventDiagnostics, GuiFeedSummary,
         GuiKlinePolicySummary, GuiOrderBookPolicySummary, GuiOrderBookStore, GuiQuoteStore,
         GuiStatusSummary, GuiTickerPolicySummary, GuiTickerStore, GuiTimelinePolicySummary,
-        GuiWatchlistSummary,
+        GuiTimelineStore, GuiWatchlistSummary,
     },
     ipc::{
         read_framed_message, write_framed_message, IpcCodec, JsonIpcCodec, DEFAULT_MAX_FRAME_LEN,
@@ -196,6 +196,12 @@ fn update(state: &mut GuiApp, message: Message) -> iced::Task<Message> {
                     {
                         dashboard.candles_store.update_from_candles_view(cv_view);
                     }
+                    // Populate initial timeline_store from the payload's timeline view
+                    if let moo::IpcResponse::TimelineView { view: tl_view, .. } =
+                        payload.timeline_resp.as_ref()
+                    {
+                        dashboard.timeline_store.update_from_timeline_view(tl_view);
+                    }
                     dashboard.event_diag.subscribed = true;
                     state.connection = GuiConnectionState::Connected(Box::new(dashboard));
                 }
@@ -245,6 +251,12 @@ fn update(state: &mut GuiApp, message: Message) -> iced::Task<Message> {
                 if let IpcEvent::CandlesViewUpdated(view) = &event {
                     if view.symbol == data.selected_security && view.period == state.kline_period {
                         data.candles_store.update_from_candles_view(view);
+                    }
+                }
+                // Update selected-symbol timeline panel on matching event
+                if let IpcEvent::TimelineViewUpdated(view) = &event {
+                    if view.symbol == data.selected_security {
+                        data.timeline_store.update_from_timeline_view(view);
                     }
                 }
             }
@@ -328,6 +340,7 @@ fn render_dashboard<'a>(data: &'a GuiDashboardData) -> iced::widget::Row<'a, Mes
         &data.order_book_store,
         &data.ticker_store,
         &data.candles_store,
+        &data.timeline_store,
     );
     row![left, right].spacing(16).padding(4)
 }
@@ -559,6 +572,7 @@ fn render_left_panel<'a>(
 // Right panel: selected symbol + feeds
 // ---------------------------------------------------------------------------
 
+#[allow(clippy::too_many_arguments)]
 fn render_right_panel<'a>(
     selected_symbol: &'a str,
     feeds: &'a GuiFeedSummary,
@@ -567,6 +581,7 @@ fn render_right_panel<'a>(
     order_book_store: &'a GuiOrderBookStore,
     ticker_store: &'a GuiTickerStore,
     candles_store: &'a GuiCandlesStore,
+    timeline_store: &'a GuiTimelineStore,
 ) -> Column<'a, Message> {
     let mut col = Column::new().spacing(4).width(400);
 
@@ -582,12 +597,6 @@ fn render_right_panel<'a>(
             "present:",
             if feeds.quote_present { "yes" } else { "no" },
         ));
-
-    // Timeline
-    col = col
-        .push(text("Timeline").size(14))
-        .push(row_lab("status:", feeds.timeline_status.clone()))
-        .push(row_lab("items:", feeds.timeline_items.to_string()));
 
     // Event diagnostics
     col = col
@@ -689,6 +698,38 @@ fn render_right_panel<'a>(
                     text(&cv.low).width(60).size(11),
                     text(&cv.close).width(60).size(11),
                     text(cv.volume.to_string()).width(60).size(11),
+                ]
+                .spacing(2),
+            );
+        }
+    }
+
+    // Timeline Panel (selected symbol only)
+    col = col.push(text("Timeline").size(16));
+    col = col.push(row_lab("status:", timeline_store.status.clone()));
+    if timeline_store.items.is_empty() {
+        col = col.push(
+            text("  No timeline data yet.")
+                .size(12)
+                .color(iced::Color::from_rgb(0.6, 0.6, 0.6)),
+        );
+    } else {
+        col = col.push(
+            row![
+                text("Time").width(80).size(11),
+                text("Price").width(70).size(11),
+                text("Vol").width(60).size(11),
+                text("Avg").width(70).size(11),
+            ]
+            .spacing(2),
+        );
+        for tl in &timeline_store.items {
+            col = col.push(
+                row![
+                    text(&tl.time).width(80).size(11),
+                    text(&tl.price).width(70).size(11),
+                    text(&tl.volume_label).width(60).size(11),
+                    text(&tl.avg_price_label).width(70).size(11),
                 ]
                 .spacing(2),
             );
@@ -1097,6 +1138,7 @@ fn build_dashboard(
         order_book_store: GuiOrderBookStore::default(),
         ticker_store: GuiTickerStore::default(),
         candles_store: GuiCandlesStore::default(),
+        timeline_store: GuiTimelineStore::default(),
     }
 }
 
@@ -1487,6 +1529,7 @@ mod tests {
             order_book_store: GuiOrderBookStore::default(),
             ticker_store: GuiTickerStore::default(),
             candles_store: GuiCandlesStore::default(),
+            timeline_store: GuiTimelineStore::default(),
         };
         state.connection = GuiConnectionState::Connected(Box::new(dashboard));
 
@@ -1548,6 +1591,7 @@ mod tests {
             order_book_store: GuiOrderBookStore::default(),
             ticker_store: GuiTickerStore::default(),
             candles_store: GuiCandlesStore::default(),
+            timeline_store: GuiTimelineStore::default(),
         };
         dashboard.event_diag.subscribed = true;
         state.connection = GuiConnectionState::Connected(Box::new(dashboard));
@@ -1605,6 +1649,7 @@ mod tests {
             order_book_store: GuiOrderBookStore::default(),
             ticker_store: GuiTickerStore::default(),
             candles_store: GuiCandlesStore::default(),
+            timeline_store: GuiTimelineStore::default(),
         };
         state.connection = GuiConnectionState::Connected(Box::new(dashboard));
 
@@ -1666,6 +1711,7 @@ mod tests {
             order_book_store: GuiOrderBookStore::default(),
             ticker_store: GuiTickerStore::default(),
             candles_store: GuiCandlesStore::default(),
+            timeline_store: GuiTimelineStore::default(),
         };
         state.connection = GuiConnectionState::Connected(Box::new(dashboard));
 
@@ -1767,6 +1813,7 @@ mod tests {
             order_book_store: GuiOrderBookStore::default(),
             ticker_store: GuiTickerStore::default(),
             candles_store: GuiCandlesStore::default(),
+            timeline_store: GuiTimelineStore::default(),
         };
         state.connection = GuiConnectionState::Connected(Box::new(dashboard));
 
@@ -1866,6 +1913,7 @@ mod tests {
             order_book_store: GuiOrderBookStore::default(),
             ticker_store: GuiTickerStore::default(),
             candles_store: GuiCandlesStore::default(),
+            timeline_store: GuiTimelineStore::default(),
         };
         state.connection = GuiConnectionState::Connected(Box::new(dashboard));
 
@@ -1969,6 +2017,7 @@ mod tests {
             order_book_store: GuiOrderBookStore::default(),
             ticker_store: GuiTickerStore::default(),
             candles_store: GuiCandlesStore::default(),
+            timeline_store: GuiTimelineStore::default(),
         };
         // Set some initial data in the store
         dashboard.order_book_store.status = "Live".into();
@@ -2114,6 +2163,7 @@ mod tests {
             order_book_store: GuiOrderBookStore::default(),
             ticker_store: GuiTickerStore::default(),
             candles_store: GuiCandlesStore::default(),
+            timeline_store: GuiTimelineStore::default(),
         };
         state.connection = GuiConnectionState::Connected(Box::new(dashboard));
 
@@ -2187,6 +2237,7 @@ mod tests {
             order_book_store: GuiOrderBookStore::default(),
             ticker_store: GuiTickerStore::default(),
             candles_store: GuiCandlesStore::default(),
+            timeline_store: GuiTimelineStore::default(),
         };
         state.connection = GuiConnectionState::Connected(Box::new(dashboard));
 
@@ -2286,6 +2337,7 @@ mod tests {
             order_book_store: GuiOrderBookStore::default(),
             ticker_store: GuiTickerStore::default(),
             candles_store: GuiCandlesStore::default(),
+            timeline_store: GuiTimelineStore::default(),
         };
         // Set some initial data in the ticker store
         dashboard.ticker_store.status = "Live".into();
@@ -2455,6 +2507,7 @@ mod tests {
             order_book_store: GuiOrderBookStore::default(),
             ticker_store: GuiTickerStore::default(),
             candles_store: GuiCandlesStore::default(),
+            timeline_store: GuiTimelineStore::default(),
         };
         state.connection = GuiConnectionState::Connected(Box::new(dashboard));
 
@@ -2525,6 +2578,7 @@ mod tests {
             order_book_store: GuiOrderBookStore::default(),
             ticker_store: GuiTickerStore::default(),
             candles_store: GuiCandlesStore::default(),
+            timeline_store: GuiTimelineStore::default(),
         };
         state.connection = GuiConnectionState::Connected(Box::new(dashboard));
 
@@ -2626,6 +2680,7 @@ mod tests {
             order_book_store: GuiOrderBookStore::default(),
             ticker_store: GuiTickerStore::default(),
             candles_store: GuiCandlesStore::default(),
+            timeline_store: GuiTimelineStore::default(),
         };
         // Set some initial data in the candles store
         dashboard.candles_store.status = "Live".into();
@@ -2713,6 +2768,7 @@ mod tests {
             order_book_store: GuiOrderBookStore::default(),
             ticker_store: GuiTickerStore::default(),
             candles_store: GuiCandlesStore::default(),
+            timeline_store: GuiTimelineStore::default(),
         };
         // Set initial data with period Min1
         dashboard.candles_store.status = "Live".into();
@@ -2860,6 +2916,7 @@ mod tests {
             order_book_store: GuiOrderBookStore::default(),
             ticker_store: GuiTickerStore::default(),
             candles_store: GuiCandlesStore::default(),
+            timeline_store: GuiTimelineStore::default(),
         };
         state.connection = GuiConnectionState::Connected(Box::new(dashboard));
 
@@ -2875,6 +2932,334 @@ mod tests {
             status: moo::FeedDataStatus::Live,
         };
         let event = IpcEvent::CandlesViewUpdated(cv_view);
+        let _ = update(&mut state, Message::EventReceived(event));
+
+        if let GuiConnectionState::Connected(ref data) = state.connection {
+            assert_eq!(data.event_diag.event_count, 1);
+            assert!(data.event_diag.last_event_type.is_some());
+        }
+    }
+
+    // --- Timeline event handling tests ---
+
+    #[test]
+    fn timeline_view_updated_for_selected_symbol_updates_store() {
+        let mut state = GuiApp::default();
+        let dashboard = GuiDashboardData {
+            socket_path: "/tmp/test.sock".into(),
+            status: GuiStatusSummary {
+                subscriber_count: 0,
+                subscription_count: 0,
+                pending_unsubscribe_count: 0,
+            },
+            basic_quote_policy: GuiBasicQuotePolicySummary::default(),
+            order_book_policy: GuiOrderBookPolicySummary::default(),
+            ticker_policy: GuiTickerPolicySummary::default(),
+            kline_policy: GuiKlinePolicySummary::default(),
+            timeline_policy: GuiTimelinePolicySummary::default(),
+            event_diag: GuiEventDiagnostics::default(),
+            quote_store: GuiQuoteStore::default(),
+            watchlist: GuiWatchlistSummary {
+                source: "CustomGroupsOnly".into(),
+                group_count: 0,
+                total_symbols: 0,
+                groups: vec![],
+                empty_message: None,
+            },
+            selected_symbol: "US.AAPL".into(),
+            selected_security: Security {
+                market: moo::Market::Us,
+                code: "AAPL".into(),
+            },
+            feeds: GuiFeedSummary {
+                quote_status: "NotRequested".into(),
+                quote_present: false,
+                order_book_status: "NotRequested".into(),
+                order_book_bids: 0,
+                order_book_asks: 0,
+                ticker_status: "NotRequested".into(),
+                ticker_items: 0,
+                candles_status: "NotRequested".into(),
+                candles_period: "Min1".into(),
+                candles_items: 0,
+                timeline_status: "NotRequested".into(),
+                timeline_items: 0,
+            },
+            order_book_store: GuiOrderBookStore::default(),
+            ticker_store: GuiTickerStore::default(),
+            candles_store: GuiCandlesStore::default(),
+            timeline_store: GuiTimelineStore::default(),
+        };
+        state.connection = GuiConnectionState::Connected(Box::new(dashboard));
+
+        let tl_view = moo::TimelineView {
+            symbol: Security {
+                market: moo::Market::Us,
+                code: "AAPL".into(),
+            },
+            items: vec![
+                moo::TimelinePointView {
+                    time: "10:00:00".into(),
+                    price: "150.00".into(),
+                    volume: Some(1000),
+                    avg_price: Some("149.80".into()),
+                },
+                moo::TimelinePointView {
+                    time: "10:01:00".into(),
+                    price: "150.50".into(),
+                    volume: None,
+                    avg_price: None,
+                },
+            ],
+            freshness: None,
+            status: moo::FeedDataStatus::Live,
+        };
+
+        let event = IpcEvent::TimelineViewUpdated(tl_view);
+        let _ = update(&mut state, Message::EventReceived(event));
+
+        if let GuiConnectionState::Connected(ref data) = state.connection {
+            assert_eq!(data.timeline_store.items.len(), 2);
+            assert_eq!(data.timeline_store.status, "Live");
+            // First point has volume and avg_price
+            assert_eq!(data.timeline_store.items[0].time, "10:00:00");
+            assert_eq!(data.timeline_store.items[0].price, "150.00");
+            assert_eq!(data.timeline_store.items[0].volume_label, "1000");
+            assert_eq!(data.timeline_store.items[0].avg_price_label, "149.80");
+            // Second point has missing volume and avg_price -> "--"
+            assert_eq!(data.timeline_store.items[1].volume_label, "--");
+            assert_eq!(data.timeline_store.items[1].avg_price_label, "--");
+            // Event diagnostics updated
+            assert_eq!(data.event_diag.event_count, 1);
+        }
+    }
+
+    #[test]
+    fn timeline_view_updated_non_selected_symbol_does_not_update_store() {
+        let mut state = GuiApp::default();
+        let mut dashboard = GuiDashboardData {
+            socket_path: "/tmp/test.sock".into(),
+            status: GuiStatusSummary {
+                subscriber_count: 0,
+                subscription_count: 0,
+                pending_unsubscribe_count: 0,
+            },
+            basic_quote_policy: GuiBasicQuotePolicySummary::default(),
+            order_book_policy: GuiOrderBookPolicySummary::default(),
+            ticker_policy: GuiTickerPolicySummary::default(),
+            kline_policy: GuiKlinePolicySummary::default(),
+            timeline_policy: GuiTimelinePolicySummary::default(),
+            event_diag: GuiEventDiagnostics::default(),
+            quote_store: GuiQuoteStore::default(),
+            watchlist: GuiWatchlistSummary {
+                source: "CustomGroupsOnly".into(),
+                group_count: 0,
+                total_symbols: 0,
+                groups: vec![],
+                empty_message: None,
+            },
+            selected_symbol: "US.AAPL".into(),
+            selected_security: Security {
+                market: moo::Market::Us,
+                code: "AAPL".into(),
+            },
+            feeds: GuiFeedSummary {
+                quote_status: "NotRequested".into(),
+                quote_present: false,
+                order_book_status: "NotRequested".into(),
+                order_book_bids: 0,
+                order_book_asks: 0,
+                ticker_status: "NotRequested".into(),
+                ticker_items: 0,
+                candles_status: "NotRequested".into(),
+                candles_period: "Min1".into(),
+                candles_items: 0,
+                timeline_status: "NotRequested".into(),
+                timeline_items: 0,
+            },
+            order_book_store: GuiOrderBookStore::default(),
+            ticker_store: GuiTickerStore::default(),
+            candles_store: GuiCandlesStore::default(),
+            timeline_store: GuiTimelineStore::default(),
+        };
+        // Set some initial data in the timeline store
+        dashboard.timeline_store.status = "Live".into();
+        dashboard
+            .timeline_store
+            .items
+            .push(moo::gui::GuiTimelineRowView {
+                time: "10:00:00".into(),
+                price: "150.00".into(),
+                volume_label: "1000".into(),
+                avg_price_label: "149.80".into(),
+            });
+        state.connection = GuiConnectionState::Connected(Box::new(dashboard));
+
+        // Send TimelineViewUpdated for NVDA (non-selected)
+        let tl_view = moo::TimelineView {
+            symbol: Security {
+                market: moo::Market::Us,
+                code: "NVDA".into(),
+            },
+            items: vec![],
+            freshness: None,
+            status: moo::FeedDataStatus::Live,
+        };
+        let event = IpcEvent::TimelineViewUpdated(tl_view);
+        let _ = update(&mut state, Message::EventReceived(event));
+
+        if let GuiConnectionState::Connected(ref data) = state.connection {
+            // Store should still have AAPL's data (unchanged)
+            assert_eq!(data.timeline_store.items.len(), 1);
+            assert_eq!(data.timeline_store.items[0].time, "10:00:00");
+            // Event diagnostics updated regardless
+            assert_eq!(data.event_diag.event_count, 1);
+        }
+    }
+
+    #[test]
+    fn timeline_empty_items_render_safely() {
+        let mut store = GuiTimelineStore::default();
+        assert!(store.items.is_empty());
+        assert_eq!(store.status, "");
+
+        let view = moo::TimelineView {
+            symbol: Security {
+                market: moo::Market::Us,
+                code: "AAPL".into(),
+            },
+            items: vec![],
+            freshness: None,
+            status: moo::FeedDataStatus::NotRequested,
+        };
+        store.update_from_timeline_view(&view);
+        assert!(store.items.is_empty());
+        assert_eq!(store.status, "NotRequested");
+    }
+
+    #[test]
+    fn timeline_missing_optional_fields_use_safe_placeholders() {
+        let mut store = GuiTimelineStore::default();
+        let view = moo::TimelineView {
+            symbol: Security {
+                market: moo::Market::Us,
+                code: "AAPL".into(),
+            },
+            items: vec![
+                moo::TimelinePointView {
+                    time: "10:00:01".into(),
+                    price: "150.00".into(),
+                    volume: None,
+                    avg_price: None,
+                },
+                moo::TimelinePointView {
+                    time: "10:00:02".into(),
+                    price: "150.05".into(),
+                    volume: Some(500),
+                    avg_price: None,
+                },
+            ],
+            freshness: None,
+            status: moo::FeedDataStatus::Live,
+        };
+        store.update_from_timeline_view(&view);
+        assert_eq!(store.items[0].volume_label, "--");
+        assert_eq!(store.items[0].avg_price_label, "--");
+        assert_eq!(store.items[1].volume_label, "500");
+        assert_eq!(store.items[1].avg_price_label, "--");
+    }
+
+    #[test]
+    fn timeline_preserves_daemon_order() {
+        let mut store = GuiTimelineStore::default();
+        let view = moo::TimelineView {
+            symbol: Security {
+                market: moo::Market::Us,
+                code: "AAPL".into(),
+            },
+            items: vec![
+                moo::TimelinePointView {
+                    time: "10:00:01".into(),
+                    price: "150.00".into(),
+                    volume: None,
+                    avg_price: None,
+                },
+                moo::TimelinePointView {
+                    time: "10:00:02".into(),
+                    price: "150.05".into(),
+                    volume: None,
+                    avg_price: None,
+                },
+            ],
+            freshness: None,
+            status: moo::FeedDataStatus::Live,
+        };
+        store.update_from_timeline_view(&view);
+        assert_eq!(store.items[0].time, "10:00:01");
+        assert_eq!(store.items[1].time, "10:00:02");
+    }
+
+    #[test]
+    fn timeline_view_updated_still_updates_event_diagnostics() {
+        let mut state = GuiApp::default();
+        let dashboard = GuiDashboardData {
+            socket_path: "/tmp/test.sock".into(),
+            status: GuiStatusSummary {
+                subscriber_count: 0,
+                subscription_count: 0,
+                pending_unsubscribe_count: 0,
+            },
+            basic_quote_policy: GuiBasicQuotePolicySummary::default(),
+            order_book_policy: GuiOrderBookPolicySummary::default(),
+            ticker_policy: GuiTickerPolicySummary::default(),
+            kline_policy: GuiKlinePolicySummary::default(),
+            timeline_policy: GuiTimelinePolicySummary::default(),
+            event_diag: GuiEventDiagnostics::default(),
+            quote_store: GuiQuoteStore::default(),
+            watchlist: GuiWatchlistSummary {
+                source: "CustomGroupsOnly".into(),
+                group_count: 0,
+                total_symbols: 0,
+                groups: vec![],
+                empty_message: None,
+            },
+            selected_symbol: "US.AAPL".into(),
+            selected_security: Security {
+                market: moo::Market::Us,
+                code: "AAPL".into(),
+            },
+            feeds: GuiFeedSummary {
+                quote_status: "NotRequested".into(),
+                quote_present: false,
+                order_book_status: "NotRequested".into(),
+                order_book_bids: 0,
+                order_book_asks: 0,
+                ticker_status: "NotRequested".into(),
+                ticker_items: 0,
+                candles_status: "NotRequested".into(),
+                candles_period: "Min1".into(),
+                candles_items: 0,
+                timeline_status: "NotRequested".into(),
+                timeline_items: 0,
+            },
+            order_book_store: GuiOrderBookStore::default(),
+            ticker_store: GuiTickerStore::default(),
+            candles_store: GuiCandlesStore::default(),
+            timeline_store: GuiTimelineStore::default(),
+        };
+        state.connection = GuiConnectionState::Connected(Box::new(dashboard));
+
+        // Send TimelineViewUpdated for a different symbol
+        let tl_view = moo::TimelineView {
+            symbol: Security {
+                market: moo::Market::Us,
+                code: "NVDA".into(),
+            },
+            items: vec![],
+            freshness: None,
+            status: moo::FeedDataStatus::Live,
+        };
+        let event = IpcEvent::TimelineViewUpdated(tl_view);
         let _ = update(&mut state, Message::EventReceived(event));
 
         if let GuiConnectionState::Connected(ref data) = state.connection {

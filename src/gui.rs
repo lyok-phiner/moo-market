@@ -9,7 +9,7 @@
 use crate::{
     BasicQuotePolicyStats, CandlesView, KlinePolicyStats, Market, OrderBookPolicyStats,
     OrderBookView, Security, SymbolView, TickDirection, TickerPolicyStats, TickerView,
-    TimelinePolicyStats, WatchlistView,
+    TimelinePolicyStats, TimelineView, WatchlistView,
 };
 
 // ---------------------------------------------------------------------------
@@ -107,6 +107,7 @@ pub struct GuiDashboardData {
     pub order_book_store: GuiOrderBookStore,
     pub ticker_store: GuiTickerStore,
     pub candles_store: GuiCandlesStore,
+    pub timeline_store: GuiTimelineStore,
 }
 
 // ---------------------------------------------------------------------------
@@ -463,6 +464,46 @@ impl GuiCandlesStore {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Timeline store
+// ---------------------------------------------------------------------------
+
+/// A single timeline row for display (table, not chart).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiTimelineRowView {
+    pub time: String,
+    pub price: String,
+    pub volume_label: String,    // "--" if None
+    pub avg_price_label: String, // "--" if None
+}
+
+/// GUI-side timeline store for the selected symbol.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GuiTimelineStore {
+    pub items: Vec<GuiTimelineRowView>,
+    pub status: String,
+}
+
+impl GuiTimelineStore {
+    /// Update the store from a daemon-projected TimelineView.
+    pub fn update_from_timeline_view(&mut self, view: &TimelineView) {
+        self.items = view
+            .items
+            .iter()
+            .map(|tv| GuiTimelineRowView {
+                time: tv.time.clone(),
+                price: tv.price.clone(),
+                volume_label: tv
+                    .volume
+                    .map(|v| v.to_string())
+                    .unwrap_or_else(|| "--".to_string()),
+                avg_price_label: tv.avg_price.clone().unwrap_or_else(|| "--".to_string()),
+            })
+            .collect();
+        self.status = format!("{:?}", view.status);
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiFeedSummary {
     pub quote_status: String,
@@ -727,6 +768,7 @@ mod tests {
             order_book_store: GuiOrderBookStore::default(),
             ticker_store: GuiTickerStore::default(),
             candles_store: GuiCandlesStore::default(),
+            timeline_store: GuiTimelineStore::default(),
         };
         let state = GuiConnectionState::Connected(Box::new(data));
         assert!(
