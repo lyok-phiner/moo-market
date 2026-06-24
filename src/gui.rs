@@ -86,8 +86,6 @@ pub struct GuiEventDiagnostics {
     pub last_event_time_secs: u64,
 }
 
-
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiDashboardData {
     pub socket_path: String,
@@ -103,6 +101,8 @@ pub struct GuiDashboardData {
     /// Structured security for the selected symbol, used for IPC.
     pub selected_security: Security,
     pub feeds: GuiFeedSummary,
+    pub event_diag: GuiEventDiagnostics,
+    pub quote_store: GuiQuoteStore,
 }
 
 // ---------------------------------------------------------------------------
@@ -555,6 +555,8 @@ mod tests {
                 subscribe_failed_count: 0,
                 unsubscribe_failed_count: 0,
             },
+            event_diag: GuiEventDiagnostics::default(),
+            quote_store: GuiQuoteStore::default(),
             watchlist: GuiWatchlistSummary {
                 source: "CustomGroupsOnly".into(),
                 group_count: 2,

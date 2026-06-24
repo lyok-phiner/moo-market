@@ -10,14 +10,15 @@ use iced::Element;
 use moo::{
     gui::{
         format_symbol, select_symbol, GuiBasicQuotePolicySummary, GuiConnectionState,
-        GuiDashboardData, GuiFeedSummary, GuiKlinePolicySummary, GuiOrderBookPolicySummary,
-        GuiStatusSummary, GuiTickerPolicySummary, GuiTimelinePolicySummary, GuiWatchlistSummary,
+        GuiDashboardData, GuiEventDiagnostics, GuiFeedSummary, GuiKlinePolicySummary,
+        GuiOrderBookPolicySummary, GuiQuoteStore, GuiStatusSummary, GuiTickerPolicySummary,
+        GuiTimelinePolicySummary, GuiWatchlistSummary,
     },
     ipc::{
         read_framed_message, write_framed_message, IpcCodec, JsonIpcCodec, DEFAULT_MAX_FRAME_LEN,
     },
-    DaemonStatus, IpcMessage, IpcRequest, IpcResponse, KlinePeriod, MarketDataFeed, Security,
-    WatchlistView,
+    DaemonStatus, IpcEvent, IpcMessage, IpcRequest, IpcResponse, KlinePeriod, MarketDataFeed,
+    Security, WatchlistView,
 };
 
 // ---------------------------------------------------------------------------
@@ -25,6 +26,7 @@ use moo::{
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone)]
+#[allow(dead_code, clippy::large_enum_variant)]
 enum Message {
     /// Initial connect / retry.
     Connect,
@@ -34,6 +36,8 @@ enum Message {
     SelectSymbol(Security),
     /// Async IPC result from any data-fetching operation.
     IpcResult(Result<Box<IpcPayload>, String>),
+    /// Daemon-originated push event.
+    EventReceived(IpcEvent),
 }
 
 #[derive(Debug, Clone)]
@@ -136,14 +140,37 @@ fn update(state: &mut GuiApp, message: Message) -> iced::Task<Message> {
                 Ok(payload) => {
                     let sec = payload.selected_symbol.clone();
                     state.currently_selected = Some(sec);
-                    state.connection = GuiConnectionState::Connected(Box::new(build_dashboard(
+                    let mut dashboard = build_dashboard(
                         &payload,
                         &state.socket_path,
                         state.currently_selected.as_ref(),
-                    )));
+                    );
+                    // Populate initial quote_store from the payload's symbol view
+                    let label = format_symbol(&payload.selected_symbol);
+                    if let moo::IpcResponse::SymbolView { view, .. } = payload.symbol_resp.as_ref()
+                    {
+                        dashboard.quote_store.upsert_from_symbol_view(view, &label);
+                    }
+                    dashboard.event_diag.subscribed = true;
+                    state.connection = GuiConnectionState::Connected(Box::new(dashboard));
                 }
                 Err(err) => {
                     state.connection = GuiConnectionState::Error(err);
+                }
+            }
+            iced::Task::none()
+        }
+        Message::EventReceived(event) => {
+            if let GuiConnectionState::Connected(ref mut data) = state.connection {
+                data.event_diag.event_count += 1;
+                data.event_diag.last_event_type =
+                    Some(format!("{event:?}").chars().take(80).collect());
+                if let Ok(d) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
+                    data.event_diag.last_event_time_secs = d.as_secs();
+                }
+                if let IpcEvent::SymbolViewUpdated(view) = &event {
+                    let label = format_symbol(&view.symbol);
+                    data.quote_store.upsert_from_symbol_view(view, &label);
                 }
             }
             iced::Task::none()
@@ -218,7 +245,12 @@ fn render_dashboard<'a>(data: &'a GuiDashboardData) -> iced::widget::Row<'a, Mes
         &data.timeline_policy,
         &data.watchlist,
     );
-    let right = render_right_panel(&data.selected_symbol, &data.feeds);
+    let right = render_right_panel(
+        &data.selected_symbol,
+        &data.feeds,
+        &data.quote_store,
+        &data.event_diag,
+    );
     row![left, right].spacing(16).padding(4)
 }
 
@@ -452,6 +484,8 @@ fn render_left_panel<'a>(
 fn render_right_panel<'a>(
     selected_symbol: &'a str,
     feeds: &'a GuiFeedSummary,
+    quote_store: &'a GuiQuoteStore,
+    event_diag: &'a GuiEventDiagnostics,
 ) -> Column<'a, Message> {
     let mut col = Column::new().spacing(4).width(400);
 
@@ -494,6 +528,77 @@ fn render_right_panel<'a>(
         .push(row_lab("status:", feeds.timeline_status.clone()))
         .push(row_lab("items:", feeds.timeline_items.to_string()));
 
+    // Event diagnostics
+    col = col
+        .push(text("Event Stream").size(14))
+        .push(row_lab(
+            "subscribed:",
+            if event_diag.subscribed { "yes" } else { "no" },
+        ))
+        .push(row_lab(
+            "events received:",
+            event_diag.event_count.to_string(),
+        ))
+        .push(row_lab(
+            "last event:",
+            event_diag.last_event_type.as_deref().unwrap_or("none"),
+        ))
+        .push(row_lab(
+            "last event time:",
+            event_diag.last_event_time_secs.to_string(),
+        ));
+
+    // Live Quote Table
+    col = col.push(text("Live Quotes").size(16));
+    if quote_store.rows.is_empty() {
+        col = col.push(
+            text("No quotes yet.")
+                .size(12)
+                .color(iced::Color::from_rgb(0.6, 0.6, 0.6)),
+        );
+    } else {
+        // Collect and sort rows
+        let mut rows: Vec<&moo::gui::QuoteRowView> = quote_store.rows.values().collect();
+        rows.sort_by_key(|r| r.label.clone());
+        // Header
+        col = col.push(
+            row![
+                text("Sym").width(70).size(11),
+                text("Last").width(70).size(11),
+                text("Chg").width(60).size(11),
+                text("Chg%").width(60).size(11),
+                text("Vol").width(60).size(11),
+                text("Time").width(70).size(11),
+            ]
+            .spacing(2),
+        );
+        for r in &rows {
+            col = col.push(
+                row![
+                    text(&r.label).width(70).size(11),
+                    text(r.last_price.as_deref().unwrap_or("--"))
+                        .width(70)
+                        .size(11),
+                    text(r.change.as_deref().unwrap_or("--")).width(60).size(11),
+                    text(r.change_rate.as_deref().unwrap_or("--"))
+                        .width(60)
+                        .size(11),
+                    text(if let Some(v) = r.volume {
+                        v.to_string()
+                    } else {
+                        "--".to_string()
+                    },)
+                    .width(60)
+                    .size(11),
+                    text(r.update_time.as_deref().unwrap_or("--"))
+                        .width(70)
+                        .size(11),
+                ]
+                .spacing(2),
+            );
+        }
+    }
+
     col
 }
 
@@ -523,6 +628,16 @@ async fn fetch_all_data(
 
     // 1. GetStatus
     let status = get_status(socket_path, &codec).await?;
+
+    // 1b. SubscribeEvents (once per connection)
+    send_recv(
+        socket_path,
+        &codec,
+        IpcRequest::SubscribeEvents {
+            request_id: Some(1),
+        },
+    )
+    .await?;
 
     // 2. GetWatchlistView
     let watchlist = get_watchlist_view(socket_path, &codec).await?;
@@ -796,6 +911,8 @@ fn build_dashboard(
         ticker_policy: GuiTickerPolicySummary::from(&payload.status.ticker_policy),
         kline_policy: GuiKlinePolicySummary::from(&payload.status.kline_policy),
         timeline_policy: GuiTimelinePolicySummary::from(&payload.status.timeline_policy),
+        event_diag: GuiEventDiagnostics::default(),
+        quote_store: GuiQuoteStore::default(),
         watchlist,
         selected_symbol,
         selected_security: payload.selected_symbol.clone(),
