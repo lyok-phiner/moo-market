@@ -543,10 +543,7 @@ pub fn select_symbol(watchlist_view: &WatchlistView) -> Security {
             return group.symbols[0].symbol.clone();
         }
     }
-    Security {
-        market: Market::Us,
-        code: "AAPL".to_string(),
-    }
+    Security::new(Market::Us, "AAPL")
 }
 
 // ---------------------------------------------------------------------------
@@ -562,17 +559,11 @@ mod tests {
     };
 
     fn us_aapl() -> Security {
-        Security {
-            market: Market::Us,
-            code: "AAPL".to_string(),
-        }
+        Security::new(Market::Us, "AAPL")
     }
 
     fn us_nvda() -> Security {
-        Security {
-            market: Market::Us,
-            code: "NVDA".to_string(),
-        }
+        Security::new(Market::Us, "NVDA")
     }
 
     fn make_watchlist_view(groups: Vec<WatchlistGroupView>) -> WatchlistView {
@@ -747,10 +738,7 @@ mod tests {
                 empty_message: None,
             },
             selected_symbol: "US.AAPL".into(),
-            selected_security: Security {
-                market: Market::Us,
-                code: "AAPL".into(),
-            },
+            selected_security: Security::new(Market::Us, "AAPL"),
             feeds: GuiFeedSummary {
                 quote_status: "Live".into(),
                 quote_present: true,
@@ -780,25 +768,13 @@ mod tests {
 
     #[test]
     fn format_symbol_formats_market_correctly() {
+        assert_eq!(format_symbol(&Security::new(Market::Us, "AAPL")), "US.AAPL");
         assert_eq!(
-            format_symbol(&Security {
-                market: Market::Us,
-                code: "AAPL".into()
-            }),
-            "US.AAPL"
-        );
-        assert_eq!(
-            format_symbol(&Security {
-                market: Market::Hk,
-                code: "00700".into()
-            }),
+            format_symbol(&Security::new(Market::Hk, "00700")),
             "HK.00700"
         );
         assert_eq!(
-            format_symbol(&Security {
-                market: Market::Cn,
-                code: "000001".into()
-            }),
+            format_symbol(&Security::new(Market::Cn, "000001")),
             "CN.000001"
         );
     }
@@ -880,12 +856,7 @@ mod tests {
     #[test]
     fn watchlist_summary_truncates_long_groups() {
         let symbols: Vec<WatchlistSymbolView> = (0..10)
-            .map(|i| {
-                symbol_view(Security {
-                    market: Market::Us,
-                    code: format!("SYM{i}"),
-                })
-            })
+            .map(|i| symbol_view(Security::new(Market::Us, format!("SYM{i}"))))
             .collect();
         let view = make_watchlist_view(vec![WatchlistGroupView {
             name: "Many".into(),
@@ -1094,10 +1065,7 @@ mod tests {
     fn quote_store_upsert_inserts_new_row() {
         let mut store = GuiQuoteStore::default();
         let view = SymbolView {
-            symbol: Security {
-                market: Market::Us,
-                code: "AAPL".into(),
-            },
+            symbol: Security::new(Market::Us, "AAPL"),
             display: crate::SymbolDisplay {
                 market: "US".into(),
                 code: "AAPL".into(),
@@ -1125,10 +1093,7 @@ mod tests {
     fn quote_store_upsert_updates_existing_row() {
         let mut store = GuiQuoteStore::default();
         let view1 = SymbolView {
-            symbol: Security {
-                market: Market::Us,
-                code: "AAPL".into(),
-            },
+            symbol: Security::new(Market::Us, "AAPL"),
             display: crate::SymbolDisplay {
                 market: "US".into(),
                 code: "AAPL".into(),
@@ -1162,10 +1127,7 @@ mod tests {
         assert_eq!(store.rows["US.AAPL"].volume, Some(5000));
 
         let view2 = SymbolView {
-            symbol: Security {
-                market: Market::Us,
-                code: "AAPL".into(),
-            },
+            symbol: Security::new(Market::Us, "AAPL"),
             display: view1.display.clone(),
             quote: Some(crate::QuoteView {
                 last_price: Some("101.50".into()),

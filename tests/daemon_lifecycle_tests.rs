@@ -32,10 +32,7 @@ fn env_lock() -> std::sync::MutexGuard<'static, ()> {
 }
 
 fn us_aapl() -> Security {
-    Security {
-        market: Market::Us,
-        code: "AAPL".to_string(),
-    }
+    Security::new(Market::Us, "AAPL")
 }
 
 #[derive(Default)]

@@ -27,10 +27,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         recv_response(&mut stream, &codec).await?
     );
 
-    let aapl = Security {
-        market: Market::Us,
-        code: "AAPL".to_string(),
-    };
+    let aapl = Security::new(Market::Us, "AAPL");
     send_request(
         &mut stream,
         &codec,

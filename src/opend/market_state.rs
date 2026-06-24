@@ -3,7 +3,7 @@ use prost::Message;
 use crate::{
     api::{Market, MarketState, MarketStateKind, MarketStateSource, Security},
     opend::OpendRateLimitKey,
-    proto, MooError,
+    proto, MooError, SecurityType,
 };
 
 use super::OpendRequester;
@@ -62,6 +62,46 @@ pub fn from_proto_security(security: proto::qot_common::Security) -> Security {
     Security {
         market: market_from_i32(security.market),
         code: security.code,
+        security_type: SecurityType::Unknown,
+    }
+}
+
+pub fn security_type_to_i32(sec_type: &SecurityType) -> i32 {
+    use proto::qot_common::SecurityType as Proto;
+    match sec_type {
+        SecurityType::Unknown => Proto::Unknown as i32,
+        SecurityType::Bond => Proto::Bond as i32,
+        SecurityType::Bwrt => Proto::Bwrt as i32,
+        SecurityType::Eqty => Proto::Eqty as i32,
+        SecurityType::Trust => Proto::Trust as i32,
+        SecurityType::Warrant => Proto::Warrant as i32,
+        SecurityType::Index => Proto::Index as i32,
+        SecurityType::Plate => Proto::Plate as i32,
+        SecurityType::Drvt => Proto::Drvt as i32,
+        SecurityType::PlateSet => Proto::PlateSet as i32,
+        SecurityType::Future => Proto::Future as i32,
+        SecurityType::Forex => Proto::Forex as i32,
+        SecurityType::Crypto => Proto::Crypto as i32,
+    }
+}
+
+pub fn security_type_from_i32(raw: i32) -> SecurityType {
+    use proto::qot_common::SecurityType as Proto;
+    match raw {
+        x if x == Proto::Unknown as i32 => SecurityType::Unknown,
+        x if x == Proto::Bond as i32 => SecurityType::Bond,
+        x if x == Proto::Bwrt as i32 => SecurityType::Bwrt,
+        x if x == Proto::Eqty as i32 => SecurityType::Eqty,
+        x if x == Proto::Trust as i32 => SecurityType::Trust,
+        x if x == Proto::Warrant as i32 => SecurityType::Warrant,
+        x if x == Proto::Index as i32 => SecurityType::Index,
+        x if x == Proto::Plate as i32 => SecurityType::Plate,
+        x if x == Proto::Drvt as i32 => SecurityType::Drvt,
+        x if x == Proto::PlateSet as i32 => SecurityType::PlateSet,
+        x if x == Proto::Future as i32 => SecurityType::Future,
+        x if x == Proto::Forex as i32 => SecurityType::Forex,
+        x if x == Proto::Crypto as i32 => SecurityType::Crypto,
+        _ => SecurityType::Unknown,
     }
 }
 

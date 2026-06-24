@@ -32,14 +32,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let server_task = tokio::spawn(async move { server.run().await });
     tokio::time::sleep(Duration::from_millis(100)).await;
 
-    let aapl = Security {
-        market: Market::Us,
-        code: "AAPL".to_string(),
-    };
-    let nvda = Security {
-        market: Market::Us,
-        code: "NVDA".to_string(),
-    };
+    let aapl = Security::new(Market::Us, "AAPL");
+    let nvda = Security::new(Market::Us, "NVDA");
     let codec = JsonIpcCodec;
     let mut ipc_client = UnixStream::connect(&socket_path).await?;
 

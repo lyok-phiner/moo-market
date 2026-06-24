@@ -46,6 +46,8 @@ enum Message {
     EventReaderReady,
     /// Event reader connection was lost.
     EventReaderDisconnected,
+    /// User selected a new candle K-line period.
+    CandlePeriodSelected(KlinePeriod),
 }
 
 #[derive(Debug, Clone)]
@@ -223,6 +225,41 @@ fn update(state: &mut GuiApp, message: Message) -> iced::Task<Message> {
             }
             iced::Task::none()
         }
+        Message::CandlePeriodSelected(new_period) => {
+            if new_period == state.kline_period {
+                return iced::Task::none();
+            }
+            state.kline_period = new_period;
+            // One-shot refresh of candle view for selected symbol
+            if let GuiConnectionState::Connected(ref data) = state.connection {
+                let socket_path = state.socket_path.clone();
+                let sec = data.selected_security.clone();
+                let period = new_period;
+                return iced::Task::perform(
+                    async move {
+                        let codec = JsonIpcCodec;
+                        send_recv(
+                            &socket_path,
+                            &codec,
+                            IpcRequest::GetCandlesView {
+                                request_id: Some(70),
+                                symbol: sec,
+                                period,
+                                limit: 100,
+                            },
+                        )
+                        .await
+                    },
+                    |result| match result {
+                        Ok(IpcResponse::CandlesView { view, .. }) => {
+                            Message::EventReceived(IpcEvent::CandlesViewUpdated(view))
+                        }
+                        _ => Message::EventReceived(IpcEvent::Heartbeat { unix_ms: 0 }),
+                    },
+                );
+            }
+            iced::Task::none()
+        }
         Message::EventReceived(event) => {
             if let GuiConnectionState::Connected(ref mut data) = state.connection {
                 data.event_diag.event_count += 1;
@@ -300,7 +337,7 @@ fn view(state: &GuiApp) -> Element<'_, Message> {
                 ]
                 .spacing(8),
             );
-            col = col.push(render_dashboard(data));
+            col = col.push(render_dashboard(data, state));
         }
         GuiConnectionState::Error(err) => {
             col = col.push(
@@ -332,10 +369,11 @@ struct RightPanelData<'a> {
     ticker_store: &'a GuiTickerStore,
     candles_store: &'a GuiCandlesStore,
     timeline_store: &'a GuiTimelineStore,
+    active_candle_period: KlinePeriod,
 }
 
 impl<'a> RightPanelData<'a> {
-    fn from_dashboard(d: &'a GuiDashboardData) -> Self {
+    fn from_dashboard(d: &'a GuiDashboardData, period: KlinePeriod) -> Self {
         Self {
             selected_symbol: &d.selected_symbol,
             quote_store: &d.quote_store,
@@ -344,11 +382,15 @@ impl<'a> RightPanelData<'a> {
             ticker_store: &d.ticker_store,
             candles_store: &d.candles_store,
             timeline_store: &d.timeline_store,
+            active_candle_period: period,
         }
     }
 }
 
-fn render_dashboard<'a>(data: &'a GuiDashboardData) -> iced::widget::Row<'a, Message> {
+fn render_dashboard<'a>(
+    data: &'a GuiDashboardData,
+    state: &GuiApp,
+) -> iced::widget::Row<'a, Message> {
     let left = render_left_panel(
         &data.status,
         &data.basic_quote_policy,
@@ -358,7 +400,7 @@ fn render_dashboard<'a>(data: &'a GuiDashboardData) -> iced::widget::Row<'a, Mes
         &data.timeline_policy,
         &data.watchlist,
     );
-    let right = render_right_panel(RightPanelData::from_dashboard(data));
+    let right = render_right_panel(RightPanelData::from_dashboard(data, state.kline_period));
     row![left, right].spacing(16).padding(4)
 }
 
@@ -598,7 +640,10 @@ fn render_right_panel(rpd: RightPanelData<'_>) -> Column<'_, Message> {
 
     col = col.push(render_event_stream_panel(rpd.event_diag));
     col = col.push(render_live_quotes_panel(rpd.quote_store));
-    col = col.push(render_candles_panel(rpd.candles_store));
+    col = col.push(render_candles_panel(
+        rpd.candles_store,
+        rpd.active_candle_period,
+    ));
     col = col.push(render_timeline_panel(rpd.timeline_store));
     col = col.push(render_ticker_panel(rpd.ticker_store));
     col = col.push(render_order_book_panel(rpd.order_book_store));
@@ -681,10 +726,32 @@ fn render_live_quotes_panel<'a>(store: &'a GuiQuoteStore) -> Column<'a, Message>
 }
 
 /// Render the candles panel (selected symbol, active period only).
-fn render_candles_panel<'a>(store: &'a GuiCandlesStore) -> Column<'a, Message> {
+fn render_candles_panel<'a>(
+    store: &'a GuiCandlesStore,
+    current_period: KlinePeriod,
+) -> Column<'a, Message> {
     let mut col = Column::new().spacing(4);
     col = col.push(text("Candles").size(16));
     col = col.push(row_lab("status:", store.status.clone()));
+
+    // Period selector row
+    let periods = KlinePeriod::all();
+    // Show periods in groups per row (compact)
+    for chunk in periods.chunks(5) {
+        let mut period_row = iced::widget::Row::new().spacing(2);
+        for p in chunk {
+            let is_selected = *p == current_period;
+            let btn = button(text(p.label()).size(10))
+                .on_press(Message::CandlePeriodSelected(*p))
+                .style(if is_selected {
+                    iced::widget::button::primary
+                } else {
+                    iced::widget::button::text
+                });
+            period_row = period_row.push(btn);
+        }
+        col = col.push(period_row);
+    }
     col = col.push(row_lab("period:", store.period_label.clone()));
     if store.items.is_empty() {
         col = col.push(
@@ -1368,10 +1435,7 @@ mod tests {
     use iced::futures::StreamExt;
 
     fn test_security() -> Security {
-        Security {
-            market: moo::Market::Us,
-            code: "AAPL".to_string(),
-        }
+        Security::new(moo::Market::Us, "AAPL")
     }
 
     fn empty_watchlist() -> WatchlistView {
@@ -1534,10 +1598,7 @@ mod tests {
                 empty_message: None,
             },
             selected_symbol: "US.AAPL".into(),
-            selected_security: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            selected_security: Security::new(moo::Market::Us, "AAPL"),
             feeds: GuiFeedSummary {
                 quote_status: "NotRequested".into(),
                 quote_present: false,
@@ -1596,10 +1657,7 @@ mod tests {
                 empty_message: None,
             },
             selected_symbol: "US.AAPL".into(),
-            selected_security: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            selected_security: Security::new(moo::Market::Us, "AAPL"),
             feeds: GuiFeedSummary {
                 quote_status: "NotRequested".into(),
                 quote_present: false,
@@ -1654,10 +1712,7 @@ mod tests {
                 empty_message: None,
             },
             selected_symbol: "US.AAPL".into(),
-            selected_security: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            selected_security: Security::new(moo::Market::Us, "AAPL"),
             feeds: GuiFeedSummary {
                 quote_status: "NotRequested".into(),
                 quote_present: false,
@@ -1716,10 +1771,7 @@ mod tests {
                 empty_message: None,
             },
             selected_symbol: "US.AAPL".into(),
-            selected_security: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            selected_security: Security::new(moo::Market::Us, "AAPL"),
             feeds: GuiFeedSummary {
                 quote_status: "NotRequested".into(),
                 quote_present: false,
@@ -1742,10 +1794,7 @@ mod tests {
         state.connection = GuiConnectionState::Connected(Box::new(dashboard));
 
         let view = moo::SymbolView {
-            symbol: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            symbol: Security::new(moo::Market::Us, "AAPL"),
             display: moo::SymbolDisplay {
                 market: "US".into(),
                 code: "AAPL".into(),
@@ -1818,10 +1867,7 @@ mod tests {
                 empty_message: None,
             },
             selected_symbol: "US.AAPL".into(),
-            selected_security: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            selected_security: Security::new(moo::Market::Us, "AAPL"),
             feeds: GuiFeedSummary {
                 quote_status: "NotRequested".into(),
                 quote_present: false,
@@ -1857,10 +1903,7 @@ mod tests {
                 timeline_policy: moo::TimelinePolicyStats::default(),
             }),
             IpcEvent::OrderBookViewUpdated(moo::OrderBookView {
-                symbol: Security {
-                    market: moo::Market::Us,
-                    code: "AAPL".into(),
-                },
+                symbol: Security::new(moo::Market::Us, "AAPL"),
                 bids: vec![],
                 asks: vec![],
                 update_time: None,
@@ -1868,10 +1911,7 @@ mod tests {
                 status: moo::FeedDataStatus::NotRequested,
             }),
             IpcEvent::TickerViewUpdated(moo::TickerView {
-                symbol: Security {
-                    market: moo::Market::Us,
-                    code: "AAPL".into(),
-                },
+                symbol: Security::new(moo::Market::Us, "AAPL"),
                 items: vec![],
                 freshness: None,
                 status: moo::FeedDataStatus::NotRequested,
@@ -1918,10 +1958,7 @@ mod tests {
                 empty_message: None,
             },
             selected_symbol: "US.AAPL".into(),
-            selected_security: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            selected_security: Security::new(moo::Market::Us, "AAPL"),
             feeds: GuiFeedSummary {
                 quote_status: "NotRequested".into(),
                 quote_present: false,
@@ -1944,10 +1981,7 @@ mod tests {
         state.connection = GuiConnectionState::Connected(Box::new(dashboard));
 
         let ob_view = moo::OrderBookView {
-            symbol: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            symbol: Security::new(moo::Market::Us, "AAPL"),
             bids: vec![
                 moo::OrderBookLevelView {
                     price: "150.10".into(),
@@ -2022,10 +2056,7 @@ mod tests {
                 empty_message: None,
             },
             selected_symbol: "US.AAPL".into(),
-            selected_security: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            selected_security: Security::new(moo::Market::Us, "AAPL"),
             feeds: GuiFeedSummary {
                 quote_status: "NotRequested".into(),
                 quote_present: false,
@@ -2059,10 +2090,7 @@ mod tests {
 
         // Send OrderBookViewUpdated for NVDA (non-selected)
         let ob_view = moo::OrderBookView {
-            symbol: Security {
-                market: moo::Market::Us,
-                code: "NVDA".into(),
-            },
+            symbol: Security::new(moo::Market::Us, "NVDA"),
             bids: vec![],
             asks: vec![],
             update_time: None,
@@ -2090,10 +2118,7 @@ mod tests {
 
         // Update from an OrderBookView with empty sides
         let view = moo::OrderBookView {
-            symbol: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            symbol: Security::new(moo::Market::Us, "AAPL"),
             bids: vec![],
             asks: vec![],
             update_time: None,
@@ -2110,10 +2135,7 @@ mod tests {
     fn order_book_store_preserves_daemon_order() {
         let mut store = GuiOrderBookStore::default();
         let view = moo::OrderBookView {
-            symbol: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            symbol: Security::new(moo::Market::Us, "AAPL"),
             bids: vec![
                 moo::OrderBookLevelView {
                     price: "150.05".into(),
@@ -2168,10 +2190,7 @@ mod tests {
                 empty_message: None,
             },
             selected_symbol: "US.AAPL".into(),
-            selected_security: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            selected_security: Security::new(moo::Market::Us, "AAPL"),
             feeds: GuiFeedSummary {
                 quote_status: "NotRequested".into(),
                 quote_present: false,
@@ -2195,10 +2214,7 @@ mod tests {
 
         // Send an OrderBookViewUpdated for a non-selected symbol
         let ob_view = moo::OrderBookView {
-            symbol: Security {
-                market: moo::Market::Us,
-                code: "NVDA".into(),
-            },
+            symbol: Security::new(moo::Market::Us, "NVDA"),
             bids: vec![],
             asks: vec![],
             update_time: None,
@@ -2242,10 +2258,7 @@ mod tests {
                 empty_message: None,
             },
             selected_symbol: "US.AAPL".into(),
-            selected_security: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            selected_security: Security::new(moo::Market::Us, "AAPL"),
             feeds: GuiFeedSummary {
                 quote_status: "NotRequested".into(),
                 quote_present: false,
@@ -2268,10 +2281,7 @@ mod tests {
         state.connection = GuiConnectionState::Connected(Box::new(dashboard));
 
         let tk_view = moo::TickerView {
-            symbol: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            symbol: Security::new(moo::Market::Us, "AAPL"),
             items: vec![
                 moo::TickerItemView {
                     time: "10:00:01".into(),
@@ -2342,10 +2352,7 @@ mod tests {
                 empty_message: None,
             },
             selected_symbol: "US.AAPL".into(),
-            selected_security: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            selected_security: Security::new(moo::Market::Us, "AAPL"),
             feeds: GuiFeedSummary {
                 quote_status: "NotRequested".into(),
                 quote_present: false,
@@ -2380,10 +2387,7 @@ mod tests {
 
         // Send TickerViewUpdated for NVDA (non-selected)
         let tk_view = moo::TickerView {
-            symbol: Security {
-                market: moo::Market::Us,
-                code: "NVDA".into(),
-            },
+            symbol: Security::new(moo::Market::Us, "NVDA"),
             items: vec![],
             freshness: None,
             status: moo::FeedDataStatus::Live,
@@ -2407,10 +2411,7 @@ mod tests {
         assert_eq!(store.status, "");
 
         let view = moo::TickerView {
-            symbol: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            symbol: Security::new(moo::Market::Us, "AAPL"),
             items: vec![],
             freshness: None,
             status: moo::FeedDataStatus::NotRequested,
@@ -2424,10 +2425,7 @@ mod tests {
     fn ticker_unknown_direction_renders_safe_placeholder() {
         let mut store = GuiTickerStore::default();
         let view = moo::TickerView {
-            symbol: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            symbol: Security::new(moo::Market::Us, "AAPL"),
             items: vec![
                 moo::TickerItemView {
                     time: "10:00:01".into(),
@@ -2461,10 +2459,7 @@ mod tests {
     fn ticker_preserves_daemon_order() {
         let mut store = GuiTickerStore::default();
         let view = moo::TickerView {
-            symbol: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            symbol: Security::new(moo::Market::Us, "AAPL"),
             items: vec![
                 moo::TickerItemView {
                     time: "10:00:01".into(),
@@ -2512,10 +2507,7 @@ mod tests {
                 empty_message: None,
             },
             selected_symbol: "US.AAPL".into(),
-            selected_security: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            selected_security: Security::new(moo::Market::Us, "AAPL"),
             feeds: GuiFeedSummary {
                 quote_status: "NotRequested".into(),
                 quote_present: false,
@@ -2539,10 +2531,7 @@ mod tests {
 
         // Send TickerViewUpdated for a non-selected symbol
         let tk_view = moo::TickerView {
-            symbol: Security {
-                market: moo::Market::Us,
-                code: "NVDA".into(),
-            },
+            symbol: Security::new(moo::Market::Us, "NVDA"),
             items: vec![],
             freshness: None,
             status: moo::FeedDataStatus::Live,
@@ -2583,10 +2572,7 @@ mod tests {
                 empty_message: None,
             },
             selected_symbol: "US.AAPL".into(),
-            selected_security: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            selected_security: Security::new(moo::Market::Us, "AAPL"),
             feeds: GuiFeedSummary {
                 quote_status: "NotRequested".into(),
                 quote_present: false,
@@ -2610,10 +2596,7 @@ mod tests {
 
         // Default kline_period is Min1
         let cv_view = moo::CandlesView {
-            symbol: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            symbol: Security::new(moo::Market::Us, "AAPL"),
             period: KlinePeriod::Min1,
             items: vec![
                 moo::CandleView {
@@ -2685,10 +2668,7 @@ mod tests {
                 empty_message: None,
             },
             selected_symbol: "US.AAPL".into(),
-            selected_security: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            selected_security: Security::new(moo::Market::Us, "AAPL"),
             feeds: GuiFeedSummary {
                 quote_status: "NotRequested".into(),
                 quote_present: false,
@@ -2727,10 +2707,7 @@ mod tests {
 
         // Send CandlesViewUpdated for NVDA (non-selected)
         let cv_view = moo::CandlesView {
-            symbol: Security {
-                market: moo::Market::Us,
-                code: "NVDA".into(),
-            },
+            symbol: Security::new(moo::Market::Us, "NVDA"),
             period: KlinePeriod::Min1,
             items: vec![],
             freshness: None,
@@ -2773,10 +2750,7 @@ mod tests {
                 empty_message: None,
             },
             selected_symbol: "US.AAPL".into(),
-            selected_security: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            selected_security: Security::new(moo::Market::Us, "AAPL"),
             feeds: GuiFeedSummary {
                 quote_status: "NotRequested".into(),
                 quote_present: false,
@@ -2815,10 +2789,7 @@ mod tests {
 
         // Send CandlesViewUpdated for AAPL but with period Day (different from default Min1)
         let cv_view = moo::CandlesView {
-            symbol: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            symbol: Security::new(moo::Market::Us, "AAPL"),
             period: KlinePeriod::Day,
             items: vec![],
             freshness: None,
@@ -2844,10 +2815,7 @@ mod tests {
         assert_eq!(store.period_label, "");
 
         let view = moo::CandlesView {
-            symbol: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            symbol: Security::new(moo::Market::Us, "AAPL"),
             period: KlinePeriod::Min1,
             items: vec![],
             freshness: None,
@@ -2863,10 +2831,7 @@ mod tests {
     fn candles_preserves_daemon_order() {
         let mut store = GuiCandlesStore::default();
         let view = moo::CandlesView {
-            symbol: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            symbol: Security::new(moo::Market::Us, "AAPL"),
             period: KlinePeriod::Min1,
             items: vec![
                 moo::CandleView {
@@ -2921,10 +2886,7 @@ mod tests {
                 empty_message: None,
             },
             selected_symbol: "US.AAPL".into(),
-            selected_security: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            selected_security: Security::new(moo::Market::Us, "AAPL"),
             feeds: GuiFeedSummary {
                 quote_status: "NotRequested".into(),
                 quote_present: false,
@@ -2948,10 +2910,7 @@ mod tests {
 
         // Send CandlesViewUpdated for a different symbol
         let cv_view = moo::CandlesView {
-            symbol: Security {
-                market: moo::Market::Us,
-                code: "NVDA".into(),
-            },
+            symbol: Security::new(moo::Market::Us, "NVDA"),
             period: KlinePeriod::Min1,
             items: vec![],
             freshness: None,
@@ -2993,10 +2952,7 @@ mod tests {
                 empty_message: None,
             },
             selected_symbol: "US.AAPL".into(),
-            selected_security: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            selected_security: Security::new(moo::Market::Us, "AAPL"),
             feeds: GuiFeedSummary {
                 quote_status: "NotRequested".into(),
                 quote_present: false,
@@ -3019,10 +2975,7 @@ mod tests {
         state.connection = GuiConnectionState::Connected(Box::new(dashboard));
 
         let tl_view = moo::TimelineView {
-            symbol: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            symbol: Security::new(moo::Market::Us, "AAPL"),
             items: vec![
                 moo::TimelinePointView {
                     time: "10:00:00".into(),
@@ -3085,10 +3038,7 @@ mod tests {
                 empty_message: None,
             },
             selected_symbol: "US.AAPL".into(),
-            selected_security: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            selected_security: Security::new(moo::Market::Us, "AAPL"),
             feeds: GuiFeedSummary {
                 quote_status: "NotRequested".into(),
                 quote_present: false,
@@ -3123,10 +3073,7 @@ mod tests {
 
         // Send TimelineViewUpdated for NVDA (non-selected)
         let tl_view = moo::TimelineView {
-            symbol: Security {
-                market: moo::Market::Us,
-                code: "NVDA".into(),
-            },
+            symbol: Security::new(moo::Market::Us, "NVDA"),
             items: vec![],
             freshness: None,
             status: moo::FeedDataStatus::Live,
@@ -3150,10 +3097,7 @@ mod tests {
         assert_eq!(store.status, "");
 
         let view = moo::TimelineView {
-            symbol: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            symbol: Security::new(moo::Market::Us, "AAPL"),
             items: vec![],
             freshness: None,
             status: moo::FeedDataStatus::NotRequested,
@@ -3167,10 +3111,7 @@ mod tests {
     fn timeline_missing_optional_fields_use_safe_placeholders() {
         let mut store = GuiTimelineStore::default();
         let view = moo::TimelineView {
-            symbol: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            symbol: Security::new(moo::Market::Us, "AAPL"),
             items: vec![
                 moo::TimelinePointView {
                     time: "10:00:01".into(),
@@ -3199,10 +3140,7 @@ mod tests {
     fn timeline_preserves_daemon_order() {
         let mut store = GuiTimelineStore::default();
         let view = moo::TimelineView {
-            symbol: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            symbol: Security::new(moo::Market::Us, "AAPL"),
             items: vec![
                 moo::TimelinePointView {
                     time: "10:00:01".into(),
@@ -3250,10 +3188,7 @@ mod tests {
                 empty_message: None,
             },
             selected_symbol: "US.AAPL".into(),
-            selected_security: Security {
-                market: moo::Market::Us,
-                code: "AAPL".into(),
-            },
+            selected_security: Security::new(moo::Market::Us, "AAPL"),
             feeds: GuiFeedSummary {
                 quote_status: "NotRequested".into(),
                 quote_present: false,
@@ -3277,10 +3212,7 @@ mod tests {
 
         // Send TimelineViewUpdated for a different symbol
         let tl_view = moo::TimelineView {
-            symbol: Security {
-                market: moo::Market::Us,
-                code: "NVDA".into(),
-            },
+            symbol: Security::new(moo::Market::Us, "NVDA"),
             items: vec![],
             freshness: None,
             status: moo::FeedDataStatus::Live,
@@ -3336,10 +3268,7 @@ mod tests {
 
             // Send SymbolViewUpdated event
             let view = moo::SymbolView {
-                symbol: Security {
-                    market: moo::Market::Us,
-                    code: "AAPL".into(),
-                },
+                symbol: Security::new(moo::Market::Us, "AAPL"),
                 display: moo::SymbolDisplay {
                     market: "US".into(),
                     code: "AAPL".into(),

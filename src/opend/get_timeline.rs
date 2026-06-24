@@ -100,10 +100,7 @@ mod tests {
     use crate::api::Market;
 
     fn test_security() -> Security {
-        Security {
-            market: Market::Us,
-            code: "AAPL".to_string(),
-        }
+        Security::new(Market::Us, "AAPL")
     }
 
     #[test]

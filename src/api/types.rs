@@ -1,7 +1,51 @@
+/// Security type classification (mapped from proto::qot_common::SecurityType).
+/// Used for validation — option-type securities are currently unsupported.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, Default,
+)]
+pub enum SecurityType {
+    #[default]
+    Unknown,
+    Bond,
+    Bwrt,
+    Eqty,
+    Trust,
+    Warrant,
+    Index,
+    Plate,
+    /// Option / derivative
+    Drvt,
+    PlateSet,
+    Future,
+    Forex,
+    Crypto,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct Security {
     pub market: Market,
     pub code: String,
+    pub security_type: SecurityType,
+}
+
+impl Security {
+    /// Construct a Security with the given market and code using default SecurityType.
+    pub fn new(market: Market, code: impl Into<String>) -> Self {
+        Self {
+            market,
+            code: code.into(),
+            security_type: SecurityType::default(),
+        }
+    }
+
+    /// Returns `false` if this security's type is explicitly outside the current
+    /// application scope (e.g. option/derivative). `Unknown` is conservatively
+    /// treated as supported (may be a stock with incomplete metadata).
+    pub fn is_supported_market_data(&self) -> bool {
+        // Currently only Drvt (option/derivative) is outside scope.
+        // This is a product-scope choice, not a daemon-level ban.
+        self.security_type != SecurityType::Drvt
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
@@ -323,25 +367,62 @@ pub enum MarketDataFeed {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum KlinePeriod {
     Min1,
+    Min3,
     Min5,
+    Min10,
     Min15,
     Min30,
+    Min60,
+    Min120,
+    Min180,
+    Min240,
     Day,
     Week,
     Month,
+    Quarter,
+    Year,
 }
 
 impl KlinePeriod {
     pub fn all() -> Vec<Self> {
         vec![
             Self::Min1,
+            Self::Min3,
             Self::Min5,
+            Self::Min10,
             Self::Min15,
             Self::Min30,
+            Self::Min60,
+            Self::Min120,
+            Self::Min180,
+            Self::Min240,
             Self::Day,
             Self::Week,
             Self::Month,
+            Self::Quarter,
+            Self::Year,
         ]
+    }
+
+    /// Display label for the period selector UI.
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::Min1 => "1m",
+            Self::Min3 => "3m",
+            Self::Min5 => "5m",
+            Self::Min10 => "10m",
+            Self::Min15 => "15m",
+            Self::Min30 => "30m",
+            Self::Min60 => "60m",
+            Self::Min120 => "120m",
+            Self::Min180 => "180m",
+            Self::Min240 => "240m",
+            Self::Day => "Day",
+            Self::Week => "Week",
+            Self::Month => "Month",
+            Self::Quarter => "Quarter",
+            Self::Year => "Year",
+        }
     }
 }
 

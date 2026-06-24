@@ -52,10 +52,7 @@ fn architecture_guard_gui_module_does_not_access_opend() {
 
 #[test]
 fn domain_types_do_not_require_generated_proto() {
-    let security = Security {
-        market: Market::Us,
-        code: "AAPL".to_string(),
-    };
+    let security = Security::new(Market::Us, "AAPL");
     assert_eq!(security.code, "AAPL");
 }
 

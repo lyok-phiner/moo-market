@@ -13,10 +13,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let service = DaemonService::new(Arc::clone(&client), "data/phase003-live-subscriptions.json");
     service.start_push_router();
 
-    let security = Security {
-        market: Market::Hk,
-        code: "00700".to_string(),
-    };
+    let security = Security::new(Market::Hk, "00700");
 
     let mut lease1 = service.subscribe_basic(security.clone()).await?;
     println!(

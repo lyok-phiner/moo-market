@@ -41,6 +41,9 @@ pub enum MooError {
 
     #[error("internal error: {0}")]
     Internal(String),
+
+    #[error("service not provided: {0}")]
+    ServiceNotProvided(String),
 }
 
 impl From<prost::DecodeError> for MooError {

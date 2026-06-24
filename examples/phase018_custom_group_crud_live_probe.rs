@@ -15,10 +15,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         std::env::var("MOO_IPC_SOCKET_PATH").unwrap_or_else(|_| "/tmp/moo.sock".to_string());
 
     let codec = JsonIpcCodec;
-    let aapl = Security {
-        market: Market::Us,
-        code: "AAPL".to_string(),
-    };
+    let aapl = Security::new(Market::Us, "AAPL");
 
     println!("=== Phase 018 Custom Group CRUD Live Probe ===");
     println!("socket_path={socket_path}");

@@ -15,10 +15,7 @@ use moo::{
 use tokio::io::duplex;
 
 fn us_aapl() -> Security {
-    Security {
-        market: Market::Us,
-        code: "AAPL".to_string(),
-    }
+    Security::new(Market::Us, "AAPL")
 }
 
 fn sample_watchlist_snapshot() -> WatchlistSnapshot {

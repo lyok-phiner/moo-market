@@ -116,12 +116,20 @@ pub fn sub_type_to_i32(sub_type: &SubType) -> i32 {
 fn kline_sub_type_to_i32(period: KlinePeriod) -> i32 {
     match period {
         KlinePeriod::Min1 => proto::qot_common::SubType::Kl1min as i32,
+        KlinePeriod::Min3 => proto::qot_common::SubType::Kl3min as i32,
         KlinePeriod::Min5 => proto::qot_common::SubType::Kl5min as i32,
+        KlinePeriod::Min10 => proto::qot_common::SubType::Kl10min as i32,
         KlinePeriod::Min15 => proto::qot_common::SubType::Kl15min as i32,
         KlinePeriod::Min30 => proto::qot_common::SubType::Kl30min as i32,
+        KlinePeriod::Min60 => proto::qot_common::SubType::Kl60min as i32,
+        KlinePeriod::Min120 => proto::qot_common::SubType::Kl120min as i32,
+        KlinePeriod::Min180 => proto::qot_common::SubType::Kl180min as i32,
+        KlinePeriod::Min240 => proto::qot_common::SubType::Kl240min as i32,
         KlinePeriod::Day => proto::qot_common::SubType::KlDay as i32,
         KlinePeriod::Week => proto::qot_common::SubType::KlWeek as i32,
         KlinePeriod::Month => proto::qot_common::SubType::KlMonth as i32,
+        KlinePeriod::Quarter => proto::qot_common::SubType::KlQurater as i32,
+        KlinePeriod::Year => proto::qot_common::SubType::KlYear as i32,
     }
 }
 

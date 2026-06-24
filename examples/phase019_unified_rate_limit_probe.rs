@@ -31,10 +31,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let safety_margin_ms = std::env::var("MOO_OPEND_RATE_LIMIT_SAFETY_MARGIN_MS")
         .unwrap_or_else(|_| "200".to_string());
     let codec = JsonIpcCodec;
-    let test_security = Security {
-        market: parse_market(&symbol_market)?,
-        code: symbol_code,
-    };
+    let test_security = Security::new(parse_market(&symbol_market)?, symbol_code);
 
     println!("=== Phase 019 Unified Rate Limit Probe ===");
     println!("socket={socket_path}");

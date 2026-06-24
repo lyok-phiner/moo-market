@@ -32,10 +32,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let server_task = tokio::spawn(async move { server.run().await });
     tokio::time::sleep(Duration::from_millis(100)).await;
 
-    let security = Security {
-        market: Market::Us,
-        code: "AAPL".to_string(),
-    };
+    let security = Security::new(Market::Us, "AAPL");
     let codec = JsonIpcCodec;
 
     println!("scenario1_daemon_started socket_path={socket_path:?}");

@@ -9,10 +9,10 @@ use tokio::net::UnixStream;
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let socket_path =
         std::env::var("MOO_IPC_SOCKET_PATH").unwrap_or_else(|_| "/tmp/moo.sock".into());
-    let symbol = Security {
-        market: Market::Us,
-        code: std::env::var("MOO_PHASE024_SYMBOL").unwrap_or_else(|_| "AAPL".into()),
-    };
+    let symbol = Security::new(
+        Market::Us,
+        std::env::var("MOO_PHASE024_SYMBOL").unwrap_or_else(|_| "AAPL".into()),
+    );
     let period = KlinePeriod::Min1;
     let codec = JsonIpcCodec;
 

@@ -9,10 +9,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let init = client.init_connect().await?;
     println!("init_connect={:?}", init);
 
-    let security = Security {
-        market: Market::Hk,
-        code: "00700".to_string(),
-    };
+    let security = Security::new(Market::Hk, "00700");
     client
         .subscribe(vec![security.clone()], vec![SubType::Basic])
         .await?;

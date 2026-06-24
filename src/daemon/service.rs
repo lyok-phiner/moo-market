@@ -750,12 +750,26 @@ impl DaemonService {
     }
 
     /// Ensure feed leases for a specific owner (called from IPC session).
+    /// Validate that a security is within the current product/service scope.
+    /// Returns `ServiceNotProvided` for instrument types outside application scope.
+    /// The rejection message is product-scope based, not a daemon-level ban.
+    pub fn ensure_supported_watch_security(security: &Security) -> Result<(), MooError> {
+        if !security.is_supported_market_data() {
+            return Err(MooError::ServiceNotProvided(format!(
+                "service not provided for this instrument type: {:?} {}",
+                security.market, security.code
+            )));
+        }
+        Ok(())
+    }
+
     pub async fn ensure_symbol_feeds_for(
         &self,
         owner: FeedLeaseOwner,
         security: Security,
         feeds: Vec<MarketDataFeed>,
     ) -> Result<SymbolView, MooError> {
+        Self::ensure_supported_watch_security(&security)?;
         let (
             should_prepare_basic_quote,
             should_prepare_order_book,

@@ -29,24 +29,15 @@ use moo::{
 use tokio::sync::Mutex;
 
 fn hk_700() -> Security {
-    Security {
-        market: Market::Hk,
-        code: "00700".to_string(),
-    }
+    Security::new(Market::Hk, "00700")
 }
 
 fn us_aapl() -> Security {
-    Security {
-        market: Market::Us,
-        code: "AAPL".to_string(),
-    }
+    Security::new(Market::Us, "AAPL")
 }
 
 fn us_nvda() -> Security {
-    Security {
-        market: Market::Us,
-        code: "NVDA".to_string(),
-    }
+    Security::new(Market::Us, "NVDA")
 }
 
 fn watchlist_group(name: &str) -> WatchlistGroup {
@@ -496,14 +487,8 @@ async fn delayed_unsubscribe_timing_window_can_be_modeled() {
 #[tokio::test]
 async fn default_bootstrap_calls_custom_only_and_auto_subscribes_eligible_symbols() {
     let fake = Arc::new(FakeQuoteClient::default());
-    let us_trust = Security {
-        market: Market::Us,
-        code: "IGV".to_string(),
-    };
-    let us_etf = Security {
-        market: Market::Us,
-        code: "SPY".to_string(),
-    };
+    let us_trust = Security::new(Market::Us, "IGV");
+    let us_etf = Security::new(Market::Us, "SPY");
     fake.set_watchlist(
         vec![
             watchlist_group("RustTest"),
@@ -4138,10 +4123,7 @@ fn encode_get_user_security_request_contains_group_name() {
 
 #[test]
 fn encode_modify_user_security_request_contains_group_name_op_and_security_list() {
-    let sec = Security {
-        market: Market::Us,
-        code: "AAPL".to_string(),
-    };
+    let sec = Security::new(Market::Us, "AAPL");
     let request = moo::opend::watchlist::build_modify_user_security_request(
         "TestGroup",
         WatchlistModifyOp::Add,
@@ -4181,14 +4163,8 @@ fn watchlist_calls_use_official_rate_limit_keys() {
 
 #[test]
 fn watchlist_item_is_auto_subscribe_eligible_helper() {
-    let base = Security {
-        market: Market::Us,
-        code: "TEST".to_string(),
-    };
-    let hk = Security {
-        market: Market::Hk,
-        code: "TEST".to_string(),
-    };
+    let base = Security::new(Market::Us, "TEST");
+    let hk = Security::new(Market::Hk, "TEST");
 
     // US equity is eligible
     assert!(

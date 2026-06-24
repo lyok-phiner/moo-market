@@ -11,12 +11,20 @@ use super::{market_state::to_proto_security, OpendRequester};
 pub const QOT_GET_KL_PROTO_ID: u32 = 3110;
 pub const DEFAULT_REHAB_TYPE: i32 = proto::qot_common::RehabType::None as i32;
 pub const KL_TYPE_1MIN: i32 = proto::qot_common::KlType::KlType1min as i32;
+pub const KL_TYPE_3MIN: i32 = proto::qot_common::KlType::KlType3min as i32;
 pub const KL_TYPE_5MIN: i32 = proto::qot_common::KlType::KlType5min as i32;
+pub const KL_TYPE_10MIN: i32 = proto::qot_common::KlType::KlType10min as i32;
 pub const KL_TYPE_15MIN: i32 = proto::qot_common::KlType::KlType15min as i32;
 pub const KL_TYPE_30MIN: i32 = proto::qot_common::KlType::KlType30min as i32;
+pub const KL_TYPE_60MIN: i32 = proto::qot_common::KlType::KlType60min as i32;
+pub const KL_TYPE_120MIN: i32 = proto::qot_common::KlType::KlType120min as i32;
+pub const KL_TYPE_180MIN: i32 = proto::qot_common::KlType::KlType180min as i32;
+pub const KL_TYPE_240MIN: i32 = proto::qot_common::KlType::KlType240min as i32;
 pub const KL_TYPE_DAY: i32 = proto::qot_common::KlType::Day as i32;
 pub const KL_TYPE_WEEK: i32 = proto::qot_common::KlType::Week as i32;
 pub const KL_TYPE_MONTH: i32 = proto::qot_common::KlType::Month as i32;
+pub const KL_TYPE_QUARTER: i32 = proto::qot_common::KlType::Quarter as i32;
+pub const KL_TYPE_YEAR: i32 = proto::qot_common::KlType::Year as i32;
 pub const DEFAULT_KL_REQUEST_NUM: i32 = 200;
 
 pub async fn get_kline(
@@ -84,12 +92,20 @@ fn build_get_kl_request(
 pub fn kline_period_to_kl_type(period: KlinePeriod) -> Result<i32, MooError> {
     match period {
         KlinePeriod::Min1 => Ok(KL_TYPE_1MIN),
+        KlinePeriod::Min3 => Ok(KL_TYPE_3MIN),
         KlinePeriod::Min5 => Ok(KL_TYPE_5MIN),
+        KlinePeriod::Min10 => Ok(KL_TYPE_10MIN),
         KlinePeriod::Min15 => Ok(KL_TYPE_15MIN),
         KlinePeriod::Min30 => Ok(KL_TYPE_30MIN),
+        KlinePeriod::Min60 => Ok(KL_TYPE_60MIN),
+        KlinePeriod::Min120 => Ok(KL_TYPE_120MIN),
+        KlinePeriod::Min180 => Ok(KL_TYPE_180MIN),
+        KlinePeriod::Min240 => Ok(KL_TYPE_240MIN),
         KlinePeriod::Day => Ok(KL_TYPE_DAY),
         KlinePeriod::Week => Ok(KL_TYPE_WEEK),
         KlinePeriod::Month => Ok(KL_TYPE_MONTH),
+        KlinePeriod::Quarter => Ok(KL_TYPE_QUARTER),
+        KlinePeriod::Year => Ok(KL_TYPE_YEAR),
     }
 }
 
@@ -140,10 +156,7 @@ mod tests {
     use crate::api::Market;
 
     fn test_security() -> Security {
-        Security {
-            market: Market::Us,
-            code: "AAPL".to_string(),
-        }
+        Security::new(Market::Us, "AAPL")
     }
 
     #[test]

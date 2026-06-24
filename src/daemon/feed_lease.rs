@@ -236,24 +236,15 @@ mod tests {
     }
 
     fn us_aapl() -> Security {
-        Security {
-            market: Market::Us,
-            code: "AAPL".to_string(),
-        }
+        Security::new(Market::Us, "AAPL")
     }
 
     fn us_nvda() -> Security {
-        Security {
-            market: Market::Us,
-            code: "NVDA".to_string(),
-        }
+        Security::new(Market::Us, "NVDA")
     }
 
     fn us_msft() -> Security {
-        Security {
-            market: Market::Us,
-            code: "MSFT".to_string(),
-        }
+        Security::new(Market::Us, "MSFT")
     }
 
     // ------------------------------------------------------------------
