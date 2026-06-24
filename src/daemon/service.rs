@@ -2430,9 +2430,27 @@ fn timeline_policy_stats_from_inner(inner: &Inner) -> TimelinePolicyStats {
 
 impl FanoutState for Inner {
     fn route_basic_quote(&mut self, quote: BasicQuote) -> Vec<mpsc::Sender<DaemonEvent>> {
-        self.snapshots.update(quote.clone());
+        let security = quote.security.clone();
+        self.snapshots.update(quote);
+
+        // Emit IpcEvent::SymbolViewUpdated for symbols with active BasicQuote GUI lease
+        if self
+            .feed_leases
+            .has_active_lease(&security, &MarketDataFeed::BasicQuote)
+        {
+            let view = symbol_view(
+                security.clone(),
+                self.snapshots.get(&security).cloned(),
+                self.order_books.contains_key(&security),
+                self.ticker_cache.contains_key(&security),
+                self.timeline_cache.contains_key(&security),
+                |feed| self.feed_leases.has_active_lease(&security, feed),
+            );
+            let _ = self.event_broadcast.send(IpcEvent::SymbolViewUpdated(view));
+        }
+
         self.table
-            .subscribers_for(&quote.security, SubType::Basic)
+            .subscribers_for(&security, SubType::Basic)
             .into_iter()
             .filter_map(|id| self.subscriber_senders.get(&id).cloned())
             .collect()
