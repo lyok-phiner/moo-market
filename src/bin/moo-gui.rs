@@ -14,8 +14,8 @@ use moo::{
     gui::{
         format_symbol, select_symbol, GuiBasicQuotePolicySummary, GuiConnectionState,
         GuiDashboardData, GuiEventDiagnostics, GuiFeedSummary, GuiKlinePolicySummary,
-        GuiOrderBookPolicySummary, GuiQuoteStore, GuiStatusSummary, GuiTickerPolicySummary,
-        GuiTimelinePolicySummary, GuiWatchlistSummary,
+        GuiOrderBookPolicySummary, GuiOrderBookStore, GuiQuoteStore, GuiStatusSummary,
+        GuiTickerPolicySummary, GuiTimelinePolicySummary, GuiWatchlistSummary,
     },
     ipc::{
         read_framed_message, write_framed_message, IpcCodec, JsonIpcCodec, DEFAULT_MAX_FRAME_LEN,
@@ -175,6 +175,14 @@ fn update(state: &mut GuiApp, message: Message) -> iced::Task<Message> {
                     {
                         dashboard.quote_store.upsert_from_symbol_view(view, &label);
                     }
+                    // Populate initial order_book_store from the payload's order book view
+                    if let moo::IpcResponse::OrderBookView { view: ob_view, .. } =
+                        payload.order_book_resp.as_ref()
+                    {
+                        dashboard
+                            .order_book_store
+                            .update_from_order_book_view(ob_view);
+                    }
                     dashboard.event_diag.subscribed = true;
                     state.connection = GuiConnectionState::Connected(Box::new(dashboard));
                 }
@@ -207,6 +215,12 @@ fn update(state: &mut GuiApp, message: Message) -> iced::Task<Message> {
                 if let IpcEvent::SymbolViewUpdated(view) = &event {
                     let label = format_symbol(&view.symbol);
                     data.quote_store.upsert_from_symbol_view(view, &label);
+                }
+                // Update selected-symbol order book panel on matching event
+                if let IpcEvent::OrderBookViewUpdated(view) = &event {
+                    if view.symbol == data.selected_security {
+                        data.order_book_store.update_from_order_book_view(view);
+                    }
                 }
             }
             iced::Task::none()
@@ -286,6 +300,7 @@ fn render_dashboard<'a>(data: &'a GuiDashboardData) -> iced::widget::Row<'a, Mes
         &data.feeds,
         &data.quote_store,
         &data.event_diag,
+        &data.order_book_store,
     );
     row![left, right].spacing(16).padding(4)
 }
@@ -522,6 +537,7 @@ fn render_right_panel<'a>(
     feeds: &'a GuiFeedSummary,
     quote_store: &'a GuiQuoteStore,
     event_diag: &'a GuiEventDiagnostics,
+    order_book_store: &'a GuiOrderBookStore,
 ) -> Column<'a, Message> {
     let mut col = Column::new().spacing(4).width(400);
 
@@ -537,13 +553,6 @@ fn render_right_panel<'a>(
             "present:",
             if feeds.quote_present { "yes" } else { "no" },
         ));
-
-    // Order book
-    col = col
-        .push(text("Order Book").size(14))
-        .push(row_lab("status:", feeds.order_book_status.clone()))
-        .push(row_lab("bids:", feeds.order_book_bids.to_string()))
-        .push(row_lab("asks:", feeds.order_book_asks.to_string()));
 
     // Ticker
     col = col
@@ -635,6 +644,67 @@ fn render_right_panel<'a>(
         }
     }
 
+    // Order Book Panel (selected symbol only)
+    col = col.push(text("Order Book").size(16));
+    col = col.push(row_lab("status:", order_book_store.status.clone()));
+    if let Some(ref t) = order_book_store.update_time {
+        col = col.push(row_lab("updated:", t.clone()));
+    }
+
+    // Asks
+    if order_book_store.asks.is_empty() {
+        col = col.push(
+            text("  No asks.")
+                .size(12)
+                .color(iced::Color::from_rgb(0.6, 0.6, 0.6)),
+        );
+    } else {
+        col = col.push(text("  Asks").size(13));
+        col = col.push(
+            row![
+                text("Price").width(80).size(11),
+                text("Vol").width(65).size(11),
+            ]
+            .spacing(2),
+        );
+        for lv in &order_book_store.asks {
+            col = col.push(
+                row![
+                    text(&lv.price).width(80).size(11),
+                    text(lv.volume.to_string()).width(65).size(11),
+                ]
+                .spacing(2),
+            );
+        }
+    }
+
+    // Bids
+    if order_book_store.bids.is_empty() {
+        col = col.push(
+            text("  No bids.")
+                .size(12)
+                .color(iced::Color::from_rgb(0.6, 0.6, 0.6)),
+        );
+    } else {
+        col = col.push(text("  Bids").size(13));
+        col = col.push(
+            row![
+                text("Price").width(80).size(11),
+                text("Vol").width(65).size(11),
+            ]
+            .spacing(2),
+        );
+        for lv in &order_book_store.bids {
+            col = col.push(
+                row![
+                    text(&lv.price).width(80).size(11),
+                    text(lv.volume.to_string()).width(65).size(11),
+                ]
+                .spacing(2),
+            );
+        }
+    }
+
     col
 }
 
@@ -664,16 +734,6 @@ async fn fetch_all_data(
 
     // 1. GetStatus
     let status = get_status(socket_path, &codec).await?;
-
-    // 1b. SubscribeEvents (once per connection)
-    send_recv(
-        socket_path,
-        &codec,
-        IpcRequest::SubscribeEvents {
-            request_id: Some(1),
-        },
-    )
-    .await?;
 
     // 2. GetWatchlistView
     let watchlist = get_watchlist_view(socket_path, &codec).await?;
@@ -953,6 +1013,7 @@ fn build_dashboard(
         selected_symbol,
         selected_security: payload.selected_symbol.clone(),
         feeds,
+        order_book_store: GuiOrderBookStore::default(),
     }
 }
 
@@ -1340,6 +1401,7 @@ mod tests {
                 timeline_status: "NotRequested".into(),
                 timeline_items: 0,
             },
+            order_book_store: GuiOrderBookStore::default(),
         };
         state.connection = GuiConnectionState::Connected(Box::new(dashboard));
 
@@ -1398,6 +1460,7 @@ mod tests {
                 timeline_status: "NotRequested".into(),
                 timeline_items: 0,
             },
+            order_book_store: GuiOrderBookStore::default(),
         };
         dashboard.event_diag.subscribed = true;
         state.connection = GuiConnectionState::Connected(Box::new(dashboard));
@@ -1452,6 +1515,7 @@ mod tests {
                 timeline_status: "NotRequested".into(),
                 timeline_items: 0,
             },
+            order_book_store: GuiOrderBookStore::default(),
         };
         state.connection = GuiConnectionState::Connected(Box::new(dashboard));
 
@@ -1510,6 +1574,7 @@ mod tests {
                 timeline_status: "NotRequested".into(),
                 timeline_items: 0,
             },
+            order_book_store: GuiOrderBookStore::default(),
         };
         state.connection = GuiConnectionState::Connected(Box::new(dashboard));
 
@@ -1608,6 +1673,7 @@ mod tests {
                 timeline_status: "NotRequested".into(),
                 timeline_items: 0,
             },
+            order_book_store: GuiOrderBookStore::default(),
         };
         state.connection = GuiConnectionState::Connected(Box::new(dashboard));
 
@@ -1656,6 +1722,321 @@ mod tests {
             assert_eq!(data.event_diag.event_count, 4);
             // Quote store should still be empty (none were SymbolViewUpdated)
             assert!(data.quote_store.rows.is_empty());
+        }
+    }
+
+    // --- Order book event handling tests ---
+
+    #[test]
+    fn order_book_view_updated_for_selected_symbol_updates_store() {
+        let mut state = GuiApp::default();
+        let dashboard = GuiDashboardData {
+            socket_path: "/tmp/test.sock".into(),
+            status: GuiStatusSummary {
+                subscriber_count: 0,
+                subscription_count: 0,
+                pending_unsubscribe_count: 0,
+            },
+            basic_quote_policy: GuiBasicQuotePolicySummary::default(),
+            order_book_policy: GuiOrderBookPolicySummary::default(),
+            ticker_policy: GuiTickerPolicySummary::default(),
+            kline_policy: GuiKlinePolicySummary::default(),
+            timeline_policy: GuiTimelinePolicySummary::default(),
+            event_diag: GuiEventDiagnostics::default(),
+            quote_store: GuiQuoteStore::default(),
+            watchlist: GuiWatchlistSummary {
+                source: "CustomGroupsOnly".into(),
+                group_count: 0,
+                total_symbols: 0,
+                groups: vec![],
+                empty_message: None,
+            },
+            selected_symbol: "US.AAPL".into(),
+            selected_security: Security {
+                market: moo::Market::Us,
+                code: "AAPL".into(),
+            },
+            feeds: GuiFeedSummary {
+                quote_status: "NotRequested".into(),
+                quote_present: false,
+                order_book_status: "NotRequested".into(),
+                order_book_bids: 0,
+                order_book_asks: 0,
+                ticker_status: "NotRequested".into(),
+                ticker_items: 0,
+                candles_status: "NotRequested".into(),
+                candles_period: "Min1".into(),
+                candles_items: 0,
+                timeline_status: "NotRequested".into(),
+                timeline_items: 0,
+            },
+            order_book_store: GuiOrderBookStore::default(),
+        };
+        state.connection = GuiConnectionState::Connected(Box::new(dashboard));
+
+        let ob_view = moo::OrderBookView {
+            symbol: Security {
+                market: moo::Market::Us,
+                code: "AAPL".into(),
+            },
+            bids: vec![
+                moo::OrderBookLevelView {
+                    price: "150.10".into(),
+                    volume: 1000,
+                    order_count: Some(5),
+                },
+                moo::OrderBookLevelView {
+                    price: "150.00".into(),
+                    volume: 2000,
+                    order_count: None,
+                },
+            ],
+            asks: vec![moo::OrderBookLevelView {
+                price: "150.20".into(),
+                volume: 1500,
+                order_count: Some(3),
+            }],
+            update_time: Some("10:00:00".into()),
+            freshness: None,
+            status: moo::FeedDataStatus::Live,
+        };
+
+        let event = IpcEvent::OrderBookViewUpdated(ob_view);
+        let _ = update(&mut state, Message::EventReceived(event));
+
+        if let GuiConnectionState::Connected(ref data) = state.connection {
+            // Order book store updated
+            assert_eq!(data.order_book_store.bids.len(), 2);
+            assert_eq!(data.order_book_store.asks.len(), 1);
+            assert_eq!(data.order_book_store.status, "Live");
+            assert_eq!(
+                data.order_book_store.update_time.as_deref(),
+                Some("10:00:00")
+            );
+            // First bid
+            assert_eq!(data.order_book_store.bids[0].price, "150.10");
+            assert_eq!(data.order_book_store.bids[0].volume, 1000);
+            assert_eq!(data.order_book_store.bids[0].order_count, Some(5));
+            // Second bid has no order_count
+            assert_eq!(data.order_book_store.bids[1].order_count, None);
+            // First ask
+            assert_eq!(data.order_book_store.asks[0].price, "150.20");
+            assert_eq!(data.order_book_store.asks[0].volume, 1500);
+            assert_eq!(data.order_book_store.asks[0].order_count, Some(3));
+            // Event diagnostics also updated
+            assert_eq!(data.event_diag.event_count, 1);
+        }
+    }
+
+    #[test]
+    fn order_book_view_updated_non_selected_symbol_does_not_update_store() {
+        let mut state = GuiApp::default();
+        let mut dashboard = GuiDashboardData {
+            socket_path: "/tmp/test.sock".into(),
+            status: GuiStatusSummary {
+                subscriber_count: 0,
+                subscription_count: 0,
+                pending_unsubscribe_count: 0,
+            },
+            basic_quote_policy: GuiBasicQuotePolicySummary::default(),
+            order_book_policy: GuiOrderBookPolicySummary::default(),
+            ticker_policy: GuiTickerPolicySummary::default(),
+            kline_policy: GuiKlinePolicySummary::default(),
+            timeline_policy: GuiTimelinePolicySummary::default(),
+            event_diag: GuiEventDiagnostics::default(),
+            quote_store: GuiQuoteStore::default(),
+            watchlist: GuiWatchlistSummary {
+                source: "CustomGroupsOnly".into(),
+                group_count: 0,
+                total_symbols: 0,
+                groups: vec![],
+                empty_message: None,
+            },
+            selected_symbol: "US.AAPL".into(),
+            selected_security: Security {
+                market: moo::Market::Us,
+                code: "AAPL".into(),
+            },
+            feeds: GuiFeedSummary {
+                quote_status: "NotRequested".into(),
+                quote_present: false,
+                order_book_status: "NotRequested".into(),
+                order_book_bids: 0,
+                order_book_asks: 0,
+                ticker_status: "NotRequested".into(),
+                ticker_items: 0,
+                candles_status: "NotRequested".into(),
+                candles_period: "Min1".into(),
+                candles_items: 0,
+                timeline_status: "NotRequested".into(),
+                timeline_items: 0,
+            },
+            order_book_store: GuiOrderBookStore::default(),
+        };
+        // Set some initial data in the store
+        dashboard.order_book_store.status = "Live".into();
+        dashboard
+            .order_book_store
+            .bids
+            .push(moo::gui::GuiOrderBookSideRowView {
+                price: "150.00".into(),
+                volume: 100,
+                order_count: None,
+            });
+        state.connection = GuiConnectionState::Connected(Box::new(dashboard));
+
+        // Send OrderBookViewUpdated for NVDA (non-selected)
+        let ob_view = moo::OrderBookView {
+            symbol: Security {
+                market: moo::Market::Us,
+                code: "NVDA".into(),
+            },
+            bids: vec![],
+            asks: vec![],
+            update_time: None,
+            freshness: None,
+            status: moo::FeedDataStatus::Live,
+        };
+        let event = IpcEvent::OrderBookViewUpdated(ob_view);
+        let _ = update(&mut state, Message::EventReceived(event));
+
+        if let GuiConnectionState::Connected(ref data) = state.connection {
+            // Store should still have AAPL's data (unchanged)
+            assert_eq!(data.order_book_store.bids.len(), 1);
+            assert_eq!(data.order_book_store.status, "Live");
+            // Event diagnostics updated regardless of symbol
+            assert_eq!(data.event_diag.event_count, 1);
+        }
+    }
+
+    #[test]
+    fn order_book_empty_sides_render_safely() {
+        let mut store = GuiOrderBookStore::default();
+        assert!(store.bids.is_empty());
+        assert!(store.asks.is_empty());
+        assert_eq!(store.status, "");
+
+        // Update from an OrderBookView with empty sides
+        let view = moo::OrderBookView {
+            symbol: Security {
+                market: moo::Market::Us,
+                code: "AAPL".into(),
+            },
+            bids: vec![],
+            asks: vec![],
+            update_time: None,
+            freshness: None,
+            status: moo::FeedDataStatus::NotRequested,
+        };
+        store.update_from_order_book_view(&view);
+        assert!(store.bids.is_empty());
+        assert!(store.asks.is_empty());
+        assert_eq!(store.status, "NotRequested");
+    }
+
+    #[test]
+    fn order_book_store_preserves_daemon_order() {
+        let mut store = GuiOrderBookStore::default();
+        let view = moo::OrderBookView {
+            symbol: Security {
+                market: moo::Market::Us,
+                code: "AAPL".into(),
+            },
+            bids: vec![
+                moo::OrderBookLevelView {
+                    price: "150.05".into(),
+                    volume: 500,
+                    order_count: None,
+                },
+                moo::OrderBookLevelView {
+                    price: "150.00".into(),
+                    volume: 1000,
+                    order_count: None,
+                },
+                moo::OrderBookLevelView {
+                    price: "149.95".into(),
+                    volume: 2000,
+                    order_count: None,
+                },
+            ],
+            asks: vec![],
+            update_time: None,
+            freshness: None,
+            status: moo::FeedDataStatus::Live,
+        };
+        store.update_from_order_book_view(&view);
+        // Must preserve daemon order (best first)
+        assert_eq!(store.bids[0].price, "150.05");
+        assert_eq!(store.bids[1].price, "150.00");
+        assert_eq!(store.bids[2].price, "149.95");
+    }
+
+    #[test]
+    fn order_book_view_updated_still_updates_event_diagnostics() {
+        let mut state = GuiApp::default();
+        let dashboard = GuiDashboardData {
+            socket_path: "/tmp/test.sock".into(),
+            status: GuiStatusSummary {
+                subscriber_count: 0,
+                subscription_count: 0,
+                pending_unsubscribe_count: 0,
+            },
+            basic_quote_policy: GuiBasicQuotePolicySummary::default(),
+            order_book_policy: GuiOrderBookPolicySummary::default(),
+            ticker_policy: GuiTickerPolicySummary::default(),
+            kline_policy: GuiKlinePolicySummary::default(),
+            timeline_policy: GuiTimelinePolicySummary::default(),
+            event_diag: GuiEventDiagnostics::default(),
+            quote_store: GuiQuoteStore::default(),
+            watchlist: GuiWatchlistSummary {
+                source: "CustomGroupsOnly".into(),
+                group_count: 0,
+                total_symbols: 0,
+                groups: vec![],
+                empty_message: None,
+            },
+            selected_symbol: "US.AAPL".into(),
+            selected_security: Security {
+                market: moo::Market::Us,
+                code: "AAPL".into(),
+            },
+            feeds: GuiFeedSummary {
+                quote_status: "NotRequested".into(),
+                quote_present: false,
+                order_book_status: "NotRequested".into(),
+                order_book_bids: 0,
+                order_book_asks: 0,
+                ticker_status: "NotRequested".into(),
+                ticker_items: 0,
+                candles_status: "NotRequested".into(),
+                candles_period: "Min1".into(),
+                candles_items: 0,
+                timeline_status: "NotRequested".into(),
+                timeline_items: 0,
+            },
+            order_book_store: GuiOrderBookStore::default(),
+        };
+        state.connection = GuiConnectionState::Connected(Box::new(dashboard));
+
+        // Send an OrderBookViewUpdated for a non-selected symbol
+        let ob_view = moo::OrderBookView {
+            symbol: Security {
+                market: moo::Market::Us,
+                code: "NVDA".into(),
+            },
+            bids: vec![],
+            asks: vec![],
+            update_time: None,
+            freshness: None,
+            status: moo::FeedDataStatus::Live,
+        };
+        let event = IpcEvent::OrderBookViewUpdated(ob_view);
+        let _ = update(&mut state, Message::EventReceived(event));
+
+        if let GuiConnectionState::Connected(ref data) = state.connection {
+            // Diagnostics updated even for non-selected symbol
+            assert_eq!(data.event_diag.event_count, 1);
+            assert!(data.event_diag.last_event_type.is_some());
         }
     }
 

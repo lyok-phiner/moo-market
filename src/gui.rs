@@ -7,8 +7,8 @@
 //! All types are `Clone` + `Debug` and serialization-friendly.
 
 use crate::{
-    BasicQuotePolicyStats, KlinePolicyStats, Market, OrderBookPolicyStats, Security, SymbolView,
-    TickerPolicyStats, TimelinePolicyStats, WatchlistView,
+    BasicQuotePolicyStats, KlinePolicyStats, Market, OrderBookPolicyStats, OrderBookView, Security,
+    SymbolView, TickerPolicyStats, TimelinePolicyStats, WatchlistView,
 };
 
 // ---------------------------------------------------------------------------
@@ -103,6 +103,7 @@ pub struct GuiDashboardData {
     pub feeds: GuiFeedSummary,
     pub event_diag: GuiEventDiagnostics,
     pub quote_store: GuiQuoteStore,
+    pub order_book_store: GuiOrderBookStore,
 }
 
 // ---------------------------------------------------------------------------
@@ -319,6 +320,53 @@ impl GuiQuoteStore {
             status: format!("{:?}", view.feed_status.basic_quote),
         };
         self.rows.insert(label.to_string(), row);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Order book store
+// ---------------------------------------------------------------------------
+
+/// A single row in an order book side (bid or ask).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiOrderBookSideRowView {
+    pub price: String,
+    pub volume: i64,
+    pub order_count: Option<i64>,
+}
+
+/// GUI-side order book store for the selected symbol.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GuiOrderBookStore {
+    pub bids: Vec<GuiOrderBookSideRowView>,
+    pub asks: Vec<GuiOrderBookSideRowView>,
+    pub status: String,
+    pub update_time: Option<String>,
+}
+
+impl GuiOrderBookStore {
+    /// Update the store from a daemon-projected OrderBookView.
+    pub fn update_from_order_book_view(&mut self, view: &OrderBookView) {
+        self.bids = view
+            .bids
+            .iter()
+            .map(|lv| GuiOrderBookSideRowView {
+                price: lv.price.clone(),
+                volume: lv.volume,
+                order_count: lv.order_count,
+            })
+            .collect();
+        self.asks = view
+            .asks
+            .iter()
+            .map(|lv| GuiOrderBookSideRowView {
+                price: lv.price.clone(),
+                volume: lv.volume,
+                order_count: lv.order_count,
+            })
+            .collect();
+        self.status = format!("{:?}", view.status);
+        self.update_time = view.update_time.clone();
     }
 }
 
@@ -583,6 +631,7 @@ mod tests {
                 timeline_status: "NotRequested".into(),
                 timeline_items: 0,
             },
+            order_book_store: GuiOrderBookStore::default(),
         };
         let state = GuiConnectionState::Connected(Box::new(data));
         assert!(
