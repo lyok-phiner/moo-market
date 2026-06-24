@@ -4,6 +4,7 @@ pub mod config;
 pub mod daemon;
 pub mod error;
 pub mod gui;
+pub mod gui_client;
 pub mod ipc;
 pub mod opend;
 pub mod panels;
