@@ -19,7 +19,7 @@ use moo::{
         read_framed_message, write_framed_message, IpcCodec, JsonIpcCodec, DEFAULT_MAX_FRAME_LEN,
     },
     panels::{self, ChartViewMode},
-    IpcEvent, IpcMessage, IpcRequest, IpcResponse, KlinePeriod, Security,
+    IpcEvent, IpcMessage, IpcRequest, IpcResponse, KlinePeriod, Market, Security,
 };
 
 use candle::CandleOverlay;
@@ -53,6 +53,8 @@ enum Message {
     ChartViewModeSelected(ChartViewMode),
     /// Watchlist text input changed (local-only).
     WatchlistInputChanged(String),
+    /// Watchlist input market selector changed (local-only).
+    WatchlistInputMarketSelected(Market),
     /// User requested to add the typed symbol.
     WatchlistAddRequested,
     /// User requested to remove a symbol from the watchlist display.
@@ -92,6 +94,7 @@ struct GuiApp {
     candle_overlay: CandleOverlay,
     watchlist_input: String,
     watchlist_error: Option<String>,
+    watchlist_input_market: Market,
 }
 
 impl Default for GuiApp {
@@ -108,6 +111,7 @@ impl Default for GuiApp {
             candle_overlay: CandleOverlay::None,
             watchlist_input: String::new(),
             watchlist_error: None,
+            watchlist_input_market: Market::Us,
         }
     }
 }
@@ -152,6 +156,11 @@ fn update(state: &mut GuiApp, message: Message) -> iced::Task<Message> {
         Message::ChartViewModeSelected(mode) => handle_chart_view_mode_selected(state, mode),
         Message::CandleOverlaySelected(overlay) => handle_candle_overlay_selected(state, overlay),
         Message::WatchlistInputChanged(input) => handle_watchlist_input_changed(state, input),
+        Message::WatchlistInputMarketSelected(market) => {
+            state.watchlist_input_market = market;
+            state.watchlist_error = None;
+            iced::Task::none()
+        }
         Message::WatchlistAddRequested => handle_watchlist_add_requested(state),
         Message::WatchlistRemoveRequested(sym) => handle_watchlist_remove_requested(state, sym),
         Message::WatchlistRemoveResult { symbol, result } => {
@@ -344,7 +353,10 @@ fn handle_watchlist_input_changed(state: &mut GuiApp, input: String) -> iced::Ta
 
 /// Watchlist add requested: normalize input, check duplicates, perform one-shot add.
 fn handle_watchlist_add_requested(state: &mut GuiApp) -> iced::Task<Message> {
-    let symbol = match moo::gui::normalize_watchlist_symbol_input(&state.watchlist_input) {
+    let symbol = match moo::gui::normalize_watchlist_symbol_input(
+        &state.watchlist_input,
+        state.watchlist_input_market.clone(),
+    ) {
         Ok(sym) => sym,
         Err(err) => {
             state.watchlist_error = Some(err);
@@ -636,10 +648,12 @@ fn render_dashboard<'a>(
         &data.watchlist,
         &state.watchlist_input,
         state.watchlist_error.as_deref(),
+        state.watchlist_input_market.clone(),
         Message::SelectSymbol,
         Message::WatchlistInputChanged,
         || Message::WatchlistAddRequested,
         Message::WatchlistRemoveRequested,
+        Message::WatchlistInputMarketSelected,
     );
     let rpd = panels::RightPanelData {
         selected_symbol: &data.selected_symbol,
@@ -2934,5 +2948,88 @@ mod tests {
         // Must return no task (no fetch on keystroke)
         drop(task);
         assert_eq!(state.watchlist_input, "TEST");
+    }
+
+    // --- Market selector tests ---
+
+    #[test]
+    fn watchlist_input_market_default_is_us() {
+        let state = GuiApp::default();
+        assert_eq!(state.watchlist_input_market, Market::Us);
+    }
+
+    #[test]
+    fn watchlist_market_selected_updates_state_no_fetch() {
+        let mut state = GuiApp::default();
+        let task = update(
+            &mut state,
+            Message::WatchlistInputMarketSelected(Market::Hk),
+        );
+        assert_eq!(state.watchlist_input_market, Market::Hk);
+        drop(task); // no task = no fetch
+    }
+
+    #[test]
+    fn watchlist_market_selected_clears_error() {
+        let mut state = GuiApp {
+            watchlist_error: Some("old error".into()),
+            ..GuiApp::default()
+        };
+        let _ = update(
+            &mut state,
+            Message::WatchlistInputMarketSelected(Market::Cn),
+        );
+        assert_eq!(state.watchlist_input_market, Market::Cn);
+        assert_eq!(state.watchlist_error, None);
+    }
+
+    #[test]
+    fn watchlist_market_change_does_not_affect_input_text() {
+        let mut state = GuiApp {
+            watchlist_input: "AAPL".into(),
+            ..GuiApp::default()
+        };
+        let _ = update(
+            &mut state,
+            Message::WatchlistInputMarketSelected(Market::Hk),
+        );
+        // Input text unchanged
+        assert_eq!(state.watchlist_input, "AAPL");
+        // Market updated
+        assert_eq!(state.watchlist_input_market, Market::Hk);
+    }
+
+    #[test]
+    fn watchlist_add_uses_selected_market_for_bare_symbol() {
+        // With Market::Hk selected, bare "00700" should normalize to HK.00700
+        let state = GuiApp {
+            watchlist_input: "00700".into(),
+            watchlist_input_market: Market::Hk,
+            ..GuiApp::default()
+        };
+        let result = moo::gui::normalize_watchlist_symbol_input(
+            &state.watchlist_input,
+            state.watchlist_input_market,
+        );
+        let sym = result.unwrap();
+        assert_eq!(sym.code, "00700");
+        assert_eq!(sym.market, Market::Hk);
+    }
+
+    #[test]
+    fn watchlist_add_prefixed_symbol_overrides_market() {
+        // With Market::Hk selected, prefixed "US.AAPL" should still use US
+        let state = GuiApp {
+            watchlist_input: "US.AAPL".into(),
+            watchlist_input_market: Market::Hk,
+            ..GuiApp::default()
+        };
+        let result = moo::gui::normalize_watchlist_symbol_input(
+            &state.watchlist_input,
+            state.watchlist_input_market,
+        );
+        let sym = result.unwrap();
+        assert_eq!(sym.code, "AAPL");
+        assert_eq!(sym.market, Market::Us);
     }
 }

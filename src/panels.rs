@@ -50,10 +50,12 @@ pub fn render_left_panel<'a, M>(
     wl: &'a GuiWatchlistSummary,
     watchlist_input: &'a str,
     watchlist_error: Option<&'a str>,
+    watchlist_market: crate::Market,
     on_symbol_select: impl Fn(crate::Security) -> M + 'a,
     on_watchlist_input_changed: impl Fn(String) -> M + 'a,
     on_watchlist_add: impl Fn() -> M + 'a,
     on_watchlist_remove: impl Fn(crate::Security) -> M + 'a,
+    on_watchlist_market_selected: impl Fn(crate::Market) -> M + 'a,
 ) -> Column<'a, M>
 where
     M: Clone + Send + 'static,
@@ -216,8 +218,32 @@ where
     col = col.push(row_lab("groups:", wl.group_count.to_string()));
     col = col.push(row_lab("total symbols:", wl.total_symbols.to_string()));
 
+    // Market selector buttons
+    let markets = [crate::Market::Us, crate::Market::Hk, crate::Market::Cn];
+    let mut market_row = iced::widget::Row::new().spacing(4);
+    market_row = market_row.push(text("Market:").size(13));
+    for mk in &markets {
+        let is_selected = *mk == watchlist_market;
+        let btn = button(text(format!("{mk:?}")).size(11))
+            .on_press(on_watchlist_market_selected(mk.clone()))
+            .style(if is_selected {
+                iced::widget::button::primary
+            } else {
+                iced::widget::button::text
+            });
+        market_row = market_row.push(btn);
+    }
+    col = col.push(market_row);
+
+    // Hint text
+    col = col.push(
+        text("Examples: AAPL, US.AAPL, HK.00700, SH.600000, SZ.000001")
+            .size(10)
+            .color(iced::Color::from_rgb(0.5, 0.5, 0.5)),
+    );
+
     // Watchlist input controls
-    let input_widget = iced::widget::text_input("Add symbol (e.g. AAPL)", watchlist_input)
+    let input_widget = iced::widget::text_input("Add symbol", watchlist_input)
         .on_input(on_watchlist_input_changed)
         .size(14);
     let add_btn = button(text("Add").size(12))
