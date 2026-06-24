@@ -1,8 +1,9 @@
-// Phase 029: Iced GUI Interactive Symbol Selection
-//
-// Two-panel dashboard with clickable watchlist symbols.
-// Clicking a symbol releases old feeds, ensures new feeds, and refreshes.
-// Communicates only with daemon IPC. No OpenD access.
+// App orchestration: boot, update, view, event reader bridge, and tests.
+// Architecture:  moo-gui.rs owns app-layer concerns only.
+//               gui_client owns one-shot IPC helpers.
+//               gui owns store types and apply_event_to_dashboard.
+//               panels owns side-effect-free rendering.
+//               chart owns rendering math and tests.
 
 use std::time::Duration;
 
@@ -20,6 +21,8 @@ use moo::{
     panels::{self, ChartViewMode},
     IpcEvent, IpcMessage, IpcRequest, IpcResponse, KlinePeriod, Security,
 };
+
+use candle::CandleOverlay;
 
 // ---------------------------------------------------------------------------
 // Message
@@ -53,9 +56,6 @@ enum Message {
 // ---------------------------------------------------------------------------
 // State
 // ---------------------------------------------------------------------------
-
-/// Chart view mode for the selected-symbol detail panel.
-use candle::CandleOverlay;
 
 /// Hover state for candlestick chart crosshair.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -126,164 +126,189 @@ fn boot() -> (GuiApp, iced::Task<Message>) {
 
 fn update(state: &mut GuiApp, message: Message) -> iced::Task<Message> {
     match message {
-        Message::Connect | Message::Refresh => {
-            state.connection = GuiConnectionState::Connecting;
-            let socket_path = state.socket_path.clone();
-            let kline_period = state.kline_period;
-            let ticker_limit = state.ticker_limit;
-            let candle_limit = state.candle_limit;
-            iced::Task::perform(
-                async move {
-                    gui_client::fetch_all_data(
-                        &socket_path,
-                        kline_period,
-                        ticker_limit,
-                        candle_limit,
-                    )
-                    .await
-                },
-                Message::IpcResult,
+        Message::Connect | Message::Refresh => handle_connect_or_refresh(state),
+        Message::SelectSymbol(sym) => handle_select_symbol(state, sym),
+        Message::IpcResult(result) => handle_ipc_result(state, result),
+        Message::EventReaderReady => handle_event_reader_ready(state),
+        Message::EventReaderDisconnected => handle_event_reader_disconnected(state),
+        Message::CandlePeriodSelected(period) => handle_candle_period_selected(state, period),
+        Message::ChartViewModeSelected(mode) => handle_chart_view_mode_selected(state, mode),
+        Message::CandleOverlaySelected(overlay) => handle_candle_overlay_selected(state, overlay),
+        Message::EventReceived(event) => handle_event_received(state, event),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Update handlers
+// ---------------------------------------------------------------------------
+
+/// Connect/refresh: one-shot fetch of all data for current symbol.
+fn handle_connect_or_refresh(state: &mut GuiApp) -> iced::Task<Message> {
+    state.connection = GuiConnectionState::Connecting;
+    let socket_path = state.socket_path.clone();
+    let kline_period = state.kline_period;
+    let ticker_limit = state.ticker_limit;
+    let candle_limit = state.candle_limit;
+    iced::Task::perform(
+        async move {
+            gui_client::fetch_all_data(&socket_path, kline_period, ticker_limit, candle_limit).await
+        },
+        Message::IpcResult,
+    )
+}
+
+/// Symbol selection: one-shot switch that releases old feeds, ensures new feeds.
+fn handle_select_symbol(state: &mut GuiApp, new_sym: Security) -> iced::Task<Message> {
+    if state.currently_selected.as_ref() == Some(&new_sym) {
+        return iced::Task::none();
+    }
+    state.connection = GuiConnectionState::Connecting;
+    let socket_path = state.socket_path.clone();
+    let old_sym = state.currently_selected.clone();
+    let kline_period = state.kline_period;
+    let ticker_limit = state.ticker_limit;
+    let candle_limit = state.candle_limit;
+    iced::Task::perform(
+        async move {
+            gui_client::switch_symbol(
+                &socket_path,
+                old_sym.as_ref(),
+                &new_sym,
+                kline_period,
+                ticker_limit,
+                candle_limit,
             )
-        }
-        Message::SelectSymbol(new_sym) => {
-            // Skip if the same symbol is already selected
-            if state.currently_selected.as_ref() == Some(&new_sym) {
-                return iced::Task::none();
+            .await
+        },
+        Message::IpcResult,
+    )
+}
+
+/// IPC result: populate dashboard from payload or set error state.
+fn handle_ipc_result(
+    state: &mut GuiApp,
+    result: Result<Box<gui_client::IpcPayload>, String>,
+) -> iced::Task<Message> {
+    match result {
+        Ok(payload) => {
+            let sec = payload.selected_symbol.clone();
+            state.currently_selected = Some(sec);
+            let mut dashboard = gui_client::build_dashboard(
+                &payload,
+                &state.socket_path,
+                state.currently_selected.as_ref(),
+            );
+            let label = format_symbol(&payload.selected_symbol);
+            if let moo::IpcResponse::SymbolView { view, .. } = payload.symbol_resp.as_ref() {
+                dashboard.quote_store.upsert_from_symbol_view(view, &label);
             }
-            state.connection = GuiConnectionState::Connecting;
-            let socket_path = state.socket_path.clone();
-            let old_sym = state.currently_selected.clone();
-            let kline_period = state.kline_period;
-            let ticker_limit = state.ticker_limit;
-            let candle_limit = state.candle_limit;
-            iced::Task::perform(
-                async move {
-                    gui_client::switch_symbol(
-                        &socket_path,
-                        old_sym.as_ref(),
-                        &new_sym,
-                        kline_period,
-                        ticker_limit,
-                        candle_limit,
-                    )
-                    .await
-                },
-                Message::IpcResult,
-            )
-        }
-        Message::IpcResult(result) => {
-            match result {
-                Ok(payload) => {
-                    let sec = payload.selected_symbol.clone();
-                    state.currently_selected = Some(sec);
-                    let mut dashboard = gui_client::build_dashboard(
-                        &payload,
-                        &state.socket_path,
-                        state.currently_selected.as_ref(),
-                    );
-                    // Populate initial quote_store from the payload's symbol view
-                    let label = format_symbol(&payload.selected_symbol);
-                    if let moo::IpcResponse::SymbolView { view, .. } = payload.symbol_resp.as_ref()
-                    {
-                        dashboard.quote_store.upsert_from_symbol_view(view, &label);
-                    }
-                    // Populate initial order_book_store from the payload's order book view
-                    if let moo::IpcResponse::OrderBookView { view: ob_view, .. } =
-                        payload.order_book_resp.as_ref()
-                    {
-                        dashboard
-                            .order_book_store
-                            .update_from_order_book_view(ob_view);
-                    }
-                    // Populate initial ticker_store from the payload's ticker view
-                    if let moo::IpcResponse::TickerView { view: tk_view, .. } =
-                        payload.ticker_resp.as_ref()
-                    {
-                        dashboard.ticker_store.update_from_ticker_view(tk_view);
-                    }
-                    // Populate initial candles_store from the payload's candles view
-                    if let moo::IpcResponse::CandlesView { view: cv_view, .. } =
-                        payload.candles_resp.as_ref()
-                    {
-                        dashboard.candles_store.update_from_candles_view(cv_view);
-                    }
-                    // Populate initial timeline_store from the payload's timeline view
-                    if let moo::IpcResponse::TimelineView { view: tl_view, .. } =
-                        payload.timeline_resp.as_ref()
-                    {
-                        dashboard.timeline_store.update_from_timeline_view(tl_view);
-                    }
-                    dashboard.event_diag.subscribed = true;
-                    state.connection = GuiConnectionState::Connected(Box::new(dashboard));
-                }
-                Err(err) => {
-                    state.connection = GuiConnectionState::Error(err);
-                }
+            if let moo::IpcResponse::OrderBookView { view: ob_view, .. } =
+                payload.order_book_resp.as_ref()
+            {
+                dashboard
+                    .order_book_store
+                    .update_from_order_book_view(ob_view);
             }
-            iced::Task::none()
-        }
-        Message::EventReaderReady => {
-            if let GuiConnectionState::Connected(ref mut data) = state.connection {
-                data.event_diag.subscribed = true;
+            if let moo::IpcResponse::TickerView { view: tk_view, .. } = payload.ticker_resp.as_ref()
+            {
+                dashboard.ticker_store.update_from_ticker_view(tk_view);
             }
-            iced::Task::none()
-        }
-        Message::EventReaderDisconnected => {
-            if let GuiConnectionState::Connected(ref mut data) = state.connection {
-                data.event_diag.subscribed = false;
+            if let moo::IpcResponse::CandlesView { view: cv_view, .. } =
+                payload.candles_resp.as_ref()
+            {
+                dashboard.candles_store.update_from_candles_view(cv_view);
             }
-            iced::Task::none()
-        }
-        Message::CandlePeriodSelected(new_period) => {
-            if new_period == state.kline_period {
-                return iced::Task::none();
+            if let moo::IpcResponse::TimelineView { view: tl_view, .. } =
+                payload.timeline_resp.as_ref()
+            {
+                dashboard.timeline_store.update_from_timeline_view(tl_view);
             }
-            state.kline_period = new_period;
-            // One-shot refresh of candle view for selected symbol
-            if let GuiConnectionState::Connected(ref data) = state.connection {
-                let socket_path = state.socket_path.clone();
-                let sec = data.selected_security.clone();
-                let period = new_period;
-                return iced::Task::perform(
-                    async move {
-                        let codec = JsonIpcCodec;
-                        gui_client::send_recv(
-                            &socket_path,
-                            &codec,
-                            IpcRequest::GetCandlesView {
-                                request_id: Some(70),
-                                symbol: sec,
-                                period,
-                                limit: 100,
-                            },
-                        )
-                        .await
-                    },
-                    |result| match result {
-                        Ok(IpcResponse::CandlesView { view, .. }) => {
-                            Message::EventReceived(IpcEvent::CandlesViewUpdated(view))
-                        }
-                        _ => Message::EventReceived(IpcEvent::Heartbeat { unix_ms: 0 }),
-                    },
-                );
-            }
-            iced::Task::none()
+            dashboard.event_diag.subscribed = true;
+            state.connection = GuiConnectionState::Connected(Box::new(dashboard));
         }
-        Message::ChartViewModeSelected(mode) => {
-            state.chart_view_mode = mode;
-            iced::Task::none()
-        }
-        Message::CandleOverlaySelected(overlay) => {
-            state.candle_overlay = overlay;
-            iced::Task::none()
-        }
-        Message::EventReceived(event) => {
-            if let GuiConnectionState::Connected(ref mut data) = state.connection {
-                moo::gui::apply_event_to_dashboard(&event, data, state.kline_period);
-            }
-            iced::Task::none()
+        Err(err) => {
+            state.connection = GuiConnectionState::Error(err);
         }
     }
+    iced::Task::none()
+}
+
+/// Event reader ready: local-only state update (no fetch).
+fn handle_event_reader_ready(state: &mut GuiApp) -> iced::Task<Message> {
+    if let GuiConnectionState::Connected(ref mut data) = state.connection {
+        data.event_diag.subscribed = true;
+    }
+    iced::Task::none()
+}
+
+/// Event reader disconnected: local-only state update (no fetch).
+fn handle_event_reader_disconnected(state: &mut GuiApp) -> iced::Task<Message> {
+    if let GuiConnectionState::Connected(ref mut data) = state.connection {
+        data.event_diag.subscribed = false;
+    }
+    iced::Task::none()
+}
+
+/// Candle period selected: one-shot fetch of candles for selected symbol and period.
+fn handle_candle_period_selected(
+    state: &mut GuiApp,
+    new_period: KlinePeriod,
+) -> iced::Task<Message> {
+    if new_period == state.kline_period {
+        return iced::Task::none();
+    }
+    state.kline_period = new_period;
+    if let GuiConnectionState::Connected(ref data) = state.connection {
+        let socket_path = state.socket_path.clone();
+        let sec = data.selected_security.clone();
+        let period = new_period;
+        return iced::Task::perform(
+            async move {
+                let codec = JsonIpcCodec;
+                gui_client::send_recv(
+                    &socket_path,
+                    &codec,
+                    IpcRequest::GetCandlesView {
+                        request_id: Some(70),
+                        symbol: sec,
+                        period,
+                        limit: 100,
+                    },
+                )
+                .await
+            },
+            |result| match result {
+                Ok(IpcResponse::CandlesView { view, .. }) => {
+                    Message::EventReceived(IpcEvent::CandlesViewUpdated(view))
+                }
+                _ => Message::EventReceived(IpcEvent::Heartbeat { unix_ms: 0 }),
+            },
+        );
+    }
+    iced::Task::none()
+}
+
+/// Chart view mode selected: local-only state update (no fetch).
+fn handle_chart_view_mode_selected(state: &mut GuiApp, mode: ChartViewMode) -> iced::Task<Message> {
+    state.chart_view_mode = mode;
+    iced::Task::none()
+}
+
+/// Candle overlay selected: local-only state update (no fetch).
+fn handle_candle_overlay_selected(
+    state: &mut GuiApp,
+    overlay: CandleOverlay,
+) -> iced::Task<Message> {
+    state.candle_overlay = overlay;
+    iced::Task::none()
+}
+
+/// Event received: dispatch to store/event logic, then return none.
+fn handle_event_received(state: &mut GuiApp, event: IpcEvent) -> iced::Task<Message> {
+    if let GuiConnectionState::Connected(ref mut data) = state.connection {
+        moo::gui::apply_event_to_dashboard(&event, data, state.kline_period);
+    }
+    iced::Task::none()
 }
 
 fn view(state: &GuiApp) -> Element<'_, Message> {
@@ -378,14 +403,7 @@ fn render_dashboard<'a>(
     row![left, right].spacing(16).padding(4)
 }
 // ---------------------------------------------------------------------------
-// Right panel: selected symbol + feeds
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// IPC data fetching
-// ---------------------------------------------------------------------------
-
-// Continuous event reader (dedicated long-lived connection)
+// Event reader bridge
 // ---------------------------------------------------------------------------
 
 /// Builder for the event reader subscription stream.
@@ -500,7 +518,6 @@ mod tests {
         }
     }
 
-    #[allow(dead_code)]
     fn make_dashboard() -> GuiDashboardData {
         GuiDashboardData {
             socket_path: "/tmp/test.sock".into(),
@@ -543,6 +560,27 @@ mod tests {
             ticker_store: GuiTickerStore::default(),
             candles_store: GuiCandlesStore::default(),
             timeline_store: GuiTimelineStore::default(),
+        }
+    }
+
+    /// Convenience: create a `GuiApp` in Connected state with a default dashboard.
+    fn make_connected_state() -> GuiApp {
+        GuiApp {
+            connection: GuiConnectionState::Connected(Box::new(make_dashboard())),
+            ..GuiApp::default()
+        }
+    }
+
+    /// Convenience: create a `GuiApp` in Connected state with a modified dashboard.
+    fn make_connected_state_with<F>(f: F) -> GuiApp
+    where
+        F: FnOnce(&mut GuiDashboardData),
+    {
+        let mut dashboard = make_dashboard();
+        f(&mut dashboard);
+        GuiApp {
+            connection: GuiConnectionState::Connected(Box::new(dashboard)),
+            ..GuiApp::default()
         }
     }
 
@@ -672,50 +710,7 @@ mod tests {
 
     #[test]
     fn event_reader_ready_sets_subscribed() {
-        let mut state = GuiApp::default();
-        let dashboard = GuiDashboardData {
-            socket_path: "/tmp/test.sock".into(),
-            status: GuiStatusSummary {
-                subscriber_count: 0,
-                subscription_count: 0,
-                pending_unsubscribe_count: 0,
-            },
-            basic_quote_policy: GuiBasicQuotePolicySummary::default(),
-            order_book_policy: GuiOrderBookPolicySummary::default(),
-            ticker_policy: GuiTickerPolicySummary::default(),
-            kline_policy: GuiKlinePolicySummary::default(),
-            timeline_policy: GuiTimelinePolicySummary::default(),
-            event_diag: GuiEventDiagnostics::default(),
-            quote_store: GuiQuoteStore::default(),
-            watchlist: GuiWatchlistSummary {
-                source: "CustomGroupsOnly".into(),
-                group_count: 0,
-                total_symbols: 0,
-                groups: vec![],
-                empty_message: None,
-            },
-            selected_symbol: "US.AAPL".into(),
-            selected_security: Security::new(moo::Market::Us, "AAPL"),
-            feeds: GuiFeedSummary {
-                quote_status: "NotRequested".into(),
-                quote_present: false,
-                order_book_status: "NotRequested".into(),
-                order_book_bids: 0,
-                order_book_asks: 0,
-                ticker_status: "NotRequested".into(),
-                ticker_items: 0,
-                candles_status: "NotRequested".into(),
-                candles_period: "Min1".into(),
-                candles_items: 0,
-                timeline_status: "NotRequested".into(),
-                timeline_items: 0,
-            },
-            order_book_store: GuiOrderBookStore::default(),
-            ticker_store: GuiTickerStore::default(),
-            candles_store: GuiCandlesStore::default(),
-            timeline_store: GuiTimelineStore::default(),
-        };
-        state.connection = GuiConnectionState::Connected(Box::new(dashboard));
+        let mut state = make_connected_state();
 
         // Initial: not subscribed
         if let GuiConnectionState::Connected(ref data) = state.connection {
@@ -731,51 +726,9 @@ mod tests {
 
     #[test]
     fn event_reader_disconnected_clears_subscribed() {
-        let mut state = GuiApp::default();
-        let mut dashboard = GuiDashboardData {
-            socket_path: "/tmp/test.sock".into(),
-            status: GuiStatusSummary {
-                subscriber_count: 0,
-                subscription_count: 0,
-                pending_unsubscribe_count: 0,
-            },
-            basic_quote_policy: GuiBasicQuotePolicySummary::default(),
-            order_book_policy: GuiOrderBookPolicySummary::default(),
-            ticker_policy: GuiTickerPolicySummary::default(),
-            kline_policy: GuiKlinePolicySummary::default(),
-            timeline_policy: GuiTimelinePolicySummary::default(),
-            event_diag: GuiEventDiagnostics::default(),
-            quote_store: GuiQuoteStore::default(),
-            watchlist: GuiWatchlistSummary {
-                source: "CustomGroupsOnly".into(),
-                group_count: 0,
-                total_symbols: 0,
-                groups: vec![],
-                empty_message: None,
-            },
-            selected_symbol: "US.AAPL".into(),
-            selected_security: Security::new(moo::Market::Us, "AAPL"),
-            feeds: GuiFeedSummary {
-                quote_status: "NotRequested".into(),
-                quote_present: false,
-                order_book_status: "NotRequested".into(),
-                order_book_bids: 0,
-                order_book_asks: 0,
-                ticker_status: "NotRequested".into(),
-                ticker_items: 0,
-                candles_status: "NotRequested".into(),
-                candles_period: "Min1".into(),
-                candles_items: 0,
-                timeline_status: "NotRequested".into(),
-                timeline_items: 0,
-            },
-            order_book_store: GuiOrderBookStore::default(),
-            ticker_store: GuiTickerStore::default(),
-            candles_store: GuiCandlesStore::default(),
-            timeline_store: GuiTimelineStore::default(),
-        };
-        dashboard.event_diag.subscribed = true;
-        state.connection = GuiConnectionState::Connected(Box::new(dashboard));
+        let mut state = make_connected_state_with(|d| {
+            d.event_diag.subscribed = true;
+        });
 
         let _ = update(&mut state, Message::EventReaderDisconnected);
 
@@ -786,50 +739,7 @@ mod tests {
 
     #[test]
     fn event_received_updates_diagnostics() {
-        let mut state = GuiApp::default();
-        let dashboard = GuiDashboardData {
-            socket_path: "/tmp/test.sock".into(),
-            status: GuiStatusSummary {
-                subscriber_count: 0,
-                subscription_count: 0,
-                pending_unsubscribe_count: 0,
-            },
-            basic_quote_policy: GuiBasicQuotePolicySummary::default(),
-            order_book_policy: GuiOrderBookPolicySummary::default(),
-            ticker_policy: GuiTickerPolicySummary::default(),
-            kline_policy: GuiKlinePolicySummary::default(),
-            timeline_policy: GuiTimelinePolicySummary::default(),
-            event_diag: GuiEventDiagnostics::default(),
-            quote_store: GuiQuoteStore::default(),
-            watchlist: GuiWatchlistSummary {
-                source: "CustomGroupsOnly".into(),
-                group_count: 0,
-                total_symbols: 0,
-                groups: vec![],
-                empty_message: None,
-            },
-            selected_symbol: "US.AAPL".into(),
-            selected_security: Security::new(moo::Market::Us, "AAPL"),
-            feeds: GuiFeedSummary {
-                quote_status: "NotRequested".into(),
-                quote_present: false,
-                order_book_status: "NotRequested".into(),
-                order_book_bids: 0,
-                order_book_asks: 0,
-                ticker_status: "NotRequested".into(),
-                ticker_items: 0,
-                candles_status: "NotRequested".into(),
-                candles_period: "Min1".into(),
-                candles_items: 0,
-                timeline_status: "NotRequested".into(),
-                timeline_items: 0,
-            },
-            order_book_store: GuiOrderBookStore::default(),
-            ticker_store: GuiTickerStore::default(),
-            candles_store: GuiCandlesStore::default(),
-            timeline_store: GuiTimelineStore::default(),
-        };
-        state.connection = GuiConnectionState::Connected(Box::new(dashboard));
+        let mut state = make_connected_state();
 
         let event = IpcEvent::Heartbeat { unix_ms: 123 };
         let _ = update(&mut state, Message::EventReceived(event));
@@ -845,50 +755,7 @@ mod tests {
 
     #[test]
     fn event_received_symbol_view_updated_updates_quote_store() {
-        let mut state = GuiApp::default();
-        let dashboard = GuiDashboardData {
-            socket_path: "/tmp/test.sock".into(),
-            status: GuiStatusSummary {
-                subscriber_count: 0,
-                subscription_count: 0,
-                pending_unsubscribe_count: 0,
-            },
-            basic_quote_policy: GuiBasicQuotePolicySummary::default(),
-            order_book_policy: GuiOrderBookPolicySummary::default(),
-            ticker_policy: GuiTickerPolicySummary::default(),
-            kline_policy: GuiKlinePolicySummary::default(),
-            timeline_policy: GuiTimelinePolicySummary::default(),
-            event_diag: GuiEventDiagnostics::default(),
-            quote_store: GuiQuoteStore::default(),
-            watchlist: GuiWatchlistSummary {
-                source: "CustomGroupsOnly".into(),
-                group_count: 0,
-                total_symbols: 0,
-                groups: vec![],
-                empty_message: None,
-            },
-            selected_symbol: "US.AAPL".into(),
-            selected_security: Security::new(moo::Market::Us, "AAPL"),
-            feeds: GuiFeedSummary {
-                quote_status: "NotRequested".into(),
-                quote_present: false,
-                order_book_status: "NotRequested".into(),
-                order_book_bids: 0,
-                order_book_asks: 0,
-                ticker_status: "NotRequested".into(),
-                ticker_items: 0,
-                candles_status: "NotRequested".into(),
-                candles_period: "Min1".into(),
-                candles_items: 0,
-                timeline_status: "NotRequested".into(),
-                timeline_items: 0,
-            },
-            order_book_store: GuiOrderBookStore::default(),
-            ticker_store: GuiTickerStore::default(),
-            candles_store: GuiCandlesStore::default(),
-            timeline_store: GuiTimelineStore::default(),
-        };
-        state.connection = GuiConnectionState::Connected(Box::new(dashboard));
+        let mut state = make_connected_state();
 
         let view = moo::SymbolView {
             symbol: Security::new(moo::Market::Us, "AAPL"),
