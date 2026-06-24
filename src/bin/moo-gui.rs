@@ -80,6 +80,12 @@ enum CandleOverlay {
     Sma10,
 }
 
+/// Hover state for candlestick chart crosshair.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CandleHoverState {
+    pub candle_index: usize,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ChartViewMode {
     Candles,
@@ -1280,6 +1286,22 @@ fn map_index_to_x(index: usize, total: usize, width: f32) -> f32 {
     index as f32 * spacing + spacing / 2.0
 }
 
+/// Map a canvas x-coordinate to the nearest visible candle index.
+fn nearest_candle_index_from_x(x: f32, visible_count: usize, width: f32) -> Option<usize> {
+    if visible_count == 0 || width <= 0.0 {
+        return None;
+    }
+    if x < 0.0 || x > width {
+        return None;
+    }
+    if visible_count == 1 {
+        return Some(0);
+    }
+    let spacing = width / visible_count as f32;
+    let index = (x / spacing).min((visible_count - 1) as f32) as usize;
+    Some(index)
+}
+
 /// Compute the maximum volume across all candle items for volume bar scaling.
 fn compute_max_candle_volume(items: &[moo::gui::GuiCandleRowView]) -> i64 {
     let mut max_vol: i64 = 0;
@@ -1334,13 +1356,26 @@ struct CandlestickChart {
 impl<Message> canvas::Program<Message> for CandlestickChart {
     type State = ();
 
+    fn mouse_interaction(
+        &self,
+        _state: &Self::State,
+        bounds: iced::Rectangle,
+        cursor: iced::mouse::Cursor,
+    ) -> iced::mouse::Interaction {
+        if cursor.is_over(bounds) {
+            iced::mouse::Interaction::Crosshair
+        } else {
+            iced::mouse::Interaction::default()
+        }
+    }
+
     fn draw(
         &self,
         _state: &(),
         renderer: &iced::Renderer,
         _theme: &iced::Theme,
         bounds: iced::Rectangle,
-        _cursor: iced::mouse::Cursor,
+        cursor: iced::mouse::Cursor,
     ) -> Vec<canvas::Geometry> {
         let mut frame = canvas::Frame::new(renderer, bounds.size());
         let w = bounds.width;
@@ -1362,7 +1397,7 @@ impl<Message> canvas::Program<Message> for CandlestickChart {
         let vol_h = h - price_h;
         let vol_y0 = price_h; // top of volume region
 
-        let bounds = compute_candle_chart_bounds(&self.items);
+        let chart_bounds = compute_candle_chart_bounds(&self.items);
         let total = self.items.len().min(120);
         let start = self.items.len().saturating_sub(total);
         let visible = &self.items[start..];
@@ -1381,10 +1416,10 @@ impl<Message> canvas::Program<Message> for CandlestickChart {
             let candle_width = (w / visible.len() as f32).max(1.0) * 0.6;
             let half_width = (candle_width / 2.0).max(1.0);
 
-            let y_high = map_price_to_y(high, &bounds, price_h);
-            let y_low = map_price_to_y(low, &bounds, price_h);
-            let y_open = map_price_to_y(open, &bounds, price_h);
-            let y_close = map_price_to_y(close, &bounds, price_h);
+            let y_high = map_price_to_y(high, &chart_bounds, price_h);
+            let y_low = map_price_to_y(low, &chart_bounds, price_h);
+            let y_open = map_price_to_y(open, &chart_bounds, price_h);
+            let y_close = map_price_to_y(close, &chart_bounds, price_h);
 
             let color = if close >= open {
                 iced::Color::from_rgb(0.0, 0.8, 0.0)
@@ -1438,7 +1473,7 @@ impl<Message> canvas::Program<Message> for CandlestickChart {
                     for (i, pt) in visible_sma.iter().enumerate() {
                         if let Some(price) = pt {
                             let x = map_index_to_x(i, visible.len(), w);
-                            let y = map_price_to_y(*price, &bounds, price_h);
+                            let y = map_price_to_y(*price, &chart_bounds, price_h);
                             if first {
                                 builder.move_to(iced::Point::new(x, y));
                                 first = false;
@@ -1454,6 +1489,61 @@ impl<Message> canvas::Program<Message> for CandlestickChart {
                         .with_color(overlay_color)
                         .with_width(1.5),
                 );
+            }
+        }
+
+        // Draw crosshair based on cursor position
+        if let iced::mouse::Cursor::Available(position) = cursor {
+            let total = self.items.len().min(120);
+            let start = self.items.len().saturating_sub(total);
+            let visible_count = self.items.len() - start;
+            if visible_count > 0 {
+                let rel_x = position.x - bounds.x;
+                if rel_x >= 0.0 && rel_x <= bounds.width {
+                    if let Some(vis_idx) = nearest_candle_index_from_x(rel_x, visible_count, w) {
+                        let candle_idx = start + vis_idx;
+                        if candle_idx < self.items.len() {
+                            let cv = &self.items[candle_idx];
+                            let close = cv.close.parse::<f64>().unwrap_or(0.0);
+                            let x = map_index_to_x(vis_idx, visible_count, w);
+                            let y = map_price_to_y(close, &chart_bounds, price_h);
+                            let crosshair_color = iced::Color::from_rgba(1.0, 1.0, 1.0, 0.5);
+
+                            // Vertical line
+                            let vline = canvas::Path::line(
+                                iced::Point::new(x, 0.0),
+                                iced::Point::new(x, price_h),
+                            );
+                            frame.stroke(
+                                &vline,
+                                canvas::Stroke::default()
+                                    .with_color(crosshair_color)
+                                    .with_width(1.0),
+                            );
+
+                            // Horizontal line at close price
+                            let hline = canvas::Path::line(
+                                iced::Point::new(0.0, y),
+                                iced::Point::new(w, y),
+                            );
+                            frame.stroke(
+                                &hline,
+                                canvas::Stroke::default()
+                                    .with_color(crosshair_color)
+                                    .with_width(1.0),
+                            );
+
+                            // Price label near crosshair intersection
+                            frame.fill_text(canvas::Text {
+                                content: format!("{} {}", cv.time, cv.close),
+                                position: iced::Point::new(x + 4.0, y - 12.0),
+                                color: iced::Color::from_rgb(1.0, 1.0, 1.0),
+                                size: iced::Pixels(11.0),
+                                ..Default::default()
+                            });
+                        }
+                    }
+                }
             }
         }
 
@@ -3865,6 +3955,43 @@ mod tests {
             },
         ];
         assert_eq!(compute_max_candle_volume(&items), 0);
+    }
+
+    // --- Nearest candle helper tests ---
+
+    #[test]
+    fn nearest_candle_empty_returns_none() {
+        assert_eq!(nearest_candle_index_from_x(50.0, 0, 100.0), None);
+    }
+
+    #[test]
+    fn nearest_candle_out_of_bounds_returns_none() {
+        assert_eq!(nearest_candle_index_from_x(-1.0, 10, 100.0), None);
+        assert_eq!(nearest_candle_index_from_x(101.0, 10, 100.0), None);
+    }
+
+    #[test]
+    fn nearest_candle_single_returns_zero() {
+        assert_eq!(nearest_candle_index_from_x(0.0, 1, 100.0), Some(0));
+        assert_eq!(nearest_candle_index_from_x(50.0, 1, 100.0), Some(0));
+        assert_eq!(nearest_candle_index_from_x(100.0, 1, 100.0), Some(0));
+    }
+
+    #[test]
+    fn nearest_candle_zero_width_does_not_panic() {
+        assert_eq!(nearest_candle_index_from_x(50.0, 10, 0.0), None);
+    }
+
+    #[test]
+    fn nearest_candle_maps_increasing_x_to_increasing_index() {
+        // With 10 candles in 100px width, spacing = 10px
+        // x in [0,10) -> index 0, [10,20) -> index 1, etc.
+        assert_eq!(nearest_candle_index_from_x(0.0, 10, 100.0), Some(0));
+        assert_eq!(nearest_candle_index_from_x(5.0, 10, 100.0), Some(0));
+        assert_eq!(nearest_candle_index_from_x(10.0, 10, 100.0), Some(1));
+        assert_eq!(nearest_candle_index_from_x(15.0, 10, 100.0), Some(1));
+        assert_eq!(nearest_candle_index_from_x(95.0, 10, 100.0), Some(9));
+        assert_eq!(nearest_candle_index_from_x(100.0, 10, 100.0), Some(9));
     }
 
     // --- Timeline event handling tests ---
