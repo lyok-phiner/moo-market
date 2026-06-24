@@ -799,6 +799,11 @@ fn render_timeline_panel<'a>(store: &'a GuiTimelineStore) -> Column<'a, Message>
     let mut col = Column::new().spacing(4);
     col = col.push(text("Timeline").size(16));
     col = col.push(row_lab("status:", store.status.clone()));
+
+    // Timeline chart
+    col = col.push(render_timeline_chart_panel(&store.items));
+
+    // Compact table / debug view
     if store.items.is_empty() {
         col = col.push(
             text("  No timeline data yet.")
@@ -828,6 +833,157 @@ fn render_timeline_panel<'a>(store: &'a GuiTimelineStore) -> Column<'a, Message>
         }
     }
     col
+}
+
+// ---------------------------------------------------------------------------
+// Timeline chart
+// ---------------------------------------------------------------------------
+
+/// Chart bounds computed from timeline price data.
+struct TimelineChartBounds {
+    min_price: f64,
+    price_range: f64,
+}
+
+/// Compute chart bounds from timeline items.
+fn compute_timeline_chart_bounds(items: &[moo::gui::GuiTimelineRowView]) -> TimelineChartBounds {
+    if items.is_empty() {
+        return TimelineChartBounds {
+            min_price: 0.0,
+            price_range: 100.0,
+        };
+    }
+    let mut min_price = f64::MAX;
+    let mut max_price = f64::MIN;
+    for item in items {
+        if let Ok(v) = item.price.parse::<f64>() {
+            min_price = min_price.min(v);
+            max_price = max_price.max(v);
+        }
+    }
+    if !max_price.is_finite()
+        || !min_price.is_finite()
+        || (max_price - min_price).abs() < f64::EPSILON
+    {
+        let center = if max_price.is_finite() {
+            max_price
+        } else {
+            100.0
+        };
+        let range = if center > 0.0 {
+            center * 0.1 + 0.01
+        } else {
+            100.0
+        };
+        return TimelineChartBounds {
+            min_price: center - range / 2.0,
+            price_range: range,
+        };
+    }
+    let padding = (max_price - min_price) * 0.05;
+    let min_price = min_price - padding;
+    let price_range = (max_price - min_price) + padding * 2.0;
+    TimelineChartBounds {
+        min_price,
+        price_range,
+    }
+}
+
+/// Map a timeline price value to y-coordinate (0 = top).
+fn map_timeline_price_to_y(price: f64, bounds: &TimelineChartBounds, height: f32) -> f32 {
+    if bounds.price_range <= 0.0 {
+        return height / 2.0;
+    }
+    let ratio = (price - bounds.min_price) / bounds.price_range;
+    height - (ratio as f32 * height)
+}
+
+/// Map a timeline index to x-coordinate.
+fn map_timeline_index_to_x(index: usize, len: usize, width: f32) -> f32 {
+    if len <= 1 {
+        return width / 2.0;
+    }
+    let spacing = width / (len - 1) as f32;
+    index as f32 * spacing
+}
+
+/// The iced canvas program for drawing a timeline line chart.
+struct TimelineChart {
+    items: Vec<moo::gui::GuiTimelineRowView>,
+}
+
+impl<Message> canvas::Program<Message> for TimelineChart {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &(),
+        renderer: &iced::Renderer,
+        _theme: &iced::Theme,
+        bounds: iced::Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Vec<canvas::Geometry> {
+        let mut frame = canvas::Frame::new(renderer, bounds.size());
+        let w = bounds.width;
+        let h = bounds.height;
+
+        if self.items.is_empty() {
+            frame.fill_text(canvas::Text {
+                content: String::from("No timeline chart data"),
+                position: iced::Point::new(w / 2.0, h / 2.0),
+                color: iced::Color::from_rgb(0.5, 0.5, 0.5),
+                size: iced::Pixels(14.0),
+                ..Default::default()
+            });
+            return vec![frame.into_geometry()];
+        }
+
+        let bounds = compute_timeline_chart_bounds(&self.items);
+        let line_color = iced::Color::from_rgb(0.2, 0.4, 0.8);
+
+        // Build the price line path
+        let line_path = canvas::Path::new(|builder| {
+            for (i, item) in self.items.iter().enumerate() {
+                let price = item.price.parse::<f64>().unwrap_or(0.0);
+                let x = map_timeline_index_to_x(i, self.items.len(), w);
+                let y = map_timeline_price_to_y(price, &bounds, h);
+                if i == 0 {
+                    builder.move_to(iced::Point::new(x, y));
+                } else {
+                    builder.line_to(iced::Point::new(x, y));
+                }
+            }
+        });
+        frame.stroke(
+            &line_path,
+            canvas::Stroke::default()
+                .with_color(line_color)
+                .with_width(2.0),
+        );
+
+        // Draw small dots at each data point
+        for (i, item) in self.items.iter().enumerate() {
+            let price = item.price.parse::<f64>().unwrap_or(0.0);
+            let x = map_timeline_index_to_x(i, self.items.len(), w);
+            let y = map_timeline_price_to_y(price, &bounds, h);
+            let dot = canvas::Path::circle(iced::Point::new(x, y), 2.0);
+            frame.fill(&dot, line_color);
+        }
+
+        vec![frame.into_geometry()]
+    }
+}
+
+/// Render the timeline chart as an iced canvas widget.
+fn render_timeline_chart_panel(
+    items: &[moo::gui::GuiTimelineRowView],
+) -> canvas::Canvas<TimelineChart, Message> {
+    let chart = TimelineChart {
+        items: items.to_vec(),
+    };
+    canvas::Canvas::new(chart)
+        .width(iced::Length::Fill)
+        .height(250.0)
 }
 
 /// Render the ticker panel (selected symbol only).
@@ -3162,6 +3318,69 @@ mod tests {
         let x0 = map_index_to_x(0, 10, 100.0);
         let x1 = map_index_to_x(1, 10, 100.0);
         let x2 = map_index_to_x(2, 10, 100.0);
+        assert!(x0 < x1);
+        assert!(x1 < x2);
+    }
+
+    // --- Timeline chart math tests ---
+
+    #[test]
+    fn timeline_chart_bounds_empty_does_not_panic() {
+        let bounds = compute_timeline_chart_bounds(&[]);
+        assert!(bounds.price_range > 0.0);
+    }
+
+    #[test]
+    fn timeline_chart_bounds_includes_min_max() {
+        let items = vec![
+            moo::gui::GuiTimelineRowView {
+                time: "10:00".into(),
+                price: "100.00".into(),
+                volume_label: "--".into(),
+                avg_price_label: "--".into(),
+            },
+            moo::gui::GuiTimelineRowView {
+                time: "10:01".into(),
+                price: "110.00".into(),
+                volume_label: "--".into(),
+                avg_price_label: "--".into(),
+            },
+        ];
+        let bounds = compute_timeline_chart_bounds(&items);
+        assert!(bounds.min_price < 100.0);
+        assert!(bounds.price_range > 5.0);
+    }
+
+    #[test]
+    fn timeline_chart_bounds_flat_price_does_not_divide_by_zero() {
+        let items = vec![moo::gui::GuiTimelineRowView {
+            time: "10:00".into(),
+            price: "100.00".into(),
+            volume_label: "--".into(),
+            avg_price_label: "--".into(),
+        }];
+        let bounds = compute_timeline_chart_bounds(&items);
+        assert!(bounds.price_range > 0.0);
+        let y = map_timeline_price_to_y(100.0, &bounds, 100.0);
+        assert!(y.is_finite());
+    }
+
+    #[test]
+    fn timeline_chart_price_to_y_maps_higher_upward() {
+        let bounds = TimelineChartBounds {
+            min_price: 90.0,
+            price_range: 20.0,
+        };
+        let y_low = map_timeline_price_to_y(95.0, &bounds, 100.0);
+        let y_high = map_timeline_price_to_y(105.0, &bounds, 100.0);
+        assert!(y_high < y_low, "higher price should map to lower y");
+    }
+
+    #[test]
+    fn timeline_chart_index_to_x_increases() {
+        let x0 = map_timeline_index_to_x(0, 10, 100.0);
+        let x1 = map_timeline_index_to_x(1, 10, 100.0);
+        let x2 = map_timeline_index_to_x(2, 10, 100.0);
         assert!(x0 < x1);
         assert!(x1 < x2);
     }
