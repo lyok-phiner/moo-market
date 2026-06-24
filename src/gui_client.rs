@@ -8,6 +8,9 @@
 //! - `IpcPayload`: bootstrap response data
 //! - Dashboard/build helpers
 //!
+//! It does NOT access OpenD, daemon internals, or subscribe to live events.
+//! Use the canonical event reader in `moo-gui.rs` for live updates.
+//!
 //! These are one-shot request/response calls only. Live updates use the
 //! canonical long-lived IPC event stream (event reader in moo-gui.rs).
 

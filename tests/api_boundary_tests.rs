@@ -67,36 +67,45 @@ fn architecture_guard_subscribe_events_only_in_canonical_path() {
         "src/bin/moo-gui-bootstrap.rs", // bootstrap probe
     ];
 
+    // Skip welcome/per-file header lines that contain "SubscribeEvents" only
+    // in narrative comments (e.g. "does NOT use SubscribeEvents").
+    // We look for actual IPC usage patterns.
+    let ipc_patterns = ["IpcRequest::SubscribeEvents", "SubscribeEvents {"];
+
     // Check forbidden files first
     for rel_path in &forbidden_files {
         let path = repo_root.join(rel_path);
         if path.exists() {
             let source = std::fs::read_to_string(&path)
                 .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
-            assert!(
-                !source.contains("SubscribeEvents"),
-                "SubscribeEvents found in forbidden file: {}",
-                rel_path
-            );
+            for pattern in &ipc_patterns {
+                assert!(
+                    !source.contains(pattern),
+                    "SubscribeEvents IPC usage ('{}') found in forbidden file: {}",
+                    pattern,
+                    rel_path
+                );
+            }
         }
     }
 
-    // Count occurrences in allowed files
+    // Count occurrences in allowed files using the same patterns
     let mut total_allowed = 0;
     for rel_path in &allowed_files {
         let path = repo_root.join(rel_path);
         if path.exists() {
             let source = std::fs::read_to_string(&path)
                 .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
-            let count = source.matches("SubscribeEvents").count();
-            total_allowed += count;
+            for pattern in &ipc_patterns {
+                total_allowed += source.matches(pattern).count();
+            }
         }
     }
 
     // SubscribeEvents should appear in the canonical event reader (at least once)
     assert!(
         total_allowed >= 1,
-        "SubscribeEvents not found in canonical event reader"
+        "SubscribeEvents IPC usage not found in canonical event reader"
     );
 }
 
@@ -104,6 +113,87 @@ fn architecture_guard_subscribe_events_only_in_canonical_path() {
 fn architecture_guard_gui_module_does_not_access_opend() {
     let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     scan_file_for_forbidden(&repo_root.join("src/gui.rs"), "GUI module (src/gui.rs)");
+}
+
+#[test]
+fn architecture_guard_gui_client_does_not_access_opend() {
+    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    scan_file_for_forbidden(
+        &repo_root.join("src/gui_client.rs"),
+        "GUI client module (src/gui_client.rs)",
+    );
+}
+
+#[test]
+fn architecture_guard_panels_does_not_access_opend() {
+    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    scan_file_for_forbidden(
+        &repo_root.join("src/panels.rs"),
+        "Panels module (src/panels.rs)",
+    );
+}
+
+#[test]
+fn architecture_guard_chart_candle_does_not_access_opend() {
+    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    scan_file_for_forbidden(
+        &repo_root.join("src/chart/candle.rs"),
+        "Chart candle module (src/chart/candle.rs)",
+    );
+}
+
+#[test]
+fn architecture_guard_chart_timeline_does_not_access_opend() {
+    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    scan_file_for_forbidden(
+        &repo_root.join("src/chart/timeline.rs"),
+        "Chart timeline module (src/chart/timeline.rs)",
+    );
+}
+
+/// Verify no polling timer patterns in GUI modules.
+/// Legitimate: event reader subscription (Subscription::run_with), reconnection backoff (Duration).
+/// Forbidden: time::every, tokio::time::interval, Subscription::run_with_id used for periodic fetch
+/// outside the canonical event reader stream.
+#[test]
+fn architecture_guard_no_polling_in_gui_modules() {
+    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+
+    // Polling tokens to flag in non-event-reader files
+    let polling_tokens = [
+        "time::every",
+        "tokio::time::interval",
+        "Subscription::run_with_id",
+    ];
+
+    // Files that are checked for polling tokens
+    let check_files = [
+        "src/gui_client.rs",
+        "src/panels.rs",
+        "src/chart/candle.rs",
+        "src/chart/timeline.rs",
+        "src/gui.rs",
+    ];
+
+    for rel_path in &check_files {
+        let path = repo_root.join(rel_path);
+        if path.exists() {
+            let source = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
+            for token in &polling_tokens {
+                assert!(
+                    !source.contains(token),
+                    "Polling pattern '{}' found in {} — only the canonical event reader in \
+                     moo-gui.rs may use subscription-based event delivery",
+                    token,
+                    rel_path
+                );
+            }
+        }
+    }
+
+    // moo-gui-bootstrap.rs may use Duration for bounded cycles (legitimate probe)
+    // moo-gui.rs may use Duration for reconnection backoff (legitimate)
 }
 
 #[test]

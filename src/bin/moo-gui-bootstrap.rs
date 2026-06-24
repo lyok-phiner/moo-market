@@ -1,9 +1,11 @@
-// Phase 026 preserved: GUI Refresh Loop and Feed Intent Bootstrap (terminal)
+// Bootstrap probe binary: one-shot request/response checks only.
 //
-// This is the terminal-based bootstrap/probe binary preserved from Phase 026.
-// It provides a non-GUI validation path for daemon IPC.
-// It communicates only with the daemon through IPC.
-// It does NOT access OpenD directly.
+// Architecture:
+// - One-shot IPC requests to daemon (get status, watchlist, feeds, views)
+// - Bounded refresh cycles, then exits
+// - Does NOT subscribe to live event stream (no live subscription)
+// - Does NOT access OpenD directly
+// - Does NOT provide a live GUI
 //
 // Flow:
 //   1. Connect to daemon IPC
