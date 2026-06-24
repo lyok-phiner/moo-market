@@ -322,6 +322,32 @@ fn view(state: &GuiApp) -> Element<'_, Message> {
 // Dashboard layout: left watchlist / right symbol+feeds
 // ---------------------------------------------------------------------------
 
+/// View-context struct bundling all right-panel data references.
+/// Eliminates the need to pass many individual arguments to `render_right_panel`.
+struct RightPanelData<'a> {
+    selected_symbol: &'a str,
+    quote_store: &'a GuiQuoteStore,
+    event_diag: &'a GuiEventDiagnostics,
+    order_book_store: &'a GuiOrderBookStore,
+    ticker_store: &'a GuiTickerStore,
+    candles_store: &'a GuiCandlesStore,
+    timeline_store: &'a GuiTimelineStore,
+}
+
+impl<'a> RightPanelData<'a> {
+    fn from_dashboard(d: &'a GuiDashboardData) -> Self {
+        Self {
+            selected_symbol: &d.selected_symbol,
+            quote_store: &d.quote_store,
+            event_diag: &d.event_diag,
+            order_book_store: &d.order_book_store,
+            ticker_store: &d.ticker_store,
+            candles_store: &d.candles_store,
+            timeline_store: &d.timeline_store,
+        }
+    }
+}
+
 fn render_dashboard<'a>(data: &'a GuiDashboardData) -> iced::widget::Row<'a, Message> {
     let left = render_left_panel(
         &data.status,
@@ -332,16 +358,7 @@ fn render_dashboard<'a>(data: &'a GuiDashboardData) -> iced::widget::Row<'a, Mes
         &data.timeline_policy,
         &data.watchlist,
     );
-    let right = render_right_panel(
-        &data.selected_symbol,
-        &data.feeds,
-        &data.quote_store,
-        &data.event_diag,
-        &data.order_book_store,
-        &data.ticker_store,
-        &data.candles_store,
-        &data.timeline_store,
-    );
+    let right = render_right_panel(RightPanelData::from_dashboard(data));
     row![left, right].spacing(16).padding(4)
 }
 
@@ -572,62 +589,56 @@ fn render_left_panel<'a>(
 // Right panel: selected symbol + feeds
 // ---------------------------------------------------------------------------
 
-#[allow(clippy::too_many_arguments)]
-fn render_right_panel<'a>(
-    selected_symbol: &'a str,
-    feeds: &'a GuiFeedSummary,
-    quote_store: &'a GuiQuoteStore,
-    event_diag: &'a GuiEventDiagnostics,
-    order_book_store: &'a GuiOrderBookStore,
-    ticker_store: &'a GuiTickerStore,
-    candles_store: &'a GuiCandlesStore,
-    timeline_store: &'a GuiTimelineStore,
-) -> Column<'a, Message> {
+fn render_right_panel(rpd: RightPanelData<'_>) -> Column<'_, Message> {
     let mut col = Column::new().spacing(4).width(400);
 
     col = col
         .push(text("Selected Symbol").size(16))
-        .push(row_lab("symbol:", selected_symbol.to_string()));
+        .push(row_lab("symbol:", rpd.selected_symbol.to_string()));
 
-    // Quote
-    col = col
-        .push(text("Basic Quote").size(14))
-        .push(row_lab("status:", feeds.quote_status.clone()))
-        .push(row_lab(
-            "present:",
-            if feeds.quote_present { "yes" } else { "no" },
-        ));
+    col = col.push(render_event_stream_panel(rpd.event_diag));
+    col = col.push(render_live_quotes_panel(rpd.quote_store));
+    col = col.push(render_candles_panel(rpd.candles_store));
+    col = col.push(render_timeline_panel(rpd.timeline_store));
+    col = col.push(render_ticker_panel(rpd.ticker_store));
+    col = col.push(render_order_book_panel(rpd.order_book_store));
 
-    // Event diagnostics
+    col
+}
+
+/// Render the "Event Stream" diagnostics panel.
+fn render_event_stream_panel<'a>(diag: &'a GuiEventDiagnostics) -> Column<'a, Message> {
+    let mut col = Column::new().spacing(4);
     col = col
         .push(text("Event Stream").size(14))
         .push(row_lab(
             "subscribed:",
-            if event_diag.subscribed { "yes" } else { "no" },
+            if diag.subscribed { "yes" } else { "no" },
         ))
-        .push(row_lab(
-            "events received:",
-            event_diag.event_count.to_string(),
-        ))
+        .push(row_lab("events received:", diag.event_count.to_string()))
         .push(row_lab(
             "last event:",
-            event_diag.last_event_type.as_deref().unwrap_or("none"),
+            diag.last_event_type.as_deref().unwrap_or("none"),
         ))
         .push(row_lab(
             "last event time:",
-            event_diag.last_event_time_secs.to_string(),
+            diag.last_event_time_secs.to_string(),
         ));
+    col
+}
 
-    // Live Quote Table
+/// Render the live quote table.
+fn render_live_quotes_panel<'a>(store: &'a GuiQuoteStore) -> Column<'a, Message> {
+    let mut col = Column::new().spacing(4);
     col = col.push(text("Live Quotes").size(16));
-    if quote_store.rows.is_empty() {
+    if store.rows.is_empty() {
         col = col.push(
             text("No quotes yet.")
                 .size(12)
                 .color(iced::Color::from_rgb(0.6, 0.6, 0.6)),
         );
     } else {
-        let mut rows: Vec<&moo::gui::QuoteRowView> = quote_store.rows.values().collect();
+        let mut rows: Vec<&moo::gui::QuoteRowView> = store.rows.values().collect();
         rows.sort_by_key(|r| r.label.clone());
         col = col.push(
             row![
@@ -666,12 +677,16 @@ fn render_right_panel<'a>(
             );
         }
     }
+    col
+}
 
-    // Candles Panel (selected symbol, active period only)
+/// Render the candles panel (selected symbol, active period only).
+fn render_candles_panel<'a>(store: &'a GuiCandlesStore) -> Column<'a, Message> {
+    let mut col = Column::new().spacing(4);
     col = col.push(text("Candles").size(16));
-    col = col.push(row_lab("status:", candles_store.status.clone()));
-    col = col.push(row_lab("period:", candles_store.period_label.clone()));
-    if candles_store.items.is_empty() {
+    col = col.push(row_lab("status:", store.status.clone()));
+    col = col.push(row_lab("period:", store.period_label.clone()));
+    if store.items.is_empty() {
         col = col.push(
             text("  No candles data yet.")
                 .size(12)
@@ -689,7 +704,7 @@ fn render_right_panel<'a>(
             ]
             .spacing(2),
         );
-        for cv in &candles_store.items {
+        for cv in &store.items {
             col = col.push(
                 row![
                     text(&cv.time).width(80).size(11),
@@ -703,11 +718,15 @@ fn render_right_panel<'a>(
             );
         }
     }
+    col
+}
 
-    // Timeline Panel (selected symbol only)
+/// Render the timeline panel (selected symbol only).
+fn render_timeline_panel<'a>(store: &'a GuiTimelineStore) -> Column<'a, Message> {
+    let mut col = Column::new().spacing(4);
     col = col.push(text("Timeline").size(16));
-    col = col.push(row_lab("status:", timeline_store.status.clone()));
-    if timeline_store.items.is_empty() {
+    col = col.push(row_lab("status:", store.status.clone()));
+    if store.items.is_empty() {
         col = col.push(
             text("  No timeline data yet.")
                 .size(12)
@@ -723,7 +742,7 @@ fn render_right_panel<'a>(
             ]
             .spacing(2),
         );
-        for tl in &timeline_store.items {
+        for tl in &store.items {
             col = col.push(
                 row![
                     text(&tl.time).width(80).size(11),
@@ -735,11 +754,15 @@ fn render_right_panel<'a>(
             );
         }
     }
+    col
+}
 
-    // Ticker Panel (selected symbol only)
+/// Render the ticker panel (selected symbol only).
+fn render_ticker_panel<'a>(store: &'a GuiTickerStore) -> Column<'a, Message> {
+    let mut col = Column::new().spacing(4);
     col = col.push(text("Ticker").size(16));
-    col = col.push(row_lab("status:", ticker_store.status.clone()));
-    if ticker_store.items.is_empty() {
+    col = col.push(row_lab("status:", store.status.clone()));
+    if store.items.is_empty() {
         col = col.push(
             text("  No ticker data yet.")
                 .size(12)
@@ -755,7 +778,7 @@ fn render_right_panel<'a>(
             ]
             .spacing(2),
         );
-        for item in &ticker_store.items {
+        for item in &store.items {
             col = col.push(
                 row![
                     text(&item.time).width(80).size(11),
@@ -767,15 +790,19 @@ fn render_right_panel<'a>(
             );
         }
     }
+    col
+}
 
-    // Order Book Panel (selected symbol only)
+/// Render the order book panel (selected symbol only).
+fn render_order_book_panel<'a>(store: &'a GuiOrderBookStore) -> Column<'a, Message> {
+    let mut col = Column::new().spacing(4);
     col = col.push(text("Order Book").size(16));
-    col = col.push(row_lab("status:", order_book_store.status.clone()));
-    if let Some(ref t) = order_book_store.update_time {
+    col = col.push(row_lab("status:", store.status.clone()));
+    if let Some(ref t) = store.update_time {
         col = col.push(row_lab("updated:", t.clone()));
     }
 
-    if order_book_store.asks.is_empty() {
+    if store.asks.is_empty() {
         col = col.push(
             text("  No asks.")
                 .size(12)
@@ -790,7 +817,7 @@ fn render_right_panel<'a>(
             ]
             .spacing(2),
         );
-        for lv in &order_book_store.asks {
+        for lv in &store.asks {
             col = col.push(
                 row![
                     text(&lv.price).width(80).size(11),
@@ -801,7 +828,7 @@ fn render_right_panel<'a>(
         }
     }
 
-    if order_book_store.bids.is_empty() {
+    if store.bids.is_empty() {
         col = col.push(
             text("  No bids.")
                 .size(12)
@@ -816,7 +843,7 @@ fn render_right_panel<'a>(
             ]
             .spacing(2),
         );
-        for lv in &order_book_store.bids {
+        for lv in &store.bids {
             col = col.push(
                 row![
                     text(&lv.price).width(80).size(11),
@@ -826,7 +853,6 @@ fn render_right_panel<'a>(
             );
         }
     }
-
     col
 }
 
