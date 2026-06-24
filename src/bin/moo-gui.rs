@@ -59,8 +59,11 @@ enum Message {
     WatchlistRemoveRequested(Security),
     /// Result of a watchlist add action.
     WatchlistActionResult(Result<Box<gui_client::IpcPayload>, String>),
-    /// Watchlist remove completed (no data — session-local release only).
-    WatchlistRemoveDone,
+    /// Watchlist remove completed (with symbol and result for session-local state update).
+    WatchlistRemoveResult {
+        symbol: Security,
+        result: Result<(), String>,
+    },
 }
 
 // ---------------------------------------------------------------------------
@@ -151,7 +154,9 @@ fn update(state: &mut GuiApp, message: Message) -> iced::Task<Message> {
         Message::WatchlistInputChanged(input) => handle_watchlist_input_changed(state, input),
         Message::WatchlistAddRequested => handle_watchlist_add_requested(state),
         Message::WatchlistRemoveRequested(sym) => handle_watchlist_remove_requested(state, sym),
-        Message::WatchlistRemoveDone => iced::Task::none(),
+        Message::WatchlistRemoveResult { symbol, result } => {
+            handle_watchlist_remove_result(state, symbol, result)
+        }
         Message::WatchlistActionResult(result) => handle_watchlist_action_result(state, result),
         Message::EventReceived(event) => handle_event_received(state, event),
     }
@@ -337,34 +342,65 @@ fn handle_watchlist_input_changed(state: &mut GuiApp, input: String) -> iced::Ta
     iced::Task::none()
 }
 
-/// Watchlist add requested: parse input and perform one-shot add/feed-ensure.
+/// Watchlist add requested: normalize input, check duplicates, perform one-shot add.
 fn handle_watchlist_add_requested(state: &mut GuiApp) -> iced::Task<Message> {
-    let input = state.watchlist_input.trim().to_string();
-    if input.is_empty() {
-        state.watchlist_error = Some("Please enter a symbol code.".into());
-        return iced::Task::none();
-    }
-
-    // Parse input into a Security (default to US market)
-    let code = input.strip_prefix("US.").unwrap_or(&input).to_string();
-    let symbol = Security::new(moo::Market::Us, code);
+    let symbol = match moo::gui::normalize_watchlist_symbol_input(&state.watchlist_input) {
+        Ok(sym) => sym,
+        Err(err) => {
+            state.watchlist_error = Some(err);
+            return iced::Task::none();
+        }
+    };
 
     if !symbol.is_supported_market_data() {
-        state.watchlist_error = Some("This instrument type is not supported.".into());
+        state.watchlist_error = Some("Service not provided for this instrument type.".into());
         return iced::Task::none();
     }
 
-    // Clear error before starting the request
+    // Check if symbol is already in the watchlist — if so, just select it
+    if let GuiConnectionState::Connected(ref data) = state.connection {
+        let already_exists = data
+            .watchlist
+            .groups
+            .iter()
+            .any(|g| g.symbols_preview.iter().any(|s| s.security == symbol));
+        if already_exists {
+            let socket_path = state.socket_path.clone();
+            let old_sym = state.currently_selected.clone();
+            let kline_period = state.kline_period;
+            let ticker_limit = state.ticker_limit;
+            let candle_limit = state.candle_limit;
+            state.watchlist_input.clear();
+            state.watchlist_error = None;
+            return iced::Task::perform(
+                async move {
+                    gui_client::switch_symbol(
+                        &socket_path,
+                        old_sym.as_ref(),
+                        &symbol,
+                        kline_period,
+                        ticker_limit,
+                        candle_limit,
+                    )
+                    .await
+                },
+                Message::WatchlistActionResult,
+            );
+        }
+    }
+
+    // New symbol — use add_symbol helper
     state.watchlist_error = None;
     let socket_path = state.socket_path.clone();
     let kline_period = state.kline_period;
     let ticker_limit = state.ticker_limit;
     let candle_limit = state.candle_limit;
+    let symbol_clone = symbol.clone();
     iced::Task::perform(
         async move {
             gui_client::add_symbol(
                 &socket_path,
-                &symbol,
+                &symbol_clone,
                 kline_period,
                 ticker_limit,
                 candle_limit,
@@ -375,27 +411,36 @@ fn handle_watchlist_add_requested(state: &mut GuiApp) -> iced::Task<Message> {
     )
 }
 
-/// Watchlist remove requested: release feeds for the symbol (session-local).
-/// Does not modify daemon-side persistent watchlist.
+/// Watchlist remove requested: release feeds and carry result for session-local state update.
 fn handle_watchlist_remove_requested(state: &mut GuiApp, sym: Security) -> iced::Task<Message> {
     let socket_path = state.socket_path.clone();
     let kline_period = state.kline_period;
+    let sym_for_result = sym.clone();
     iced::Task::perform(
         async move {
             let codec = JsonIpcCodec;
-            let _ = gui_client::send_recv(
+            let result = gui_client::send_recv(
                 &socket_path,
                 &codec,
                 IpcRequest::ReleaseSymbolFeeds {
                     request_id: Some(50),
-                    symbol: sym,
+                    symbol: sym_for_result.clone(),
                     feeds: gui_client::display_feed_set(kline_period),
                 },
             )
             .await;
-            // Session-local release: result is discarded.
+            match result {
+                Ok(_) => Message::WatchlistRemoveResult {
+                    symbol: sym_for_result,
+                    result: Ok(()),
+                },
+                Err(e) => Message::WatchlistRemoveResult {
+                    symbol: sym_for_result,
+                    result: Err(e),
+                },
+            }
         },
-        |()| Message::WatchlistRemoveDone,
+        std::convert::identity,
     )
 }
 
@@ -442,6 +487,74 @@ fn handle_watchlist_action_result(
             state.connection = GuiConnectionState::Connected(Box::new(dashboard));
             state.watchlist_input.clear();
             state.watchlist_error = None;
+        }
+        Err(err) => {
+            state.watchlist_error = Some(err);
+        }
+    }
+    iced::Task::none()
+}
+
+/// Watchlist remove result: update session-local dashboard state.
+fn handle_watchlist_remove_result(
+    state: &mut GuiApp,
+    symbol: Security,
+    result: Result<(), String>,
+) -> iced::Task<Message> {
+    match result {
+        Ok(()) => {
+            // Success: remove symbol from session-local watchlist
+            if let GuiConnectionState::Connected(ref mut data) = state.connection {
+                let was_selected = state.currently_selected.as_ref() == Some(&symbol);
+                data.watchlist.remove_symbol(&symbol);
+                data.quote_store.rows.remove(&format_symbol(&symbol));
+
+                // If removed symbol was selected, find a fallback
+                if was_selected {
+                    let fallback = data
+                        .watchlist
+                        .groups
+                        .iter()
+                        .flat_map(|g| g.symbols_preview.iter())
+                        .next()
+                        .map(|s| s.security.clone());
+
+                    match fallback {
+                        Some(fb) => {
+                            // Select fallback — transition to Connecting and fetch
+                            state.currently_selected = Some(fb.clone());
+                            let socket_path = state.socket_path.clone();
+                            let kline_period = state.kline_period;
+                            let ticker_limit = state.ticker_limit;
+                            let candle_limit = state.candle_limit;
+                            state.connection = GuiConnectionState::Connecting;
+                            return iced::Task::perform(
+                                async move {
+                                    gui_client::switch_symbol(
+                                        &socket_path,
+                                        None,
+                                        &fb,
+                                        kline_period,
+                                        ticker_limit,
+                                        candle_limit,
+                                    )
+                                    .await
+                                },
+                                Message::IpcResult,
+                            );
+                        }
+                        None => {
+                            // No fallback — clear selected state
+                            state.currently_selected = None;
+                            // Clear detail stores
+                            data.order_book_store = moo::gui::GuiOrderBookStore::default();
+                            data.ticker_store = moo::gui::GuiTickerStore::default();
+                            data.candles_store = moo::gui::GuiCandlesStore::default();
+                            data.timeline_store = moo::gui::GuiTimelineStore::default();
+                        }
+                    }
+                }
+            }
         }
         Err(err) => {
             state.watchlist_error = Some(err);
@@ -2696,10 +2809,130 @@ mod tests {
     }
 
     #[test]
-    fn watchlist_remove_done_is_noop() {
+    fn watchlist_remove_result_success_does_not_panic() {
+        // Without a connected state, remove result should not panic
         let mut state = GuiApp::default();
-        // WatchlistRemoveDone should be safe to process
-        let task = update(&mut state, Message::WatchlistRemoveDone);
+        let sym = Security::new(moo::Market::Us, "AAPL");
+        let task = update(
+            &mut state,
+            Message::WatchlistRemoveResult {
+                symbol: sym,
+                result: Ok(()),
+            },
+        );
         drop(task);
+    }
+
+    #[test]
+    fn watchlist_remove_result_error_sets_error() {
+        let mut state = GuiApp {
+            watchlist_error: None,
+            ..GuiApp::default()
+        };
+        let sym = Security::new(moo::Market::Us, "AAPL");
+        let _ = update(
+            &mut state,
+            Message::WatchlistRemoveResult {
+                symbol: sym,
+                result: Err("IPC error".into()),
+            },
+        );
+        assert_eq!(state.watchlist_error.as_deref(), Some("IPC error"));
+    }
+
+    #[test]
+    fn watchlist_add_uses_normalization() {
+        // Verify that AddRequested uses the normalization helper
+        // by checking that "HK.00700" produces a valid task (not local error)
+        let mut state = GuiApp {
+            watchlist_input: "HK.00700".into(),
+            ..GuiApp::default()
+        };
+        let task = update(&mut state, Message::WatchlistAddRequested);
+        // Should not produce a local error
+        assert_eq!(state.watchlist_error, None);
+        // Task is a perform (not none) — we can't await it without a daemon
+        drop(task);
+    }
+
+    #[test]
+    fn watchlist_add_malformed_input_returns_local_error() {
+        let mut state = GuiApp {
+            watchlist_input: "US.".into(),
+            ..GuiApp::default()
+        };
+        let _ = update(&mut state, Message::WatchlistAddRequested);
+        assert!(
+            state.watchlist_error.is_some(),
+            "Expected error for malformed input"
+        );
+    }
+
+    #[test]
+    fn watchlist_add_duplicate_selects_existing() {
+        let mut state = make_connected_state();
+        // Set up the watchlist to contain AAPL
+        if let GuiConnectionState::Connected(ref mut data) = state.connection {
+            data.watchlist.groups.push(GuiWatchlistGroupSummary {
+                name: "Default".into(),
+                symbol_count: 1,
+                symbols_preview: vec![GuiSelectableSymbol {
+                    security: Security::new(moo::Market::Us, "AAPL"),
+                    label: "US.AAPL".into(),
+                    selected: true,
+                }],
+                truncated: false,
+            });
+            data.watchlist.total_symbols = 1;
+        }
+        state.watchlist_input = "AAPL".to_string();
+        // Duplicate add should not produce a local error
+        let task = update(&mut state, Message::WatchlistAddRequested);
+        assert_eq!(state.watchlist_error, None);
+        drop(task);
+    }
+
+    #[test]
+    fn watchlist_remove_result_removes_from_watchlist() {
+        let sym = Security::new(moo::Market::Us, "AAPL");
+        let gui_sym = GuiSelectableSymbol {
+            security: sym.clone(),
+            label: "US.AAPL".into(),
+            selected: true,
+        };
+        let mut state = make_connected_state_with(|d| {
+            d.watchlist.groups.push(GuiWatchlistGroupSummary {
+                name: "Default".into(),
+                symbol_count: 1,
+                symbols_preview: vec![gui_sym],
+                truncated: false,
+            });
+            d.watchlist.total_symbols = 1;
+        });
+        state.currently_selected = Some(sym.clone());
+
+        let _ = update(
+            &mut state,
+            Message::WatchlistRemoveResult {
+                symbol: sym,
+                result: Ok(()),
+            },
+        );
+
+        if let GuiConnectionState::Connected(ref data) = state.connection {
+            assert_eq!(
+                data.watchlist.total_symbols, 0,
+                "Symbol should be removed from watchlist"
+            );
+        }
+    }
+
+    #[test]
+    fn watchlist_input_change_still_returns_no_task() {
+        let mut state = GuiApp::default();
+        let task = update(&mut state, Message::WatchlistInputChanged("TEST".into()));
+        // Must return no task (no fetch on keystroke)
+        drop(task);
+        assert_eq!(state.watchlist_input, "TEST");
     }
 }

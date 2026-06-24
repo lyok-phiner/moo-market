@@ -285,6 +285,27 @@ impl GuiWatchlistSummary {
             empty_message,
         }
     }
+
+    /// Remove a symbol from the session-local watchlist summary.
+    /// Returns `true` if the symbol was found and removed.
+    pub fn remove_symbol(&mut self, symbol: &Security) -> bool {
+        let mut found = false;
+        for group in &mut self.groups {
+            let before = group.symbols_preview.len();
+            group.symbols_preview.retain(|s| {
+                if s.security == *symbol {
+                    found = true;
+                    false
+                } else {
+                    true
+                }
+            });
+            let removed = before - group.symbols_preview.len();
+            group.symbol_count = group.symbol_count.saturating_sub(removed);
+        }
+        self.total_symbols = self.total_symbols.saturating_sub(if found { 1 } else { 0 });
+        found
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -578,6 +599,62 @@ pub fn format_symbol(symbol: &Security) -> String {
     format!("{market_str}.{}", symbol.code)
 }
 
+/// Normalize a user-provided watchlist symbol input into a `Security`.
+///
+/// Supported formats:
+/// - `AAPL` → US.AAPL (default market is US)
+/// - `US.AAPL` → US.AAPL
+/// - `HK.00700` → HK.00700
+///
+/// Returns a user-facing error string for invalid input.
+pub fn normalize_watchlist_symbol_input(input: &str) -> Result<Security, String> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return Err("Please enter a symbol code.".into());
+    }
+
+    // Check for market prefix
+    if let Some(code) = trimmed.strip_prefix("US.") {
+        let code = code.to_uppercase();
+        if code.is_empty() {
+            return Err("Invalid symbol: missing code after 'US.'.".into());
+        }
+        return Ok(Security::new(Market::Us, code));
+    }
+    if let Some(code) = trimmed.strip_prefix("HK.") {
+        let code = code.to_uppercase();
+        if code.is_empty() {
+            return Err("Invalid symbol: missing code after 'HK.'.".into());
+        }
+        return Ok(Security::new(Market::Hk, code));
+    }
+    if let Some(code) = trimmed.strip_prefix("CN.") {
+        let code = code.to_uppercase();
+        if code.is_empty() {
+            return Err("Invalid symbol: missing code after 'CN.'.".into());
+        }
+        return Ok(Security::new(Market::Cn, code));
+    }
+    if let Some(code) = trimmed.strip_prefix("SH.") {
+        let code = code.to_uppercase();
+        if code.is_empty() {
+            return Err("Invalid symbol: missing code after 'SH.'.".into());
+        }
+        return Ok(Security::new(Market::Cn, code));
+    }
+    if let Some(code) = trimmed.strip_prefix("SZ.") {
+        let code = code.to_uppercase();
+        if code.is_empty() {
+            return Err("Invalid symbol: missing code after 'SZ.'.".into());
+        }
+        return Ok(Security::new(Market::Cn, code));
+    }
+
+    // No recognized prefix — default to US market
+    let code = trimmed.to_uppercase();
+    Ok(Security::new(Market::Us, code))
+}
+
 /// Select the first symbol from the first non-empty watchlist group.
 /// Falls back to `US.AAPL` if the watchlist is empty.
 pub fn select_symbol(watchlist_view: &WatchlistView) -> Security {
@@ -820,6 +897,72 @@ mod tests {
             format_symbol(&Security::new(Market::Cn, "000001")),
             "CN.000001"
         );
+    }
+
+    // --- Symbol normalization tests ---
+
+    #[test]
+    fn normalize_trims_whitespace() {
+        let sym = normalize_watchlist_symbol_input("  AAPL  ").unwrap();
+        assert_eq!(sym.code, "AAPL");
+        assert_eq!(sym.market, Market::Us);
+    }
+
+    #[test]
+    fn normalize_accepts_us_prefixed() {
+        let sym = normalize_watchlist_symbol_input("US.AAPL").unwrap();
+        assert_eq!(sym.code, "AAPL");
+        assert_eq!(sym.market, Market::Us);
+    }
+
+    #[test]
+    fn normalize_accepts_bare_symbol_defaults_to_us() {
+        let sym = normalize_watchlist_symbol_input("AAPL").unwrap();
+        assert_eq!(sym.code, "AAPL");
+        assert_eq!(sym.market, Market::Us);
+    }
+
+    #[test]
+    fn normalize_accepts_hk_prefixed() {
+        let sym = normalize_watchlist_symbol_input("HK.00700").unwrap();
+        assert_eq!(sym.code, "00700");
+        assert_eq!(sym.market, Market::Hk);
+    }
+
+    #[test]
+    fn normalize_accepts_sh_prefixed() {
+        let sym = normalize_watchlist_symbol_input("SH.600000").unwrap();
+        assert_eq!(sym.code, "600000");
+        assert_eq!(sym.market, Market::Cn);
+    }
+
+    #[test]
+    fn normalize_accepts_sz_prefixed() {
+        let sym = normalize_watchlist_symbol_input("SZ.000001").unwrap();
+        assert_eq!(sym.code, "000001");
+        assert_eq!(sym.market, Market::Cn);
+    }
+
+    #[test]
+    fn normalize_rejects_empty_input() {
+        let err = normalize_watchlist_symbol_input("  ").unwrap_err();
+        assert!(!err.is_empty());
+    }
+
+    #[test]
+    fn normalize_rejects_missing_code_after_prefix() {
+        let err = normalize_watchlist_symbol_input("US.").unwrap_err();
+        assert!(!err.is_empty());
+        let err = normalize_watchlist_symbol_input("HK.").unwrap_err();
+        assert!(!err.is_empty());
+    }
+
+    #[test]
+    fn normalize_does_not_parse_option_contracts() {
+        // No option-specific parsing — just treat as symbol with prefix
+        let sym = normalize_watchlist_symbol_input("US.AAPL250117C00150000").unwrap();
+        assert_eq!(sym.market, Market::Us);
+        assert!(sym.is_supported_market_data());
     }
 
     // --- GuiSelectableSymbol tests ---
