@@ -205,6 +205,12 @@ impl BasicQuoteStream {
         }
     }
 
+    /// Subscribe a new receiver to the same underlying packet stream.
+    /// Used by OrderBook push listener to receive OpenD packets.
+    pub fn subscribe_packets(&self) -> broadcast::Receiver<OpendPacket> {
+        self.inner.resubscribe()
+    }
+
     pub async fn recv_batch(&mut self) -> Result<Vec<BasicQuote>, MooError> {
         loop {
             let packet = self

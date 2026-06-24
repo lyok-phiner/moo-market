@@ -23,7 +23,7 @@ use crate::{
         WatchlistSnapshot, WatchlistView,
     },
     daemon::{
-        fanout::{run_push_router, FanoutState},
+        fanout::{run_order_book_push_listener, run_push_router, FanoutState},
         feed_lease::{BasicQuoteFeedPolicyState, FeedLeaseOwner, FeedLeaseTable},
         persistence,
         snapshot_cache::SnapshotCache,
@@ -536,6 +536,7 @@ impl DaemonService {
     pub fn start_push_router(&self) {
         let client = Arc::clone(&self.client);
         let inner = Arc::clone(&self.inner);
+        let inner2 = Arc::clone(&self.inner);
         tokio::spawn(async move {
             {
                 let mut inner = inner.lock().await;
@@ -546,6 +547,9 @@ impl DaemonService {
                 inner.push_router_started = true;
             }
             let stream = client.subscribe_push_stream();
+            // Spawn OrderBook push listener using the same packet broadcast
+            let packet_rx = stream.subscribe_packets();
+            tokio::spawn(run_order_book_push_listener(packet_rx, inner2));
             run_push_router(stream, inner).await;
         });
     }
@@ -2429,6 +2433,25 @@ fn timeline_policy_stats_from_inner(inner: &Inner) -> TimelinePolicyStats {
 }
 
 impl FanoutState for Inner {
+    fn route_order_book(&mut self, snapshot: OrderBookSnapshot) {
+        let security = snapshot.symbol.clone();
+        self.order_books.insert(security.clone(), snapshot);
+
+        if self
+            .feed_leases
+            .has_active_lease(&security, &MarketDataFeed::OrderBook)
+        {
+            let ob_view = order_book_view(
+                security.clone(),
+                self.order_books.get(&security).cloned(),
+                true,
+            );
+            let _ = self
+                .event_broadcast
+                .send(IpcEvent::OrderBookViewUpdated(ob_view));
+        }
+    }
+
     fn route_basic_quote(&mut self, quote: BasicQuote) -> Vec<mpsc::Sender<DaemonEvent>> {
         let security = quote.security.clone();
         self.snapshots.update(quote);

@@ -23,7 +23,10 @@ pub use rate_limit::{
     RateLimitPolicySnapshot,
 };
 pub use requester::OpendRequester;
-pub use subscribe::{subscribe, unsubscribe, QOT_SUB_PROTO_ID, QOT_UPDATE_BASIC_QOT_PROTO_ID};
+pub use subscribe::{
+    decode_order_book_push, subscribe, unsubscribe, QOT_SUB_PROTO_ID,
+    QOT_UPDATE_BASIC_QOT_PROTO_ID, QOT_UPDATE_ORDER_BOOK_PROTO_ID,
+};
 pub use watchlist::{
     build_get_user_security_group_request, build_get_user_security_request,
     build_modify_user_security_request, decode_groups_for_test, get_user_securities,

@@ -1,7 +1,7 @@
 use prost::Message;
 
 use crate::{
-    api::{BasicQuote, KlinePeriod, SubType},
+    api::{BasicQuote, KlinePeriod, OrderBookLevelView, OrderBookSnapshot, SubType},
     opend::OpendRateLimitKey,
     proto,
     transport::codec::OpendPacket,
@@ -119,6 +119,65 @@ fn kline_sub_type_to_i32(period: KlinePeriod) -> i32 {
         KlinePeriod::Week => proto::qot_common::SubType::KlWeek as i32,
         KlinePeriod::Month => proto::qot_common::SubType::KlMonth as i32,
     }
+}
+
+pub const QOT_UPDATE_ORDER_BOOK_PROTO_ID: u32 = 3013;
+
+pub fn decode_order_book_push(
+    packet: &crate::transport::codec::OpendPacket,
+) -> Result<OrderBookSnapshot, MooError> {
+    use prost::Message;
+    if packet.proto_id != QOT_UPDATE_ORDER_BOOK_PROTO_ID {
+        return Err(MooError::UnexpectedResponse(format!(
+            "expected Qot_UpdateOrderBook proto {}, got {}",
+            QOT_UPDATE_ORDER_BOOK_PROTO_ID, packet.proto_id
+        )));
+    }
+    let response = proto::qot_update_order_book::Response::decode(packet.body.clone())
+        .map_err(|err| MooError::ProtobufDecode(err.to_string()))?;
+    if response.ret_type != proto::common::RetType::Succeed as i32 {
+        return Err(MooError::UnexpectedResponse(
+            response
+                .ret_msg
+                .unwrap_or_else(|| format!("Qot_UpdateOrderBook retType={}", response.ret_type)),
+        ));
+    }
+    let s2c = response
+        .s2c
+        .ok_or_else(|| MooError::UnexpectedResponse("Qot_UpdateOrderBook missing s2c".into()))?;
+    let security = crate::opend::market_state::from_proto_security(s2c.security);
+    Ok(OrderBookSnapshot {
+        symbol: security,
+        bids: s2c
+            .order_book_bid_list
+            .into_iter()
+            .filter_map(order_book_level_from_proto)
+            .collect(),
+        asks: s2c
+            .order_book_ask_list
+            .into_iter()
+            .filter_map(order_book_level_from_proto)
+            .collect(),
+        update_time: s2c
+            .svr_recv_time_bid
+            .filter(|t| !t.is_empty())
+            .or_else(|| s2c.svr_recv_time_ask.filter(|t| !t.is_empty())),
+        freshness: None,
+    })
+}
+
+fn order_book_level_from_proto(level: proto::qot_common::OrderBook) -> Option<OrderBookLevelView> {
+    if !level.price.is_finite() {
+        return None;
+    }
+    Some(OrderBookLevelView {
+        price: format!("{:.6}", level.price),
+        volume: level
+            .hp_volume
+            .map(|v| v.round() as i64)
+            .unwrap_or(level.volume),
+        order_count: Some(i64::from(level.oreder_count)),
+    })
 }
 
 pub fn basic_quote_from_proto(qot: proto::qot_common::BasicQot) -> BasicQuote {
