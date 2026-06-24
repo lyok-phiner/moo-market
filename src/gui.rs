@@ -8,7 +8,7 @@
 
 use crate::{
     BasicQuotePolicyStats, KlinePolicyStats, Market, OrderBookPolicyStats, OrderBookView, Security,
-    SymbolView, TickerPolicyStats, TimelinePolicyStats, WatchlistView,
+    SymbolView, TickDirection, TickerPolicyStats, TickerView, TimelinePolicyStats, WatchlistView,
 };
 
 // ---------------------------------------------------------------------------
@@ -104,6 +104,7 @@ pub struct GuiDashboardData {
     pub event_diag: GuiEventDiagnostics,
     pub quote_store: GuiQuoteStore,
     pub order_book_store: GuiOrderBookStore,
+    pub ticker_store: GuiTickerStore,
 }
 
 // ---------------------------------------------------------------------------
@@ -370,6 +371,51 @@ impl GuiOrderBookStore {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Ticker store
+// ---------------------------------------------------------------------------
+
+/// A single ticker row for display.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuiTickerRowView {
+    pub time: String,
+    pub price: String,
+    pub volume: i64,
+    pub direction_label: String,
+}
+
+/// GUI-side ticker store for the selected symbol.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GuiTickerStore {
+    pub items: Vec<GuiTickerRowView>,
+    pub status: String,
+}
+
+impl GuiTickerStore {
+    /// Update the store from a daemon-projected TickerView.
+    pub fn update_from_ticker_view(&mut self, view: &TickerView) {
+        self.items = view
+            .items
+            .iter()
+            .map(|iv| {
+                let dir_label = match iv.direction {
+                    Some(TickDirection::Buy) => "Buy",
+                    Some(TickDirection::Sell) => "Sell",
+                    Some(TickDirection::Neutral) => "Neutral",
+                    Some(TickDirection::Unknown) | None => "--",
+                };
+                GuiTickerRowView {
+                    time: iv.time.clone(),
+                    price: iv.price.clone(),
+                    volume: iv.volume,
+                    direction_label: dir_label.to_string(),
+                }
+            })
+            .collect();
+        self.status = format!("{:?}", view.status);
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuiFeedSummary {
     pub quote_status: String,
@@ -632,6 +678,7 @@ mod tests {
                 timeline_items: 0,
             },
             order_book_store: GuiOrderBookStore::default(),
+            ticker_store: GuiTickerStore::default(),
         };
         let state = GuiConnectionState::Connected(Box::new(data));
         assert!(

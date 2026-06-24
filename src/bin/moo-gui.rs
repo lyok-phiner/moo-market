@@ -15,7 +15,7 @@ use moo::{
         format_symbol, select_symbol, GuiBasicQuotePolicySummary, GuiConnectionState,
         GuiDashboardData, GuiEventDiagnostics, GuiFeedSummary, GuiKlinePolicySummary,
         GuiOrderBookPolicySummary, GuiOrderBookStore, GuiQuoteStore, GuiStatusSummary,
-        GuiTickerPolicySummary, GuiTimelinePolicySummary, GuiWatchlistSummary,
+        GuiTickerPolicySummary, GuiTickerStore, GuiTimelinePolicySummary, GuiWatchlistSummary,
     },
     ipc::{
         read_framed_message, write_framed_message, IpcCodec, JsonIpcCodec, DEFAULT_MAX_FRAME_LEN,
@@ -183,6 +183,12 @@ fn update(state: &mut GuiApp, message: Message) -> iced::Task<Message> {
                             .order_book_store
                             .update_from_order_book_view(ob_view);
                     }
+                    // Populate initial ticker_store from the payload's ticker view
+                    if let moo::IpcResponse::TickerView { view: tk_view, .. } =
+                        payload.ticker_resp.as_ref()
+                    {
+                        dashboard.ticker_store.update_from_ticker_view(tk_view);
+                    }
                     dashboard.event_diag.subscribed = true;
                     state.connection = GuiConnectionState::Connected(Box::new(dashboard));
                 }
@@ -220,6 +226,12 @@ fn update(state: &mut GuiApp, message: Message) -> iced::Task<Message> {
                 if let IpcEvent::OrderBookViewUpdated(view) = &event {
                     if view.symbol == data.selected_security {
                         data.order_book_store.update_from_order_book_view(view);
+                    }
+                }
+                // Update selected-symbol ticker panel on matching event
+                if let IpcEvent::TickerViewUpdated(view) = &event {
+                    if view.symbol == data.selected_security {
+                        data.ticker_store.update_from_ticker_view(view);
                     }
                 }
             }
@@ -301,6 +313,7 @@ fn render_dashboard<'a>(data: &'a GuiDashboardData) -> iced::widget::Row<'a, Mes
         &data.quote_store,
         &data.event_diag,
         &data.order_book_store,
+        &data.ticker_store,
     );
     row![left, right].spacing(16).padding(4)
 }
@@ -538,6 +551,7 @@ fn render_right_panel<'a>(
     quote_store: &'a GuiQuoteStore,
     event_diag: &'a GuiEventDiagnostics,
     order_book_store: &'a GuiOrderBookStore,
+    ticker_store: &'a GuiTickerStore,
 ) -> Column<'a, Message> {
     let mut col = Column::new().spacing(4).width(400);
 
@@ -553,12 +567,6 @@ fn render_right_panel<'a>(
             "present:",
             if feeds.quote_present { "yes" } else { "no" },
         ));
-
-    // Ticker
-    col = col
-        .push(text("Ticker").size(14))
-        .push(row_lab("status:", feeds.ticker_status.clone()))
-        .push(row_lab("items:", feeds.ticker_items.to_string()));
 
     // Candles
     col = col
@@ -602,10 +610,8 @@ fn render_right_panel<'a>(
                 .color(iced::Color::from_rgb(0.6, 0.6, 0.6)),
         );
     } else {
-        // Collect and sort rows
         let mut rows: Vec<&moo::gui::QuoteRowView> = quote_store.rows.values().collect();
         rows.sort_by_key(|r| r.label.clone());
-        // Header
         col = col.push(
             row![
                 text("Sym").width(70).size(11),
@@ -644,6 +650,38 @@ fn render_right_panel<'a>(
         }
     }
 
+    // Ticker Panel (selected symbol only)
+    col = col.push(text("Ticker").size(16));
+    col = col.push(row_lab("status:", ticker_store.status.clone()));
+    if ticker_store.items.is_empty() {
+        col = col.push(
+            text("  No ticker data yet.")
+                .size(12)
+                .color(iced::Color::from_rgb(0.6, 0.6, 0.6)),
+        );
+    } else {
+        col = col.push(
+            row![
+                text("Time").width(80).size(11),
+                text("Price").width(70).size(11),
+                text("Vol").width(60).size(11),
+                text("Dir").width(50).size(11),
+            ]
+            .spacing(2),
+        );
+        for item in &ticker_store.items {
+            col = col.push(
+                row![
+                    text(&item.time).width(80).size(11),
+                    text(&item.price).width(70).size(11),
+                    text(item.volume.to_string()).width(60).size(11),
+                    text(&item.direction_label).width(50).size(11),
+                ]
+                .spacing(2),
+            );
+        }
+    }
+
     // Order Book Panel (selected symbol only)
     col = col.push(text("Order Book").size(16));
     col = col.push(row_lab("status:", order_book_store.status.clone()));
@@ -651,7 +689,6 @@ fn render_right_panel<'a>(
         col = col.push(row_lab("updated:", t.clone()));
     }
 
-    // Asks
     if order_book_store.asks.is_empty() {
         col = col.push(
             text("  No asks.")
@@ -678,7 +715,6 @@ fn render_right_panel<'a>(
         }
     }
 
-    // Bids
     if order_book_store.bids.is_empty() {
         col = col.push(
             text("  No bids.")
@@ -1014,6 +1050,7 @@ fn build_dashboard(
         selected_security: payload.selected_symbol.clone(),
         feeds,
         order_book_store: GuiOrderBookStore::default(),
+        ticker_store: GuiTickerStore::default(),
     }
 }
 
@@ -1402,6 +1439,7 @@ mod tests {
                 timeline_items: 0,
             },
             order_book_store: GuiOrderBookStore::default(),
+            ticker_store: GuiTickerStore::default(),
         };
         state.connection = GuiConnectionState::Connected(Box::new(dashboard));
 
@@ -1461,6 +1499,7 @@ mod tests {
                 timeline_items: 0,
             },
             order_book_store: GuiOrderBookStore::default(),
+            ticker_store: GuiTickerStore::default(),
         };
         dashboard.event_diag.subscribed = true;
         state.connection = GuiConnectionState::Connected(Box::new(dashboard));
@@ -1516,6 +1555,7 @@ mod tests {
                 timeline_items: 0,
             },
             order_book_store: GuiOrderBookStore::default(),
+            ticker_store: GuiTickerStore::default(),
         };
         state.connection = GuiConnectionState::Connected(Box::new(dashboard));
 
@@ -1575,6 +1615,7 @@ mod tests {
                 timeline_items: 0,
             },
             order_book_store: GuiOrderBookStore::default(),
+            ticker_store: GuiTickerStore::default(),
         };
         state.connection = GuiConnectionState::Connected(Box::new(dashboard));
 
@@ -1674,6 +1715,7 @@ mod tests {
                 timeline_items: 0,
             },
             order_book_store: GuiOrderBookStore::default(),
+            ticker_store: GuiTickerStore::default(),
         };
         state.connection = GuiConnectionState::Connected(Box::new(dashboard));
 
@@ -1771,6 +1813,7 @@ mod tests {
                 timeline_items: 0,
             },
             order_book_store: GuiOrderBookStore::default(),
+            ticker_store: GuiTickerStore::default(),
         };
         state.connection = GuiConnectionState::Connected(Box::new(dashboard));
 
@@ -1872,6 +1915,7 @@ mod tests {
                 timeline_items: 0,
             },
             order_book_store: GuiOrderBookStore::default(),
+            ticker_store: GuiTickerStore::default(),
         };
         // Set some initial data in the store
         dashboard.order_book_store.status = "Live".into();
@@ -2015,6 +2059,7 @@ mod tests {
                 timeline_items: 0,
             },
             order_book_store: GuiOrderBookStore::default(),
+            ticker_store: GuiTickerStore::default(),
         };
         state.connection = GuiConnectionState::Connected(Box::new(dashboard));
 
@@ -2035,6 +2080,341 @@ mod tests {
 
         if let GuiConnectionState::Connected(ref data) = state.connection {
             // Diagnostics updated even for non-selected symbol
+            assert_eq!(data.event_diag.event_count, 1);
+            assert!(data.event_diag.last_event_type.is_some());
+        }
+    }
+
+    // --- Ticker event handling tests ---
+
+    #[test]
+    fn ticker_view_updated_for_selected_symbol_updates_store() {
+        let mut state = GuiApp::default();
+        let dashboard = GuiDashboardData {
+            socket_path: "/tmp/test.sock".into(),
+            status: GuiStatusSummary {
+                subscriber_count: 0,
+                subscription_count: 0,
+                pending_unsubscribe_count: 0,
+            },
+            basic_quote_policy: GuiBasicQuotePolicySummary::default(),
+            order_book_policy: GuiOrderBookPolicySummary::default(),
+            ticker_policy: GuiTickerPolicySummary::default(),
+            kline_policy: GuiKlinePolicySummary::default(),
+            timeline_policy: GuiTimelinePolicySummary::default(),
+            event_diag: GuiEventDiagnostics::default(),
+            quote_store: GuiQuoteStore::default(),
+            watchlist: GuiWatchlistSummary {
+                source: "CustomGroupsOnly".into(),
+                group_count: 0,
+                total_symbols: 0,
+                groups: vec![],
+                empty_message: None,
+            },
+            selected_symbol: "US.AAPL".into(),
+            selected_security: Security {
+                market: moo::Market::Us,
+                code: "AAPL".into(),
+            },
+            feeds: GuiFeedSummary {
+                quote_status: "NotRequested".into(),
+                quote_present: false,
+                order_book_status: "NotRequested".into(),
+                order_book_bids: 0,
+                order_book_asks: 0,
+                ticker_status: "NotRequested".into(),
+                ticker_items: 0,
+                candles_status: "NotRequested".into(),
+                candles_period: "Min1".into(),
+                candles_items: 0,
+                timeline_status: "NotRequested".into(),
+                timeline_items: 0,
+            },
+            order_book_store: GuiOrderBookStore::default(),
+            ticker_store: GuiTickerStore::default(),
+        };
+        state.connection = GuiConnectionState::Connected(Box::new(dashboard));
+
+        let tk_view = moo::TickerView {
+            symbol: Security {
+                market: moo::Market::Us,
+                code: "AAPL".into(),
+            },
+            items: vec![
+                moo::TickerItemView {
+                    time: "10:00:01".into(),
+                    price: "150.10".into(),
+                    volume: 100,
+                    direction: Some(moo::TickDirection::Buy),
+                },
+                moo::TickerItemView {
+                    time: "10:00:02".into(),
+                    price: "150.05".into(),
+                    volume: 200,
+                    direction: None,
+                },
+                moo::TickerItemView {
+                    time: "10:00:03".into(),
+                    price: "150.00".into(),
+                    volume: 150,
+                    direction: Some(moo::TickDirection::Sell),
+                },
+            ],
+            freshness: None,
+            status: moo::FeedDataStatus::Live,
+        };
+
+        let event = IpcEvent::TickerViewUpdated(tk_view);
+        let _ = update(&mut state, Message::EventReceived(event));
+
+        if let GuiConnectionState::Connected(ref data) = state.connection {
+            // Ticker store updated
+            assert_eq!(data.ticker_store.items.len(), 3);
+            assert_eq!(data.ticker_store.status, "Live");
+            // First item: Buy direction
+            assert_eq!(data.ticker_store.items[0].time, "10:00:01");
+            assert_eq!(data.ticker_store.items[0].price, "150.10");
+            assert_eq!(data.ticker_store.items[0].volume, 100);
+            assert_eq!(data.ticker_store.items[0].direction_label, "Buy");
+            // Second item: None direction -> "--"
+            assert_eq!(data.ticker_store.items[1].direction_label, "--");
+            // Third item: Sell direction
+            assert_eq!(data.ticker_store.items[2].direction_label, "Sell");
+            // Event diagnostics updated
+            assert_eq!(data.event_diag.event_count, 1);
+        }
+    }
+
+    #[test]
+    fn ticker_view_updated_non_selected_symbol_does_not_update_store() {
+        let mut state = GuiApp::default();
+        let mut dashboard = GuiDashboardData {
+            socket_path: "/tmp/test.sock".into(),
+            status: GuiStatusSummary {
+                subscriber_count: 0,
+                subscription_count: 0,
+                pending_unsubscribe_count: 0,
+            },
+            basic_quote_policy: GuiBasicQuotePolicySummary::default(),
+            order_book_policy: GuiOrderBookPolicySummary::default(),
+            ticker_policy: GuiTickerPolicySummary::default(),
+            kline_policy: GuiKlinePolicySummary::default(),
+            timeline_policy: GuiTimelinePolicySummary::default(),
+            event_diag: GuiEventDiagnostics::default(),
+            quote_store: GuiQuoteStore::default(),
+            watchlist: GuiWatchlistSummary {
+                source: "CustomGroupsOnly".into(),
+                group_count: 0,
+                total_symbols: 0,
+                groups: vec![],
+                empty_message: None,
+            },
+            selected_symbol: "US.AAPL".into(),
+            selected_security: Security {
+                market: moo::Market::Us,
+                code: "AAPL".into(),
+            },
+            feeds: GuiFeedSummary {
+                quote_status: "NotRequested".into(),
+                quote_present: false,
+                order_book_status: "NotRequested".into(),
+                order_book_bids: 0,
+                order_book_asks: 0,
+                ticker_status: "NotRequested".into(),
+                ticker_items: 0,
+                candles_status: "NotRequested".into(),
+                candles_period: "Min1".into(),
+                candles_items: 0,
+                timeline_status: "NotRequested".into(),
+                timeline_items: 0,
+            },
+            order_book_store: GuiOrderBookStore::default(),
+            ticker_store: GuiTickerStore::default(),
+        };
+        // Set some initial data in the ticker store
+        dashboard.ticker_store.status = "Live".into();
+        dashboard
+            .ticker_store
+            .items
+            .push(moo::gui::GuiTickerRowView {
+                time: "10:00:00".into(),
+                price: "150.00".into(),
+                volume: 100,
+                direction_label: "Buy".into(),
+            });
+        state.connection = GuiConnectionState::Connected(Box::new(dashboard));
+
+        // Send TickerViewUpdated for NVDA (non-selected)
+        let tk_view = moo::TickerView {
+            symbol: Security {
+                market: moo::Market::Us,
+                code: "NVDA".into(),
+            },
+            items: vec![],
+            freshness: None,
+            status: moo::FeedDataStatus::Live,
+        };
+        let event = IpcEvent::TickerViewUpdated(tk_view);
+        let _ = update(&mut state, Message::EventReceived(event));
+
+        if let GuiConnectionState::Connected(ref data) = state.connection {
+            // Store should still have AAPL's data (unchanged)
+            assert_eq!(data.ticker_store.items.len(), 1);
+            assert_eq!(data.ticker_store.items[0].price, "150.00");
+            // Event diagnostics updated regardless of symbol
+            assert_eq!(data.event_diag.event_count, 1);
+        }
+    }
+
+    #[test]
+    fn ticker_empty_items_render_safely() {
+        let mut store = GuiTickerStore::default();
+        assert!(store.items.is_empty());
+        assert_eq!(store.status, "");
+
+        let view = moo::TickerView {
+            symbol: Security {
+                market: moo::Market::Us,
+                code: "AAPL".into(),
+            },
+            items: vec![],
+            freshness: None,
+            status: moo::FeedDataStatus::NotRequested,
+        };
+        store.update_from_ticker_view(&view);
+        assert!(store.items.is_empty());
+        assert_eq!(store.status, "NotRequested");
+    }
+
+    #[test]
+    fn ticker_unknown_direction_renders_safe_placeholder() {
+        let mut store = GuiTickerStore::default();
+        let view = moo::TickerView {
+            symbol: Security {
+                market: moo::Market::Us,
+                code: "AAPL".into(),
+            },
+            items: vec![
+                moo::TickerItemView {
+                    time: "10:00:01".into(),
+                    price: "150.00".into(),
+                    volume: 100,
+                    direction: None,
+                },
+                moo::TickerItemView {
+                    time: "10:00:02".into(),
+                    price: "150.05".into(),
+                    volume: 200,
+                    direction: Some(moo::TickDirection::Unknown),
+                },
+                moo::TickerItemView {
+                    time: "10:00:03".into(),
+                    price: "150.10".into(),
+                    volume: 300,
+                    direction: Some(moo::TickDirection::Neutral),
+                },
+            ],
+            freshness: None,
+            status: moo::FeedDataStatus::Live,
+        };
+        store.update_from_ticker_view(&view);
+        assert_eq!(store.items[0].direction_label, "--");
+        assert_eq!(store.items[1].direction_label, "--");
+        assert_eq!(store.items[2].direction_label, "Neutral");
+    }
+
+    #[test]
+    fn ticker_preserves_daemon_order() {
+        let mut store = GuiTickerStore::default();
+        let view = moo::TickerView {
+            symbol: Security {
+                market: moo::Market::Us,
+                code: "AAPL".into(),
+            },
+            items: vec![
+                moo::TickerItemView {
+                    time: "10:00:01".into(),
+                    price: "150.00".into(),
+                    volume: 100,
+                    direction: None,
+                },
+                moo::TickerItemView {
+                    time: "10:00:02".into(),
+                    price: "150.05".into(),
+                    volume: 200,
+                    direction: None,
+                },
+            ],
+            freshness: None,
+            status: moo::FeedDataStatus::Live,
+        };
+        store.update_from_ticker_view(&view);
+        assert_eq!(store.items[0].time, "10:00:01");
+        assert_eq!(store.items[1].time, "10:00:02");
+    }
+
+    #[test]
+    fn ticker_view_updated_still_updates_event_diagnostics() {
+        let mut state = GuiApp::default();
+        let dashboard = GuiDashboardData {
+            socket_path: "/tmp/test.sock".into(),
+            status: GuiStatusSummary {
+                subscriber_count: 0,
+                subscription_count: 0,
+                pending_unsubscribe_count: 0,
+            },
+            basic_quote_policy: GuiBasicQuotePolicySummary::default(),
+            order_book_policy: GuiOrderBookPolicySummary::default(),
+            ticker_policy: GuiTickerPolicySummary::default(),
+            kline_policy: GuiKlinePolicySummary::default(),
+            timeline_policy: GuiTimelinePolicySummary::default(),
+            event_diag: GuiEventDiagnostics::default(),
+            quote_store: GuiQuoteStore::default(),
+            watchlist: GuiWatchlistSummary {
+                source: "CustomGroupsOnly".into(),
+                group_count: 0,
+                total_symbols: 0,
+                groups: vec![],
+                empty_message: None,
+            },
+            selected_symbol: "US.AAPL".into(),
+            selected_security: Security {
+                market: moo::Market::Us,
+                code: "AAPL".into(),
+            },
+            feeds: GuiFeedSummary {
+                quote_status: "NotRequested".into(),
+                quote_present: false,
+                order_book_status: "NotRequested".into(),
+                order_book_bids: 0,
+                order_book_asks: 0,
+                ticker_status: "NotRequested".into(),
+                ticker_items: 0,
+                candles_status: "NotRequested".into(),
+                candles_period: "Min1".into(),
+                candles_items: 0,
+                timeline_status: "NotRequested".into(),
+                timeline_items: 0,
+            },
+            order_book_store: GuiOrderBookStore::default(),
+            ticker_store: GuiTickerStore::default(),
+        };
+        state.connection = GuiConnectionState::Connected(Box::new(dashboard));
+
+        // Send TickerViewUpdated for a non-selected symbol
+        let tk_view = moo::TickerView {
+            symbol: Security {
+                market: moo::Market::Us,
+                code: "NVDA".into(),
+            },
+            items: vec![],
+            freshness: None,
+            status: moo::FeedDataStatus::Live,
+        };
+        let event = IpcEvent::TickerViewUpdated(tk_view);
+        let _ = update(&mut state, Message::EventReceived(event));
+
+        if let GuiConnectionState::Connected(ref data) = state.connection {
             assert_eq!(data.event_diag.event_count, 1);
             assert!(data.event_diag.last_event_type.is_some());
         }
