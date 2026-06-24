@@ -2,8 +2,8 @@ use prost::Message;
 
 use crate::{
     api::{
-        BasicQuote, GetTickerResult, KlinePeriod, OrderBookLevelView, OrderBookSnapshot, SubType,
-        TickDirection, TickerItemView,
+        BasicQuote, CandleView, GetCandlesResult, GetTickerResult, KlinePeriod, OrderBookLevelView,
+        OrderBookSnapshot, SubType, TickDirection, TickerItemView,
     },
     opend::OpendRateLimitKey,
     proto,
@@ -126,6 +126,7 @@ fn kline_sub_type_to_i32(period: KlinePeriod) -> i32 {
 
 pub const QOT_UPDATE_ORDER_BOOK_PROTO_ID: u32 = 3013;
 pub const QOT_UPDATE_TICKER_PROTO_ID: u32 = 3008;
+pub const QOT_UPDATE_KL_PROTO_ID: u32 = 3111;
 
 pub fn decode_ticker_push(
     packet: &crate::transport::codec::OpendPacket,
@@ -257,4 +258,82 @@ pub fn basic_quote_from_proto(qot: proto::qot_common::BasicQot) -> BasicQuote {
         amplitude: qot.amplitude,
         update_timestamp: qot.update_timestamp,
     }
+}
+
+// ---- Kline push decoder (Phase 061) ----
+
+fn candle_view_from_proto(kl: proto::qot_common::KLine) -> Option<CandleView> {
+    let open = kl.open_price?;
+    let high = kl.high_price?;
+    let low = kl.low_price?;
+    let close = kl.close_price?;
+    if !open.is_finite() || !high.is_finite() || !low.is_finite() || !close.is_finite() {
+        return None;
+    }
+    Some(CandleView {
+        time: kl.time,
+        open: format!("{:.6}", open),
+        high: format!("{:.6}", high),
+        low: format!("{:.6}", low),
+        close: format!("{:.6}", close),
+        volume: kl
+            .hp_volume
+            .map(|v| v.round() as i64)
+            .unwrap_or(kl.volume.unwrap_or(0)),
+        turnover: kl.turnover.map(|t| format!("{:.2}", t)),
+    })
+}
+
+fn kl_type_to_kline_period(kl_type: i32) -> Result<KlinePeriod, MooError> {
+    use proto::qot_common::KlType;
+    match kl_type {
+        x if x == KlType::KlType1min as i32 => Ok(KlinePeriod::Min1),
+        x if x == KlType::KlType5min as i32 => Ok(KlinePeriod::Min5),
+        x if x == KlType::KlType15min as i32 => Ok(KlinePeriod::Min15),
+        x if x == KlType::KlType30min as i32 => Ok(KlinePeriod::Min30),
+        x if x == KlType::Day as i32 => Ok(KlinePeriod::Day),
+        x if x == KlType::Week as i32 => Ok(KlinePeriod::Week),
+        x if x == KlType::Month as i32 => Ok(KlinePeriod::Month),
+        other => Err(MooError::UnexpectedResponse(format!(
+            "unknown KLType in Kline push: {other}"
+        ))),
+    }
+}
+
+pub fn decode_kline_push(
+    packet: &crate::transport::codec::OpendPacket,
+) -> Result<GetCandlesResult, MooError> {
+    use prost::Message;
+    if packet.proto_id != QOT_UPDATE_KL_PROTO_ID {
+        return Err(MooError::UnexpectedResponse(format!(
+            "expected Qot_UpdateKL proto {}, got {}",
+            QOT_UPDATE_KL_PROTO_ID, packet.proto_id
+        )));
+    }
+    let response = proto::qot_update_kl::Response::decode(packet.body.clone())
+        .map_err(|err| MooError::ProtobufDecode(err.to_string()))?;
+    if response.ret_type != proto::common::RetType::Succeed as i32 {
+        return Err(MooError::UnexpectedResponse(
+            response
+                .ret_msg
+                .unwrap_or_else(|| format!("Qot_UpdateKL retType={}", response.ret_type)),
+        ));
+    }
+    let s2c = response
+        .s2c
+        .ok_or_else(|| MooError::UnexpectedResponse("Qot_UpdateKL missing s2c".into()))?;
+    let security = crate::opend::market_state::from_proto_security(s2c.security);
+    let period = kl_type_to_kline_period(s2c.kl_type)?;
+    let candles: Vec<CandleView> = s2c
+        .kl_list
+        .into_iter()
+        .filter_map(candle_view_from_proto)
+        .collect();
+    Ok(GetCandlesResult {
+        security,
+        period,
+        candles,
+        update_time: s2c.name.filter(|n| !n.is_empty()),
+        freshness: None,
+    })
 }

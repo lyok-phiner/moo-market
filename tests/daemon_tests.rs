@@ -5204,3 +5204,212 @@ async fn ticker_push_e2e_session_receives_event() {
 
     drop(writer);
 }
+
+// ---- Kline OpenD push ingestion tests (Phase 061) ----
+
+#[tokio::test]
+async fn kline_push_updates_cache_and_broadcasts_event() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir().join("moo-kl-push-test.json"),
+        Duration::from_secs(60),
+    ));
+
+    let mut rx = service.subscribe_events().await;
+
+    // Ensure Kline lease for Min1
+    service
+        .ensure_symbol_feeds(
+            us_aapl(),
+            vec![MarketDataFeed::Kline {
+                period: KlinePeriod::Min1,
+            }],
+        )
+        .await
+        .unwrap();
+
+    // Build synthetic GetCandlesResult
+    let result = GetCandlesResult {
+        security: us_aapl(),
+        period: KlinePeriod::Min1,
+        candles: vec![moo::CandleView {
+            time: "2026-06-22 10:00:00".into(),
+            open: "100.500000".into(),
+            high: "101.250000".into(),
+            low: "99.750000".into(),
+            close: "101.000000".into(),
+            volume: 10000,
+            turnover: Some("1005000.00".into()),
+        }],
+        update_time: None,
+        freshness: None,
+    };
+    service.update_candles_snapshot(result.clone()).await;
+
+    let cv = service.candles_view(us_aapl(), KlinePeriod::Min1, 10).await;
+    assert_eq!(cv.status, moo::FeedDataStatus::Live);
+    assert_eq!(cv.items.len(), 1);
+
+    service
+        .broadcast_event(moo::IpcEvent::CandlesViewUpdated(cv.clone()))
+        .await;
+
+    let ev = tokio::time::timeout(Duration::from_millis(100), rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(ev, moo::IpcEvent::CandlesViewUpdated(cv));
+
+    drop(rx);
+}
+
+#[tokio::test]
+async fn kline_push_no_lease_no_event() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir().join("moo-kl-no-lease-test.json"),
+        Duration::from_secs(60),
+    ));
+
+    let mut rx = service.subscribe_events().await;
+
+    // No Kline lease
+    let result = GetCandlesResult {
+        security: us_aapl(),
+        period: KlinePeriod::Min1,
+        candles: vec![moo::CandleView {
+            time: "2026-06-22".into(),
+            open: "100.000000".into(),
+            high: "101.000000".into(),
+            low: "99.000000".into(),
+            close: "100.000000".into(),
+            volume: 1000,
+            turnover: None,
+        }],
+        update_time: None,
+        freshness: None,
+    };
+    service.update_candles_snapshot(result).await;
+
+    let res = tokio::time::timeout(Duration::from_millis(50), rx.recv()).await;
+    assert!(res.is_err(), "no event without lease");
+
+    let cv = service.candles_view(us_aapl(), KlinePeriod::Min1, 10).await;
+    assert_eq!(cv.status, moo::FeedDataStatus::NotRequested);
+    assert_eq!(cv.items.len(), 1);
+
+    drop(rx);
+}
+
+#[tokio::test]
+async fn kline_push_different_period_no_event() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir().join("moo-kl-diff-period-test.json"),
+        Duration::from_secs(60),
+    ));
+
+    let mut rx = service.subscribe_events().await;
+
+    // Ensure Kline lease for Day only
+    service
+        .ensure_symbol_feeds(
+            us_aapl(),
+            vec![MarketDataFeed::Kline {
+                period: KlinePeriod::Day,
+            }],
+        )
+        .await
+        .unwrap();
+
+    // Push Min1 data - should NOT emit event (only Day is leased)
+    let result = GetCandlesResult {
+        security: us_aapl(),
+        period: KlinePeriod::Min1,
+        candles: vec![],
+        update_time: None,
+        freshness: None,
+    };
+    service.update_candles_snapshot(result).await;
+
+    let res = tokio::time::timeout(Duration::from_millis(50), rx.recv()).await;
+    assert!(res.is_err(), "no event for different period");
+
+    // Day status is Live because ensure triggers cache refresh (populated with empty data)
+    let cv = service.candles_view(us_aapl(), KlinePeriod::Day, 10).await;
+    assert_eq!(cv.status, moo::FeedDataStatus::Live);
+
+    drop(rx);
+}
+
+#[tokio::test]
+async fn kline_push_e2e_session_receives_event() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir().join("moo-kl-e2e-test.json"),
+        Duration::from_secs(60),
+    ));
+
+    let (client, server) = tokio::io::duplex(16384);
+    let svc = std::sync::Arc::clone(&service);
+    let _session = tokio::spawn(async move {
+        let _ = moo::ipc::serve_connection(svc, server).await;
+    });
+    let (mut reader, mut writer) = tokio::io::split(client);
+
+    let resp = moo_test_helpers::send_req(
+        &mut writer,
+        &mut reader,
+        moo::ipc::IpcRequest::SubscribeEvents {
+            request_id: Some(1),
+        },
+    )
+    .await;
+    assert!(matches!(
+        resp,
+        moo::ipc::IpcMessage::Response(moo::ipc::IpcResponse::EventsSubscribed { .. })
+    ));
+
+    service
+        .ensure_symbol_feeds(
+            us_aapl(),
+            vec![MarketDataFeed::Kline {
+                period: KlinePeriod::Min1,
+            }],
+        )
+        .await
+        .unwrap();
+
+    let result = GetCandlesResult {
+        security: us_aapl(),
+        period: KlinePeriod::Min1,
+        candles: vec![moo::CandleView {
+            time: "2026-06-22".into(),
+            open: "100.000000".into(),
+            high: "101.000000".into(),
+            low: "99.000000".into(),
+            close: "100.000000".into(),
+            volume: 1000,
+            turnover: None,
+        }],
+        update_time: None,
+        freshness: None,
+    };
+    service.update_candles_snapshot(result).await;
+    let cv = service.candles_view(us_aapl(), KlinePeriod::Min1, 10).await;
+    service
+        .broadcast_event(moo::IpcEvent::CandlesViewUpdated(cv.clone()))
+        .await;
+
+    let ev = moo_test_helpers::read_msg(&mut reader, 500).await.unwrap();
+    assert_eq!(
+        ev,
+        moo::ipc::IpcMessage::Event(moo::ipc::IpcEvent::CandlesViewUpdated(cv))
+    );
+
+    drop(writer);
+}

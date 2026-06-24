@@ -16,6 +16,7 @@ fn main() {
         "Qot_Sub.proto",
         "Qot_UpdateBasicQot.proto",
         "Qot_UpdateOrderBook.proto",
+        "Qot_UpdateKL.proto",
         "Qot_UpdateTicker.proto",
         "Qot_GetUserSecurityGroup.proto",
         "Qot_GetUserSecurity.proto",
@@ -47,6 +48,7 @@ fn main() {
         ("qot_update_basic_qot", "qot_update_basic_qot.rs"),
         ("qot_update_order_book", "qot_update_order_book.rs"),
         ("qot_update_ticker", "qot_update_ticker.rs"),
+        ("qot_update_kl", "qot_update_kl.rs"),
         (
             "qot_get_user_security_group",
             "qot_get_user_security_group.rs",

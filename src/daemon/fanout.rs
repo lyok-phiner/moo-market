@@ -3,11 +3,11 @@ use std::{future::Future, pin::Pin, sync::Arc};
 use tokio::sync::{mpsc, Mutex};
 
 use crate::{
-    api::{BasicQuote, GetTickerResult, OrderBookSnapshot},
+    api::{BasicQuote, GetCandlesResult, GetTickerResult, OrderBookSnapshot},
     daemon::DaemonEvent,
     opend::{
-        decode_order_book_push, decode_ticker_push, QOT_UPDATE_ORDER_BOOK_PROTO_ID,
-        QOT_UPDATE_TICKER_PROTO_ID,
+        decode_kline_push, decode_order_book_push, decode_ticker_push, QOT_UPDATE_KL_PROTO_ID,
+        QOT_UPDATE_ORDER_BOOK_PROTO_ID, QOT_UPDATE_TICKER_PROTO_ID,
     },
     transport::codec::OpendPacket,
     MooError,
@@ -17,6 +17,7 @@ pub(crate) trait FanoutState {
     fn route_basic_quote(&mut self, quote: BasicQuote) -> Vec<mpsc::Sender<DaemonEvent>>;
     fn route_order_book(&mut self, snapshot: OrderBookSnapshot);
     fn route_ticker(&mut self, result: GetTickerResult);
+    fn route_kline(&mut self, result: GetCandlesResult);
 }
 
 pub(crate) async fn route_quote<S>(state: &Arc<Mutex<S>>, quote: BasicQuote)
@@ -43,6 +44,37 @@ where
             Err(err) => {
                 tracing::warn!(error = %err, "daemon push router stopped");
                 break;
+            }
+        }
+    }
+}
+
+pub(crate) async fn run_kline_push_listener(
+    mut packet_rx: tokio::sync::broadcast::Receiver<OpendPacket>,
+    state: Arc<Mutex<impl FanoutState + Send + 'static>>,
+) {
+    loop {
+        let packet = match packet_rx.recv().await {
+            Ok(pkt) => pkt,
+            Err(tokio::sync::broadcast::error::RecvError::Closed) => {
+                tracing::debug!("Kline push listener stopped: broadcast closed");
+                return;
+            }
+            Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
+                tracing::warn!(count = n, "Kline push listener lagged");
+                continue;
+            }
+        };
+        if packet.proto_id != QOT_UPDATE_KL_PROTO_ID {
+            continue;
+        }
+        match decode_kline_push(&packet) {
+            Ok(result) => {
+                let mut state = state.lock().await;
+                state.route_kline(result);
+            }
+            Err(err) => {
+                tracing::warn!(error = %err, "failed to decode Kline push");
             }
         }
     }

@@ -24,8 +24,9 @@ pub use rate_limit::{
 };
 pub use requester::OpendRequester;
 pub use subscribe::{
-    decode_order_book_push, decode_ticker_push, subscribe, unsubscribe, QOT_SUB_PROTO_ID,
-    QOT_UPDATE_BASIC_QOT_PROTO_ID, QOT_UPDATE_ORDER_BOOK_PROTO_ID, QOT_UPDATE_TICKER_PROTO_ID,
+    decode_kline_push, decode_order_book_push, decode_ticker_push, subscribe, unsubscribe,
+    QOT_SUB_PROTO_ID, QOT_UPDATE_BASIC_QOT_PROTO_ID, QOT_UPDATE_KL_PROTO_ID,
+    QOT_UPDATE_ORDER_BOOK_PROTO_ID, QOT_UPDATE_TICKER_PROTO_ID,
 };
 pub use watchlist::{
     build_get_user_security_group_request, build_get_user_security_request,

@@ -24,7 +24,8 @@ use crate::{
     },
     daemon::{
         fanout::{
-            run_order_book_push_listener, run_push_router, run_ticker_push_listener, FanoutState,
+            run_kline_push_listener, run_order_book_push_listener, run_push_router,
+            run_ticker_push_listener, FanoutState,
         },
         feed_lease::{BasicQuoteFeedPolicyState, FeedLeaseOwner, FeedLeaseTable},
         persistence,
@@ -540,6 +541,7 @@ impl DaemonService {
         let inner = Arc::clone(&self.inner);
         let inner_ob = Arc::clone(&self.inner);
         let inner_tk = Arc::clone(&self.inner);
+        let inner_kl = Arc::clone(&self.inner);
         tokio::spawn(async move {
             {
                 let mut inner = inner.lock().await;
@@ -556,6 +558,9 @@ impl DaemonService {
             // Spawn Ticker push listener
             let tk_rx = stream.subscribe_packets();
             tokio::spawn(run_ticker_push_listener(tk_rx, inner_tk));
+            // Spawn Kline push listener
+            let kl_rx = stream.subscribe_packets();
+            tokio::spawn(run_kline_push_listener(kl_rx, inner_kl));
             run_push_router(stream, inner).await;
         });
     }
@@ -2439,6 +2444,25 @@ fn timeline_policy_stats_from_inner(inner: &Inner) -> TimelinePolicyStats {
 }
 
 impl FanoutState for Inner {
+    fn route_kline(&mut self, result: GetCandlesResult) {
+        let key = (result.security.clone(), result.period);
+        self.candles_cache.insert(key.clone(), result);
+
+        if self
+            .feed_leases
+            .has_active_lease(&key.0, &MarketDataFeed::Kline { period: key.1 })
+        {
+            let cv = candles_view(
+                key.0.clone(),
+                key.1,
+                self.candles_cache.get(&key),
+                true,
+                1000,
+            );
+            let _ = self.event_broadcast.send(IpcEvent::CandlesViewUpdated(cv));
+        }
+    }
+
     fn route_ticker(&mut self, result: GetTickerResult) {
         let security = result.security.clone();
         self.ticker_cache.insert(security.clone(), result);
