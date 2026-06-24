@@ -4,8 +4,11 @@
 // Clicking a symbol releases old feeds, ensures new feeds, and refreshes.
 // Communicates only with daemon IPC. No OpenD access.
 
+use std::time::Duration;
+
+use iced::futures::SinkExt;
 use iced::widget::{button, row, scrollable, text, Column};
-use iced::Element;
+use iced::{Element, Subscription};
 
 use moo::{
     gui::{
@@ -38,6 +41,10 @@ enum Message {
     IpcResult(Result<Box<IpcPayload>, String>),
     /// Daemon-originated push event.
     EventReceived(IpcEvent),
+    /// Event reader subscribed successfully.
+    EventReaderReady,
+    /// Event reader connection was lost.
+    EventReaderDisconnected,
 }
 
 #[derive(Debug, Clone)]
@@ -83,11 +90,28 @@ impl Default for GuiApp {
 }
 
 // ---------------------------------------------------------------------------
+// Subscription: event reader
+// ---------------------------------------------------------------------------
+
+/// Returns an iced Subscription that runs the event reader while connected.
+fn subscription(state: &GuiApp) -> Subscription<Message> {
+    let socket_path = state.socket_path.clone();
+    match &state.connection {
+        GuiConnectionState::Connected(_) => {
+            Subscription::run_with(socket_path, event_reader_stream)
+        }
+        _ => Subscription::none(),
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Iced application
 // ---------------------------------------------------------------------------
 
 fn main() -> iced::Result {
-    iced::application(boot, update, view).run()
+    iced::application(boot, update, view)
+        .subscription(subscription)
+        .run()
 }
 
 fn boot() -> (GuiApp, iced::Task<Message>) {
@@ -157,6 +181,18 @@ fn update(state: &mut GuiApp, message: Message) -> iced::Task<Message> {
                 Err(err) => {
                     state.connection = GuiConnectionState::Error(err);
                 }
+            }
+            iced::Task::none()
+        }
+        Message::EventReaderReady => {
+            if let GuiConnectionState::Connected(ref mut data) = state.connection {
+                data.event_diag.subscribed = true;
+            }
+            iced::Task::none()
+        }
+        Message::EventReaderDisconnected => {
+            if let GuiConnectionState::Connected(ref mut data) = state.connection {
+                data.event_diag.subscribed = false;
             }
             iced::Task::none()
         }
@@ -1020,9 +1056,104 @@ async fn send_recv(
     }
 }
 
+// ---------------------------------------------------------------------------
+// Continuous event reader (dedicated long-lived connection)
+// ---------------------------------------------------------------------------
+
+/// Builder for the event reader subscription stream.
+/// Called by `Subscription::run_with` — must be a `fn` pointer (no captures).
+#[allow(clippy::ptr_arg)]
+fn event_reader_stream(path: &String) -> iced::futures::stream::BoxStream<'static, Message> {
+    let socket_path = path.clone();
+    Box::pin(iced::stream::channel(100, async move |mut output| {
+        loop {
+            let result = run_event_connection(&socket_path, &mut output).await;
+            if result.is_err() {
+                // Connection error — send disconnect signal
+                let _ = output.send(Message::EventReaderDisconnected).await;
+            }
+            // Wait before reconnecting
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+    }))
+}
+
+/// Open a single event-reader connection, subscribe, and pump events.
+/// Returns `Ok(())` on clean disconnect, `Err(())` on reconnectable error.
+async fn run_event_connection(
+    socket_path: &str,
+    output: &mut iced::futures::channel::mpsc::Sender<Message>,
+) -> Result<(), ()> {
+    use tokio::net::UnixStream;
+
+    let stream = UnixStream::connect(socket_path).await.map_err(|_| ())?;
+    let (mut reader, mut writer) = stream.into_split();
+    run_event_connection_with_io(&mut reader, &mut writer, output).await
+}
+
+/// Core event reader loop using generic async reader/writer.
+/// Useful for testing with `tokio::io::duplex`.
+async fn run_event_connection_with_io<R, W>(
+    reader: &mut R,
+    writer: &mut W,
+    output: &mut iced::futures::channel::mpsc::Sender<Message>,
+) -> Result<(), ()>
+where
+    R: tokio::io::AsyncRead + Unpin,
+    W: tokio::io::AsyncWrite + Unpin,
+{
+    let codec = JsonIpcCodec;
+
+    // 1. Send SubscribeEvents
+    let req = IpcMessage::Request(IpcRequest::SubscribeEvents {
+        request_id: Some(1),
+    });
+    let bytes = codec.encode(&req).map_err(|_| ())?;
+    write_framed_message(writer, &bytes).await.map_err(|_| ())?;
+
+    // 2. Read EventsSubscribed response
+    let bytes = read_framed_message(reader, DEFAULT_MAX_FRAME_LEN)
+        .await
+        .map_err(|_| ())?;
+    let msg = codec.decode(&bytes).map_err(|_| ())?;
+    match msg {
+        IpcMessage::Response(IpcResponse::EventsSubscribed { .. }) => {
+            // Notify the application that the event reader is ready
+            if output.send(Message::EventReaderReady).await.is_err() {
+                return Ok(());
+            }
+        }
+        _ => return Err(()),
+    }
+
+    // 3. Loop: read IpcMessage::Event messages
+    loop {
+        let bytes = match read_framed_message(reader, DEFAULT_MAX_FRAME_LEN).await {
+            Ok(b) => b,
+            Err(_) => return Ok(()), // clean disconnect
+        };
+        let msg = match codec.decode(&bytes) {
+            Ok(m) => m,
+            Err(_) => continue,
+        };
+        match msg {
+            IpcMessage::Event(event) => {
+                if output.send(Message::EventReceived(event)).await.is_err() {
+                    return Ok(());
+                }
+            }
+            IpcMessage::Response(_) | IpcMessage::Request(_) => {
+                // Unexpected messages on the event connection; ignore.
+                continue;
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use iced::futures::StreamExt;
 
     fn test_security() -> Security {
         Security {
@@ -1162,5 +1293,576 @@ mod tests {
         assert_eq!(dashboard.timeline_policy.pending_unsubscribe_count, 32);
         assert_eq!(dashboard.timeline_policy.subscribe_failed_count, 33);
         assert_eq!(dashboard.timeline_policy.unsubscribe_failed_count, 34);
+    }
+
+    // --- Event reader diagnostics tests ---
+
+    #[test]
+    fn event_reader_ready_sets_subscribed() {
+        let mut state = GuiApp::default();
+        let dashboard = GuiDashboardData {
+            socket_path: "/tmp/test.sock".into(),
+            status: GuiStatusSummary {
+                subscriber_count: 0,
+                subscription_count: 0,
+                pending_unsubscribe_count: 0,
+            },
+            basic_quote_policy: GuiBasicQuotePolicySummary::default(),
+            order_book_policy: GuiOrderBookPolicySummary::default(),
+            ticker_policy: GuiTickerPolicySummary::default(),
+            kline_policy: GuiKlinePolicySummary::default(),
+            timeline_policy: GuiTimelinePolicySummary::default(),
+            event_diag: GuiEventDiagnostics::default(),
+            quote_store: GuiQuoteStore::default(),
+            watchlist: GuiWatchlistSummary {
+                source: "CustomGroupsOnly".into(),
+                group_count: 0,
+                total_symbols: 0,
+                groups: vec![],
+                empty_message: None,
+            },
+            selected_symbol: "US.AAPL".into(),
+            selected_security: Security {
+                market: moo::Market::Us,
+                code: "AAPL".into(),
+            },
+            feeds: GuiFeedSummary {
+                quote_status: "NotRequested".into(),
+                quote_present: false,
+                order_book_status: "NotRequested".into(),
+                order_book_bids: 0,
+                order_book_asks: 0,
+                ticker_status: "NotRequested".into(),
+                ticker_items: 0,
+                candles_status: "NotRequested".into(),
+                candles_period: "Min1".into(),
+                candles_items: 0,
+                timeline_status: "NotRequested".into(),
+                timeline_items: 0,
+            },
+        };
+        state.connection = GuiConnectionState::Connected(Box::new(dashboard));
+
+        // Initial: not subscribed
+        if let GuiConnectionState::Connected(ref data) = state.connection {
+            assert!(!data.event_diag.subscribed);
+        }
+
+        let _ = update(&mut state, Message::EventReaderReady);
+
+        if let GuiConnectionState::Connected(ref data) = state.connection {
+            assert!(data.event_diag.subscribed);
+        }
+    }
+
+    #[test]
+    fn event_reader_disconnected_clears_subscribed() {
+        let mut state = GuiApp::default();
+        let mut dashboard = GuiDashboardData {
+            socket_path: "/tmp/test.sock".into(),
+            status: GuiStatusSummary {
+                subscriber_count: 0,
+                subscription_count: 0,
+                pending_unsubscribe_count: 0,
+            },
+            basic_quote_policy: GuiBasicQuotePolicySummary::default(),
+            order_book_policy: GuiOrderBookPolicySummary::default(),
+            ticker_policy: GuiTickerPolicySummary::default(),
+            kline_policy: GuiKlinePolicySummary::default(),
+            timeline_policy: GuiTimelinePolicySummary::default(),
+            event_diag: GuiEventDiagnostics::default(),
+            quote_store: GuiQuoteStore::default(),
+            watchlist: GuiWatchlistSummary {
+                source: "CustomGroupsOnly".into(),
+                group_count: 0,
+                total_symbols: 0,
+                groups: vec![],
+                empty_message: None,
+            },
+            selected_symbol: "US.AAPL".into(),
+            selected_security: Security {
+                market: moo::Market::Us,
+                code: "AAPL".into(),
+            },
+            feeds: GuiFeedSummary {
+                quote_status: "NotRequested".into(),
+                quote_present: false,
+                order_book_status: "NotRequested".into(),
+                order_book_bids: 0,
+                order_book_asks: 0,
+                ticker_status: "NotRequested".into(),
+                ticker_items: 0,
+                candles_status: "NotRequested".into(),
+                candles_period: "Min1".into(),
+                candles_items: 0,
+                timeline_status: "NotRequested".into(),
+                timeline_items: 0,
+            },
+        };
+        dashboard.event_diag.subscribed = true;
+        state.connection = GuiConnectionState::Connected(Box::new(dashboard));
+
+        let _ = update(&mut state, Message::EventReaderDisconnected);
+
+        if let GuiConnectionState::Connected(ref data) = state.connection {
+            assert!(!data.event_diag.subscribed);
+        }
+    }
+
+    #[test]
+    fn event_received_updates_diagnostics() {
+        let mut state = GuiApp::default();
+        let dashboard = GuiDashboardData {
+            socket_path: "/tmp/test.sock".into(),
+            status: GuiStatusSummary {
+                subscriber_count: 0,
+                subscription_count: 0,
+                pending_unsubscribe_count: 0,
+            },
+            basic_quote_policy: GuiBasicQuotePolicySummary::default(),
+            order_book_policy: GuiOrderBookPolicySummary::default(),
+            ticker_policy: GuiTickerPolicySummary::default(),
+            kline_policy: GuiKlinePolicySummary::default(),
+            timeline_policy: GuiTimelinePolicySummary::default(),
+            event_diag: GuiEventDiagnostics::default(),
+            quote_store: GuiQuoteStore::default(),
+            watchlist: GuiWatchlistSummary {
+                source: "CustomGroupsOnly".into(),
+                group_count: 0,
+                total_symbols: 0,
+                groups: vec![],
+                empty_message: None,
+            },
+            selected_symbol: "US.AAPL".into(),
+            selected_security: Security {
+                market: moo::Market::Us,
+                code: "AAPL".into(),
+            },
+            feeds: GuiFeedSummary {
+                quote_status: "NotRequested".into(),
+                quote_present: false,
+                order_book_status: "NotRequested".into(),
+                order_book_bids: 0,
+                order_book_asks: 0,
+                ticker_status: "NotRequested".into(),
+                ticker_items: 0,
+                candles_status: "NotRequested".into(),
+                candles_period: "Min1".into(),
+                candles_items: 0,
+                timeline_status: "NotRequested".into(),
+                timeline_items: 0,
+            },
+        };
+        state.connection = GuiConnectionState::Connected(Box::new(dashboard));
+
+        let event = IpcEvent::Heartbeat { unix_ms: 123 };
+        let _ = update(&mut state, Message::EventReceived(event));
+
+        if let GuiConnectionState::Connected(ref data) = state.connection {
+            assert_eq!(data.event_diag.event_count, 1);
+            assert_eq!(
+                data.event_diag.last_event_type.as_deref(),
+                Some("Heartbeat { unix_ms: 123 }") // truncated to 80 chars
+            );
+        }
+    }
+
+    #[test]
+    fn event_received_symbol_view_updated_updates_quote_store() {
+        let mut state = GuiApp::default();
+        let dashboard = GuiDashboardData {
+            socket_path: "/tmp/test.sock".into(),
+            status: GuiStatusSummary {
+                subscriber_count: 0,
+                subscription_count: 0,
+                pending_unsubscribe_count: 0,
+            },
+            basic_quote_policy: GuiBasicQuotePolicySummary::default(),
+            order_book_policy: GuiOrderBookPolicySummary::default(),
+            ticker_policy: GuiTickerPolicySummary::default(),
+            kline_policy: GuiKlinePolicySummary::default(),
+            timeline_policy: GuiTimelinePolicySummary::default(),
+            event_diag: GuiEventDiagnostics::default(),
+            quote_store: GuiQuoteStore::default(),
+            watchlist: GuiWatchlistSummary {
+                source: "CustomGroupsOnly".into(),
+                group_count: 0,
+                total_symbols: 0,
+                groups: vec![],
+                empty_message: None,
+            },
+            selected_symbol: "US.AAPL".into(),
+            selected_security: Security {
+                market: moo::Market::Us,
+                code: "AAPL".into(),
+            },
+            feeds: GuiFeedSummary {
+                quote_status: "NotRequested".into(),
+                quote_present: false,
+                order_book_status: "NotRequested".into(),
+                order_book_bids: 0,
+                order_book_asks: 0,
+                ticker_status: "NotRequested".into(),
+                ticker_items: 0,
+                candles_status: "NotRequested".into(),
+                candles_period: "Min1".into(),
+                candles_items: 0,
+                timeline_status: "NotRequested".into(),
+                timeline_items: 0,
+            },
+        };
+        state.connection = GuiConnectionState::Connected(Box::new(dashboard));
+
+        let view = moo::SymbolView {
+            symbol: Security {
+                market: moo::Market::Us,
+                code: "AAPL".into(),
+            },
+            display: moo::SymbolDisplay {
+                market: "US".into(),
+                code: "AAPL".into(),
+                name: Some("Apple".into()),
+                label: "US.AAPL".into(),
+            },
+            quote: Some(moo::QuoteView {
+                last_price: Some("150.25".into()),
+                open_price: None,
+                high_price: None,
+                low_price: None,
+                prev_close_price: None,
+                volume: Some(10000),
+                turnover: Some("1502500.00".into()),
+                change: Some("2.50".into()),
+                change_rate: Some("1.67".into()),
+                update_time: Some("10:30:00".into()),
+            }),
+            feed_status: moo::SymbolFeedStatus {
+                basic_quote: moo::FeedDataStatus::Live,
+                order_book: moo::FeedDataStatus::NotRequested,
+                ticker: moo::FeedDataStatus::NotRequested,
+                timeline: moo::FeedDataStatus::NotRequested,
+                kline: vec![],
+            },
+            freshness: None,
+            warnings: vec![],
+        };
+
+        let event = IpcEvent::SymbolViewUpdated(view);
+        let _ = update(&mut state, Message::EventReceived(event));
+
+        if let GuiConnectionState::Connected(ref data) = state.connection {
+            // Quote store should have the symbol
+            assert!(data.quote_store.rows.contains_key("US.AAPL"));
+            let row = &data.quote_store.rows["US.AAPL"];
+            assert_eq!(row.last_price.as_deref(), Some("150.25"));
+            assert_eq!(row.volume, Some(10000));
+            assert_eq!(row.change.as_deref(), Some("2.50"));
+            assert_eq!(row.change_rate.as_deref(), Some("1.67"));
+            assert_eq!(row.update_time.as_deref(), Some("10:30:00"));
+
+            // Event diagnostics also updated
+            assert_eq!(data.event_diag.event_count, 1);
+        }
+    }
+
+    #[test]
+    fn event_received_non_quote_does_not_panic_and_diagnostic_counts() {
+        let mut state = GuiApp::default();
+        let dashboard = GuiDashboardData {
+            socket_path: "/tmp/test.sock".into(),
+            status: GuiStatusSummary {
+                subscriber_count: 0,
+                subscription_count: 0,
+                pending_unsubscribe_count: 0,
+            },
+            basic_quote_policy: GuiBasicQuotePolicySummary::default(),
+            order_book_policy: GuiOrderBookPolicySummary::default(),
+            ticker_policy: GuiTickerPolicySummary::default(),
+            kline_policy: GuiKlinePolicySummary::default(),
+            timeline_policy: GuiTimelinePolicySummary::default(),
+            event_diag: GuiEventDiagnostics::default(),
+            quote_store: GuiQuoteStore::default(),
+            watchlist: GuiWatchlistSummary {
+                source: "CustomGroupsOnly".into(),
+                group_count: 0,
+                total_symbols: 0,
+                groups: vec![],
+                empty_message: None,
+            },
+            selected_symbol: "US.AAPL".into(),
+            selected_security: Security {
+                market: moo::Market::Us,
+                code: "AAPL".into(),
+            },
+            feeds: GuiFeedSummary {
+                quote_status: "NotRequested".into(),
+                quote_present: false,
+                order_book_status: "NotRequested".into(),
+                order_book_bids: 0,
+                order_book_asks: 0,
+                ticker_status: "NotRequested".into(),
+                ticker_items: 0,
+                candles_status: "NotRequested".into(),
+                candles_period: "Min1".into(),
+                candles_items: 0,
+                timeline_status: "NotRequested".into(),
+                timeline_items: 0,
+            },
+        };
+        state.connection = GuiConnectionState::Connected(Box::new(dashboard));
+
+        // Non-quote events: StatusChanged, OrderBookViewUpdated, TickerViewUpdated, etc.
+        let events = vec![
+            IpcEvent::StatusChanged(moo::DaemonStatus {
+                stats: moo::daemon::DaemonStats::default(),
+                subscriber_count: 2,
+                subscription_count: 5,
+                pending_unsubscribe_count: 0,
+                basic_quote_policy: moo::BasicQuotePolicyStats::default(),
+                order_book_policy: moo::OrderBookPolicyStats::default(),
+                ticker_policy: moo::TickerPolicyStats::default(),
+                kline_policy: moo::KlinePolicyStats::default(),
+                timeline_policy: moo::TimelinePolicyStats::default(),
+            }),
+            IpcEvent::OrderBookViewUpdated(moo::OrderBookView {
+                symbol: Security {
+                    market: moo::Market::Us,
+                    code: "AAPL".into(),
+                },
+                bids: vec![],
+                asks: vec![],
+                update_time: None,
+                freshness: None,
+                status: moo::FeedDataStatus::NotRequested,
+            }),
+            IpcEvent::TickerViewUpdated(moo::TickerView {
+                symbol: Security {
+                    market: moo::Market::Us,
+                    code: "AAPL".into(),
+                },
+                items: vec![],
+                freshness: None,
+                status: moo::FeedDataStatus::NotRequested,
+            }),
+            IpcEvent::Heartbeat { unix_ms: 999 },
+        ];
+
+        for ev in events {
+            let _ = update(&mut state, Message::EventReceived(ev));
+        }
+
+        if let GuiConnectionState::Connected(ref data) = state.connection {
+            // Diagnostics updated for each event
+            assert_eq!(data.event_diag.event_count, 4);
+            // Quote store should still be empty (none were SymbolViewUpdated)
+            assert!(data.quote_store.rows.is_empty());
+        }
+    }
+
+    #[tokio::test]
+    async fn run_event_connection_with_io_subscribes_and_reads_events() {
+        use moo::ipc::{write_framed_message, JsonIpcCodec};
+        let codec = JsonIpcCodec;
+
+        // Create a duplex stream to simulate the daemon side
+        let (mut client_reader, mut server_writer) = tokio::io::duplex(4096);
+        let (mut server_reader, mut client_writer) = tokio::io::duplex(4096);
+
+        // Spawn a fake daemon that:
+        // 1. Reads SubscribeEvents request
+        // 2. Sends EventsSubscribed response
+        // 3. Sends two events: a Heartbeat and a SymbolViewUpdated
+        let daemon_handle = tokio::spawn(async move {
+            // Read SubscribeEvents request
+            let bytes = read_framed_message(&mut server_reader, DEFAULT_MAX_FRAME_LEN)
+                .await
+                .unwrap();
+            let msg: IpcMessage = codec.decode(&bytes).unwrap();
+            assert!(matches!(
+                msg,
+                IpcMessage::Request(IpcRequest::SubscribeEvents { .. })
+            ));
+
+            // Send EventsSubscribed response
+            let resp = IpcMessage::Response(IpcResponse::EventsSubscribed {
+                request_id: Some(1),
+            });
+            let bytes = codec.encode(&resp).unwrap();
+            write_framed_message(&mut server_writer, &bytes)
+                .await
+                .unwrap();
+
+            // Send Heartbeat event
+            let event = IpcMessage::Event(IpcEvent::Heartbeat { unix_ms: 42 });
+            let bytes = codec.encode(&event).unwrap();
+            write_framed_message(&mut server_writer, &bytes)
+                .await
+                .unwrap();
+
+            // Send SymbolViewUpdated event
+            let view = moo::SymbolView {
+                symbol: Security {
+                    market: moo::Market::Us,
+                    code: "AAPL".into(),
+                },
+                display: moo::SymbolDisplay {
+                    market: "US".into(),
+                    code: "AAPL".into(),
+                    name: Some("Apple".into()),
+                    label: "US.AAPL".into(),
+                },
+                quote: Some(moo::QuoteView {
+                    last_price: Some("150.00".into()),
+                    open_price: None,
+                    high_price: None,
+                    low_price: None,
+                    prev_close_price: None,
+                    volume: Some(5000),
+                    turnover: Some("750000.00".into()),
+                    change: Some("2.00".into()),
+                    change_rate: Some("1.35".into()),
+                    update_time: Some("10:00:00".into()),
+                }),
+                feed_status: moo::SymbolFeedStatus {
+                    basic_quote: moo::FeedDataStatus::Live,
+                    order_book: moo::FeedDataStatus::NotRequested,
+                    ticker: moo::FeedDataStatus::NotRequested,
+                    timeline: moo::FeedDataStatus::NotRequested,
+                    kline: vec![],
+                },
+                freshness: None,
+                warnings: vec![],
+            };
+            let event = IpcMessage::Event(IpcEvent::SymbolViewUpdated(view));
+            let bytes = codec.encode(&event).unwrap();
+            write_framed_message(&mut server_writer, &bytes)
+                .await
+                .unwrap();
+        });
+
+        // Create the GUI-side channel
+        let (mut tx, mut rx) = iced::futures::channel::mpsc::channel::<Message>(100);
+
+        // Run the event reader with the duplex IO
+        let io_handle = tokio::spawn(async move {
+            run_event_connection_with_io(&mut client_reader, &mut client_writer, &mut tx).await
+        });
+
+        // Read messages from the channel
+        // 1. First should be EventReaderReady
+        let msg1 = tokio::time::timeout(Duration::from_secs(5), rx.next())
+            .await
+            .expect("timeout waiting for EventReaderReady")
+            .expect("channel closed");
+        assert!(matches!(msg1, Message::EventReaderReady));
+
+        // 2. Second should be EventReceived(Heartbeat)
+        let msg2 = tokio::time::timeout(Duration::from_secs(5), rx.next())
+            .await
+            .expect("timeout waiting for Heartbeat")
+            .expect("channel closed");
+        assert!(matches!(
+            msg2,
+            Message::EventReceived(IpcEvent::Heartbeat { unix_ms: 42 })
+        ));
+
+        // 3. Third should be EventReceived(SymbolViewUpdated)
+        let msg3 = tokio::time::timeout(Duration::from_secs(5), rx.next())
+            .await
+            .expect("timeout waiting for SymbolViewUpdated")
+            .expect("channel closed");
+        match msg3 {
+            Message::EventReceived(IpcEvent::SymbolViewUpdated(ref view)) => {
+                assert_eq!(view.display.label, "US.AAPL");
+                assert_eq!(
+                    view.quote.as_ref().and_then(|q| q.last_price.as_deref()),
+                    Some("150.00")
+                );
+            }
+            _ => panic!("expected SymbolViewUpdated, got {:?}", msg3),
+        }
+
+        // Clean up
+        daemon_handle.await.unwrap();
+        // The spawned tasks will drop their resources when they complete.
+        // run_event_connection_with_io will return when the stream is closed.
+        io_handle.await.unwrap().unwrap();
+    }
+
+    #[tokio::test]
+    async fn run_event_connection_with_io_disconnect_does_not_panic() {
+        // Create a closed duplex pair — both sides dropped
+        let (client_reader, client_writer) = tokio::io::duplex(4096);
+        drop(client_writer);
+        drop(client_reader);
+
+        // Use a newly constructed reader that has no peer
+        let (mut cr, _cw) = tokio::io::duplex(4096);
+        drop(_cw); // writer dropped before any writes
+
+        let (mut tx, _rx) = iced::futures::channel::mpsc::channel::<Message>(100);
+        let mut sink = tokio::io::sink();
+
+        // The write of SubscribeEvents (to sink) succeeds, then read from
+        // cr fails (disconnected). Use a timeout to avoid hanging.
+        let result = tokio::time::timeout(
+            Duration::from_secs(2),
+            run_event_connection_with_io(&mut cr, &mut sink, &mut tx),
+        )
+        .await;
+        // Whether we get a result or timeout, we didn't panic.
+        let _ = result;
+    }
+
+    #[tokio::test]
+    async fn run_event_connection_with_io_malformed_response_returns_err() {
+        use moo::ipc::write_framed_message;
+        let codec = JsonIpcCodec;
+
+        let (mut client_reader, mut server_writer) = tokio::io::duplex(4096);
+        let (mut server_reader, mut client_writer) = tokio::io::duplex(4096);
+
+        // Spawn fake daemon that sends back a malformed response (Status instead of EventsSubscribed)
+        let daemon_handle = tokio::spawn(async move {
+            // Read SubscribeEvents request
+            let bytes = read_framed_message(&mut server_reader, DEFAULT_MAX_FRAME_LEN)
+                .await
+                .unwrap();
+            let msg: IpcMessage = codec.decode(&bytes).unwrap();
+            assert!(matches!(
+                msg,
+                IpcMessage::Request(IpcRequest::SubscribeEvents { .. })
+            ));
+
+            // Send Status response instead of EventsSubscribed
+            let resp = IpcMessage::Response(IpcResponse::Status {
+                request_id: Some(1),
+                status: moo::DaemonStatus {
+                    stats: moo::daemon::DaemonStats::default(),
+                    subscriber_count: 0,
+                    subscription_count: 0,
+                    pending_unsubscribe_count: 0,
+                    basic_quote_policy: moo::BasicQuotePolicyStats::default(),
+                    order_book_policy: moo::OrderBookPolicyStats::default(),
+                    ticker_policy: moo::TickerPolicyStats::default(),
+                    kline_policy: moo::KlinePolicyStats::default(),
+                    timeline_policy: moo::TimelinePolicyStats::default(),
+                },
+            });
+            let bytes = codec.encode(&resp).unwrap();
+            write_framed_message(&mut server_writer, &bytes)
+                .await
+                .unwrap();
+        });
+
+        let (mut tx, _rx) = iced::futures::channel::mpsc::channel::<Message>(100);
+
+        let result =
+            run_event_connection_with_io(&mut client_reader, &mut client_writer, &mut tx).await;
+
+        // Should be Err because the response was not EventsSubscribed
+        assert!(result.is_err());
+
+        daemon_handle.await.unwrap();
     }
 }
