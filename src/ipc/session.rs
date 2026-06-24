@@ -61,7 +61,6 @@ where
     let read_result = read_loop(
         &mut reader,
         &writer,
-        codec.as_ref(),
         &codec,
         &service,
         subscriber_id,
@@ -86,8 +85,7 @@ where
 async fn read_loop<R, W>(
     reader: &mut R,
     writer: &Arc<Mutex<W>>,
-    codec: &dyn IpcCodec,
-    codec_arc: &Arc<dyn IpcCodec>,
+    codec: &Arc<dyn IpcCodec>,
     service: &DaemonService,
     subscriber_id: SubscriberId,
     interests: &Arc<Mutex<HashSet<SubscriptionKey>>>,
@@ -106,18 +104,22 @@ where
             }
             Err(IpcFrameReadError::Malformed(err)) => return Err(err),
         };
-        match codec.decode(&bytes)? {
+        match codec.as_ref().decode(&bytes)? {
             IpcMessage::Request(request) => match request {
                 IpcRequest::SubscribeEvents { request_id } => {
                     let mut ev_task = event_task.lock().await;
                     if ev_task.is_some() {
                         // Already subscribed
-                        write_response(writer, codec, IpcResponse::EventsSubscribed { request_id })
-                            .await?;
+                        write_response(
+                            writer,
+                            codec.as_ref(),
+                            IpcResponse::EventsSubscribed { request_id },
+                        )
+                        .await?;
                     } else {
                         let mut rx = service.subscribe_events().await;
                         let event_writer = Arc::clone(writer);
-                        let event_codec = Arc::clone(codec_arc);
+                        let event_codec = Arc::clone(codec);
                         let handle = tokio::spawn(async move {
                             loop {
                                 match rx.recv().await {
@@ -137,19 +139,30 @@ where
                             }
                         });
                         *ev_task = Some(handle);
-                        write_response(writer, codec, IpcResponse::EventsSubscribed { request_id })
-                            .await?;
+                        write_response(
+                            writer,
+                            codec.as_ref(),
+                            IpcResponse::EventsSubscribed { request_id },
+                        )
+                        .await?;
                     }
                 }
                 _ => {
-                    handle_request(writer, codec, service, subscriber_id, interests, request)
-                        .await?;
+                    handle_request(
+                        writer,
+                        codec.as_ref(),
+                        service,
+                        subscriber_id,
+                        interests,
+                        request,
+                    )
+                    .await?;
                 }
             },
             IpcMessage::Response(_) => {
                 write_response(
                     writer,
-                    codec,
+                    codec.as_ref(),
                     IpcResponse::ConnectionError {
                         message: "client must send IpcRequest messages".to_string(),
                     },
@@ -160,7 +173,7 @@ where
                 // Events are daemon-to-client only; clients should not send them.
                 write_response(
                     writer,
-                    codec,
+                    codec.as_ref(),
                     IpcResponse::ConnectionError {
                         message: "client must send IpcRequest messages, not Events".to_string(),
                     },
