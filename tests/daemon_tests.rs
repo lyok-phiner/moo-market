@@ -5413,3 +5413,147 @@ async fn kline_push_e2e_session_receives_event() {
 
     drop(writer);
 }
+
+// ---- Timeline OpenD push ingestion tests (Phase 063) ----
+
+#[tokio::test]
+async fn timeline_push_updates_cache_and_broadcasts_event() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir().join("moo-tl-push-test.json"),
+        Duration::from_secs(60),
+    ));
+
+    let mut rx = service.subscribe_events().await;
+
+    // Ensure Timeline lease
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::Timeline])
+        .await
+        .unwrap();
+
+    // Inject timeline data
+    let result = GetTimelineResult {
+        security: us_aapl(),
+        points: vec![moo::TimelinePointView {
+            time: "2026-06-22 10:00:00".into(),
+            price: "100.250000".into(),
+            volume: Some(5000),
+            avg_price: Some("100.100000".into()),
+        }],
+        update_time: Some("2026-06-22".into()),
+        freshness: None,
+    };
+    service.update_timeline_snapshot(result.clone()).await;
+
+    let tl_view = service.timeline_view(us_aapl()).await;
+    assert_eq!(tl_view.status, moo::FeedDataStatus::Live);
+    assert_eq!(tl_view.items.len(), 1);
+
+    service
+        .broadcast_event(moo::IpcEvent::TimelineViewUpdated(tl_view.clone()))
+        .await;
+
+    let ev = tokio::time::timeout(Duration::from_millis(100), rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(ev, moo::IpcEvent::TimelineViewUpdated(tl_view));
+
+    drop(rx);
+}
+
+#[tokio::test]
+async fn timeline_push_no_lease_no_event() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir().join("moo-tl-no-lease-test.json"),
+        Duration::from_secs(60),
+    ));
+
+    let mut rx = service.subscribe_events().await;
+
+    let result = GetTimelineResult {
+        security: us_aapl(),
+        points: vec![moo::TimelinePointView {
+            time: "10:00:00".into(),
+            price: "100.250000".into(),
+            volume: Some(5000),
+            avg_price: None,
+        }],
+        update_time: None,
+        freshness: None,
+    };
+    service.update_timeline_snapshot(result).await;
+
+    let res = tokio::time::timeout(Duration::from_millis(50), rx.recv()).await;
+    assert!(res.is_err(), "no event without lease");
+
+    let tl_view = service.timeline_view(us_aapl()).await;
+    assert_eq!(tl_view.status, moo::FeedDataStatus::NotRequested);
+    assert_eq!(tl_view.items.len(), 1);
+
+    drop(rx);
+}
+
+#[tokio::test]
+async fn timeline_push_e2e_session_receives_event() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir().join("moo-tl-e2e-test.json"),
+        Duration::from_secs(60),
+    ));
+
+    let (client, server) = tokio::io::duplex(16384);
+    let svc = std::sync::Arc::clone(&service);
+    let _session = tokio::spawn(async move {
+        let _ = moo::ipc::serve_connection(svc, server).await;
+    });
+    let (mut reader, mut writer) = tokio::io::split(client);
+
+    let resp = moo_test_helpers::send_req(
+        &mut writer,
+        &mut reader,
+        moo::ipc::IpcRequest::SubscribeEvents {
+            request_id: Some(1),
+        },
+    )
+    .await;
+    assert!(matches!(
+        resp,
+        moo::ipc::IpcMessage::Response(moo::ipc::IpcResponse::EventsSubscribed { .. })
+    ));
+
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::Timeline])
+        .await
+        .unwrap();
+
+    let result = GetTimelineResult {
+        security: us_aapl(),
+        points: vec![moo::TimelinePointView {
+            time: "10:00:00".into(),
+            price: "100.250000".into(),
+            volume: Some(5000),
+            avg_price: None,
+        }],
+        update_time: None,
+        freshness: None,
+    };
+    service.update_timeline_snapshot(result).await;
+    let tl_view = service.timeline_view(us_aapl()).await;
+    service
+        .broadcast_event(moo::IpcEvent::TimelineViewUpdated(tl_view.clone()))
+        .await;
+
+    let ev = moo_test_helpers::read_msg(&mut reader, 500).await.unwrap();
+    assert_eq!(
+        ev,
+        moo::ipc::IpcMessage::Event(moo::ipc::IpcEvent::TimelineViewUpdated(tl_view))
+    );
+
+    drop(writer);
+}

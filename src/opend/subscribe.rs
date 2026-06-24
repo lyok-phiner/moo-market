@@ -2,8 +2,9 @@ use prost::Message;
 
 use crate::{
     api::{
-        BasicQuote, CandleView, GetCandlesResult, GetTickerResult, KlinePeriod, OrderBookLevelView,
-        OrderBookSnapshot, SubType, TickDirection, TickerItemView,
+        BasicQuote, CandleView, GetCandlesResult, GetTickerResult, GetTimelineResult, KlinePeriod,
+        OrderBookLevelView, OrderBookSnapshot, SubType, TickDirection, TickerItemView,
+        TimelinePointView,
     },
     opend::OpendRateLimitKey,
     proto,
@@ -335,5 +336,61 @@ pub fn decode_kline_push(
         candles,
         update_time: s2c.name.filter(|n| !n.is_empty()),
         freshness: None,
+    })
+}
+
+// ---- Timeline/RT push decoder (Phase 063) ----
+
+pub const QOT_UPDATE_RT_PROTO_ID: u32 = 3006;
+
+pub fn decode_timeline_push(
+    packet: &crate::transport::codec::OpendPacket,
+) -> Result<GetTimelineResult, MooError> {
+    use prost::Message;
+    if packet.proto_id != QOT_UPDATE_RT_PROTO_ID {
+        return Err(MooError::UnexpectedResponse(format!(
+            "expected Qot_UpdateRT proto {}, got {}",
+            QOT_UPDATE_RT_PROTO_ID, packet.proto_id
+        )));
+    }
+    let response = proto::qot_update_rt::Response::decode(packet.body.clone())
+        .map_err(|err| MooError::ProtobufDecode(err.to_string()))?;
+    if response.ret_type != proto::common::RetType::Succeed as i32 {
+        return Err(MooError::UnexpectedResponse(
+            response
+                .ret_msg
+                .unwrap_or_else(|| format!("Qot_UpdateRT retType={}", response.ret_type)),
+        ));
+    }
+    let s2c = response
+        .s2c
+        .ok_or_else(|| MooError::UnexpectedResponse("Qot_UpdateRT missing s2c".into()))?;
+    let security = crate::opend::market_state::from_proto_security(s2c.security);
+    let points: Vec<TimelinePointView> = s2c
+        .rt_list
+        .into_iter()
+        .filter_map(timeline_point_from_proto)
+        .collect();
+    Ok(GetTimelineResult {
+        security,
+        points,
+        update_time: s2c.name.filter(|n| !n.is_empty()),
+        freshness: None,
+    })
+}
+
+fn timeline_point_from_proto(ts: proto::qot_common::TimeShare) -> Option<TimelinePointView> {
+    let price = ts.price?;
+    if !price.is_finite() {
+        return None;
+    }
+    Some(TimelinePointView {
+        time: ts.time,
+        price: format!("{:.6}", price),
+        volume: ts.hp_volume.map(|v| v.round() as i64).or(ts.volume),
+        avg_price: ts
+            .avg_price
+            .filter(|p| p.is_finite())
+            .map(|p| format!("{:.6}", p)),
     })
 }

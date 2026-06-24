@@ -25,7 +25,7 @@ use crate::{
     daemon::{
         fanout::{
             run_kline_push_listener, run_order_book_push_listener, run_push_router,
-            run_ticker_push_listener, FanoutState,
+            run_ticker_push_listener, run_timeline_push_listener, FanoutState,
         },
         feed_lease::{BasicQuoteFeedPolicyState, FeedLeaseOwner, FeedLeaseTable},
         persistence,
@@ -542,6 +542,7 @@ impl DaemonService {
         let inner_ob = Arc::clone(&self.inner);
         let inner_tk = Arc::clone(&self.inner);
         let inner_kl = Arc::clone(&self.inner);
+        let inner_tl = Arc::clone(&self.inner);
         tokio::spawn(async move {
             {
                 let mut inner = inner.lock().await;
@@ -561,6 +562,9 @@ impl DaemonService {
             // Spawn Kline push listener
             let kl_rx = stream.subscribe_packets();
             tokio::spawn(run_kline_push_listener(kl_rx, inner_kl));
+            // Spawn Timeline push listener
+            let tl_rx = stream.subscribe_packets();
+            tokio::spawn(run_timeline_push_listener(tl_rx, inner_tl));
             run_push_router(stream, inner).await;
         });
     }
@@ -2444,6 +2448,21 @@ fn timeline_policy_stats_from_inner(inner: &Inner) -> TimelinePolicyStats {
 }
 
 impl FanoutState for Inner {
+    fn route_timeline(&mut self, result: GetTimelineResult) {
+        let security = result.security.clone();
+        self.timeline_cache.insert(security.clone(), result);
+
+        if self
+            .feed_leases
+            .has_active_lease(&security, &MarketDataFeed::Timeline)
+        {
+            let tl_view = timeline_view(security.clone(), self.timeline_cache.get(&security), true);
+            let _ = self
+                .event_broadcast
+                .send(IpcEvent::TimelineViewUpdated(tl_view));
+        }
+    }
+
     fn route_kline(&mut self, result: GetCandlesResult) {
         let key = (result.security.clone(), result.period);
         self.candles_cache.insert(key.clone(), result);
