@@ -295,40 +295,7 @@ fn update(state: &mut GuiApp, message: Message) -> iced::Task<Message> {
         }
         Message::EventReceived(event) => {
             if let GuiConnectionState::Connected(ref mut data) = state.connection {
-                data.event_diag.event_count += 1;
-                data.event_diag.last_event_type =
-                    Some(format!("{event:?}").chars().take(80).collect());
-                if let Ok(d) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
-                    data.event_diag.last_event_time_secs = d.as_secs();
-                }
-                if let IpcEvent::SymbolViewUpdated(view) = &event {
-                    let label = format_symbol(&view.symbol);
-                    data.quote_store.upsert_from_symbol_view(view, &label);
-                }
-                // Update selected-symbol order book panel on matching event
-                if let IpcEvent::OrderBookViewUpdated(view) = &event {
-                    if view.symbol == data.selected_security {
-                        data.order_book_store.update_from_order_book_view(view);
-                    }
-                }
-                // Update selected-symbol ticker panel on matching event
-                if let IpcEvent::TickerViewUpdated(view) = &event {
-                    if view.symbol == data.selected_security {
-                        data.ticker_store.update_from_ticker_view(view);
-                    }
-                }
-                // Update selected-symbol candles panel on matching event + period
-                if let IpcEvent::CandlesViewUpdated(view) = &event {
-                    if view.symbol == data.selected_security && view.period == state.kline_period {
-                        data.candles_store.update_from_candles_view(view);
-                    }
-                }
-                // Update selected-symbol timeline panel on matching event
-                if let IpcEvent::TimelineViewUpdated(view) = &event {
-                    if view.symbol == data.selected_security {
-                        data.timeline_store.update_from_timeline_view(view);
-                    }
-                }
+                moo::gui::apply_event_to_dashboard(&event, data, state.kline_period);
             }
             iced::Task::none()
         }

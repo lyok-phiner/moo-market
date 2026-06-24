@@ -7,9 +7,9 @@
 //! All types are `Clone` + `Debug` and serialization-friendly.
 
 use crate::{
-    BasicQuotePolicyStats, CandlesView, KlinePolicyStats, Market, OrderBookPolicyStats,
-    OrderBookView, Security, SymbolView, TickDirection, TickerPolicyStats, TickerView,
-    TimelinePolicyStats, TimelineView, WatchlistView,
+    BasicQuotePolicyStats, CandlesView, IpcEvent, KlinePeriod, KlinePolicyStats, Market,
+    OrderBookPolicyStats, OrderBookView, Security, SymbolView, TickDirection, TickerPolicyStats,
+    TickerView, TimelinePolicyStats, TimelineView, WatchlistView,
 };
 
 // ---------------------------------------------------------------------------
@@ -523,6 +523,49 @@ pub struct GuiFeedSummary {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+/// Apply an IPC event to GUI dashboard data, updating stores and diagnostics.
+/// This is the canonical event dispatch path used by the app's update function.
+pub fn apply_event_to_dashboard(
+    event: &IpcEvent,
+    data: &mut GuiDashboardData,
+    active_kline_period: KlinePeriod,
+) {
+    data.event_diag.event_count += 1;
+    data.event_diag.last_event_type = Some(format!("{event:?}").chars().take(80).collect());
+    if let Ok(d) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
+        data.event_diag.last_event_time_secs = d.as_secs();
+    }
+    match event {
+        IpcEvent::SymbolViewUpdated(view) => {
+            let label = format_symbol(&view.symbol);
+            data.quote_store.upsert_from_symbol_view(view, &label);
+        }
+        IpcEvent::OrderBookViewUpdated(view) => {
+            if view.symbol == data.selected_security {
+                data.order_book_store.update_from_order_book_view(view);
+            }
+        }
+        IpcEvent::TickerViewUpdated(view) => {
+            if view.symbol == data.selected_security {
+                data.ticker_store.update_from_ticker_view(view);
+            }
+        }
+        IpcEvent::CandlesViewUpdated(view) => {
+            if view.symbol == data.selected_security && view.period == active_kline_period {
+                data.candles_store.update_from_candles_view(view);
+            }
+        }
+        IpcEvent::TimelineViewUpdated(view) => {
+            if view.symbol == data.selected_security {
+                data.timeline_store.update_from_timeline_view(view);
+            }
+        }
+        IpcEvent::StatusChanged(_) | IpcEvent::Heartbeat { .. } => {
+            // Diagnostics only, no store update needed
+        }
+    }
+}
 
 /// Format a security for display (e.g. "US.AAPL").
 pub fn format_symbol(symbol: &Security) -> String {
@@ -1154,5 +1197,254 @@ mod tests {
         assert!(!diag.subscribed);
         assert_eq!(diag.event_count, 0);
         assert!(diag.last_event_type.is_none());
+    }
+
+    // --- Event dispatch tests ---
+
+    fn make_dashboard() -> GuiDashboardData {
+        GuiDashboardData {
+            socket_path: "/tmp/test.sock".into(),
+            status: GuiStatusSummary {
+                subscriber_count: 0,
+                subscription_count: 0,
+                pending_unsubscribe_count: 0,
+            },
+            basic_quote_policy: GuiBasicQuotePolicySummary::default(),
+            order_book_policy: GuiOrderBookPolicySummary::default(),
+            ticker_policy: GuiTickerPolicySummary::default(),
+            kline_policy: GuiKlinePolicySummary::default(),
+            timeline_policy: GuiTimelinePolicySummary::default(),
+            event_diag: GuiEventDiagnostics::default(),
+            quote_store: GuiQuoteStore::default(),
+            watchlist: GuiWatchlistSummary {
+                source: "CustomGroupsOnly".into(),
+                group_count: 0,
+                total_symbols: 0,
+                groups: vec![],
+                empty_message: None,
+            },
+            selected_symbol: "US.AAPL".into(),
+            selected_security: Security::new(Market::Us, "AAPL"),
+            feeds: GuiFeedSummary {
+                quote_status: "NotRequested".into(),
+                quote_present: false,
+                order_book_status: "NotRequested".into(),
+                order_book_bids: 0,
+                order_book_asks: 0,
+                ticker_status: "NotRequested".into(),
+                ticker_items: 0,
+                candles_status: "NotRequested".into(),
+                candles_period: "Min1".into(),
+                candles_items: 0,
+                timeline_status: "NotRequested".into(),
+                timeline_items: 0,
+            },
+            order_book_store: GuiOrderBookStore::default(),
+            ticker_store: GuiTickerStore::default(),
+            candles_store: GuiCandlesStore::default(),
+            timeline_store: GuiTimelineStore::default(),
+        }
+    }
+
+    #[test]
+    fn apply_event_heartbeat_updates_diagnostics() {
+        let mut data = make_dashboard();
+        assert_eq!(data.event_diag.event_count, 0);
+
+        apply_event_to_dashboard(
+            &crate::IpcEvent::Heartbeat { unix_ms: 42 },
+            &mut data,
+            KlinePeriod::Min1,
+        );
+
+        assert_eq!(data.event_diag.event_count, 1);
+        assert!(data.event_diag.last_event_type.is_some());
+        assert!(data.event_diag.last_event_time_secs > 0);
+    }
+
+    #[test]
+    fn apply_event_symbol_view_updated_updates_quote_store() {
+        let mut data = make_dashboard();
+
+        let view = crate::SymbolView {
+            symbol: Security::new(Market::Us, "AAPL"),
+            display: crate::SymbolDisplay {
+                market: "US".into(),
+                code: "AAPL".into(),
+                name: Some("Apple".into()),
+                label: "US.AAPL".into(),
+            },
+            quote: Some(crate::QuoteView {
+                last_price: Some("152.00".into()),
+                open_price: None,
+                high_price: None,
+                low_price: None,
+                prev_close_price: None,
+                volume: Some(5000),
+                turnover: Some("760000.00".into()),
+                change: Some("1.50".into()),
+                change_rate: Some("1.00".into()),
+                update_time: Some("11:00".into()),
+            }),
+            feed_status: crate::SymbolFeedStatus {
+                basic_quote: crate::FeedDataStatus::Live,
+                order_book: crate::FeedDataStatus::NotRequested,
+                ticker: crate::FeedDataStatus::NotRequested,
+                timeline: crate::FeedDataStatus::NotRequested,
+                kline: vec![],
+            },
+            freshness: None,
+            warnings: vec![],
+        };
+
+        apply_event_to_dashboard(
+            &crate::IpcEvent::SymbolViewUpdated(view),
+            &mut data,
+            KlinePeriod::Min1,
+        );
+
+        assert!(data.quote_store.rows.contains_key("US.AAPL"));
+        assert_eq!(
+            data.quote_store.rows["US.AAPL"].last_price.as_deref(),
+            Some("152.00")
+        );
+        assert_eq!(data.event_diag.event_count, 1);
+    }
+
+    #[test]
+    fn apply_event_order_book_updated_selected_symbol_updates_store() {
+        let mut data = make_dashboard();
+
+        let view = crate::OrderBookView {
+            symbol: Security::new(Market::Us, "AAPL"),
+            bids: vec![],
+            asks: vec![],
+            update_time: Some("11:00".into()),
+            freshness: None,
+            status: crate::FeedDataStatus::Live,
+        };
+
+        apply_event_to_dashboard(
+            &crate::IpcEvent::OrderBookViewUpdated(view),
+            &mut data,
+            KlinePeriod::Min1,
+        );
+
+        assert_eq!(data.order_book_store.status, "Live");
+        assert_eq!(data.event_diag.event_count, 1);
+    }
+
+    #[test]
+    fn apply_event_order_book_updated_non_selected_does_not_update_store() {
+        let mut data = make_dashboard();
+        data.order_book_store.status = "Live".into();
+
+        let view = crate::OrderBookView {
+            symbol: Security::new(Market::Us, "NVDA"),
+            bids: vec![],
+            asks: vec![],
+            update_time: None,
+            freshness: None,
+            status: crate::FeedDataStatus::NotRequested,
+        };
+
+        apply_event_to_dashboard(
+            &crate::IpcEvent::OrderBookViewUpdated(view),
+            &mut data,
+            KlinePeriod::Min1,
+        );
+
+        // Store should still have Live from before (unchanged)
+        assert_eq!(data.order_book_store.status, "Live");
+        // Diagnostics still updated
+        assert_eq!(data.event_diag.event_count, 1);
+    }
+
+    #[test]
+    fn apply_event_candles_matching_period_updates_store() {
+        let mut data = make_dashboard();
+
+        let view = crate::CandlesView {
+            symbol: Security::new(Market::Us, "AAPL"),
+            period: KlinePeriod::Min1,
+            items: vec![],
+            freshness: None,
+            status: crate::FeedDataStatus::Live,
+        };
+
+        apply_event_to_dashboard(
+            &crate::IpcEvent::CandlesViewUpdated(view),
+            &mut data,
+            KlinePeriod::Min1,
+        );
+
+        assert_eq!(data.candles_store.status, "Live");
+    }
+
+    #[test]
+    fn apply_event_candles_non_matching_period_does_not_update_store() {
+        let mut data = make_dashboard();
+        data.candles_store.status = "Live".into();
+
+        let view = crate::CandlesView {
+            symbol: Security::new(Market::Us, "AAPL"),
+            period: KlinePeriod::Day,
+            items: vec![],
+            freshness: None,
+            status: crate::FeedDataStatus::NotRequested,
+        };
+
+        apply_event_to_dashboard(
+            &crate::IpcEvent::CandlesViewUpdated(view),
+            &mut data,
+            KlinePeriod::Min1,
+        );
+
+        // Store should still be Live (unchanged, period didn't match)
+        assert_eq!(data.candles_store.status, "Live");
+        // Diagnostics still updated
+        assert_eq!(data.event_diag.event_count, 1);
+    }
+
+    #[test]
+    fn apply_event_timeline_updated_selected_symbol_updates_store() {
+        let mut data = make_dashboard();
+
+        let view = crate::TimelineView {
+            symbol: Security::new(Market::Us, "AAPL"),
+            items: vec![],
+            freshness: None,
+            status: crate::FeedDataStatus::Live,
+        };
+
+        apply_event_to_dashboard(
+            &crate::IpcEvent::TimelineViewUpdated(view),
+            &mut data,
+            KlinePeriod::Min1,
+        );
+
+        assert_eq!(data.timeline_store.status, "Live");
+        assert_eq!(data.event_diag.event_count, 1);
+    }
+
+    #[test]
+    fn apply_event_ticker_updated_selected_symbol_updates_store() {
+        let mut data = make_dashboard();
+
+        let view = crate::TickerView {
+            symbol: Security::new(Market::Us, "AAPL"),
+            items: vec![],
+            freshness: None,
+            status: crate::FeedDataStatus::Live,
+        };
+
+        apply_event_to_dashboard(
+            &crate::IpcEvent::TickerViewUpdated(view),
+            &mut data,
+            KlinePeriod::Min1,
+        );
+
+        assert_eq!(data.ticker_store.status, "Live");
+        assert_eq!(data.event_diag.event_count, 1);
     }
 }
