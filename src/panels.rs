@@ -285,6 +285,15 @@ where
         col = col.push(text(msg).color(iced::Color::from_rgb(0.6, 0.6, 0.6)));
     }
 
+    // Empty watchlist onboarding
+    if wl.total_symbols == 0 {
+        col = col.push(
+            text("No symbols yet. Choose a market, enter a code, then click Add.")
+                .size(12)
+                .color(iced::Color::from_rgb(0.6, 0.6, 0.6)),
+        );
+    }
+
     for g in &wl.groups {
         let header = if g.symbol_count == 0 {
             format!("  {} (0 symbols)", g.name)

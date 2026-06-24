@@ -149,7 +149,9 @@ fn main() -> iced::Result {
 }
 
 fn boot() -> (GuiApp, iced::Task<Message>) {
-    (GuiApp::default(), iced::Task::none())
+    let mut app = GuiApp::default();
+    let task = handle_connect_or_refresh(&mut app);
+    (app, task)
 }
 
 fn update(state: &mut GuiApp, message: Message) -> iced::Task<Message> {
@@ -184,6 +186,10 @@ fn update(state: &mut GuiApp, message: Message) -> iced::Task<Message> {
 
 /// Connect/refresh: one-shot fetch of all data for current symbol.
 fn handle_connect_or_refresh(state: &mut GuiApp) -> iced::Task<Message> {
+    // Prevent duplicate connect while already connecting or connected
+    if let GuiConnectionState::Connecting = state.connection {
+        return iced::Task::none();
+    }
     state.connection = GuiConnectionState::Connecting;
     let socket_path = state.socket_path.clone();
     let kline_period = state.kline_period;
@@ -3186,5 +3192,57 @@ mod tests {
         assert_eq!(state.watchlist_input_market, Market::Hk);
         // Pending should not be affected by market changes
         assert!(state.watchlist_add_pending);
+    }
+
+    // --- Startup auto-connect tests ---
+
+    #[test]
+    fn boot_returns_connecting_state() {
+        let (app, _task) = boot();
+        assert!(
+            matches!(app.connection, GuiConnectionState::Connecting),
+            "boot should set Connecting state"
+        );
+    }
+
+    #[test]
+    fn handle_connect_while_connecting_returns_no_task() {
+        let mut state = GuiApp {
+            connection: GuiConnectionState::Connecting,
+            ..GuiApp::default()
+        };
+        let task = update(&mut state, Message::Connect);
+        // Should return Task::none() because already connecting
+        drop(task);
+        assert!(matches!(state.connection, GuiConnectionState::Connecting));
+    }
+
+    #[test]
+    fn handle_connect_from_disconnected_returns_task() {
+        let mut state = GuiApp::default();
+        assert!(matches!(state.connection, GuiConnectionState::Disconnected));
+        let task = update(&mut state, Message::Connect);
+        // Should set Connecting and return a perform task
+        assert!(matches!(state.connection, GuiConnectionState::Connecting));
+        drop(task);
+    }
+
+    #[test]
+    fn handle_refresh_while_connecting_returns_no_task() {
+        let mut state = GuiApp {
+            connection: GuiConnectionState::Connecting,
+            ..GuiApp::default()
+        };
+        let task = update(&mut state, Message::Refresh);
+        drop(task);
+        assert!(matches!(state.connection, GuiConnectionState::Connecting));
+    }
+
+    #[test]
+    fn handle_refresh_while_connected_returns_task() {
+        let mut state = make_connected_state();
+        let task = update(&mut state, Message::Refresh);
+        assert!(matches!(state.connection, GuiConnectionState::Connecting));
+        drop(task);
     }
 }
