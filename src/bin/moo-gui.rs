@@ -500,6 +500,52 @@ mod tests {
         }
     }
 
+    #[allow(dead_code)]
+    fn make_dashboard() -> GuiDashboardData {
+        GuiDashboardData {
+            socket_path: "/tmp/test.sock".into(),
+            status: GuiStatusSummary {
+                subscriber_count: 0,
+                subscription_count: 0,
+                pending_unsubscribe_count: 0,
+            },
+            basic_quote_policy: GuiBasicQuotePolicySummary::default(),
+            order_book_policy: GuiOrderBookPolicySummary::default(),
+            ticker_policy: GuiTickerPolicySummary::default(),
+            kline_policy: GuiKlinePolicySummary::default(),
+            timeline_policy: GuiTimelinePolicySummary::default(),
+            event_diag: GuiEventDiagnostics::default(),
+            quote_store: GuiQuoteStore::default(),
+            watchlist: GuiWatchlistSummary {
+                source: "CustomGroupsOnly".into(),
+                group_count: 0,
+                total_symbols: 0,
+                groups: vec![],
+                empty_message: None,
+            },
+            selected_symbol: "US.AAPL".into(),
+            selected_security: Security::new(moo::Market::Us, "AAPL"),
+            feeds: GuiFeedSummary {
+                quote_status: "NotRequested".into(),
+                quote_present: false,
+                order_book_status: "NotRequested".into(),
+                order_book_bids: 0,
+                order_book_asks: 0,
+                ticker_status: "NotRequested".into(),
+                ticker_items: 0,
+                candles_status: "NotRequested".into(),
+                candles_period: "Min1".into(),
+                candles_items: 0,
+                timeline_status: "NotRequested".into(),
+                timeline_items: 0,
+            },
+            order_book_store: GuiOrderBookStore::default(),
+            ticker_store: GuiTickerStore::default(),
+            candles_store: GuiCandlesStore::default(),
+            timeline_store: GuiTimelineStore::default(),
+        }
+    }
+
     fn symbol_response(symbol: Security) -> Box<IpcResponse> {
         Box::new(IpcResponse::SymbolView {
             request_id: Some(20),
