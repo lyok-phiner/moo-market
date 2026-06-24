@@ -5052,3 +5052,155 @@ async fn order_book_push_e2e_session_receives_event() {
 
     drop(writer);
 }
+
+// ---- Ticker OpenD push ingestion tests (Phase 060) ----
+
+#[tokio::test]
+async fn ticker_push_updates_cache_and_broadcasts_event() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir().join("moo-tk-push-test.json"),
+        Duration::from_secs(60),
+    ));
+
+    let mut rx = service.subscribe_events().await;
+
+    // Ensure Ticker lease
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::Ticker])
+        .await
+        .unwrap();
+
+    // Build a synthetic ticker result
+    let result = GetTickerResult {
+        security: us_aapl(),
+        items: vec![moo::TickerItemView {
+            time: "10:00:00".into(),
+            price: "100.250000".into(),
+            volume: 500,
+            direction: Some(moo::TickDirection::Buy),
+        }],
+        update_time: Some("2026-06-22".into()),
+        freshness: None,
+    };
+
+    service.update_ticker_snapshot(result.clone()).await;
+
+    let tk_view = service.ticker_view(us_aapl(), 10).await;
+    assert_eq!(tk_view.status, moo::FeedDataStatus::Live);
+    assert_eq!(tk_view.items.len(), 1);
+
+    // Broadcast the event
+    service
+        .broadcast_event(moo::IpcEvent::TickerViewUpdated(tk_view.clone()))
+        .await;
+
+    let ev = tokio::time::timeout(Duration::from_millis(100), rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(ev, moo::IpcEvent::TickerViewUpdated(tk_view));
+
+    drop(rx);
+}
+
+#[tokio::test]
+async fn ticker_push_no_lease_no_event() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir().join("moo-tk-no-lease-test.json"),
+        Duration::from_secs(60),
+    ));
+
+    let mut rx = service.subscribe_events().await;
+
+    // Inject ticker data without lease
+    let result = GetTickerResult {
+        security: us_aapl(),
+        items: vec![moo::TickerItemView {
+            time: "10:00:00".into(),
+            price: "100.250000".into(),
+            volume: 500,
+            direction: Some(moo::TickDirection::Buy),
+        }],
+        update_time: None,
+        freshness: None,
+    };
+    service.update_ticker_snapshot(result).await;
+
+    // No event should be emitted
+    let res = tokio::time::timeout(Duration::from_millis(50), rx.recv()).await;
+    assert!(res.is_err(), "no event without lease");
+
+    // Cache is updated
+    let view = service.ticker_view(us_aapl(), 10).await;
+    assert_eq!(view.status, moo::FeedDataStatus::NotRequested);
+    assert_eq!(view.items.len(), 1);
+
+    drop(rx);
+}
+
+#[tokio::test]
+async fn ticker_push_e2e_session_receives_event() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir().join("moo-tk-e2e-test.json"),
+        Duration::from_secs(60),
+    ));
+
+    let (client, server) = tokio::io::duplex(16384);
+    let svc = std::sync::Arc::clone(&service);
+    let _session = tokio::spawn(async move {
+        let _ = moo::ipc::serve_connection(svc, server).await;
+    });
+    let (mut reader, mut writer) = tokio::io::split(client);
+
+    // Subscribe
+    let resp = moo_test_helpers::send_req(
+        &mut writer,
+        &mut reader,
+        moo::ipc::IpcRequest::SubscribeEvents {
+            request_id: Some(1),
+        },
+    )
+    .await;
+    assert!(matches!(
+        resp,
+        moo::ipc::IpcMessage::Response(moo::ipc::IpcResponse::EventsSubscribed { .. })
+    ));
+
+    // Ensure Ticker lease
+    service
+        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::Ticker])
+        .await
+        .unwrap();
+
+    // Simulate push
+    let result = GetTickerResult {
+        security: us_aapl(),
+        items: vec![moo::TickerItemView {
+            time: "10:00:00".into(),
+            price: "100.250000".into(),
+            volume: 500,
+            direction: Some(moo::TickDirection::Buy),
+        }],
+        update_time: None,
+        freshness: None,
+    };
+    service.update_ticker_snapshot(result).await;
+    let tk_view = service.ticker_view(us_aapl(), 10).await;
+    service
+        .broadcast_event(moo::IpcEvent::TickerViewUpdated(tk_view.clone()))
+        .await;
+
+    let ev = moo_test_helpers::read_msg(&mut reader, 500).await.unwrap();
+    assert_eq!(
+        ev,
+        moo::ipc::IpcMessage::Event(moo::ipc::IpcEvent::TickerViewUpdated(tk_view))
+    );
+
+    drop(writer);
+}

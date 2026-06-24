@@ -3,9 +3,12 @@ use std::{future::Future, pin::Pin, sync::Arc};
 use tokio::sync::{mpsc, Mutex};
 
 use crate::{
-    api::{BasicQuote, OrderBookSnapshot},
+    api::{BasicQuote, GetTickerResult, OrderBookSnapshot},
     daemon::DaemonEvent,
-    opend::{decode_order_book_push, QOT_UPDATE_ORDER_BOOK_PROTO_ID},
+    opend::{
+        decode_order_book_push, decode_ticker_push, QOT_UPDATE_ORDER_BOOK_PROTO_ID,
+        QOT_UPDATE_TICKER_PROTO_ID,
+    },
     transport::codec::OpendPacket,
     MooError,
 };
@@ -13,6 +16,7 @@ use crate::{
 pub(crate) trait FanoutState {
     fn route_basic_quote(&mut self, quote: BasicQuote) -> Vec<mpsc::Sender<DaemonEvent>>;
     fn route_order_book(&mut self, snapshot: OrderBookSnapshot);
+    fn route_ticker(&mut self, result: GetTickerResult);
 }
 
 pub(crate) async fn route_quote<S>(state: &Arc<Mutex<S>>, quote: BasicQuote)
@@ -39,6 +43,37 @@ where
             Err(err) => {
                 tracing::warn!(error = %err, "daemon push router stopped");
                 break;
+            }
+        }
+    }
+}
+
+pub(crate) async fn run_ticker_push_listener(
+    mut packet_rx: tokio::sync::broadcast::Receiver<OpendPacket>,
+    state: Arc<Mutex<impl FanoutState + Send + 'static>>,
+) {
+    loop {
+        let packet = match packet_rx.recv().await {
+            Ok(pkt) => pkt,
+            Err(tokio::sync::broadcast::error::RecvError::Closed) => {
+                tracing::debug!("Ticker push listener stopped: broadcast closed");
+                return;
+            }
+            Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
+                tracing::warn!(count = n, "Ticker push listener lagged");
+                continue;
+            }
+        };
+        if packet.proto_id != QOT_UPDATE_TICKER_PROTO_ID {
+            continue;
+        }
+        match decode_ticker_push(&packet) {
+            Ok(result) => {
+                let mut state = state.lock().await;
+                state.route_ticker(result);
+            }
+            Err(err) => {
+                tracing::warn!(error = %err, "failed to decode Ticker push");
             }
         }
     }

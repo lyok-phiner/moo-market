@@ -1,7 +1,10 @@
 use prost::Message;
 
 use crate::{
-    api::{BasicQuote, KlinePeriod, OrderBookLevelView, OrderBookSnapshot, SubType},
+    api::{
+        BasicQuote, GetTickerResult, KlinePeriod, OrderBookLevelView, OrderBookSnapshot, SubType,
+        TickDirection, TickerItemView,
+    },
     opend::OpendRateLimitKey,
     proto,
     transport::codec::OpendPacket,
@@ -122,6 +125,63 @@ fn kline_sub_type_to_i32(period: KlinePeriod) -> i32 {
 }
 
 pub const QOT_UPDATE_ORDER_BOOK_PROTO_ID: u32 = 3013;
+pub const QOT_UPDATE_TICKER_PROTO_ID: u32 = 3008;
+
+pub fn decode_ticker_push(
+    packet: &crate::transport::codec::OpendPacket,
+) -> Result<GetTickerResult, MooError> {
+    use prost::Message;
+    if packet.proto_id != QOT_UPDATE_TICKER_PROTO_ID {
+        return Err(MooError::UnexpectedResponse(format!(
+            "expected Qot_UpdateTicker proto {}, got {}",
+            QOT_UPDATE_TICKER_PROTO_ID, packet.proto_id
+        )));
+    }
+    let response = proto::qot_update_ticker::Response::decode(packet.body.clone())
+        .map_err(|err| MooError::ProtobufDecode(err.to_string()))?;
+    if response.ret_type != proto::common::RetType::Succeed as i32 {
+        return Err(MooError::UnexpectedResponse(
+            response
+                .ret_msg
+                .unwrap_or_else(|| format!("Qot_UpdateTicker retType={}", response.ret_type)),
+        ));
+    }
+    let s2c = response
+        .s2c
+        .ok_or_else(|| MooError::UnexpectedResponse("Qot_UpdateTicker missing s2c".into()))?;
+    let security = crate::opend::market_state::from_proto_security(s2c.security);
+    let items: Vec<TickerItemView> = s2c
+        .ticker_list
+        .into_iter()
+        .filter_map(ticker_item_from_proto)
+        .collect();
+    Ok(GetTickerResult {
+        security,
+        items,
+        update_time: s2c.name.filter(|n| !n.is_empty()),
+        freshness: None,
+    })
+}
+
+fn ticker_item_from_proto(ticker: proto::qot_common::Ticker) -> Option<TickerItemView> {
+    if !ticker.price.is_finite() {
+        return None;
+    }
+    Some(TickerItemView {
+        time: ticker.time,
+        price: format!("{:.6}", ticker.price),
+        volume: ticker
+            .hp_volume
+            .map(|v| v.round() as i64)
+            .unwrap_or(ticker.volume),
+        direction: Some(match ticker.dir {
+            x if x == proto::qot_common::TickerDirection::Bid as i32 => TickDirection::Buy,
+            x if x == proto::qot_common::TickerDirection::Ask as i32 => TickDirection::Sell,
+            x if x == proto::qot_common::TickerDirection::Neutral as i32 => TickDirection::Neutral,
+            _ => TickDirection::Unknown,
+        }),
+    })
+}
 
 pub fn decode_order_book_push(
     packet: &crate::transport::codec::OpendPacket,

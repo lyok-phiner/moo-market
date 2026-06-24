@@ -23,7 +23,9 @@ use crate::{
         WatchlistSnapshot, WatchlistView,
     },
     daemon::{
-        fanout::{run_order_book_push_listener, run_push_router, FanoutState},
+        fanout::{
+            run_order_book_push_listener, run_push_router, run_ticker_push_listener, FanoutState,
+        },
         feed_lease::{BasicQuoteFeedPolicyState, FeedLeaseOwner, FeedLeaseTable},
         persistence,
         snapshot_cache::SnapshotCache,
@@ -536,7 +538,8 @@ impl DaemonService {
     pub fn start_push_router(&self) {
         let client = Arc::clone(&self.client);
         let inner = Arc::clone(&self.inner);
-        let inner2 = Arc::clone(&self.inner);
+        let inner_ob = Arc::clone(&self.inner);
+        let inner_tk = Arc::clone(&self.inner);
         tokio::spawn(async move {
             {
                 let mut inner = inner.lock().await;
@@ -547,9 +550,12 @@ impl DaemonService {
                 inner.push_router_started = true;
             }
             let stream = client.subscribe_push_stream();
-            // Spawn OrderBook push listener using the same packet broadcast
-            let packet_rx = stream.subscribe_packets();
-            tokio::spawn(run_order_book_push_listener(packet_rx, inner2));
+            // Spawn OrderBook push listener
+            let ob_rx = stream.subscribe_packets();
+            tokio::spawn(run_order_book_push_listener(ob_rx, inner_ob));
+            // Spawn Ticker push listener
+            let tk_rx = stream.subscribe_packets();
+            tokio::spawn(run_ticker_push_listener(tk_rx, inner_tk));
             run_push_router(stream, inner).await;
         });
     }
@@ -2433,6 +2439,26 @@ fn timeline_policy_stats_from_inner(inner: &Inner) -> TimelinePolicyStats {
 }
 
 impl FanoutState for Inner {
+    fn route_ticker(&mut self, result: GetTickerResult) {
+        let security = result.security.clone();
+        self.ticker_cache.insert(security.clone(), result);
+
+        if self
+            .feed_leases
+            .has_active_lease(&security, &MarketDataFeed::Ticker)
+        {
+            let tk_view = ticker_view(
+                security.clone(),
+                self.ticker_cache.get(&security),
+                true,
+                500,
+            );
+            let _ = self
+                .event_broadcast
+                .send(IpcEvent::TickerViewUpdated(tk_view));
+        }
+    }
+
     fn route_order_book(&mut self, snapshot: OrderBookSnapshot) {
         let security = snapshot.symbol.clone();
         self.order_books.insert(security.clone(), snapshot);
