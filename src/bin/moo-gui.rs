@@ -7,6 +7,7 @@
 use std::time::Duration;
 
 use iced::futures::SinkExt;
+use iced::widget::canvas;
 use iced::widget::{button, row, scrollable, text, Column};
 use iced::{Element, Subscription};
 
@@ -753,6 +754,11 @@ fn render_candles_panel<'a>(
         col = col.push(period_row);
     }
     col = col.push(row_lab("period:", store.period_label.clone()));
+
+    // Candlestick chart
+    col = col.push(render_candlestick_chart_panel(&store.items));
+
+    // Compact table / debug view
     if store.items.is_empty() {
         col = col.push(
             text("  No candles data yet.")
@@ -921,6 +927,174 @@ fn render_order_book_panel<'a>(store: &'a GuiOrderBookStore) -> Column<'a, Messa
         }
     }
     col
+}
+
+// ---------------------------------------------------------------------------
+// Candlestick chart
+// ---------------------------------------------------------------------------
+
+/// Chart bounds computed from visible candle data.
+struct ChartBounds {
+    min_price: f64,
+    price_range: f64,
+}
+
+/// Compute chart bounds from a slice of candle rows.
+/// Returns default bounds if data is empty or flat.
+fn compute_candle_chart_bounds(items: &[moo::gui::GuiCandleRowView]) -> ChartBounds {
+    if items.is_empty() {
+        return ChartBounds {
+            min_price: 0.0,
+            price_range: 100.0,
+        };
+    }
+    let mut min_price = f64::MAX;
+    let mut max_price = f64::MIN;
+    for c in items {
+        if let Ok(v) = c.low.parse::<f64>() {
+            min_price = min_price.min(v);
+        }
+        if let Ok(v) = c.high.parse::<f64>() {
+            max_price = max_price.max(v);
+        }
+        if let Ok(v) = c.open.parse::<f64>() {
+            min_price = min_price.min(v);
+            max_price = max_price.max(v);
+        }
+        if let Ok(v) = c.close.parse::<f64>() {
+            min_price = min_price.min(v);
+            max_price = max_price.max(v);
+        }
+    }
+    let price_range = if (max_price - min_price).abs() < f64::EPSILON {
+        // Flat price — create artificial range
+        if max_price == f64::MIN || max_price == f64::MAX {
+            100.0
+        } else {
+            max_price * 0.1 + 0.01
+        }
+    } else {
+        max_price - min_price
+    };
+    let padding = price_range * 0.05;
+    let min_price = min_price - padding;
+    let price_range = price_range + padding * 2.0;
+
+    ChartBounds {
+        min_price,
+        price_range,
+    }
+}
+
+/// Map a price value to y-coordinate (0 = top of chart, height = bottom).
+fn map_price_to_y(price: f64, bounds: &ChartBounds, height: f32) -> f32 {
+    if bounds.price_range <= 0.0 {
+        return height / 2.0;
+    }
+    let ratio = (price - bounds.min_price) / bounds.price_range;
+    height - (ratio as f32 * height)
+}
+
+/// Map a candle index to x-coordinate.
+fn map_index_to_x(index: usize, total: usize, width: f32) -> f32 {
+    if total <= 1 {
+        return width / 2.0;
+    }
+    let spacing = width / total as f32;
+    index as f32 * spacing + spacing / 2.0
+}
+
+/// The iced canvas program for drawing candlesticks.
+struct CandlestickChart {
+    items: Vec<moo::gui::GuiCandleRowView>,
+}
+
+impl<Message> canvas::Program<Message> for CandlestickChart {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &(),
+        renderer: &iced::Renderer,
+        _theme: &iced::Theme,
+        bounds: iced::Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Vec<canvas::Geometry> {
+        let mut frame = canvas::Frame::new(renderer, bounds.size());
+        let w = bounds.width;
+        let h = bounds.height;
+
+        if self.items.is_empty() {
+            // Draw a simple "no data" message
+            frame.fill_text(canvas::Text {
+                content: String::from("No chart data"),
+                position: iced::Point::new(w / 2.0, h / 2.0),
+                color: iced::Color::from_rgb(0.5, 0.5, 0.5),
+                size: iced::Pixels(14.0),
+                ..Default::default()
+            });
+            return vec![frame.into_geometry()];
+        }
+
+        let bounds = compute_candle_chart_bounds(&self.items);
+        let total = self.items.len().min(120); // max visible candles
+        let start = self.items.len().saturating_sub(total);
+        let visible = &self.items[start..];
+
+        // Draw each candle
+        for (i, cv) in visible.iter().enumerate() {
+            let open = cv.open.parse::<f64>().unwrap_or(0.0);
+            let high = cv.high.parse::<f64>().unwrap_or(0.0);
+            let low = cv.low.parse::<f64>().unwrap_or(0.0);
+            let close = cv.close.parse::<f64>().unwrap_or(0.0);
+
+            let x = map_index_to_x(i, visible.len(), w);
+            let candle_width = (w / visible.len() as f32).max(1.0) * 0.6;
+            let half_width = (candle_width / 2.0).max(1.0);
+
+            let y_high = map_price_to_y(high, &bounds, h);
+            let y_low = map_price_to_y(low, &bounds, h);
+            let y_open = map_price_to_y(open, &bounds, h);
+            let y_close = map_price_to_y(close, &bounds, h);
+
+            let color = if close >= open {
+                iced::Color::from_rgb(0.0, 0.8, 0.0) // up = green
+            } else {
+                iced::Color::from_rgb(0.8, 0.0, 0.0) // down = red
+            };
+
+            // Draw wick (high-low line)
+            let wick = canvas::Path::line(iced::Point::new(x, y_high), iced::Point::new(x, y_low));
+            frame.stroke(
+                &wick,
+                canvas::Stroke::default().with_color(color).with_width(1.0),
+            );
+
+            // Draw body (open-close rectangle)
+            let body_top = y_open.min(y_close);
+            let body_bottom = y_open.max(y_close);
+            let body_height = (body_bottom - body_top).max(1.0); // minimum visible body
+            let rect = canvas::Path::rectangle(
+                iced::Point::new(x - half_width, body_top),
+                iced::Size::new(candle_width, body_height),
+            );
+            frame.fill(&rect, color);
+        }
+
+        vec![frame.into_geometry()]
+    }
+}
+
+/// Render the candlestick chart as an iced canvas widget.
+fn render_candlestick_chart_panel(
+    items: &[moo::gui::GuiCandleRowView],
+) -> canvas::Canvas<CandlestickChart, Message> {
+    let chart = CandlestickChart {
+        items: items.to_vec(),
+    };
+    canvas::Canvas::new(chart)
+        .width(iced::Length::Fill)
+        .height(300.0)
 }
 
 // ---------------------------------------------------------------------------
@@ -2923,6 +3097,73 @@ mod tests {
             assert_eq!(data.event_diag.event_count, 1);
             assert!(data.event_diag.last_event_type.is_some());
         }
+    }
+
+    // --- Candlestick chart math tests ---
+
+    #[test]
+    fn chart_bounds_empty_does_not_panic() {
+        let bounds = compute_candle_chart_bounds(&[]);
+        assert!(bounds.price_range > 0.0);
+    }
+
+    #[test]
+    fn chart_bounds_includes_high_and_low() {
+        let items = vec![moo::gui::GuiCandleRowView {
+            time: "10:00".into(),
+            open: "100.00".into(),
+            high: "105.00".into(),
+            low: "95.00".into(),
+            close: "102.00".into(),
+            volume: 1000,
+            turnover_label: "".into(),
+        }];
+        let bounds = compute_candle_chart_bounds(&items);
+        // min_price should be <= low (95 - 5% padding ≈ 90.25)
+        assert!(bounds.min_price < 96.0);
+        // max_price should be >= high (105 + 5% padding ≈ 110.25)
+        // Price range = max_price - min_price where max_price ≈ 95 + price_range
+        // After padding: min ≈ 95 - 0.5 = 94.5, range ≈ 10 + 1.0 = 11.0
+        assert!(bounds.price_range > 5.0);
+    }
+
+    #[test]
+    fn chart_bounds_flat_price_does_not_divide_by_zero() {
+        let items = vec![moo::gui::GuiCandleRowView {
+            time: "10:00".into(),
+            open: "100.00".into(),
+            high: "100.00".into(),
+            low: "100.00".into(),
+            close: "100.00".into(),
+            volume: 1000,
+            turnover_label: "".into(),
+        }];
+        let bounds = compute_candle_chart_bounds(&items);
+        assert!(bounds.price_range > 0.0);
+        // map_price_to_y should not panic or return NaN
+        let y = map_price_to_y(100.0, &bounds, 100.0);
+        assert!(y.is_finite());
+    }
+
+    #[test]
+    fn chart_map_price_to_y_maps_higher_price_upward() {
+        let bounds = ChartBounds {
+            min_price: 90.0,
+            price_range: 20.0,
+        };
+        // Higher price should have LOWER y (closer to top)
+        let y_low = map_price_to_y(95.0, &bounds, 100.0);
+        let y_high = map_price_to_y(105.0, &bounds, 100.0);
+        assert!(y_high < y_low, "higher price should map to lower y");
+    }
+
+    #[test]
+    fn chart_map_index_to_x_preserves_order() {
+        let x0 = map_index_to_x(0, 10, 100.0);
+        let x1 = map_index_to_x(1, 10, 100.0);
+        let x2 = map_index_to_x(2, 10, 100.0);
+        assert!(x0 < x1);
+        assert!(x1 < x2);
     }
 
     // --- Timeline event handling tests ---
