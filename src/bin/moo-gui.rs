@@ -1280,6 +1280,17 @@ fn map_index_to_x(index: usize, total: usize, width: f32) -> f32 {
     index as f32 * spacing + spacing / 2.0
 }
 
+/// Compute the maximum volume across all candle items for volume bar scaling.
+fn compute_max_candle_volume(items: &[moo::gui::GuiCandleRowView]) -> i64 {
+    let mut max_vol: i64 = 0;
+    for item in items {
+        if item.volume > 0 && item.volume > max_vol {
+            max_vol = item.volume;
+        }
+    }
+    max_vol
+}
+
 /// Compute simple moving average points from candle close prices.
 /// Returns a vector with the same length as input. For indices where there
 /// are insufficient preceding candles, returns None.
@@ -1336,7 +1347,6 @@ impl<Message> canvas::Program<Message> for CandlestickChart {
         let h = bounds.height;
 
         if self.items.is_empty() {
-            // Draw a simple "no data" message
             frame.fill_text(canvas::Text {
                 content: String::from("No chart data"),
                 position: iced::Point::new(w / 2.0, h / 2.0),
@@ -1347,10 +1357,18 @@ impl<Message> canvas::Program<Message> for CandlestickChart {
             return vec![frame.into_geometry()];
         }
 
+        // Split chart into price region (top 75%) and volume region (bottom 25%)
+        let price_h = h * 0.75;
+        let vol_h = h - price_h;
+        let vol_y0 = price_h; // top of volume region
+
         let bounds = compute_candle_chart_bounds(&self.items);
-        let total = self.items.len().min(120); // max visible candles
+        let total = self.items.len().min(120);
         let start = self.items.len().saturating_sub(total);
         let visible = &self.items[start..];
+
+        // Max volume for bar scaling
+        let max_vol = compute_max_candle_volume(&self.items);
 
         // Draw each candle
         for (i, cv) in visible.iter().enumerate() {
@@ -1363,33 +1381,45 @@ impl<Message> canvas::Program<Message> for CandlestickChart {
             let candle_width = (w / visible.len() as f32).max(1.0) * 0.6;
             let half_width = (candle_width / 2.0).max(1.0);
 
-            let y_high = map_price_to_y(high, &bounds, h);
-            let y_low = map_price_to_y(low, &bounds, h);
-            let y_open = map_price_to_y(open, &bounds, h);
-            let y_close = map_price_to_y(close, &bounds, h);
+            let y_high = map_price_to_y(high, &bounds, price_h);
+            let y_low = map_price_to_y(low, &bounds, price_h);
+            let y_open = map_price_to_y(open, &bounds, price_h);
+            let y_close = map_price_to_y(close, &bounds, price_h);
 
             let color = if close >= open {
-                iced::Color::from_rgb(0.0, 0.8, 0.0) // up = green
+                iced::Color::from_rgb(0.0, 0.8, 0.0)
             } else {
-                iced::Color::from_rgb(0.8, 0.0, 0.0) // down = red
+                iced::Color::from_rgb(0.8, 0.0, 0.0)
             };
 
-            // Draw wick (high-low line)
+            // Draw wick
             let wick = canvas::Path::line(iced::Point::new(x, y_high), iced::Point::new(x, y_low));
             frame.stroke(
                 &wick,
                 canvas::Stroke::default().with_color(color).with_width(1.0),
             );
 
-            // Draw body (open-close rectangle)
+            // Draw body
             let body_top = y_open.min(y_close);
             let body_bottom = y_open.max(y_close);
-            let body_height = (body_bottom - body_top).max(1.0); // minimum visible body
+            let body_height = (body_bottom - body_top).max(1.0);
             let rect = canvas::Path::rectangle(
                 iced::Point::new(x - half_width, body_top),
                 iced::Size::new(candle_width, body_height),
             );
             frame.fill(&rect, color);
+
+            // Draw volume bar in volume region
+            if max_vol > 0 && cv.volume > 0 {
+                let bar_height = (cv.volume as f64 / max_vol as f64) * vol_h as f64;
+                let bar_top = vol_y0 + vol_h - bar_height as f32;
+                let vol_rect = canvas::Path::rectangle(
+                    iced::Point::new(x - half_width, bar_top),
+                    iced::Size::new(candle_width, bar_height as f32),
+                );
+                let vol_color = iced::Color::from_rgb(0.3, 0.3, 0.5);
+                frame.fill(&vol_rect, vol_color);
+            }
         }
 
         // Draw overlay (SMA line) if enabled
@@ -1400,7 +1430,6 @@ impl<Message> canvas::Program<Message> for CandlestickChart {
         };
         if window > 0 {
             let sma_points = compute_sma_points(&self.items, window);
-            // Get only the visible slice
             if start < sma_points.len() {
                 let visible_sma = &sma_points[start..];
                 let overlay_color = iced::Color::from_rgb(1.0, 0.6, 0.0);
@@ -1409,7 +1438,7 @@ impl<Message> canvas::Program<Message> for CandlestickChart {
                     for (i, pt) in visible_sma.iter().enumerate() {
                         if let Some(price) = pt {
                             let x = map_index_to_x(i, visible.len(), w);
-                            let y = map_price_to_y(*price, &bounds, h);
+                            let y = map_price_to_y(*price, &bounds, price_h);
                             if first {
                                 builder.move_to(iced::Point::new(x, y));
                                 first = false;
@@ -1443,7 +1472,7 @@ fn render_candlestick_chart_panel(
     };
     canvas::Canvas::new(chart)
         .width(iced::Length::Fill)
-        .height(300.0)
+        .height(350.0)
 }
 
 // ---------------------------------------------------------------------------
@@ -3770,6 +3799,72 @@ mod tests {
         assert!(result[1].is_none());
         // SMA at index 2 = (100 + NaN + 120) / 2 = 110
         assert_eq!(result[2], Some(110.0));
+    }
+
+    // --- Volume helper tests ---
+
+    #[test]
+    fn max_volume_empty_returns_zero() {
+        assert_eq!(compute_max_candle_volume(&[]), 0);
+    }
+
+    #[test]
+    fn max_volume_returns_expected_maximum() {
+        let items = vec![
+            moo::gui::GuiCandleRowView {
+                time: "10:00".into(),
+                open: "100".into(),
+                high: "105".into(),
+                low: "95".into(),
+                close: "102".into(),
+                volume: 5000,
+                turnover_label: "".into(),
+            },
+            moo::gui::GuiCandleRowView {
+                time: "10:01".into(),
+                open: "100".into(),
+                high: "105".into(),
+                low: "95".into(),
+                close: "102".into(),
+                volume: 3000,
+                turnover_label: "".into(),
+            },
+            moo::gui::GuiCandleRowView {
+                time: "10:02".into(),
+                open: "100".into(),
+                high: "105".into(),
+                low: "95".into(),
+                close: "102".into(),
+                volume: 8000,
+                turnover_label: "".into(),
+            },
+        ];
+        assert_eq!(compute_max_candle_volume(&items), 8000);
+    }
+
+    #[test]
+    fn max_volume_ignores_non_positive_values() {
+        let items = vec![
+            moo::gui::GuiCandleRowView {
+                time: "10:00".into(),
+                open: "100".into(),
+                high: "105".into(),
+                low: "95".into(),
+                close: "102".into(),
+                volume: -1,
+                turnover_label: "".into(),
+            },
+            moo::gui::GuiCandleRowView {
+                time: "10:01".into(),
+                open: "100".into(),
+                high: "105".into(),
+                low: "95".into(),
+                close: "102".into(),
+                volume: 0,
+                turnover_label: "".into(),
+            },
+        ];
+        assert_eq!(compute_max_candle_volume(&items), 0);
     }
 
     // --- Timeline event handling tests ---
