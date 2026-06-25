@@ -426,6 +426,24 @@ impl KlinePeriod {
     }
 }
 
+impl std::fmt::Display for KlinePeriod {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Min3 => write!(f, "3分钟"),
+            Self::Min5 => write!(f, "5分钟"),
+            Self::Min15 => write!(f, "15分钟"),
+            Self::Min30 => write!(f, "30分钟"),
+            Self::Min60 => write!(f, "60分钟"),
+            Self::Min240 => write!(f, "4小时"),
+            Self::Day => write!(f, "日线"),
+            Self::Week => write!(f, "周线"),
+            Self::Month => write!(f, "月线"),
+            // Matching periods not in the watch dropdown use their label
+            _ => write!(f, "{}", self.label()),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum FeedDataStatus {
     NotRequested,

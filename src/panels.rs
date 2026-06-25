@@ -1,12 +1,14 @@
 //! GUI panel rendering helpers.
 //!
 //! These functions build iced widget trees from GUI store data.
-//! They are side-effect free: they do not fetch data, access OpenD,
+//! They are side-effect free: they do not fetch data, access market-data providers,
 //! or interact with the daemon.
 
 use std::collections::HashSet;
+use std::time::SystemTime;
 
-use iced::widget::{button, row, text, Column};
+use iced::widget::{button, pick_list, row, text, Column};
+use iced::{Element, Length};
 
 use crate::chart::candle::{self, CandleOverlay};
 use crate::chart::timeline;
@@ -43,12 +45,6 @@ pub struct RightPanelData<'a, M> {
 
 #[allow(clippy::too_many_arguments)]
 pub fn render_left_panel<'a, M>(
-    status: &'a GuiStatusSummary,
-    bq_policy: &'a GuiBasicQuotePolicySummary,
-    ob_policy: &'a GuiOrderBookPolicySummary,
-    tk_policy: &'a GuiTickerPolicySummary,
-    kl_policy: &'a GuiKlinePolicySummary,
-    tl_policy: &'a GuiTimelinePolicySummary,
     wl: &'a GuiWatchlistSummary,
     watchlist_input: &'a str,
     watchlist_error: Option<&'a str>,
@@ -64,160 +60,9 @@ pub fn render_left_panel<'a, M>(
 where
     M: Clone + Send + 'static,
 {
-    let mut col = Column::new().spacing(4).width(320);
+    let mut col = Column::new().spacing(4).width(260);
 
-    col = col
-        .push(text("Daemon Status").size(16))
-        .push(row_lab("subscribers:", status.subscriber_count.to_string()))
-        .push(row_lab(
-            "subscriptions:",
-            status.subscription_count.to_string(),
-        ))
-        .push(row_lab(
-            "pending unsub:",
-            status.pending_unsubscribe_count.to_string(),
-        ));
-
-    col = col
-        .push(text("Basic Quote Policy").size(16))
-        .push(row_lab(
-            "active leases:",
-            bq_policy.active_lease_count.to_string(),
-        ))
-        .push(row_lab(
-            "active symbols:",
-            bq_policy.active_symbol_count.to_string(),
-        ))
-        .push(row_lab(
-            "subscribed symbols:",
-            bq_policy.backend_subscribed_count.to_string(),
-        ))
-        .push(row_lab(
-            "pending delayed unsub:",
-            bq_policy.pending_unsubscribe_count.to_string(),
-        ))
-        .push(row_lab(
-            "subscribe failures:",
-            bq_policy.subscribe_failed_count.to_string(),
-        ))
-        .push(row_lab(
-            "unsubscribe failures:",
-            bq_policy.unsubscribe_failed_count.to_string(),
-        ));
-
-    col = col
-        .push(text("Order Book Policy").size(16))
-        .push(row_lab(
-            "active leases:",
-            ob_policy.active_lease_count.to_string(),
-        ))
-        .push(row_lab(
-            "active symbols:",
-            ob_policy.active_symbol_count.to_string(),
-        ))
-        .push(row_lab(
-            "backend subscribed:",
-            ob_policy.backend_subscribed_count.to_string(),
-        ))
-        .push(row_lab(
-            "pending delayed unsub:",
-            ob_policy.pending_unsubscribe_count.to_string(),
-        ))
-        .push(row_lab(
-            "subscribe failures:",
-            ob_policy.subscribe_failed_count.to_string(),
-        ))
-        .push(row_lab(
-            "unsubscribe failures:",
-            ob_policy.unsubscribe_failed_count.to_string(),
-        ));
-
-    col = col
-        .push(text("Ticker Policy").size(16))
-        .push(row_lab(
-            "active leases:",
-            tk_policy.active_lease_count.to_string(),
-        ))
-        .push(row_lab(
-            "active symbols:",
-            tk_policy.active_symbol_count.to_string(),
-        ))
-        .push(row_lab(
-            "backend subscribed:",
-            tk_policy.backend_subscribed_count.to_string(),
-        ))
-        .push(row_lab(
-            "pending delayed unsub:",
-            tk_policy.pending_unsubscribe_count.to_string(),
-        ))
-        .push(row_lab(
-            "subscribe failures:",
-            tk_policy.subscribe_failed_count.to_string(),
-        ))
-        .push(row_lab(
-            "unsubscribe failures:",
-            tk_policy.unsubscribe_failed_count.to_string(),
-        ));
-
-    col = col
-        .push(text("Kline Policy").size(16))
-        .push(row_lab(
-            "active leases:",
-            kl_policy.active_lease_count.to_string(),
-        ))
-        .push(row_lab(
-            "active symbols:",
-            kl_policy.active_symbol_count.to_string(),
-        ))
-        .push(row_lab(
-            "active symbol-periods:",
-            kl_policy.active_symbol_period_count.to_string(),
-        ))
-        .push(row_lab(
-            "backend subscribed:",
-            kl_policy.backend_subscribed_count.to_string(),
-        ))
-        .push(row_lab(
-            "pending delayed unsub:",
-            kl_policy.pending_unsubscribe_count.to_string(),
-        ))
-        .push(row_lab(
-            "subscribe failures:",
-            kl_policy.subscribe_failed_count.to_string(),
-        ))
-        .push(row_lab(
-            "unsubscribe failures:",
-            kl_policy.unsubscribe_failed_count.to_string(),
-        ));
-
-    col = col
-        .push(text("Timeline Policy").size(16))
-        .push(row_lab(
-            "active leases:",
-            tl_policy.active_lease_count.to_string(),
-        ))
-        .push(row_lab(
-            "active symbols:",
-            tl_policy.active_symbol_count.to_string(),
-        ))
-        .push(row_lab(
-            "backend subscribed:",
-            tl_policy.backend_subscribed_count.to_string(),
-        ))
-        .push(row_lab(
-            "pending delayed unsub:",
-            tl_policy.pending_unsubscribe_count.to_string(),
-        ))
-        .push(row_lab(
-            "subscribe failures:",
-            tl_policy.subscribe_failed_count.to_string(),
-        ))
-        .push(row_lab(
-            "unsubscribe failures:",
-            tl_policy.unsubscribe_failed_count.to_string(),
-        ));
-
-    col = col.push(text("Watchlist").size(16));
+    col = col.push(text("自选").size(16));
     col = col.push(row_lab("source:", wl.source.clone()));
     col = col.push(row_lab("groups:", wl.group_count.to_string()));
     col = col.push(row_lab("total symbols:", wl.total_symbols.to_string()));
@@ -351,12 +196,12 @@ pub fn render_right_panel<'a, M>(rpd: RightPanelData<'a, M>) -> Column<'a, M>
 where
     M: Clone + Send + 'static,
 {
-    let mut col = Column::new().spacing(4).width(400);
+    let mut col = Column::new().spacing(4).width(480);
 
-    col = col
-        .push(text("Selected Symbol").size(16))
-        .push(row_lab("symbol:", rpd.selected_symbol.to_string()));
+    // Selected symbol header
+    col = col.push(text(rpd.selected_symbol).size(18));
 
+    // Chart view mode buttons
     let modes = [
         ChartViewMode::Both,
         ChartViewMode::Candles,
@@ -365,9 +210,9 @@ where
     let mut mode_row = iced::widget::Row::new().spacing(4);
     for mode in &modes {
         let label = match mode {
-            ChartViewMode::Both => "Both",
-            ChartViewMode::Candles => "Candles",
-            ChartViewMode::Timeline => "Timeline",
+            ChartViewMode::Both => "K线+分时",
+            ChartViewMode::Candles => "K线",
+            ChartViewMode::Timeline => "分时",
         };
         let is_selected = *mode == rpd.chart_view_mode;
         let btn = button(text(label).size(12))
@@ -379,35 +224,26 @@ where
             });
         mode_row = mode_row.push(btn);
     }
-    col = col.push(text("Chart View:").size(14));
     col = col.push(mode_row);
 
-    col = col.push(render_event_stream_panel(rpd.event_diag));
-    col = col.push(render_live_quotes_panel(rpd.quote_store));
+    match rpd.chart_view_mode {
+        ChartViewMode::Both | ChartViewMode::Candles => {
+            col = col.push(render_candles_panel(
+                rpd.candles_store,
+                rpd.active_candle_period,
+                rpd.candle_overlay,
+                rpd.on_period_select,
+                rpd.on_overlay_select,
+            ));
+        }
+        _ => {}
+    }
 
     match rpd.chart_view_mode {
-        ChartViewMode::Both => {
-            col = col.push(render_candles_panel(
-                rpd.candles_store,
-                rpd.active_candle_period,
-                rpd.candle_overlay,
-                rpd.on_period_select,
-                rpd.on_overlay_select,
-            ));
+        ChartViewMode::Both | ChartViewMode::Timeline => {
             col = col.push(render_timeline_panel(rpd.timeline_store));
         }
-        ChartViewMode::Candles => {
-            col = col.push(render_candles_panel(
-                rpd.candles_store,
-                rpd.active_candle_period,
-                rpd.candle_overlay,
-                rpd.on_period_select,
-                rpd.on_overlay_select,
-            ));
-        }
-        ChartViewMode::Timeline => {
-            col = col.push(render_timeline_panel(rpd.timeline_store));
-        }
+        _ => {}
     }
 
     col = col.push(render_ticker_panel(rpd.ticker_store));
@@ -519,23 +355,11 @@ where
     col = col.push(text("Candles").size(16));
     col = col.push(row_lab("status:", store.status.clone()));
 
-    let periods = KlinePeriod::all();
-    for chunk in periods.chunks(5) {
-        let mut period_row = iced::widget::Row::new().spacing(2);
-        for p in chunk {
-            let is_selected = *p == current_period;
-            let btn = button(text(p.label()).size(10))
-                .on_press(on_period(*p))
-                .style(if is_selected {
-                    iced::widget::button::primary
-                } else {
-                    iced::widget::button::text
-                });
-            period_row = period_row.push(btn);
-        }
-        col = col.push(period_row);
-    }
-    col = col.push(row_lab("period:", store.period_label.clone()));
+    // Period dropdown
+    let period_pick = pick_list(WATCH_PERIODS, Some(current_period), on_period)
+        .placeholder("周期")
+        .width(Length::Shrink);
+    col = col.push(period_pick);
 
     let overlays = [
         CandleOverlay::None,
@@ -765,6 +589,84 @@ pub fn row_lab<'a, M>(
     value: impl Into<String> + 'a,
 ) -> iced::widget::Row<'a, M> {
     row![text(label.into()).width(140), text(value.into())].spacing(4)
+}
+
+// ---------------------------------------------------------------------------
+// Period dropdown helpers
+// ---------------------------------------------------------------------------
+
+/// Periods shown in the watch-layout K-line period dropdown.
+pub const WATCH_PERIODS: &[KlinePeriod] = &[
+    KlinePeriod::Min3,
+    KlinePeriod::Min5,
+    KlinePeriod::Min15,
+    KlinePeriod::Min30,
+    KlinePeriod::Min60,
+    KlinePeriod::Min240,
+    KlinePeriod::Day,
+    KlinePeriod::Week,
+    KlinePeriod::Month,
+];
+
+/// Return a Chinese label for a KlinePeriod for use in watch-layout UI.
+pub fn period_label_cn(p: KlinePeriod) -> &'static str {
+    match p {
+        KlinePeriod::Min3 => "3分钟",
+        KlinePeriod::Min5 => "5分钟",
+        KlinePeriod::Min15 => "15分钟",
+        KlinePeriod::Min30 => "30分钟",
+        KlinePeriod::Min60 => "60分钟",
+        KlinePeriod::Min240 => "4小时",
+        KlinePeriod::Day => "日线",
+        KlinePeriod::Week => "周线",
+        KlinePeriod::Month => "月线",
+        _ => "?",
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Bottom status bar
+// ---------------------------------------------------------------------------
+
+/// Render a compact bottom status bar showing daemon and market data status
+/// seconds since last market update.
+pub fn render_bottom_status_bar<'a, M>(
+    diag: &'a GuiEventDiagnostics,
+    _on_refresh: M,
+) -> Element<'a, M>
+where
+    M: Clone + 'a,
+{
+    let daemon_status = if diag.subscribed {
+        "连接正常"
+    } else {
+        "未连接"
+    };
+    let market_status = if diag.event_count > 0 {
+        "连接正常"
+    } else {
+        "等待数据"
+    };
+
+    let age = if diag.last_market_update_secs == 0 {
+        "--".to_string()
+    } else {
+        let now = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let secs = now.saturating_sub(diag.last_market_update_secs);
+        format!("{secs}秒前")
+    };
+
+    row![
+        text(format!("● 服务: {daemon_status}")).size(12),
+        text(format!("● 行情: {market_status}")).size(12),
+        text(format!("最后行情更新: {age}")).size(12),
+    ]
+    .spacing(16)
+    .padding(4)
+    .into()
 }
 
 // ---------------------------------------------------------------------------

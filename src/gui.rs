@@ -85,6 +85,8 @@ pub struct GuiEventDiagnostics {
     pub event_count: u64,
     pub last_event_type: Option<String>,
     pub last_event_time_secs: u64,
+    /// Unix timestamp (seconds) of the last market data update.
+    pub last_market_update_secs: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -556,6 +558,17 @@ pub fn apply_event_to_dashboard(
     data.event_diag.last_event_type = Some(format!("{event:?}").chars().take(80).collect());
     if let Ok(d) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
         data.event_diag.last_event_time_secs = d.as_secs();
+        // Update market update timestamp for data-carrying events
+        match event {
+            IpcEvent::SymbolViewUpdated(_)
+            | IpcEvent::OrderBookViewUpdated(_)
+            | IpcEvent::TickerViewUpdated(_)
+            | IpcEvent::CandlesViewUpdated(_)
+            | IpcEvent::TimelineViewUpdated(_) => {
+                data.event_diag.last_market_update_secs = d.as_secs();
+            }
+            _ => {}
+        }
     }
     match event {
         IpcEvent::SymbolViewUpdated(view) => {

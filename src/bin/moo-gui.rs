@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use iced::futures::SinkExt;
-use iced::widget::{button, row, scrollable, text, Column};
+use iced::widget::{button, row, text, Column};
 use iced::{Element, Subscription};
 
 use moo::{
@@ -603,56 +603,33 @@ fn handle_watchlist_remove_result(
 }
 
 fn view(state: &GuiApp) -> Element<'_, Message> {
-    let mut col = Column::new().spacing(4).padding(10);
+    let mut col = Column::new().spacing(4).padding(4);
 
-    // Header
-    col = col.push(
-        row![
-            text("moo-gui dashboard").size(20).width(300),
-            text(format!("socket: {}", state.socket_path)).size(14),
-        ]
-        .spacing(8)
-        .align_y(iced::Alignment::Center),
-    );
-
-    // Connection row
     match &state.connection {
-        GuiConnectionState::Disconnected => {
-            col = col.push(
-                row![
-                    text("Status: Disconnected"),
-                    button("Connect").on_press(Message::Connect),
-                ]
-                .spacing(8),
-            );
+        GuiConnectionState::Connected(data) => {
+            col = col.push(render_dashboard(data, state));
+            col = col.push(panels::render_bottom_status_bar(
+                &data.event_diag,
+                Message::Refresh,
+            ));
         }
         GuiConnectionState::Connecting => {
-            col = col.push(text("Status: Connecting..."));
+            col = col.push(text("正在连接..."));
         }
-        GuiConnectionState::Connected(data) => {
-            col = col.push(
-                row![
-                    text("Status: Connected"),
-                    button("Refresh").on_press(Message::Refresh),
-                ]
-                .spacing(8),
-            );
-            col = col.push(render_dashboard(data, state));
+        GuiConnectionState::Disconnected => {
+            col = col
+                .push(row![text("未连接"), button("连接").on_press(Message::Connect),].spacing(8));
         }
         GuiConnectionState::Error(err) => {
             col = col.push(
-                row![
-                    text("Status: Error"),
-                    button("Retry").on_press(Message::Connect),
-                ]
-                .spacing(8),
+                row![text("连接失败"), button("重试").on_press(Message::Connect),].spacing(8),
             );
             col =
-                col.push(text(format!("Error: {err}")).color(iced::Color::from_rgb(1.0, 0.3, 0.3)));
+                col.push(text(format!("错误: {err}")).color(iced::Color::from_rgb(1.0, 0.3, 0.3)));
         }
     }
 
-    scrollable(col).into()
+    col.into()
 }
 
 // ---------------------------------------------------------------------------
@@ -666,12 +643,6 @@ fn render_dashboard<'a>(
     state: &'a GuiApp,
 ) -> iced::widget::Row<'a, Message> {
     let left = panels::render_left_panel(
-        &data.status,
-        &data.basic_quote_policy,
-        &data.order_book_policy,
-        &data.ticker_policy,
-        &data.kline_policy,
-        &data.timeline_policy,
         &data.watchlist,
         &state.watchlist_input,
         state.watchlist_error.as_deref(),
