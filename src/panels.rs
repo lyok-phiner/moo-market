@@ -620,6 +620,113 @@ pub fn row_lab<'a, M>(
 }
 
 // ---------------------------------------------------------------------------
+// Bottom data panel
+// ---------------------------------------------------------------------------
+
+/// Render a bottom data table row with tab selection.
+/// Draws data from existing GUI stores — no IPC, no fetching.
+pub fn render_bottom_data_panel<'a, M>(
+    candles_store: &'a GuiCandlesStore,
+    timeline_store: &'a GuiTimelineStore,
+    active_tab: BottomDataTab,
+    on_tab_select: fn(BottomDataTab) -> M,
+) -> Column<'a, M>
+where
+    M: Clone + Send + 'static,
+{
+    let mut col = Column::new().spacing(2).padding(2).width(Length::Fill);
+
+    // Tab buttons
+    let tabs = [
+        (BottomDataTab::Candles, "K线数据"),
+        (BottomDataTab::Timeline, "分时数据"),
+    ];
+    let mut tab_row = iced::widget::Row::new().spacing(4);
+    for (tab, label) in &tabs {
+        let is_selected = *tab == active_tab;
+        let btn = button(text(*label).size(12))
+            .on_press(on_tab_select(*tab))
+            .style(if is_selected {
+                iced::widget::button::primary
+            } else {
+                iced::widget::button::text
+            });
+        tab_row = tab_row.push(btn);
+    }
+    col = col.push(tab_row);
+
+    // Table for selected tab
+    match active_tab {
+        BottomDataTab::Candles => {
+            if candles_store.items.is_empty() {
+                col = col.push(
+                    text("暂无K线数据")
+                        .size(12)
+                        .color(iced::Color::from_rgb(0.6, 0.6, 0.6)),
+                );
+            } else {
+                col = col.push(
+                    row![
+                        text("时间").width(80).size(11),
+                        text("开盘").width(60).size(11),
+                        text("最高").width(60).size(11),
+                        text("最低").width(60).size(11),
+                        text("收盘").width(60).size(11),
+                        text("成交量").width(70).size(11),
+                    ]
+                    .spacing(2),
+                );
+                for cv in &candles_store.items {
+                    col = col.push(
+                        row![
+                            text(&cv.time).width(80).size(11),
+                            text(&cv.open).width(60).size(11),
+                            text(&cv.high).width(60).size(11),
+                            text(&cv.low).width(60).size(11),
+                            text(&cv.close).width(60).size(11),
+                            text(cv.volume.to_string()).width(70).size(11),
+                        ]
+                        .spacing(2),
+                    );
+                }
+            }
+        }
+        BottomDataTab::Timeline => {
+            if timeline_store.items.is_empty() {
+                col = col.push(
+                    text("暂无分时数据")
+                        .size(12)
+                        .color(iced::Color::from_rgb(0.6, 0.6, 0.6)),
+                );
+            } else {
+                col = col.push(
+                    row![
+                        text("时间").width(80).size(11),
+                        text("价格").width(70).size(11),
+                        text("均价").width(70).size(11),
+                        text("成交量").width(70).size(11),
+                    ]
+                    .spacing(2),
+                );
+                for tl in &timeline_store.items {
+                    col = col.push(
+                        row![
+                            text(&tl.time).width(80).size(11),
+                            text(&tl.price).width(70).size(11),
+                            text(&tl.avg_price_label).width(70).size(11),
+                            text(&tl.volume_label).width(70).size(11),
+                        ]
+                        .spacing(2),
+                    );
+                }
+            }
+        }
+    }
+
+    col
+}
+
+// ---------------------------------------------------------------------------
 // Period dropdown helpers
 // ---------------------------------------------------------------------------
 

@@ -14,7 +14,7 @@ use iced::{Element, Subscription};
 
 use moo::{
     chart::candle,
-    gui::{format_symbol, GuiConnectionState, GuiDashboardData},
+    gui::{format_symbol, BottomDataTab, GuiConnectionState, GuiDashboardData},
     gui_client,
     ipc::{
         read_framed_message, write_framed_message, IpcCodec, JsonIpcCodec, DEFAULT_MAX_FRAME_LEN,
@@ -62,6 +62,8 @@ enum Message {
     WatchlistRemoveRequested(Security),
     /// Result of a watchlist add action.
     WatchlistActionResult(Result<Box<gui_client::IpcPayload>, String>),
+    /// Bottom data tab selected (local-only).
+    BottomDataTabSelected(BottomDataTab),
     /// Watchlist remove completed (with symbol and result for session-local state update).
     WatchlistRemoveResult {
         symbol: Security,
@@ -100,6 +102,7 @@ struct GuiApp {
     watchlist_add_pending: bool,
     /// Set of symbols currently being removed.
     watchlist_remove_pending: HashSet<Security>,
+    bottom_data_tab: BottomDataTab,
 }
 
 impl Default for GuiApp {
@@ -119,6 +122,7 @@ impl Default for GuiApp {
             watchlist_input_market: Market::Us,
             watchlist_add_pending: false,
             watchlist_remove_pending: HashSet::new(),
+            bottom_data_tab: BottomDataTab::Candles,
         }
     }
 }
@@ -168,6 +172,10 @@ fn update(state: &mut GuiApp, message: Message) -> iced::Task<Message> {
         Message::WatchlistInputMarketSelected(market) => {
             state.watchlist_input_market = market;
             state.watchlist_error = None;
+            iced::Task::none()
+        }
+        Message::BottomDataTabSelected(tab) => {
+            state.bottom_data_tab = tab;
             iced::Task::none()
         }
         Message::WatchlistAddRequested => handle_watchlist_add_requested(state),
@@ -608,6 +616,12 @@ fn view(state: &GuiApp) -> Element<'_, Message> {
     match &state.connection {
         GuiConnectionState::Connected(data) => {
             col = col.push(render_dashboard(data, state));
+            col = col.push(panels::render_bottom_data_panel(
+                &data.candles_store,
+                &data.timeline_store,
+                state.bottom_data_tab,
+                Message::BottomDataTabSelected,
+            ));
             col = col.push(panels::render_bottom_status_bar(
                 &data.event_diag,
                 Message::Refresh,
@@ -3223,5 +3237,59 @@ mod tests {
         let task = update(&mut state, Message::Refresh);
         assert!(matches!(state.connection, GuiConnectionState::Connecting));
         drop(task);
+    }
+
+    // --- Bottom data tab tests ---
+
+    #[test]
+    fn bottom_data_tab_default_is_candles() {
+        let state = GuiApp::default();
+        assert_eq!(state.bottom_data_tab, BottomDataTab::Candles);
+    }
+
+    #[test]
+    fn bottom_data_tab_selection_updates_state_no_fetch() {
+        let mut state = GuiApp::default();
+        let task = update(
+            &mut state,
+            Message::BottomDataTabSelected(BottomDataTab::Timeline),
+        );
+        assert_eq!(state.bottom_data_tab, BottomDataTab::Timeline);
+        drop(task); // no task = no fetch
+    }
+
+    #[test]
+    fn bottom_data_candles_tab_label() {
+        assert_eq!(format!("{:?}", BottomDataTab::Candles), "Candles");
+    }
+
+    #[test]
+    fn bottom_data_timeline_tab_label() {
+        assert_eq!(format!("{:?}", BottomDataTab::Timeline), "Timeline");
+    }
+
+    #[test]
+    fn render_bottom_data_empty_candles_does_not_panic() {
+        // Rendering with empty stores should not panic
+        let store = GuiCandlesStore::default();
+        let tl_store = GuiTimelineStore::default();
+        let _ = panels::render_bottom_data_panel::<Message>(
+            &store,
+            &tl_store,
+            BottomDataTab::Candles,
+            Message::BottomDataTabSelected,
+        );
+    }
+
+    #[test]
+    fn render_bottom_data_empty_timeline_does_not_panic() {
+        let store = GuiCandlesStore::default();
+        let tl_store = GuiTimelineStore::default();
+        let _ = panels::render_bottom_data_panel::<Message>(
+            &store,
+            &tl_store,
+            BottomDataTab::Timeline,
+            Message::BottomDataTabSelected,
+        );
     }
 }

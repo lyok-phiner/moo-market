@@ -16,6 +16,14 @@ use crate::{
 // Connection state
 // ---------------------------------------------------------------------------
 
+/// Bottom data table tab selection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BottomDataTab {
+    #[default]
+    Candles,
+    Timeline,
+}
+
 /// The high-level connection status of the GUI shell.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum GuiConnectionState {
