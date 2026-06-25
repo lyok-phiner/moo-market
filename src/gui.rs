@@ -634,42 +634,42 @@ pub fn normalize_watchlist_symbol_input(
 ) -> Result<Security, String> {
     let trimmed = input.trim();
     if trimmed.is_empty() {
-        return Err("Please enter a symbol code.".into());
+        return Err("请输入代码".into());
     }
 
     // Check for market prefix — prefix overrides default market
     if let Some(code) = trimmed.strip_prefix("US.") {
         let code = code.to_uppercase();
         if code.is_empty() {
-            return Err("Invalid symbol: missing code after 'US.'.".into());
+            return Err("代码格式无效: 'US.' 后缺少代码".into());
         }
         return Ok(Security::new(Market::Us, code));
     }
     if let Some(code) = trimmed.strip_prefix("HK.") {
         let code = code.to_uppercase();
         if code.is_empty() {
-            return Err("Invalid symbol: missing code after 'HK.'.".into());
+            return Err("代码格式无效: 'HK.' 后缺少代码".into());
         }
         return Ok(Security::new(Market::Hk, code));
     }
     if let Some(code) = trimmed.strip_prefix("CN.") {
         let code = code.to_uppercase();
         if code.is_empty() {
-            return Err("Invalid symbol: missing code after 'CN.'.".into());
+            return Err("代码格式无效: 'CN.' 后缺少代码".into());
         }
         return Ok(Security::new(Market::Cn, code));
     }
     if let Some(code) = trimmed.strip_prefix("SH.") {
         let code = code.to_uppercase();
         if code.is_empty() {
-            return Err("Invalid symbol: missing code after 'SH.'.".into());
+            return Err("代码格式无效: 'SH.' 后缺少代码".into());
         }
         return Ok(Security::new(Market::Cn, code));
     }
     if let Some(code) = trimmed.strip_prefix("SZ.") {
         let code = code.to_uppercase();
         if code.is_empty() {
-            return Err("Invalid symbol: missing code after 'SZ.'.".into());
+            return Err("代码格式无效: 'SZ.' 后缺少代码".into());
         }
         return Ok(Security::new(Market::Cn, code));
     }

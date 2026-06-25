@@ -391,7 +391,7 @@ fn handle_watchlist_add_requested(state: &mut GuiApp) -> iced::Task<Message> {
     };
 
     if !symbol.is_supported_market_data() {
-        state.watchlist_error = Some("Service not provided for this instrument type.".into());
+        state.watchlist_error = Some("不支持该类型的标的".into());
         return iced::Task::none();
     }
 
@@ -2806,10 +2806,7 @@ mod tests {
             ..GuiApp::default()
         };
         let task = update(&mut state, Message::WatchlistAddRequested);
-        assert_eq!(
-            state.watchlist_error.as_deref(),
-            Some("Please enter a symbol code.")
-        );
+        assert_eq!(state.watchlist_error.as_deref(), Some("请输入代码"));
         // No task because we returned early with local error
         drop(task);
     }
