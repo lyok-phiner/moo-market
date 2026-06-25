@@ -2021,4 +2021,20 @@ mod tests {
         let rows = vec![make_selectable("US.AAPL", true)];
         assert!(can_remove_selected("", Some(&aapl), &pending, &rows));
     }
+
+    #[test]
+    fn can_remove_blocked_by_whitespace_input() {
+        // Whitespace-only input must block remove (treated as non-empty for safety).
+        let aapl = Security::new(Market::Us, "AAPL");
+        let pending = std::collections::HashSet::new();
+        let rows = vec![make_selectable("US.AAPL", true)];
+        assert!(
+            !can_remove_selected("  ", Some(&aapl), &pending, &rows),
+            "whitespace-only input must block remove"
+        );
+        assert!(
+            !can_remove_selected("\t", Some(&aapl), &pending, &rows),
+            "tab input must block remove"
+        );
+    }
 }

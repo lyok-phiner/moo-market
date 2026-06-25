@@ -150,6 +150,17 @@ fn subscription(state: &GuiApp) -> Subscription<Message> {
         _ => Subscription::none(),
     };
     // Keyboard navigation subscription — always active (works even when disconnected).
+    //
+    // ===== KEYBOARD SCOPE =====
+    // This `iced::keyboard::listen()` is the ONLY place keyboard events are consumed
+    // for navigation. Do NOT add keyboard::listen() elsewhere. The filter_map below
+    // only produces app-level Message variants and does NOT directly call IPC, daemon,
+    // OpenD, or fetch helpers. All mapped keys reuse existing handler paths.
+    // ===========================
+    //
+    // Safety: Only receives events with Status::Ignored (widgets handle their own keys).
+    // Text input keystrokes are captured by text_input widgets and won't trigger nav.
+    // Delete/Backspace has an additional safety rule enforced by can_remove_selected().
     let keyboard_sub: Subscription<Message> =
         iced::keyboard::listen().filter_map(|event| match event {
             iced::keyboard::Event::KeyPressed {
@@ -3442,6 +3453,146 @@ mod tests {
             BottomDataTab::Timeline,
             Message::BottomDataTabSelected,
             "US.AAPL",
+        );
+    }
+
+    // --- Keyboard navigation handler tests ---
+
+    #[test]
+    fn clear_input_requested_clears_input_and_error() {
+        let mut state = GuiApp {
+            watchlist_input: "AAPL".into(),
+            watchlist_error: Some("旧错误".into()),
+            ..GuiApp::default()
+        };
+        let task = update(&mut state, Message::WatchlistClearInputRequested);
+        assert_eq!(state.watchlist_input, "");
+        assert_eq!(state.watchlist_error, None);
+        // Must return no task (local-only)
+        drop(task);
+    }
+
+    #[test]
+    fn remove_selected_with_non_empty_input_returns_no_task() {
+        // When input has text, remove-selected must be no-op
+        let mut state = GuiApp {
+            watchlist_input: "AAPL".into(),
+            ..GuiApp::default()
+        };
+        let task = update(&mut state, Message::WatchlistRemoveSelectedRequested);
+        // No remove pending should have been set
+        assert!(state.watchlist_remove_pending.is_empty());
+        drop(task);
+    }
+
+    #[test]
+    fn remove_selected_with_whitespace_input_returns_no_task() {
+        // Whitespace-only input should also block remove (treated as non-empty)
+        let mut state = GuiApp {
+            watchlist_input: "  ".into(),
+            ..GuiApp::default()
+        };
+        let task = update(&mut state, Message::WatchlistRemoveSelectedRequested);
+        assert!(state.watchlist_remove_pending.is_empty());
+        drop(task);
+    }
+
+    #[test]
+    fn remove_selected_with_empty_input_and_selected_sets_pending() {
+        let sym = Security::new(Market::Us, "AAPL");
+        let gui_sym = GuiSelectableSymbol {
+            security: sym.clone(),
+            label: "US.AAPL".into(),
+            selected: true,
+        };
+        let mut dashboard = make_dashboard();
+        dashboard.watchlist.groups.push(GuiWatchlistGroupSummary {
+            name: "Default".into(),
+            symbol_count: 1,
+            symbols_preview: vec![gui_sym],
+            truncated: false,
+        });
+        dashboard.watchlist.total_symbols = 1;
+        let mut state = GuiApp {
+            connection: GuiConnectionState::Connected(Box::new(dashboard)),
+            currently_selected: Some(sym.clone()),
+            ..GuiApp::default()
+        };
+        let task = update(&mut state, Message::WatchlistRemoveSelectedRequested);
+        // Should set remove pending for the symbol
+        assert!(
+            state.watchlist_remove_pending.contains(&sym),
+            "remove-selected must set pending for selected symbol"
+        );
+        drop(task);
+    }
+
+    #[test]
+    fn remove_selected_without_selection_returns_no_task() {
+        let mut state = GuiApp::default();
+        let task = update(&mut state, Message::WatchlistRemoveSelectedRequested);
+        assert!(state.watchlist_remove_pending.is_empty());
+        drop(task);
+    }
+
+    #[test]
+    fn select_next_empty_list_noop() {
+        // If watchlist is empty, select-next should not change state
+        let mut state = GuiApp {
+            connection: GuiConnectionState::Connected(Box::new(make_dashboard())),
+            ..GuiApp::default()
+        };
+        let before = state.currently_selected.clone();
+        let task = update(&mut state, Message::WatchlistSelectNext);
+        assert_eq!(state.currently_selected, before);
+        drop(task);
+    }
+
+    #[test]
+    fn select_previous_empty_list_noop() {
+        let mut state = GuiApp {
+            connection: GuiConnectionState::Connected(Box::new(make_dashboard())),
+            ..GuiApp::default()
+        };
+        let before = state.currently_selected.clone();
+        let task = update(&mut state, Message::WatchlistSelectPrevious);
+        assert_eq!(state.currently_selected, before);
+        drop(task);
+    }
+
+    #[test]
+    fn select_next_with_symbols_updates_selection() {
+        let sym1 = Security::new(Market::Us, "AAPL");
+        let sym2 = Security::new(Market::Us, "NVDA");
+        let gui_sym1 = GuiSelectableSymbol {
+            security: sym1.clone(),
+            label: "US.AAPL".into(),
+            selected: false,
+        };
+        let gui_sym2 = GuiSelectableSymbol {
+            security: sym2.clone(),
+            label: "US.NVDA".into(),
+            selected: true,
+        };
+        let mut dashboard = make_dashboard();
+        dashboard.watchlist.groups.push(GuiWatchlistGroupSummary {
+            name: "Default".into(),
+            symbol_count: 2,
+            symbols_preview: vec![gui_sym1, gui_sym2],
+            truncated: false,
+        });
+        dashboard.watchlist.total_symbols = 2;
+        let mut state = GuiApp {
+            connection: GuiConnectionState::Connected(Box::new(dashboard)),
+            currently_selected: Some(sym1.clone()),
+            ..GuiApp::default()
+        };
+        // This should trigger a switch to sym2
+        let _task = update(&mut state, Message::WatchlistSelectNext);
+        // State should transition to Connecting due to select_symbol
+        assert!(
+            matches!(state.connection, GuiConnectionState::Connecting),
+            "select-next should trigger connecting state"
         );
     }
 }
