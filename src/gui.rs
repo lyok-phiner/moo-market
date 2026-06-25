@@ -153,6 +153,30 @@ pub struct ChartReferenceLines {
     pub previous_close: Option<f64>,
 }
 
+/// Source of a reference line value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReferenceLineSource {
+    Quote,
+    Timeline,
+    Candle,
+}
+
+/// A single reference line value with its source metadata.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ReferenceLineValue {
+    pub value: f64,
+    pub source: ReferenceLineSource,
+}
+
+/// Reference line legend with source metadata for the UI legend text.
+/// Separate from `ChartReferenceLines` (which only stores f64 values)
+/// to minimize churn — the drawing code only needs the numeric value.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ChartReferenceLineLegend {
+    pub last_price: Option<ReferenceLineValue>,
+    pub previous_close: Option<ReferenceLineValue>,
+}
+
 /// Derive reference lines from existing GUI state.
 ///
 /// Precedence for last_price:
@@ -197,6 +221,90 @@ pub fn derive_reference_lines(
         last_price,
         previous_close,
     }
+}
+
+/// Derive reference line legend (with source metadata) from existing GUI state.
+/// Uses the same precedence as `derive_reference_lines`.
+pub fn derive_reference_line_legend(
+    selected_label: &str,
+    quote_store: &GuiQuoteStore,
+    timeline_store: &GuiTimelineStore,
+    candles_store: &GuiCandlesStore,
+) -> ChartReferenceLineLegend {
+    // Last price: try quote first, then timeline, then candle (tracking source)
+    let quote_val = quote_store
+        .rows
+        .get(selected_label)
+        .and_then(|r| r.last_price.as_ref())
+        .and_then(|s| s.parse::<f64>().ok());
+    let timeline_val = timeline_store
+        .items
+        .last()
+        .and_then(|r| r.price.parse::<f64>().ok());
+    let candle_val = candles_store
+        .items
+        .last()
+        .and_then(|r| r.close.parse::<f64>().ok());
+
+    let last_price = quote_val
+        .map(|v| ReferenceLineValue {
+            value: v,
+            source: ReferenceLineSource::Quote,
+        })
+        .or_else(|| {
+            timeline_val.map(|v| ReferenceLineValue {
+                value: v,
+                source: ReferenceLineSource::Timeline,
+            })
+        })
+        .or_else(|| {
+            candle_val.map(|v| ReferenceLineValue {
+                value: v,
+                source: ReferenceLineSource::Candle,
+            })
+        });
+
+    // Previous close: from quote row only
+    let previous_close = quote_store
+        .rows
+        .get(selected_label)
+        .and_then(|r| r.prev_close_price.as_ref())
+        .and_then(|s| s.parse::<f64>().ok())
+        .map(|v| ReferenceLineValue {
+            value: v,
+            source: ReferenceLineSource::Quote,
+        });
+
+    ChartReferenceLineLegend {
+        last_price,
+        previous_close,
+    }
+}
+
+/// Format the reference line legend as a compact Chinese string.
+/// Examples:
+///   "参考线: 现价 189.75（报价）  昨收 188.20"
+///   "参考线: 现价 189.75（分时）  昨收 --"
+///   "参考线: 现价 189.75（K线）  昨收 --"
+///   "参考线: 现价 --  昨收 --"
+pub fn reference_line_legend_text(legend: &ChartReferenceLineLegend) -> String {
+    let source_label = |source: ReferenceLineSource| -> &'static str {
+        match source {
+            ReferenceLineSource::Quote => "报价",
+            ReferenceLineSource::Timeline => "分时",
+            ReferenceLineSource::Candle => "K线",
+        }
+    };
+
+    let last_part = match &legend.last_price {
+        Some(v) => format!("现价 {:.2}（{}）", v.value, source_label(v.source)),
+        None => "现价 --".to_string(),
+    };
+    let prev_part = match &legend.previous_close {
+        Some(v) => format!("昨收 {:.2}（{}）", v.value, source_label(v.source)),
+        None => "昨收 --".to_string(),
+    };
+    format!("参考线: {}  {}", last_part, prev_part)
 }
 
 // ---------------------------------------------------------------------------
@@ -2890,5 +2998,133 @@ mod tests {
     fn ref_line_y_zero_height_returns_none() {
         assert_eq!(reference_line_y(100.0, 90.0, 20.0, 0.0), None);
         assert_eq!(reference_line_y(100.0, 90.0, 20.0, -1.0), None);
+    }
+
+    // --- Reference line legend tests ---
+
+    fn make_legend_quote(
+        last_price: Option<&str>,
+        prev_close: Option<&str>,
+    ) -> (GuiQuoteStore, GuiTimelineStore, GuiCandlesStore) {
+        let mut qs = GuiQuoteStore::default();
+        if last_price.is_some() || prev_close.is_some() {
+            qs.rows
+                .insert("US.AAPL".into(), make_quote_row(last_price, prev_close));
+        }
+        (qs, GuiTimelineStore::default(), GuiCandlesStore::default())
+    }
+
+    fn make_legend_timeline(price: &str) -> (GuiQuoteStore, GuiTimelineStore, GuiCandlesStore) {
+        let mut ts = GuiTimelineStore::default();
+        ts.items
+            .push(make_timeline_row("10:30", price, "1000", "150.00"));
+        (GuiQuoteStore::default(), ts, GuiCandlesStore::default())
+    }
+
+    fn make_legend_candle(close: &str) -> (GuiQuoteStore, GuiTimelineStore, GuiCandlesStore) {
+        let mut cs = GuiCandlesStore::default();
+        cs.items.push(make_candle_row(
+            "10:30", "149.00", "152.00", "148.50", close, 1000,
+        ));
+        (GuiQuoteStore::default(), GuiTimelineStore::default(), cs)
+    }
+
+    #[test]
+    fn legend_quote_source_shows_baojia() {
+        let (qs, ts, cs) = make_legend_quote(Some("189.75"), Some("188.20"));
+        let legend = derive_reference_line_legend("US.AAPL", &qs, &ts, &cs);
+        let text = reference_line_legend_text(&legend);
+        assert!(text.contains("现价 189.75"));
+        assert!(text.contains("报价"));
+        assert!(text.contains("昨收 188.20"));
+    }
+
+    #[test]
+    fn legend_timeline_source_shows_fenshi() {
+        let (qs, ts, cs) = make_legend_timeline("190.00");
+        let legend = derive_reference_line_legend("US.AAPL", &qs, &ts, &cs);
+        let text = reference_line_legend_text(&legend);
+        assert!(text.contains("现价 190.00"));
+        assert!(text.contains("分时"));
+        assert!(text.contains("昨收 --"));
+    }
+
+    #[test]
+    fn legend_candle_source_shows_k_line() {
+        let (qs, ts, cs) = make_legend_candle("189.50");
+        let legend = derive_reference_line_legend("US.AAPL", &qs, &ts, &cs);
+        let text = reference_line_legend_text(&legend);
+        assert!(text.contains("现价 189.50"));
+        assert!(text.contains("K线"));
+        assert!(text.contains("昨收 --"));
+    }
+
+    #[test]
+    fn legend_missing_last_price_shows_dash() {
+        let legend = derive_reference_line_legend(
+            "US.AAPL",
+            &GuiQuoteStore::default(),
+            &GuiTimelineStore::default(),
+            &GuiCandlesStore::default(),
+        );
+        let text = reference_line_legend_text(&legend);
+        assert!(text.contains("现价 --"));
+        assert!(text.contains("昨收 --"));
+    }
+
+    #[test]
+    fn legend_missing_prev_close_shows_dash() {
+        let (qs, ts, cs) = make_legend_quote(Some("189.75"), None);
+        let legend = derive_reference_line_legend("US.AAPL", &qs, &ts, &cs);
+        let text = reference_line_legend_text(&legend);
+        assert!(text.contains("现价 189.75"));
+        assert!(text.contains("昨收 --"));
+    }
+
+    #[test]
+    fn legend_uses_chinese_labels_exactly() {
+        let (qs, ts, cs) = make_legend_quote(Some("100.00"), Some("99.00"));
+        let legend = derive_reference_line_legend("US.AAPL", &qs, &ts, &cs);
+        let text = reference_line_legend_text(&legend);
+        assert!(text.starts_with("参考线:"));
+        assert!(text.contains("现价"));
+        assert!(text.contains("昨收"));
+        assert!(text.contains("报价"));
+    }
+
+    #[test]
+    fn legend_invalid_quote_fallthrough_source_correct() {
+        // Non-numeric quote price falls through to timeline
+        let mut qs = GuiQuoteStore::default();
+        qs.rows
+            .insert("US.AAPL".into(), make_quote_row(Some("not_a_number"), None));
+        let mut ts = GuiTimelineStore::default();
+        ts.items
+            .push(make_timeline_row("10:30", "191.00", "1000", "150.00"));
+        let legend = derive_reference_line_legend("US.AAPL", &qs, &ts, &GuiCandlesStore::default());
+        let text = reference_line_legend_text(&legend);
+        assert!(text.contains("现价 191.00"));
+        assert!(text.contains("分时"), "fallback should show 分时 source");
+    }
+
+    #[test]
+    fn legend_invalid_prev_close_shows_dash() {
+        let mut qs = GuiQuoteStore::default();
+        qs.rows.insert(
+            "US.AAPL".into(),
+            make_quote_row(Some("100.00"), Some("not_a_number")),
+        );
+        let legend = derive_reference_line_legend(
+            "US.AAPL",
+            &qs,
+            &GuiTimelineStore::default(),
+            &GuiCandlesStore::default(),
+        );
+        let text = reference_line_legend_text(&legend);
+        assert!(text.contains("现价 100.00"));
+        assert!(
+            text.contains("昨收 --"),
+            "invalid prev_close should show --"
+        );
     }
 }

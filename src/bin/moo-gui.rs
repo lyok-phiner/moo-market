@@ -884,6 +884,12 @@ fn render_dashboard<'a>(
             &data.timeline_store,
             &data.candles_store,
         ),
+        reference_line_legend: moo::gui::derive_reference_line_legend(
+            &data.selected_symbol,
+            &data.quote_store,
+            &data.timeline_store,
+            &data.candles_store,
+        ),
     };
     let center = panels::render_center_chart_panel(&rpd);
     let right = panels::render_right_order_flow_panel(

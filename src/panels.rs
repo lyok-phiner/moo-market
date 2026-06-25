@@ -49,6 +49,8 @@ pub struct RightPanelData<'a, M> {
     pub on_window_select: fn(CandleVisibleWindow) -> M,
     /// Reference price lines for the chart.
     pub reference_lines: ChartReferenceLines,
+    /// Reference line legend with source metadata.
+    pub reference_line_legend: ChartReferenceLineLegend,
 }
 
 // ---------------------------------------------------------------------------
@@ -247,6 +249,14 @@ where
         mode_row = mode_row.push(btn);
     }
     col = col.push(mode_row);
+
+    // Reference line legend (compact, always shown when connected)
+    let legend_text = crate::gui::reference_line_legend_text(&rpd.reference_line_legend);
+    col = col.push(
+        text(legend_text)
+            .size(11)
+            .color(iced::Color::from_rgb(0.6, 0.8, 0.6)),
+    );
 
     // Hover detail line (compact, shown only when hover is active)
     if let Some(ref hover) = rpd.chart_hover {
