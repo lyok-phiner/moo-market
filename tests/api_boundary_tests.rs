@@ -369,3 +369,60 @@ fn unknown_market_state_is_preserved() {
     let state = moo::opend::market_state::map_market_state(123456);
     assert_eq!(state, MarketStateKind::Unknown(123456));
 }
+
+/// Verify GUI modules do not locally derive market-data semantic fields.
+/// Market-data fields (涨跌, 涨跌幅, change, percent change, etc.) must come
+/// from OpenD -> daemon -> IPC/view model. The GUI may only format/display
+/// already-provided official fields.
+///
+/// GUI-local calculations are allowed only for display-only geometry or
+/// UI-local presentation (chart coordinates, visible windows, hover indexing,
+/// text formatting). Market-data semantics must not be derived or computed.
+#[test]
+fn architecture_guard_gui_does_not_derive_market_change_fields() {
+    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+
+    // Suspicious patterns that indicate GUI-side derivation of market-data fields.
+    let forbidden_patterns = [
+        "last_price - previous_close",
+        "last_price - prev_close",
+        "previous_close - last_price",
+        "prev_close - last_price",
+        "/ previous_close",
+        "/ prev_close",
+        "ReferenceLineChange",
+        "derive_reference_line_change",
+        "reference_line_change_text",
+        "local_change",
+        "percent_change",
+        "price_change",
+    ];
+
+    // GUI-side files to check (not daemon or OpenD modules).
+    let check_files = [
+        "src/bin/moo-gui.rs",
+        "src/gui.rs",
+        "src/gui/reference_lines.rs",
+        "src/panels.rs",
+        "src/chart/candle.rs",
+        "src/chart/timeline.rs",
+    ];
+
+    for rel_path in &check_files {
+        let path = repo_root.join(rel_path);
+        if path.exists() {
+            let source = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
+            for pattern in &forbidden_patterns {
+                assert!(
+                    !source.contains(pattern),
+                    "GUI-side market-data derivation pattern '{}' found in {} — \
+                     all market-data semantic fields must come from OpenD/daemon/IPC, \
+                     not local calculation",
+                    pattern,
+                    rel_path
+                );
+            }
+        }
+    }
+}
