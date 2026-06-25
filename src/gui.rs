@@ -2343,4 +2343,41 @@ mod tests {
         );
         assert_eq!(text2, "当前悬停: --");
     }
+
+    // --- Formatting consistency tests ---
+
+    #[test]
+    fn bottom_candle_context_includes_center_detail_prefixed() {
+        let mut store = GuiCandlesStore::default();
+        store.items.push(make_candle_row(
+            "10:30", "189.75", "189.90", "189.60", "189.84", 1324500,
+        ));
+        let hover = make_hover_candle(0);
+        let center_detail = format_candle_hover_detail(&store.items[0]);
+        let bottom_text = bottom_hover_context_text(
+            BottomDataTab::Candles,
+            Some(&hover),
+            &store,
+            &GuiTimelineStore::default(),
+        );
+        // Bottom text should be "当前悬停: " + center detail
+        assert_eq!(bottom_text, format!("当前悬停: {}", center_detail));
+    }
+
+    #[test]
+    fn bottom_timeline_context_includes_center_detail_prefixed() {
+        let mut store = GuiTimelineStore::default();
+        store
+            .items
+            .push(make_timeline_row("10:30", "189.75", "132.45万", "189.60"));
+        let hover = make_hover_timeline(0);
+        let center_detail = format_timeline_hover_detail(&store.items[0]);
+        let bottom_text = bottom_hover_context_text(
+            BottomDataTab::Timeline,
+            Some(&hover),
+            &GuiCandlesStore::default(),
+            &store,
+        );
+        assert_eq!(bottom_text, format!("当前悬停: {}", center_detail));
+    }
 }

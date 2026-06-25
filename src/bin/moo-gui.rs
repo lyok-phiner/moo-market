@@ -344,6 +344,7 @@ fn handle_ipc_result(
         }
         Err(err) => {
             state.connection = GuiConnectionState::Error(err);
+            state.chart_hover = None;
         }
     }
     iced::Task::none()
@@ -413,6 +414,11 @@ fn handle_candle_period_selected(
 /// Chart view mode selected: local-only state update (no fetch).
 fn handle_chart_view_mode_selected(state: &mut GuiApp, mode: ChartViewMode) -> iced::Task<Message> {
     state.chart_view_mode = mode;
+    // Clear hover when switching to a single-chart mode — hidden chart's stale
+    // hover could be misleading if it reappears on switch back.
+    if mode == ChartViewMode::Candles || mode == ChartViewMode::Timeline {
+        state.chart_hover = None;
+    }
     iced::Task::none()
 }
 
@@ -703,6 +709,8 @@ fn handle_watchlist_remove_result(
     result: Result<(), String>,
 ) -> iced::Task<Message> {
     state.watchlist_remove_pending.remove(&symbol);
+    // Clear hover on symbol removal — the index may shift or the symbol may be gone.
+    state.chart_hover = None;
     match result {
         Ok(()) => {
             // Success: remove symbol from session-local watchlist
@@ -3721,6 +3729,65 @@ mod tests {
         assert!(
             state.chart_hover.is_none(),
             "hover should clear on symbol change"
+        );
+    }
+
+    #[test]
+    fn hover_clears_on_chart_mode_change_to_single() {
+        let mut state = GuiApp {
+            chart_hover: Some(moo::gui::ChartHoverSelection {
+                kind: moo::gui::ChartHoverKind::Candle,
+                index: 2,
+            }),
+            ..GuiApp::default()
+        };
+        // Switch from Both (default) to Candles only should clear hover
+        let _task = update(
+            &mut state,
+            Message::ChartViewModeSelected(ChartViewMode::Candles),
+        );
+        assert!(
+            state.chart_hover.is_none(),
+            "hover should clear on switch to single chart mode"
+        );
+    }
+
+    #[test]
+    fn hover_preserved_on_both_mode_switch() {
+        let mut state = GuiApp {
+            chart_hover: Some(moo::gui::ChartHoverSelection {
+                kind: moo::gui::ChartHoverKind::Candle,
+                index: 2,
+            }),
+            ..GuiApp::default()
+        };
+        // Switching from Candles to Both should NOT clear hover
+        let _task = update(
+            &mut state,
+            Message::ChartViewModeSelected(ChartViewMode::Both),
+        );
+        assert!(
+            state.chart_hover.is_some(),
+            "hover should be preserved when switching to Both mode"
+        );
+    }
+
+    #[test]
+    fn hover_action_result_error_clears_hover() {
+        let mut state = GuiApp {
+            chart_hover: Some(moo::gui::ChartHoverSelection {
+                kind: moo::gui::ChartHoverKind::Candle,
+                index: 0,
+            }),
+            ..GuiApp::default()
+        };
+        let _task = update(
+            &mut state,
+            Message::IpcResult(Err("connection failed".into())),
+        );
+        assert!(
+            state.chart_hover.is_none(),
+            "hover should clear on IPC error"
         );
     }
 }

@@ -1090,4 +1090,35 @@ mod tests {
 
         assert_eq!(labels[labels.len() - 1].1, "10:09");
     }
+
+    #[test]
+    fn nearest_candle_empty_visible_returns_none() {
+        assert_eq!(nearest_candle_index_from_x(50.0, 0, 100.0), None);
+    }
+
+    #[test]
+    fn nearest_candle_left_of_plot_returns_none() {
+        assert_eq!(nearest_candle_index_from_x(-5.0, 10, 100.0), None);
+    }
+
+    #[test]
+    fn nearest_candle_right_of_plot_returns_none() {
+        assert_eq!(nearest_candle_index_from_x(105.0, 10, 100.0), None);
+    }
+
+    #[test]
+    fn nearest_candle_first_bucket_index_0() {
+        // First candle occupies [0, 10) in 10 candles over 100px
+        assert_eq!(nearest_candle_index_from_x(0.0, 10, 100.0), Some(0));
+        assert_eq!(nearest_candle_index_from_x(5.0, 10, 100.0), Some(0));
+        assert_eq!(nearest_candle_index_from_x(9.999, 10, 100.0), Some(0));
+    }
+
+    #[test]
+    fn nearest_candle_last_bucket_last_index() {
+        // Last candle occupies [90, 100]
+        assert_eq!(nearest_candle_index_from_x(90.0, 10, 100.0), Some(9));
+        assert_eq!(nearest_candle_index_from_x(95.0, 10, 100.0), Some(9));
+        assert_eq!(nearest_candle_index_from_x(100.0, 10, 100.0), Some(9));
+    }
 }
