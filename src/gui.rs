@@ -177,49 +177,30 @@ pub struct ChartReferenceLineLegend {
     pub previous_close: Option<ReferenceLineValue>,
 }
 
+/// Parse a string price to f64, returning None for non-finite values.
+pub fn parse_price_to_f64(s: &str) -> Option<f64> {
+    let v = s.parse::<f64>().ok()?;
+    if v.is_finite() {
+        Some(v)
+    } else {
+        None
+    }
+}
+
 /// Derive reference lines from existing GUI state.
-///
-/// Precedence for last_price:
-///   1. Quote store (selected symbol's last_price)
-///   2. Timeline store (last row's price)
-///   3. Candle store (last row's close)
-///
-/// Previous close is taken from the quote store if available.
+/// Delegates to `derive_reference_line_legend` and extracts numeric values,
+/// ensuring drawing and legend always use the same source values.
 pub fn derive_reference_lines(
     selected_label: &str,
     quote_store: &GuiQuoteStore,
     timeline_store: &GuiTimelineStore,
     candles_store: &GuiCandlesStore,
 ) -> ChartReferenceLines {
-    // Last price: try quote first, then timeline, then candle
-    let last_price = quote_store
-        .rows
-        .get(selected_label)
-        .and_then(|r| r.last_price.as_ref())
-        .and_then(|s| s.parse::<f64>().ok())
-        .or_else(|| {
-            timeline_store
-                .items
-                .last()
-                .and_then(|r| r.price.parse::<f64>().ok())
-        })
-        .or_else(|| {
-            candles_store
-                .items
-                .last()
-                .and_then(|r| r.close.parse::<f64>().ok())
-        });
-
-    // Previous close: from quote row only
-    let previous_close = quote_store
-        .rows
-        .get(selected_label)
-        .and_then(|r| r.prev_close_price.as_ref())
-        .and_then(|s| s.parse::<f64>().ok());
-
+    let legend =
+        derive_reference_line_legend(selected_label, quote_store, timeline_store, candles_store);
     ChartReferenceLines {
-        last_price,
-        previous_close,
+        last_price: legend.last_price.map(|v| v.value),
+        previous_close: legend.previous_close.map(|v| v.value),
     }
 }
 
@@ -236,15 +217,15 @@ pub fn derive_reference_line_legend(
         .rows
         .get(selected_label)
         .and_then(|r| r.last_price.as_ref())
-        .and_then(|s| s.parse::<f64>().ok());
+        .and_then(|s| parse_price_to_f64(s));
     let timeline_val = timeline_store
         .items
         .last()
-        .and_then(|r| r.price.parse::<f64>().ok());
+        .and_then(|r| parse_price_to_f64(&r.price));
     let candle_val = candles_store
         .items
         .last()
-        .and_then(|r| r.close.parse::<f64>().ok());
+        .and_then(|r| parse_price_to_f64(&r.close));
 
     let last_price = quote_val
         .map(|v| ReferenceLineValue {
@@ -269,7 +250,7 @@ pub fn derive_reference_line_legend(
         .rows
         .get(selected_label)
         .and_then(|r| r.prev_close_price.as_ref())
-        .and_then(|s| s.parse::<f64>().ok())
+        .and_then(|s| parse_price_to_f64(s))
         .map(|v| ReferenceLineValue {
             value: v,
             source: ReferenceLineSource::Quote,
@@ -3125,6 +3106,200 @@ mod tests {
         assert!(
             text.contains("昨收 --"),
             "invalid prev_close should show --"
+        );
+    }
+
+    // --- Legend/drawing consistency tests ---
+
+    #[test]
+    fn draw_legend_quote_consistency() {
+        let (qs, ts, cs) = make_legend_quote(Some("189.75"), Some("188.20"));
+        let draw = derive_reference_lines("US.AAPL", &qs, &ts, &cs);
+        let legend = derive_reference_line_legend("US.AAPL", &qs, &ts, &cs);
+        assert!((draw.last_price.unwrap() - legend.last_price.unwrap().value).abs() < 0.001);
+        assert!(draw.last_price.unwrap() - 189.75 < 0.001);
+        assert_eq!(
+            legend.last_price.unwrap().source,
+            ReferenceLineSource::Quote
+        );
+        assert!(
+            (draw.previous_close.unwrap() - legend.previous_close.unwrap().value).abs() < 0.001
+        );
+        assert_eq!(
+            legend.previous_close.unwrap().source,
+            ReferenceLineSource::Quote
+        );
+    }
+
+    #[test]
+    fn draw_legend_timeline_consistency() {
+        let (qs, ts, cs) = make_legend_timeline("190.00");
+        let draw = derive_reference_lines("US.AAPL", &qs, &ts, &cs);
+        let legend = derive_reference_line_legend("US.AAPL", &qs, &ts, &cs);
+        assert!((draw.last_price.unwrap() - legend.last_price.unwrap().value).abs() < 0.001);
+        assert_eq!(
+            legend.last_price.unwrap().source,
+            ReferenceLineSource::Timeline
+        );
+        assert_eq!(draw.previous_close, None);
+        assert_eq!(legend.previous_close, None);
+    }
+
+    #[test]
+    fn draw_legend_candle_consistency() {
+        let (qs, ts, cs) = make_legend_candle("189.50");
+        let draw = derive_reference_lines("US.AAPL", &qs, &ts, &cs);
+        let legend = derive_reference_line_legend("US.AAPL", &qs, &ts, &cs);
+        assert!((draw.last_price.unwrap() - legend.last_price.unwrap().value).abs() < 0.001);
+        assert_eq!(
+            legend.last_price.unwrap().source,
+            ReferenceLineSource::Candle
+        );
+        assert_eq!(draw.previous_close, None);
+        assert_eq!(legend.previous_close, None);
+    }
+
+    #[test]
+    fn draw_legend_all_missing_consistency() {
+        let draw = derive_reference_lines(
+            "US.AAPL",
+            &GuiQuoteStore::default(),
+            &GuiTimelineStore::default(),
+            &GuiCandlesStore::default(),
+        );
+        let legend = derive_reference_line_legend(
+            "US.AAPL",
+            &GuiQuoteStore::default(),
+            &GuiTimelineStore::default(),
+            &GuiCandlesStore::default(),
+        );
+        assert_eq!(draw.last_price, None);
+        assert_eq!(legend.last_price, None);
+        assert_eq!(draw.previous_close, None);
+        assert_eq!(legend.previous_close, None);
+    }
+
+    #[test]
+    fn draw_legend_invalid_quote_fallback_consistency() {
+        let mut qs = GuiQuoteStore::default();
+        qs.rows
+            .insert("US.AAPL".into(), make_quote_row(Some("not_a_number"), None));
+        let mut ts = GuiTimelineStore::default();
+        ts.items
+            .push(make_timeline_row("10:30", "191.00", "1000", "150.00"));
+        let draw = derive_reference_lines("US.AAPL", &qs, &ts, &GuiCandlesStore::default());
+        let legend = derive_reference_line_legend("US.AAPL", &qs, &ts, &GuiCandlesStore::default());
+        assert!((draw.last_price.unwrap() - legend.last_price.unwrap().value).abs() < 0.001);
+        assert_eq!(
+            legend.last_price.unwrap().source,
+            ReferenceLineSource::Timeline
+        );
+    }
+
+    #[test]
+    fn draw_legend_invalid_prev_close_consistency() {
+        let mut qs = GuiQuoteStore::default();
+        qs.rows.insert(
+            "US.AAPL".into(),
+            make_quote_row(Some("100.00"), Some("not_a_number")),
+        );
+        let draw = derive_reference_lines(
+            "US.AAPL",
+            &qs,
+            &GuiTimelineStore::default(),
+            &GuiCandlesStore::default(),
+        );
+        let legend = derive_reference_line_legend(
+            "US.AAPL",
+            &qs,
+            &GuiTimelineStore::default(),
+            &GuiCandlesStore::default(),
+        );
+        assert!((draw.last_price.unwrap() - 100.00).abs() < 0.001);
+        assert_eq!(draw.previous_close, None);
+        assert_eq!(legend.previous_close, None);
+    }
+
+    // --- NaN/infinite parse safety tests ---
+
+    #[test]
+    fn parse_price_nan_returns_none() {
+        assert_eq!(parse_price_to_f64("NaN"), None);
+        assert_eq!(parse_price_to_f64("nan"), None);
+    }
+
+    #[test]
+    fn parse_price_infinity_returns_none() {
+        assert_eq!(parse_price_to_f64("inf"), None);
+        assert_eq!(parse_price_to_f64("Infinity"), None);
+    }
+
+    #[test]
+    fn parse_price_normal_value_returns_some() {
+        let v = parse_price_to_f64("189.75").unwrap();
+        assert!((v - 189.75).abs() < 0.001);
+    }
+
+    #[test]
+    fn parse_price_nan_falls_through_legend() {
+        let mut qs = GuiQuoteStore::default();
+        qs.rows
+            .insert("US.AAPL".into(), make_quote_row(Some("NaN"), None));
+        let legend = derive_reference_line_legend(
+            "US.AAPL",
+            &qs,
+            &GuiTimelineStore::default(),
+            &GuiCandlesStore::default(),
+        );
+        assert_eq!(
+            legend.last_price, None,
+            "NaN quote should produce None, no fallback"
+        );
+    }
+
+    // --- Exact legend text format tests ---
+
+    #[test]
+    fn legend_text_exact_all_missing() {
+        let legend = derive_reference_line_legend(
+            "US.AAPL",
+            &GuiQuoteStore::default(),
+            &GuiTimelineStore::default(),
+            &GuiCandlesStore::default(),
+        );
+        assert_eq!(
+            reference_line_legend_text(&legend),
+            "参考线: 现价 --  昨收 --"
+        );
+    }
+
+    #[test]
+    fn legend_text_exact_quote_both() {
+        let (qs, ts, cs) = make_legend_quote(Some("189.75"), Some("188.20"));
+        let legend = derive_reference_line_legend("US.AAPL", &qs, &ts, &cs);
+        assert_eq!(
+            reference_line_legend_text(&legend),
+            "参考线: 现价 189.75（报价）  昨收 188.20（报价）"
+        );
+    }
+
+    #[test]
+    fn legend_text_exact_timeline_only() {
+        let (qs, ts, cs) = make_legend_timeline("190.00");
+        let legend = derive_reference_line_legend("US.AAPL", &qs, &ts, &cs);
+        assert_eq!(
+            reference_line_legend_text(&legend),
+            "参考线: 现价 190.00（分时）  昨收 --"
+        );
+    }
+
+    #[test]
+    fn legend_text_exact_candle_only() {
+        let (qs, ts, cs) = make_legend_candle("189.50");
+        let legend = derive_reference_line_legend("US.AAPL", &qs, &ts, &cs);
+        assert_eq!(
+            reference_line_legend_text(&legend),
+            "参考线: 现价 189.50（K线）  昨收 --"
         );
     }
 }
