@@ -77,6 +77,10 @@ enum Message {
     WatchlistClearInputRequested,
     /// Keyboard: remove selected symbol (Delete).
     WatchlistRemoveSelectedRequested,
+    /// Chart: candle hover changed (local-only).
+    CandleHoverChanged(Option<usize>),
+    /// Chart: timeline hover changed (local-only).
+    TimelineHoverChanged(Option<usize>),
 }
 
 // ---------------------------------------------------------------------------
@@ -111,6 +115,8 @@ struct GuiApp {
     /// Set of symbols currently being removed.
     watchlist_remove_pending: HashSet<Security>,
     bottom_data_tab: BottomDataTab,
+    /// Currently hovered chart data point (local-only).
+    chart_hover: Option<moo::gui::ChartHoverSelection>,
 }
 
 impl Default for GuiApp {
@@ -131,6 +137,7 @@ impl Default for GuiApp {
             watchlist_add_pending: false,
             watchlist_remove_pending: HashSet::new(),
             bottom_data_tab: BottomDataTab::Candles,
+            chart_hover: None,
         }
     }
 }
@@ -236,6 +243,8 @@ fn update(state: &mut GuiApp, message: Message) -> iced::Task<Message> {
         Message::WatchlistRemoveSelectedRequested => {
             handle_watchlist_remove_selected_requested(state)
         }
+        Message::CandleHoverChanged(index) => handle_candle_hover_changed(state, index),
+        Message::TimelineHoverChanged(index) => handle_timeline_hover_changed(state, index),
     }
 }
 
@@ -267,6 +276,8 @@ fn handle_select_symbol(state: &mut GuiApp, new_sym: Security) -> iced::Task<Mes
     if state.currently_selected.as_ref() == Some(&new_sym) {
         return iced::Task::none();
     }
+    // Clear stale hover on symbol change
+    state.chart_hover = None;
     state.connection = GuiConnectionState::Connecting;
     let socket_path = state.socket_path.clone();
     let old_sym = state.currently_selected.clone();
@@ -363,6 +374,12 @@ fn handle_candle_period_selected(
         return iced::Task::none();
     }
     state.kline_period = new_period;
+    // Clear stale candle hover on period change
+    if let Some(ref hover) = state.chart_hover {
+        if hover.kind == moo::gui::ChartHoverKind::Candle {
+            state.chart_hover = None;
+        }
+    }
     if let GuiConnectionState::Connected(ref data) = state.connection {
         let socket_path = state.socket_path.clone();
         let sec = data.selected_security.clone();
@@ -481,6 +498,26 @@ fn handle_watchlist_remove_selected_requested(state: &mut GuiApp) -> iced::Task<
     } else {
         iced::Task::none()
     }
+}
+
+/// Candle hover changed: update local hover state for the candle chart.
+/// Local-only, no IPC.
+fn handle_candle_hover_changed(state: &mut GuiApp, index: Option<usize>) -> iced::Task<Message> {
+    state.chart_hover = index.map(|i| moo::gui::ChartHoverSelection {
+        kind: moo::gui::ChartHoverKind::Candle,
+        index: i,
+    });
+    iced::Task::none()
+}
+
+/// Timeline hover changed: update local hover state for the timeline chart.
+/// Local-only, no IPC.
+fn handle_timeline_hover_changed(state: &mut GuiApp, index: Option<usize>) -> iced::Task<Message> {
+    state.chart_hover = index.map(|i| moo::gui::ChartHoverSelection {
+        kind: moo::gui::ChartHoverKind::Timeline,
+        index: i,
+    });
+    iced::Task::none()
 }
 
 /// Watchlist input changed: local-only state update (no fetch).
@@ -802,6 +839,9 @@ fn render_dashboard<'a>(
         on_period_select: Message::CandlePeriodSelected,
         on_overlay_select: Message::CandleOverlaySelected,
         on_view_mode_select: Message::ChartViewModeSelected,
+        on_candle_hover: Message::CandleHoverChanged,
+        on_timeline_hover: Message::TimelineHoverChanged,
+        chart_hover: state.chart_hover.clone(),
     };
     let center = panels::render_center_chart_panel(&rpd);
     let right = panels::render_right_order_flow_panel(
@@ -3593,6 +3633,91 @@ mod tests {
         assert!(
             matches!(state.connection, GuiConnectionState::Connecting),
             "select-next should trigger connecting state"
+        );
+    }
+
+    // --- Chart hover handler tests ---
+
+    #[test]
+    fn candle_hover_default_is_none() {
+        let state = GuiApp::default();
+        assert!(state.chart_hover.is_none());
+    }
+
+    #[test]
+    fn candle_hover_changed_updates_state() {
+        let mut state = GuiApp::default();
+        let task = update(&mut state, Message::CandleHoverChanged(Some(5)));
+        let hover = state.chart_hover.expect("hover should be set");
+        assert_eq!(hover.kind, moo::gui::ChartHoverKind::Candle);
+        assert_eq!(hover.index, 5);
+        drop(task);
+    }
+
+    #[test]
+    fn candle_hover_cleared_is_none() {
+        let mut state = GuiApp {
+            chart_hover: Some(moo::gui::ChartHoverSelection {
+                kind: moo::gui::ChartHoverKind::Candle,
+                index: 3,
+            }),
+            ..GuiApp::default()
+        };
+        let task = update(&mut state, Message::CandleHoverChanged(None));
+        assert!(state.chart_hover.is_none());
+        drop(task);
+    }
+
+    #[test]
+    fn timeline_hover_changed_updates_state() {
+        let mut state = GuiApp::default();
+        let task = update(&mut state, Message::TimelineHoverChanged(Some(2)));
+        let hover = state.chart_hover.expect("hover should be set");
+        assert_eq!(hover.kind, moo::gui::ChartHoverKind::Timeline);
+        assert_eq!(hover.index, 2);
+        drop(task);
+    }
+
+    #[test]
+    fn timeline_hover_cleared_is_none() {
+        let mut state = GuiApp {
+            chart_hover: Some(moo::gui::ChartHoverSelection {
+                kind: moo::gui::ChartHoverKind::Timeline,
+                index: 1,
+            }),
+            ..GuiApp::default()
+        };
+        let task = update(&mut state, Message::TimelineHoverChanged(None));
+        assert!(state.chart_hover.is_none());
+        drop(task);
+    }
+
+    #[test]
+    fn hover_changed_no_task() {
+        // Both hover handlers must return Task::none() (no IPC, no fetch)
+        let mut state = GuiApp::default();
+        let task = update(&mut state, Message::CandleHoverChanged(Some(0)));
+        drop(task);
+        let task = update(&mut state, Message::TimelineHoverChanged(None));
+        drop(task);
+    }
+
+    #[test]
+    fn hover_clears_on_symbol_change() {
+        let mut state = GuiApp {
+            chart_hover: Some(moo::gui::ChartHoverSelection {
+                kind: moo::gui::ChartHoverKind::Candle,
+                index: 0,
+            }),
+            currently_selected: Some(Security::new(Market::Us, "AAPL")),
+            ..GuiApp::default()
+        };
+        // Selecting a new symbol should clear hover
+        let new_sym = Security::new(Market::Us, "NVDA");
+        let _task = update(&mut state, Message::SelectSymbol(new_sym));
+        assert!(
+            state.chart_hover.is_none(),
+            "hover should clear on symbol change"
         );
     }
 }

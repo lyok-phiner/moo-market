@@ -176,12 +176,42 @@ pub fn generate_timeline_time_labels(items: &[GuiTimelineRowView]) -> Vec<(usize
 // ---------------------------------------------------------------------------
 
 /// The iced canvas program for drawing a timeline line chart.
-pub struct TimelineChart {
+pub struct TimelineChart<Message> {
     pub items: Vec<GuiTimelineRowView>,
+    /// Callback when hovered timeline index changes.
+    pub on_hover: fn(Option<usize>) -> Message,
 }
 
-impl<Message> canvas::Program<Message> for TimelineChart {
+impl<Message: 'static + Clone + std::fmt::Debug> canvas::Program<Message>
+    for TimelineChart<Message>
+{
     type State = ();
+
+    fn update(
+        &self,
+        _state: &mut Self::State,
+        event: &canvas::Event,
+        bounds: Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Option<canvas::Action<Message>> {
+        let canvas::Event::Mouse(mouse_event) = event else {
+            return None;
+        };
+        match mouse_event {
+            iced::mouse::Event::CursorMoved { position } => {
+                let rel_x = position.x - bounds.x;
+                let w = bounds.width;
+                let visible_count = self.items.len();
+                if visible_count > 0 && rel_x >= 0.0 && rel_x <= w {
+                    let idx = super::candle::nearest_candle_index_from_x(rel_x, visible_count, w);
+                    Some(canvas::Action::publish((self.on_hover)(idx)))
+                } else {
+                    Some(canvas::Action::publish((self.on_hover)(None)))
+                }
+            }
+            _ => None,
+        }
+    }
 
     fn mouse_interaction(
         &self,
@@ -327,11 +357,13 @@ impl<Message> canvas::Program<Message> for TimelineChart {
 }
 
 /// Render the timeline chart as an iced canvas widget.
-pub fn render_timeline_chart_panel<Message: 'static>(
+pub fn render_timeline_chart_panel<Message: 'static + Clone + std::fmt::Debug>(
     items: &[GuiTimelineRowView],
-) -> Canvas<TimelineChart, Message> {
+    on_hover: fn(Option<usize>) -> Message,
+) -> Canvas<TimelineChart<Message>, Message> {
     let chart = TimelineChart {
         items: items.to_vec(),
+        on_hover,
     };
     Canvas::new(chart).width(iced::Length::Fill).height(250.0)
 }

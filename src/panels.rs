@@ -37,6 +37,12 @@ pub struct RightPanelData<'a, M> {
     pub on_overlay_select: fn(CandleOverlay) -> M,
     /// Callback: user selected a chart view mode
     pub on_view_mode_select: fn(ChartViewMode) -> M,
+    /// Callback: candle hover index changed
+    pub on_candle_hover: fn(Option<usize>) -> M,
+    /// Callback: timeline hover index changed
+    pub on_timeline_hover: fn(Option<usize>) -> M,
+    /// Current hover selection (None if no hover).
+    pub chart_hover: Option<ChartHoverSelection>,
 }
 
 // ---------------------------------------------------------------------------
@@ -204,7 +210,7 @@ where
 /// Center chart panel: symbol header, chart controls, K-line chart, timeline chart.
 pub fn render_center_chart_panel<'a, M>(rpd: &RightPanelData<'a, M>) -> Column<'a, M>
 where
-    M: Clone + Send + 'static,
+    M: Clone + Send + 'static + std::fmt::Debug,
 {
     let mut col = Column::new().spacing(4).width(Length::Fill);
 
@@ -236,6 +242,29 @@ where
     }
     col = col.push(mode_row);
 
+    // Hover detail line (compact, shown only when hover is active)
+    if let Some(ref hover) = rpd.chart_hover {
+        let detail = match hover.kind {
+            ChartHoverKind::Candle => rpd
+                .candles_store
+                .items
+                .get(hover.index)
+                .map(format_candle_hover_detail),
+            ChartHoverKind::Timeline => rpd
+                .timeline_store
+                .items
+                .get(hover.index)
+                .map(format_timeline_hover_detail),
+        };
+        if let Some(text_line) = detail {
+            col = col.push(
+                text(text_line)
+                    .size(11)
+                    .color(iced::Color::from_rgb(0.8, 0.8, 0.3)),
+            );
+        }
+    }
+
     match rpd.chart_view_mode {
         ChartViewMode::Both | ChartViewMode::Candles => {
             col = col.push(render_candles_panel(
@@ -244,6 +273,7 @@ where
                 rpd.candle_overlay,
                 rpd.on_period_select,
                 rpd.on_overlay_select,
+                rpd.on_candle_hover,
             ));
         }
         _ => {}
@@ -251,7 +281,10 @@ where
 
     match rpd.chart_view_mode {
         ChartViewMode::Both | ChartViewMode::Timeline => {
-            col = col.push(render_timeline_panel(rpd.timeline_store));
+            col = col.push(render_timeline_panel(
+                rpd.timeline_store,
+                rpd.on_timeline_hover,
+            ));
         }
         _ => {}
     }
@@ -282,7 +315,7 @@ where
 /// Full right panel (legacy, for compatibility). Uses the new sub-panels.
 pub fn render_right_panel<'a, M>(rpd: RightPanelData<'a, M>) -> Column<'a, M>
 where
-    M: Clone + Send + 'static,
+    M: Clone + Send + 'static + std::fmt::Debug,
 {
     // Legacy: keep old behavior but use new sub-panels
     let mut col = Column::new().spacing(4).width(480);
@@ -391,9 +424,10 @@ pub fn render_candles_panel<'a, M>(
     current_overlay: CandleOverlay,
     on_period: fn(KlinePeriod) -> M,
     on_overlay: fn(CandleOverlay) -> M,
+    on_candle_hover: fn(Option<usize>) -> M,
 ) -> Column<'a, M>
 where
-    M: Clone + Send + 'static,
+    M: Clone + Send + 'static + std::fmt::Debug,
 {
     let mut col = Column::new().spacing(4);
     col = col.push(text("Candles").size(16));
@@ -433,6 +467,7 @@ where
     col = col.push(candle::render_candlestick_chart_panel(
         &store.items,
         current_overlay,
+        on_candle_hover,
     ));
 
     if store.items.is_empty() {
@@ -474,15 +509,21 @@ where
 // Timeline panel
 // ---------------------------------------------------------------------------
 
-pub fn render_timeline_panel<'a, M>(store: &'a GuiTimelineStore) -> Column<'a, M>
+pub fn render_timeline_panel<'a, M>(
+    store: &'a GuiTimelineStore,
+    on_timeline_hover: fn(Option<usize>) -> M,
+) -> Column<'a, M>
 where
-    M: Send + 'static,
+    M: Send + 'static + Clone + std::fmt::Debug,
 {
     let mut col = Column::new().spacing(4);
     col = col.push(text("Timeline").size(16));
     col = col.push(row_lab("status:", store.status.clone()));
 
-    col = col.push(timeline::render_timeline_chart_panel(&store.items));
+    col = col.push(timeline::render_timeline_chart_panel(
+        &store.items,
+        on_timeline_hover,
+    ));
 
     if store.items.is_empty() {
         col = col.push(

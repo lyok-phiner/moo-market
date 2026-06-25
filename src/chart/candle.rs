@@ -250,13 +250,47 @@ pub enum CandleOverlay {
 // ---------------------------------------------------------------------------
 
 /// The iced canvas program for drawing candlesticks.
-pub struct CandlestickChart {
+pub struct CandlestickChart<Message> {
     pub items: Vec<GuiCandleRowView>,
     pub overlay: CandleOverlay,
+    /// Callback when hovered candle index changes.
+    pub on_hover: fn(Option<usize>) -> Message,
 }
 
-impl<Message> canvas::Program<Message> for CandlestickChart {
+impl<Message: 'static + Clone + std::fmt::Debug> canvas::Program<Message>
+    for CandlestickChart<Message>
+{
     type State = ();
+
+    fn update(
+        &self,
+        _state: &mut Self::State,
+        event: &canvas::Event,
+        bounds: Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Option<canvas::Action<Message>> {
+        let canvas::Event::Mouse(mouse_event) = event else {
+            return None;
+        };
+        match mouse_event {
+            iced::mouse::Event::CursorMoved { position } => {
+                let rel_x = position.x - bounds.x;
+                let w = bounds.width;
+                let total = self.items.len().min(120);
+                let start = self.items.len().saturating_sub(total);
+                let visible_count = self.items.len() - start;
+                if visible_count > 0 && rel_x >= 0.0 && rel_x <= w {
+                    let price_w = (w - 55.0).max(1.0);
+                    let idx = nearest_candle_index_from_x(rel_x, visible_count, price_w);
+                    let global_idx = idx.map(|i| start + i);
+                    Some(canvas::Action::publish((self.on_hover)(global_idx)))
+                } else {
+                    Some(canvas::Action::publish((self.on_hover)(None)))
+                }
+            }
+            _ => None,
+        }
+    }
 
     fn mouse_interaction(
         &self,
@@ -485,13 +519,15 @@ impl<Message> canvas::Program<Message> for CandlestickChart {
 }
 
 /// Render the candlestick chart as an iced canvas widget.
-pub fn render_candlestick_chart_panel<Message: 'static>(
+pub fn render_candlestick_chart_panel<Message: 'static + Clone + std::fmt::Debug>(
     items: &[GuiCandleRowView],
     overlay: CandleOverlay,
-) -> Canvas<CandlestickChart, Message> {
+    on_hover: fn(Option<usize>) -> Message,
+) -> Canvas<CandlestickChart<Message>, Message> {
     let chart = CandlestickChart {
         items: items.to_vec(),
         overlay,
+        on_hover,
     };
     Canvas::new(chart).width(iced::Length::Fill).height(350.0)
 }

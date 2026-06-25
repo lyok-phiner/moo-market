@@ -24,6 +24,25 @@ pub enum BottomDataTab {
     Timeline,
 }
 
+// ---------------------------------------------------------------------------
+// Chart hover state
+// ---------------------------------------------------------------------------
+
+/// Kind of chart being hovered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChartHoverKind {
+    Candle,
+    Timeline,
+}
+
+/// The currently hovered chart data point.
+/// Stored as GUI-local state. No IPC, no fetch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChartHoverSelection {
+    pub kind: ChartHoverKind,
+    pub index: usize,
+}
+
 /// The high-level connection status of the GUI shell.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum GuiConnectionState {
@@ -794,6 +813,38 @@ pub fn can_remove_selected(
         return false;
     }
     rows.iter().any(|r| r.security == *sel)
+}
+
+// ---------------------------------------------------------------------------
+// Chart hover detail formatting helpers (pure, testable)
+// ---------------------------------------------------------------------------
+
+/// Format a compact Chinese-labeled hover detail string for a candle row.
+/// Example: "K线: 10:30  开 189.75  高 189.90  低 189.60  收 189.84  量 132.45万"
+pub fn format_candle_hover_detail(row: &GuiCandleRowView) -> String {
+    format!(
+        "K线: {}  开 {}  高 {}  低 {}  收 {}  量 {}",
+        row.time, row.open, row.high, row.low, row.close, row.volume
+    )
+}
+
+/// Format a compact Chinese-labeled hover detail string for a timeline row.
+/// Example: "分时: 10:30  价格 189.75  均价 189.60  成交量 132.45万"
+pub fn format_timeline_hover_detail(row: &GuiTimelineRowView) -> String {
+    format!(
+        "分时: {}  价格 {}  均价 {}  成交量 {}",
+        row.time, row.price, row.avg_price_label, row.volume_label
+    )
+}
+
+/// Get a reference to a candle row by index, if within bounds.
+pub fn get_candle_row(store: &GuiCandlesStore, index: usize) -> Option<&GuiCandleRowView> {
+    store.items.get(index)
+}
+
+/// Get a reference to a timeline row by index, if within bounds.
+pub fn get_timeline_row(store: &GuiTimelineStore, index: usize) -> Option<&GuiTimelineRowView> {
+    store.items.get(index)
 }
 
 /// Select the first symbol from the first non-empty watchlist group.
@@ -2035,6 +2086,111 @@ mod tests {
         assert!(
             !can_remove_selected("\t", Some(&aapl), &pending, &rows),
             "tab input must block remove"
+        );
+    }
+
+    // --- Chart hover formatting tests ---
+
+    fn make_candle_row(
+        time: &str,
+        open: &str,
+        high: &str,
+        low: &str,
+        close: &str,
+        volume: i64,
+    ) -> GuiCandleRowView {
+        GuiCandleRowView {
+            time: time.into(),
+            open: open.into(),
+            high: high.into(),
+            low: low.into(),
+            close: close.into(),
+            volume,
+            turnover_label: String::new(),
+        }
+    }
+
+    fn make_timeline_row(
+        time: &str,
+        price: &str,
+        volume: &str,
+        avg_price: &str,
+    ) -> GuiTimelineRowView {
+        GuiTimelineRowView {
+            time: time.into(),
+            price: price.into(),
+            volume_label: volume.into(),
+            avg_price_label: avg_price.into(),
+        }
+    }
+
+    #[test]
+    fn format_candle_detail_uses_chinese_labels() {
+        let row = make_candle_row("10:30", "189.75", "189.90", "189.60", "189.84", 1324500);
+        let detail = format_candle_hover_detail(&row);
+        assert!(detail.contains("K线:"), "should start with K线 label");
+        assert!(detail.contains("10:30"));
+        assert!(detail.contains("开"));
+        assert!(detail.contains("高"));
+        assert!(detail.contains("低"));
+        assert!(detail.contains("收"));
+        assert!(detail.contains("量"));
+        assert!(detail.contains("189.75"));
+        assert!(detail.contains("189.90"));
+        assert!(detail.contains("189.60"));
+        assert!(detail.contains("189.84"));
+        assert!(detail.contains("1324500"));
+    }
+
+    #[test]
+    fn format_timeline_detail_uses_chinese_labels() {
+        let row = make_timeline_row("10:30", "189.75", "132.45万", "189.60");
+        let detail = format_timeline_hover_detail(&row);
+        assert!(detail.contains("分时:"), "should start with 分时 label");
+        assert!(detail.contains("10:30"));
+        assert!(detail.contains("价格"));
+        assert!(detail.contains("均价"));
+        assert!(detail.contains("成交量"));
+        assert!(detail.contains("189.75"));
+        assert!(detail.contains("132.45万"));
+        assert!(detail.contains("189.60"));
+    }
+
+    #[test]
+    fn get_candle_row_invalid_index_returns_none() {
+        let store = GuiCandlesStore::default();
+        assert_eq!(get_candle_row(&store, 0), None);
+        assert_eq!(get_candle_row(&store, 5), None);
+    }
+
+    #[test]
+    fn get_timeline_row_invalid_index_returns_none() {
+        let store = GuiTimelineStore::default();
+        assert_eq!(get_timeline_row(&store, 0), None);
+        assert_eq!(get_timeline_row(&store, 5), None);
+    }
+
+    #[test]
+    fn get_candle_row_valid_index_returns_row() {
+        let mut store = GuiCandlesStore::default();
+        store
+            .items
+            .push(make_candle_row("10:00", "100", "101", "99", "100.5", 1000));
+        assert_eq!(
+            get_candle_row(&store, 0).map(|r| &r.time[..]),
+            Some("10:00")
+        );
+    }
+
+    #[test]
+    fn get_timeline_row_valid_index_returns_row() {
+        let mut store = GuiTimelineStore::default();
+        store
+            .items
+            .push(make_timeline_row("10:00", "100", "1000", "99.5"));
+        assert_eq!(
+            get_timeline_row(&store, 0).map(|r| &r.time[..]),
+            Some("10:00")
         );
     }
 }
