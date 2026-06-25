@@ -847,6 +847,39 @@ pub fn get_timeline_row(store: &GuiTimelineStore, index: usize) -> Option<&GuiTi
     store.items.get(index)
 }
 
+/// Build the bottom-data hover context text line.
+/// Returns a string like "当前悬停: K线: ..." or "当前悬停: 分时: ..."
+/// Returns "当前悬停: --" when:
+/// - there is no hover
+/// - hover index is out of bounds
+/// - hover kind does not match the active tab
+pub fn bottom_hover_context_text(
+    active_tab: BottomDataTab,
+    chart_hover: Option<&ChartHoverSelection>,
+    candles_store: &GuiCandlesStore,
+    timeline_store: &GuiTimelineStore,
+) -> String {
+    let prefix = "当前悬停: ";
+    let Some(hover) = chart_hover else {
+        return format!("{prefix}--");
+    };
+    match (active_tab, hover.kind) {
+        (BottomDataTab::Candles, ChartHoverKind::Candle) => {
+            match candles_store.items.get(hover.index) {
+                Some(row) => format!("{prefix}{}", format_candle_hover_detail(row)),
+                None => format!("{prefix}--"),
+            }
+        }
+        (BottomDataTab::Timeline, ChartHoverKind::Timeline) => {
+            match timeline_store.items.get(hover.index) {
+                Some(row) => format!("{prefix}{}", format_timeline_hover_detail(row)),
+                None => format!("{prefix}--"),
+            }
+        }
+        _ => format!("{prefix}--"),
+    }
+}
+
 /// Select the first symbol from the first non-empty watchlist group.
 /// Falls back to `US.AAPL` if the watchlist is empty.
 pub fn select_symbol(watchlist_view: &WatchlistView) -> Security {
@@ -2192,5 +2225,122 @@ mod tests {
             get_timeline_row(&store, 0).map(|r| &r.time[..]),
             Some("10:00")
         );
+    }
+
+    // --- Bottom hover context text tests ---
+
+    fn make_hover_candle(index: usize) -> ChartHoverSelection {
+        ChartHoverSelection {
+            kind: ChartHoverKind::Candle,
+            index,
+        }
+    }
+
+    fn make_hover_timeline(index: usize) -> ChartHoverSelection {
+        ChartHoverSelection {
+            kind: ChartHoverKind::Timeline,
+            index,
+        }
+    }
+
+    #[test]
+    fn bottom_context_no_hover_shows_neutral() {
+        let text = bottom_hover_context_text(
+            BottomDataTab::Candles,
+            None,
+            &GuiCandlesStore::default(),
+            &GuiTimelineStore::default(),
+        );
+        assert_eq!(text, "当前悬停: --");
+    }
+
+    #[test]
+    fn bottom_context_candle_hover_candles_tab_shows_detail() {
+        let mut store = GuiCandlesStore::default();
+        store.items.push(make_candle_row(
+            "10:30", "189.75", "189.90", "189.60", "189.84", 1324500,
+        ));
+        let hover = make_hover_candle(0);
+        let text = bottom_hover_context_text(
+            BottomDataTab::Candles,
+            Some(&hover),
+            &store,
+            &GuiTimelineStore::default(),
+        );
+        assert!(text.contains("当前悬停:"));
+        assert!(text.contains("K线:"));
+        assert!(text.contains("10:30"));
+    }
+
+    #[test]
+    fn bottom_context_timeline_hover_timeline_tab_shows_detail() {
+        let mut store = GuiTimelineStore::default();
+        store
+            .items
+            .push(make_timeline_row("10:30", "189.75", "132.45万", "189.60"));
+        let hover = make_hover_timeline(0);
+        let text = bottom_hover_context_text(
+            BottomDataTab::Timeline,
+            Some(&hover),
+            &GuiCandlesStore::default(),
+            &store,
+        );
+        assert!(text.contains("当前悬停:"));
+        assert!(text.contains("分时:"));
+        assert!(text.contains("10:30"));
+    }
+
+    #[test]
+    fn bottom_context_mismatched_tab_shows_neutral() {
+        let mut cstore = GuiCandlesStore::default();
+        cstore.items.push(make_candle_row(
+            "10:30", "189.75", "189.90", "189.60", "189.84", 1324500,
+        ));
+        let hover = make_hover_candle(0);
+        // Candle hover + Timeline tab = neutral
+        let text = bottom_hover_context_text(
+            BottomDataTab::Timeline,
+            Some(&hover),
+            &cstore,
+            &GuiTimelineStore::default(),
+        );
+        assert_eq!(text, "当前悬停: --");
+
+        // Timeline hover + Candles tab = neutral
+        let mut tstore = GuiTimelineStore::default();
+        tstore
+            .items
+            .push(make_timeline_row("10:30", "189.75", "132.45万", "189.60"));
+        let hover2 = make_hover_timeline(0);
+        let text2 = bottom_hover_context_text(
+            BottomDataTab::Candles,
+            Some(&hover2),
+            &GuiCandlesStore::default(),
+            &tstore,
+        );
+        assert_eq!(text2, "当前悬停: --");
+    }
+
+    #[test]
+    fn bottom_context_invalid_index_shows_neutral() {
+        let store = GuiCandlesStore::default();
+        let hover = make_hover_candle(999);
+        let text = bottom_hover_context_text(
+            BottomDataTab::Candles,
+            Some(&hover),
+            &store,
+            &GuiTimelineStore::default(),
+        );
+        assert_eq!(text, "当前悬停: --");
+
+        let tstore = GuiTimelineStore::default();
+        let hover2 = make_hover_timeline(999);
+        let text2 = bottom_hover_context_text(
+            BottomDataTab::Timeline,
+            Some(&hover2),
+            &GuiCandlesStore::default(),
+            &tstore,
+        );
+        assert_eq!(text2, "当前悬停: --");
     }
 }

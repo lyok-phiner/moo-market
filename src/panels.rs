@@ -711,6 +711,7 @@ pub fn render_bottom_data_panel<'a, M>(
     active_tab: BottomDataTab,
     on_tab_select: fn(BottomDataTab) -> M,
     selected_symbol: &'a str,
+    chart_hover: Option<&'a ChartHoverSelection>,
 ) -> Column<'a, M>
 where
     M: Clone + Send + 'static,
@@ -741,6 +742,19 @@ where
         tab_row = tab_row.push(btn);
     }
     col = col.push(tab_row);
+
+    // Hover context line (compact, shows detail when hover matches active tab)
+    let context = crate::gui::bottom_hover_context_text(
+        active_tab,
+        chart_hover,
+        candles_store,
+        timeline_store,
+    );
+    col = col.push(
+        text(context)
+            .size(11)
+            .color(iced::Color::from_rgb(0.8, 0.8, 0.3)),
+    );
 
     // Table for selected tab (rendered inside scrollable for bounded height)
     match active_tab {

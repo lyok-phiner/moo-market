@@ -777,6 +777,7 @@ fn view(state: &GuiApp) -> Element<'_, Message> {
                 state.bottom_data_tab,
                 Message::BottomDataTabSelected,
                 &data.selected_symbol,
+                state.chart_hover.as_ref(),
             ));
             col = col.push(panels::render_bottom_status_bar(
                 &data.event_diag,
@@ -3480,6 +3481,7 @@ mod tests {
             BottomDataTab::Candles,
             Message::BottomDataTabSelected,
             "US.AAPL",
+            None,
         );
     }
 
@@ -3493,6 +3495,7 @@ mod tests {
             BottomDataTab::Timeline,
             Message::BottomDataTabSelected,
             "US.AAPL",
+            None,
         );
     }
 
