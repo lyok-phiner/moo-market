@@ -250,6 +250,39 @@ fn architecture_guard_main_layout_no_quotes_summary() {
     }
 }
 
+/// Verify main layout places bottom data panel before status bar.
+/// The main view must call render_bottom_data_panel and render_bottom_status_bar
+/// in the correct order (data panel before status bar).
+#[test]
+fn architecture_guard_main_layout_has_bottom_data_before_status() {
+    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let path = repo_root.join("src/bin/moo-gui.rs");
+    if path.exists() {
+        let source = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
+        // The view() function should call render_bottom_data_panel before
+        // render_bottom_status_bar.
+        // We find the first occurrence of each function call.
+        // The main view call (line ~619) should be before status bar (line ~625).
+        // Test occurrences at line ~3300+ should not affect this check.
+        let data_pos = source.find("render_bottom_data_panel");
+        let status_pos = source.find("render_bottom_status_bar");
+        assert!(
+            data_pos.is_some(),
+            "render_bottom_data_panel not found in moo-gui.rs"
+        );
+        assert!(
+            status_pos.is_some(),
+            "render_bottom_status_bar not found in moo-gui.rs"
+        );
+        assert!(
+            data_pos.unwrap() < status_pos.unwrap(),
+            "render_bottom_data_panel must appear before render_bottom_status_bar \
+             in the main layout (data before status)"
+        );
+    }
+}
+
 /// Verify center chart panel does not render order book or ticker.
 /// Center panel should own only charts and chart controls.
 #[test]

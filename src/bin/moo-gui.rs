@@ -3259,13 +3259,43 @@ mod tests {
     }
 
     #[test]
-    fn bottom_data_candles_tab_label() {
-        assert_eq!(format!("{:?}", BottomDataTab::Candles), "Candles");
+    fn bottom_data_candles_tab_label_is_cn() {
+        assert_eq!(
+            panels::bottom_data_tab_label(BottomDataTab::Candles),
+            "K线数据"
+        );
     }
 
     #[test]
-    fn bottom_data_timeline_tab_label() {
-        assert_eq!(format!("{:?}", BottomDataTab::Timeline), "Timeline");
+    fn bottom_data_timeline_tab_label_is_cn() {
+        assert_eq!(
+            panels::bottom_data_tab_label(BottomDataTab::Timeline),
+            "分时数据"
+        );
+    }
+
+    #[test]
+    fn bottom_data_candle_table_headers_are_cn() {
+        let headers = panels::candle_table_headers();
+        assert_eq!(headers, ["时间", "开盘", "最高", "最低", "收盘", "成交量"]);
+        for h in &headers {
+            assert!(
+                !h.contains("log") && !h.contains("debug") && !h.contains("event"),
+                "header '{h}' contains log/debug/event label"
+            );
+        }
+    }
+
+    #[test]
+    fn bottom_data_timeline_table_headers_are_cn() {
+        let headers = panels::timeline_table_headers();
+        assert_eq!(headers, ["时间", "价格", "均价", "成交量"]);
+        for h in &headers {
+            assert!(
+                !h.contains("log") && !h.contains("debug") && !h.contains("event"),
+                "header '{h}' contains log/debug/event label"
+            );
+        }
     }
 
     #[test]

@@ -620,11 +620,34 @@ pub fn row_lab<'a, M>(
 }
 
 // ---------------------------------------------------------------------------
+// Bottom data panel helpers (pure, testable)
+// ---------------------------------------------------------------------------
+
+/// User-facing tab label for a BottomDataTab.
+pub fn bottom_data_tab_label(tab: BottomDataTab) -> &'static str {
+    match tab {
+        BottomDataTab::Candles => "K线数据",
+        BottomDataTab::Timeline => "分时数据",
+    }
+}
+
+/// User-facing column headers for the K-line data table.
+pub fn candle_table_headers() -> [&'static str; 6] {
+    ["时间", "开盘", "最高", "最低", "收盘", "成交量"]
+}
+
+/// User-facing column headers for the timeline data table.
+pub fn timeline_table_headers() -> [&'static str; 4] {
+    ["时间", "价格", "均价", "成交量"]
+}
+
+// ---------------------------------------------------------------------------
 // Bottom data panel
 // ---------------------------------------------------------------------------
 
 /// Render a bottom data table row with tab selection.
 /// Draws data from existing GUI stores — no IPC, no fetching.
+/// The panel has a bounded height with scrollable table content.
 pub fn render_bottom_data_panel<'a, M>(
     candles_store: &'a GuiCandlesStore,
     timeline_store: &'a GuiTimelineStore,
@@ -636,10 +659,16 @@ where
 {
     let mut col = Column::new().spacing(2).padding(2).width(Length::Fill);
 
-    // Tab buttons
+    // Tab buttons using pure helper for labels
     let tabs = [
-        (BottomDataTab::Candles, "K线数据"),
-        (BottomDataTab::Timeline, "分时数据"),
+        (
+            BottomDataTab::Candles,
+            bottom_data_tab_label(BottomDataTab::Candles),
+        ),
+        (
+            BottomDataTab::Timeline,
+            bottom_data_tab_label(BottomDataTab::Timeline),
+        ),
     ];
     let mut tab_row = iced::widget::Row::new().spacing(4);
     for (tab, label) in &tabs {
@@ -655,7 +684,7 @@ where
     }
     col = col.push(tab_row);
 
-    // Table for selected tab
+    // Table for selected tab (rendered inside scrollable for bounded height)
     match active_tab {
         BottomDataTab::Candles => {
             if candles_store.items.is_empty() {
@@ -665,19 +694,21 @@ where
                         .color(iced::Color::from_rgb(0.6, 0.6, 0.6)),
                 );
             } else {
-                col = col.push(
+                let mut table = Column::new().spacing(1);
+                let headers = candle_table_headers();
+                table = table.push(
                     row![
-                        text("时间").width(80).size(11),
-                        text("开盘").width(60).size(11),
-                        text("最高").width(60).size(11),
-                        text("最低").width(60).size(11),
-                        text("收盘").width(60).size(11),
-                        text("成交量").width(70).size(11),
+                        text(headers[0]).width(80).size(11),
+                        text(headers[1]).width(60).size(11),
+                        text(headers[2]).width(60).size(11),
+                        text(headers[3]).width(60).size(11),
+                        text(headers[4]).width(60).size(11),
+                        text(headers[5]).width(70).size(11),
                     ]
                     .spacing(2),
                 );
                 for cv in &candles_store.items {
-                    col = col.push(
+                    table = table.push(
                         row![
                             text(&cv.time).width(80).size(11),
                             text(&cv.open).width(60).size(11),
@@ -689,6 +720,7 @@ where
                         .spacing(2),
                     );
                 }
+                col = col.push(iced::widget::scrollable(table).height(180.0));
             }
         }
         BottomDataTab::Timeline => {
@@ -699,17 +731,19 @@ where
                         .color(iced::Color::from_rgb(0.6, 0.6, 0.6)),
                 );
             } else {
-                col = col.push(
+                let mut table = Column::new().spacing(1);
+                let headers = timeline_table_headers();
+                table = table.push(
                     row![
-                        text("时间").width(80).size(11),
-                        text("价格").width(70).size(11),
-                        text("均价").width(70).size(11),
-                        text("成交量").width(70).size(11),
+                        text(headers[0]).width(80).size(11),
+                        text(headers[1]).width(70).size(11),
+                        text(headers[2]).width(70).size(11),
+                        text(headers[3]).width(70).size(11),
                     ]
                     .spacing(2),
                 );
                 for tl in &timeline_store.items {
-                    col = col.push(
+                    table = table.push(
                         row![
                             text(&tl.time).width(80).size(11),
                             text(&tl.price).width(70).size(11),
@@ -719,6 +753,7 @@ where
                         .spacing(2),
                     );
                 }
+                col = col.push(iced::widget::scrollable(table).height(180.0));
             }
         }
     }
