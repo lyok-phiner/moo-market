@@ -14,6 +14,8 @@
 //! These are one-shot request/response calls only. Live updates use the
 //! canonical long-lived IPC event stream (event reader in moo-gui.rs).
 
+use std::sync::OnceLock;
+
 use crate::gui::{
     format_symbol, select_symbol, GuiBasicQuotePolicySummary, GuiCandlesStore, GuiDashboardData,
     GuiEventDiagnostics, GuiFeedSummary, GuiKlinePolicySummary, GuiOrderBookPolicySummary,
@@ -49,6 +51,21 @@ pub struct IpcPayload {
 // Low-level IPC helper
 // ---------------------------------------------------------------------------
 
+/// Lazily-initialized tokio runtime for one-shot IPC calls.
+/// Required because iced's Task::perform may run on a thread pool
+/// without a tokio runtime context.
+static IPC_RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
+
+/// Run a closure with the IPC tokio runtime context.
+pub fn with_ipc_runtime<T>(f: impl FnOnce(&tokio::runtime::Runtime) -> T) -> T {
+    f(ensure_ipc_runtime())
+}
+
+fn ensure_ipc_runtime() -> &'static tokio::runtime::Runtime {
+    IPC_RT
+        .get_or_init(|| tokio::runtime::Runtime::new().expect("failed to create IPC tokio runtime"))
+}
+
 /// Open a Unix socket, send an IPC request, and read the response.
 /// Connection is closed after the exchange.
 pub async fn send_recv(
@@ -56,15 +73,22 @@ pub async fn send_recv(
     codec: &JsonIpcCodec,
     request: IpcRequest,
 ) -> Result<IpcResponse, String> {
+    // Always use the dedicated IPC runtime to ensure tokio reactor is available.
+    // iced's Task::perform may run on a thread pool without a tokio runtime.
+    ensure_ipc_runtime().block_on(send_recv_inner(socket_path, codec, request))
+}
+
+/// Inner implementation of send_recv that assumes a tokio runtime context.
+async fn send_recv_inner(
+    socket_path: &str,
+    codec: &JsonIpcCodec,
+    request: IpcRequest,
+) -> Result<IpcResponse, String> {
     use tokio::net::UnixStream;
 
-    let stream = UnixStream::connect(socket_path).await.map_err(|err| {
-        format!(
-            "cannot connect to daemon at {socket_path}: {err}.\
-             \nIs the daemon running? Start it with `cargo run --bin moo-daemon` or \
-             set MOO_IPC_SOCKET_PATH to point to a running daemon."
-        )
-    })?;
+    let stream = UnixStream::connect(socket_path)
+        .await
+        .map_err(|err| format!("cannot connect to daemon at {socket_path}: {err}."))?;
     let (mut reader, mut writer) = stream.into_split();
 
     let bytes = codec

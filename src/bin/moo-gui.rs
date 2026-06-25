@@ -713,13 +713,20 @@ fn event_reader_stream(path: &String) -> iced::futures::stream::BoxStream<'stati
     let socket_path = path.clone();
     Box::pin(iced::stream::channel(100, async move |mut output| {
         loop {
-            let result = run_event_connection(&socket_path, &mut output).await;
+            // Ensure tokio runtime context for the event reader
+            let result = if tokio::runtime::Handle::try_current().is_ok() {
+                run_event_connection(&socket_path, &mut output).await
+            } else {
+                gui_client::with_ipc_runtime(|rt| {
+                    rt.block_on(run_event_connection(&socket_path, &mut output))
+                })
+            };
             if result.is_err() {
                 // Connection error — send disconnect signal
                 let _ = output.send(Message::EventReaderDisconnected).await;
             }
-            // Wait before reconnecting
-            tokio::time::sleep(Duration::from_secs(1)).await;
+            // Wait before reconnecting (use std thread sleep since tokio may not be available)
+            std::thread::sleep(Duration::from_secs(1));
         }
     }))
 }
