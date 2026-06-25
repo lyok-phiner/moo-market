@@ -729,6 +729,73 @@ pub fn empty_watchlist_onboarding_text() -> &'static str {
     "暂无自选，输入代码后点击添加或按回车"
 }
 
+// ---------------------------------------------------------------------------
+// Watchlist keyboard navigation helpers (pure, testable)
+// ---------------------------------------------------------------------------
+
+/// Collect all selectable symbols from a watchlist summary into a flat ordered list.
+pub fn flatten_watchlist_symbols(wl: &GuiWatchlistSummary) -> Vec<GuiSelectableSymbol> {
+    wl.groups
+        .iter()
+        .flat_map(|g| g.symbols_preview.iter().cloned())
+        .collect()
+}
+
+/// Return the next watchlist symbol after the currently selected one.
+/// Clamps at the end of the list (no wrap).
+pub fn watchlist_next_symbol<'a>(
+    current: Option<&'a Security>,
+    rows: &'a [GuiSelectableSymbol],
+) -> Option<&'a Security> {
+    let idx = current.and_then(|cur| rows.iter().position(|r| r.security == *cur));
+    match idx {
+        Some(i) if i + 1 < rows.len() => Some(&rows[i + 1].security),
+        Some(_) => {
+            // Last element or sole element — clamp at current
+            current
+        }
+        // No current selection: pick first
+        None => rows.first().map(|r| &r.security),
+    }
+}
+
+/// Return the previous watchlist symbol before the currently selected one.
+/// Clamps at the start of the list (no wrap).
+pub fn watchlist_previous_symbol<'a>(
+    current: Option<&'a Security>,
+    rows: &'a [GuiSelectableSymbol],
+) -> Option<&'a Security> {
+    let idx = current.and_then(|cur| rows.iter().position(|r| r.security == *cur));
+    match idx {
+        Some(0) | None => rows.first().map(|r| &r.security),
+        Some(i) => Some(&rows[i - 1].security),
+    }
+}
+
+/// Determine whether the selected symbol can be removed via keyboard (Delete key).
+/// Blocked when:
+/// - input is non-empty (avoid accidental deletion while editing)
+/// - no symbol is selected
+/// - the selected symbol has a pending remove
+/// - the selected symbol is not in the current watchlist rows
+pub fn can_remove_selected(
+    input: &str,
+    selected: Option<&Security>,
+    pending: &std::collections::HashSet<Security>,
+    rows: &[GuiSelectableSymbol],
+) -> bool {
+    if !input.is_empty() {
+        return false;
+    }
+    let Some(sel) = selected else {
+        return false;
+    };
+    if pending.contains(sel) {
+        return false;
+    }
+    rows.iter().any(|r| r.security == *sel)
+}
+
 /// Select the first symbol from the first non-empty watchlist group.
 /// Falls back to `US.AAPL` if the watchlist is empty.
 pub fn select_symbol(watchlist_view: &WatchlistView) -> Security {
@@ -1761,5 +1828,197 @@ mod tests {
             empty_watchlist_onboarding_text(),
             "暂无自选，输入代码后点击添加或按回车"
         );
+    }
+
+    // --- Keyboard navigation helper tests ---
+
+    fn make_selectable(label: &str, selected: bool) -> GuiSelectableSymbol {
+        let (market, code) = if let Some(code) = label.strip_prefix("US.") {
+            (Market::Us, code.to_string())
+        } else if let Some(code) = label.strip_prefix("HK.") {
+            (Market::Hk, code.to_string())
+        } else {
+            (Market::Us, label.to_string())
+        };
+        GuiSelectableSymbol {
+            security: Security::new(market, code),
+            label: label.to_string(),
+            selected,
+        }
+    }
+
+    #[test]
+    fn flatten_symbols_empty() {
+        let wl = GuiWatchlistSummary {
+            source: "test".into(),
+            group_count: 0,
+            total_symbols: 0,
+            groups: vec![],
+            empty_message: None,
+        };
+        assert!(flatten_watchlist_symbols(&wl).is_empty());
+    }
+
+    #[test]
+    fn flatten_symbols_collects_all_groups() {
+        let wl = GuiWatchlistSummary {
+            source: "test".into(),
+            group_count: 2,
+            total_symbols: 3,
+            groups: vec![
+                GuiWatchlistGroupSummary {
+                    name: "G1".into(),
+                    symbol_count: 2,
+                    symbols_preview: vec![
+                        make_selectable("US.AAPL", false),
+                        make_selectable("US.NVDA", false),
+                    ],
+                    truncated: false,
+                },
+                GuiWatchlistGroupSummary {
+                    name: "G2".into(),
+                    symbol_count: 1,
+                    symbols_preview: vec![make_selectable("US.MSFT", false)],
+                    truncated: false,
+                },
+            ],
+            empty_message: None,
+        };
+        let flat = flatten_watchlist_symbols(&wl);
+        assert_eq!(flat.len(), 3);
+        assert_eq!(flat[0].label, "US.AAPL");
+        assert_eq!(flat[1].label, "US.NVDA");
+        assert_eq!(flat[2].label, "US.MSFT");
+    }
+
+    #[test]
+    fn next_on_empty_list_returns_none() {
+        let rows: Vec<GuiSelectableSymbol> = vec![];
+        let current = Some(Security::new(Market::Us, "AAPL"));
+        assert_eq!(watchlist_next_symbol(current.as_ref(), &rows), None);
+        // No current, empty list
+        assert_eq!(watchlist_next_symbol(None, &rows), None);
+    }
+
+    #[test]
+    fn previous_on_empty_list_returns_none() {
+        let rows: Vec<GuiSelectableSymbol> = vec![];
+        let current = Some(Security::new(Market::Us, "AAPL"));
+        assert_eq!(watchlist_previous_symbol(current.as_ref(), &rows), None);
+    }
+
+    #[test]
+    fn next_from_middle_returns_next() {
+        let nvda = Security::new(Market::Us, "NVDA");
+        let msft = Security::new(Market::Us, "MSFT");
+        let rows = vec![
+            make_selectable("US.AAPL", false),
+            make_selectable("US.NVDA", true),
+            make_selectable("US.MSFT", false),
+        ];
+        assert_eq!(watchlist_next_symbol(Some(&nvda), &rows), Some(&msft));
+    }
+
+    #[test]
+    fn previous_from_middle_returns_previous() {
+        let nvda = Security::new(Market::Us, "NVDA");
+        let aapl = Security::new(Market::Us, "AAPL");
+        let rows = vec![
+            make_selectable("US.AAPL", false),
+            make_selectable("US.NVDA", true),
+            make_selectable("US.MSFT", false),
+        ];
+        assert_eq!(watchlist_previous_symbol(Some(&nvda), &rows), Some(&aapl));
+    }
+
+    #[test]
+    fn next_at_end_clamps_to_end() {
+        let nvda = Security::new(Market::Us, "NVDA");
+        let rows = vec![
+            make_selectable("US.AAPL", false),
+            make_selectable("US.NVDA", true),
+        ];
+        assert_eq!(
+            watchlist_next_symbol(Some(&nvda), &rows),
+            Some(&nvda) // clamped at end
+        );
+    }
+
+    #[test]
+    fn previous_at_start_returns_first() {
+        let aapl = Security::new(Market::Us, "AAPL");
+        let rows = vec![
+            make_selectable("US.AAPL", true),
+            make_selectable("US.NVDA", false),
+        ];
+        assert_eq!(
+            watchlist_previous_symbol(Some(&aapl), &rows),
+            Some(&aapl) // clamped at start
+        );
+    }
+
+    #[test]
+    fn next_with_no_selection_picks_first() {
+        let aapl = Security::new(Market::Us, "AAPL");
+        let rows = vec![
+            make_selectable("US.AAPL", false),
+            make_selectable("US.NVDA", false),
+        ];
+        assert_eq!(watchlist_next_symbol(None, &rows), Some(&aapl));
+    }
+
+    #[test]
+    fn previous_with_no_selection_picks_first() {
+        let aapl = Security::new(Market::Us, "AAPL");
+        let rows = vec![
+            make_selectable("US.AAPL", false),
+            make_selectable("US.NVDA", false),
+        ];
+        assert_eq!(watchlist_previous_symbol(None, &rows), Some(&aapl));
+    }
+
+    #[test]
+    fn can_remove_blocked_when_input_non_empty() {
+        let selected = Some(Security::new(Market::Us, "AAPL"));
+        let pending = std::collections::HashSet::new();
+        let rows = vec![make_selectable("US.AAPL", true)];
+        assert!(!can_remove_selected(
+            "AAPL",
+            selected.as_ref(),
+            &pending,
+            &rows
+        ));
+    }
+
+    #[test]
+    fn can_remove_blocked_when_no_selection() {
+        let pending = std::collections::HashSet::new();
+        let rows = vec![make_selectable("US.AAPL", true)];
+        assert!(!can_remove_selected("", None, &pending, &rows));
+    }
+
+    #[test]
+    fn can_remove_blocked_when_pending() {
+        let aapl = Security::new(Market::Us, "AAPL");
+        let mut pending = std::collections::HashSet::new();
+        pending.insert(aapl.clone());
+        let rows = vec![make_selectable("US.AAPL", true)];
+        assert!(!can_remove_selected("", Some(&aapl), &pending, &rows));
+    }
+
+    #[test]
+    fn can_remove_blocked_when_not_in_rows() {
+        let aapl = Security::new(Market::Us, "AAPL");
+        let pending = std::collections::HashSet::new();
+        let rows: Vec<GuiSelectableSymbol> = vec![];
+        assert!(!can_remove_selected("", Some(&aapl), &pending, &rows));
+    }
+
+    #[test]
+    fn can_remove_allowed_for_selected_in_list() {
+        let aapl = Security::new(Market::Us, "AAPL");
+        let pending = std::collections::HashSet::new();
+        let rows = vec![make_selectable("US.AAPL", true)];
+        assert!(can_remove_selected("", Some(&aapl), &pending, &rows));
     }
 }

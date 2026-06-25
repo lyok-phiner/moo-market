@@ -69,6 +69,14 @@ enum Message {
         symbol: Security,
         result: Result<(), String>,
     },
+    /// Keyboard: select next watchlist symbol (Down arrow).
+    WatchlistSelectNext,
+    /// Keyboard: select previous watchlist symbol (Up arrow).
+    WatchlistSelectPrevious,
+    /// Keyboard: clear watchlist input and error (Escape).
+    WatchlistClearInputRequested,
+    /// Keyboard: remove selected symbol (Delete).
+    WatchlistRemoveSelectedRequested,
 }
 
 // ---------------------------------------------------------------------------
@@ -131,15 +139,41 @@ impl Default for GuiApp {
 // Subscription: event reader
 // ---------------------------------------------------------------------------
 
-/// Returns an iced Subscription that runs the event reader while connected.
+/// Returns an iced Subscription that runs the event reader while connected
+/// and listens for keyboard events for watchlist navigation.
 fn subscription(state: &GuiApp) -> Subscription<Message> {
     let socket_path = state.socket_path.clone();
-    match &state.connection {
+    let event_reader = match &state.connection {
         GuiConnectionState::Connected(_) => {
             Subscription::run_with(socket_path, event_reader_stream)
         }
         _ => Subscription::none(),
-    }
+    };
+    // Keyboard navigation subscription — always active (works even when disconnected).
+    let keyboard_sub: Subscription<Message> =
+        iced::keyboard::listen().filter_map(|event| match event {
+            iced::keyboard::Event::KeyPressed {
+                key: iced::keyboard::Key::Named(iced::keyboard::key::Named::ArrowDown),
+                ..
+            } => Some(Message::WatchlistSelectNext),
+            iced::keyboard::Event::KeyPressed {
+                key: iced::keyboard::Key::Named(iced::keyboard::key::Named::ArrowUp),
+                ..
+            } => Some(Message::WatchlistSelectPrevious),
+            iced::keyboard::Event::KeyPressed {
+                key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
+                ..
+            } => Some(Message::WatchlistClearInputRequested),
+            iced::keyboard::Event::KeyPressed {
+                key:
+                    iced::keyboard::Key::Named(
+                        iced::keyboard::key::Named::Delete | iced::keyboard::key::Named::Backspace,
+                    ),
+                ..
+            } => Some(Message::WatchlistRemoveSelectedRequested),
+            _ => None,
+        });
+    Subscription::batch([event_reader, keyboard_sub])
 }
 
 // ---------------------------------------------------------------------------
@@ -185,6 +219,12 @@ fn update(state: &mut GuiApp, message: Message) -> iced::Task<Message> {
         }
         Message::WatchlistActionResult(result) => handle_watchlist_action_result(state, result),
         Message::EventReceived(event) => handle_event_received(state, event),
+        Message::WatchlistSelectNext => handle_watchlist_select_next(state),
+        Message::WatchlistSelectPrevious => handle_watchlist_select_previous(state),
+        Message::WatchlistClearInputRequested => handle_watchlist_clear_input_requested(state),
+        Message::WatchlistRemoveSelectedRequested => {
+            handle_watchlist_remove_selected_requested(state)
+        }
     }
 }
 
@@ -363,6 +403,73 @@ fn handle_event_received(state: &mut GuiApp, event: IpcEvent) -> iced::Task<Mess
         moo::gui::apply_event_to_dashboard(&event, data, state.kline_period);
     }
     iced::Task::none()
+}
+
+/// Watchlist select next: find the next symbol after the current selection
+/// and switch to it. Reuses the same one-shot fetch path as row clicks.
+fn handle_watchlist_select_next(state: &mut GuiApp) -> iced::Task<Message> {
+    let rows = match &state.connection {
+        GuiConnectionState::Connected(ref data) => {
+            moo::gui::flatten_watchlist_symbols(&data.watchlist)
+        }
+        _ => return iced::Task::none(),
+    };
+    let next = moo::gui::watchlist_next_symbol(state.currently_selected.as_ref(), &rows);
+    match next.cloned() {
+        Some(sym) if Some(&sym) != state.currently_selected.as_ref() => {
+            handle_select_symbol(state, sym)
+        }
+        _ => iced::Task::none(),
+    }
+}
+
+/// Watchlist select previous: find the previous symbol before the current
+/// selection and switch to it. Reuses the same one-shot fetch path as row clicks.
+fn handle_watchlist_select_previous(state: &mut GuiApp) -> iced::Task<Message> {
+    let rows = match &state.connection {
+        GuiConnectionState::Connected(ref data) => {
+            moo::gui::flatten_watchlist_symbols(&data.watchlist)
+        }
+        _ => return iced::Task::none(),
+    };
+    let prev = moo::gui::watchlist_previous_symbol(state.currently_selected.as_ref(), &rows);
+    match prev.cloned() {
+        Some(sym) if Some(&sym) != state.currently_selected.as_ref() => {
+            handle_select_symbol(state, sym)
+        }
+        _ => iced::Task::none(),
+    }
+}
+
+/// Watchlist clear input requested (Escape): clear input and error, local-only.
+fn handle_watchlist_clear_input_requested(state: &mut GuiApp) -> iced::Task<Message> {
+    moo::gui::watchlist_clear_input_state(&mut state.watchlist_input, &mut state.watchlist_error);
+    iced::Task::none()
+}
+
+/// Watchlist remove selected requested (Delete/Backspace): remove the currently
+/// selected symbol if safe. Safe means: input is empty, symbol is selected,
+/// symbol is in the current watchlist, and no pending remove.
+fn handle_watchlist_remove_selected_requested(state: &mut GuiApp) -> iced::Task<Message> {
+    let rows = match &state.connection {
+        GuiConnectionState::Connected(ref data) => {
+            moo::gui::flatten_watchlist_symbols(&data.watchlist)
+        }
+        _ => return iced::Task::none(),
+    };
+    if !moo::gui::can_remove_selected(
+        &state.watchlist_input,
+        state.currently_selected.as_ref(),
+        &state.watchlist_remove_pending,
+        &rows,
+    ) {
+        return iced::Task::none();
+    }
+    if let Some(ref sym) = state.currently_selected {
+        handle_watchlist_remove_requested(state, sym.clone())
+    } else {
+        iced::Task::none()
+    }
 }
 
 /// Watchlist input changed: local-only state update (no fetch).
