@@ -151,6 +151,15 @@ fn architecture_guard_chart_timeline_does_not_access_opend() {
     );
 }
 
+#[test]
+fn architecture_guard_reference_lines_does_not_access_opend() {
+    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    scan_file_for_forbidden(
+        &repo_root.join("src/gui/reference_lines.rs"),
+        "Reference lines module (src/gui/reference_lines.rs)",
+    );
+}
+
 /// Verify no polling timer patterns in GUI modules.
 /// Legitimate: event reader subscription (Subscription::run_with), reconnection backoff (Duration).
 /// Forbidden: time::every, tokio::time::interval, Subscription::run_with_id used for periodic fetch
