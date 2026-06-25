@@ -196,6 +196,60 @@ fn architecture_guard_no_polling_in_gui_modules() {
     // moo-gui.rs may use Duration for reconnection backoff (legitimate)
 }
 
+/// Verify the main watch layout does not render log/diagnostics panels.
+/// Logs and event diagnostics must not appear on the main watch page.
+#[test]
+fn architecture_guard_main_layout_no_logs() {
+    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+
+    // Files that must NOT contain log/diagnostics rendering calls on main page
+    let main_files = ["src/bin/moo-gui.rs", "src/panels.rs"];
+
+    // The main view must not call render_event_stream_panel for the main page.
+    // It's acceptable for the function to exist (can be used elsewhere) but
+    // the main layout's right panel must not call it.
+    for rel_path in &main_files {
+        let path = repo_root.join(rel_path);
+        if path.exists() {
+            let source = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
+            // Check for any call to the event stream panel renderer (not definition)
+            assert!(
+                !source.contains("render_event_stream_panel("),
+                "render_event_stream_panel call found in {} — logs/diagnostics should not appear \
+                 on the main watch page",
+                rel_path
+            );
+        }
+    }
+}
+
+/// Verify the main watch layout does not render the 行情摘要 (live quotes) panel.
+/// The right panel should show order book + ticker only, not a separate quotes summary.
+#[test]
+fn architecture_guard_main_layout_no_quotes_summary() {
+    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+
+    // The main view must not call render_live_quotes_panel on the main page.
+    let main_files = ["src/bin/moo-gui.rs", "src/panels.rs"];
+
+    for rel_path in &main_files {
+        let path = repo_root.join(rel_path);
+        if path.exists() {
+            let source = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
+            // Check for render_live_quotes_panel call (not definition)
+            // We look for the pattern used to call it: `render_live_quotes_panel(`
+            assert!(
+                !source.contains("render_live_quotes_panel("),
+                "render_live_quotes_panel call found in {} — quotes summary should not appear \
+                 on the main watch page",
+                rel_path
+            );
+        }
+    }
+}
+
 #[test]
 fn domain_types_do_not_require_generated_proto() {
     let security = Security::new(Market::Us, "AAPL");

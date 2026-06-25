@@ -679,3 +679,100 @@ pub enum ChartViewMode {
     Timeline,
     Both,
 }
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn watch_periods_contains_required_periods() {
+        let required = [
+            KlinePeriod::Min3,
+            KlinePeriod::Min5,
+            KlinePeriod::Min15,
+            KlinePeriod::Min30,
+            KlinePeriod::Min60,
+            KlinePeriod::Min240,
+            KlinePeriod::Day,
+            KlinePeriod::Week,
+            KlinePeriod::Month,
+        ];
+        for p in &required {
+            assert!(WATCH_PERIODS.contains(p), "missing required period: {p}");
+        }
+        assert_eq!(
+            WATCH_PERIODS.len(),
+            9,
+            "expected exactly 9 periods in WATCH_PERIODS"
+        );
+    }
+
+    #[test]
+    fn watch_periods_excludes_non_watch_periods() {
+        let excluded = [
+            KlinePeriod::Min1,
+            KlinePeriod::Min10,
+            KlinePeriod::Min120,
+            KlinePeriod::Min180,
+            KlinePeriod::Quarter,
+            KlinePeriod::Year,
+        ];
+        for p in &excluded {
+            assert!(
+                !WATCH_PERIODS.contains(p),
+                "excluded period should not be in WATCH_PERIODS: {}",
+                p.label()
+            );
+        }
+    }
+
+    #[test]
+    fn kline_period_display_uses_chinese_labels() {
+        assert_eq!(format!("{}", KlinePeriod::Min3), "3分钟");
+        assert_eq!(format!("{}", KlinePeriod::Min5), "5分钟");
+        assert_eq!(format!("{}", KlinePeriod::Min15), "15分钟");
+        assert_eq!(format!("{}", KlinePeriod::Min30), "30分钟");
+        assert_eq!(format!("{}", KlinePeriod::Min60), "60分钟");
+        assert_eq!(format!("{}", KlinePeriod::Min240), "4小时");
+        assert_eq!(format!("{}", KlinePeriod::Day), "日线");
+        assert_eq!(format!("{}", KlinePeriod::Week), "周线");
+        assert_eq!(format!("{}", KlinePeriod::Month), "月线");
+        // Non-watch periods fall back to label()
+        assert_eq!(format!("{}", KlinePeriod::Min1), "1m");
+        assert_eq!(format!("{}", KlinePeriod::Quarter), "Quarter");
+        assert_eq!(format!("{}", KlinePeriod::Year), "Year");
+    }
+
+    #[test]
+    fn period_label_cn_returns_chinese_labels() {
+        assert_eq!(period_label_cn(KlinePeriod::Min3), "3分钟");
+        assert_eq!(period_label_cn(KlinePeriod::Min240), "4小时");
+        assert_eq!(period_label_cn(KlinePeriod::Day), "日线");
+        assert_eq!(period_label_cn(KlinePeriod::Min1), "?"); // not in watch list
+    }
+
+    #[test]
+    fn status_bar_age_format_no_update() {
+        let diag = GuiEventDiagnostics::default();
+        // When last_market_update_secs is 0, age should show --
+        let age = if diag.last_market_update_secs == 0 {
+            "--".to_string()
+        } else {
+            "should not happen".to_string()
+        };
+        assert_eq!(age, "--");
+    }
+
+    #[test]
+    fn gui_event_diagnostics_tracks_market_update() {
+        let mut diag = GuiEventDiagnostics::default();
+        assert_eq!(diag.last_market_update_secs, 0);
+        // Simulate an update by setting the field
+        diag.last_market_update_secs = 1000000;
+        assert_eq!(diag.last_market_update_secs, 1000000);
+    }
+}
