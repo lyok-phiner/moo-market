@@ -78,6 +78,32 @@ pub fn visible_candle_range(total_items: usize, limit: Option<usize>) -> std::op
     start..total_items
 }
 
+/// Compute the y-coordinate for a reference line price within chart price scale.
+/// Returns `None` if the price is outside the scale or the scale is invalid.
+pub fn reference_line_y(
+    price: f64,
+    min_price: f64,
+    price_range: f64,
+    plot_height: f32,
+) -> Option<f32> {
+    if !price.is_finite()
+        || !min_price.is_finite()
+        || !price_range.is_finite()
+        || price_range <= 0.0
+    {
+        return None;
+    }
+    if price < min_price || price > min_price + price_range {
+        return None;
+    }
+    if plot_height <= 0.0 {
+        return None;
+    }
+    let ratio = (price - min_price) / price_range;
+    let y = plot_height - (ratio as f32 * plot_height);
+    Some(y)
+}
+
 /// Given a mouse x-coordinate relative to the candle chart plot area, compute the
 /// global candle index under the cursor using the same visible-window logic as drawing.
 /// Returns `None` if the cursor is out of bounds or the store is empty.
@@ -2759,5 +2785,110 @@ mod tests {
         );
         assert_eq!(lines.last_price, None);
         assert_eq!(lines.previous_close, None);
+    }
+
+    #[test]
+    fn ref_lines_invalid_quote_falls_back_to_timeline() {
+        // Quote has non-numeric last_price — should fall through to timeline
+        let mut qs = GuiQuoteStore::default();
+        qs.rows
+            .insert("US.AAPL".into(), make_quote_row(Some("not_a_number"), None));
+        let mut ts = GuiTimelineStore::default();
+        ts.items
+            .push(make_timeline_row("10:30", "152.00", "1000", "151.00"));
+        let lines = derive_reference_lines("US.AAPL", &qs, &ts, &GuiCandlesStore::default());
+        assert!(
+            (lines.last_price.unwrap() - 152.00).abs() < 0.001,
+            "invalid quote should fall back to timeline price"
+        );
+    }
+
+    #[test]
+    fn ref_lines_invalid_timeline_falls_back_to_candle() {
+        let mut ts = GuiTimelineStore::default();
+        ts.items
+            .push(make_timeline_row("10:30", "not_a_number", "1000", "151.00"));
+        let mut cs = GuiCandlesStore::default();
+        cs.items.push(make_candle_row(
+            "10:30", "149.00", "152.00", "148.50", "151.50", 1000,
+        ));
+        let lines = derive_reference_lines("US.AAPL", &GuiQuoteStore::default(), &ts, &cs);
+        assert!(
+            (lines.last_price.unwrap() - 151.50).abs() < 0.001,
+            "invalid timeline should fall back to candle close"
+        );
+    }
+
+    #[test]
+    fn ref_lines_invalid_prev_close_returns_none() {
+        let mut qs = GuiQuoteStore::default();
+        qs.rows.insert(
+            "US.AAPL".into(),
+            make_quote_row(Some("150.00"), Some("not_a_number")),
+        );
+        let lines = derive_reference_lines(
+            "US.AAPL",
+            &qs,
+            &GuiTimelineStore::default(),
+            &GuiCandlesStore::default(),
+        );
+        assert!((lines.last_price.unwrap() - 150.00).abs() < 0.001);
+        assert_eq!(
+            lines.previous_close, None,
+            "invalid prev_close should be None"
+        );
+    }
+
+    // --- Reference line y-mapping tests ---
+
+    #[test]
+    fn ref_line_y_inside_scale_returns_some() {
+        let y = reference_line_y(100.0, 90.0, 20.0, 200.0);
+        assert!(y.is_some());
+        // price=100 in [90..110] range, ratio=0.5, y=200-(0.5*200)=100
+        assert!((y.unwrap() - 100.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn ref_line_y_below_min_returns_none() {
+        assert_eq!(reference_line_y(85.0, 90.0, 20.0, 200.0), None);
+    }
+
+    #[test]
+    fn ref_line_y_above_max_returns_none() {
+        assert_eq!(reference_line_y(115.0, 90.0, 20.0, 200.0), None);
+    }
+
+    #[test]
+    fn ref_line_y_exact_min_returns_bottom() {
+        let y = reference_line_y(90.0, 90.0, 20.0, 200.0);
+        assert!(y.unwrap() > 199.0); // bottom of chart
+    }
+
+    #[test]
+    fn ref_line_y_exact_max_returns_top() {
+        let y = reference_line_y(110.0, 90.0, 20.0, 200.0);
+        assert!(y.unwrap() < 1.0); // top of chart
+    }
+
+    #[test]
+    fn ref_line_y_equal_min_max_returns_none() {
+        assert_eq!(reference_line_y(100.0, 100.0, 0.0, 200.0), None);
+    }
+
+    #[test]
+    fn ref_line_y_nan_price_returns_none() {
+        assert_eq!(reference_line_y(f64::NAN, 90.0, 20.0, 200.0), None);
+    }
+
+    #[test]
+    fn ref_line_y_infinite_price_returns_none() {
+        assert_eq!(reference_line_y(f64::INFINITY, 90.0, 20.0, 200.0), None);
+    }
+
+    #[test]
+    fn ref_line_y_zero_height_returns_none() {
+        assert_eq!(reference_line_y(100.0, 90.0, 20.0, 0.0), None);
+        assert_eq!(reference_line_y(100.0, 90.0, 20.0, -1.0), None);
     }
 }

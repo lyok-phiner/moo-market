@@ -471,17 +471,21 @@ impl<Message: 'static + Clone + std::fmt::Debug> canvas::Program<Message>
             }
         }
 
-        // Reference lines (last price, previous close)
+        // Reference lines (last price, previous close).
+        // Drawn AFTER candles/volume/SMA but BEFORE crosshair so the crosshair
+        // remains visually dominant and is not obscured by reference lines.
         let ref_line_color = Color::from_rgba(0.6, 0.6, 0.9, 0.6);
         for (price, label) in [
             (self.reference_lines.last_price, "现价"),
             (self.reference_lines.previous_close, "昨收"),
         ] {
             if let Some(p) = price {
-                if p >= chart_bounds.min_price
-                    && p <= chart_bounds.min_price + chart_bounds.price_range
-                {
-                    let y = map_price_to_y(p, &chart_bounds, price_h);
+                if let Some(y) = crate::gui::reference_line_y(
+                    p,
+                    chart_bounds.min_price,
+                    chart_bounds.price_range,
+                    price_h,
+                ) {
                     let line = canvas::Path::line(Point::new(0.0, y), Point::new(price_w, y));
                     frame.stroke(
                         &line,
