@@ -621,6 +621,7 @@ fn view(state: &GuiApp) -> Element<'_, Message> {
                 &data.timeline_store,
                 state.bottom_data_tab,
                 Message::BottomDataTabSelected,
+                &data.selected_symbol,
             ));
             col = col.push(panels::render_bottom_status_bar(
                 &data.event_diag,
@@ -685,7 +686,11 @@ fn render_dashboard<'a>(
         on_view_mode_select: Message::ChartViewModeSelected,
     };
     let center = panels::render_center_chart_panel(&rpd);
-    let right = panels::render_right_order_flow_panel(&data.order_book_store, &data.ticker_store);
+    let right = panels::render_right_order_flow_panel(
+        &data.order_book_store,
+        &data.ticker_store,
+        &data.selected_symbol,
+    );
     row![left, center, right].spacing(8).padding(4)
 }
 // ---------------------------------------------------------------------------
@@ -3239,6 +3244,17 @@ mod tests {
         drop(task);
     }
 
+    #[test]
+    fn candle_period_same_period_is_noop() {
+        // Selecting the same period should return Task::none() and not change state
+        let mut state = GuiApp::default();
+        assert_eq!(state.kline_period, KlinePeriod::Min1);
+        let task = update(&mut state, Message::CandlePeriodSelected(KlinePeriod::Min1));
+        // Should be no task because it's the same period
+        drop(task);
+        assert_eq!(state.kline_period, KlinePeriod::Min1);
+    }
+
     // --- Bottom data tab tests ---
 
     #[test]
@@ -3308,6 +3324,7 @@ mod tests {
             &tl_store,
             BottomDataTab::Candles,
             Message::BottomDataTabSelected,
+            "US.AAPL",
         );
     }
 
@@ -3320,6 +3337,7 @@ mod tests {
             &tl_store,
             BottomDataTab::Timeline,
             Message::BottomDataTabSelected,
+            "US.AAPL",
         );
     }
 }

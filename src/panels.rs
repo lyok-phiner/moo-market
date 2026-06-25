@@ -254,11 +254,17 @@ where
 pub fn render_right_order_flow_panel<'a, M>(
     order_book_store: &'a GuiOrderBookStore,
     ticker_store: &'a GuiTickerStore,
+    selected_symbol: &'a str,
 ) -> Column<'a, M>
 where
     M: 'static + Send,
 {
     let mut col = Column::new().spacing(4).width(340);
+    col = col.push(
+        text(format!("盘口 / 逐笔 · {selected_symbol}"))
+            .size(14)
+            .width(Length::Fill),
+    );
     col = col.push(render_ticker_panel(ticker_store));
     col = col.push(render_order_book_panel(order_book_store));
     col
@@ -275,6 +281,7 @@ where
     col = col.push(render_right_order_flow_panel(
         rpd.order_book_store,
         rpd.ticker_store,
+        rpd.selected_symbol,
     ));
     col
 }
@@ -653,6 +660,7 @@ pub fn render_bottom_data_panel<'a, M>(
     timeline_store: &'a GuiTimelineStore,
     active_tab: BottomDataTab,
     on_tab_select: fn(BottomDataTab) -> M,
+    selected_symbol: &'a str,
 ) -> Column<'a, M>
 where
     M: Clone + Send + 'static,
@@ -689,7 +697,7 @@ where
         BottomDataTab::Candles => {
             if candles_store.items.is_empty() {
                 col = col.push(
-                    text("暂无K线数据")
+                    text(format!("{selected_symbol} 暂无K线数据"))
                         .size(12)
                         .color(iced::Color::from_rgb(0.6, 0.6, 0.6)),
                 );
@@ -726,7 +734,7 @@ where
         BottomDataTab::Timeline => {
             if timeline_store.items.is_empty() {
                 col = col.push(
-                    text("暂无分时数据")
+                    text(format!("{selected_symbol} 暂无分时数据"))
                         .size(12)
                         .color(iced::Color::from_rgb(0.6, 0.6, 0.6)),
                 );
