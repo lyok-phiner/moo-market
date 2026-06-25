@@ -47,6 +47,8 @@ pub struct RightPanelData<'a, M> {
     pub candle_visible_window: CandleVisibleWindow,
     /// Callback: candle visible window changed
     pub on_window_select: fn(CandleVisibleWindow) -> M,
+    /// Reference price lines for the chart.
+    pub reference_lines: ChartReferenceLines,
 }
 
 // ---------------------------------------------------------------------------
@@ -280,6 +282,7 @@ where
                 rpd.on_candle_hover,
                 rpd.candle_visible_window,
                 rpd.on_window_select,
+                rpd.reference_lines.clone(),
             ));
         }
         _ => {}
@@ -434,6 +437,7 @@ pub fn render_candles_panel<'a, M>(
     on_candle_hover: fn(Option<usize>) -> M,
     visible_window: CandleVisibleWindow,
     on_window: fn(CandleVisibleWindow) -> M,
+    reference_lines: ChartReferenceLines,
 ) -> Column<'a, M>
 where
     M: Clone + Send + 'static + std::fmt::Debug,
@@ -488,6 +492,7 @@ where
         current_overlay,
         on_candle_hover,
         visible_window,
+        reference_lines,
     ));
 
     if store.items.is_empty() {

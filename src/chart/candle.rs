@@ -12,7 +12,9 @@
 use iced::widget::canvas::{self, Canvas};
 use iced::{Pixels, Point, Rectangle, Size};
 
-use crate::gui::{visible_candle_range, CandleVisibleWindow, GuiCandleRowView};
+use crate::gui::{
+    visible_candle_range, CandleVisibleWindow, ChartReferenceLines, GuiCandleRowView,
+};
 
 // ---------------------------------------------------------------------------
 // Chart bounds
@@ -257,6 +259,8 @@ pub struct CandlestickChart<Message> {
     pub on_hover: fn(Option<usize>) -> Message,
     /// Local visible-window setting (how many rows to show).
     pub visible_window: CandleVisibleWindow,
+    /// Reference price lines to draw (last price, previous close).
+    pub reference_lines: ChartReferenceLines,
 }
 
 impl<Message: 'static + Clone + std::fmt::Debug> canvas::Program<Message>
@@ -467,6 +471,35 @@ impl<Message: 'static + Clone + std::fmt::Debug> canvas::Program<Message>
             }
         }
 
+        // Reference lines (last price, previous close)
+        let ref_line_color = Color::from_rgba(0.6, 0.6, 0.9, 0.6);
+        for (price, label) in [
+            (self.reference_lines.last_price, "现价"),
+            (self.reference_lines.previous_close, "昨收"),
+        ] {
+            if let Some(p) = price {
+                if p >= chart_bounds.min_price
+                    && p <= chart_bounds.min_price + chart_bounds.price_range
+                {
+                    let y = map_price_to_y(p, &chart_bounds, price_h);
+                    let line = canvas::Path::line(Point::new(0.0, y), Point::new(price_w, y));
+                    frame.stroke(
+                        &line,
+                        canvas::Stroke::default()
+                            .with_color(ref_line_color)
+                            .with_width(1.0),
+                    );
+                    frame.fill_text(canvas::Text {
+                        content: label.to_string(),
+                        position: Point::new(price_w - 40.0, y - 10.0),
+                        color: ref_line_color,
+                        size: Pixels(10.0),
+                        ..Default::default()
+                    });
+                }
+            }
+        }
+
         // Crosshair
         if let iced::mouse::Cursor::Available(position) = cursor {
             let range = visible_candle_range(self.items.len(), self.visible_window.row_limit());
@@ -526,12 +559,14 @@ pub fn render_candlestick_chart_panel<Message: 'static + Clone + std::fmt::Debug
     overlay: CandleOverlay,
     on_hover: fn(Option<usize>) -> Message,
     visible_window: CandleVisibleWindow,
+    reference_lines: ChartReferenceLines,
 ) -> Canvas<CandlestickChart<Message>, Message> {
     let chart = CandlestickChart {
         items: items.to_vec(),
         overlay,
         on_hover,
         visible_window,
+        reference_lines,
     };
     Canvas::new(chart).width(iced::Length::Fill).height(350.0)
 }

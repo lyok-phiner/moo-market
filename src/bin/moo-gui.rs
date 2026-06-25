@@ -878,6 +878,12 @@ fn render_dashboard<'a>(
         chart_hover: state.chart_hover.clone(),
         candle_visible_window: state.candle_visible_window,
         on_window_select: Message::CandleVisibleWindowSelected,
+        reference_lines: moo::gui::derive_reference_lines(
+            &data.selected_symbol,
+            &data.quote_store,
+            &data.timeline_store,
+            &data.candles_store,
+        ),
     };
     let center = panels::render_center_chart_panel(&rpd);
     let right = panels::render_right_order_flow_panel(

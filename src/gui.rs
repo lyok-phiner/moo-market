@@ -114,6 +114,66 @@ pub const CANDLE_VISIBLE_WINDOW_OPTIONS: &[CandleVisibleWindow] = &[
 ];
 
 // ---------------------------------------------------------------------------
+// Chart reference lines
+// ---------------------------------------------------------------------------
+
+/// Reference price lines to draw on the candlestick chart.
+/// All prices are local-only — derived from existing GUI stores, no IPC.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ChartReferenceLines {
+    /// The latest traded price (parsed from quote, timeline, or candle close).
+    pub last_price: Option<f64>,
+    /// The previous trading day's close price (from quote snapshot).
+    pub previous_close: Option<f64>,
+}
+
+/// Derive reference lines from existing GUI state.
+///
+/// Precedence for last_price:
+///   1. Quote store (selected symbol's last_price)
+///   2. Timeline store (last row's price)
+///   3. Candle store (last row's close)
+///
+/// Previous close is taken from the quote store if available.
+pub fn derive_reference_lines(
+    selected_label: &str,
+    quote_store: &GuiQuoteStore,
+    timeline_store: &GuiTimelineStore,
+    candles_store: &GuiCandlesStore,
+) -> ChartReferenceLines {
+    // Last price: try quote first, then timeline, then candle
+    let last_price = quote_store
+        .rows
+        .get(selected_label)
+        .and_then(|r| r.last_price.as_ref())
+        .and_then(|s| s.parse::<f64>().ok())
+        .or_else(|| {
+            timeline_store
+                .items
+                .last()
+                .and_then(|r| r.price.parse::<f64>().ok())
+        })
+        .or_else(|| {
+            candles_store
+                .items
+                .last()
+                .and_then(|r| r.close.parse::<f64>().ok())
+        });
+
+    // Previous close: from quote row only
+    let previous_close = quote_store
+        .rows
+        .get(selected_label)
+        .and_then(|r| r.prev_close_price.as_ref())
+        .and_then(|s| s.parse::<f64>().ok());
+
+    ChartReferenceLines {
+        last_price,
+        previous_close,
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Chart hover state
 // ---------------------------------------------------------------------------
 
@@ -441,6 +501,8 @@ pub struct QuoteRowView {
     pub turnover: Option<String>,
     pub update_time: Option<String>,
     pub status: String,
+    /// Previous close price from the quote snapshot, if available.
+    pub prev_close_price: Option<String>,
 }
 
 /// Live quote store keyed by security label.
@@ -460,6 +522,7 @@ impl GuiQuoteStore {
             volume: view.quote.as_ref().and_then(|q| q.volume),
             turnover: view.quote.as_ref().and_then(|q| q.turnover.clone()),
             update_time: view.quote.as_ref().and_then(|q| q.update_time.clone()),
+            prev_close_price: view.quote.as_ref().and_then(|q| q.prev_close_price.clone()),
             status: format!("{:?}", view.feed_status.basic_quote),
         };
         self.rows.insert(label.to_string(), row);
@@ -2599,5 +2662,102 @@ mod tests {
     fn global_index_zero_width_returns_none() {
         let idx = visible_candle_global_index_from_x(50.0, 500, Some(120), 0.0);
         assert_eq!(idx, None);
+    }
+
+    // --- Chart reference lines tests ---
+
+    fn make_quote_row(last: Option<&str>, prev_close: Option<&str>) -> QuoteRowView {
+        QuoteRowView {
+            symbol: Security::new(Market::Us, "AAPL"),
+            label: "US.AAPL".into(),
+            last_price: last.map(|s| s.to_string()),
+            change: None,
+            change_rate: None,
+            volume: None,
+            turnover: None,
+            update_time: None,
+            status: "Live".into(),
+            prev_close_price: prev_close.map(|s| s.to_string()),
+        }
+    }
+
+    #[test]
+    fn ref_lines_default_are_none() {
+        let lines = ChartReferenceLines::default();
+        assert_eq!(lines.last_price, None);
+        assert_eq!(lines.previous_close, None);
+    }
+
+    #[test]
+    fn ref_lines_quote_last_price_wins() {
+        let mut qs = GuiQuoteStore::default();
+        qs.rows
+            .insert("US.AAPL".into(), make_quote_row(Some("150.25"), None));
+        let lines = derive_reference_lines(
+            "US.AAPL",
+            &qs,
+            &GuiTimelineStore::default(),
+            &GuiCandlesStore::default(),
+        );
+        assert!((lines.last_price.unwrap() - 150.25).abs() < 0.001);
+        assert_eq!(lines.previous_close, None);
+    }
+
+    #[test]
+    fn ref_lines_timeline_fallback() {
+        let mut ts = GuiTimelineStore::default();
+        ts.items
+            .push(make_timeline_row("10:30", "151.00", "1000", "150.50"));
+        let lines = derive_reference_lines(
+            "US.AAPL",
+            &GuiQuoteStore::default(),
+            &ts,
+            &GuiCandlesStore::default(),
+        );
+        assert!((lines.last_price.unwrap() - 151.00).abs() < 0.001);
+    }
+
+    #[test]
+    fn ref_lines_candle_fallback() {
+        let mut cs = GuiCandlesStore::default();
+        cs.items.push(make_candle_row(
+            "10:30", "149.00", "152.00", "148.50", "150.75", 1000,
+        ));
+        let lines = derive_reference_lines(
+            "US.AAPL",
+            &GuiQuoteStore::default(),
+            &GuiTimelineStore::default(),
+            &cs,
+        );
+        assert!((lines.last_price.unwrap() - 150.75).abs() < 0.001);
+    }
+
+    #[test]
+    fn ref_lines_quote_prev_close_available() {
+        let mut qs = GuiQuoteStore::default();
+        qs.rows.insert(
+            "US.AAPL".into(),
+            make_quote_row(Some("150.25"), Some("148.00")),
+        );
+        let lines = derive_reference_lines(
+            "US.AAPL",
+            &qs,
+            &GuiTimelineStore::default(),
+            &GuiCandlesStore::default(),
+        );
+        assert!((lines.last_price.unwrap() - 150.25).abs() < 0.001);
+        assert!((lines.previous_close.unwrap() - 148.00).abs() < 0.001);
+    }
+
+    #[test]
+    fn ref_lines_missing_data_returns_none() {
+        let lines = derive_reference_lines(
+            "US.AAPL",
+            &GuiQuoteStore::default(),
+            &GuiTimelineStore::default(),
+            &GuiCandlesStore::default(),
+        );
+        assert_eq!(lines.last_price, None);
+        assert_eq!(lines.previous_close, None);
     }
 }
