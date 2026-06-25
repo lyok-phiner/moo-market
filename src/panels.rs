@@ -43,6 +43,10 @@ pub struct RightPanelData<'a, M> {
     pub on_timeline_hover: fn(Option<usize>) -> M,
     /// Current hover selection (None if no hover).
     pub chart_hover: Option<ChartHoverSelection>,
+    /// Candle visible window setting.
+    pub candle_visible_window: CandleVisibleWindow,
+    /// Callback: candle visible window changed
+    pub on_window_select: fn(CandleVisibleWindow) -> M,
 }
 
 // ---------------------------------------------------------------------------
@@ -274,6 +278,8 @@ where
                 rpd.on_period_select,
                 rpd.on_overlay_select,
                 rpd.on_candle_hover,
+                rpd.candle_visible_window,
+                rpd.on_window_select,
             ));
         }
         _ => {}
@@ -418,6 +424,7 @@ where
 // Candles panel
 // ---------------------------------------------------------------------------
 
+#[allow(clippy::too_many_arguments)]
 pub fn render_candles_panel<'a, M>(
     store: &'a GuiCandlesStore,
     current_period: KlinePeriod,
@@ -425,6 +432,8 @@ pub fn render_candles_panel<'a, M>(
     on_period: fn(KlinePeriod) -> M,
     on_overlay: fn(CandleOverlay) -> M,
     on_candle_hover: fn(Option<usize>) -> M,
+    visible_window: CandleVisibleWindow,
+    on_window: fn(CandleVisibleWindow) -> M,
 ) -> Column<'a, M>
 where
     M: Clone + Send + 'static + std::fmt::Debug,
@@ -464,10 +473,21 @@ where
     col = col.push(text("Overlay:").size(13));
     col = col.push(overlay_row);
 
+    // Visible window selector
+    let window_pick = pick_list(
+        crate::gui::CANDLE_VISIBLE_WINDOW_OPTIONS,
+        Some(visible_window),
+        on_window,
+    )
+    .placeholder("显示")
+    .width(Length::Shrink);
+    col = col.push(row![text("显示:").size(13), window_pick].spacing(4));
+
     col = col.push(candle::render_candlestick_chart_panel(
         &store.items,
         current_overlay,
         on_candle_hover,
+        visible_window,
     ));
 
     if store.items.is_empty() {

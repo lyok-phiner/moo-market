@@ -25,6 +25,68 @@ pub enum BottomDataTab {
 }
 
 // ---------------------------------------------------------------------------
+// Candle visible window
+// ---------------------------------------------------------------------------
+
+/// How many K-line rows to display in the candle chart.
+/// This is a local display setting only — no IPC, no fetch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CandleVisibleWindow {
+    Last60,
+    #[default]
+    Last120,
+    Last240,
+    All,
+}
+
+impl std::fmt::Display for CandleVisibleWindow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.label())
+    }
+}
+
+impl CandleVisibleWindow {
+    /// Return the row limit as `Option<usize>`. `None` means no limit (all rows).
+    pub fn row_limit(&self) -> Option<usize> {
+        match self {
+            CandleVisibleWindow::Last60 => Some(60),
+            CandleVisibleWindow::Last120 => Some(120),
+            CandleVisibleWindow::Last240 => Some(240),
+            CandleVisibleWindow::All => None,
+        }
+    }
+
+    /// Return the user-facing Chinese label.
+    pub fn label(&self) -> &'static str {
+        match self {
+            CandleVisibleWindow::Last60 => "60根",
+            CandleVisibleWindow::Last120 => "120根",
+            CandleVisibleWindow::Last240 => "240根",
+            CandleVisibleWindow::All => "全部",
+        }
+    }
+}
+
+/// Compute the visible candle range `[start, end)` based on total items and a visible-window limit.
+/// `start` is the index of the first visible row, `end` is `total_items` (exclusive).
+pub fn visible_candle_range(total_items: usize, limit: Option<usize>) -> std::ops::Range<usize> {
+    let visible_count = match limit {
+        Some(l) => total_items.min(l),
+        None => total_items,
+    };
+    let start = total_items.saturating_sub(visible_count);
+    start..total_items
+}
+
+/// Available visible-window options for UI rendering.
+pub const CANDLE_VISIBLE_WINDOW_OPTIONS: &[CandleVisibleWindow] = &[
+    CandleVisibleWindow::Last60,
+    CandleVisibleWindow::Last120,
+    CandleVisibleWindow::Last240,
+    CandleVisibleWindow::All,
+];
+
+// ---------------------------------------------------------------------------
 // Chart hover state
 // ---------------------------------------------------------------------------
 
@@ -2379,5 +2441,52 @@ mod tests {
             &store,
         );
         assert_eq!(bottom_text, format!("当前悬停: {}", center_detail));
+    }
+
+    // --- Candle visible window tests ---
+
+    #[test]
+    fn visible_window_default_is_120() {
+        assert_eq!(CandleVisibleWindow::default(), CandleVisibleWindow::Last120);
+    }
+
+    #[test]
+    fn visible_window_labels_are_chinese() {
+        assert_eq!(CandleVisibleWindow::Last60.label(), "60根");
+        assert_eq!(CandleVisibleWindow::Last120.label(), "120根");
+        assert_eq!(CandleVisibleWindow::Last240.label(), "240根");
+        assert_eq!(CandleVisibleWindow::All.label(), "全部");
+    }
+
+    #[test]
+    fn visible_window_row_limits() {
+        assert_eq!(CandleVisibleWindow::Last60.row_limit(), Some(60));
+        assert_eq!(CandleVisibleWindow::Last120.row_limit(), Some(120));
+        assert_eq!(CandleVisibleWindow::Last240.row_limit(), Some(240));
+        assert_eq!(CandleVisibleWindow::All.row_limit(), None);
+    }
+
+    #[test]
+    fn visible_range_fewer_rows_than_limit_starts_at_0() {
+        let range = visible_candle_range(10, Some(120));
+        assert_eq!(range, 0..10);
+    }
+
+    #[test]
+    fn visible_range_more_rows_than_limit_uses_latest() {
+        let range = visible_candle_range(200, Some(120));
+        assert_eq!(range, 80..200);
+    }
+
+    #[test]
+    fn visible_range_all_includes_all_rows() {
+        let range = visible_candle_range(500, None);
+        assert_eq!(range, 0..500);
+    }
+
+    #[test]
+    fn visible_range_empty_store_is_empty() {
+        let range = visible_candle_range(0, Some(120));
+        assert_eq!(range, 0..0);
     }
 }

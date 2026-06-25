@@ -81,6 +81,8 @@ enum Message {
     CandleHoverChanged(Option<usize>),
     /// Chart: timeline hover changed (local-only).
     TimelineHoverChanged(Option<usize>),
+    /// Chart: candle visible window size changed (local-only).
+    CandleVisibleWindowSelected(moo::gui::CandleVisibleWindow),
 }
 
 // ---------------------------------------------------------------------------
@@ -117,6 +119,8 @@ struct GuiApp {
     bottom_data_tab: BottomDataTab,
     /// Currently hovered chart data point (local-only).
     chart_hover: Option<moo::gui::ChartHoverSelection>,
+    /// Candle visible window (local display setting).
+    candle_visible_window: moo::gui::CandleVisibleWindow,
 }
 
 impl Default for GuiApp {
@@ -138,6 +142,7 @@ impl Default for GuiApp {
             watchlist_remove_pending: HashSet::new(),
             bottom_data_tab: BottomDataTab::Candles,
             chart_hover: None,
+            candle_visible_window: moo::gui::CandleVisibleWindow::default(),
         }
     }
 }
@@ -245,6 +250,7 @@ fn update(state: &mut GuiApp, message: Message) -> iced::Task<Message> {
         }
         Message::CandleHoverChanged(index) => handle_candle_hover_changed(state, index),
         Message::TimelineHoverChanged(index) => handle_timeline_hover_changed(state, index),
+        Message::CandleVisibleWindowSelected(w) => handle_candle_visible_window_selected(state, w),
     }
 }
 
@@ -523,6 +529,25 @@ fn handle_timeline_hover_changed(state: &mut GuiApp, index: Option<usize>) -> ic
         kind: moo::gui::ChartHoverKind::Timeline,
         index: i,
     });
+    iced::Task::none()
+}
+
+/// Candle visible window selected: update local display state.
+/// Clears candle hover if active. No IPC, no fetch.
+fn handle_candle_visible_window_selected(
+    state: &mut GuiApp,
+    window: moo::gui::CandleVisibleWindow,
+) -> iced::Task<Message> {
+    if window == state.candle_visible_window {
+        return iced::Task::none();
+    }
+    state.candle_visible_window = window;
+    // Clear candle hover on visible-window change — index mapping would be stale.
+    if let Some(ref hover) = state.chart_hover {
+        if hover.kind == moo::gui::ChartHoverKind::Candle {
+            state.chart_hover = None;
+        }
+    }
     iced::Task::none()
 }
 
@@ -851,6 +876,8 @@ fn render_dashboard<'a>(
         on_candle_hover: Message::CandleHoverChanged,
         on_timeline_hover: Message::TimelineHoverChanged,
         chart_hover: state.chart_hover.clone(),
+        candle_visible_window: state.candle_visible_window,
+        on_window_select: Message::CandleVisibleWindowSelected,
     };
     let center = panels::render_center_chart_panel(&rpd);
     let right = panels::render_right_order_flow_panel(
@@ -3789,5 +3816,97 @@ mod tests {
             state.chart_hover.is_none(),
             "hover should clear on IPC error"
         );
+    }
+
+    // --- Candle visible window handler tests ---
+
+    #[test]
+    fn visible_window_default_is_last120() {
+        let state = GuiApp::default();
+        assert_eq!(
+            state.candle_visible_window,
+            moo::gui::CandleVisibleWindow::Last120
+        );
+    }
+
+    #[test]
+    fn visible_window_same_value_is_noop() {
+        let mut state = GuiApp::default();
+        let task = update(
+            &mut state,
+            Message::CandleVisibleWindowSelected(moo::gui::CandleVisibleWindow::Last120),
+        );
+        // State unchanged, task is none
+        assert_eq!(
+            state.candle_visible_window,
+            moo::gui::CandleVisibleWindow::Last120
+        );
+        drop(task);
+    }
+
+    #[test]
+    fn visible_window_different_value_updates_state() {
+        let mut state = GuiApp::default();
+        let task = update(
+            &mut state,
+            Message::CandleVisibleWindowSelected(moo::gui::CandleVisibleWindow::Last240),
+        );
+        assert_eq!(
+            state.candle_visible_window,
+            moo::gui::CandleVisibleWindow::Last240
+        );
+        drop(task);
+    }
+
+    #[test]
+    fn visible_window_change_clears_candle_hover() {
+        let mut state = GuiApp {
+            chart_hover: Some(moo::gui::ChartHoverSelection {
+                kind: moo::gui::ChartHoverKind::Candle,
+                index: 10,
+            }),
+            ..GuiApp::default()
+        };
+        let task = update(
+            &mut state,
+            Message::CandleVisibleWindowSelected(moo::gui::CandleVisibleWindow::All),
+        );
+        assert!(
+            state.chart_hover.is_none(),
+            "candle hover should clear on visible-window change"
+        );
+        drop(task);
+    }
+
+    #[test]
+    fn visible_window_change_preserves_timeline_hover() {
+        let mut state = GuiApp {
+            chart_hover: Some(moo::gui::ChartHoverSelection {
+                kind: moo::gui::ChartHoverKind::Timeline,
+                index: 3,
+            }),
+            ..GuiApp::default()
+        };
+        let task = update(
+            &mut state,
+            Message::CandleVisibleWindowSelected(moo::gui::CandleVisibleWindow::Last240),
+        );
+        // Timeline hover should be preserved
+        assert!(
+            state.chart_hover.is_some(),
+            "timeline hover should survive visible-window change"
+        );
+        assert_eq!(state.chart_hover.as_ref().unwrap().index, 3);
+        drop(task);
+    }
+
+    #[test]
+    fn visible_window_change_returns_no_task() {
+        let mut state = GuiApp::default();
+        let task = update(
+            &mut state,
+            Message::CandleVisibleWindowSelected(moo::gui::CandleVisibleWindow::Last60),
+        );
+        drop(task);
     }
 }

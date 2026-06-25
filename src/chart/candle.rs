@@ -12,7 +12,7 @@
 use iced::widget::canvas::{self, Canvas};
 use iced::{Pixels, Point, Rectangle, Size};
 
-use crate::gui::GuiCandleRowView;
+use crate::gui::{visible_candle_range, CandleVisibleWindow, GuiCandleRowView};
 
 // ---------------------------------------------------------------------------
 // Chart bounds
@@ -255,6 +255,8 @@ pub struct CandlestickChart<Message> {
     pub overlay: CandleOverlay,
     /// Callback when hovered candle index changes.
     pub on_hover: fn(Option<usize>) -> Message,
+    /// Local visible-window setting (how many rows to show).
+    pub visible_window: CandleVisibleWindow,
 }
 
 impl<Message: 'static + Clone + std::fmt::Debug> canvas::Program<Message>
@@ -276,8 +278,8 @@ impl<Message: 'static + Clone + std::fmt::Debug> canvas::Program<Message>
             iced::mouse::Event::CursorMoved { position } => {
                 let rel_x = position.x - bounds.x;
                 let w = bounds.width;
-                let total = self.items.len().min(120);
-                let start = self.items.len().saturating_sub(total);
+                let range = visible_candle_range(self.items.len(), self.visible_window.row_limit());
+                let start = range.start;
                 let visible_count = self.items.len() - start;
                 if visible_count > 0 && rel_x >= 0.0 && rel_x <= w {
                     let price_w = (w - 55.0).max(1.0);
@@ -336,8 +338,8 @@ impl<Message: 'static + Clone + std::fmt::Debug> canvas::Program<Message>
         let vol_h = layout.volume_region_h;
 
         let chart_bounds = compute_candle_chart_bounds(&self.items);
-        let total = self.items.len().min(120);
-        let start = self.items.len().saturating_sub(total);
+        let range = visible_candle_range(self.items.len(), self.visible_window.row_limit());
+        let start = range.start;
         let visible = &self.items[start..];
 
         let max_vol = compute_max_candle_volume(&self.items);
@@ -467,8 +469,8 @@ impl<Message: 'static + Clone + std::fmt::Debug> canvas::Program<Message>
 
         // Crosshair
         if let iced::mouse::Cursor::Available(position) = cursor {
-            let total = self.items.len().min(120);
-            let start = self.items.len().saturating_sub(total);
+            let range = visible_candle_range(self.items.len(), self.visible_window.row_limit());
+            let start = range.start;
             let visible_count = self.items.len() - start;
             if visible_count > 0 {
                 let rel_x = position.x - bounds.x;
@@ -523,11 +525,13 @@ pub fn render_candlestick_chart_panel<Message: 'static + Clone + std::fmt::Debug
     items: &[GuiCandleRowView],
     overlay: CandleOverlay,
     on_hover: fn(Option<usize>) -> Message,
+    visible_window: CandleVisibleWindow,
 ) -> Canvas<CandlestickChart<Message>, Message> {
     let chart = CandlestickChart {
         items: items.to_vec(),
         overlay,
         on_hover,
+        visible_window,
     };
     Canvas::new(chart).width(iced::Length::Fill).height(350.0)
 }
