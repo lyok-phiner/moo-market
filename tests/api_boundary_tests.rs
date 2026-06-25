@@ -250,6 +250,72 @@ fn architecture_guard_main_layout_no_quotes_summary() {
     }
 }
 
+/// Verify center chart panel does not render order book or ticker.
+/// Center panel should own only charts and chart controls.
+#[test]
+fn architecture_guard_center_panel_no_order_flow() {
+    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let path = repo_root.join("src/panels.rs");
+    if path.exists() {
+        let source = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
+        // render_center_chart_panel must not call order-book or ticker renderers
+        // We need to be careful: the function body should not contain these calls.
+        // Find the function and check its body.
+        if let Some(start) = source.find("pub fn render_center_chart_panel") {
+            // Find the end of this function by looking for the next pub fn or test
+            let body = if let Some(end) = source[start..].find("/// Right order-flow panel") {
+                &source[start..start + end]
+            } else {
+                &source[start..]
+            };
+            assert!(
+                !body.contains("render_order_book_panel("),
+                "render_center_chart_panel must not call render_order_book_panel"
+            );
+            assert!(
+                !body.contains("render_ticker_panel("),
+                "render_center_chart_panel must not call render_ticker_panel"
+            );
+        }
+    }
+}
+
+/// Verify right order-flow panel does not render charts.
+/// Right panel should own only order book and ticker.
+#[test]
+fn architecture_guard_right_panel_no_charts() {
+    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let path = repo_root.join("src/panels.rs");
+    if path.exists() {
+        let source = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
+        if let Some(start) = source.find("pub fn render_right_order_flow_panel") {
+            let body = if let Some(end) = source[start..].find("/// Full right panel") {
+                &source[start..start + end]
+            } else {
+                &source[start..]
+            };
+            assert!(
+                !body.contains("render_candles_panel("),
+                "render_right_order_flow_panel must not call render_candles_panel"
+            );
+            assert!(
+                !body.contains("render_timeline_panel("),
+                "render_right_order_flow_panel must not call render_timeline_panel"
+            );
+            assert!(
+                !body.contains("render_candlestick_chart_panel("),
+                "render_right_order_flow_panel must not call render_candlestick_chart_panel"
+            );
+            assert!(
+                !body.contains("render_timeline_chart_panel("),
+                "render_right_order_flow_panel must not call render_timeline_chart_panel"
+            );
+        }
+    }
+}
+
 #[test]
 fn domain_types_do_not_require_generated_proto() {
     let security = Security::new(Market::Us, "AAPL");

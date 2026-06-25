@@ -192,11 +192,12 @@ where
 // Right panel
 // ---------------------------------------------------------------------------
 
-pub fn render_right_panel<'a, M>(rpd: RightPanelData<'a, M>) -> Column<'a, M>
+/// Center chart panel: symbol header, chart controls, K-line chart, timeline chart.
+pub fn render_center_chart_panel<'a, M>(rpd: &RightPanelData<'a, M>) -> Column<'a, M>
 where
     M: Clone + Send + 'static,
 {
-    let mut col = Column::new().spacing(4).width(480);
+    let mut col = Column::new().spacing(4).width(Length::Fill);
 
     // Selected symbol header
     col = col.push(text(rpd.selected_symbol).size(18));
@@ -246,8 +247,35 @@ where
         _ => {}
     }
 
-    col = col.push(render_ticker_panel(rpd.ticker_store));
-    col = col.push(render_order_book_panel(rpd.order_book_store));
+    col
+}
+
+/// Right order-flow panel: order book + ticker/time-sales only.
+pub fn render_right_order_flow_panel<'a, M>(
+    order_book_store: &'a GuiOrderBookStore,
+    ticker_store: &'a GuiTickerStore,
+) -> Column<'a, M>
+where
+    M: 'static + Send,
+{
+    let mut col = Column::new().spacing(4).width(340);
+    col = col.push(render_ticker_panel(ticker_store));
+    col = col.push(render_order_book_panel(order_book_store));
+    col
+}
+
+/// Full right panel (legacy, for compatibility). Uses the new sub-panels.
+pub fn render_right_panel<'a, M>(rpd: RightPanelData<'a, M>) -> Column<'a, M>
+where
+    M: Clone + Send + 'static,
+{
+    // Legacy: keep old behavior but use new sub-panels
+    let mut col = Column::new().spacing(4).width(480);
+    col = col.push(render_center_chart_panel(&rpd));
+    col = col.push(render_right_order_flow_panel(
+        rpd.order_book_store,
+        rpd.ticker_store,
+    ));
     col
 }
 

@@ -670,8 +670,9 @@ fn render_dashboard<'a>(
         on_overlay_select: Message::CandleOverlaySelected,
         on_view_mode_select: Message::ChartViewModeSelected,
     };
-    let right = panels::render_right_panel(rpd);
-    row![left, right].spacing(16).padding(4)
+    let center = panels::render_center_chart_panel(&rpd);
+    let right = panels::render_right_order_flow_panel(&data.order_book_store, &data.ticker_store);
+    row![left, center, right].spacing(8).padding(4)
 }
 // ---------------------------------------------------------------------------
 // Event reader bridge
