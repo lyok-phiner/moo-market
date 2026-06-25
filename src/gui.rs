@@ -679,6 +679,56 @@ pub fn normalize_watchlist_symbol_input(
     Ok(Security::new(default_market, code))
 }
 
+// ---------------------------------------------------------------------------
+// Watchlist input helpers (pure, testable)
+// ---------------------------------------------------------------------------
+
+/// Determine whether a watchlist input can be submitted.
+/// Returns false for whitespace-only or empty input, or when add is pending.
+pub fn can_submit_watchlist_input(input: &str, add_pending: bool) -> bool {
+    if add_pending {
+        return false;
+    }
+    !input.trim().is_empty()
+}
+
+/// Clear the watchlist input state: sets input to empty and clears any error.
+/// This is a local-only operation — no IPC is triggered.
+pub fn watchlist_clear_input_state(input: &mut String, error: &mut Option<String>) {
+    input.clear();
+    *error = None;
+}
+
+/// Return the Chinese error message for empty watchlist input.
+pub fn watchlist_input_empty_error() -> &'static str {
+    "请输入代码"
+}
+
+/// Return the Chinese placeholder text for the watchlist input field.
+pub fn watchlist_input_placeholder() -> &'static str {
+    "输入代码"
+}
+
+/// Return the Chinese label for the Add button.
+/// Takes `add_pending` to show the pending state label.
+pub fn watchlist_add_button_label(add_pending: bool) -> &'static str {
+    if add_pending {
+        "添加中..."
+    } else {
+        "添加"
+    }
+}
+
+/// Return the Chinese label for the Clear input button.
+pub fn watchlist_clear_button_label() -> &'static str {
+    "清空"
+}
+
+/// Return the Chinese onboarding text shown when the watchlist is empty.
+pub fn empty_watchlist_onboarding_text() -> &'static str {
+    "暂无自选，输入代码后点击添加或按回车"
+}
+
 /// Select the first symbol from the first non-empty watchlist group.
 /// Falls back to `US.AAPL` if the watchlist is empty.
 pub fn select_symbol(watchlist_view: &WatchlistView) -> Security {
@@ -1627,5 +1677,89 @@ mod tests {
 
         assert_eq!(data.ticker_store.status, "Live");
         assert_eq!(data.event_diag.event_count, 1);
+    }
+
+    // --- Watchlist input helper tests ---
+
+    #[test]
+    fn can_submit_whitespace_only_returns_false() {
+        assert!(!can_submit_watchlist_input("", false));
+        assert!(!can_submit_watchlist_input("  ", false));
+        assert!(!can_submit_watchlist_input("\t\n", false));
+    }
+
+    #[test]
+    fn can_submit_non_empty_returns_true() {
+        assert!(can_submit_watchlist_input("AAPL", false));
+        assert!(can_submit_watchlist_input(" US.AAPL ", false));
+        assert!(can_submit_watchlist_input("HK.00700", false));
+    }
+
+    #[test]
+    fn can_submit_blocked_by_pending() {
+        assert!(!can_submit_watchlist_input("AAPL", true));
+        assert!(!can_submit_watchlist_input("NVDA", true));
+        // Whitespace also blocked, but pending takes precedence
+        assert!(!can_submit_watchlist_input("", true));
+    }
+
+    #[test]
+    fn clear_input_state_clears_both() {
+        let mut input = "AAPL".to_string();
+        let mut error = Some("旧错误".to_string());
+        watchlist_clear_input_state(&mut input, &mut error);
+        assert_eq!(input, "");
+        assert_eq!(error, None);
+    }
+
+    #[test]
+    fn clear_input_state_clears_input_only() {
+        let mut input = "TEST".to_string();
+        let mut error: Option<String> = None;
+        watchlist_clear_input_state(&mut input, &mut error);
+        assert_eq!(input, "");
+        assert_eq!(error, None);
+    }
+
+    #[test]
+    fn clear_input_state_clears_error_only() {
+        let mut input = String::new();
+        let mut error = Some("错误".to_string());
+        watchlist_clear_input_state(&mut input, &mut error);
+        assert_eq!(input, "");
+        assert_eq!(error, None);
+    }
+
+    #[test]
+    fn empty_error_chinese_text() {
+        assert_eq!(watchlist_input_empty_error(), "请输入代码");
+    }
+
+    #[test]
+    fn input_placeholder_chinese_text() {
+        assert_eq!(watchlist_input_placeholder(), "输入代码");
+    }
+
+    #[test]
+    fn add_button_label_default_chinese() {
+        assert_eq!(watchlist_add_button_label(false), "添加");
+    }
+
+    #[test]
+    fn add_button_label_pending_chinese() {
+        assert_eq!(watchlist_add_button_label(true), "添加中...");
+    }
+
+    #[test]
+    fn clear_button_label_chinese() {
+        assert_eq!(watchlist_clear_button_label(), "清空");
+    }
+
+    #[test]
+    fn empty_watchlist_onboarding_chinese() {
+        assert_eq!(
+            empty_watchlist_onboarding_text(),
+            "暂无自选，输入代码后点击添加或按回车"
+        );
     }
 }

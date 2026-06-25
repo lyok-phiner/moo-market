@@ -103,21 +103,18 @@ where
     } else {
         None
     };
-    let input_widget = iced::widget::text_input("输入代码", watchlist_input)
+    let input_widget = iced::widget::text_input(watchlist_input_placeholder(), watchlist_input)
         .on_input(on_watchlist_input_changed)
         .on_submit(on_watchlist_add())
         .size(14);
-    let add_label = if watchlist_add_pending {
-        "添加中..."
-    } else {
-        "添加"
-    };
+    let add_label = watchlist_add_button_label(watchlist_add_pending);
     let mut add_btn = button(text(add_label).size(12)).style(iced::widget::button::primary);
     if !watchlist_add_pending {
         add_btn = add_btn.on_press(on_watchlist_add());
     }
     // Clear button — only show when input has text
-    let mut clear_btn = button(text("清空").size(12)).style(iced::widget::button::text);
+    let mut clear_btn =
+        button(text(watchlist_clear_button_label()).size(12)).style(iced::widget::button::text);
     if let Some(msg) = clear_msg {
         clear_btn = clear_btn.on_press(msg);
     }
@@ -145,7 +142,7 @@ where
     // Empty watchlist onboarding
     if wl.total_symbols == 0 {
         col = col.push(
-            text("暂无自选，输入代码后点击添加或按回车")
+            text(empty_watchlist_onboarding_text())
                 .size(12)
                 .color(iced::Color::from_rgb(0.6, 0.6, 0.6)),
         );
