@@ -78,6 +78,33 @@ pub fn visible_candle_range(total_items: usize, limit: Option<usize>) -> std::op
     start..total_items
 }
 
+/// Given a mouse x-coordinate relative to the candle chart plot area, compute the
+/// global candle index under the cursor using the same visible-window logic as drawing.
+/// Returns `None` if the cursor is out of bounds or the store is empty.
+pub fn visible_candle_global_index_from_x(
+    rel_x: f32,
+    total_items: usize,
+    visible_limit: Option<usize>,
+    plot_width: f32,
+) -> Option<usize> {
+    let range = visible_candle_range(total_items, visible_limit);
+    let start = range.start;
+    let visible_count = total_items - start;
+    if visible_count == 0 || plot_width <= 0.0 {
+        return None;
+    }
+    if rel_x < 0.0 || rel_x > plot_width {
+        return None;
+    }
+    // Use nearest_candle_index_from_x logic inline: visible index in [0, visible_count)
+    if visible_count == 1 {
+        return Some(start);
+    }
+    let spacing = plot_width / visible_count as f32;
+    let vis_idx = ((rel_x / spacing) as usize).min(visible_count - 1);
+    Some(start + vis_idx)
+}
+
 /// Available visible-window options for UI rendering.
 pub const CANDLE_VISIBLE_WINDOW_OPTIONS: &[CandleVisibleWindow] = &[
     CandleVisibleWindow::Last60,
@@ -2488,5 +2515,89 @@ mod tests {
     fn visible_range_empty_store_is_empty() {
         let range = visible_candle_range(0, Some(120));
         assert_eq!(range, 0..0);
+    }
+
+    #[test]
+    fn visible_range_exactly_equal_starts_at_0() {
+        assert_eq!(visible_candle_range(60, Some(60)), 0..60);
+        assert_eq!(visible_candle_range(120, Some(120)), 0..120);
+        assert_eq!(visible_candle_range(240, Some(240)), 0..240);
+    }
+
+    #[test]
+    fn visible_range_limit_zero_not_valid_api() {
+        // Some(0) is not a valid public API value (no CandleVisibleWindow
+        // produces Some(0)). The function handles it gracefully by producing
+        // an empty range (visible_count=0, start=total).
+        let range = visible_candle_range(100, Some(0));
+        assert_eq!(range, 100..100, "Some(0) produces empty range");
+    }
+
+    // --- Global hover index tests ---
+
+    #[test]
+    fn global_index_500_rows_last60_first_bucket() {
+        // 500 rows, limit 60 -> start=440, visible=60
+        // x=0 in 600px plot with 60 candles -> spacing=10, bucket 0 -> vis_idx=0
+        let idx = visible_candle_global_index_from_x(0.0, 500, Some(60), 600.0);
+        assert_eq!(idx, Some(440));
+    }
+
+    #[test]
+    fn global_index_500_rows_last120_first_bucket() {
+        // 500 rows, limit 120 -> start=380, visible=120
+        let idx = visible_candle_global_index_from_x(0.0, 500, Some(120), 600.0);
+        assert_eq!(idx, Some(380));
+    }
+
+    #[test]
+    fn global_index_500_rows_last240_first_bucket() {
+        let idx = visible_candle_global_index_from_x(0.0, 500, Some(240), 600.0);
+        assert_eq!(idx, Some(260));
+    }
+
+    #[test]
+    fn global_index_500_rows_all_first_bucket() {
+        let idx = visible_candle_global_index_from_x(0.0, 500, None, 600.0);
+        assert_eq!(idx, Some(0));
+    }
+
+    #[test]
+    fn global_index_100_rows_last240_first_bucket() {
+        // 100 rows, limit 240 -> start=0, visible=100
+        let idx = visible_candle_global_index_from_x(0.0, 100, Some(240), 600.0);
+        assert_eq!(idx, Some(0));
+    }
+
+    #[test]
+    fn global_index_empty_rows_returns_none() {
+        let idx = visible_candle_global_index_from_x(50.0, 0, Some(120), 600.0);
+        assert_eq!(idx, None);
+    }
+
+    #[test]
+    fn global_index_rightmost_bucket_returns_last_global() {
+        // 500 rows, limit 120 -> start=380, visible=120, last vis_idx=119
+        // x=600 (right edge) should map to last visible
+        let idx = visible_candle_global_index_from_x(600.0, 500, Some(120), 600.0);
+        assert_eq!(idx, Some(380 + 119));
+    }
+
+    #[test]
+    fn global_index_out_of_bounds_left_returns_none() {
+        let idx = visible_candle_global_index_from_x(-1.0, 500, Some(120), 600.0);
+        assert_eq!(idx, None);
+    }
+
+    #[test]
+    fn global_index_out_of_bounds_right_returns_none() {
+        let idx = visible_candle_global_index_from_x(601.0, 500, Some(120), 600.0);
+        assert_eq!(idx, None);
+    }
+
+    #[test]
+    fn global_index_zero_width_returns_none() {
+        let idx = visible_candle_global_index_from_x(50.0, 500, Some(120), 0.0);
+        assert_eq!(idx, None);
     }
 }
