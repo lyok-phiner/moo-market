@@ -1,0 +1,117 @@
+//! Governance artifact guard tests.
+//!
+//! These tests verify that required governance documents exist and
+//! contain stable content markers. They are not full contract checks.
+//! Do not make them depend on exact wording.
+//!
+//! If a file is moved or removed, these tests will fail and the
+//! governance process must be explicitly updated first.
+
+use std::path::Path;
+
+/// Paths relative to the crate root (where Cargo.toml lives).
+const AGENTS_MD: &str = "AGENTS.md";
+const BASELINE_DOC: &str = "docs/daemon_operational_baseline.md";
+const GOVERNANCE_DOC: &str = "docs/post_baseline_change_governance.md";
+const PROPOSAL_TEMPLATE: &str = "tasks/templates/phase-change-proposal-template.md";
+const REPORT_TEMPLATE: &str = "reports/templates/phase-report-template.md";
+
+fn file_exists(path: &str) -> bool {
+    Path::new(path).exists()
+}
+
+fn file_contains(path: &str, marker: &str) -> bool {
+    std::fs::read_to_string(path)
+        .ok()
+        .map(|content| content.contains(marker))
+        .unwrap_or(false)
+}
+
+// ── Existence checks ─────────────────────────────────────────────
+
+#[test]
+fn agents_md_exists() {
+    assert!(file_exists(AGENTS_MD), "AGENTS.md must exist at repo root");
+}
+
+#[test]
+fn operational_baseline_doc_exists() {
+    assert!(
+        file_exists(BASELINE_DOC),
+        "docs/daemon_operational_baseline.md must exist"
+    );
+}
+
+#[test]
+fn governance_doc_exists() {
+    assert!(
+        file_exists(GOVERNANCE_DOC),
+        "docs/post_baseline_change_governance.md must exist"
+    );
+}
+
+#[test]
+fn proposal_template_exists() {
+    assert!(
+        file_exists(PROPOSAL_TEMPLATE),
+        "tasks/templates/phase-change-proposal-template.md must exist"
+    );
+}
+
+#[test]
+fn report_template_exists() {
+    assert!(
+        file_exists(REPORT_TEMPLATE),
+        "reports/templates/phase-report-template.md must exist"
+    );
+}
+
+// ── Content marker checks ────────────────────────────────────────
+
+#[test]
+fn agents_md_contains_completion_standard() {
+    assert!(
+        file_contains(AGENTS_MD, "Completion Standard"),
+        "AGENTS.md must contain 'Completion Standard'"
+    );
+}
+
+#[test]
+fn baseline_doc_contains_market_state_authority() {
+    assert!(
+        file_contains(BASELINE_DOC, "Qot_GetMarketState = 3223"),
+        "baseline doc must reference Qot_GetMarketState = 3223"
+    );
+}
+
+#[test]
+fn baseline_doc_contains_kline_path() {
+    assert!(
+        file_contains(BASELINE_DOC, "Qot_RequestHistoryKL = 3103"),
+        "baseline doc must reference Qot_RequestHistoryKL = 3103"
+    );
+}
+
+#[test]
+fn governance_doc_contains_baseline_sensitive() {
+    assert!(
+        file_contains(GOVERNANCE_DOC, "baseline-sensitive"),
+        "governance doc must contain 'baseline-sensitive'"
+    );
+}
+
+#[test]
+fn proposal_template_contains_runtime_verification_plan() {
+    assert!(
+        file_contains(PROPOSAL_TEMPLATE, "Runtime verification plan"),
+        "proposal template must contain 'Runtime verification plan'"
+    );
+}
+
+#[test]
+fn report_template_contains_final_git_status() {
+    assert!(
+        file_contains(REPORT_TEMPLATE, "Final"),
+        "report template must contain 'Final' as part of the git status section header"
+    );
+}

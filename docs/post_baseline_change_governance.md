@@ -92,6 +92,18 @@ A follow-up phase is required when:
 - Runtime evidence reveals an issue that needs separate investigation.
 - Documentation was deferred.
 
+## Agent workflow enforcement
+
+Every phase task must instruct the agent to read `code/AGENTS.md` (or in-repo `AGENTS.md`) before any implementation work.
+
+Every completed phase must:
+
+1. Produce a report under `reports/` following the phase-report-template.
+2. End with a commit hash, report path, quality gate results, runtime verification when applicable, and final `git status --short`.
+3. Pass all quality gates before reporting completion.
+
+Any OpenD protocol/API uncertainty must be resolved from official documentation or verified source/proto evidence before implementation. Guessing protocol IDs is not allowed.
+
 ## Conditions that block acceptance
 
 A phase is blocked when:
