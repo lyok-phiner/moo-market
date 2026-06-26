@@ -47,6 +47,7 @@ pub async fn get_market_state(
             security: from_proto_security(info.security),
             state: map_market_state(info.market_state),
             source: MarketStateSource::OpenD,
+            raw_state: Some(info.market_state),
         })
         .collect())
 }

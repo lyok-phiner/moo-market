@@ -185,11 +185,17 @@ pub enum MarketSessionDecisionSource {
 pub struct MarketSessionDecisionWithSource {
     pub decision: MarketSessionDecision,
     pub source: MarketSessionDecisionSource,
+    /// Raw OpenD market-state value, preserved for diagnostics.
+    pub raw_state: Option<i32>,
 }
 
 impl MarketSessionDecisionWithSource {
     pub fn new(decision: MarketSessionDecision, source: MarketSessionDecisionSource) -> Self {
-        Self { decision, source }
+        Self {
+            decision,
+            source,
+            raw_state: None,
+        }
     }
 }
 
@@ -269,17 +275,19 @@ impl OpenDMarketSessionProvider {
                             "OpenD market state: unavailable".to_string(),
                         ),
                     };
-                    MarketSessionDecisionWithSource::new(
+                    MarketSessionDecisionWithSource {
                         decision,
-                        MarketSessionDecisionSource::OpenD,
-                    )
+                        source: MarketSessionDecisionSource::OpenD,
+                        raw_state: ms.raw_state,
+                    }
                 } else {
                     // Symbol not in OpenD response; use policy fallback
                     let decision = self.policy.session_for_security(sym, now.as_secs());
-                    MarketSessionDecisionWithSource::new(
+                    MarketSessionDecisionWithSource {
                         decision,
-                        MarketSessionDecisionSource::PolicyFallback,
-                    )
+                        source: MarketSessionDecisionSource::PolicyFallback,
+                        raw_state: None,
+                    }
                 }
             })
             .collect()
@@ -296,10 +304,11 @@ impl OpenDMarketSessionProvider {
             .iter()
             .map(|sym| {
                 let decision = self.policy.session_for_security(sym, now.as_secs());
-                MarketSessionDecisionWithSource::new(
+                MarketSessionDecisionWithSource {
                     decision,
-                    MarketSessionDecisionSource::PolicyFallback,
-                )
+                    source: MarketSessionDecisionSource::PolicyFallback,
+                    raw_state: None,
+                }
             })
             .collect()
     }

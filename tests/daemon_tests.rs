@@ -5679,11 +5679,13 @@ async fn startup_feed_result_reports_restored_symbols() {
             moo::MarketState {
                 security: us_aapl(),
                 state: moo::MarketStateKind::Regular,
+                raw_state: None,
                 source: moo::MarketStateSource::OpenD,
             },
             moo::MarketState {
                 security: Security::new(Market::Us, "NVDA"),
                 state: moo::MarketStateKind::Closed,
+                raw_state: None,
                 source: moo::MarketStateSource::OpenD,
             },
         ])),
@@ -5730,6 +5732,7 @@ async fn startup_feed_state_mode_candidates_gated() {
         market_state_config: tokio::sync::Mutex::new(Some(vec![moo::MarketState {
             security: us_aapl(),
             state: moo::MarketStateKind::Closed,
+            raw_state: None,
             source: moo::MarketStateSource::OpenD,
         }])),
         ..FakeQuoteClient::default()
@@ -5755,6 +5758,7 @@ async fn startup_feed_dedup_preserves_counts() {
         market_state_config: tokio::sync::Mutex::new(Some(vec![moo::MarketState {
             security: us_aapl(),
             state: moo::MarketStateKind::Regular,
+            raw_state: None,
             source: moo::MarketStateSource::OpenD,
         }])),
         ..FakeQuoteClient::default()
@@ -5827,6 +5831,7 @@ async fn state_mode_candidate_restored_closed_skipped() {
         market_state_config: tokio::sync::Mutex::new(Some(vec![moo::MarketState {
             security: us_aapl(),
             state: moo::MarketStateKind::Closed,
+            raw_state: None,
             source: moo::MarketStateSource::OpenD,
         }])),
         ..FakeQuoteClient::default()
@@ -5861,6 +5866,7 @@ async fn state_mode_candidate_restored_open_subscribes() {
         market_state_config: tokio::sync::Mutex::new(Some(vec![moo::MarketState {
             security: us_aapl(),
             state: moo::MarketStateKind::Regular,
+            raw_state: None,
             source: moo::MarketStateSource::OpenD,
         }])),
         ..FakeQuoteClient::default()
@@ -5897,11 +5903,13 @@ async fn combined_watchlist_and_persisted_include_both_sources() {
             moo::MarketState {
                 security: us_aapl(),
                 state: moo::MarketStateKind::Regular,
+                raw_state: None,
                 source: moo::MarketStateSource::OpenD,
             },
             moo::MarketState {
                 security: Security::new(Market::Us, "NVDA"),
                 state: moo::MarketStateKind::Closed,
+                raw_state: None,
                 source: moo::MarketStateSource::OpenD,
             },
         ])),
@@ -5940,6 +5948,7 @@ async fn combined_candidates_dedup_same_symbol() {
         market_state_config: tokio::sync::Mutex::new(Some(vec![moo::MarketState {
             security: us_aapl(),
             state: moo::MarketStateKind::Regular,
+            raw_state: None,
             source: moo::MarketStateSource::OpenD,
         }])),
         ..FakeQuoteClient::default()
@@ -5985,6 +5994,7 @@ async fn dedup_same_market_same_code_extra_vs_watchlist_deduped() {
         market_state_config: tokio::sync::Mutex::new(Some(vec![moo::MarketState {
             security: us_aapl(),
             state: moo::MarketStateKind::Regular,
+            raw_state: None,
             source: moo::MarketStateSource::OpenD,
         }])),
         ..FakeQuoteClient::default()
@@ -6009,11 +6019,13 @@ async fn dedup_different_markets_same_code_not_deduped() {
             moo::MarketState {
                 security: us_aapl(),
                 state: moo::MarketStateKind::Regular,
+                raw_state: None,
                 source: moo::MarketStateSource::OpenD,
             },
             moo::MarketState {
                 security: Security::new(Market::Hk, "AAPL"),
                 state: moo::MarketStateKind::Closed,
+                raw_state: None,
                 source: moo::MarketStateSource::OpenD,
             },
         ])),
@@ -6062,11 +6074,13 @@ async fn dedup_full_security_same_market_diff_code_not_deduped() {
             moo::MarketState {
                 security: us_aapl(),
                 state: moo::MarketStateKind::Regular,
+                raw_state: None,
                 source: moo::MarketStateSource::OpenD,
             },
             moo::MarketState {
                 security: Security::new(Market::Us, "NVDA"),
                 state: moo::MarketStateKind::Closed,
+                raw_state: None,
                 source: moo::MarketStateSource::OpenD,
             },
         ])),

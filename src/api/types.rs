@@ -61,6 +61,8 @@ pub struct MarketState {
     pub security: Security,
     pub state: MarketStateKind,
     pub source: MarketStateSource,
+    /// Raw OpenD market-state enum value, preserved for diagnostics.
+    pub raw_state: Option<i32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

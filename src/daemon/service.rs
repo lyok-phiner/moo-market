@@ -304,6 +304,8 @@ pub struct StartupFeedDecision {
     pub source: crate::daemon::runtime_policy::MarketSessionDecisionSource,
     pub action: StartupFeedAction,
     pub reason: String,
+    /// Raw OpenD market-state value, if available from OpenD response.
+    pub raw_state: Option<i32>,
 }
 
 /// Structured result of a startup feed acquisition run.
@@ -896,6 +898,7 @@ impl DaemonService {
                 source: dec.source,
                 action,
                 reason: dec.decision.reason.clone(),
+                raw_state: dec.raw_state,
             });
         }
 
