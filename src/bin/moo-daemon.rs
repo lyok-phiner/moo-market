@@ -89,8 +89,9 @@ async fn run() -> Result<(), MooError> {
 
     match runtime_config.bootstrap_source {
         moo::BootstrapSource::Watchlist => {
+            // Step 1: Refresh watchlist without auto-subscribing
             match service
-                .refresh_watchlist_and_subscribe(
+                .refresh_watchlist_only(
                     &runtime_config.watchlist_groups,
                     runtime_config.watchlist_max_groups,
                     runtime_config.watchlist_bootstrap_mode.clone(),
@@ -103,7 +104,6 @@ async fn run() -> Result<(), MooError> {
                         load_status = ?snapshot.load_status,
                         groups = snapshot.groups.len(),
                         items = snapshot.items.len(),
-                        subscribed = snapshot.subscribed_from_watchlist.len(),
                         ignored = snapshot.ignored_for_subscription.len(),
                         warnings = snapshot.warnings.len(),
                         "watchlist bootstrap completed"
@@ -115,6 +115,14 @@ async fn run() -> Result<(), MooError> {
                         "watchlist bootstrap failed; continuing with empty watchlist"
                     );
                 }
+            }
+
+            // Step 2: Market-state-driven feed acquisition
+            if let Err(err) = service.startup_feed_acquisition().await {
+                tracing::warn!(
+                    error = %err,
+                    "startup feed acquisition failed; continuing without market-state filtering"
+                );
             }
         }
         moo::BootstrapSource::State => {
@@ -130,54 +138,6 @@ async fn run() -> Result<(), MooError> {
         }
         moo::BootstrapSource::None => {
             tracing::info!("daemon bootstrap disabled");
-        }
-    }
-
-    // After watchlist bootstrap, use OpenD market state to adjust auto-subscriptions
-    {
-        let snapshot = service.watchlist_snapshot().await;
-        let symbols: Vec<moo::Security> = snapshot
-            .items
-            .iter()
-            .map(|item| item.security.clone())
-            .collect();
-        if !symbols.is_empty() {
-            let provider = moo::daemon::runtime_policy::OpenDMarketSessionProvider::new(
-                client.clone(),
-                moo::daemon::runtime_policy::MarketSessionPolicy::default(),
-            );
-            let decisions = provider.decide_for_symbols(&symbols).await;
-            let mut open_count = 0u64;
-            let mut closed_count = 0u64;
-            let mut unknown_count = 0u64;
-            let mut fallback_count = 0u64;
-            for d in &decisions {
-                match d.decision.state {
-                    moo::daemon::runtime_policy::MarketSessionState::Open => {
-                        open_count += 1;
-                    }
-                    moo::daemon::runtime_policy::MarketSessionState::Closed => {
-                        closed_count += 1;
-                    }
-                    moo::daemon::runtime_policy::MarketSessionState::Unknown => {
-                        unknown_count += 1;
-                    }
-                }
-                if matches!(
-                    d.source,
-                    moo::daemon::runtime_policy::MarketSessionDecisionSource::PolicyFallback
-                ) {
-                    fallback_count += 1;
-                }
-            }
-            tracing::info!(
-                total = symbols.len(),
-                open = open_count,
-                closed = closed_count,
-                unknown = unknown_count,
-                fallback = fallback_count,
-                "OpenD market session decisions applied"
-            );
         }
     }
 

@@ -741,6 +741,20 @@ impl DaemonService {
             .await
     }
 
+    /// Refresh watchlist snapshot WITHOUT auto-subscribing.
+    /// Used by startup feed acquisition which makes market-state-driven subscription decisions.
+    pub async fn refresh_watchlist_only(
+        &self,
+        groups: &WatchlistGroupSelection,
+        max_groups: usize,
+        mode: WatchlistBootstrapMode,
+    ) -> Result<WatchlistSnapshot, MooError> {
+        let snapshot =
+            build_watchlist_snapshot(self.client.as_ref(), groups, max_groups, mode).await?;
+        self.inner.lock().await.watchlist_snapshot = snapshot.clone();
+        Ok(snapshot)
+    }
+
     pub async fn refresh_watchlist_and_subscribe(
         &self,
         groups: &WatchlistGroupSelection,
@@ -760,6 +774,72 @@ impl DaemonService {
         .await?;
         self.inner.lock().await.watchlist_snapshot = snapshot.clone();
         Ok(snapshot)
+    }
+
+    /// Market-state-driven startup feed acquisition.
+    /// Queries OpenD market state and subscribes only symbols classified as Open.
+    pub async fn startup_feed_acquisition(&self) -> Result<(), MooError> {
+        let snapshot = self.watchlist_snapshot().await;
+        let symbols: Vec<crate::Security> = snapshot
+            .items
+            .iter()
+            .map(|item| item.security.clone())
+            .collect();
+        if symbols.is_empty() {
+            return Ok(());
+        }
+
+        let provider = crate::daemon::runtime_policy::OpenDMarketSessionProvider::new(
+            self.client.clone(),
+            crate::daemon::runtime_policy::MarketSessionPolicy::default(),
+        );
+        let decisions = provider.decide_for_symbols(&symbols).await;
+
+        let mut open_count = 0u64;
+        let mut closed_count = 0u64;
+        let mut unknown_count = 0u64;
+        let mut fallback_count = 0u64;
+        let mut subscribed = Vec::new();
+        let mut skipped = Vec::new();
+
+        for (sym, dec) in symbols.iter().zip(decisions.iter()) {
+            match dec.decision.state {
+                crate::daemon::runtime_policy::MarketSessionState::Open => {
+                    open_count += 1;
+                    if matches!(
+                        dec.source,
+                        crate::daemon::runtime_policy::MarketSessionDecisionSource::PolicyFallback
+                    ) {
+                        fallback_count += 1;
+                    }
+                    // Subscribe basic quote for this symbol
+                    self.restore_global_subscriptions(vec![(sym.clone(), crate::SubType::Basic)])
+                        .await?;
+                    subscribed.push(sym.code.clone());
+                }
+                crate::daemon::runtime_policy::MarketSessionState::Closed => {
+                    closed_count += 1;
+                    skipped.push(sym.code.clone());
+                }
+                crate::daemon::runtime_policy::MarketSessionState::Unknown => {
+                    unknown_count += 1;
+                    skipped.push(sym.code.clone());
+                }
+            }
+        }
+
+        tracing::info!(
+            total = symbols.len(),
+            open = open_count,
+            closed = closed_count,
+            unknown = unknown_count,
+            fallback = fallback_count,
+            subscribed = subscribed.len(),
+            skipped = skipped.len(),
+            "Startup feed acquisition completed"
+        );
+
+        Ok(())
     }
 
     pub async fn watchlist_snapshot(&self) -> WatchlistSnapshot {

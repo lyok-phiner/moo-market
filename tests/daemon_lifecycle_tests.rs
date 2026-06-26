@@ -41,6 +41,7 @@ struct FakeQuoteClient {
     unsubscribe_calls: Mutex<Vec<(Vec<Security>, Vec<SubType>)>>,
     unsubscribe_error: Mutex<Option<String>>,
     fail_request_history_kline: std::sync::atomic::AtomicBool,
+    market_state_config: tokio::sync::Mutex<Option<Vec<moo::MarketState>>>,
 }
 
 impl FakeQuoteClient {
@@ -239,7 +240,19 @@ impl DaemonQuoteClient for FakeQuoteClient {
         &'a self,
         _securities: Vec<Security>,
     ) -> Pin<Box<dyn Future<Output = Result<Vec<moo::MarketState>, MooError>> + Send + 'a>> {
-        Box::pin(async move { Ok(Vec::new()) })
+        // Clone the config synchronously since Box::pin needs a sync initializer
+        let config = self
+            .market_state_config
+            .try_lock()
+            .ok()
+            .and_then(|g| g.clone());
+        Box::pin(async move {
+            if let Some(states) = config {
+                Ok(states)
+            } else {
+                Ok(Vec::new())
+            }
+        })
     }
 }
 
