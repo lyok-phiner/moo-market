@@ -991,7 +991,12 @@ pub fn first_watchlist_symbol(watchlist_view: &WatchlistView) -> Option<Security
 
 /// Select the first symbol from the first non-empty watchlist group.
 /// Falls back to `US.AAPL` if the watchlist is empty.
-pub fn select_symbol(watchlist_view: &WatchlistView) -> Security {
+///
+/// **WARNING**: This function is for bootstrap probe and tests only.
+/// Normal GUI startup must use `first_watchlist_symbol()` which returns
+/// `Option<Security>` and does NOT fall back to a hardcoded symbol.
+/// Do NOT call this from normal GUI startup code.
+pub fn bootstrap_select_symbol_or_aapl(watchlist_view: &WatchlistView) -> Security {
     for group in &watchlist_view.groups {
         if !group.symbols.is_empty() {
             return group.symbols[0].symbol.clone();
@@ -1056,7 +1061,7 @@ mod tests {
     // --- Symbol selection tests ---
 
     #[test]
-    fn select_symbol_returns_first_from_first_non_empty_group() {
+    fn bootstrap_select_symbol_non_empty_returns_first() {
         let view = make_watchlist_view(vec![
             WatchlistGroupView {
                 name: "EmptyGroup".into(),
@@ -1071,11 +1076,11 @@ mod tests {
                 symbol_count: 2,
             },
         ]);
-        assert_eq!(select_symbol(&view), us_aapl());
+        assert_eq!(bootstrap_select_symbol_or_aapl(&view), us_aapl());
     }
 
     #[test]
-    fn select_symbol_skips_empty_groups() {
+    fn bootstrap_select_symbol_skips_empty_groups() {
         let view = make_watchlist_view(vec![
             WatchlistGroupView {
                 name: "Empty".into(),
@@ -1090,17 +1095,17 @@ mod tests {
                 symbol_count: 1,
             },
         ]);
-        assert_eq!(select_symbol(&view), us_nvda());
+        assert_eq!(bootstrap_select_symbol_or_aapl(&view), us_nvda());
     }
 
     #[test]
-    fn select_symbol_falls_back_when_watchlist_empty() {
+    fn bootstrap_select_symbol_falls_back_when_empty() {
         let view = make_watchlist_view(vec![]);
-        assert_eq!(select_symbol(&view), us_aapl());
+        assert_eq!(bootstrap_select_symbol_or_aapl(&view), us_aapl());
     }
 
     #[test]
-    fn select_symbol_falls_back_when_all_groups_empty() {
+    fn bootstrap_select_symbol_falls_back_when_all_empty() {
         let view = make_watchlist_view(vec![
             WatchlistGroupView {
                 name: "Empty1".into(),
@@ -1115,7 +1120,34 @@ mod tests {
                 symbol_count: 0,
             },
         ]);
-        assert_eq!(select_symbol(&view), us_aapl());
+        assert_eq!(bootstrap_select_symbol_or_aapl(&view), us_aapl());
+    }
+
+    // --- first_watchlist_symbol tests (normal startup path) ---
+
+    #[test]
+    fn first_watchlist_symbol_empty_returns_none() {
+        let view = make_watchlist_view(vec![]);
+        assert_eq!(first_watchlist_symbol(&view), None);
+    }
+
+    #[test]
+    fn first_watchlist_symbol_non_empty_returns_first() {
+        let view = make_watchlist_view(vec![
+            WatchlistGroupView {
+                name: "Empty1".into(),
+                group_type: WatchlistGroupType::Custom,
+                symbols: vec![],
+                symbol_count: 0,
+            },
+            WatchlistGroupView {
+                name: "Tech".into(),
+                group_type: WatchlistGroupType::Custom,
+                symbols: vec![symbol_view(us_aapl())],
+                symbol_count: 1,
+            },
+        ]);
+        assert_eq!(first_watchlist_symbol(&view), Some(us_aapl()));
     }
 
     // --- Connection state tests ---

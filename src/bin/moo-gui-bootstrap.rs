@@ -20,7 +20,7 @@
 use std::time::Duration;
 
 use moo::{
-    gui::{format_symbol, select_symbol},
+    gui::{bootstrap_select_symbol_or_aapl, format_symbol},
     ipc::{
         read_framed_message, write_framed_message, IpcCodec, JsonIpcCodec, DEFAULT_MAX_FRAME_LEN,
     },
@@ -359,7 +359,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     // 3. Select symbol
-    let symbol = select_symbol(watchlist_view);
+    let symbol = bootstrap_select_symbol_or_aapl(watchlist_view);
     println!("selected_symbol={}", format_symbol(&symbol));
 
     // 4. EnsureSymbolFeeds — express display intent for the selected symbol
