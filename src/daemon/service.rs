@@ -778,13 +778,28 @@ impl DaemonService {
 
     /// Market-state-driven startup feed acquisition.
     /// Queries OpenD market state and subscribes only symbols classified as Open.
-    pub async fn startup_feed_acquisition(&self) -> Result<(), MooError> {
+    /// `extra_candidates` are additional symbols (e.g. from persisted subscriptions)
+    /// that should be considered alongside the watchlist universe.
+    pub async fn startup_feed_acquisition(
+        &self,
+        extra_candidates: &[crate::Security],
+    ) -> Result<(), MooError> {
         let snapshot = self.watchlist_snapshot().await;
-        let symbols: Vec<crate::Security> = snapshot
+        let mut symbols: Vec<crate::Security> = snapshot
             .items
             .iter()
             .map(|item| item.security.clone())
             .collect();
+        // Add extra candidates (persisted subscriptions), deduplicating by code
+        let watchlist_candidates = symbols.len();
+        let existing_codes: std::collections::HashSet<String> =
+            symbols.iter().map(|s| s.code.clone()).collect();
+        for sym in extra_candidates {
+            if !existing_codes.contains(&sym.code) {
+                symbols.push(sym.clone());
+            }
+        }
+        let restored_candidates = extra_candidates.len();
         if symbols.is_empty() {
             return Ok(());
         }
@@ -830,6 +845,8 @@ impl DaemonService {
 
         tracing::info!(
             total = symbols.len(),
+            watchlist = watchlist_candidates,
+            restored = restored_candidates,
             open = open_count,
             closed = closed_count,
             unknown = unknown_count,

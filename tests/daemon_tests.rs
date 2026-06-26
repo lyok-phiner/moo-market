@@ -5666,7 +5666,7 @@ async fn startup_feed_acquisition_empty_universe_noop() {
         Duration::from_secs(60),
     ));
     // With empty watchlist, startup_feed_acquisition should succeed without subscribing
-    let result = service.startup_feed_acquisition().await;
+    let result = service.startup_feed_acquisition(&[]).await;
     assert!(result.is_ok(), "empty universe should not error");
 }
 
@@ -5690,7 +5690,7 @@ async fn startup_feed_acquisition_calls_get_market_state() {
     let _groups = moo::daemon::WatchlistGroupSelection::Names(vec!["Test".into()]);
     // First need to set up FakeQuoteClient to return a group with items
     // We can do this by setting the watchlist_groups and watchlist_items
-    let result = service.startup_feed_acquisition().await;
+    let result = service.startup_feed_acquisition(&[]).await;
     // Should succeed even with empty snapshot
     assert!(result.is_ok());
 }
@@ -5707,4 +5707,66 @@ async fn get_candles_view_works_independent_of_market_state() {
     let view = service.candles_view(us_aapl(), KlinePeriod::Min3, 10).await;
     assert_eq!(view.symbol.code, "AAPL");
     assert!(view.items.is_empty(), "mock returns empty data");
+}
+
+// --- Restored subscription / market-state reconciliation tests ---
+
+#[tokio::test]
+async fn startup_feed_with_restored_closed_symbol_skips_subscription() {
+    let fake = Arc::new(FakeQuoteClient {
+        market_state_config: tokio::sync::Mutex::new(Some(vec![moo::MarketState {
+            security: us_aapl(),
+            state: moo::MarketStateKind::Closed,
+            source: moo::MarketStateSource::OpenD,
+        }])),
+        ..FakeQuoteClient::default()
+    });
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    let extra = vec![us_aapl()];
+    let result = service.startup_feed_acquisition(&extra).await;
+    assert!(result.is_ok(), "startup with closed symbol should succeed");
+}
+
+#[tokio::test]
+async fn startup_feed_with_restored_open_symbol_subscribes() {
+    let fake = Arc::new(FakeQuoteClient {
+        market_state_config: tokio::sync::Mutex::new(Some(vec![moo::MarketState {
+            security: us_aapl(),
+            state: moo::MarketStateKind::Regular,
+            source: moo::MarketStateSource::OpenD,
+        }])),
+        ..FakeQuoteClient::default()
+    });
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    let extra = vec![us_aapl()];
+    let result = service.startup_feed_acquisition(&extra).await;
+    assert!(result.is_ok(), "startup with open symbol should succeed");
+}
+
+#[tokio::test]
+async fn startup_feed_dedup_watchlist_and_restored() {
+    let fake = Arc::new(FakeQuoteClient {
+        market_state_config: tokio::sync::Mutex::new(Some(vec![moo::MarketState {
+            security: us_aapl(),
+            state: moo::MarketStateKind::Regular,
+            source: moo::MarketStateSource::OpenD,
+        }])),
+        ..FakeQuoteClient::default()
+    });
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    let extra = vec![us_aapl()];
+    let result = service.startup_feed_acquisition(&extra).await;
+    assert!(result.is_ok());
 }

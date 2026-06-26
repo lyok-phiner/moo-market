@@ -3,8 +3,8 @@ use std::{sync::Arc, time::Duration};
 use moo::{
     daemon::{
         cleanup_socket_path, load_persisted_subscriptions_for_startup,
-        restore_persisted_subscriptions, run_basic_quote_unsub_drain_loop,
-        run_kline_unsub_drain_loop, run_order_book_unsub_drain_loop, run_ticker_unsub_drain_loop,
+        run_basic_quote_unsub_drain_loop, run_kline_unsub_drain_loop,
+        run_order_book_unsub_drain_loop, run_ticker_unsub_drain_loop,
         run_timeline_unsub_drain_loop,
     },
     DaemonRuntimeConfig, DaemonService, IpcServer, IpcServerConfig, MooClient, MooConfig, MooError,
@@ -87,58 +87,62 @@ async fn run() -> Result<(), MooError> {
         )
         .await;
 
-    match runtime_config.bootstrap_source {
-        moo::BootstrapSource::Watchlist => {
-            // Step 1: Refresh watchlist without auto-subscribing
-            match service
-                .refresh_watchlist_only(
-                    &runtime_config.watchlist_groups,
-                    runtime_config.watchlist_max_groups,
-                    runtime_config.watchlist_bootstrap_mode.clone(),
-                )
-                .await
-            {
-                Ok(snapshot) => {
-                    tracing::info!(
-                        source = ?snapshot.source,
-                        load_status = ?snapshot.load_status,
-                        groups = snapshot.groups.len(),
-                        items = snapshot.items.len(),
-                        ignored = snapshot.ignored_for_subscription.len(),
-                        warnings = snapshot.warnings.len(),
-                        "watchlist bootstrap completed"
-                    );
-                }
-                Err(err) => {
-                    tracing::warn!(
-                        error = %err,
-                        "watchlist bootstrap failed; continuing with empty watchlist"
-                    );
-                }
-            }
-
-            // Step 2: Market-state-driven feed acquisition
-            if let Err(err) = service.startup_feed_acquisition().await {
-                tracing::warn!(
-                    error = %err,
-                    "startup feed acquisition failed; continuing without market-state filtering"
-                );
-            }
+    let extra_candidates = match runtime_config.bootstrap_source {
+        moo::BootstrapSource::Watchlist | moo::BootstrapSource::None => {
+            vec![]
         }
         moo::BootstrapSource::State => {
             let persisted =
                 load_persisted_subscriptions_for_startup(&runtime_config.subscription_state_path)?;
             if persisted.is_empty() {
                 tracing::info!("no persisted subscriptions found");
+                vec![]
             } else {
-                tracing::info!(count = persisted.len(), "restoring persisted subscriptions");
-                restore_persisted_subscriptions(&service, persisted).await?;
-                tracing::info!(status = ?service.status().await, "persisted subscriptions restored");
+                tracing::info!(count = persisted.len(), "loaded persisted subscriptions");
+                persisted.into_iter().map(|ps| ps.security).collect()
             }
         }
-        moo::BootstrapSource::None => {
-            tracing::info!("daemon bootstrap disabled");
+    };
+
+    // Step 1: Refresh watchlist
+    if matches!(
+        runtime_config.bootstrap_source,
+        moo::BootstrapSource::Watchlist
+    ) {
+        match service
+            .refresh_watchlist_only(
+                &runtime_config.watchlist_groups,
+                runtime_config.watchlist_max_groups,
+                runtime_config.watchlist_bootstrap_mode.clone(),
+            )
+            .await
+        {
+            Ok(snapshot) => {
+                tracing::info!(
+                    source = ?snapshot.source,
+                    load_status = ?snapshot.load_status,
+                    groups = snapshot.groups.len(),
+                    items = snapshot.items.len(),
+                    ignored = snapshot.ignored_for_subscription.len(),
+                    warnings = snapshot.warnings.len(),
+                    "watchlist bootstrap completed"
+                );
+            }
+            Err(err) => {
+                tracing::warn!(
+                    error = %err,
+                    "watchlist bootstrap failed; continuing with empty watchlist"
+                );
+            }
         }
+    }
+
+    // Step 2: Market-state-driven feed acquisition (covers watchlist + persisted candidates)
+    if let Err(err) = service.startup_feed_acquisition(&extra_candidates).await {
+        tracing::warn!(
+            error = %err,
+            "startup feed acquisition failed; continuing without market-state filtering"
+        );
     }
 
     service.start_push_router();
