@@ -1,0 +1,152 @@
+//! Architecture guard tests: no hardcoding in daemon production modules.
+
+use std::path::PathBuf;
+
+fn repo_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
+fn read_file(rel: &str) -> String {
+    let path = repo_root().join(rel);
+    std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()))
+}
+
+fn non_test_part(source: &str) -> &str {
+    let test_start = source.find("#[cfg(test)]").unwrap_or(source.len());
+    &source[..test_start]
+}
+
+const DAEMON_PRODUCTION: &[&str] = &[
+    "src/daemon/service.rs",
+    "src/daemon/runtime_policy.rs",
+    "src/daemon/lifecycle.rs",
+    "src/daemon/fanout.rs",
+    "src/daemon/view.rs",
+    "src/daemon/watchlist.rs",
+    "src/daemon/subscription_table.rs",
+    "src/daemon/snapshot_cache.rs",
+    "src/daemon/stats.rs",
+    "src/daemon/feed_lease.rs",
+    "src/daemon/persistence.rs",
+];
+
+#[test]
+fn no_hardcoded_dates_in_daemon_production() {
+    let forbidden = ["\"2026-01-01\"", "\"2026-12-31\""];
+    for rel in DAEMON_PRODUCTION {
+        let full = read_file(rel);
+        let source = non_test_part(&full);
+        for pat in &forbidden {
+            assert!(!source.contains(pat), "Date '{pat}' in {rel}");
+        }
+    }
+}
+
+#[test]
+fn no_hardcoded_stock_symbols_in_daemon_production() {
+    let forbidden = ["\"AAPL\"", "\"NVDA\"", "\"GTLB\"", "\"META\""];
+    for rel in DAEMON_PRODUCTION {
+        let full = read_file(rel);
+        let source = non_test_part(&full);
+        for sym in &forbidden {
+            assert!(!source.contains(sym), "Symbol '{sym}' in {rel}");
+        }
+    }
+}
+
+#[test]
+fn no_custom_group_names_in_daemon_production() {
+    let forbidden = ["\"RustTest\"", "\"Default\""];
+    for rel in DAEMON_PRODUCTION {
+        let full = read_file(rel);
+        let source = non_test_part(&full);
+        for name in &forbidden {
+            assert!(!source.contains(name), "Group name '{name}' in {rel}");
+        }
+    }
+}
+
+#[test]
+fn no_raw_protocol_id_literals_in_daemon_service() {
+    let source = read_file("src/daemon/service.rs");
+    for (i, line) in source.lines().enumerate() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("//") || trimmed.starts_with("/*") {
+            continue;
+        }
+        for pid in &["3110u32", "3103u32", "3222u32"] {
+            if trimmed.contains(pid) {
+                panic!("Raw protocol ID '{pid}' on line {}: {}", i + 1, trimmed);
+            }
+        }
+    }
+}
+
+#[test]
+fn no_connection_literals_in_daemon_service() {
+    let source = read_file("src/daemon/service.rs");
+    assert!(!source.contains("\"127.0.0.1\""), "Hardcoded OpenD host");
+    assert!(!source.contains("11111"), "Hardcoded OpenD port number");
+    assert!(
+        !source.contains("\"/tmp/moo.sock\""),
+        "Hardcoded socket path"
+    );
+}
+
+#[test]
+fn qot_request_history_kl_proto_id_in_opend_module() {
+    let source = read_file("src/opend/request_history_kline.rs");
+    assert!(
+        source.contains("3103"),
+        "3103 must be defined in request_history_kline.rs"
+    );
+}
+
+#[test]
+fn no_qot_get_kl_in_daemon_service() {
+    let source = read_file("src/daemon/service.rs");
+    assert!(
+        !source.contains("QOT_GET_KL"),
+        "QOT_GET_KL referenced in service.rs"
+    );
+}
+
+#[test]
+fn candles_view_accepts_passthrough_params() {
+    let source = read_file("src/daemon/service.rs");
+    assert!(
+        source.contains("security: Security"),
+        "candles_view must accept Security"
+    );
+    assert!(
+        source.contains("period: KlinePeriod"),
+        "candles_view must accept KlinePeriod"
+    );
+    assert!(
+        source.contains("limit: usize"),
+        "candles_view must accept limit"
+    );
+}
+
+#[test]
+fn no_gui_files() {
+    let root = repo_root();
+    assert!(!root.join("src/gui.rs").exists(), "gui.rs must not exist");
+    assert!(
+        !root.join("src/panels.rs").exists(),
+        "panels.rs must not exist"
+    );
+    assert!(!root.join("src/chart").exists(), "chart/ must not exist");
+    assert!(
+        !root.join("src/bin/moo-gui.rs").exists(),
+        "moo-gui binary must not exist"
+    );
+}
+
+#[test]
+fn no_unbounded_loop_in_daemon_service() {
+    let full = read_file("src/daemon/service.rs");
+    let source = non_test_part(&full);
+    assert!(!source.contains("loop {"), "Unbounded loop in service.rs");
+}
