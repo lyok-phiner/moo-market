@@ -2,6 +2,7 @@ mod fanout;
 pub mod feed_lease;
 pub mod lifecycle;
 pub mod persistence;
+pub mod runtime_policy;
 pub mod service;
 pub mod snapshot_cache;
 mod snapshot_query;

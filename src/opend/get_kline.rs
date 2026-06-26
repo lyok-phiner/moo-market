@@ -20,6 +20,12 @@ pub fn qot_get_kl_proto_id() -> u32 {
     3110
 }
 
+/// Legacy protocol ID for Qot_GetKL (one-shot K-line request).
+///
+/// This protocol ID (3110) is **not** the daemon primary history K-line path.
+/// Daemon `GetCandlesView` uses Qot_RequestHistoryKL (3103) instead.
+/// Qot_GetKL returned `Unknown protocol ID` on local OpenD v10.7.
+/// Retained only for diagnostic/compatibility use.
 pub const QOT_GET_KL_PROTO_ID: u32 = 3110;
 pub const DEFAULT_REHAB_TYPE: i32 = proto::qot_common::RehabType::None as i32;
 pub const KL_TYPE_1MIN: i32 = proto::qot_common::KlType::KlType1min as i32;

@@ -1133,12 +1133,13 @@ impl DaemonService {
             }
         }
 
-        // Use Qot_RequestHistoryKL (3103) which is supported on OpenD v10.7
-        let begin = "2026-01-01 00:00:00";
-        let end = "2026-12-31 23:59:59";
+        // Use Qot_RequestHistoryKL (3103) with dynamic date range
+        let now = crate::daemon::runtime_policy::today_date_string();
+        let lookback = crate::daemon::runtime_policy::default_lookback_days_for_period(period);
+        let (begin, end) = crate::daemon::runtime_policy::history_kline_date_range(&now, lookback);
         match self
             .client
-            .request_history_kline(security.clone(), period, begin, end, 200)
+            .request_history_kline(security.clone(), period, &begin, &end, 200)
             .await
         {
             Ok(result) => {
@@ -1964,12 +1965,14 @@ impl DaemonService {
 
         if !has_cached {
             // Fetch from OpenD on cache miss using Qot_RequestHistoryKL (3103)
-            let begin = "2026-01-01 00:00:00";
-            let end = "2026-12-31 23:59:59";
+            let now = crate::daemon::runtime_policy::today_date_string();
+            let lookback = crate::daemon::runtime_policy::default_lookback_days_for_period(period);
+            let (begin, end) =
+                crate::daemon::runtime_policy::history_kline_date_range(&now, lookback);
             let max_count = limit.min(1000) as i32;
             match self
                 .client
-                .request_history_kline(security.clone(), period, begin, end, max_count)
+                .request_history_kline(security.clone(), period, &begin, &end, max_count)
                 .await
             {
                 Ok(result) => {
