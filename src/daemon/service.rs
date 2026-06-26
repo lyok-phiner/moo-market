@@ -323,6 +323,22 @@ pub struct StartupFeedAcquisitionResult {
     pub decisions: Vec<StartupFeedDecision>,
 }
 
+/// Startup feed acquisition failure metadata.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct StartupFeedFailure {
+    pub message: String,
+    pub previous_result_present: bool,
+    pub failed_at_unix_ms: Option<i64>,
+}
+
+/// Startup feed acquisition status: explicit state for IPC observability.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum StartupFeedStatus {
+    NotRun,
+    Success(StartupFeedAcquisitionResult),
+    Failed(StartupFeedFailure),
+}
+
 pub struct DaemonService {
     client: Arc<dyn DaemonQuoteClient>,
     inner: Arc<Mutex<Inner>>,
@@ -389,7 +405,7 @@ impl Default for Inner {
             timeline_pending_unsubscribes: HashMap::new(),
             timeline_subscribe_failed: HashSet::new(),
             timeline_unsubscribe_failed: HashSet::new(),
-            startup_feed_result: None,
+            startup_feed_result: StartupFeedStatus::NotRun,
         }
     }
 }
@@ -446,7 +462,7 @@ struct Inner {
     timeline_subscribe_failed: HashSet<Security>,
     timeline_unsubscribe_failed: HashSet<Security>,
     /// Result of the most recent startup feed acquisition.
-    startup_feed_result: Option<StartupFeedAcquisitionResult>,
+    startup_feed_result: StartupFeedStatus,
 }
 
 impl DaemonService {
@@ -931,8 +947,25 @@ impl DaemonService {
             "Startup feed acquisition completed"
         );
 
-        self.inner.lock().await.startup_feed_result = Some(result.clone());
+        self.inner.lock().await.startup_feed_result = StartupFeedStatus::Success(result.clone());
         Ok(result)
+    }
+
+    /// Set startup feed status to Failed. Called from daemon binary on acquisition failure.
+    pub async fn set_startup_feed_failed(&self, message: String) {
+        let previous = self.inner.lock().await.startup_feed_result.clone();
+        let previous_present = matches!(previous, StartupFeedStatus::Success(_));
+        self.inner.lock().await.startup_feed_result =
+            StartupFeedStatus::Failed(crate::daemon::service::StartupFeedFailure {
+                message,
+                previous_result_present: previous_present,
+                failed_at_unix_ms: Some(
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_millis() as i64,
+                ),
+            });
     }
 
     pub async fn watchlist_snapshot(&self) -> WatchlistSnapshot {

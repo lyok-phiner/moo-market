@@ -677,8 +677,8 @@ pub struct DaemonStatus {
     pub ticker_policy: TickerPolicyStats,
     pub kline_policy: KlinePolicyStats,
     pub timeline_policy: TimelinePolicyStats,
-    /// Startup feed acquisition result, if startup has completed acquisition.
-    pub startup_feed: Option<crate::daemon::service::StartupFeedAcquisitionResult>,
+    /// Startup feed acquisition status.
+    pub startup_feed: crate::daemon::service::StartupFeedStatus,
 }
 
 pub fn prepare_socket_path(path: impl AsRef<Path>) -> Result<(), MooError> {

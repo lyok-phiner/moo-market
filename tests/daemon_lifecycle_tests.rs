@@ -1072,7 +1072,7 @@ fn ipc_status_request_response_serializes() {
             ticker_policy: moo::TickerPolicyStats::default(),
             kline_policy: moo::KlinePolicyStats::default(),
             timeline_policy: moo::TimelinePolicyStats::default(),
-            startup_feed: None,
+            startup_feed: moo::daemon::service::StartupFeedStatus::NotRun,
         },
     });
     let decoded = codec.decode(&codec.encode(&response).unwrap()).unwrap();

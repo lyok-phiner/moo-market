@@ -170,6 +170,7 @@ async fn run() -> Result<(), MooError> {
                 error = %err,
                 "startup feed acquisition failed; continuing without market-state filtering"
             );
+            service.set_startup_feed_failed(err.to_string()).await;
         }
     }
 
