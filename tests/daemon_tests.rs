@@ -5976,3 +5976,114 @@ async fn persisted_file_malformed_does_not_block_startup() {
     );
     assert!(result.is_err(), "malformed file must return error");
 }
+
+// --- Full-security dedup tests ---
+
+#[tokio::test]
+async fn dedup_same_market_same_code_extra_vs_watchlist_deduped() {
+    let fake = Arc::new(FakeQuoteClient {
+        market_state_config: tokio::sync::Mutex::new(Some(vec![moo::MarketState {
+            security: us_aapl(),
+            state: moo::MarketStateKind::Regular,
+            source: moo::MarketStateSource::OpenD,
+        }])),
+        ..FakeQuoteClient::default()
+    });
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    // AAPL in both extra and (simulated) watchlist — should dedup
+    let extra = vec![us_aapl()];
+    let result = service.startup_feed_acquisition(&extra).await;
+    assert!(result.is_ok());
+    let r = result.unwrap();
+    assert_eq!(r.total_candidates, 1, "extra + watchlist = 1 deduped");
+}
+
+#[tokio::test]
+async fn dedup_different_markets_same_code_not_deduped() {
+    let fake = Arc::new(FakeQuoteClient {
+        market_state_config: tokio::sync::Mutex::new(Some(vec![
+            moo::MarketState {
+                security: us_aapl(),
+                state: moo::MarketStateKind::Regular,
+                source: moo::MarketStateSource::OpenD,
+            },
+            moo::MarketState {
+                security: Security::new(Market::Hk, "AAPL"),
+                state: moo::MarketStateKind::Closed,
+                source: moo::MarketStateSource::OpenD,
+            },
+        ])),
+        ..FakeQuoteClient::default()
+    });
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    // US.AAPL and HK.AAPL — same code, different markets, must NOT be deduped
+    let extra = vec![us_aapl(), Security::new(Market::Hk, "AAPL")];
+    let result = service.startup_feed_acquisition(&extra).await;
+    assert!(result.is_ok());
+    let r = result.unwrap();
+    assert_eq!(
+        r.total_candidates, 2,
+        "US.AAPL and HK.AAPL must be 2 distinct candidates"
+    );
+    assert_eq!(r.restored_candidates, 2);
+
+    let us = r
+        .decisions
+        .iter()
+        .find(|d| d.security.market == Market::Us)
+        .unwrap();
+    let hk = r
+        .decisions
+        .iter()
+        .find(|d| d.security.market == Market::Hk)
+        .unwrap();
+    assert_eq!(
+        us.action,
+        moo::daemon::service::StartupFeedAction::SubscribeBasic
+    );
+    assert_eq!(
+        hk.action,
+        moo::daemon::service::StartupFeedAction::SkipAutoSubscribe
+    );
+}
+
+#[tokio::test]
+async fn dedup_full_security_same_market_diff_code_not_deduped() {
+    let fake = Arc::new(FakeQuoteClient {
+        market_state_config: tokio::sync::Mutex::new(Some(vec![
+            moo::MarketState {
+                security: us_aapl(),
+                state: moo::MarketStateKind::Regular,
+                source: moo::MarketStateSource::OpenD,
+            },
+            moo::MarketState {
+                security: Security::new(Market::Us, "NVDA"),
+                state: moo::MarketStateKind::Closed,
+                source: moo::MarketStateSource::OpenD,
+            },
+        ])),
+        ..FakeQuoteClient::default()
+    });
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    // US.AAPL and US.NVDA — same market, different codes, must be 2 candidates
+    let extra = vec![us_aapl(), Security::new(Market::Us, "NVDA")];
+    let result = service.startup_feed_acquisition(&extra).await;
+    assert!(result.is_ok());
+    let r = result.unwrap();
+    assert_eq!(
+        r.total_candidates, 2,
+        "US.AAPL and US.NVDA must be 2 distinct candidates"
+    );
+}

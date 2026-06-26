@@ -832,10 +832,10 @@ impl DaemonService {
             .map(|item| item.security.clone())
             .collect();
         let watchlist_candidates = symbols.len();
-        let existing_codes: std::collections::HashSet<String> =
-            symbols.iter().map(|s| s.code.clone()).collect();
+        let existing: std::collections::HashSet<crate::Security> =
+            symbols.iter().cloned().collect();
         for sym in extra_candidates {
-            if !existing_codes.contains(&sym.code) {
+            if !existing.contains(sym) {
                 symbols.push(sym.clone());
             }
         }

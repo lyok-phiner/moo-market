@@ -235,10 +235,11 @@ impl OpenDMarketSessionProvider {
         symbols: &[crate::Security],
     ) -> Vec<MarketSessionDecisionWithSource> {
         use crate::MarketStateKind;
-        let mut code_to_state: std::collections::HashMap<String, &crate::MarketState> =
+        // Key by full Security identity (market + code + security_type)
+        let mut sec_to_state: std::collections::HashMap<crate::Security, &crate::MarketState> =
             std::collections::HashMap::new();
         for ms in &states {
-            code_to_state.insert(ms.security.code.clone(), ms);
+            sec_to_state.insert(ms.security.clone(), ms);
         }
         let now = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
@@ -246,7 +247,7 @@ impl OpenDMarketSessionProvider {
         symbols
             .iter()
             .map(|sym| {
-                if let Some(ms) = code_to_state.get(&sym.code) {
+                if let Some(ms) = sec_to_state.get(sym) {
                     let decision = match ms.state {
                         MarketStateKind::Regular
                         | MarketStateKind::PreMarket
