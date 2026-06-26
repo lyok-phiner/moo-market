@@ -87,24 +87,32 @@ async fn run() -> Result<(), MooError> {
         )
         .await;
 
-    let extra_candidates = match runtime_config.bootstrap_source {
-        moo::BootstrapSource::Watchlist | moo::BootstrapSource::None => {
+    // Load persisted subscription intent (works for all bootstrap modes)
+    let persisted_candidates: Vec<moo::Security> = {
+        let persisted =
+            match load_persisted_subscriptions_for_startup(&runtime_config.subscription_state_path)
+            {
+                Ok(p) => p,
+                Err(err) => {
+                    tracing::warn!(
+                        error = %err,
+                        "failed to load persisted subscriptions; continuing without them"
+                    );
+                    Vec::new()
+                }
+            };
+        if persisted.is_empty() {
             vec![]
-        }
-        moo::BootstrapSource::State => {
-            let persisted =
-                load_persisted_subscriptions_for_startup(&runtime_config.subscription_state_path)?;
-            if persisted.is_empty() {
-                tracing::info!("no persisted subscriptions found");
-                vec![]
-            } else {
-                tracing::info!(count = persisted.len(), "loaded persisted subscriptions");
-                persisted.into_iter().map(|ps| ps.security).collect()
-            }
+        } else {
+            tracing::info!(
+                count = persisted.len(),
+                "loaded persisted subscription intent"
+            );
+            persisted.into_iter().map(|ps| ps.security).collect()
         }
     };
 
-    // Step 1: Refresh watchlist
+    // Step 1: Refresh watchlist (Watchlist mode) or load nothing (State/None mode)
     if matches!(
         runtime_config.bootstrap_source,
         moo::BootstrapSource::Watchlist
@@ -137,8 +145,12 @@ async fn run() -> Result<(), MooError> {
         }
     }
 
-    // Step 2: Market-state-driven feed acquisition (covers watchlist + persisted candidates)
-    match service.startup_feed_acquisition(&extra_candidates).await {
+    // Step 2: Market-state-driven feed acquisition with combined candidates
+    // (watchlist snapshot + persisted subscription intent)
+    match service
+        .startup_feed_acquisition(&persisted_candidates)
+        .await
+    {
         Ok(result) => {
             tracing::info!(
                 total = result.total_candidates,
