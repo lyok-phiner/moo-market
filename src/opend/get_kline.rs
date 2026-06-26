@@ -8,6 +8,18 @@ use crate::{
 
 use super::{market_state::to_proto_security, OpendRequester};
 
+/// Official Futu OpenD protocol ID for Qot_GetKL.
+/// This may differ on some server versions. Override with MOO_OVERRIDE_KL_PROTO_ID env var.
+pub fn qot_get_kl_proto_id() -> u32 {
+    if let Ok(val) = std::env::var("MOO_OVERRIDE_KL_PROTO_ID") {
+        if let Ok(id) = val.parse::<u32>() {
+            tracing::info!("Using custom KL protocol ID: {}", id);
+            return id;
+        }
+    }
+    3110
+}
+
 pub const QOT_GET_KL_PROTO_ID: u32 = 3110;
 pub const DEFAULT_REHAB_TYPE: i32 = proto::qot_common::RehabType::None as i32;
 pub const KL_TYPE_1MIN: i32 = proto::qot_common::KlType::KlType1min as i32;
@@ -38,7 +50,7 @@ pub async fn get_kline(
     let packet = requester
         .request(
             OpendRateLimitKey::QuoteGetCandles,
-            QOT_GET_KL_PROTO_ID,
+            qot_get_kl_proto_id(),
             request.encode_to_vec(),
         )
         .await?;
