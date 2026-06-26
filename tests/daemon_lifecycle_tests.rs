@@ -1073,6 +1073,9 @@ fn ipc_status_request_response_serializes() {
             kline_policy: moo::KlinePolicyStats::default(),
             timeline_policy: moo::TimelinePolicyStats::default(),
             startup_feed: moo::daemon::service::StartupFeedStatus::NotRun,
+            diagnostics: moo::daemon::DaemonDiagnosticsStatus {
+                startup_feed_force_fail: false,
+            },
         },
     });
     let decoded = codec.decode(&codec.encode(&response).unwrap()).unwrap();

@@ -323,6 +323,9 @@ fn ipc_message_variants_serialize() {
                 kline_policy: moo::KlinePolicyStats::default(),
                 timeline_policy: moo::TimelinePolicyStats::default(),
                 startup_feed: moo::daemon::service::StartupFeedStatus::NotRun,
+                diagnostics: moo::daemon::DaemonDiagnosticsStatus {
+                    startup_feed_force_fail: false,
+                },
             },
         }),
         IpcMessage::Response(IpcResponse::WatchlistSnapshot {
@@ -512,6 +515,9 @@ fn ipc_event_json_roundtrip_status_changed() {
         kline_policy: moo::KlinePolicyStats::default(),
         timeline_policy: moo::TimelinePolicyStats::default(),
         startup_feed: moo::daemon::service::StartupFeedStatus::NotRun,
+        diagnostics: moo::daemon::DaemonDiagnosticsStatus {
+            startup_feed_force_fail: false,
+        },
     };
     let event = IpcMessage::Event(IpcEvent::StatusChanged(status));
     let json = serde_json::to_string(&event).unwrap();
@@ -627,6 +633,9 @@ fn existing_request_response_ipc_roundtrip_with_event_variant() {
         kline_policy: moo::KlinePolicyStats::default(),
         timeline_policy: moo::TimelinePolicyStats::default(),
         startup_feed: moo::daemon::service::StartupFeedStatus::NotRun,
+        diagnostics: moo::daemon::DaemonDiagnosticsStatus {
+            startup_feed_force_fail: false,
+        },
     };
     let response = IpcMessage::Response(IpcResponse::Status {
         request_id: Some(1),
@@ -696,6 +705,7 @@ fn startup_feed_status_success_serializes() {
 #[test]
 fn startup_feed_status_failed_serializes() {
     let failure = moo::daemon::service::StartupFeedFailure {
+        kind: moo::daemon::service::StartupFeedFailureKind::RuntimeError,
         message: "test error".into(),
         previous_result_present: true,
         failed_at_unix_ms: Some(1234567890),
@@ -719,9 +729,65 @@ fn daemon_status_roundtrip_with_startup_feed_not_run() {
         kline_policy: moo::KlinePolicyStats::default(),
         timeline_policy: moo::TimelinePolicyStats::default(),
         startup_feed: moo::daemon::service::StartupFeedStatus::NotRun,
+        diagnostics: moo::daemon::DaemonDiagnosticsStatus {
+            startup_feed_force_fail: false,
+        },
     };
     let json = serde_json::to_string(&status).unwrap();
     let decoded: moo::DaemonStatus = serde_json::from_str(&json).unwrap();
+    assert_eq!(
+        decoded.startup_feed,
+        moo::daemon::service::StartupFeedStatus::NotRun
+    );
+}
+
+#[test]
+fn startup_feed_failure_kind_serializes() {
+    let runtime_err = moo::daemon::service::StartupFeedFailureKind::RuntimeError;
+    let json = serde_json::to_string(&runtime_err).unwrap();
+    assert_eq!(json, "\"RuntimeError\"");
+    let decoded: moo::daemon::service::StartupFeedFailureKind =
+        serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, runtime_err);
+
+    let diag = moo::daemon::service::StartupFeedFailureKind::DiagnosticForceFail;
+    let json = serde_json::to_string(&diag).unwrap();
+    assert_eq!(json, "\"DiagnosticForceFail\"");
+    let decoded: moo::daemon::service::StartupFeedFailureKind =
+        serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, diag);
+}
+
+#[test]
+fn daemon_diagnostics_status_roundtrip() {
+    let diagnostics = moo::daemon::DaemonDiagnosticsStatus {
+        startup_feed_force_fail: true,
+    };
+    let json = serde_json::to_string(&diagnostics).unwrap();
+    let decoded: moo::daemon::DaemonDiagnosticsStatus = serde_json::from_str(&json).unwrap();
+    assert!(decoded.startup_feed_force_fail);
+}
+
+#[test]
+fn daemon_status_roundtrip_with_diagnostics() {
+    let status = moo::DaemonStatus {
+        stats: moo::daemon::DaemonStats::default(),
+        subscriber_count: 0,
+        subscription_count: 0,
+        pending_unsubscribe_count: 0,
+        basic_quote_policy: moo::BasicQuotePolicyStats::default(),
+        order_book_policy: moo::OrderBookPolicyStats::default(),
+        ticker_policy: moo::TickerPolicyStats::default(),
+        kline_policy: moo::KlinePolicyStats::default(),
+        timeline_policy: moo::TimelinePolicyStats::default(),
+        startup_feed: moo::daemon::service::StartupFeedStatus::NotRun,
+        diagnostics: moo::daemon::DaemonDiagnosticsStatus {
+            startup_feed_force_fail: true,
+        },
+    };
+    let json = serde_json::to_string(&status).unwrap();
+    let decoded: moo::DaemonStatus = serde_json::from_str(&json).unwrap();
+    assert!(decoded.diagnostics.startup_feed_force_fail);
     assert_eq!(
         decoded.startup_feed,
         moo::daemon::service::StartupFeedStatus::NotRun

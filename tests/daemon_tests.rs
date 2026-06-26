@@ -6169,7 +6169,10 @@ async fn startup_feed_failure_replaces_previous_success() {
 
     // Step 3: Force a failure
     service
-        .set_startup_feed_failed("forced error for testing".into())
+        .set_startup_feed_failed(
+            moo::daemon::service::StartupFeedFailureKind::RuntimeError,
+            "forced error for testing".into(),
+        )
         .await;
 
     // Step 4: Verify Failed is now visible, not Success
@@ -6236,7 +6239,10 @@ async fn startup_feed_force_fail_replaces_success() {
 
     // Force fail (as daemon binary would)
     service
-        .set_startup_feed_failed("diagnostic force fail (MOO_STARTUP_FEED_FORCE_FAIL)".into())
+        .set_startup_feed_failed(
+            moo::daemon::service::StartupFeedFailureKind::DiagnosticForceFail,
+            "diagnostic force fail (MOO_STARTUP_FEED_FORCE_FAIL)".into(),
+        )
         .await;
 
     // Verify Failed is now current
@@ -6249,4 +6255,26 @@ async fn startup_feed_force_fail_replaces_success() {
         }
         other => panic!("expected Failed, got {:?}", other),
     }
+}
+
+#[tokio::test]
+async fn startup_feed_diagnostics_visible_in_status() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    // By default, diagnostics should have force_fail = false
+    let status = service.status().await;
+    assert!(!status.diagnostics.startup_feed_force_fail);
+
+    // Set diagnostics via the method (as daemon binary does)
+    service
+        .set_diagnostics(moo::daemon::DaemonDiagnosticsStatus {
+            startup_feed_force_fail: true,
+        })
+        .await;
+    let status_2 = service.status().await;
+    assert!(status_2.diagnostics.startup_feed_force_fail);
 }

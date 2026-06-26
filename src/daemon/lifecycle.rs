@@ -690,6 +690,14 @@ pub struct DaemonStatus {
     pub timeline_policy: TimelinePolicyStats,
     /// Startup feed acquisition status.
     pub startup_feed: crate::daemon::service::StartupFeedStatus,
+    /// Diagnostic/override flags for operational safety visibility.
+    pub diagnostics: DaemonDiagnosticsStatus,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct DaemonDiagnosticsStatus {
+    /// Whether MOO_STARTUP_FEED_FORCE_FAIL was enabled at startup.
+    pub startup_feed_force_fail: bool,
 }
 
 pub fn prepare_socket_path(path: impl AsRef<Path>) -> Result<(), MooError> {

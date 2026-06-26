@@ -88,6 +88,13 @@ async fn run() -> Result<(), MooError> {
         )
         .await;
 
+    // Set diagnostic override flags from daemon config for status visibility.
+    service
+        .set_diagnostics(moo::daemon::DaemonDiagnosticsStatus {
+            startup_feed_force_fail: runtime_config.startup_feed_force_fail,
+        })
+        .await;
+
     // Load persisted subscription intent (works for all bootstrap modes)
     let persisted_candidates: Vec<moo::Security> = {
         let persisted =
@@ -172,6 +179,7 @@ async fn run() -> Result<(), MooError> {
                 );
                 service
                     .set_startup_feed_failed(
+                        moo::daemon::service::StartupFeedFailureKind::DiagnosticForceFail,
                         "diagnostic force fail (MOO_STARTUP_FEED_FORCE_FAIL)".into(),
                     )
                     .await;
@@ -182,7 +190,12 @@ async fn run() -> Result<(), MooError> {
                 error = %err,
                 "startup feed acquisition failed; continuing without market-state filtering"
             );
-            service.set_startup_feed_failed(err.to_string()).await;
+            service
+                .set_startup_feed_failed(
+                    moo::daemon::service::StartupFeedFailureKind::RuntimeError,
+                    err.to_string(),
+                )
+                .await;
         }
     }
 

@@ -323,9 +323,18 @@ pub struct StartupFeedAcquisitionResult {
     pub decisions: Vec<StartupFeedDecision>,
 }
 
-/// Startup feed acquisition failure metadata.
+/// Identifies the origin of a startup feed acquisition failure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum StartupFeedFailureKind {
+    /// Real acquisition error from OpenD or daemon service.
+    RuntimeError,
+    /// Diagnostic forced failure (e.g. MOO_STARTUP_FEED_FORCE_FAIL).
+    DiagnosticForceFail,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct StartupFeedFailure {
+    pub kind: StartupFeedFailureKind,
     pub message: String,
     pub previous_result_present: bool,
     pub failed_at_unix_ms: Option<i64>,
@@ -406,6 +415,9 @@ impl Default for Inner {
             timeline_subscribe_failed: HashSet::new(),
             timeline_unsubscribe_failed: HashSet::new(),
             startup_feed_result: StartupFeedStatus::NotRun,
+            diagnostics: crate::daemon::DaemonDiagnosticsStatus {
+                startup_feed_force_fail: false,
+            },
         }
     }
 }
@@ -463,6 +475,8 @@ struct Inner {
     timeline_unsubscribe_failed: HashSet<Security>,
     /// Result of the most recent startup feed acquisition.
     startup_feed_result: StartupFeedStatus,
+    /// Diagnostic override flags for operational safety visibility.
+    diagnostics: crate::daemon::DaemonDiagnosticsStatus,
 }
 
 impl DaemonService {
@@ -951,12 +965,22 @@ impl DaemonService {
         Ok(result)
     }
 
+    /// Set diagnostic override flags for operational safety visibility.
+    pub async fn set_diagnostics(&self, diagnostics: crate::daemon::DaemonDiagnosticsStatus) {
+        self.inner.lock().await.diagnostics = diagnostics;
+    }
+
     /// Set startup feed status to Failed. Called from daemon binary on acquisition failure.
-    pub async fn set_startup_feed_failed(&self, message: String) {
+    pub async fn set_startup_feed_failed(
+        &self,
+        kind: crate::daemon::service::StartupFeedFailureKind,
+        message: String,
+    ) {
         let previous = self.inner.lock().await.startup_feed_result.clone();
         let previous_present = matches!(previous, StartupFeedStatus::Success(_));
         self.inner.lock().await.startup_feed_result =
             StartupFeedStatus::Failed(crate::daemon::service::StartupFeedFailure {
+                kind,
                 message,
                 previous_result_present: previous_present,
                 failed_at_unix_ms: Some(
@@ -2692,6 +2716,7 @@ impl DaemonService {
             kline_policy: kline_policy_stats_from_inner(&inner),
             timeline_policy: timeline_policy_stats_from_inner(&inner),
             startup_feed: inner.startup_feed_result.clone(),
+            diagnostics: inner.diagnostics.clone(),
         }
     }
 

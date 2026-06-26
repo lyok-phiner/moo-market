@@ -525,6 +525,9 @@ mod tests {
                         kline_policy: crate::KlinePolicyStats::default(),
                         timeline_policy: crate::TimelinePolicyStats::default(),
                         startup_feed: crate::daemon::service::StartupFeedStatus::NotRun,
+                        diagnostics: crate::daemon::DaemonDiagnosticsStatus {
+                            startup_feed_force_fail: false,
+                        },
                     },
                 });
                 let bytes = codec.encode(&resp).unwrap();
