@@ -342,6 +342,42 @@ pub async fn remove_symbols_from_custom_group(
     }
 }
 
+/// Get a snapshot (realtime quote) for a security.
+pub async fn get_snapshot(socket_path: &str, symbol: &Security) -> Result<IpcResponse, String> {
+    let codec = JsonIpcCodec;
+    send_recv(
+        socket_path,
+        &codec,
+        IpcRequest::GetSnapshot {
+            request_id: Some(30),
+            securities: vec![symbol.clone()],
+            sub_types: vec![crate::SubType::Basic],
+        },
+    )
+    .await
+}
+
+/// Get a candles view for a security with a specific period and limit.
+pub async fn get_candles_view(
+    socket_path: &str,
+    symbol: &Security,
+    period: KlinePeriod,
+    limit: usize,
+) -> Result<IpcResponse, String> {
+    let codec = JsonIpcCodec;
+    send_recv(
+        socket_path,
+        &codec,
+        IpcRequest::GetCandlesView {
+            request_id: Some(31),
+            symbol: symbol.clone(),
+            period,
+            limit,
+        },
+    )
+    .await
+}
+
 /// Remove a symbol from a server custom group, then refresh and return the
 /// updated watchlist view.
 pub async fn remove_symbol_and_refresh_watchlist(
@@ -584,6 +620,29 @@ mod tests {
                 "/tmp/nonexistent-test-socket-add",
                 "RustTest",
                 vec![symbol],
+            ))
+        });
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn get_snapshot_returns_error_on_connection_refused() {
+        let symbol = Security::new(crate::Market::Us, "AAPL");
+        let result = with_ipc_runtime(|rt| {
+            rt.block_on(get_snapshot("/tmp/nonexistent-test-socket-snap", &symbol))
+        });
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn get_candles_view_returns_error_on_connection_refused() {
+        let symbol = Security::new(crate::Market::Us, "AAPL");
+        let result = with_ipc_runtime(|rt| {
+            rt.block_on(get_candles_view(
+                "/tmp/nonexistent-test-socket-candles",
+                &symbol,
+                KlinePeriod::Min3,
+                10,
             ))
         });
         assert!(result.is_err());
