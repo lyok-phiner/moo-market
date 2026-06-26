@@ -1076,6 +1076,7 @@ fn ipc_status_request_response_serializes() {
             diagnostics: moo::daemon::DaemonDiagnosticsStatus {
                 startup_feed_force_fail: false,
             },
+            last_refresh: moo::daemon::service::RefreshStatus::NotRun,
         },
     });
     let decoded = codec.decode(&codec.encode(&response).unwrap()).unwrap();

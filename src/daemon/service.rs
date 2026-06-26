@@ -340,6 +340,14 @@ pub struct StartupFeedFailure {
     pub failed_at_unix_ms: Option<i64>,
 }
 
+/// Runtime watchlist refresh status: explicit state for IPC observability.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum RefreshStatus {
+    NotRun,
+    Success(StartupFeedAcquisitionResult),
+    Failed(StartupFeedFailure),
+}
+
 /// Startup feed acquisition status: explicit state for IPC observability.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum StartupFeedStatus {
@@ -415,6 +423,7 @@ impl Default for Inner {
             timeline_subscribe_failed: HashSet::new(),
             timeline_unsubscribe_failed: HashSet::new(),
             startup_feed_result: StartupFeedStatus::NotRun,
+            last_refresh: RefreshStatus::NotRun,
             diagnostics: crate::daemon::DaemonDiagnosticsStatus {
                 startup_feed_force_fail: false,
             },
@@ -475,6 +484,8 @@ struct Inner {
     timeline_unsubscribe_failed: HashSet<Security>,
     /// Result of the most recent startup feed acquisition.
     startup_feed_result: StartupFeedStatus,
+    /// Result of the most recent runtime watchlist refresh.
+    last_refresh: RefreshStatus,
     /// Diagnostic override flags for operational safety visibility.
     diagnostics: crate::daemon::DaemonDiagnosticsStatus,
 }
@@ -815,6 +826,143 @@ impl DaemonService {
         };
         self.refresh_watchlist_and_subscribe(&groups, max_groups, mode)
             .await
+    }
+
+    /// Runtime market-state-gated watchlist refresh.
+    /// Refreshes watchlist from OpenD, builds candidate universe, queries
+    /// Qot_GetMarketState = 3223, and subscribes only Open symbols.
+    /// Returns structured result and stores it in status as last_refresh.
+    pub async fn refresh_watchlist_runtime(
+        &self,
+    ) -> Result<StartupFeedAcquisitionResult, MooError> {
+        // Step 1: Refresh watchlist from OpenD
+        let (groups, max_groups, mode) = {
+            let inner = self.inner.lock().await;
+            (
+                inner.watchlist_groups.clone(),
+                inner.watchlist_max_groups,
+                inner.watchlist_bootstrap_mode.clone(),
+            )
+        };
+        let snapshot =
+            build_watchlist_snapshot(self.client.as_ref(), &groups, max_groups, mode).await?;
+        self.inner.lock().await.watchlist_snapshot = snapshot.clone();
+
+        // Step 2: Build candidate universe from refreshed watchlist + persisted intent
+        let mut symbols: Vec<crate::Security> = snapshot
+            .items
+            .iter()
+            .map(|item| item.security.clone())
+            .collect();
+        let watchlist_candidates = symbols.len();
+
+        // Merge persisted subscription intent from in-memory state
+        let extra_candidates: Vec<crate::Security> = {
+            let inner = self.inner.lock().await;
+            inner
+                .restored_subscriptions
+                .iter()
+                .map(|key| key.security.clone())
+                .collect()
+        };
+        let existing: std::collections::HashSet<crate::Security> =
+            symbols.iter().cloned().collect();
+        for sym in &extra_candidates {
+            if !existing.contains(sym) {
+                symbols.push(sym.clone());
+            }
+        }
+        let restored_candidates = extra_candidates.len();
+
+        if symbols.is_empty() {
+            let result = StartupFeedAcquisitionResult {
+                total_candidates: 0,
+                watchlist_candidates,
+                restored_candidates,
+                open: 0,
+                closed: 0,
+                unknown: 0,
+                fallback: 0,
+                subscribed: 0,
+                skipped: 0,
+                decisions: Vec::new(),
+            };
+            self.inner.lock().await.last_refresh = RefreshStatus::Success(result.clone());
+            return Ok(result);
+        }
+
+        // Step 3: Market-state gating
+        let provider = crate::daemon::runtime_policy::OpenDMarketSessionProvider::new(
+            self.client.clone(),
+            crate::daemon::runtime_policy::MarketSessionPolicy::default(),
+        );
+        let provider_decisions = provider.decide_for_symbols(&symbols).await;
+
+        use crate::daemon::runtime_policy::{MarketSessionDecisionSource, MarketSessionState};
+
+        let mut open_count = 0u64;
+        let mut closed_count = 0u64;
+        let mut unknown_count = 0u64;
+        let mut fallback_count = 0u64;
+        let mut result_decisions = Vec::new();
+
+        for (sym, dec) in symbols.iter().zip(provider_decisions.iter()) {
+            let action: StartupFeedAction;
+            match dec.decision.state {
+                MarketSessionState::Open => {
+                    if dec.source == MarketSessionDecisionSource::PolicyFallback {
+                        fallback_count += 1;
+                    }
+                    open_count += 1;
+                    action = StartupFeedAction::SubscribeBasic;
+                    self.restore_global_subscriptions(vec![(sym.clone(), crate::SubType::Basic)])
+                        .await?;
+                }
+                MarketSessionState::Closed => {
+                    closed_count += 1;
+                    action = StartupFeedAction::SkipAutoSubscribe;
+                }
+                MarketSessionState::Unknown => {
+                    unknown_count += 1;
+                    action = StartupFeedAction::SkipAutoSubscribe;
+                }
+            }
+            result_decisions.push(StartupFeedDecision {
+                security: sym.clone(),
+                state: dec.decision.state,
+                source: dec.source,
+                action,
+                reason: dec.decision.reason.clone(),
+                raw_state: dec.raw_state,
+            });
+        }
+
+        let result = StartupFeedAcquisitionResult {
+            total_candidates: symbols.len(),
+            watchlist_candidates,
+            restored_candidates,
+            open: open_count as usize,
+            closed: closed_count as usize,
+            unknown: unknown_count as usize,
+            fallback: fallback_count as usize,
+            subscribed: open_count as usize,
+            skipped: (closed_count + unknown_count) as usize,
+            decisions: result_decisions,
+        };
+
+        tracing::info!(
+            total = result.total_candidates,
+            watchlist = result.watchlist_candidates,
+            restored = result.restored_candidates,
+            open = result.open,
+            closed = result.closed,
+            subscribed = result.subscribed,
+            skipped = result.skipped,
+            "Runtime watchlist refresh completed"
+        );
+
+        self.inner.lock().await.last_refresh = RefreshStatus::Success(result.clone());
+        Ok(result)
     }
 
     /// Refresh watchlist snapshot WITHOUT auto-subscribing.
@@ -2717,6 +2865,7 @@ impl DaemonService {
             timeline_policy: timeline_policy_stats_from_inner(&inner),
             startup_feed: inner.startup_feed_result.clone(),
             diagnostics: inner.diagnostics.clone(),
+            last_refresh: inner.last_refresh.clone(),
         }
     }
 

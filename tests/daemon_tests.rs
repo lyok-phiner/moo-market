@@ -6278,3 +6278,64 @@ async fn startup_feed_diagnostics_visible_in_status() {
     let status_2 = service.status().await;
     assert!(status_2.diagnostics.startup_feed_force_fail);
 }
+
+// --- Runtime watchlist refresh tests ---
+
+#[tokio::test]
+async fn refresh_watchlist_runtime_stores_result_in_status() {
+    let fake = Arc::new(FakeQuoteClient {
+        market_state_config: tokio::sync::Mutex::new(Some(vec![moo::MarketState {
+            security: us_aapl(),
+            state: moo::MarketStateKind::Regular,
+            source: moo::MarketStateSource::OpenD,
+            raw_state: Some(10),
+        }])),
+        ..FakeQuoteClient::default()
+    });
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+
+    // Call runtime refresh (no watchlist items → empty result)
+    let result = service.refresh_watchlist_runtime().await;
+    assert!(result.is_ok());
+
+    // Verify last_refresh is stored in status
+    let status = service.status().await;
+    match &status.last_refresh {
+        moo::daemon::service::RefreshStatus::Success(r) => {
+            assert_eq!(
+                r.total_candidates, 0,
+                "empty watchlist should have 0 candidates"
+            );
+        }
+        other => panic!("expected Success, got {:?}", other),
+    }
+}
+
+#[tokio::test]
+async fn refresh_watchlist_runtime_empty_watchlist_succeeds() {
+    // Empty watchlist should return a valid empty result, not error.
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+
+    let result = service.refresh_watchlist_runtime().await.unwrap();
+    assert_eq!(result.total_candidates, 0);
+    assert_eq!(result.watchlist_candidates, 0);
+    assert_eq!(result.subscribed, 0);
+
+    // Status should have Success with 0 candidates
+    let status = service.status().await;
+    match &status.last_refresh {
+        moo::daemon::service::RefreshStatus::Success(r) => {
+            assert_eq!(r.total_candidates, 0);
+        }
+        other => panic!("expected Success, got {:?}", other),
+    }
+}

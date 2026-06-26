@@ -326,6 +326,7 @@ fn ipc_message_variants_serialize() {
                 diagnostics: moo::daemon::DaemonDiagnosticsStatus {
                     startup_feed_force_fail: false,
                 },
+                last_refresh: moo::daemon::service::RefreshStatus::NotRun,
             },
         }),
         IpcMessage::Response(IpcResponse::WatchlistSnapshot {
@@ -378,6 +379,25 @@ fn ipc_message_variants_serialize() {
         IpcMessage::Response(IpcResponse::RefreshWatchlistAck {
             request_id: Some(6),
             snapshot: sample_watchlist_snapshot(),
+            result: moo::daemon::service::StartupFeedAcquisitionResult {
+                total_candidates: 2,
+                watchlist_candidates: 2,
+                restored_candidates: 0,
+                open: 0,
+                closed: 2,
+                unknown: 0,
+                fallback: 0,
+                subscribed: 0,
+                skipped: 2,
+                decisions: vec![moo::daemon::service::StartupFeedDecision {
+                    security: moo::Security::new(moo::Market::Us, "AAPL"),
+                    state: moo::daemon::runtime_policy::MarketSessionState::Closed,
+                    source: moo::daemon::runtime_policy::MarketSessionDecisionSource::OpenD,
+                    action: moo::daemon::service::StartupFeedAction::SkipAutoSubscribe,
+                    reason: "test".into(),
+                    raw_state: Some(10),
+                }],
+            },
         }),
         IpcMessage::Response(IpcResponse::WatchlistModifyAck {
             request_id: Some(7),
@@ -518,6 +538,7 @@ fn ipc_event_json_roundtrip_status_changed() {
         diagnostics: moo::daemon::DaemonDiagnosticsStatus {
             startup_feed_force_fail: false,
         },
+        last_refresh: moo::daemon::service::RefreshStatus::NotRun,
     };
     let event = IpcMessage::Event(IpcEvent::StatusChanged(status));
     let json = serde_json::to_string(&event).unwrap();
@@ -636,6 +657,7 @@ fn existing_request_response_ipc_roundtrip_with_event_variant() {
         diagnostics: moo::daemon::DaemonDiagnosticsStatus {
             startup_feed_force_fail: false,
         },
+        last_refresh: moo::daemon::service::RefreshStatus::NotRun,
     };
     let response = IpcMessage::Response(IpcResponse::Status {
         request_id: Some(1),
@@ -732,6 +754,7 @@ fn daemon_status_roundtrip_with_startup_feed_not_run() {
         diagnostics: moo::daemon::DaemonDiagnosticsStatus {
             startup_feed_force_fail: false,
         },
+        last_refresh: moo::daemon::service::RefreshStatus::NotRun,
     };
     let json = serde_json::to_string(&status).unwrap();
     let decoded: moo::DaemonStatus = serde_json::from_str(&json).unwrap();
@@ -784,6 +807,7 @@ fn daemon_status_roundtrip_with_diagnostics() {
         diagnostics: moo::daemon::DaemonDiagnosticsStatus {
             startup_feed_force_fail: true,
         },
+        last_refresh: moo::daemon::service::RefreshStatus::NotRun,
     };
     let json = serde_json::to_string(&status).unwrap();
     let decoded: moo::DaemonStatus = serde_json::from_str(&json).unwrap();
@@ -792,4 +816,103 @@ fn daemon_status_roundtrip_with_diagnostics() {
         decoded.startup_feed,
         moo::daemon::service::StartupFeedStatus::NotRun
     );
+}
+
+// --- RefreshWatchlist IPC tests ---
+
+#[test]
+fn refresh_watchlist_ack_serializes() {
+    let result = moo::daemon::service::StartupFeedAcquisitionResult {
+        total_candidates: 2,
+        watchlist_candidates: 2,
+        restored_candidates: 0,
+        open: 0,
+        closed: 2,
+        unknown: 0,
+        fallback: 0,
+        subscribed: 0,
+        skipped: 2,
+        decisions: vec![],
+    };
+    let msg = IpcMessage::Response(IpcResponse::RefreshWatchlistAck {
+        request_id: Some(10),
+        snapshot: sample_watchlist_snapshot(),
+        result,
+    });
+    let json = serde_json::to_string(&msg).unwrap();
+    let decoded: IpcMessage = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, msg);
+}
+
+#[test]
+fn refresh_status_serde_roundtrip() {
+    let not_run = moo::daemon::service::RefreshStatus::NotRun;
+    let json = serde_json::to_string(&not_run).unwrap();
+    assert_eq!(json, "\"NotRun\"");
+    let decoded: moo::daemon::service::RefreshStatus = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, not_run);
+
+    let result = moo::daemon::service::StartupFeedAcquisitionResult {
+        total_candidates: 1,
+        watchlist_candidates: 1,
+        restored_candidates: 0,
+        open: 0,
+        closed: 1,
+        unknown: 0,
+        fallback: 0,
+        subscribed: 0,
+        skipped: 1,
+        decisions: vec![],
+    };
+    let success = moo::daemon::service::RefreshStatus::Success(result);
+    let json = serde_json::to_string(&success).unwrap();
+    let decoded: moo::daemon::service::RefreshStatus = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, success);
+
+    let failure =
+        moo::daemon::service::RefreshStatus::Failed(moo::daemon::service::StartupFeedFailure {
+            kind: moo::daemon::service::StartupFeedFailureKind::RuntimeError,
+            message: "refresh failed".into(),
+            previous_result_present: false,
+            failed_at_unix_ms: None,
+        });
+    let json = serde_json::to_string(&failure).unwrap();
+    let decoded: moo::daemon::service::RefreshStatus = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, failure);
+}
+
+#[test]
+fn daemon_status_roundtrip_with_last_refresh() {
+    let status = moo::DaemonStatus {
+        stats: moo::daemon::DaemonStats::default(),
+        subscriber_count: 0,
+        subscription_count: 0,
+        pending_unsubscribe_count: 0,
+        basic_quote_policy: moo::BasicQuotePolicyStats::default(),
+        order_book_policy: moo::OrderBookPolicyStats::default(),
+        ticker_policy: moo::TickerPolicyStats::default(),
+        kline_policy: moo::KlinePolicyStats::default(),
+        timeline_policy: moo::TimelinePolicyStats::default(),
+        startup_feed: moo::daemon::service::StartupFeedStatus::NotRun,
+        diagnostics: moo::daemon::DaemonDiagnosticsStatus {
+            startup_feed_force_fail: false,
+        },
+        last_refresh: moo::daemon::service::RefreshStatus::Success(
+            moo::daemon::service::StartupFeedAcquisitionResult {
+                total_candidates: 3,
+                watchlist_candidates: 2,
+                restored_candidates: 1,
+                open: 1,
+                closed: 2,
+                unknown: 0,
+                fallback: 0,
+                subscribed: 1,
+                skipped: 2,
+                decisions: vec![],
+            },
+        ),
+    };
+    let json = serde_json::to_string(&status).unwrap();
+    let decoded: moo::DaemonStatus = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, status);
 }

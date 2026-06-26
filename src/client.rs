@@ -528,6 +528,7 @@ mod tests {
                         diagnostics: crate::daemon::DaemonDiagnosticsStatus {
                             startup_feed_force_fail: false,
                         },
+                        last_refresh: crate::daemon::service::RefreshStatus::NotRun,
                     },
                 });
                 let bytes = codec.encode(&resp).unwrap();

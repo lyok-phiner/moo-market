@@ -692,6 +692,8 @@ pub struct DaemonStatus {
     pub startup_feed: crate::daemon::service::StartupFeedStatus,
     /// Diagnostic/override flags for operational safety visibility.
     pub diagnostics: DaemonDiagnosticsStatus,
+    /// Most recent runtime watchlist refresh result.
+    pub last_refresh: crate::daemon::service::RefreshStatus,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

@@ -189,14 +189,18 @@ pub(crate) async fn handle_request(
         }
         IpcRequest::RefreshWatchlist { request_id } => {
             tracing::info!(?request_id, "IPC RefreshWatchlist request");
-            match service.refresh_configured_watchlist_and_subscribe().await {
-                Ok(snapshot) => outbound
-                    .send(IpcMessage::Response(IpcResponse::RefreshWatchlistAck {
-                        request_id,
-                        snapshot,
-                    }))
-                    .await
-                    .map_err(|_| MooError::Internal("outbound channel closed".into())),
+            match service.refresh_watchlist_runtime().await {
+                Ok(result) => {
+                    let snapshot = service.watchlist_snapshot().await;
+                    outbound
+                        .send(IpcMessage::Response(IpcResponse::RefreshWatchlistAck {
+                            request_id,
+                            snapshot,
+                            result,
+                        }))
+                        .await
+                        .map_err(|_| MooError::Internal("outbound channel closed".into()))
+                }
                 Err(err) => outbound
                     .send(IpcMessage::Response(IpcResponse::SymbolViewError {
                         request_id,

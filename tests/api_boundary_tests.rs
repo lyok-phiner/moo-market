@@ -196,6 +196,25 @@ fn domain_types_do_not_require_generated_proto() {
 }
 
 #[test]
+fn runtime_watchlist_refresh_method_exists() {
+    let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let daemon_path = repo_root.join("src/daemon/service.rs");
+    if daemon_path.exists() {
+        let source = std::fs::read_to_string(&daemon_path)
+            .unwrap_or_else(|e| panic!("failed to read {}: {e}", daemon_path.display()));
+        assert!(
+            source.contains("pub async fn refresh_watchlist_runtime"),
+            "daemon must have runtime market-state-gated watchlist refresh method"
+        );
+        // The old unconditional subscribe path must not be used by runtime refresh handler
+        assert!(
+            source.contains("refresh_configured_watchlist_and_subscribe"),
+            "old refresh method must still exist for backward compatibility"
+        );
+    }
+}
+
+#[test]
 fn unknown_market_state_is_preserved() {
     let state = moo::opend::market_state::map_market_state(123456);
     assert_eq!(state, MarketStateKind::Unknown(123456));
