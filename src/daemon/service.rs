@@ -1991,8 +1991,15 @@ impl DaemonService {
                         ?security,
                         ?period,
                         error = %err,
-                        "GetCandlesView cache miss fetch failed"
+                        "GetCandlesView cache miss fetch failed; returning explicit error status"
                     );
+                    return CandlesView {
+                        symbol: security,
+                        period,
+                        items: Vec::new(),
+                        freshness: None,
+                        status: crate::FeedDataStatus::Failed,
+                    };
                 }
             }
         }

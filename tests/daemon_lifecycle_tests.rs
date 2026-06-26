@@ -40,6 +40,7 @@ struct FakeQuoteClient {
     subscribe_calls: Mutex<Vec<(Vec<Security>, Vec<SubType>)>>,
     unsubscribe_calls: Mutex<Vec<(Vec<Security>, Vec<SubType>)>>,
     unsubscribe_error: Mutex<Option<String>>,
+    fail_request_history_kline: std::sync::atomic::AtomicBool,
 }
 
 impl FakeQuoteClient {
@@ -203,7 +204,13 @@ impl DaemonQuoteClient for FakeQuoteClient {
                 + 'a,
         >,
     > {
+        let fail = self
+            .fail_request_history_kline
+            .load(std::sync::atomic::Ordering::SeqCst);
         Box::pin(async move {
+            if fail {
+                return Err(MooError::Internal("simulated fetch failure".into()));
+            }
             Ok(moo::opend::request_history_kline::GetHistoryKlineResult {
                 security,
                 period,

@@ -162,4 +162,10 @@ mod tests {
         let c2s = req.c2s;
         assert_eq!(c2s.rehab_type, crate::opend::get_kline::DEFAULT_REHAB_TYPE);
     }
+
+    #[test]
+    fn qot_request_history_kl_proto_id_default_is_3103() {
+        let id = super::qot_request_history_kl_proto_id();
+        assert_eq!(id, 3103, "Qot_RequestHistoryKL default must be 3103");
+    }
 }

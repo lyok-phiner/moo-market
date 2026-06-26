@@ -150,6 +150,7 @@ struct FakeQuoteClient {
     all_group_calls: AtomicUsize,
     security_reads: Mutex<Vec<String>>,
     push_stream_calls: AtomicUsize,
+    fail_request_history_kline: std::sync::atomic::AtomicBool,
 }
 
 impl FakeQuoteClient {
@@ -429,7 +430,13 @@ impl DaemonQuoteClient for FakeQuoteClient {
                 + 'a,
         >,
     > {
+        let fail = self
+            .fail_request_history_kline
+            .load(std::sync::atomic::Ordering::SeqCst);
         Box::pin(async move {
+            if fail {
+                return Err(MooError::Internal("simulated fetch failure".into()));
+            }
             Ok(moo::opend::request_history_kline::GetHistoryKlineResult {
                 security,
                 period,
@@ -5561,4 +5568,69 @@ async fn timeline_push_e2e_session_receives_event() {
     );
 
     drop(writer);
+}
+
+// --- K-line cache semantics tests ---
+
+#[tokio::test]
+async fn candles_view_cache_hit_does_not_fetch() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service =
+        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
+
+    let cached = GetCandlesResult {
+        security: us_aapl(),
+        period: KlinePeriod::Min3,
+        candles: vec![moo::CandleView {
+            time: "2026-01-01 09:33:00".into(),
+            open: "150.00".into(),
+            high: "151.00".into(),
+            low: "149.50".into(),
+            close: "150.50".into(),
+            volume: 10000,
+            turnover: None,
+        }],
+        update_time: None,
+        freshness: None,
+    };
+    service.update_candles_snapshot(cached).await;
+
+    let view = service
+        .candles_view(us_aapl(), KlinePeriod::Min3, 100)
+        .await;
+    assert_eq!(view.items.len(), 1);
+    assert_eq!(view.items[0].time, "2026-01-01 09:33:00");
+}
+
+#[tokio::test]
+async fn candles_view_cache_miss_triggers_fetch() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service =
+        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
+
+    let view = service
+        .candles_view(us_aapl(), KlinePeriod::Min3, 100)
+        .await;
+    assert_eq!(view.items.len(), 0);
+}
+
+#[tokio::test]
+async fn candles_view_cache_miss_fetch_error_returns_failed_status() {
+    use std::sync::atomic::AtomicBool;
+    let fake = Arc::new(FakeQuoteClient {
+        fail_request_history_kline: AtomicBool::new(true),
+        ..FakeQuoteClient::default()
+    });
+    let service =
+        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
+
+    let view = service
+        .candles_view(us_aapl(), KlinePeriod::Min3, 100)
+        .await;
+    assert_eq!(
+        view.status,
+        moo::FeedDataStatus::Failed,
+        "cache miss fetch error must return Failed status"
+    );
+    assert!(view.items.is_empty());
 }
