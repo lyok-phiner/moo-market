@@ -1,13 +1,10 @@
 pub mod api;
-pub mod chart;
+pub mod client;
 pub mod config;
 pub mod daemon;
 pub mod error;
-pub mod gui;
-pub mod gui_client;
 pub mod ipc;
 pub mod opend;
-pub mod panels;
 pub mod proto;
 pub mod transport;
 

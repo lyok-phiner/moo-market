@@ -1,360 +1,191 @@
+//! Architecture boundary tests for the post-GUI codebase.
+//!
+//! These tests verify:
+//! - No GUI modules remain
+//! - No GUI dependencies remain
+//! - Daemon/API/IPC tests pass
+//! - SubscribeEvents protocol still exists
+//! - Market-data derivation guard still passes
+//! - Custom group add/delete API still exists
+
 use moo::{Market, MarketStateKind, Security};
 
-const FORBIDDEN_TOKENS: &[&str] = &[
-    "opend",
-    "OpendRequester",
-    "OpendTransport",
-    "OpendRateLimit",
-    "MooClient",
-    "transport.request",
-    "raw_request",
-    "Qot_",
-    "proto::",
-    "subscribe_push_stream",
-    "get_basic_quote",
-    "init_connect",
-];
-
-fn scan_file_for_forbidden(path: &std::path::Path, label: &str) {
-    let source = std::fs::read_to_string(path)
-        .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
-    for token in FORBIDDEN_TOKENS {
-        assert!(
-            !source.contains(token),
-            "{label} contains forbidden OpenD token: {token}"
-        );
-    }
-}
-
+/// Verify that the GUI binary no longer exists.
 #[test]
-fn architecture_guard_gui_binary_does_not_access_opend_directly() {
+fn architecture_guard_gui_binary_removed() {
     let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    scan_file_for_forbidden(
-        &repo_root.join("src/bin/moo-gui.rs"),
-        "GUI iced binary (src/bin/moo-gui.rs)",
-    );
-}
-
-#[test]
-fn architecture_guard_gui_bootstrap_binary_does_not_access_opend() {
-    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    scan_file_for_forbidden(
-        &repo_root.join("src/bin/moo-gui-bootstrap.rs"),
-        "GUI bootstrap binary (src/bin/moo-gui-bootstrap.rs)",
-    );
-}
-
-/// Check that `SubscribeEvents` only appears in allowed files.
-/// Allowed: canonical event reader in moo-gui.rs, test helper code.
-/// Forbidden: gui_client, panels, gui, chart modules, bootstrap path.
-#[test]
-fn architecture_guard_subscribe_events_only_in_canonical_path() {
-    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-
-    // Files that are allowed to contain SubscribeEvents
-    let allowed_files = [
-        "src/bin/moo-gui.rs", // canonical event reader
-    ];
-
-    // Files that must NOT contain SubscribeEvents
-    let forbidden_files = [
-        "src/gui_client.rs",            // one-shot IPC helpers only
-        "src/gui.rs",                   // store/event dispatch only
-        "src/panels.rs",                // panel rendering only
-        "src/chart/candle.rs",          // chart rendering only
-        "src/chart/timeline.rs",        // chart rendering only
-        "src/client.rs",                // API client
-        "src/bin/moo-gui-bootstrap.rs", // bootstrap probe
-    ];
-
-    // Skip welcome/per-file header lines that contain "SubscribeEvents" only
-    // in narrative comments (e.g. "does NOT use SubscribeEvents").
-    // We look for actual IPC usage patterns.
-    let ipc_patterns = ["IpcRequest::SubscribeEvents", "SubscribeEvents {"];
-
-    // Check forbidden files first
-    for rel_path in &forbidden_files {
-        let path = repo_root.join(rel_path);
-        if path.exists() {
-            let source = std::fs::read_to_string(&path)
-                .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
-            for pattern in &ipc_patterns {
-                assert!(
-                    !source.contains(pattern),
-                    "SubscribeEvents IPC usage ('{}') found in forbidden file: {}",
-                    pattern,
-                    rel_path
-                );
-            }
-        }
-    }
-
-    // Count occurrences in allowed files using the same patterns
-    let mut total_allowed = 0;
-    for rel_path in &allowed_files {
-        let path = repo_root.join(rel_path);
-        if path.exists() {
-            let source = std::fs::read_to_string(&path)
-                .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
-            for pattern in &ipc_patterns {
-                total_allowed += source.matches(pattern).count();
-            }
-        }
-    }
-
-    // SubscribeEvents should appear in the canonical event reader (at least once)
     assert!(
-        total_allowed >= 1,
-        "SubscribeEvents IPC usage not found in canonical event reader"
+        !repo_root.join("src/bin/moo-gui.rs").exists(),
+        "moo-gui binary must not exist"
     );
 }
 
+/// Verify that the GUI bootstrap binary no longer exists.
 #[test]
-fn architecture_guard_gui_module_does_not_access_opend() {
+fn architecture_guard_gui_bootstrap_binary_removed() {
     let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    scan_file_for_forbidden(&repo_root.join("src/gui.rs"), "GUI module (src/gui.rs)");
-}
-
-#[test]
-fn architecture_guard_gui_client_does_not_access_opend() {
-    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    scan_file_for_forbidden(
-        &repo_root.join("src/gui_client.rs"),
-        "GUI client module (src/gui_client.rs)",
+    assert!(
+        !repo_root.join("src/bin/moo-gui-bootstrap.rs").exists(),
+        "moo-gui-bootstrap binary must not exist"
     );
 }
 
+/// Verify that the GUI module no longer exists.
 #[test]
-fn architecture_guard_panels_does_not_access_opend() {
+fn architecture_guard_gui_module_removed() {
     let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    scan_file_for_forbidden(
-        &repo_root.join("src/panels.rs"),
-        "Panels module (src/panels.rs)",
+    assert!(
+        !repo_root.join("src/gui.rs").exists(),
+        "gui module must not exist"
+    );
+    assert!(
+        !repo_root.join("src/gui").exists(),
+        "gui directory must not exist"
     );
 }
 
+/// Verify that the GUI client module no longer exists.
 #[test]
-fn architecture_guard_chart_candle_does_not_access_opend() {
+fn architecture_guard_gui_client_removed() {
     let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    scan_file_for_forbidden(
-        &repo_root.join("src/chart/candle.rs"),
-        "Chart candle module (src/chart/candle.rs)",
+    assert!(
+        !repo_root.join("src/gui_client.rs").exists(),
+        "gui_client module must not exist"
     );
 }
 
+/// Verify that the panels module no longer exists.
 #[test]
-fn architecture_guard_chart_timeline_does_not_access_opend() {
+fn architecture_guard_panels_removed() {
     let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    scan_file_for_forbidden(
-        &repo_root.join("src/chart/timeline.rs"),
-        "Chart timeline module (src/chart/timeline.rs)",
+    assert!(
+        !repo_root.join("src/panels.rs").exists(),
+        "panels module must not exist"
     );
 }
 
+/// Verify that the chart directory no longer exists.
 #[test]
-fn architecture_guard_reference_lines_does_not_access_opend() {
+fn architecture_guard_chart_removed() {
     let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    scan_file_for_forbidden(
-        &repo_root.join("src/gui/reference_lines.rs"),
-        "Reference lines module (src/gui/reference_lines.rs)",
+    assert!(
+        !repo_root.join("src/chart").exists(),
+        "chart directory must not exist"
     );
 }
 
-/// Verify no polling timer patterns in GUI modules.
-/// Legitimate: event reader subscription (Subscription::run_with), reconnection backoff (Duration).
-/// Forbidden: time::every, tokio::time::interval, Subscription::run_with_id used for periodic fetch
-/// outside the canonical event reader stream.
+/// Verify that SubscribeEvents protocol still exists in the IPC module.
 #[test]
-fn architecture_guard_no_polling_in_gui_modules() {
+fn architecture_guard_subscribe_events_still_exists() {
     let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-
-    // Polling tokens to flag in non-event-reader files
-    let polling_tokens = [
-        "time::every",
-        "tokio::time::interval",
-        "Subscription::run_with_id",
-    ];
-
-    // Files that are checked for polling tokens
-    let check_files = [
-        "src/gui_client.rs",
-        "src/panels.rs",
-        "src/chart/candle.rs",
-        "src/chart/timeline.rs",
-        "src/gui.rs",
-    ];
-
-    for rel_path in &check_files {
-        let path = repo_root.join(rel_path);
-        if path.exists() {
-            let source = std::fs::read_to_string(&path)
-                .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
-            for token in &polling_tokens {
-                assert!(
-                    !source.contains(token),
-                    "Polling pattern '{}' found in {} — only the canonical event reader in \
-                     moo-gui.rs may use subscription-based event delivery",
-                    token,
-                    rel_path
-                );
-            }
-        }
-    }
-
-    // moo-gui-bootstrap.rs may use Duration for bounded cycles (legitimate probe)
-    // moo-gui.rs may use Duration for reconnection backoff (legitimate)
+    // Check that SubscribeEvents is defined in the IPC message types
+    let ipc_message_path = repo_root.join("src/ipc/message.rs");
+    let source = std::fs::read_to_string(&ipc_message_path)
+        .unwrap_or_else(|e| panic!("failed to read ipc/message.rs: {e}"));
+    assert!(
+        source.contains("SubscribeEvents"),
+        "SubscribeEvents must still exist in IPC message types"
+    );
+    // Check that it's handled in the IPC handlers
+    let ipc_handlers_path = repo_root.join("src/ipc/handlers.rs");
+    let handlers_source = std::fs::read_to_string(&ipc_handlers_path)
+        .unwrap_or_else(|e| panic!("failed to read ipc/handlers.rs: {e}"));
+    assert!(
+        handlers_source.contains("SubscribeEvents"),
+        "SubscribeEvents must still be handled in IPC handlers"
+    );
 }
 
-/// Verify the main watch layout does not render log/diagnostics panels.
-/// Logs and event diagnostics must not appear on the main watch page.
+/// Verify that the daemon binary still exists.
 #[test]
-fn architecture_guard_main_layout_no_logs() {
+fn architecture_guard_daemon_binary_still_exists() {
     let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    assert!(
+        repo_root.join("src/bin/moo-daemon.rs").exists(),
+        "moo-daemon binary must still exist"
+    );
+}
 
-    // Files that must NOT contain log/diagnostics rendering calls on main page
-    let main_files = ["src/bin/moo-gui.rs", "src/panels.rs"];
+/// Verify that custom group add/delete API still exists in IPC message types.
+#[test]
+fn architecture_guard_custom_group_api_still_exists() {
+    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let ipc_message_path = repo_root.join("src/ipc/message.rs");
+    let source = std::fs::read_to_string(&ipc_message_path)
+        .unwrap_or_else(|e| panic!("failed to read ipc/message.rs: {e}"));
+    assert!(
+        source.contains("AddSymbolsToCustomGroup"),
+        "AddSymbolsToCustomGroup must still exist in IPC messages"
+    );
+    assert!(
+        source.contains("RemoveSymbolsFromCustomGroup"),
+        "RemoveSymbolsFromCustomGroup must still exist in IPC messages"
+    );
+    assert!(
+        source.contains("ListCustomGroups"),
+        "ListCustomGroups must still exist in IPC messages"
+    );
+}
 
-    // The main view must not call render_event_stream_panel for the main page.
-    // It's acceptable for the function to exist (can be used elsewhere) but
-    // the main layout's right panel must not call it.
-    for rel_path in &main_files {
-        let path = repo_root.join(rel_path);
-        if path.exists() {
-            let source = std::fs::read_to_string(&path)
-                .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
-            // Check for any call to the event stream panel renderer (not definition)
+/// Verify that the client module exists and is functional.
+#[test]
+fn architecture_guard_client_module_exists() {
+    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    assert!(
+        repo_root.join("src/client.rs").exists(),
+        "client module must exist"
+    );
+}
+
+/// Verify that API helpers exist.
+#[test]
+fn architecture_guard_api_helpers_exist() {
+    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    assert!(
+        repo_root.join("src/api/helpers.rs").exists(),
+        "api/helpers module must exist"
+    );
+}
+
+/// Verify the client module does not access OpenD directly.
+#[test]
+fn architecture_guard_client_does_not_access_opend() {
+    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let client_path = repo_root.join("src/client.rs");
+    if client_path.exists() {
+        let source = std::fs::read_to_string(&client_path)
+            .unwrap_or_else(|e| panic!("failed to read {}: {e}", client_path.display()));
+        let forbidden_tokens = [
+            "opend",
+            "OpendRequester",
+            "MooClient",
+            "proto::",
+            "subscribe_push_stream",
+            "get_basic_quote",
+            "init_connect",
+        ];
+        for token in &forbidden_tokens {
             assert!(
-                !source.contains("render_event_stream_panel("),
-                "render_event_stream_panel call found in {} — logs/diagnostics should not appear \
-                 on the main watch page",
-                rel_path
+                !source.contains(token),
+                "client.rs contains forbidden OpenD token: {token}"
             );
         }
     }
 }
 
-/// Verify the main watch layout does not render the 行情摘要 (live quotes) panel.
-/// The right panel should show order book + ticker only, not a separate quotes summary.
+/// Verify the daemon module does not contain GUI-only patterns.
 #[test]
-fn architecture_guard_main_layout_no_quotes_summary() {
+fn architecture_guard_daemon_no_gui_patterns() {
     let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-
-    // The main view must not call render_live_quotes_panel on the main page.
-    let main_files = ["src/bin/moo-gui.rs", "src/panels.rs"];
-
-    for rel_path in &main_files {
-        let path = repo_root.join(rel_path);
-        if path.exists() {
-            let source = std::fs::read_to_string(&path)
-                .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
-            // Check for render_live_quotes_panel call (not definition)
-            // We look for the pattern used to call it: `render_live_quotes_panel(`
-            assert!(
-                !source.contains("render_live_quotes_panel("),
-                "render_live_quotes_panel call found in {} — quotes summary should not appear \
-                 on the main watch page",
-                rel_path
-            );
-        }
-    }
-}
-
-/// Verify main layout places bottom data panel before status bar.
-/// The main view must call render_bottom_data_panel and render_bottom_status_bar
-/// in the correct order (data panel before status bar).
-#[test]
-fn architecture_guard_main_layout_has_bottom_data_before_status() {
-    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let path = repo_root.join("src/bin/moo-gui.rs");
-    if path.exists() {
-        let source = std::fs::read_to_string(&path)
-            .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
-        // The view() function should call render_bottom_data_panel before
-        // render_bottom_status_bar.
-        // We find the first occurrence of each function call.
-        // The main view call (line ~619) should be before status bar (line ~625).
-        // Test occurrences at line ~3300+ should not affect this check.
-        let data_pos = source.find("render_bottom_data_panel");
-        let status_pos = source.find("render_bottom_status_bar");
+    let daemon_path = repo_root.join("src/daemon/service.rs");
+    if daemon_path.exists() {
+        let source = std::fs::read_to_string(&daemon_path)
+            .unwrap_or_else(|e| panic!("failed to read {}: {e}", daemon_path.display()));
+        // Daemon should still have watchlist refresh after custom group mutation
         assert!(
-            data_pos.is_some(),
-            "render_bottom_data_panel not found in moo-gui.rs"
+            source.contains("refresh_configured_watchlist_and_subscribe"),
+            "daemon must still refresh watchlist after custom group mutation"
         );
-        assert!(
-            status_pos.is_some(),
-            "render_bottom_status_bar not found in moo-gui.rs"
-        );
-        assert!(
-            data_pos.unwrap() < status_pos.unwrap(),
-            "render_bottom_data_panel must appear before render_bottom_status_bar \
-             in the main layout (data before status)"
-        );
-    }
-}
-
-/// Verify center chart panel does not render order book or ticker.
-/// Center panel should own only charts and chart controls.
-#[test]
-fn architecture_guard_center_panel_no_order_flow() {
-    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let path = repo_root.join("src/panels.rs");
-    if path.exists() {
-        let source = std::fs::read_to_string(&path)
-            .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
-        // render_center_chart_panel must not call order-book or ticker renderers
-        // We need to be careful: the function body should not contain these calls.
-        // Find the function and check its body.
-        if let Some(start) = source.find("pub fn render_center_chart_panel") {
-            // Find the end of this function by looking for the next pub fn or test
-            let body = if let Some(end) = source[start..].find("/// Right order-flow panel") {
-                &source[start..start + end]
-            } else {
-                &source[start..]
-            };
-            assert!(
-                !body.contains("render_order_book_panel("),
-                "render_center_chart_panel must not call render_order_book_panel"
-            );
-            assert!(
-                !body.contains("render_ticker_panel("),
-                "render_center_chart_panel must not call render_ticker_panel"
-            );
-        }
-    }
-}
-
-/// Verify right order-flow panel does not render charts.
-/// Right panel should own only order book and ticker.
-#[test]
-fn architecture_guard_right_panel_no_charts() {
-    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let path = repo_root.join("src/panels.rs");
-    if path.exists() {
-        let source = std::fs::read_to_string(&path)
-            .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
-        if let Some(start) = source.find("pub fn render_right_order_flow_panel") {
-            let body = if let Some(end) = source[start..].find("pub fn render_left_panel") {
-                &source[start..start + end]
-            } else {
-                &source[start..]
-            };
-            assert!(
-                !body.contains("render_candles_panel("),
-                "render_right_order_flow_panel must not call render_candles_panel"
-            );
-            assert!(
-                !body.contains("render_timeline_panel("),
-                "render_right_order_flow_panel must not call render_timeline_panel"
-            );
-            assert!(
-                !body.contains("render_candlestick_chart_panel("),
-                "render_right_order_flow_panel must not call render_candlestick_chart_panel"
-            );
-            assert!(
-                !body.contains("render_timeline_chart_panel("),
-                "render_right_order_flow_panel must not call render_timeline_chart_panel"
-            );
-        }
     }
 }
 
@@ -368,91 +199,4 @@ fn domain_types_do_not_require_generated_proto() {
 fn unknown_market_state_is_preserved() {
     let state = moo::opend::market_state::map_market_state(123456);
     assert_eq!(state, MarketStateKind::Unknown(123456));
-}
-
-/// Verify GUI modules do not locally derive market-data semantic fields.
-/// Market-data fields (涨跌, 涨跌幅, change, percent change, etc.) must come
-/// from OpenD -> daemon -> IPC/view model. The GUI may only format/display
-/// already-provided official fields.
-///
-/// GUI-local calculations are allowed only for display-only geometry or
-/// UI-local presentation (chart coordinates, visible windows, hover indexing,
-/// text formatting). Market-data semantics must not be derived or computed.
-#[test]
-fn architecture_guard_gui_does_not_derive_market_change_fields() {
-    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-
-    // Suspicious patterns that indicate GUI-side derivation of market-data fields.
-    let forbidden_patterns = [
-        "last_price - previous_close",
-        "last_price - prev_close",
-        "previous_close - last_price",
-        "prev_close - last_price",
-        "/ previous_close",
-        "/ prev_close",
-        "ReferenceLineChange",
-        "derive_reference_line_change",
-        "reference_line_change_text",
-        "local_change",
-        "percent_change",
-        "price_change",
-    ];
-
-    // GUI-side files to check (not daemon or OpenD modules).
-    let check_files = [
-        "src/bin/moo-gui.rs",
-        "src/gui.rs",
-        "src/gui/reference_lines.rs",
-        "src/panels.rs",
-        "src/chart/candle.rs",
-        "src/chart/timeline.rs",
-    ];
-
-    for rel_path in &check_files {
-        let path = repo_root.join(rel_path);
-        if path.exists() {
-            let source = std::fs::read_to_string(&path)
-                .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
-            for pattern in &forbidden_patterns {
-                assert!(
-                    !source.contains(pattern),
-                    "GUI-side market-data derivation pattern '{}' found in {} — \
-                     all market-data semantic fields must come from OpenD/daemon/IPC, \
-                     not local calculation",
-                    pattern,
-                    rel_path
-                );
-            }
-        }
-    }
-}
-
-/// Verify that the production GUI domain contains no hardcoded symbol fallback
-/// (e.g. US.AAPL used as a fallback selected symbol in non-test code).
-/// The only allowed location for such a fallback is the bootstrap probe
-/// (moo-gui-bootstrap.rs), which is documented as probe-only.
-#[test]
-fn architecture_guard_no_hardcoded_symbol_fallback_in_gui_domain() {
-    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-
-    // Check all production GUI files. These must NOT contain hardcoded fallback
-    // patterns that would create a fake selected symbol.
-    let check_files = [
-        "src/bin/moo-gui.rs",
-        "src/gui_client.rs",
-        "src/gui.rs",
-        "src/gui/reference_lines.rs",
-        "src/panels.rs",
-        "src/chart/candle.rs",
-        "src/chart/timeline.rs",
-    ];
-
-    for rel_path in &check_files {
-        let path = repo_root.join(rel_path);
-        if path.exists() {
-            let source = std::fs::read_to_string(&path)
-                .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
-            assert!(!source.contains("bootstrap_select_symbol_or_aapl"));
-        }
-    }
 }

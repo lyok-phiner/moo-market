@@ -4261,7 +4261,7 @@ fn architecture_guard_forbids_direct_transport_request_outside_requester() {
 }
 
 #[test]
-fn architecture_guard_gui_view_module_does_not_bypass_daemon_boundary() {
+fn architecture_guard_daemon_view_module_does_not_bypass_daemon_boundary() {
     let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let view_path = repo_root.join("src/daemon/view.rs");
     let source = std::fs::read_to_string(view_path).expect("view source readable");
@@ -4275,13 +4275,13 @@ fn architecture_guard_gui_view_module_does_not_bypass_daemon_boundary() {
     ] {
         assert!(
             !source.contains(forbidden),
-            "GUI-facing view module contains forbidden boundary token: {forbidden}"
+            "Daemon view module contains forbidden boundary token: {forbidden}"
         );
     }
 }
 
 #[test]
-fn architecture_guard_gui_ipc_types_do_not_depend_on_gui_or_raw_proto() {
+fn architecture_guard_ipc_types_do_not_depend_on_gui_or_raw_proto() {
     let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let message = std::fs::read_to_string(repo_root.join("src/ipc/message.rs"))
         .expect("IPC message source readable");
