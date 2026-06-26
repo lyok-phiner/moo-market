@@ -63,13 +63,13 @@ impl CandleVisibleWindow {
         }
     }
 
-    /// Return the user-facing Chinese label.
+    /// Return the user-facing label.
     pub fn label(&self) -> &'static str {
         match self {
-            CandleVisibleWindow::Last60 => "60根",
-            CandleVisibleWindow::Last120 => "120根",
-            CandleVisibleWindow::Last240 => "240根",
-            CandleVisibleWindow::All => "全部",
+            CandleVisibleWindow::Last60 => "60",
+            CandleVisibleWindow::Last120 => "120",
+            CandleVisibleWindow::Last240 => "240",
+            CandleVisibleWindow::All => "All",
         }
     }
 }
@@ -2492,11 +2492,11 @@ mod tests {
     }
 
     #[test]
-    fn visible_window_labels_are_chinese() {
-        assert_eq!(CandleVisibleWindow::Last60.label(), "60根");
-        assert_eq!(CandleVisibleWindow::Last120.label(), "120根");
-        assert_eq!(CandleVisibleWindow::Last240.label(), "240根");
-        assert_eq!(CandleVisibleWindow::All.label(), "全部");
+    fn visible_window_labels_are_english() {
+        assert_eq!(CandleVisibleWindow::Last60.label(), "60");
+        assert_eq!(CandleVisibleWindow::Last120.label(), "120");
+        assert_eq!(CandleVisibleWindow::Last240.label(), "240");
+        assert_eq!(CandleVisibleWindow::All.label(), "All");
     }
 
     #[test]

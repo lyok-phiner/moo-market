@@ -16,6 +16,19 @@ use crate::gui::*;
 use crate::KlinePeriod;
 
 // ---------------------------------------------------------------------------
+// Manage mode toggle for watchlist panel
+// ---------------------------------------------------------------------------
+
+/// Whether the watchlist panel is in normal watch mode or manage (add/delete) mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WatchlistMode {
+    /// Normal watch mode: no add/input/delete controls.
+    Watch,
+    /// Manage mode: shows add input, delete buttons, done button.
+    Manage,
+}
+
+// ---------------------------------------------------------------------------
 // Selected-symbol panel data (rendering context)
 // ---------------------------------------------------------------------------
 
@@ -56,127 +69,6 @@ pub struct RightPanelData<'a, M> {
 // ---------------------------------------------------------------------------
 // Left panel
 // ---------------------------------------------------------------------------
-
-#[allow(clippy::too_many_arguments)]
-pub fn render_left_panel<'a, M>(
-    wl: &'a GuiWatchlistSummary,
-    watchlist_input: &'a str,
-    watchlist_error: Option<&'a str>,
-    _watchlist_market: crate::Market,
-    watchlist_add_pending: bool,
-    watchlist_remove_pending: &'a HashSet<crate::Security>,
-    on_symbol_select: impl Fn(crate::Security) -> M + 'a,
-    on_watchlist_input_changed: impl Fn(String) -> M + 'a,
-    on_watchlist_add: impl Fn() -> M + 'a,
-    on_watchlist_remove: impl Fn(crate::Security) -> M + 'a,
-    _on_watchlist_market_selected: impl Fn(crate::Market) -> M + 'a,
-) -> Column<'a, M>
-where
-    M: Clone + Send + 'static,
-{
-    let mut col = Column::new().spacing(4).width(260);
-
-    col = col.push(text("Watchlist").size(16));
-
-    // Compute clear message before on_input consumes the closure
-    let clear_msg = if !watchlist_input.is_empty() {
-        Some(on_watchlist_input_changed(String::new()))
-    } else {
-        None
-    };
-    let input_widget = iced::widget::text_input(watchlist_input_placeholder(), watchlist_input)
-        .on_input(on_watchlist_input_changed)
-        .on_submit(on_watchlist_add())
-        .size(14);
-    let add_label = watchlist_add_button_label(watchlist_add_pending);
-    let mut add_btn = button(text(add_label).size(12)).style(iced::widget::button::primary);
-    if !watchlist_add_pending {
-        add_btn = add_btn.on_press(on_watchlist_add());
-    }
-    // Clear button — only show when input has text
-    let mut clear_btn =
-        button(text(watchlist_clear_button_label()).size(12)).style(iced::widget::button::text);
-    if let Some(msg) = clear_msg {
-        clear_btn = clear_btn.on_press(msg);
-    }
-    col = col.push(
-        iced::widget::Row::new()
-            .spacing(4)
-            .push(input_widget)
-            .push(clear_btn)
-            .push(add_btn),
-    );
-
-    // Error display
-    if let Some(err) = watchlist_error {
-        col = col.push(
-            text(err)
-                .size(12)
-                .color(iced::Color::from_rgb(1.0, 0.3, 0.3)),
-        );
-    }
-
-    if let Some(msg) = &wl.empty_message {
-        col = col.push(text(msg).color(iced::Color::from_rgb(0.6, 0.6, 0.6)));
-    }
-
-    // Empty watchlist onboarding
-    if wl.total_symbols == 0 {
-        col = col.push(
-            text(empty_watchlist_onboarding_text())
-                .size(12)
-                .color(iced::Color::from_rgb(0.6, 0.6, 0.6)),
-        );
-    }
-
-    for g in &wl.groups {
-        let header = if g.symbol_count == 0 {
-            format!("  {} (0 symbols)", g.name)
-        } else {
-            format!("  {} ({} symbols)", g.name, g.symbol_count)
-        };
-        col = col.push(text(header).size(14));
-        for sel_sym in &g.symbols_preview {
-            let sec = sel_sym.security.clone();
-            let label = if sel_sym.selected {
-                format!("  ▶ {} ◀", sel_sym.label)
-            } else {
-                format!("    {}", sel_sym.label)
-            };
-            let sym_row = iced::widget::Row::new()
-                .spacing(4)
-                .push(
-                    button(text(label).size(13))
-                        .on_press(on_symbol_select(sec.clone()))
-                        .style(if sel_sym.selected {
-                            iced::widget::button::primary
-                        } else {
-                            iced::widget::button::text
-                        }),
-                )
-                .push({
-                    let is_remove_pending = watchlist_remove_pending.contains(&sec);
-                    let mut rm_btn = button(text("✕").size(10)).style(iced::widget::button::danger);
-                    if !is_remove_pending {
-                        rm_btn = rm_btn.on_press(on_watchlist_remove(sec));
-                    }
-                    rm_btn
-                });
-            col = col.push(sym_row);
-        }
-        if g.truncated {
-            col = col.push(
-                text(format!(
-                    "    ... and {} more",
-                    g.symbol_count - g.symbols_preview.len()
-                ))
-                .size(13)
-                .color(iced::Color::from_rgb(0.5, 0.5, 0.5)),
-            );
-        }
-    }
-    col
-}
 
 // ---------------------------------------------------------------------------
 // Right panel
@@ -298,19 +190,115 @@ where
     col
 }
 
-/// Full right panel (legacy, for compatibility). Uses the new sub-panels.
-pub fn render_right_panel<'a, M>(rpd: RightPanelData<'a, M>) -> Column<'a, M>
+#[allow(clippy::too_many_arguments)]
+pub fn render_left_panel<'a, M>(
+    wl: &'a GuiWatchlistSummary,
+    watchlist_input: &'a str,
+    watchlist_error: Option<&'a str>,
+    _watchlist_market: crate::Market,
+    watchlist_add_pending: bool,
+    _watchlist_remove_pending: &'a HashSet<crate::Security>,
+    on_symbol_select: impl Fn(crate::Security) -> M + 'a,
+    on_watchlist_input_changed: impl Fn(String) -> M + 'a,
+    on_watchlist_add: impl Fn() -> M + 'a,
+    _on_watchlist_remove: impl Fn(crate::Security) -> M + 'a,
+    _on_watchlist_market_selected: impl Fn(crate::Market) -> M + 'a,
+) -> Column<'a, M>
 where
-    M: Clone + Send + 'static + std::fmt::Debug,
+    M: Clone + Send + 'static,
 {
-    // Legacy: keep old behavior but use new sub-panels
-    let mut col = Column::new().spacing(4).width(480);
-    col = col.push(render_center_chart_panel(&rpd));
-    col = col.push(render_right_order_flow_panel(
-        rpd.order_book_store,
-        rpd.ticker_store,
-        rpd.selected_symbol,
-    ));
+    let mut col = Column::new().spacing(4).width(260);
+
+    // Watchlist header — no Manage toggle in v1, add/delete at bottom
+    col = col.push(text("Watchlist").size(16));
+
+    if let Some(msg) = &wl.empty_message {
+        col = col.push(text(msg).color(iced::Color::from_rgb(0.6, 0.6, 0.6)));
+    }
+
+    // Empty watchlist state
+    if wl.total_symbols == 0 {
+        col = col.push(
+            text("No symbols in this watchlist.")
+                .size(12)
+                .color(iced::Color::from_rgb(0.6, 0.6, 0.6)),
+        );
+        return col;
+    }
+
+    // Watchlist groups
+    for g in &wl.groups {
+        let header = if g.symbol_count == 0 {
+            format!("  {} (0 symbols)", g.name)
+        } else {
+            format!("  {} ({} symbols)", g.name, g.symbol_count)
+        };
+        col = col.push(text(header).size(14));
+        for sel_sym in &g.symbols_preview {
+            let sec = sel_sym.security.clone();
+            let label = if sel_sym.selected {
+                format!("  ▶ {} ◀", sel_sym.label)
+            } else {
+                format!("    {}", sel_sym.label)
+            };
+            let sym_btn = button(text(label).size(13))
+                .on_press(on_symbol_select(sec))
+                .style(if sel_sym.selected {
+                    iced::widget::button::primary
+                } else {
+                    iced::widget::button::text
+                });
+            col = col.push(sym_btn);
+        }
+        if g.truncated {
+            col = col.push(
+                text(format!(
+                    "    ... and {} more",
+                    g.symbol_count - g.symbols_preview.len()
+                ))
+                .size(13)
+                .color(iced::Color::from_rgb(0.5, 0.5, 0.5)),
+            );
+        }
+    }
+
+    // Error display
+    if let Some(err) = watchlist_error {
+        col = col.push(
+            text(err)
+                .size(12)
+                .color(iced::Color::from_rgb(1.0, 0.3, 0.3)),
+        );
+    }
+
+    // Compute clear message before on_input consumes the closure
+    let clear_msg = if !watchlist_input.is_empty() {
+        Some(on_watchlist_input_changed(String::new()))
+    } else {
+        None
+    };
+    // Add input and controls at the bottom (reduced visual weight)
+    let mut add_row = iced::widget::Row::new().spacing(4);
+    let input_widget = iced::widget::text_input(watchlist_input_placeholder(), watchlist_input)
+        .on_input(on_watchlist_input_changed)
+        .on_submit(on_watchlist_add())
+        .size(12);
+    add_row = add_row.push(input_widget);
+    let add_label = watchlist_add_button_label(watchlist_add_pending);
+    let mut add_btn = button(text(add_label).size(11)).style(iced::widget::button::primary);
+    if !watchlist_add_pending {
+        add_btn = add_btn.on_press(on_watchlist_add());
+    }
+    add_row = add_row.push(add_btn);
+    // Clear button only when input has text
+    if let Some(msg) = clear_msg {
+        let clear_btn = button(text("Clear").size(11))
+            .on_press(msg)
+            .style(iced::widget::button::text);
+        add_row = add_row.push(clear_btn);
+    }
+    col = col.push(add_row);
+
     col
 }
 
@@ -460,9 +448,9 @@ where
         Some(visible_window),
         on_window,
     )
-    .placeholder("显示")
+    .placeholder("Window")
     .width(Length::Shrink);
-    col = col.push(row![text("Window:").size(13), window_pick].spacing(4));
+    col = col.push(row![text("Window").size(13), window_pick].spacing(4));
 
     col = col.push(candle::render_candlestick_chart_panel(
         &store.items,
@@ -474,7 +462,7 @@ where
 
     if store.items.is_empty() {
         col = col.push(
-            text("  No candles data yet.")
+            text("  No candle data")
                 .size(12)
                 .color(iced::Color::from_rgb(0.6, 0.6, 0.6)),
         );
@@ -692,12 +680,12 @@ pub fn bottom_data_tab_label(tab: BottomDataTab) -> &'static str {
 
 /// User-facing column headers for the K-line data table.
 pub fn candle_table_headers() -> [&'static str; 6] {
-    ["时间", "开盘", "最高", "最低", "收盘", "成交量"]
+    ["Time", "Open", "High", "Low", "Close", "Volume"]
 }
 
 /// User-facing column headers for the timeline data table.
 pub fn timeline_table_headers() -> [&'static str; 4] {
-    ["时间", "价格", "均价", "成交量"]
+    ["Time", "Price", "Avg", "Volume"]
 }
 
 // ---------------------------------------------------------------------------
@@ -852,18 +840,18 @@ pub const WATCH_PERIODS: &[KlinePeriod] = &[
     KlinePeriod::Month,
 ];
 
-/// Return a Chinese label for a KlinePeriod for use in watch-layout UI.
-pub fn period_label_cn(p: KlinePeriod) -> &'static str {
+/// Return an English label for a KlinePeriod for use in watch-layout UI.
+pub fn period_label_en(p: KlinePeriod) -> &'static str {
     match p {
-        KlinePeriod::Min3 => "3分钟",
-        KlinePeriod::Min5 => "5分钟",
-        KlinePeriod::Min15 => "15分钟",
-        KlinePeriod::Min30 => "30分钟",
-        KlinePeriod::Min60 => "60分钟",
-        KlinePeriod::Min240 => "4小时",
-        KlinePeriod::Day => "日线",
-        KlinePeriod::Week => "周线",
-        KlinePeriod::Month => "月线",
+        KlinePeriod::Min3 => "3m",
+        KlinePeriod::Min5 => "5m",
+        KlinePeriod::Min15 => "15m",
+        KlinePeriod::Min30 => "30m",
+        KlinePeriod::Min60 => "60m",
+        KlinePeriod::Min240 => "4h",
+        KlinePeriod::Day => "Day",
+        KlinePeriod::Week => "Week",
+        KlinePeriod::Month => "Month",
         _ => "?",
     }
 }
@@ -975,16 +963,16 @@ mod tests {
     }
 
     #[test]
-    fn kline_period_display_uses_chinese_labels() {
-        assert_eq!(format!("{}", KlinePeriod::Min3), "3分钟");
-        assert_eq!(format!("{}", KlinePeriod::Min5), "5分钟");
-        assert_eq!(format!("{}", KlinePeriod::Min15), "15分钟");
-        assert_eq!(format!("{}", KlinePeriod::Min30), "30分钟");
-        assert_eq!(format!("{}", KlinePeriod::Min60), "60分钟");
-        assert_eq!(format!("{}", KlinePeriod::Min240), "4小时");
-        assert_eq!(format!("{}", KlinePeriod::Day), "日线");
-        assert_eq!(format!("{}", KlinePeriod::Week), "周线");
-        assert_eq!(format!("{}", KlinePeriod::Month), "月线");
+    fn kline_period_display_uses_english_labels() {
+        assert_eq!(format!("{}", KlinePeriod::Min3), "3m");
+        assert_eq!(format!("{}", KlinePeriod::Min5), "5m");
+        assert_eq!(format!("{}", KlinePeriod::Min15), "15m");
+        assert_eq!(format!("{}", KlinePeriod::Min30), "30m");
+        assert_eq!(format!("{}", KlinePeriod::Min60), "60m");
+        assert_eq!(format!("{}", KlinePeriod::Min240), "4h");
+        assert_eq!(format!("{}", KlinePeriod::Day), "Day");
+        assert_eq!(format!("{}", KlinePeriod::Week), "Week");
+        assert_eq!(format!("{}", KlinePeriod::Month), "Month");
         // Non-watch periods fall back to label()
         assert_eq!(format!("{}", KlinePeriod::Min1), "1m");
         assert_eq!(format!("{}", KlinePeriod::Quarter), "Quarter");
@@ -992,11 +980,11 @@ mod tests {
     }
 
     #[test]
-    fn period_label_cn_returns_chinese_labels() {
-        assert_eq!(period_label_cn(KlinePeriod::Min3), "3分钟");
-        assert_eq!(period_label_cn(KlinePeriod::Min240), "4小时");
-        assert_eq!(period_label_cn(KlinePeriod::Day), "日线");
-        assert_eq!(period_label_cn(KlinePeriod::Min1), "?"); // not in watch list
+    fn period_label_en_returns_english_labels() {
+        assert_eq!(period_label_en(KlinePeriod::Min3), "3m");
+        assert_eq!(period_label_en(KlinePeriod::Min240), "4h");
+        assert_eq!(period_label_en(KlinePeriod::Day), "Day");
+        assert_eq!(period_label_en(KlinePeriod::Min1), "?"); // not in watch list
     }
 
     #[test]

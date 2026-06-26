@@ -3574,9 +3574,9 @@ mod tests {
     }
 
     #[test]
-    fn bottom_data_candle_table_headers_are_cn() {
+    fn bottom_data_candle_table_headers_are_english() {
         let headers = panels::candle_table_headers();
-        assert_eq!(headers, ["时间", "开盘", "最高", "最低", "收盘", "成交量"]);
+        assert_eq!(headers, ["Time", "Open", "High", "Low", "Close", "Volume"]);
         for h in &headers {
             assert!(
                 !h.contains("log") && !h.contains("debug") && !h.contains("event"),
@@ -3586,9 +3586,9 @@ mod tests {
     }
 
     #[test]
-    fn bottom_data_timeline_table_headers_are_cn() {
+    fn bottom_data_timeline_table_headers_are_english() {
         let headers = panels::timeline_table_headers();
-        assert_eq!(headers, ["时间", "价格", "均价", "成交量"]);
+        assert_eq!(headers, ["Time", "Price", "Avg", "Volume"]);
         for h in &headers {
             assert!(
                 !h.contains("log") && !h.contains("debug") && !h.contains("event"),

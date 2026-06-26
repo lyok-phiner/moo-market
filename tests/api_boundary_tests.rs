@@ -333,7 +333,7 @@ fn architecture_guard_right_panel_no_charts() {
         let source = std::fs::read_to_string(&path)
             .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
         if let Some(start) = source.find("pub fn render_right_order_flow_panel") {
-            let body = if let Some(end) = source[start..].find("/// Full right panel") {
+            let body = if let Some(end) = source[start..].find("pub fn render_left_panel") {
                 &source[start..start + end]
             } else {
                 &source[start..]
