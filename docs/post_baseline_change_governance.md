@@ -1,0 +1,106 @@
+# Post-Baseline Development Change Governance
+
+## Purpose
+
+This document defines the review and acceptance process for all changes after the Phase 164 operational baseline was frozen.
+
+Any change that touches daemon startup, subscription, market-state, K-line, diagnostics, or persistence semantics **must** go through this process before code is written.
+
+## Scope: what counts as a baseline-sensitive change
+
+A change is baseline-sensitive if it affects any of these accepted invariants:
+
+1. Daemon startup flow (config loading, OpenD connection, InitConnect).
+2. Watchlist/custom group loading.
+3. Persisted subscription intent loading and reconciliation.
+4. Candidate universe construction and deduplication by full `Security`.
+5. Market-state gating authority (`Qot_GetMarketState = 3223`).
+6. Startup auto-subscribe logic (Open only; SkipAutoSubscribe for Closed/Unknown).
+7. `GetCandlesView` fetch-on-miss path (`Qot_RequestHistoryKL = 3103`).
+8. `Qot_GetKL = 3110` prohibition in daemon fetch-on-miss.
+9. `GetStatus` observability fields and shapes.
+10. `StartupFeedStatus` and `StartupFeedFailureKind` semantics.
+11. Diagnostics visibility (`DaemonDiagnosticsStatus`).
+12. Persistence write behavior.
+13. No GUI, no local market-data calculation, no polling/retry loops.
+14. Daemon business hardcoding rules.
+
+Changes limited to documentation, test-only code, examples, governance files, or CI/quality infrastructure are **not** baseline-sensitive.
+
+## Required proposal format
+
+Before writing code for a baseline-sensitive change, create a task spec under `tasks/` following the template at `tasks/templates/phase-change-proposal-template.md`.
+
+The proposal must be reviewed before implementation begins.
+
+## Required official-source verification
+
+For any change involving OpenD protocol IDs, fields, enum meanings, API support, version differences, or request/response shapes:
+
+1. Check official MooMoo/Futu OpenD documentation or verified project proto/source evidence.
+2. Put the confirmed value in the phase task spec.
+3. Add or update docs/tests so the same uncertainty cannot reappear.
+4. Never guess protocol IDs.
+
+## Required runtime evidence for behavior changes
+
+Every phase that changes daemon behavior must provide runtime evidence:
+
+- Normal daemon session with `GetStatus` output.
+- Diagnostic force-fail session if startup feed behavior changed.
+- K-line verification for affected symbols/periods.
+- Any other evidence specific to the change.
+
+Runtime evidence must be from a real OpenD connection, not mocked.
+
+## Required report contents
+
+Every phase report must include:
+
+1. Pre-flight `git status --short`.
+2. Baseline commit hash.
+3. `code/AGENTS.md` read confirmation.
+4. Files changed/added.
+5. Official-source verification section (if protocol/API behavior touched).
+6. Runtime verification section.
+7. Quality gate table.
+8. No-GUI confirmation.
+9. No local market-data calculation confirmation.
+10. No polling/retry-loop confirmation.
+11. Known remaining risks or `None`.
+12. Actual commit hash.
+13. Final `git status --short`.
+
+Use the template at `reports/templates/phase-report-template.md`.
+
+## Required review outcomes
+
+| Outcome | Meaning |
+|---|---|
+| `ACCEPTED` | Proposal accepted, work may proceed. |
+| `RESOLVED` | Phase completed successfully. All deliverables met. |
+| `PARTIAL` | Phase completed but some deliverables are deferred or incomplete. Next phase required. |
+| `NEEDS FIX` | Phase completed but a specific defect must be addressed in the next phase. |
+| `BLOCKED` | Phase cannot proceed due to external dependency or unresolved conflict. |
+
+## Conditions that force a follow-up phase
+
+A follow-up phase is required when:
+
+- `PARTIAL` or `NEEDS FIX` outcome is assigned.
+- A new accepted invariant is added that needs dedicated test/guard coverage.
+- Runtime evidence reveals an issue that needs separate investigation.
+- Documentation was deferred.
+
+## Conditions that block acceptance
+
+A phase is blocked when:
+
+- `code/AGENTS.md` was not read before implementation.
+- Protocol IDs were guessed without official-source verification.
+- Runtime evidence does not match the claimed behavior.
+- Quality gates fail.
+- `git status --short` is not clean at report time.
+- No report file was created.
+- Daemon behavior was changed without a proposal.
+- Baseline-sensitive behavior was changed without following this governance process.
