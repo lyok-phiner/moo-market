@@ -125,6 +125,25 @@ pub trait DaemonQuoteClient: DaemonWatchlistClient + Send + Sync {
         limit: i32,
     ) -> Pin<Box<dyn Future<Output = Result<GetCandlesResult, MooError>> + Send + 'a>>;
 
+    fn request_history_kline<'a>(
+        &'a self,
+        security: Security,
+        period: KlinePeriod,
+        begin_time: &'a str,
+        end_time: &'a str,
+        max_count: i32,
+    ) -> Pin<
+        Box<
+            dyn Future<
+                    Output = Result<
+                        crate::opend::request_history_kline::GetHistoryKlineResult,
+                        MooError,
+                    >,
+                > + Send
+                + 'a,
+        >,
+    >;
+
     fn get_timeline<'a>(
         &'a self,
         security: Security,
@@ -216,6 +235,29 @@ impl DaemonQuoteClient for MooClient {
         limit: i32,
     ) -> Pin<Box<dyn Future<Output = Result<GetCandlesResult, MooError>> + Send + 'a>> {
         Box::pin(MooClient::get_candles(self, security, period, limit))
+    }
+
+    fn request_history_kline<'a>(
+        &'a self,
+        security: Security,
+        period: KlinePeriod,
+        begin_time: &'a str,
+        end_time: &'a str,
+        max_count: i32,
+    ) -> Pin<
+        Box<
+            dyn Future<
+                    Output = Result<
+                        crate::opend::request_history_kline::GetHistoryKlineResult,
+                        MooError,
+                    >,
+                > + Send
+                + 'a,
+        >,
+    > {
+        Box::pin(MooClient::request_history_kline(
+            self, security, period, begin_time, end_time, max_count,
+        ))
     }
 
     fn get_timeline<'a>(
@@ -1091,18 +1133,33 @@ impl DaemonService {
             }
         }
 
-        match self.client.get_candles(security.clone(), period, 200).await {
+        // Use Qot_RequestHistoryKL (3103) which is supported on OpenD v10.7
+        let begin = "2026-01-01 00:00:00";
+        let end = "2026-12-31 23:59:59";
+        match self
+            .client
+            .request_history_kline(security.clone(), period, begin, end, 200)
+            .await
+        {
             Ok(result) => {
-                let key = (result.security.clone(), result.period);
+                let candles: Vec<crate::CandleView> = result.candles;
+                let get_candles_result = crate::GetCandlesResult {
+                    security: security.clone(),
+                    period,
+                    candles,
+                    update_time: None,
+                    freshness: result.freshness,
+                };
+                let key = (security.clone(), period);
                 let mut inner = self.inner.lock().await;
-                inner.candles_cache.insert(key, result);
+                inner.candles_cache.insert(key, get_candles_result);
             }
             Err(err) => {
                 tracing::warn!(
                     ?security,
                     ?period,
                     error = %err,
-                    "Candles cache refresh failed during EnsureSymbolFeeds"
+                    "Candles cache refresh failed via RequestHistoryKL"
                 );
             }
         }
@@ -1897,6 +1954,49 @@ impl DaemonService {
         period: KlinePeriod,
         limit: usize,
     ) -> CandlesView {
+        // Check cache first
+        let has_cached = {
+            let inner = self.inner.lock().await;
+            inner
+                .candles_cache
+                .contains_key(&(security.clone(), period))
+        };
+
+        if !has_cached {
+            // Fetch from OpenD on cache miss using Qot_RequestHistoryKL (3103)
+            let begin = "2026-01-01 00:00:00";
+            let end = "2026-12-31 23:59:59";
+            let max_count = limit.min(1000) as i32;
+            match self
+                .client
+                .request_history_kline(security.clone(), period, begin, end, max_count)
+                .await
+            {
+                Ok(result) => {
+                    let candles: Vec<crate::CandleView> = result.candles;
+                    let get_result = crate::GetCandlesResult {
+                        security: security.clone(),
+                        period,
+                        candles,
+                        update_time: None,
+                        freshness: result.freshness,
+                    };
+                    let mut inner = self.inner.lock().await;
+                    inner
+                        .candles_cache
+                        .insert((security.clone(), period), get_result);
+                }
+                Err(err) => {
+                    tracing::warn!(
+                        ?security,
+                        ?period,
+                        error = %err,
+                        "GetCandlesView cache miss fetch failed"
+                    );
+                }
+            }
+        }
+
         let inner = self.inner.lock().await;
         let requested = inner
             .feed_leases

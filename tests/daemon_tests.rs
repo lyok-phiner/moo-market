@@ -411,6 +411,35 @@ impl DaemonQuoteClient for FakeQuoteClient {
         })
     }
 
+    fn request_history_kline<'a>(
+        &'a self,
+        security: Security,
+        period: KlinePeriod,
+        _begin_time: &'a str,
+        _end_time: &'a str,
+        _max_count: i32,
+    ) -> Pin<
+        Box<
+            dyn Future<
+                    Output = Result<
+                        moo::opend::request_history_kline::GetHistoryKlineResult,
+                        MooError,
+                    >,
+                > + Send
+                + 'a,
+        >,
+    > {
+        Box::pin(async move {
+            Ok(moo::opend::request_history_kline::GetHistoryKlineResult {
+                security,
+                period,
+                candles: Vec::new(),
+                freshness: None,
+                next_req_key: None,
+            })
+        })
+    }
+
     fn get_timeline<'a>(
         &'a self,
         security: Security,

@@ -4,8 +4,8 @@
 //! support the older one-shot request. Qot_RequestHistoryKL requires a begin time
 //! and end time, and supports pagination.
 //!
-//! Protocol ID: 3110 (official), but may differ on some server versions.
-//! Override with MOO_OVERRIDE_KL_PROTO_ID env var.
+//! Official protocol ID: 3103.
+//! Override with MOO_OVERRIDE_HISTORY_KL_PROTO_ID env var for server-specific differences.
 
 use prost::Message;
 
@@ -17,15 +17,17 @@ use crate::{
 
 use super::{get_kline::kline_period_to_kl_type, market_state::to_proto_security, OpendRequester};
 
-/// Get the protocol ID for RequestHistoryKL.
-/// Uses MOO_OVERRIDE_KL_PROTO_ID if set, otherwise defaults to 3110.
-pub fn request_history_kl_proto_id() -> u32 {
-    if let Ok(val) = std::env::var("MOO_OVERRIDE_KL_PROTO_ID") {
+/// Get the protocol ID for Qot_RequestHistoryKL.
+/// Official documented ID: 3103.
+/// Override with MOO_OVERRIDE_HISTORY_KL_PROTO_ID env var for server-specific differences.
+pub fn qot_request_history_kl_proto_id() -> u32 {
+    if let Ok(val) = std::env::var("MOO_OVERRIDE_HISTORY_KL_PROTO_ID") {
         if let Ok(id) = val.parse::<u32>() {
+            tracing::info!("Using custom history K-line protocol ID: {}", id);
             return id;
         }
     }
-    3110
+    3103
 }
 
 /// Fetch historical K-line bars using Qot_RequestHistoryKL.
@@ -42,7 +44,7 @@ pub async fn request_history_kline(
 ) -> Result<GetHistoryKlineResult, MooError> {
     let kl_type = kline_period_to_kl_type(period)?;
     let request = build_request(security, kl_type, begin_time, end_time, max_count);
-    let proto_id = request_history_kl_proto_id();
+    let proto_id = qot_request_history_kl_proto_id();
 
     let packet = requester
         .request(
