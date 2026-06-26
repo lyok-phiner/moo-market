@@ -524,6 +524,7 @@ mod tests {
                         ticker_policy: crate::TickerPolicyStats::default(),
                         kline_policy: crate::KlinePolicyStats::default(),
                         timeline_policy: crate::TimelinePolicyStats::default(),
+                        startup_feed: None,
                     },
                 });
                 let bytes = codec.encode(&resp).unwrap();

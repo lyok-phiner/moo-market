@@ -322,6 +322,7 @@ fn ipc_message_variants_serialize() {
                 ticker_policy: moo::TickerPolicyStats::default(),
                 kline_policy: moo::KlinePolicyStats::default(),
                 timeline_policy: moo::TimelinePolicyStats::default(),
+                startup_feed: None,
             },
         }),
         IpcMessage::Response(IpcResponse::WatchlistSnapshot {
@@ -510,6 +511,7 @@ fn ipc_event_json_roundtrip_status_changed() {
         ticker_policy: moo::TickerPolicyStats::default(),
         kline_policy: moo::KlinePolicyStats::default(),
         timeline_policy: moo::TimelinePolicyStats::default(),
+        startup_feed: None,
     };
     let event = IpcMessage::Event(IpcEvent::StatusChanged(status));
     let json = serde_json::to_string(&event).unwrap();
@@ -624,6 +626,7 @@ fn existing_request_response_ipc_roundtrip_with_event_variant() {
         ticker_policy: moo::TickerPolicyStats::default(),
         kline_policy: moo::KlinePolicyStats::default(),
         timeline_policy: moo::TimelinePolicyStats::default(),
+        startup_feed: None,
     };
     let response = IpcMessage::Response(IpcResponse::Status {
         request_id: Some(1),

@@ -285,7 +285,7 @@ impl DaemonQuoteClient for MooClient {
 // ---------------------------------------------------------------------------
 
 /// Action taken for a symbol during startup feed acquisition.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum StartupFeedAction {
     SubscribeBasic,
     /// Symbol was skipped because OpenD/fallback classified market as closed.
@@ -297,7 +297,7 @@ pub enum StartupFeedAction {
 }
 
 /// Decision for a single symbol during startup feed acquisition.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct StartupFeedDecision {
     pub security: crate::Security,
     pub state: crate::daemon::runtime_policy::MarketSessionState,
@@ -309,7 +309,7 @@ pub struct StartupFeedDecision {
 }
 
 /// Structured result of a startup feed acquisition run.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct StartupFeedAcquisitionResult {
     pub total_candidates: usize,
     pub watchlist_candidates: usize,
@@ -389,6 +389,7 @@ impl Default for Inner {
             timeline_pending_unsubscribes: HashMap::new(),
             timeline_subscribe_failed: HashSet::new(),
             timeline_unsubscribe_failed: HashSet::new(),
+            startup_feed_result: None,
         }
     }
 }
@@ -444,6 +445,8 @@ struct Inner {
     timeline_pending_unsubscribes: HashMap<Security, Instant>,
     timeline_subscribe_failed: HashSet<Security>,
     timeline_unsubscribe_failed: HashSet<Security>,
+    /// Result of the most recent startup feed acquisition.
+    startup_feed_result: Option<StartupFeedAcquisitionResult>,
 }
 
 impl DaemonService {
@@ -928,6 +931,7 @@ impl DaemonService {
             "Startup feed acquisition completed"
         );
 
+        self.inner.lock().await.startup_feed_result = Some(result.clone());
         Ok(result)
     }
 
@@ -2654,6 +2658,7 @@ impl DaemonService {
             ticker_policy: ticker_policy_stats_from_inner(&inner),
             kline_policy: kline_policy_stats_from_inner(&inner),
             timeline_policy: timeline_policy_stats_from_inner(&inner),
+            startup_feed: inner.startup_feed_result.clone(),
         }
     }
 

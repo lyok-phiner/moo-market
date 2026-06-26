@@ -11,7 +11,7 @@ use std::time::SystemTime;
 // ---------------------------------------------------------------------------
 
 /// Market session state: determined by policy per market/symbol.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum MarketSessionState {
     /// Market is confirmed open for trading.
     Open,
@@ -173,7 +173,7 @@ impl MarketSessionPolicy {
 // ---------------------------------------------------------------------------
 
 /// Source of a market session decision.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum MarketSessionDecisionSource {
     OpenD,
     PolicyFallback,
