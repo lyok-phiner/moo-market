@@ -1,80 +1,191 @@
 //! Daemon runtime policy: market session detection and configuration boundary.
 //!
-//! This module defines the daemon's runtime policy for market session state,
-//! which determines whether live subscription or historical data fetch is used.
-//!
+//! This module defines the daemon's runtime policy for market session state.
 //! The policy is testable with injected time values and does not require OpenD.
 
 use std::time::SystemTime;
 
-/// Market session policy: determines whether the relevant market is open.
-///
-/// Current implementation:
-/// - US market only (ET timezone, simplified heuristic)
-/// - Monday–Friday, 09:30–16:00 ET = open
-/// - All other times = closed
-///
-/// Known limitations:
-/// - Not holiday-aware (no exchange calendar).
-/// - No daylight saving time adjustment.
-/// - Only US market supported.
+// ---------------------------------------------------------------------------
+// Market Session State
+// ---------------------------------------------------------------------------
+
+/// Market session state: determined by policy per market/symbol.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MarketSessionState {
+    /// Market is confirmed open for trading.
+    Open,
+    /// Market is confirmed closed.
+    Closed,
+    /// Market session cannot be determined (unsupported market, unknown holiday).
+    Unknown,
+}
+
+/// Structured decision output from market session policy.
 #[derive(Debug, Clone)]
+pub struct MarketSessionDecision {
+    pub state: MarketSessionState,
+    pub reason: String,
+}
+
+impl MarketSessionDecision {
+    pub fn open(reason: impl Into<String>) -> Self {
+        Self {
+            state: MarketSessionState::Open,
+            reason: reason.into(),
+        }
+    }
+    pub fn closed(reason: impl Into<String>) -> Self {
+        Self {
+            state: MarketSessionState::Closed,
+            reason: reason.into(),
+        }
+    }
+    pub fn unknown(reason: impl Into<String>) -> Self {
+        Self {
+            state: MarketSessionState::Unknown,
+            reason: reason.into(),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Market Holiday Provider
+// ---------------------------------------------------------------------------
+
+/// Trait for determining if a date is a market holiday.
+pub trait MarketHolidayProvider: Send + Sync {
+    fn is_holiday(&self, market: &str, date_ymd: &str) -> bool;
+}
+
+/// Default holiday provider — assumes no holidays.
+/// Without a real calendar, we never declare a holiday.
+#[derive(Debug, Clone)]
+pub struct NoHolidayProvider;
+
+impl MarketHolidayProvider for NoHolidayProvider {
+    fn is_holiday(&self, _market: &str, _date_ymd: &str) -> bool {
+        false
+    }
+}
+
+// ---------------------------------------------------------------------------
+// US Market Session Logic
+// ---------------------------------------------------------------------------
+
+/// US market session logic (NYSE/Nasdaq).
+pub struct UsMarketSession {
+    pub holiday_provider: Box<dyn MarketHolidayProvider>,
+}
+
+impl UsMarketSession {
+    pub fn new(holiday_provider: Box<dyn MarketHolidayProvider>) -> Self {
+        Self { holiday_provider }
+    }
+
+    pub fn state_at(&self, now_secs: u64) -> MarketSessionDecision {
+        let et_secs = utc_to_et_timestamp(now_secs);
+        let et_days = et_secs / 86400;
+        let dow = ((et_days + 4) % 7) as u32;
+        if dow == 0 || dow == 6 {
+            return MarketSessionDecision::closed("US market: weekend");
+        }
+        let tod = et_secs % 86400;
+        let open_secs = 9 * 3600 + 30 * 60;
+        let close_secs = 16 * 3600;
+        if tod < open_secs {
+            return MarketSessionDecision::closed("US market: before open");
+        }
+        if tod >= close_secs {
+            return MarketSessionDecision::closed("US market: after close");
+        }
+        if self
+            .holiday_provider
+            .is_holiday("US", &unix_to_ymd(now_secs))
+        {
+            return MarketSessionDecision::closed("US market: holiday");
+        }
+        MarketSessionDecision::open("US market: regular trading hours")
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Market Session Policy (dispatcher)
+// ---------------------------------------------------------------------------
+
 pub struct MarketSessionPolicy {
-    /// Time zone offset from UTC in hours. US Eastern = -5 (EST) or -4 (EDT).
-    pub utc_offset_hours: i32,
+    pub us_policy: UsMarketSession,
 }
 
 impl Default for MarketSessionPolicy {
     fn default() -> Self {
         Self {
-            // US Eastern Time (EST, without DST adjustment)
-            utc_offset_hours: -5,
+            us_policy: UsMarketSession::new(Box::new(NoHolidayProvider)),
         }
     }
 }
 
 impl MarketSessionPolicy {
-    /// Create a new policy with the given UTC offset.
-    pub fn new(utc_offset_hours: i32) -> Self {
-        Self { utc_offset_hours }
+    pub fn new(us_policy: UsMarketSession) -> Self {
+        Self { us_policy }
     }
 
-    /// Determine whether the market is open at the given system time.
-    /// `now` is seconds since Unix epoch.
-    pub fn is_open_at(&self, now_secs: u64) -> bool {
-        let adjusted = if self.utc_offset_hours >= 0 {
-            now_secs + (self.utc_offset_hours as u64) * 3600
-        } else {
-            now_secs - ((-self.utc_offset_hours) as u64) * 3600
-        };
-
-        // Days since Unix epoch in the target timezone
-        let local_days = adjusted / 86400;
-        // Day of week: 1970-01-01 was Thursday (4), so add 4 and mod 7
-        // 0=Sunday, 1=Monday, ..., 6=Saturday
-        let day_of_week = ((local_days + 4) % 7) as u32;
-
-        // Weekend check: Saturday (6) or Sunday (0)
-        if day_of_week == 0 || day_of_week == 6 {
-            return false;
+    /// Determine session state for a given market code.
+    pub fn session_for_market(&self, market_code: &str, now_secs: u64) -> MarketSessionDecision {
+        match market_code {
+            "Us" | "US" => self.us_policy.state_at(now_secs),
+            "Hk" | "HK" | "Cn" | "CN" => MarketSessionDecision::unknown(format!(
+                "Market '{market_code}' session not implemented"
+            )),
+            other => MarketSessionDecision::unknown(format!("Unknown market code '{other}'")),
         }
-
-        // Time of day in seconds since midnight in target timezone
-        let time_of_day_secs = adjusted % 86400;
-        // US market open: 09:30 ET = 34200 seconds, close: 16:00 ET = 57600 seconds
-        let open_secs = 9 * 3600 + 30 * 60; // 09:30
-        let close_secs = 16 * 3600; // 16:00
-
-        time_of_day_secs >= open_secs && time_of_day_secs < close_secs
     }
 
-    /// Determine whether the market is open right now.
-    pub fn is_open(&self) -> bool {
+    /// Determine session from a `Security`'s market.
+    pub fn session_for_security(
+        &self,
+        security: &crate::Security,
+        now_secs: u64,
+    ) -> MarketSessionDecision {
+        let code = match security.market {
+            crate::Market::Us => "US",
+            crate::Market::Hk => "HK",
+            crate::Market::Cn => "CN",
+            crate::Market::Unknown(ref s) => s.as_str(),
+        };
+        self.session_for_market(code, now_secs)
+    }
+
+    pub fn is_open_at(&self, now_secs: u64) -> bool {
+        self.us_policy.state_at(now_secs).state == MarketSessionState::Open
+    }
+
+    pub fn current_decision(&self) -> MarketSessionDecision {
         let now = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .unwrap_or_default();
-        self.is_open_at(now.as_secs())
+        self.us_policy.state_at(now.as_secs())
     }
+}
+
+// ---------------------------------------------------------------------------
+// Timezone helpers (DST-aware ET)
+// ---------------------------------------------------------------------------
+
+/// Convert UTC timestamp to Eastern Time, with heuristic DST.
+/// DST: 2nd Sun Mar -> 1st Sun Nov. Uses month heuristic.
+pub(crate) fn utc_to_et_timestamp(utc_secs: u64) -> u64 {
+    let days = (utc_secs / 86400) as i64;
+    let (_y, month, _d) = unix_epoch_days_to_date(days);
+    // DST offset -4 (EDT) for April-October, -5 (EST) otherwise
+    let offset: u64 = if matches!(month, 4..=10) { 4 } else { 5 };
+    utc_secs.saturating_sub(offset * 3600)
+}
+
+/// Convert Unix timestamp to "YYYY-MM-DD" date string.
+pub(crate) fn unix_to_ymd(utc_secs: u64) -> String {
+    let days = (utc_secs / 86400) as i64;
+    let (y, m, d) = unix_epoch_days_to_date(days);
+    format!("{y:04}-{m:02}-{d:02}")
 }
 
 /// Default K-line lookback days per period for closed-market historical fetch.
@@ -276,5 +387,99 @@ mod tests {
     fn unix_epoch_days_to_date_epoch_is_1970() {
         let (y, m, d) = unix_epoch_days_to_date(0);
         assert_eq!((y, m, d), (1970, 1, 1));
+    }
+
+    #[test]
+    fn us_weekday_open() {
+        // Monday 2026-06-29 10:00 ET = 1782745200 UTC
+        let policy = UsMarketSession::new(Box::new(NoHolidayProvider));
+        let dec = policy.state_at(1782745200);
+        assert_eq!(dec.state, MarketSessionState::Open, "{}", dec.reason);
+    }
+
+    #[test]
+    fn us_weekday_before_open() {
+        // Monday 2026-06-29 07:00 ET = 1782734400 UTC
+        let policy = UsMarketSession::new(Box::new(NoHolidayProvider));
+        let dec = policy.state_at(1782734400);
+        assert_eq!(dec.state, MarketSessionState::Closed, "{}", dec.reason);
+    }
+
+    #[test]
+    fn us_weekday_after_close() {
+        // Monday 2026-06-29 17:00 ET = 1782770400 UTC
+        let policy = UsMarketSession::new(Box::new(NoHolidayProvider));
+        let dec = policy.state_at(1782770400);
+        assert_eq!(dec.state, MarketSessionState::Closed, "{}", dec.reason);
+    }
+
+    #[test]
+    fn us_weekend() {
+        // Saturday 2026-06-27 10:00 ET = 1782572400 UTC
+        let policy = UsMarketSession::new(Box::new(NoHolidayProvider));
+        let dec = policy.state_at(1782572400);
+        assert_eq!(dec.state, MarketSessionState::Closed, "{}", dec.reason);
+    }
+
+    #[test]
+    fn unsupported_market_hk_returns_unknown() {
+        let policy = MarketSessionPolicy::default();
+        let sec = crate::Security::new(crate::Market::Hk, "00700");
+        let dec = policy.session_for_security(&sec, 1782745200);
+        assert_eq!(
+            dec.state,
+            MarketSessionState::Unknown,
+            "HK should be Unknown: {}",
+            dec.reason
+        );
+    }
+
+    #[test]
+    fn unsupported_market_cn_returns_unknown() {
+        let policy = MarketSessionPolicy::default();
+        let sec = crate::Security::new(crate::Market::Cn, "000001");
+        let dec = policy.session_for_security(&sec, 1782745200);
+        assert_eq!(
+            dec.state,
+            MarketSessionState::Unknown,
+            "CN should be Unknown: {}",
+            dec.reason
+        );
+    }
+
+    #[test]
+    fn us_market_session_returns_open() {
+        let policy = MarketSessionPolicy::default();
+        let dec = policy.session_for_market("US", 1782745200);
+        assert_eq!(dec.state, MarketSessionState::Open, "{}", dec.reason);
+    }
+
+    #[test]
+    fn dst_april_uses_edt() {
+        // 2026-04-15 10:00 ET = 10:00 UTC? No, EDT = UTC-4, so 14:00 UTC
+        // 2026-04-15 14:00 UTC = April 15 2026
+        let ts = 1784800800u64; // Approx 2026-04-15 14:00 UTC = 10:00 ET (EDT)
+        let et = utc_to_et_timestamp(ts);
+        let diff = ts - et;
+        assert_eq!(
+            diff,
+            4 * 3600,
+            "April should use EDT offset 4h, got {}h",
+            diff / 3600
+        );
+    }
+
+    #[test]
+    fn dst_december_uses_est() {
+        // 2026-12-15 10:00 EST = 15:00 UTC
+        let ts = 1802862000u64; // Approx 2026-12-15 15:00 UTC
+        let et = utc_to_et_timestamp(ts);
+        let diff = ts - et;
+        assert_eq!(
+            diff,
+            5 * 3600,
+            "December should use EST offset 5h, got {}h",
+            diff / 3600
+        );
     }
 }

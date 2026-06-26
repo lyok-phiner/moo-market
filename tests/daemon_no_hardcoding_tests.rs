@@ -150,3 +150,39 @@ fn no_unbounded_loop_in_daemon_service() {
     let source = non_test_part(&full);
     assert!(!source.contains("loop {"), "Unbounded loop in service.rs");
 }
+
+#[test]
+fn no_raw_timezone_offset_in_daemon_service() {
+    let source = read_file("src/daemon/service.rs");
+    // The service should not contain raw timezone offsets like -5 or -4
+    // These belong in the runtime_policy module
+    assert!(
+        !source.contains("utc_offset_hours"),
+        "timezone offset in service.rs"
+    );
+    assert!(!source.contains("ET\""), "ET string in service.rs");
+}
+
+#[test]
+fn no_raw_market_hours_in_daemon_service() {
+    let source = read_file("src/daemon/service.rs");
+    // Market hours like 09:30 or 16:00 should not appear in service.rs
+    assert!(
+        !source.contains("09:30"),
+        "market hours string in service.rs"
+    );
+    assert!(
+        !source.contains("16:00"),
+        "market hours string in service.rs"
+    );
+}
+
+#[test]
+fn no_us_only_assumption_in_generic_path() {
+    let source = read_file("src/daemon/service.rs");
+    // The service must not assume all symbols are US
+    assert!(
+        !source.contains("symbol.market == Market::Us"),
+        "US-only assumption in service.rs"
+    );
+}
