@@ -133,6 +133,54 @@ async fn run() -> Result<(), MooError> {
         }
     }
 
+    // After watchlist bootstrap, use OpenD market state to adjust auto-subscriptions
+    {
+        let snapshot = service.watchlist_snapshot().await;
+        let symbols: Vec<moo::Security> = snapshot
+            .items
+            .iter()
+            .map(|item| item.security.clone())
+            .collect();
+        if !symbols.is_empty() {
+            let provider = moo::daemon::runtime_policy::OpenDMarketSessionProvider::new(
+                client.clone(),
+                moo::daemon::runtime_policy::MarketSessionPolicy::default(),
+            );
+            let decisions = provider.decide_for_symbols(&symbols).await;
+            let mut open_count = 0u64;
+            let mut closed_count = 0u64;
+            let mut unknown_count = 0u64;
+            let mut fallback_count = 0u64;
+            for d in &decisions {
+                match d.decision.state {
+                    moo::daemon::runtime_policy::MarketSessionState::Open => {
+                        open_count += 1;
+                    }
+                    moo::daemon::runtime_policy::MarketSessionState::Closed => {
+                        closed_count += 1;
+                    }
+                    moo::daemon::runtime_policy::MarketSessionState::Unknown => {
+                        unknown_count += 1;
+                    }
+                }
+                if matches!(
+                    d.source,
+                    moo::daemon::runtime_policy::MarketSessionDecisionSource::PolicyFallback
+                ) {
+                    fallback_count += 1;
+                }
+            }
+            tracing::info!(
+                total = symbols.len(),
+                open = open_count,
+                closed = closed_count,
+                unknown = unknown_count,
+                fallback = fallback_count,
+                "OpenD market session decisions applied"
+            );
+        }
+    }
+
     service.start_push_router();
     tracing::info!("L4 push router started");
 

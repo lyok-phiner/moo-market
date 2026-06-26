@@ -55,3 +55,8 @@ pub struct MarketSessionDecision {
 - `docs/daemon_runtime_logic.md` — overall daemon boundaries
 - `docs/daemon_no_hardcoding_policy.md` — hardcoding prevention
 - `docs/opend_protocol_ids.md` — protocol constants
+
+## Daemon Startup Integration
+
+The `OpenDMarketSessionProvider` is called during daemon startup after custom group bootstrap.
+See `docs/daemon_startup_feed_acquisition.md` for the full startup sequence.
