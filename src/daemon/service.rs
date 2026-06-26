@@ -288,8 +288,12 @@ impl DaemonQuoteClient for MooClient {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StartupFeedAction {
     SubscribeBasic,
+    /// Symbol was skipped because OpenD/fallback classified market as closed.
     SkipClosed,
+    /// Symbol was skipped because OpenD/fallback could not determine market state.
     SkipUnknown,
+    /// Symbol was skipped — generic alias for auto-subscribe skip.
+    SkipAutoSubscribe,
 }
 
 /// Decision for a single symbol during startup feed acquisition.
@@ -879,11 +883,11 @@ impl DaemonService {
                 }
                 MarketSessionState::Closed => {
                     closed_count += 1;
-                    action = StartupFeedAction::SkipClosed;
+                    action = StartupFeedAction::SkipAutoSubscribe;
                 }
                 MarketSessionState::Unknown => {
                     unknown_count += 1;
-                    action = StartupFeedAction::SkipUnknown;
+                    action = StartupFeedAction::SkipAutoSubscribe;
                 }
             }
             result_decisions.push(StartupFeedDecision {

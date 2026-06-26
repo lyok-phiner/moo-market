@@ -1,0 +1,236 @@
+# AGENTS.md
+
+## Project Scope
+
+This repository is a Rust daemon/client project for MooMoo/Futu OpenD market-data access.
+
+The current daemon responsibilities are:
+
+1. Start `moo-daemon` and connect to configured OpenD.
+2. Run `InitConnect`.
+3. Load server-side custom groups / watchlist symbols from OpenD.
+4. Build the startup candidate symbol universe from watchlist symbols plus persisted subscription intent.
+5. Query authoritative OpenD market state with `Qot_GetMarketState = 3223` before startup auto-subscribe.
+6. Startup auto-subscribe only symbols whose market state is `Open`.
+7. Do not startup auto-subscribe `Closed` or `Unknown` symbols.
+8. Serve IPC requests for status, subscriptions, snapshots, watchlist, and K-line views.
+9. Fetch historical K-line data through `Qot_RequestHistoryKL = 3103` on `GetCandlesView` cache miss.
+10. Keep manual IPC `SubscribeEvents` / `EnsureSymbolFeeds` as explicit user overrides.
+
+Do not add GUI, TUI, web UI, local market-data calculation, background polling loops, or a second event stream.
+
+## Project Structure
+
+Key paths:
+
+- `src/bin/moo-daemon.rs` — daemon entrypoint and startup orchestration.
+- `src/daemon/` — daemon service, lifecycle, runtime policy, fanout, subscription/cache behavior.
+- `src/opend/` — OpenD protocol implementations and protocol-owned constants.
+- `src/ipc/` — IPC request/response schema, frame codec, handlers.
+- `src/api/` — public/client-facing MooClient API helpers.
+- `src/config.rs` — runtime configuration and env defaults.
+- `proto/` — OpenD protobuf files.
+- `examples/` — runtime probes only; examples must not become production dependencies.
+- `tests/` — integration and architecture guard tests.
+- `docs/` — architecture decisions and daemon policy documents.
+- `reports/` — required phase completion reports.
+- `tasks/` — phase task specs.
+
+## Run Commands
+
+Start OpenD separately first, then run:
+
+```bash
+cargo run --bin moo-daemon
+```
+
+Useful env vars:
+
+```bash
+MOO_OPEND_HOST=127.0.0.1
+MOO_OPEND_PORT=11111
+MOO_IPC_SOCKET_PATH=/tmp/moo.sock
+MOO_SUBSCRIPTION_STATE_PATH=data/subscriptions.json
+MOO_WATCHLIST_BOOTSTRAP_MODE=CustomGroupsOnly
+MOO_ENABLE_WATCHLIST_WRITE=false
+MOO_LOG_LEVEL=info
+```
+
+Run examples/probes:
+
+```bash
+cargo run --example <example_name>
+```
+
+Use examples only for diagnostics or runtime verification. Do not move probe-only assumptions into daemon production logic.
+
+## Test and Quality Commands
+
+Before completion, run all gates:
+
+```bash
+cargo fmt --check
+cargo check
+cargo test
+cargo check --examples
+cargo check --bins
+cargo clippy --all-targets --all-features -- -D warnings
+cargo tree -e normal | grep -Ei "iced|wgpu|winit" || true
+```
+
+Expected GUI dependency grep output is empty.
+
+If touching daemon architecture, also ensure relevant guard tests exist or are updated, especially:
+
+- no GUI files/dependencies
+- no daemon business hardcoding
+- no raw protocol IDs in daemon service logic
+- no `Qot_GetKL` daemon fetch-on-miss path
+- no direct persisted-subscription restore bypassing market-state gating
+- no OpenD errors converted to success-empty responses
+
+## Code Style
+
+- Rust code must pass `cargo fmt` and clippy with `-D warnings`.
+- Keep daemon logic explicit and testable; avoid hidden side effects.
+- Use structured result types for startup decisions. Prefer names like `SkipAutoSubscribe` over ambiguous `skip`.
+- OpenD protocol constants belong in `src/opend/*`, not daemon service logic.
+- Runtime policy belongs in `src/daemon/runtime_policy.rs` or a dedicated policy module, not scattered across service/lifecycle.
+- Config defaults belong in config/lifecycle config structs and must be env-overridable when operational.
+- IPC request parameters are passthrough unless there is an explicit safety/limit rule already defined.
+- Runtime probes must print enough evidence to distinguish OpenD protocol errors, daemon service errors, IPC errors, and valid empty-data responses.
+
+## Official API Information Rule
+
+When protocol IDs, OpenD fields, enum meanings, API support, version differences, or request/response shapes are unclear, do not guess.
+
+Required process:
+
+1. Check MooMoo/Futu official OpenD documentation or verified project proto/source evidence.
+2. Put the confirmed value in the phase task spec.
+3. Add or update docs/tests so the same uncertainty cannot reappear.
+
+Known current protocol decisions:
+
+- `Qot_RequestHistoryKL = 3103` is the daemon primary historical K-line path.
+- `Qot_GetMarketState = 3223` is the authoritative startup market-state source.
+- `Qot_GetKL = 3110` is legacy/non-primary and must not be used by daemon fetch-on-miss.
+
+## Daemon Hardcoding Rules
+
+Daemon production code must not hide business values in service/lifecycle logic.
+
+Forbidden in daemon service/lifecycle production logic:
+
+- hardcoded symbols such as `AAPL`, `NVDA`, `MSFT`
+- hardcoded custom group names
+- hardcoded calendar years or date ranges
+- raw OpenD protocol ID literals
+- hardcoded market/session assumptions in generic paths
+- hardcoded market hours outside policy modules
+- hardcoded timezone offsets outside policy modules
+- hardcoded paths outside config defaults
+- hardcoded account/user IDs
+- hardcoded periods/limits that override client request intent
+- polling/retry loops in request paths unless explicitly specified and tested
+
+Allowed only when clearly scoped:
+
+- protocol IDs in `src/opend/*`
+- policy constants in policy modules with tests and docs
+- config defaults in config/lifecycle structs
+- domain constants in conversion helpers
+- test fixtures under tests or `#[cfg(test)]`
+
+## Market-State and Subscription Rules
+
+Startup feed acquisition must follow this order:
+
+```text
+load config
+connect OpenD
+InitConnect
+load custom groups / watchlist symbols
+load persisted subscription intent
+union + dedup candidate symbols
+query Qot_GetMarketState = 3223
+subscribe only Open symbols
+skip auto-subscribe for Closed / Unknown symbols
+start IPC server
+```
+
+Persisted subscriptions are candidate intent only. They must not directly create active startup subscriptions before market-state gating.
+
+Manual user actions remain allowed:
+
+- `SubscribeEvents`
+- `EnsureSymbolFeeds`
+- explicit client requests
+
+`SkipAutoSubscribe` means only that startup did not create a live feed. It does not remove the symbol, block manual subscription, or block historical K-line access.
+
+## K-Line Rules
+
+Daemon `GetCandlesView` behavior:
+
+- Cache hit: return cached bars without OpenD fetch.
+- Cache miss: fetch through `Qot_RequestHistoryKL = 3103`.
+- OpenD fetch success with bars: return bars and populate cache.
+- OpenD fetch success with zero bars: return a valid empty view only if OpenD returned success.
+- OpenD fetch error: return failed/error status. Never convert OpenD errors into `Ok + empty bars`.
+
+`GetCandlesView` must not require prior `EnsureSymbolFeeds`.
+
+## Prohibited Changes
+
+Do not:
+
+- add GUI/TUI/web replacement
+- add GUI dependencies such as `iced`, `wgpu`, `winit`
+- compute official market data locally
+- invent prices, candles, market states, or timestamps
+- create a second event stream
+- add polling/retry loops without explicit task requirement
+- let OpenD protocol failures become silent success-empty responses
+- rely on guessed protocol IDs
+- bypass market-state gating during startup auto-subscribe
+- turn probe-only code into daemon production behavior
+
+## Completion Standard
+
+A phase is complete only when all are true:
+
+1. Required code/docs/tests are implemented.
+2. Runtime verification requested by the task is performed and reported.
+3. All quality gates pass.
+4. `git status --short` is clean.
+5. Changes are committed.
+6. A report is written under `reports/`.
+7. Final response includes:
+   - completion classification
+   - commit hash
+   - report path
+   - quality gate summary
+   - runtime verification summary
+   - final `git status --short`
+
+Required report path format:
+
+```text
+reports/phase-XXX-<short-topic>-report.md
+```
+
+## Review Standard
+
+When reviewing an agent result:
+
+- Do not accept claims without report evidence.
+- Check whether the report proves runtime behavior, not just compilation.
+- Treat `PARTIAL`, `BLOCKED`, or `Known remaining risks` as inputs for the next phase.
+- If the agent guessed protocol/API details, stop and verify official information before issuing the next task.
+- If the report says a provider/helper is “available” but not wired into the daemon behavior, classify as `PARTIAL`.
+- If the report says the daemon logs a decision but does not enforce it, classify as `PARTIAL` or `NEEDS FIX`.
+- If persisted state can bypass startup gating, require reconciliation before accepting startup-subscription behavior.
+- If a bug is fixed only by env override without determining the correct official path, do not accept as resolved.
+- After each review, generate the next phase task `.md` directly when follow-up work remains.
+- Every next phase task must require a `reports/` report file and final commit/hash/status evidence.

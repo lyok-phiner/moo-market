@@ -5720,7 +5720,7 @@ async fn startup_feed_result_reports_restored_symbols() {
         .unwrap();
     assert_eq!(
         nvda.action,
-        moo::daemon::service::StartupFeedAction::SkipClosed
+        moo::daemon::service::StartupFeedAction::SkipAutoSubscribe
     );
 }
 
@@ -5789,4 +5789,101 @@ async fn get_candles_view_still_works_for_skipped_symbol() {
     ));
     let view = service.candles_view(us_aapl(), KlinePeriod::Min3, 10).await;
     assert_eq!(view.symbol.code, "AAPL");
+}
+
+// --- Persisted state file tests ---
+
+#[tokio::test]
+async fn persisted_state_loads_from_fixture() {
+    let fixture_path = "/tmp/moo-persisted-fixture.json";
+    let loaded = moo::daemon::lifecycle::load_persisted_subscriptions_for_startup(fixture_path)
+        .expect("fixture should load");
+    assert_eq!(loaded.len(), 2, "fixture has 2 symbols");
+    assert_eq!(loaded[0].security.code, "AAPL");
+    assert_eq!(loaded[1].security.code, "NVDA");
+    assert_eq!(loaded[0].sub_type, moo::SubType::Basic);
+}
+
+#[tokio::test]
+async fn persisted_state_missing_file_returns_empty() {
+    let loaded = moo::daemon::lifecycle::load_persisted_subscriptions_for_startup(
+        "/tmp/nonexistent-test-file-12345.json",
+    )
+    .expect("missing file should return empty, not error");
+    assert_eq!(loaded.len(), 0, "missing file returns empty");
+}
+
+#[tokio::test]
+async fn persisted_state_malformed_file_returns_error() {
+    let result = moo::daemon::lifecycle::load_persisted_subscriptions_for_startup(
+        "/tmp/moo-malformed-fixture.json",
+    );
+    assert!(result.is_err(), "malformed file must return error");
+}
+
+#[tokio::test]
+async fn state_mode_candidate_restored_closed_skipped() {
+    let fake = Arc::new(FakeQuoteClient {
+        market_state_config: tokio::sync::Mutex::new(Some(vec![moo::MarketState {
+            security: us_aapl(),
+            state: moo::MarketStateKind::Closed,
+            source: moo::MarketStateSource::OpenD,
+        }])),
+        ..FakeQuoteClient::default()
+    });
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    // Simulate State mode: pass persisted symbol as extra candidate
+    let extra = vec![us_aapl()];
+    let result = service.startup_feed_acquisition(&extra).await;
+    assert!(result.is_ok());
+    let r = result.unwrap();
+    assert_eq!(r.restored_candidates, 1);
+    assert_eq!(r.closed, 1);
+    assert_eq!(r.subscribed, 0);
+    let aapl = r
+        .decisions
+        .iter()
+        .find(|d| d.security.code == "AAPL")
+        .unwrap();
+    assert_eq!(
+        aapl.action,
+        moo::daemon::service::StartupFeedAction::SkipAutoSubscribe
+    );
+}
+
+#[tokio::test]
+async fn state_mode_candidate_restored_open_subscribes() {
+    let fake = Arc::new(FakeQuoteClient {
+        market_state_config: tokio::sync::Mutex::new(Some(vec![moo::MarketState {
+            security: us_aapl(),
+            state: moo::MarketStateKind::Regular,
+            source: moo::MarketStateSource::OpenD,
+        }])),
+        ..FakeQuoteClient::default()
+    });
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    let extra = vec![us_aapl()];
+    let result = service.startup_feed_acquisition(&extra).await;
+    assert!(result.is_ok());
+    let r = result.unwrap();
+    assert_eq!(r.restored_candidates, 1);
+    assert_eq!(r.open, 1);
+    assert_eq!(r.subscribed, 1);
+    let aapl = r
+        .decisions
+        .iter()
+        .find(|d| d.security.code == "AAPL")
+        .unwrap();
+    assert_eq!(
+        aapl.action,
+        moo::daemon::service::StartupFeedAction::SubscribeBasic
+    );
 }
