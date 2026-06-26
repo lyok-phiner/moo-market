@@ -62,54 +62,21 @@ pub fn render_left_panel<'a, M>(
     wl: &'a GuiWatchlistSummary,
     watchlist_input: &'a str,
     watchlist_error: Option<&'a str>,
-    watchlist_market: crate::Market,
+    _watchlist_market: crate::Market,
     watchlist_add_pending: bool,
     watchlist_remove_pending: &'a HashSet<crate::Security>,
     on_symbol_select: impl Fn(crate::Security) -> M + 'a,
     on_watchlist_input_changed: impl Fn(String) -> M + 'a,
     on_watchlist_add: impl Fn() -> M + 'a,
     on_watchlist_remove: impl Fn(crate::Security) -> M + 'a,
-    on_watchlist_market_selected: impl Fn(crate::Market) -> M + 'a,
+    _on_watchlist_market_selected: impl Fn(crate::Market) -> M + 'a,
 ) -> Column<'a, M>
 where
     M: Clone + Send + 'static,
 {
     let mut col = Column::new().spacing(4).width(260);
 
-    col = col.push(text("自选").size(16));
-    col = col.push(row_lab("source:", wl.source.clone()));
-    col = col.push(row_lab("groups:", wl.group_count.to_string()));
-    col = col.push(row_lab("total symbols:", wl.total_symbols.to_string()));
-
-    // Market selector buttons
-    let markets = [crate::Market::Us, crate::Market::Hk, crate::Market::Cn];
-    let mut market_row = iced::widget::Row::new().spacing(4);
-    market_row = market_row.push(text("Market:").size(13));
-    for mk in &markets {
-        let is_selected = *mk == watchlist_market;
-        let label = match mk {
-            crate::Market::Us => "US",
-            crate::Market::Hk => "HK",
-            crate::Market::Cn => "CN",
-            crate::Market::Unknown(_) => "?",
-        };
-        let btn = button(text(label).size(11))
-            .on_press(on_watchlist_market_selected(mk.clone()))
-            .style(if is_selected {
-                iced::widget::button::primary
-            } else {
-                iced::widget::button::text
-            });
-        market_row = market_row.push(btn);
-    }
-    col = col.push(market_row);
-
-    // Hint text
-    col = col.push(
-        text("Examples: AAPL, US.AAPL, HK.00700, SH.600000, SZ.000001")
-            .size(10)
-            .color(iced::Color::from_rgb(0.5, 0.5, 0.5)),
-    );
+    col = col.push(text("Watchlist").size(16));
 
     // Compute clear message before on_input consumes the closure
     let clear_msg = if !watchlist_input.is_empty() {
@@ -234,9 +201,9 @@ where
     let mut mode_row = iced::widget::Row::new().spacing(4);
     for mode in &modes {
         let label = match mode {
-            ChartViewMode::Both => "K线+分时",
-            ChartViewMode::Candles => "K线",
-            ChartViewMode::Timeline => "分时",
+            ChartViewMode::Both => "Candles+Timeline",
+            ChartViewMode::Candles => "Candles",
+            ChartViewMode::Timeline => "Timeline",
         };
         let is_selected = *mode == rpd.chart_view_mode;
         let btn = button(text(label).size(12))
@@ -718,8 +685,8 @@ pub fn row_lab<'a, M>(
 /// User-facing tab label for a BottomDataTab.
 pub fn bottom_data_tab_label(tab: BottomDataTab) -> &'static str {
     match tab {
-        BottomDataTab::Candles => "K线数据",
-        BottomDataTab::Timeline => "分时数据",
+        BottomDataTab::Candles => "Candles",
+        BottomDataTab::Timeline => "Timeline",
     }
 }
 
@@ -796,7 +763,7 @@ where
         BottomDataTab::Candles => {
             if candles_store.items.is_empty() {
                 col = col.push(
-                    text(format!("{selected_symbol} 暂无K线数据"))
+                    text(format!("{selected_symbol} No candle data"))
                         .size(12)
                         .color(iced::Color::from_rgb(0.6, 0.6, 0.6)),
                 );
@@ -833,7 +800,7 @@ where
         BottomDataTab::Timeline => {
             if timeline_store.items.is_empty() {
                 col = col.push(
-                    text(format!("{selected_symbol} 暂无分时数据"))
+                    text(format!("{selected_symbol} No timeline data"))
                         .size(12)
                         .color(iced::Color::from_rgb(0.6, 0.6, 0.6)),
                 );
@@ -915,14 +882,14 @@ where
     M: Clone + 'a,
 {
     let daemon_status = if diag.subscribed {
-        "连接正常"
+        "Connected"
     } else {
-        "未连接"
+        "Disconnected"
     };
     let market_status = if diag.event_count > 0 {
-        "连接正常"
+        "Connected"
     } else {
-        "等待数据"
+        "Waiting"
     };
 
     let age = if diag.last_market_update_secs == 0 {
@@ -933,13 +900,13 @@ where
             .map(|d| d.as_secs())
             .unwrap_or(0);
         let secs = now.saturating_sub(diag.last_market_update_secs);
-        format!("{secs}秒前")
+        format!("{secs}s ago")
     };
 
     row![
-        text(format!("● 服务: {daemon_status}")).size(12),
-        text(format!("● 行情: {market_status}")).size(12),
-        text(format!("最后行情更新: {age}")).size(12),
+        text(format!("● Daemon: {daemon_status}")).size(12),
+        text(format!("● Market: {market_status}")).size(12),
+        text(format!("Last update: {age}")).size(12),
     ]
     .spacing(16)
     .padding(4)

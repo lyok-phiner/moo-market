@@ -752,42 +752,42 @@ pub fn normalize_watchlist_symbol_input(
 ) -> Result<Security, String> {
     let trimmed = input.trim();
     if trimmed.is_empty() {
-        return Err("请输入代码".into());
+        return Err("Enter a symbol".into());
     }
 
     // Check for market prefix — prefix overrides default market
     if let Some(code) = trimmed.strip_prefix("US.") {
         let code = code.to_uppercase();
         if code.is_empty() {
-            return Err("代码格式无效: 'US.' 后缺少代码".into());
+            return Err("Invalid format: missing code after 'US.'".into());
         }
         return Ok(Security::new(Market::Us, code));
     }
     if let Some(code) = trimmed.strip_prefix("HK.") {
         let code = code.to_uppercase();
         if code.is_empty() {
-            return Err("代码格式无效: 'HK.' 后缺少代码".into());
+            return Err("Invalid format: missing code after 'HK.'".into());
         }
         return Ok(Security::new(Market::Hk, code));
     }
     if let Some(code) = trimmed.strip_prefix("CN.") {
         let code = code.to_uppercase();
         if code.is_empty() {
-            return Err("代码格式无效: 'CN.' 后缺少代码".into());
+            return Err("Invalid format: missing code after 'CN.'".into());
         }
         return Ok(Security::new(Market::Cn, code));
     }
     if let Some(code) = trimmed.strip_prefix("SH.") {
         let code = code.to_uppercase();
         if code.is_empty() {
-            return Err("代码格式无效: 'SH.' 后缺少代码".into());
+            return Err("Invalid format: missing code after 'SH.'".into());
         }
         return Ok(Security::new(Market::Cn, code));
     }
     if let Some(code) = trimmed.strip_prefix("SZ.") {
         let code = code.to_uppercase();
         if code.is_empty() {
-            return Err("代码格式无效: 'SZ.' 后缺少代码".into());
+            return Err("Invalid format: missing code after 'SZ.'".into());
         }
         return Ok(Security::new(Market::Cn, code));
     }
@@ -817,34 +817,34 @@ pub fn watchlist_clear_input_state(input: &mut String, error: &mut Option<String
     *error = None;
 }
 
-/// Return the Chinese error message for empty watchlist input.
+/// Return the English error message for empty watchlist input.
 pub fn watchlist_input_empty_error() -> &'static str {
-    "请输入代码"
+    "Enter a symbol"
 }
 
-/// Return the Chinese placeholder text for the watchlist input field.
+/// Return the English placeholder text for the watchlist input field.
 pub fn watchlist_input_placeholder() -> &'static str {
-    "输入代码"
+    "Symbol"
 }
 
-/// Return the Chinese label for the Add button.
+/// Return the English label for the Add button.
 /// Takes `add_pending` to show the pending state label.
 pub fn watchlist_add_button_label(add_pending: bool) -> &'static str {
     if add_pending {
-        "添加中..."
+        "Adding..."
     } else {
-        "添加"
+        "Add"
     }
 }
 
-/// Return the Chinese label for the Clear input button.
+/// Return the English label for the Clear input button.
 pub fn watchlist_clear_button_label() -> &'static str {
-    "清空"
+    "Clear"
 }
 
-/// Return the Chinese onboarding text shown when the watchlist is empty.
+/// Return the English onboarding text shown when the watchlist is empty.
 pub fn empty_watchlist_onboarding_text() -> &'static str {
-    "暂无自选，输入代码后点击添加或按回车"
+    "Add a symbol to get started."
 }
 
 // ---------------------------------------------------------------------------
@@ -977,6 +977,16 @@ pub fn bottom_hover_context_text(
         }
         _ => format!("{prefix}--"),
     }
+}
+
+/// Return the first symbol from the first non-empty watchlist group, or `None` if empty.
+pub fn first_watchlist_symbol(watchlist_view: &WatchlistView) -> Option<Security> {
+    for group in &watchlist_view.groups {
+        if !group.symbols.is_empty() {
+            return Some(group.symbols[0].symbol.clone());
+        }
+    }
+    None
 }
 
 /// Select the first symbol from the first non-empty watchlist group.
@@ -1982,34 +1992,34 @@ mod tests {
 
     #[test]
     fn empty_error_chinese_text() {
-        assert_eq!(watchlist_input_empty_error(), "请输入代码");
+        assert_eq!(watchlist_input_empty_error(), "Enter a symbol");
     }
 
     #[test]
     fn input_placeholder_chinese_text() {
-        assert_eq!(watchlist_input_placeholder(), "输入代码");
+        assert_eq!(watchlist_input_placeholder(), "Symbol");
     }
 
     #[test]
     fn add_button_label_default_chinese() {
-        assert_eq!(watchlist_add_button_label(false), "添加");
+        assert_eq!(watchlist_add_button_label(false), "Add");
     }
 
     #[test]
     fn add_button_label_pending_chinese() {
-        assert_eq!(watchlist_add_button_label(true), "添加中...");
+        assert_eq!(watchlist_add_button_label(true), "Adding...");
     }
 
     #[test]
     fn clear_button_label_chinese() {
-        assert_eq!(watchlist_clear_button_label(), "清空");
+        assert_eq!(watchlist_clear_button_label(), "Clear");
     }
 
     #[test]
     fn empty_watchlist_onboarding_chinese() {
         assert_eq!(
             empty_watchlist_onboarding_text(),
-            "暂无自选，输入代码后点击添加或按回车"
+            "Add a symbol to get started."
         );
     }
 

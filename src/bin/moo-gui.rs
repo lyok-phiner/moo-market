@@ -577,7 +577,7 @@ fn handle_watchlist_add_requested(state: &mut GuiApp) -> iced::Task<Message> {
     };
 
     if !symbol.is_supported_market_data() {
-        state.watchlist_error = Some("不支持该类型的标的".into());
+        state.watchlist_error = Some("Unsupported security type".into());
         return iced::Task::none();
     }
 
@@ -818,18 +818,27 @@ fn view(state: &GuiApp) -> Element<'_, Message> {
             ));
         }
         GuiConnectionState::Connecting => {
-            col = col.push(text("正在连接..."));
+            col = col.push(text("Connecting..."));
         }
         GuiConnectionState::Disconnected => {
-            col = col
-                .push(row![text("未连接"), button("连接").on_press(Message::Connect),].spacing(8));
+            col = col.push(
+                row![
+                    text("Disconnected"),
+                    button("Connect").on_press(Message::Connect),
+                ]
+                .spacing(8),
+            );
         }
         GuiConnectionState::Error(err) => {
             col = col.push(
-                row![text("连接失败"), button("重试").on_press(Message::Connect),].spacing(8),
+                row![
+                    text("Connection failed"),
+                    button("Retry").on_press(Message::Connect),
+                ]
+                .spacing(8),
             );
             col =
-                col.push(text(format!("错误: {err}")).color(iced::Color::from_rgb(1.0, 0.3, 0.3)));
+                col.push(text(format!("Error: {err}")).color(iced::Color::from_rgb(1.0, 0.3, 0.3)));
         }
     }
 
@@ -3012,7 +3021,7 @@ mod tests {
             ..GuiApp::default()
         };
         let task = update(&mut state, Message::WatchlistAddRequested);
-        assert_eq!(state.watchlist_error.as_deref(), Some("请输入代码"));
+        assert_eq!(state.watchlist_error.as_deref(), Some("Enter a symbol"));
         // No task because we returned early with local error
         drop(task);
     }
@@ -3481,7 +3490,7 @@ mod tests {
     fn bottom_data_candles_tab_label_is_cn() {
         assert_eq!(
             panels::bottom_data_tab_label(BottomDataTab::Candles),
-            "K线数据"
+            "Candles"
         );
     }
 
@@ -3489,7 +3498,7 @@ mod tests {
     fn bottom_data_timeline_tab_label_is_cn() {
         assert_eq!(
             panels::bottom_data_tab_label(BottomDataTab::Timeline),
-            "分时数据"
+            "Timeline"
         );
     }
 

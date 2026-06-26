@@ -17,7 +17,7 @@
 use std::sync::OnceLock;
 
 use crate::gui::{
-    format_symbol, select_symbol, GuiBasicQuotePolicySummary, GuiCandlesStore, GuiDashboardData,
+    format_symbol, GuiBasicQuotePolicySummary, GuiCandlesStore, GuiDashboardData,
     GuiEventDiagnostics, GuiFeedSummary, GuiKlinePolicySummary, GuiOrderBookPolicySummary,
     GuiOrderBookStore, GuiQuoteStore, GuiStatusSummary, GuiTickerPolicySummary, GuiTickerStore,
     GuiTimelinePolicySummary, GuiTimelineStore, GuiWatchlistSummary,
@@ -132,7 +132,38 @@ pub async fn fetch_all_data(
 
     let status = get_status(socket_path, &codec).await?;
     let watchlist = get_watchlist_view(socket_path, &codec).await?;
-    let symbol = select_symbol(&watchlist);
+    let symbol = match crate::gui::first_watchlist_symbol(&watchlist) {
+        Some(s) => s,
+        None => {
+            // Empty watchlist — return payload with no selected symbol.
+            // The caller should handle empty-watchlist state.
+            return Ok(Box::new(IpcPayload {
+                status,
+                watchlist,
+                selected_symbol: Security::new(crate::Market::Us, ""),
+                symbol_resp: Box::new(IpcResponse::MarketDataViewError {
+                    request_id: None,
+                    message: "empty watchlist".to_string(),
+                }),
+                order_book_resp: Box::new(IpcResponse::MarketDataViewError {
+                    request_id: None,
+                    message: "empty watchlist".to_string(),
+                }),
+                ticker_resp: Box::new(IpcResponse::MarketDataViewError {
+                    request_id: None,
+                    message: "empty watchlist".to_string(),
+                }),
+                candles_resp: Box::new(IpcResponse::MarketDataViewError {
+                    request_id: None,
+                    message: "empty watchlist".to_string(),
+                }),
+                timeline_resp: Box::new(IpcResponse::MarketDataViewError {
+                    request_id: None,
+                    message: "empty watchlist".to_string(),
+                }),
+            }));
+        }
+    };
 
     ensure_feeds(socket_path, &codec, &symbol, kline_period).await?;
 
