@@ -140,7 +140,7 @@ fn candles_result_from_proto(
     }
 }
 
-fn candle_view_from_proto(kl: proto::qot_common::KLine) -> Option<CandleView> {
+pub(crate) fn candle_view_from_proto(kl: proto::qot_common::KLine) -> Option<CandleView> {
     let open = kl.open_price?;
     let high = kl.high_price?;
     let low = kl.low_price?;

@@ -107,6 +107,25 @@ impl MooClient {
         })
     }
 
+    pub async fn request_history_kline(
+        &self,
+        security: Security,
+        period: KlinePeriod,
+        begin_time: &str,
+        end_time: &str,
+        max_count: i32,
+    ) -> Result<opend::request_history_kline::GetHistoryKlineResult, MooError> {
+        opend::request_history_kline::request_history_kline(
+            &self.requester,
+            &security,
+            period,
+            begin_time,
+            end_time,
+            max_count,
+        )
+        .await
+    }
+
     pub async fn get_user_security_groups(&self) -> Result<Vec<WatchlistGroup>, MooError> {
         opend::get_user_security_groups(&self.requester).await
     }
