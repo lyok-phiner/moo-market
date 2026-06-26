@@ -197,20 +197,35 @@ pub fn render_left_panel<'a, M>(
     watchlist_error: Option<&'a str>,
     _watchlist_market: crate::Market,
     watchlist_add_pending: bool,
-    _watchlist_remove_pending: &'a HashSet<crate::Security>,
+    watchlist_remove_pending: &'a HashSet<crate::Security>,
+    manage_mode: bool,
     on_symbol_select: impl Fn(crate::Security) -> M + 'a,
     on_watchlist_input_changed: impl Fn(String) -> M + 'a,
     on_watchlist_add: impl Fn() -> M + 'a,
-    _on_watchlist_remove: impl Fn(crate::Security) -> M + 'a,
-    _on_watchlist_market_selected: impl Fn(crate::Market) -> M + 'a,
+    on_watchlist_remove: impl Fn(crate::Security) -> M + 'a,
+    on_toggle_manage: impl Fn() -> M + 'a,
 ) -> Column<'a, M>
 where
     M: Clone + Send + 'static,
 {
     let mut col = Column::new().spacing(4).width(260);
 
-    // Watchlist header — no Manage toggle in v1, add/delete at bottom
-    col = col.push(text("Watchlist").size(16));
+    // Header row: title + Manage/Done toggle
+    let header_right = if manage_mode {
+        button(text("Done").size(12))
+            .on_press(on_toggle_manage())
+            .style(iced::widget::button::primary)
+    } else {
+        button(text("Manage").size(12))
+            .on_press(on_toggle_manage())
+            .style(iced::widget::button::text)
+    };
+    col = col.push(
+        iced::widget::Row::new()
+            .spacing(8)
+            .push(text("Watchlist").size(16))
+            .push(header_right),
+    );
 
     if let Some(msg) = &wl.empty_message {
         col = col.push(text(msg).color(iced::Color::from_rgb(0.6, 0.6, 0.6)));
@@ -224,6 +239,44 @@ where
                 .color(iced::Color::from_rgb(0.6, 0.6, 0.6)),
         );
         return col;
+    }
+
+    // Manage mode: add input, Add button, Clear button at top
+    if manage_mode {
+        // Compute clear message before on_input consumes the closure
+        let clear_msg = if !watchlist_input.is_empty() {
+            Some(on_watchlist_input_changed(String::new()))
+        } else {
+            None
+        };
+        let mut add_row = iced::widget::Row::new().spacing(4);
+        let input_widget = iced::widget::text_input(watchlist_input_placeholder(), watchlist_input)
+            .on_input(on_watchlist_input_changed)
+            .on_submit(on_watchlist_add())
+            .size(12);
+        add_row = add_row.push(input_widget);
+        let add_label = watchlist_add_button_label(watchlist_add_pending);
+        let mut add_btn = button(text(add_label).size(11)).style(iced::widget::button::primary);
+        if !watchlist_add_pending {
+            add_btn = add_btn.on_press(on_watchlist_add());
+        }
+        add_row = add_row.push(add_btn);
+        if let Some(msg) = clear_msg {
+            let clear_btn = button(text("Clear").size(11))
+                .on_press(msg)
+                .style(iced::widget::button::text);
+            add_row = add_row.push(clear_btn);
+        }
+        col = col.push(add_row);
+
+        // Error display (only in manage mode, near input)
+        if let Some(err) = watchlist_error {
+            col = col.push(
+                text(err)
+                    .size(12)
+                    .color(iced::Color::from_rgb(1.0, 0.3, 0.3)),
+            );
+        }
     }
 
     // Watchlist groups
@@ -242,13 +295,29 @@ where
                 format!("    {}", sel_sym.label)
             };
             let sym_btn = button(text(label).size(13))
-                .on_press(on_symbol_select(sec))
+                .on_press(on_symbol_select(sec.clone()))
                 .style(if sel_sym.selected {
                     iced::widget::button::primary
                 } else {
                     iced::widget::button::text
                 });
-            col = col.push(sym_btn);
+
+            if manage_mode {
+                // Row with symbol button + remove button
+                let is_remove_pending = watchlist_remove_pending.contains(&sec);
+                let mut rm_btn = button(text("✕").size(10)).style(iced::widget::button::danger);
+                if !is_remove_pending {
+                    rm_btn = rm_btn.on_press(on_watchlist_remove(sec));
+                }
+                col = col.push(
+                    iced::widget::Row::new()
+                        .spacing(4)
+                        .push(sym_btn)
+                        .push(rm_btn),
+                );
+            } else {
+                col = col.push(sym_btn);
+            }
         }
         if g.truncated {
             col = col.push(
@@ -261,43 +330,6 @@ where
             );
         }
     }
-
-    // Error display
-    if let Some(err) = watchlist_error {
-        col = col.push(
-            text(err)
-                .size(12)
-                .color(iced::Color::from_rgb(1.0, 0.3, 0.3)),
-        );
-    }
-
-    // Compute clear message before on_input consumes the closure
-    let clear_msg = if !watchlist_input.is_empty() {
-        Some(on_watchlist_input_changed(String::new()))
-    } else {
-        None
-    };
-    // Add input and controls at the bottom (reduced visual weight)
-    let mut add_row = iced::widget::Row::new().spacing(4);
-    let input_widget = iced::widget::text_input(watchlist_input_placeholder(), watchlist_input)
-        .on_input(on_watchlist_input_changed)
-        .on_submit(on_watchlist_add())
-        .size(12);
-    add_row = add_row.push(input_widget);
-    let add_label = watchlist_add_button_label(watchlist_add_pending);
-    let mut add_btn = button(text(add_label).size(11)).style(iced::widget::button::primary);
-    if !watchlist_add_pending {
-        add_btn = add_btn.on_press(on_watchlist_add());
-    }
-    add_row = add_row.push(add_btn);
-    // Clear button only when input has text
-    if let Some(msg) = clear_msg {
-        let clear_btn = button(text("Clear").size(11))
-            .on_press(msg)
-            .style(iced::widget::button::text);
-        add_row = add_row.push(clear_btn);
-    }
-    col = col.push(add_row);
 
     col
 }

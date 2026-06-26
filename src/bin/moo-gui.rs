@@ -56,6 +56,8 @@ enum Message {
     WatchlistInputChanged(String),
     /// Watchlist input market selector changed (local-only).
     WatchlistInputMarketSelected(Market),
+    /// Watchlist manage mode toggle (local-only).
+    WatchlistToggleManage,
     /// User requested to add the typed symbol.
     WatchlistAddRequested,
     /// User requested to remove a symbol from the watchlist display.
@@ -124,6 +126,8 @@ struct GuiApp {
     chart_hover: Option<moo::gui::ChartHoverSelection>,
     /// Candle visible window (local display setting).
     candle_visible_window: moo::gui::CandleVisibleWindow,
+    /// True when watchlist is in manage mode (shows add/delete controls).
+    watchlist_manage_mode: bool,
 }
 
 impl Default for GuiApp {
@@ -147,6 +151,7 @@ impl Default for GuiApp {
             bottom_data_tab: BottomDataTab::Candles,
             chart_hover: None,
             candle_visible_window: moo::gui::CandleVisibleWindow::default(),
+            watchlist_manage_mode: false,
         }
     }
 }
@@ -237,6 +242,10 @@ fn update(state: &mut GuiApp, message: Message) -> iced::Task<Message> {
         }
         Message::BottomDataTabSelected(tab) => {
             state.bottom_data_tab = tab;
+            iced::Task::none()
+        }
+        Message::WatchlistToggleManage => {
+            state.watchlist_manage_mode = !state.watchlist_manage_mode;
             iced::Task::none()
         }
         Message::WatchlistAddRequested => handle_watchlist_add_requested(state),
@@ -912,11 +921,12 @@ fn render_dashboard<'a>(
         state.watchlist_input_market.clone(),
         state.watchlist_add_pending,
         &state.watchlist_remove_pending,
+        state.watchlist_manage_mode,
         Message::SelectSymbol,
         Message::WatchlistInputChanged,
         || Message::WatchlistAddRequested,
         Message::WatchlistRemoveRequested,
-        Message::WatchlistInputMarketSelected,
+        || Message::WatchlistToggleManage,
     );
     let rpd = panels::RightPanelData {
         selected_symbol: &data.selected_symbol,
