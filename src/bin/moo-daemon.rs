@@ -45,6 +45,7 @@ async fn run() -> Result<(), MooError> {
         kline_unsub_drain_interval_ms = runtime_config.kline_unsub_drain_interval_ms,
         timeline_unsub_delay_ms = runtime_config.timeline_unsub_delay_ms,
         timeline_unsub_drain_interval_ms = runtime_config.timeline_unsub_drain_interval_ms,
+        startup_feed_force_fail = runtime_config.startup_feed_force_fail,
         "daemon configuration loaded"
     );
 
@@ -164,6 +165,17 @@ async fn run() -> Result<(), MooError> {
                 skipped = result.skipped,
                 "Startup feed acquisition completed"
             );
+            // Diagnostic force-fail: overwrite Success with Failed for runtime verification.
+            if runtime_config.startup_feed_force_fail {
+                tracing::warn!(
+                    "MOO_STARTUP_FEED_FORCE_FAIL is set (diagnostic only); overwriting startup feed status with Failed"
+                );
+                service
+                    .set_startup_feed_failed(
+                        "diagnostic force fail (MOO_STARTUP_FEED_FORCE_FAIL)".into(),
+                    )
+                    .await;
+            }
         }
         Err(err) => {
             tracing::warn!(

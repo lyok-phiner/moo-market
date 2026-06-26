@@ -65,6 +65,9 @@ pub struct DaemonRuntimeConfig {
     pub kline_unsub_drain_interval_ms: u64,
     pub timeline_unsub_delay_ms: u64,
     pub timeline_unsub_drain_interval_ms: u64,
+    /// Diagnostic-only: force startup feed acquisition to show Failed status.
+    /// Must default to false and be scoped to startup feed only.
+    pub startup_feed_force_fail: bool,
 }
 
 impl Default for DaemonRuntimeConfig {
@@ -89,6 +92,7 @@ impl Default for DaemonRuntimeConfig {
             kline_unsub_drain_interval_ms: Self::DEFAULT_KLINE_UNSUB_DRAIN_INTERVAL_MS,
             timeline_unsub_delay_ms: Self::DEFAULT_TIMELINE_UNSUB_DELAY_MS,
             timeline_unsub_drain_interval_ms: Self::DEFAULT_TIMELINE_UNSUB_DRAIN_INTERVAL_MS,
+            startup_feed_force_fail: false,
         }
     }
 }
@@ -136,6 +140,9 @@ impl DaemonRuntimeConfig {
     pub const TIMELINE_UNSUB_DRAIN_INTERVAL_ENV: &'static str =
         "MOO_TIMELINE_UNSUB_DRAIN_INTERVAL_MS";
     pub const DEFAULT_TIMELINE_UNSUB_DRAIN_INTERVAL_MS: u64 = 1_000;
+    /// Diagnostic-only: force startup feed acquisition to show Failed status.
+    /// Set to "1" or "true" to enable. Default disabled.
+    pub const STARTUP_FEED_FORCE_FAIL_ENV: &'static str = "MOO_STARTUP_FEED_FORCE_FAIL";
 
     pub fn from_env() -> Result<Self, MooError> {
         let mut config = Self::default();
@@ -314,6 +321,10 @@ impl DaemonRuntimeConfig {
                     Self::TIMELINE_UNSUB_DRAIN_INTERVAL_ENV
                 )));
             }
+        }
+        if let Ok(force) = std::env::var(Self::STARTUP_FEED_FORCE_FAIL_ENV) {
+            config.startup_feed_force_fail =
+                parse_bool_env(Self::STARTUP_FEED_FORCE_FAIL_ENV, &force)?;
         }
         Ok(config)
     }

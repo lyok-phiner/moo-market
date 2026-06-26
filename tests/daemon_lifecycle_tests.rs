@@ -1178,3 +1178,36 @@ fn write_and_load_persisted_subscriptions_round_trip_for_lifecycle() {
     let _ = std::fs::remove_file(&path);
     assert_eq!(loaded, entries);
 }
+
+// --- StartupFeedForceFail config tests ---
+
+#[test]
+fn startup_feed_force_fail_default_disabled() {
+    let config = DaemonRuntimeConfig::default();
+    assert!(
+        !config.startup_feed_force_fail,
+        "diagnostic flag must default to false"
+    );
+}
+
+#[test]
+fn startup_feed_force_fail_parses_from_env() {
+    std::env::set_var("MOO_STARTUP_FEED_FORCE_FAIL", "1");
+    let config = DaemonRuntimeConfig::from_env().unwrap();
+    assert!(config.startup_feed_force_fail);
+
+    std::env::set_var("MOO_STARTUP_FEED_FORCE_FAIL", "true");
+    let config_2 = DaemonRuntimeConfig::from_env().unwrap();
+    assert!(config_2.startup_feed_force_fail);
+
+    std::env::set_var("MOO_STARTUP_FEED_FORCE_FAIL", "0");
+    let config_3 = DaemonRuntimeConfig::from_env().unwrap();
+    assert!(!config_3.startup_feed_force_fail);
+
+    std::env::set_var("MOO_STARTUP_FEED_FORCE_FAIL", "false");
+    let config_4 = DaemonRuntimeConfig::from_env().unwrap();
+    assert!(!config_4.startup_feed_force_fail);
+
+    // Clean up to avoid interfering with other tests
+    std::env::remove_var("MOO_STARTUP_FEED_FORCE_FAIL");
+}

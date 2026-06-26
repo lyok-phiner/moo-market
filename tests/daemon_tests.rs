@@ -6204,3 +6204,49 @@ async fn startup_feed_not_run_is_initial_state() {
         moo::daemon::service::StartupFeedStatus::NotRun
     );
 }
+
+#[tokio::test]
+async fn startup_feed_force_fail_replaces_success() {
+    // Simulates MOO_STARTUP_FEED_FORCE_FAIL behavior:
+    // run acquisition (success), then force fail
+    let fake = Arc::new(FakeQuoteClient {
+        market_state_config: tokio::sync::Mutex::new(Some(vec![moo::MarketState {
+            security: us_aapl(),
+            state: moo::MarketStateKind::Regular,
+            source: moo::MarketStateSource::OpenD,
+            raw_state: Some(10),
+        }])),
+        ..FakeQuoteClient::default()
+    });
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    let extra = vec![us_aapl()];
+    let r1 = service.startup_feed_acquisition(&extra).await;
+    assert!(r1.is_ok());
+
+    // Verify success is present
+    let s1 = service.status().await;
+    assert!(matches!(
+        s1.startup_feed,
+        moo::daemon::service::StartupFeedStatus::Success(_)
+    ));
+
+    // Force fail (as daemon binary would)
+    service
+        .set_startup_feed_failed("diagnostic force fail (MOO_STARTUP_FEED_FORCE_FAIL)".into())
+        .await;
+
+    // Verify Failed is now current
+    let s2 = service.status().await;
+    match &s2.startup_feed {
+        moo::daemon::service::StartupFeedStatus::Failed(f) => {
+            assert!(f.message.contains("MOO_STARTUP_FEED_FORCE_FAIL"));
+            assert!(f.previous_result_present);
+            assert!(f.failed_at_unix_ms.is_some());
+        }
+        other => panic!("expected Failed, got {:?}", other),
+    }
+}
