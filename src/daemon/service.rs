@@ -2013,7 +2013,10 @@ impl DaemonService {
                     .to_string(),
             ));
         }
-        add_symbols_to_custom_group(self.client.as_ref(), group_name, symbols).await
+        let result = add_symbols_to_custom_group(self.client.as_ref(), group_name, symbols).await?;
+        // Refresh internal watchlist snapshot so GetWatchlistView returns up-to-date data
+        self.refresh_configured_watchlist_and_subscribe().await?;
+        Ok(result)
     }
 
     pub async fn remove_symbols_from_configured_custom_group(
@@ -2027,7 +2030,11 @@ impl DaemonService {
                     .to_string(),
             ));
         }
-        remove_symbols_from_custom_group(self.client.as_ref(), group_name, symbols).await
+        let result =
+            remove_symbols_from_custom_group(self.client.as_ref(), group_name, symbols).await?;
+        // Refresh internal watchlist snapshot so GetWatchlistView returns up-to-date data
+        self.refresh_configured_watchlist_and_subscribe().await?;
+        Ok(result)
     }
 
     pub async fn set_configured_custom_group_symbols(

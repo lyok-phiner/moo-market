@@ -397,13 +397,100 @@ pub async fn fetch_views(
 }
 
 // ---------------------------------------------------------------------------
-// Add symbol (without releasing old feeds)
+// Custom group helpers (server-backed add/delete)
 // ---------------------------------------------------------------------------
 
-/// Add a new symbol: ensure feeds, fetch views, get updated status/watchlist.
+/// List all custom groups available on the server.
+pub async fn list_custom_groups(
+    socket_path: &str,
+) -> Result<Vec<crate::api::WatchlistGroup>, String> {
+    let codec = JsonIpcCodec;
+    let resp = send_recv(
+        socket_path,
+        &codec,
+        IpcRequest::ListCustomGroups {
+            request_id: Some(60),
+            force_refresh: Some(true),
+        },
+    )
+    .await
+    .map_err(|e| format!("ListCustomGroups failed: {e}"))?;
+    match resp {
+        IpcResponse::CustomGroups { groups, .. } => Ok(groups),
+        IpcResponse::CustomGroupError { message, .. } => Err(message),
+        other => Err(format!("unexpected ListCustomGroups response: {other:?}")),
+    }
+}
+
+/// Add symbols to a custom group on the server.
+/// Returns the mutation result indicating what was added/changed/missing.
+pub async fn add_symbols_to_custom_group(
+    socket_path: &str,
+    group_name: &str,
+    symbols: Vec<Security>,
+) -> Result<crate::api::CustomGroupMutationResult, String> {
+    let codec = JsonIpcCodec;
+    let resp = send_recv(
+        socket_path,
+        &codec,
+        IpcRequest::AddSymbolsToCustomGroup {
+            request_id: Some(61),
+            group_name: group_name.to_string(),
+            securities: symbols,
+        },
+    )
+    .await
+    .map_err(|e| format!("AddSymbolsToCustomGroup failed: {e}"))?;
+    match resp {
+        IpcResponse::CustomGroupMutation { result, .. } => Ok(result),
+        IpcResponse::CustomGroupError { message, .. } => Err(message),
+        IpcResponse::WatchlistError { message, .. } => Err(message),
+        other => Err(format!(
+            "unexpected AddSymbolsToCustomGroup response: {other:?}"
+        )),
+    }
+}
+
+/// Remove symbols from a custom group on the server.
+/// Returns the mutation result indicating what was removed/changed/missing.
+pub async fn remove_symbols_from_custom_group(
+    socket_path: &str,
+    group_name: &str,
+    symbols: Vec<Security>,
+) -> Result<crate::api::CustomGroupMutationResult, String> {
+    let codec = JsonIpcCodec;
+    let resp = send_recv(
+        socket_path,
+        &codec,
+        IpcRequest::RemoveSymbolsFromCustomGroup {
+            request_id: Some(62),
+            group_name: group_name.to_string(),
+            securities: symbols,
+        },
+    )
+    .await
+    .map_err(|e| format!("RemoveSymbolsFromCustomGroup failed: {e}"))?;
+    match resp {
+        IpcResponse::CustomGroupMutation { result, .. } => Ok(result),
+        IpcResponse::CustomGroupError { message, .. } => Err(message),
+        IpcResponse::WatchlistError { message, .. } => Err(message),
+        other => Err(format!(
+            "unexpected RemoveSymbolsFromCustomGroup response: {other:?}"
+        )),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Add symbol - server-backed (adds to custom group first, then ensures feeds)
+// ---------------------------------------------------------------------------
+
+/// Add a symbol to the server custom group, then refresh watchlist view,
+/// then ensure feeds and fetch views.
+///
 /// Unlike `switch_symbol`, this does NOT release any existing feeds.
 pub async fn add_symbol(
     socket_path: &str,
+    group_name: &str,
     symbol: &Security,
     kline_period: KlinePeriod,
     ticker_limit: usize,
@@ -411,10 +498,56 @@ pub async fn add_symbol(
 ) -> Result<Box<IpcPayload>, String> {
     let codec = JsonIpcCodec;
 
-    ensure_feeds(socket_path, &codec, symbol, kline_period).await?;
+    // 1. Add symbol to server custom group
+    let add_result =
+        add_symbols_to_custom_group(socket_path, group_name, vec![symbol.clone()]).await?;
+
+    // Check for failure conditions
+    use crate::api::CustomGroupMutationStatus;
+    match add_result.status {
+        CustomGroupMutationStatus::Failed => {
+            let msg = add_result
+                .warnings
+                .first()
+                .map(|w| w.message.as_str())
+                .unwrap_or("Add to custom group failed");
+            return Err(msg.to_string());
+        }
+        CustomGroupMutationStatus::PartialFailure => {
+            let msg = add_result
+                .warnings
+                .first()
+                .map(|w| w.message.as_str())
+                .unwrap_or("Partial failure adding to custom group");
+            return Err(msg.to_string());
+        }
+        CustomGroupMutationStatus::NoOp => {
+            // Symbol already present — that's fine, continue to ensure feeds
+        }
+        CustomGroupMutationStatus::Complete => {}
+    }
+
+    // 2. Refresh watchlist view from server
     let watchlist = get_watchlist_view(socket_path, &codec).await?;
+
+    // 3. Verify the symbol is now in the refreshed watchlist
+    let is_present = watchlist
+        .groups
+        .iter()
+        .any(|g| g.symbols.iter().any(|sv| sv.symbol == *symbol));
+    if !is_present {
+        // Symbol was not reflected in server watchlist after add
+        return Err(format!(
+            "Symbol {} was not found in refreshed server watchlist after add",
+            crate::gui::format_symbol(symbol)
+        ));
+    }
+
+    // 4. Ensure feeds for the new symbol
+    ensure_feeds(socket_path, &codec, symbol, kline_period).await?;
     let status = get_status(socket_path, &codec).await?;
 
+    // 5. Fetch views
     let payload = fetch_views(
         socket_path,
         &codec,
@@ -435,6 +568,54 @@ pub async fn add_symbol(
         candles_resp: payload.3,
         timeline_resp: payload.4,
     }))
+}
+
+// ---------------------------------------------------------------------------
+// Delete symbol - server-backed (removes from custom group, then refreshes watchlist)
+// ---------------------------------------------------------------------------
+
+/// Remove a symbol from a server custom group, then refresh and return the
+/// updated watchlist view.
+pub async fn remove_symbol_and_refresh_watchlist(
+    socket_path: &str,
+    group_name: &str,
+    symbol: &Security,
+) -> Result<WatchlistView, String> {
+    let codec = JsonIpcCodec;
+
+    // 1. Remove symbol from server custom group
+    let remove_result =
+        remove_symbols_from_custom_group(socket_path, group_name, vec![symbol.clone()]).await?;
+
+    // Check for failure conditions
+    use crate::api::CustomGroupMutationStatus;
+    match remove_result.status {
+        CustomGroupMutationStatus::Failed => {
+            let msg = remove_result
+                .warnings
+                .first()
+                .map(|w| w.message.as_str())
+                .unwrap_or("Remove from custom group failed");
+            return Err(msg.to_string());
+        }
+        CustomGroupMutationStatus::PartialFailure => {
+            let msg = remove_result
+                .warnings
+                .first()
+                .map(|w| w.message.as_str())
+                .unwrap_or("Partial failure removing from custom group");
+            return Err(msg.to_string());
+        }
+        CustomGroupMutationStatus::NoOp => {
+            // Symbol not present — that's fine, continue
+        }
+        CustomGroupMutationStatus::Complete => {}
+    }
+
+    // 2. Refresh watchlist view from server
+    let watchlist = get_watchlist_view(socket_path, &codec).await?;
+
+    Ok(watchlist)
 }
 
 // ---------------------------------------------------------------------------
@@ -678,5 +859,172 @@ mod tests {
         // Calling block_on should work
         let val = rt.block_on(async { 1 + 2 });
         assert_eq!(val, 3);
+    }
+
+    // --- Custom group helper tests ---
+
+    /// Spawn a fake IPC server that responds to a ListCustomGroups request
+    /// with a CustomGroups response containing the given groups.
+    fn spawn_list_custom_groups_server(
+        socket_path: &str,
+        ready: Arc<AtomicBool>,
+        groups: Vec<crate::api::WatchlistGroup>,
+    ) -> thread::JoinHandle<()> {
+        let path = socket_path.to_string();
+        thread::spawn(move || {
+            let rt = tokio::runtime::Runtime::new().unwrap();
+            rt.block_on(async move {
+                let _ = std::fs::remove_file(&path);
+                let listener = tokio::net::UnixListener::bind(&path).unwrap();
+                ready.store(true, Ordering::SeqCst);
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let (mut reader, mut writer) = stream.split();
+                let codec = JsonIpcCodec;
+                // Read and discard the request
+                let _bytes = read_framed_message(&mut reader, DEFAULT_MAX_FRAME_LEN)
+                    .await
+                    .unwrap();
+                // Respond with CustomGroups
+                let resp = IpcMessage::Response(IpcResponse::CustomGroups {
+                    request_id: Some(60),
+                    groups,
+                });
+                let bytes = codec.encode(&resp).unwrap();
+                write_framed_message(&mut writer, &bytes).await.unwrap();
+            });
+        })
+    }
+
+    #[test]
+    fn list_custom_groups_returns_groups_on_success() {
+        let dir = std::env::temp_dir().join(format!("moo-test-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let socket_path = dir.join("list-groups-test.sock");
+        let path_str = socket_path.to_str().unwrap().to_string();
+        let path_str_clone = path_str.clone();
+        let _ = std::fs::remove_file(&path_str);
+
+        let groups = vec![crate::api::WatchlistGroup {
+            name: "RustTest".to_string(),
+            group_type: crate::api::WatchlistGroupType::Custom,
+            raw_name_hex: None,
+        }];
+
+        let ready = Arc::new(AtomicBool::new(false));
+        let ready_clone = ready.clone();
+        let server = spawn_list_custom_groups_server(&path_str_clone, ready_clone, groups.clone());
+
+        while !ready.load(Ordering::SeqCst) {
+            thread::sleep(Duration::from_millis(10));
+        }
+
+        let result = with_ipc_runtime(|rt| rt.block_on(list_custom_groups(&path_str)));
+
+        match result {
+            Ok(got) => {
+                assert_eq!(got.len(), 1);
+                assert_eq!(got[0].name, "RustTest");
+                assert_eq!(got[0].group_type, crate::api::WatchlistGroupType::Custom);
+            }
+            Err(e) => panic!("list_custom_groups failed: {e}"),
+        }
+
+        server.join().unwrap();
+        let _ = std::fs::remove_file(&path_str);
+    }
+
+    #[test]
+    fn list_custom_groups_returns_error_on_custom_group_error_response() {
+        let dir = std::env::temp_dir().join(format!("moo-test-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let socket_path = dir.join("list-groups-error-test.sock");
+        let path_str = socket_path.to_str().unwrap().to_string();
+        let path_str_clone = path_str.clone();
+        let ready = Arc::new(AtomicBool::new(false));
+        let ready_clone = ready.clone();
+        let server = thread::spawn(move || {
+            let rt = tokio::runtime::Runtime::new().unwrap();
+            rt.block_on(async move {
+                let _ = std::fs::remove_file(&path_str_clone);
+                let listener = tokio::net::UnixListener::bind(&path_str_clone).unwrap();
+                ready_clone.store(true, Ordering::SeqCst);
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let (mut reader, mut writer) = stream.split();
+                let codec = JsonIpcCodec;
+                let _bytes = read_framed_message(&mut reader, DEFAULT_MAX_FRAME_LEN)
+                    .await
+                    .unwrap();
+                let resp = IpcMessage::Response(IpcResponse::CustomGroupError {
+                    request_id: Some(60),
+                    group_name: None,
+                    message: "watchlist write is disabled".to_string(),
+                });
+                let bytes = codec.encode(&resp).unwrap();
+                write_framed_message(&mut writer, &bytes).await.unwrap();
+            });
+        });
+
+        while !ready.load(Ordering::SeqCst) {
+            thread::sleep(Duration::from_millis(10));
+        }
+
+        let result = with_ipc_runtime(|rt| rt.block_on(list_custom_groups(&path_str)));
+
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("watchlist write is disabled"));
+
+        server.join().unwrap();
+        let _ = std::fs::remove_file(&path_str);
+    }
+
+    #[test]
+    fn add_symbols_to_custom_group_returns_error_on_custom_group_error() {
+        let dir = std::env::temp_dir().join(format!("moo-test-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let socket_path = dir.join("add-group-error-test.sock");
+        let path_str = socket_path.to_str().unwrap().to_string();
+        let path_str_clone = path_str.clone();
+        let ready = Arc::new(AtomicBool::new(false));
+        let ready_clone = ready.clone();
+        let server = thread::spawn(move || {
+            let rt = tokio::runtime::Runtime::new().unwrap();
+            rt.block_on(async move {
+                let _ = std::fs::remove_file(&path_str_clone);
+                let listener = tokio::net::UnixListener::bind(&path_str_clone).unwrap();
+                ready_clone.store(true, Ordering::SeqCst);
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let (mut reader, mut writer) = stream.split();
+                let codec = JsonIpcCodec;
+                let _bytes = read_framed_message(&mut reader, DEFAULT_MAX_FRAME_LEN)
+                    .await
+                    .unwrap();
+                let resp = IpcMessage::Response(IpcResponse::CustomGroupError {
+                    request_id: Some(61),
+                    group_name: Some("RustTest".to_string()),
+                    message: "watchlist write is disabled".to_string(),
+                });
+                let bytes = codec.encode(&resp).unwrap();
+                write_framed_message(&mut writer, &bytes).await.unwrap();
+            });
+        });
+
+        while !ready.load(Ordering::SeqCst) {
+            thread::sleep(Duration::from_millis(10));
+        }
+
+        let symbol = Security::new(crate::Market::Us, "GTLB");
+        let result = with_ipc_runtime(|rt| {
+            rt.block_on(add_symbols_to_custom_group(
+                &path_str,
+                "RustTest",
+                vec![symbol],
+            ))
+        });
+
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("watchlist write is disabled"));
+
+        server.join().unwrap();
+        let _ = std::fs::remove_file(&path_str);
     }
 }

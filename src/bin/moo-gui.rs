@@ -64,10 +64,11 @@ enum Message {
     WatchlistActionResult(Result<Box<gui_client::IpcPayload>, String>),
     /// Bottom data tab selected (local-only).
     BottomDataTabSelected(BottomDataTab),
-    /// Watchlist remove completed (with symbol and result for session-local state update).
+    /// Watchlist remove completed (with symbol and refresh result).
+    /// The inner Result carries either the refreshed WatchlistView or an error.
     WatchlistRemoveResult {
         symbol: Security,
-        result: Result<(), String>,
+        result: Result<moo::WatchlistView, String>,
     },
     /// Keyboard: select next watchlist symbol (Down arrow).
     WatchlistSelectNext,
@@ -116,6 +117,8 @@ struct GuiApp {
     watchlist_add_pending: bool,
     /// Set of symbols currently being removed.
     watchlist_remove_pending: HashSet<Security>,
+    /// Name of the currently active custom group (derived from watchlist view).
+    watchlist_group_name: Option<String>,
     bottom_data_tab: BottomDataTab,
     /// Currently hovered chart data point (local-only).
     chart_hover: Option<moo::gui::ChartHoverSelection>,
@@ -140,6 +143,7 @@ impl Default for GuiApp {
             watchlist_input_market: Market::Us,
             watchlist_add_pending: false,
             watchlist_remove_pending: HashSet::new(),
+            watchlist_group_name: None,
             bottom_data_tab: BottomDataTab::Candles,
             chart_hover: None,
             candle_visible_window: moo::gui::CandleVisibleWindow::default(),
@@ -346,6 +350,8 @@ fn handle_ipc_result(
                 dashboard.timeline_store.update_from_timeline_view(tl_view);
             }
             dashboard.event_diag.subscribed = true;
+            // Derive group name from the watchlist view
+            state.watchlist_group_name = first_custom_group_name(&dashboard);
             state.connection = GuiConnectionState::Connected(Box::new(dashboard));
         }
         Err(err) => {
@@ -551,6 +557,11 @@ fn handle_candle_visible_window_selected(
     iced::Task::none()
 }
 
+/// Extract the first custom group name from a connected dashboard, if available.
+fn first_custom_group_name(data: &GuiDashboardData) -> Option<String> {
+    data.watchlist.groups.first().map(|g| g.name.clone())
+}
+
 /// Watchlist input changed: local-only state update (no fetch).
 fn handle_watchlist_input_changed(state: &mut GuiApp, input: String) -> iced::Task<Message> {
     state.watchlist_input = input;
@@ -558,7 +569,7 @@ fn handle_watchlist_input_changed(state: &mut GuiApp, input: String) -> iced::Ta
     iced::Task::none()
 }
 
-/// Watchlist add requested: normalize input, check duplicates, perform one-shot add.
+/// Watchlist add requested: normalize input, check duplicates, perform server-backed add.
 fn handle_watchlist_add_requested(state: &mut GuiApp) -> iced::Task<Message> {
     // Duplicate request guard
     if state.watchlist_add_pending {
@@ -613,7 +624,23 @@ fn handle_watchlist_add_requested(state: &mut GuiApp) -> iced::Task<Message> {
         }
     }
 
-    // New symbol — set pending and use add_symbol helper
+    // Get group name from the current dashboard or stored state
+    let group_name = match &state.connection {
+        GuiConnectionState::Connected(ref data) => {
+            first_custom_group_name(data).or_else(|| state.watchlist_group_name.clone())
+        }
+        _ => state.watchlist_group_name.clone(),
+    };
+
+    let group_name = match group_name {
+        Some(name) => name,
+        None => {
+            state.watchlist_error = Some("No custom group available for adding symbols".into());
+            return iced::Task::none();
+        }
+    };
+
+    // New symbol — set pending and use server-backed add_symbol helper
     state.watchlist_add_pending = true;
     state.watchlist_error = None;
     let socket_path = state.socket_path.clone();
@@ -625,6 +652,7 @@ fn handle_watchlist_add_requested(state: &mut GuiApp) -> iced::Task<Message> {
         async move {
             gui_client::add_symbol(
                 &socket_path,
+                &group_name,
                 &symbol_clone,
                 kline_period,
                 ticker_limit,
@@ -636,7 +664,7 @@ fn handle_watchlist_add_requested(state: &mut GuiApp) -> iced::Task<Message> {
     )
 }
 
-/// Watchlist remove requested: release feeds and carry result for session-local state update.
+/// Watchlist remove requested: remove from server custom group and refresh watchlist.
 fn handle_watchlist_remove_requested(state: &mut GuiApp, sym: Security) -> iced::Task<Message> {
     // Duplicate request guard — skip if this symbol is already pending removal
     if state.watchlist_remove_pending.contains(&sym) {
@@ -644,26 +672,38 @@ fn handle_watchlist_remove_requested(state: &mut GuiApp, sym: Security) -> iced:
     }
     state.watchlist_remove_pending.insert(sym.clone());
 
+    // Get group name from the current dashboard or stored state
+    let group_name = match &state.connection {
+        GuiConnectionState::Connected(ref data) => {
+            first_custom_group_name(data).or_else(|| state.watchlist_group_name.clone())
+        }
+        _ => state.watchlist_group_name.clone(),
+    };
+
+    let group_name = match group_name {
+        Some(name) => name,
+        None => {
+            // No group available; remove from pending and show error
+            state.watchlist_remove_pending.remove(&sym);
+            state.watchlist_error = Some("No custom group available for removing symbols".into());
+            return iced::Task::none();
+        }
+    };
+
     let socket_path = state.socket_path.clone();
-    let kline_period = state.kline_period;
     let sym_for_result = sym.clone();
     iced::Task::perform(
         async move {
-            let codec = JsonIpcCodec;
-            let result = gui_client::send_recv(
+            let result = gui_client::remove_symbol_and_refresh_watchlist(
                 &socket_path,
-                &codec,
-                IpcRequest::ReleaseSymbolFeeds {
-                    request_id: Some(50),
-                    symbol: sym_for_result.clone(),
-                    feeds: gui_client::display_feed_set(kline_period),
-                },
+                &group_name,
+                &sym_for_result,
             )
             .await;
             match result {
-                Ok(_) => Message::WatchlistRemoveResult {
+                Ok(watchlist_view) => Message::WatchlistRemoveResult {
                     symbol: sym_for_result,
-                    result: Ok(()),
+                    result: Ok(watchlist_view),
                 },
                 Err(e) => Message::WatchlistRemoveResult {
                     symbol: sym_for_result,
@@ -716,6 +756,8 @@ fn handle_watchlist_action_result(
                 dashboard.timeline_store.update_from_timeline_view(tl_view);
             }
             dashboard.event_diag.subscribed = true;
+            // Derive group name from the refreshed watchlist view
+            state.watchlist_group_name = first_custom_group_name(&dashboard);
             state.connection = GuiConnectionState::Connected(Box::new(dashboard));
             state.watchlist_input.clear();
             state.watchlist_error = None;
@@ -727,25 +769,33 @@ fn handle_watchlist_action_result(
     iced::Task::none()
 }
 
-/// Watchlist remove result: update session-local dashboard state.
+/// Watchlist remove result: rebuild dashboard from refreshed server watchlist view.
 fn handle_watchlist_remove_result(
     state: &mut GuiApp,
     symbol: Security,
-    result: Result<(), String>,
+    result: Result<moo::WatchlistView, String>,
 ) -> iced::Task<Message> {
     state.watchlist_remove_pending.remove(&symbol);
     // Clear hover on symbol removal — the index may shift or the symbol may be gone.
     state.chart_hover = None;
     match result {
-        Ok(()) => {
-            // Success: remove symbol from session-local watchlist
+        Ok(refreshed_view) => {
+            // Rebuild the dashboard using the refreshed server watchlist view.
+            // We keep the existing selected symbol and feed data, but replace
+            // the watchlist section entirely with the server's view.
             if let GuiConnectionState::Connected(ref mut data) = state.connection {
-                let was_selected = state.currently_selected.as_ref() == Some(&symbol);
-                data.watchlist.remove_symbol(&symbol);
-                data.quote_store.rows.remove(&format_symbol(&symbol));
+                let old_selected = state.currently_selected.clone();
+                // Replace the watchlist with the refreshed server view
+                data.watchlist = moo::gui::GuiWatchlistSummary::from_watchlist_view(
+                    &refreshed_view,
+                    old_selected.as_ref(),
+                );
+                // Update group name from refreshed view
+                state.watchlist_group_name = first_custom_group_name(data);
 
-                // If removed symbol was selected, find a fallback
+                let was_selected = old_selected.as_ref() == Some(&symbol);
                 if was_selected {
+                    // Find the fallback symbol from the refreshed watchlist
                     let fallback = data
                         .watchlist
                         .groups
@@ -3029,9 +3079,11 @@ mod tests {
     #[test]
     fn watchlist_add_valid_input_does_not_panic() {
         // Just verify that calling WatchlistAddRequested with valid input
-        // doesn't panic and produces a task (we can't actually connect to a daemon)
+        // doesn't panic and produces a task (we can't actually connect to a daemon).
+        // The add requires a group name, so set one.
         let mut state = GuiApp {
             watchlist_input: "AAPL".into(),
+            watchlist_group_name: Some("RustTest".into()),
             ..GuiApp::default()
         };
         let task = update(&mut state, Message::WatchlistAddRequested);
@@ -3054,7 +3106,11 @@ mod tests {
 
     #[test]
     fn watchlist_remove_request_returns_task() {
-        let mut state = GuiApp::default();
+        // Remove requires a group name, so set one
+        let mut state = GuiApp {
+            watchlist_group_name: Some("RustTest".into()),
+            ..GuiApp::default()
+        };
         let sym = Security::new(moo::Market::Us, "AAPL");
         let task = update(&mut state, Message::WatchlistRemoveRequested(sym));
         // Must not panic, returns a perform task
@@ -3070,7 +3126,14 @@ mod tests {
             &mut state,
             Message::WatchlistRemoveResult {
                 symbol: sym,
-                result: Ok(()),
+                result: Ok(moo::WatchlistView {
+                    source: moo::WatchlistSource::CustomGroupsOnly,
+                    load_status: moo::WatchlistLoadStatus::Complete,
+                    groups: vec![],
+                    total_symbols: 0,
+                    subscribed_count: 0,
+                    warnings: vec![],
+                }),
             },
         );
         drop(task);
@@ -3096,9 +3159,11 @@ mod tests {
     #[test]
     fn watchlist_add_uses_normalization() {
         // Verify that AddRequested uses the normalization helper
-        // by checking that "HK.00700" produces a valid task (not local error)
+        // by checking that "HK.00700" produces a valid task (not local error).
+        // The add requires a group name, so set one.
         let mut state = GuiApp {
             watchlist_input: "HK.00700".into(),
+            watchlist_group_name: Some("RustTest".into()),
             ..GuiApp::default()
         };
         let task = update(&mut state, Message::WatchlistAddRequested);
@@ -3168,7 +3233,7 @@ mod tests {
             &mut state,
             Message::WatchlistRemoveResult {
                 symbol: sym,
-                result: Ok(()),
+                result: Ok(empty_watchlist()),
             },
         );
 
@@ -3288,7 +3353,9 @@ mod tests {
 
     #[test]
     fn watchlist_valid_add_sets_pending() {
+        // Add requires a group name, so set one
         let mut state = GuiApp {
+            watchlist_group_name: Some("RustTest".into()),
             watchlist_input: "AAPL".into(),
             ..GuiApp::default()
         };
@@ -3338,7 +3405,11 @@ mod tests {
 
     #[test]
     fn watchlist_remove_request_sets_pending() {
-        let mut state = GuiApp::default();
+        // Remove requires a group name, so set one
+        let mut state = GuiApp {
+            watchlist_group_name: Some("RustTest".into()),
+            ..GuiApp::default()
+        };
         let sym = Security::new(moo::Market::Us, "AAPL");
         let task = update(&mut state, Message::WatchlistRemoveRequested(sym));
         assert!(!state.watchlist_remove_pending.is_empty());
@@ -3929,5 +4000,324 @@ mod tests {
             Message::CandleVisibleWindowSelected(moo::gui::CandleVisibleWindow::Last60),
         );
         drop(task);
+    }
+
+    // --- Server-backed watchlist tests ---
+
+    #[test]
+    fn first_custom_group_name_returns_first_group_name() {
+        let mut data = make_dashboard();
+        data.watchlist = GuiWatchlistSummary {
+            source: "CustomGroupsOnly".into(),
+            group_count: 2,
+            total_symbols: 2,
+            groups: vec![
+                GuiWatchlistGroupSummary {
+                    name: "RustTest".into(),
+                    symbol_count: 1,
+                    symbols_preview: vec![GuiSelectableSymbol {
+                        security: Security::new(moo::Market::Us, "AAPL"),
+                        label: "US.AAPL".into(),
+                        selected: false,
+                    }],
+                    truncated: false,
+                },
+                GuiWatchlistGroupSummary {
+                    name: "OtherGroup".into(),
+                    symbol_count: 1,
+                    symbols_preview: vec![GuiSelectableSymbol {
+                        security: Security::new(moo::Market::Us, "NVDA"),
+                        label: "US.NVDA".into(),
+                        selected: false,
+                    }],
+                    truncated: false,
+                },
+            ],
+            empty_message: None,
+        };
+        assert_eq!(first_custom_group_name(&data), Some("RustTest".into()));
+    }
+
+    #[test]
+    fn first_custom_group_name_returns_none_when_no_groups() {
+        let data = make_dashboard();
+        assert_eq!(first_custom_group_name(&data), None);
+    }
+
+    #[test]
+    fn ipc_result_sets_watchlist_group_name() {
+        let mut state = GuiApp::default();
+
+        let symbol = test_security();
+        let payload = gui_client::IpcPayload {
+            status: DaemonStatus {
+                stats: moo::daemon::DaemonStats::default(),
+                subscriber_count: 0,
+                subscription_count: 0,
+                pending_unsubscribe_count: 0,
+                basic_quote_policy: moo::BasicQuotePolicyStats::default(),
+                order_book_policy: moo::OrderBookPolicyStats::default(),
+                ticker_policy: moo::TickerPolicyStats::default(),
+                kline_policy: moo::KlinePolicyStats::default(),
+                timeline_policy: moo::TimelinePolicyStats::default(),
+            },
+            watchlist: moo::WatchlistView {
+                source: moo::WatchlistSource::CustomGroupsOnly,
+                load_status: moo::WatchlistLoadStatus::Complete,
+                groups: vec![moo::WatchlistGroupView {
+                    name: "RustTest".into(),
+                    group_type: moo::WatchlistGroupType::Custom,
+                    symbols: vec![],
+                    symbol_count: 0,
+                }],
+                total_symbols: 0,
+                subscribed_count: 0,
+                warnings: vec![],
+            },
+            selected_symbol: symbol.clone(),
+            symbol_resp: symbol_response(symbol.clone()),
+            order_book_resp: Box::new(IpcResponse::OrderBookView {
+                request_id: Some(21),
+                view: moo::OrderBookView {
+                    symbol: symbol.clone(),
+                    bids: vec![],
+                    asks: vec![],
+                    update_time: None,
+                    freshness: None,
+                    status: moo::FeedDataStatus::NotRequested,
+                },
+            }),
+            ticker_resp: Box::new(IpcResponse::TickerView {
+                request_id: Some(22),
+                view: moo::TickerView {
+                    symbol: symbol.clone(),
+                    items: vec![],
+                    freshness: None,
+                    status: moo::FeedDataStatus::NotRequested,
+                },
+            }),
+            candles_resp: Box::new(IpcResponse::CandlesView {
+                request_id: Some(23),
+                view: moo::CandlesView {
+                    symbol: symbol.clone(),
+                    period: KlinePeriod::Min1,
+                    items: vec![],
+                    freshness: None,
+                    status: moo::FeedDataStatus::NotRequested,
+                },
+            }),
+            timeline_resp: Box::new(IpcResponse::TimelineView {
+                request_id: Some(24),
+                view: moo::TimelineView {
+                    symbol: symbol.clone(),
+                    items: vec![],
+                    freshness: None,
+                    status: moo::FeedDataStatus::NotRequested,
+                },
+            }),
+        };
+
+        let _task = update(&mut state, Message::IpcResult(Ok(Box::new(payload))));
+        assert_eq!(state.watchlist_group_name, Some("RustTest".into()));
+    }
+
+    #[test]
+    fn watchlist_add_requested_rejects_when_no_group_present() {
+        let mut state = make_connected_state();
+        // No custom group in watchlist, no stored group name
+        state.watchlist_group_name = None;
+        state.watchlist_input = "GTLB".into();
+
+        let _task = update(&mut state, Message::WatchlistAddRequested);
+        assert!(!state.watchlist_add_pending);
+        assert!(state.watchlist_error.is_some());
+        assert!(state
+            .watchlist_error
+            .as_deref()
+            .unwrap()
+            .contains("No custom group"));
+    }
+
+    #[test]
+    fn watchlist_remove_requested_rejects_when_no_group_present() {
+        let mut state = make_connected_state();
+        state.watchlist_group_name = None;
+
+        let sym = Security::new(moo::Market::Us, "AAPL");
+        let _task = update(&mut state, Message::WatchlistRemoveRequested(sym));
+        // Should not be added to pending set
+        assert!(state.watchlist_remove_pending.is_empty());
+        assert!(state.watchlist_error.is_some());
+        assert!(state
+            .watchlist_error
+            .as_deref()
+            .unwrap()
+            .contains("No custom group"));
+    }
+
+    #[test]
+    fn watchlist_remove_result_with_error_does_not_clear_other_state() {
+        let mut state = make_connected_state_with(|d| {
+            d.watchlist = GuiWatchlistSummary {
+                source: "CustomGroupsOnly".into(),
+                group_count: 1,
+                total_symbols: 1,
+                groups: vec![GuiWatchlistGroupSummary {
+                    name: "RustTest".into(),
+                    symbol_count: 1,
+                    symbols_preview: vec![GuiSelectableSymbol {
+                        security: Security::new(moo::Market::Us, "AAPL"),
+                        label: "US.AAPL".into(),
+                        selected: true,
+                    }],
+                    truncated: false,
+                }],
+                empty_message: None,
+            };
+        });
+        state
+            .watchlist_remove_pending
+            .insert(Security::new(moo::Market::Us, "AAPL"));
+
+        let _task = update(
+            &mut state,
+            Message::WatchlistRemoveResult {
+                symbol: Security::new(moo::Market::Us, "AAPL"),
+                result: Err("server error".into()),
+            },
+        );
+        // After error, pending should be cleared
+        assert!(state.watchlist_remove_pending.is_empty());
+        // Error should be shown
+        assert_eq!(state.watchlist_error, Some("server error".into()));
+    }
+
+    #[test]
+    fn watchlist_remove_result_with_refreshed_view_updates_watchlist() {
+        let mut state = make_connected_state_with(|d| {
+            d.watchlist = GuiWatchlistSummary {
+                source: "CustomGroupsOnly".into(),
+                group_count: 1,
+                total_symbols: 2,
+                groups: vec![GuiWatchlistGroupSummary {
+                    name: "RustTest".into(),
+                    symbol_count: 2,
+                    symbols_preview: vec![
+                        GuiSelectableSymbol {
+                            security: Security::new(moo::Market::Us, "AAPL"),
+                            label: "US.AAPL".into(),
+                            selected: true,
+                        },
+                        GuiSelectableSymbol {
+                            security: Security::new(moo::Market::Us, "NVDA"),
+                            label: "US.NVDA".into(),
+                            selected: false,
+                        },
+                    ],
+                    truncated: false,
+                }],
+                empty_message: None,
+            };
+        });
+        state.currently_selected = Some(Security::new(moo::Market::Us, "AAPL"));
+        state
+            .watchlist_remove_pending
+            .insert(Security::new(moo::Market::Us, "AAPL"));
+
+        // Simulate a refreshed server view where AAPL is gone, NVDA remains
+        let refreshed_view = moo::WatchlistView {
+            source: moo::WatchlistSource::CustomGroupsOnly,
+            load_status: moo::WatchlistLoadStatus::Complete,
+            groups: vec![moo::WatchlistGroupView {
+                name: "RustTest".into(),
+                group_type: moo::WatchlistGroupType::Custom,
+                symbols: vec![moo::WatchlistSymbolView {
+                    symbol: Security::new(moo::Market::Us, "NVDA"),
+                    display: moo::SymbolDisplay {
+                        market: "US".into(),
+                        code: "NVDA".into(),
+                        name: None,
+                        label: "US.NVDA".into(),
+                    },
+                    subscribed: false,
+                    quote_status: moo::FeedDataStatus::NotRequested,
+                    freshness: None,
+                }],
+                symbol_count: 1,
+            }],
+            total_symbols: 1,
+            subscribed_count: 0,
+            warnings: vec![],
+        };
+
+        let _task = update(
+            &mut state,
+            Message::WatchlistRemoveResult {
+                symbol: Security::new(moo::Market::Us, "AAPL"),
+                result: Ok(refreshed_view),
+            },
+        );
+
+        // Pending should be cleared
+        assert!(state.watchlist_remove_pending.is_empty());
+        // Currently selected should be updated to NVDA (fallback)
+        assert_eq!(
+            state.currently_selected,
+            Some(Security::new(moo::Market::Us, "NVDA"))
+        );
+        // Connection should transition to Connecting (to fetch NVDA data)
+        assert_eq!(state.connection, GuiConnectionState::Connecting);
+    }
+
+    #[test]
+    fn watchlist_remove_result_empty_view_clears_selection() {
+        let mut state = make_connected_state_with(|d| {
+            d.watchlist = GuiWatchlistSummary {
+                source: "CustomGroupsOnly".into(),
+                group_count: 1,
+                total_symbols: 1,
+                groups: vec![GuiWatchlistGroupSummary {
+                    name: "RustTest".into(),
+                    symbol_count: 1,
+                    symbols_preview: vec![GuiSelectableSymbol {
+                        security: Security::new(moo::Market::Us, "AAPL"),
+                        label: "US.AAPL".into(),
+                        selected: true,
+                    }],
+                    truncated: false,
+                }],
+                empty_message: None,
+            };
+        });
+        state.currently_selected = Some(Security::new(moo::Market::Us, "AAPL"));
+        state
+            .watchlist_remove_pending
+            .insert(Security::new(moo::Market::Us, "AAPL"));
+
+        // Simulate a refreshed server view with NO symbols
+        let empty_refreshed_view = moo::WatchlistView {
+            source: moo::WatchlistSource::CustomGroupsOnly,
+            load_status: moo::WatchlistLoadStatus::Empty,
+            groups: vec![],
+            total_symbols: 0,
+            subscribed_count: 0,
+            warnings: vec![],
+        };
+
+        let _task = update(
+            &mut state,
+            Message::WatchlistRemoveResult {
+                symbol: Security::new(moo::Market::Us, "AAPL"),
+                result: Ok(empty_refreshed_view),
+            },
+        );
+
+        // Selection should be cleared (None)
+        assert_eq!(state.currently_selected, None);
+        // Dashboard detail stores should be cleared
+        if let GuiConnectionState::Connected(ref data) = state.connection {
+            assert!(data.order_book_store.bids.is_empty());
+            assert!(data.ticker_store.items.is_empty());
+        }
     }
 }
