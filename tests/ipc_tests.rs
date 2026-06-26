@@ -654,3 +654,76 @@ fn subscribe_events_request_response_roundtrip() {
     let decoded: IpcMessage = codec.decode(&encoded).unwrap();
     assert_eq!(decoded, response);
 }
+
+// --- StartupFeedStatus serialization tests ---
+
+#[test]
+fn startup_feed_status_not_run_serializes() {
+    let status = moo::daemon::service::StartupFeedStatus::NotRun;
+    let json = serde_json::to_string(&status).unwrap();
+    assert_eq!(json, "\"NotRun\"");
+    let decoded: moo::daemon::service::StartupFeedStatus = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, status);
+}
+
+#[test]
+fn startup_feed_status_success_serializes() {
+    let result = moo::daemon::service::StartupFeedAcquisitionResult {
+        total_candidates: 2,
+        watchlist_candidates: 2,
+        restored_candidates: 0,
+        open: 1,
+        closed: 1,
+        unknown: 0,
+        fallback: 0,
+        subscribed: 1,
+        skipped: 1,
+        decisions: vec![moo::daemon::service::StartupFeedDecision {
+            security: Security::new(Market::Us, "AAPL"),
+            state: moo::daemon::runtime_policy::MarketSessionState::Open,
+            source: moo::daemon::runtime_policy::MarketSessionDecisionSource::OpenD,
+            action: moo::daemon::service::StartupFeedAction::SubscribeBasic,
+            reason: "test".into(),
+            raw_state: Some(10),
+        }],
+    };
+    let status = moo::daemon::service::StartupFeedStatus::Success(result);
+    let json = serde_json::to_string(&status).unwrap();
+    let decoded: moo::daemon::service::StartupFeedStatus = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, status);
+}
+
+#[test]
+fn startup_feed_status_failed_serializes() {
+    let failure = moo::daemon::service::StartupFeedFailure {
+        message: "test error".into(),
+        previous_result_present: true,
+        failed_at_unix_ms: Some(1234567890),
+    };
+    let status = moo::daemon::service::StartupFeedStatus::Failed(failure);
+    let json = serde_json::to_string(&status).unwrap();
+    let decoded: moo::daemon::service::StartupFeedStatus = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, status);
+}
+
+#[test]
+fn daemon_status_roundtrip_with_startup_feed_not_run() {
+    let status = moo::DaemonStatus {
+        stats: moo::daemon::DaemonStats::default(),
+        subscriber_count: 0,
+        subscription_count: 0,
+        pending_unsubscribe_count: 0,
+        basic_quote_policy: moo::BasicQuotePolicyStats::default(),
+        order_book_policy: moo::OrderBookPolicyStats::default(),
+        ticker_policy: moo::TickerPolicyStats::default(),
+        kline_policy: moo::KlinePolicyStats::default(),
+        timeline_policy: moo::TimelinePolicyStats::default(),
+        startup_feed: moo::daemon::service::StartupFeedStatus::NotRun,
+    };
+    let json = serde_json::to_string(&status).unwrap();
+    let decoded: moo::DaemonStatus = serde_json::from_str(&json).unwrap();
+    assert_eq!(
+        decoded.startup_feed,
+        moo::daemon::service::StartupFeedStatus::NotRun
+    );
+}
