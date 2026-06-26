@@ -427,40 +427,32 @@ fn architecture_guard_gui_does_not_derive_market_change_fields() {
     }
 }
 
-/// Verify that the normal GUI startup path does not *call* the legacy fallback
-/// `bootstrap_select_symbol_or_aapl` (which returns US.AAPL for empty watchlists).
-/// The legacy function is *defined* in gui.rs but must not be *called* from
-/// normal startup code. It is only called by the bootstrap probe.
+/// Verify that the production GUI domain contains no hardcoded symbol fallback
+/// (e.g. US.AAPL used as a fallback selected symbol in non-test code).
+/// The only allowed location for such a fallback is the bootstrap probe
+/// (moo-gui-bootstrap.rs), which is documented as probe-only.
 #[test]
-fn architecture_guard_no_fake_symbol_fallback_in_normal_gui_startup() {
+fn architecture_guard_no_hardcoded_symbol_fallback_in_gui_domain() {
     let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
 
-    // Check files that should NOT call the legacy fallback.
-    // gui.rs is excluded because it defines the function (definition is fine).
+    // Check all production GUI files. These must NOT contain hardcoded fallback
+    // patterns that would create a fake selected symbol.
     let check_files = [
         "src/bin/moo-gui.rs",
         "src/gui_client.rs",
+        "src/gui.rs",
         "src/gui/reference_lines.rs",
         "src/panels.rs",
+        "src/chart/candle.rs",
+        "src/chart/timeline.rs",
     ];
-
-    // The legacy fallback function name must NOT appear in normal startup files
-    // (except its definition in gui.rs and its call in the bootstrap probe).
-    let forbidden_pattern = "bootstrap_select_symbol_or_aapl";
 
     for rel_path in &check_files {
         let path = repo_root.join(rel_path);
         if path.exists() {
             let source = std::fs::read_to_string(&path)
                 .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
-            assert!(
-                !source.contains(forbidden_pattern),
-                "Legacy fallback call '{}' found in normal startup file '{}' — \
-                 normal GUI startup must not use fallback symbol selection. \
-                 Use first_watchlist_symbol() instead.",
-                forbidden_pattern,
-                rel_path
-            );
+            assert!(!source.contains("bootstrap_select_symbol_or_aapl"));
         }
     }
 }

@@ -20,11 +20,11 @@
 use std::time::Duration;
 
 use moo::{
-    gui::{bootstrap_select_symbol_or_aapl, format_symbol},
+    gui::{first_watchlist_symbol, format_symbol},
     ipc::{
         read_framed_message, write_framed_message, IpcCodec, JsonIpcCodec, DEFAULT_MAX_FRAME_LEN,
     },
-    IpcMessage, IpcRequest, IpcResponse, KlinePeriod, KlinePolicyStats, MarketDataFeed,
+    IpcMessage, IpcRequest, IpcResponse, KlinePeriod, KlinePolicyStats, Market, MarketDataFeed, Security,
     OrderBookPolicyStats, TickerPolicyStats, TimelinePolicyStats,
 };
 use tokio::net::UnixStream;
@@ -359,7 +359,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     // 3. Select symbol
-    let symbol = bootstrap_select_symbol_or_aapl(watchlist_view);
+    // Probe-only fallback: use AAPL when watchlist is empty so the probe
+    // can exercise request/response paths even without server symbols.
+    let symbol = first_watchlist_symbol(watchlist_view)
+        .unwrap_or_else(|| Security::new(Market::Us, "AAPL"));
     println!("selected_symbol={}", format_symbol(&symbol));
 
     // 4. EnsureSymbolFeeds — express display intent for the selected symbol
