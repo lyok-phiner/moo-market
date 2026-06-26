@@ -476,8 +476,8 @@ impl<Message: 'static + Clone + std::fmt::Debug> canvas::Program<Message>
         // remains visually dominant and is not obscured by reference lines.
         let ref_line_color = Color::from_rgba(0.6, 0.6, 0.9, 0.6);
         for (price, label) in [
-            (self.reference_lines.last_price, "现价"),
-            (self.reference_lines.previous_close, "昨收"),
+            (self.reference_lines.last_price, "Last"),
+            (self.reference_lines.previous_close, "Prev Close"),
         ] {
             if let Some(p) = price {
                 if let Some(y) = crate::gui::reference_line_y(

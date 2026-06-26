@@ -289,7 +289,7 @@ where
 {
     let mut col = Column::new().spacing(4).width(340);
     col = col.push(
-        text(format!("盘口 / 逐笔 · {selected_symbol}"))
+        text(format!("Order Book / Ticker · {selected_symbol}"))
             .size(14)
             .width(Length::Fill),
     );
@@ -462,7 +462,7 @@ where
     )
     .placeholder("显示")
     .width(Length::Shrink);
-    col = col.push(row![text("显示:").size(13), window_pick].spacing(4));
+    col = col.push(row![text("Window:").size(13), window_pick].spacing(4));
 
     col = col.push(candle::render_candlestick_chart_panel(
         &store.items,

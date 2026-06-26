@@ -142,28 +142,28 @@ pub fn derive_reference_line_legend(
 
 /// Format the reference line legend as a compact Chinese string.
 /// Examples:
-///   "参考线: 现价 189.75（报价）  昨收 188.20"
-///   "参考线: 现价 189.75（分时）  昨收 --"
-///   "参考线: 现价 189.75（K线）  昨收 --"
-///   "参考线: 现价 --  昨收 --"
+///   "Ref: Last 189.75 (Quote)  Prev Close 188.20 (Quote)"
+///   "Ref: Last 190.00 (Timeline)  Prev Close --"
+///   "Ref: Last 189.50 (Candle)  Prev Close --"
+///   "Ref: Last --  Prev Close --"
 pub fn reference_line_legend_text(legend: &ChartReferenceLineLegend) -> String {
     let source_label = |source: ReferenceLineSource| -> &'static str {
         match source {
-            ReferenceLineSource::Quote => "报价",
-            ReferenceLineSource::Timeline => "分时",
-            ReferenceLineSource::Candle => "K线",
+            ReferenceLineSource::Quote => "Quote",
+            ReferenceLineSource::Timeline => "Timeline",
+            ReferenceLineSource::Candle => "Candle",
         }
     };
 
     let last_part = match &legend.last_price {
-        Some(v) => format!("现价 {:.2}（{}）", v.value, source_label(v.source)),
-        None => "现价 --".to_string(),
+        Some(v) => format!("Last {:.2} ({})", v.value, source_label(v.source)),
+        None => "Last --".to_string(),
     };
     let prev_part = match &legend.previous_close {
-        Some(v) => format!("昨收 {:.2}（{}）", v.value, source_label(v.source)),
-        None => "昨收 --".to_string(),
+        Some(v) => format!("Prev Close {:.2} ({})", v.value, source_label(v.source)),
+        None => "Prev Close --".to_string(),
     };
-    format!("参考线: {}  {}", last_part, prev_part)
+    format!("Ref: {}  {}", last_part, prev_part)
 }
 
 // ---------------------------------------------------------------------------

@@ -919,19 +919,19 @@ pub fn can_remove_selected(
 // ---------------------------------------------------------------------------
 
 /// Format a compact Chinese-labeled hover detail string for a candle row.
-/// Example: "K线: 10:30  开 189.75  高 189.90  低 189.60  收 189.84  量 132.45万"
+/// Example: "Candle: 10:30  O 189.75  H 189.90  L 189.60  C 189.84  V 1324500"
 pub fn format_candle_hover_detail(row: &GuiCandleRowView) -> String {
     format!(
-        "K线: {}  开 {}  高 {}  低 {}  收 {}  量 {}",
+        "Candle: {}  O {}  H {}  L {}  C {}  V {}",
         row.time, row.open, row.high, row.low, row.close, row.volume
     )
 }
 
 /// Format a compact Chinese-labeled hover detail string for a timeline row.
-/// Example: "分时: 10:30  价格 189.75  均价 189.60  成交量 132.45万"
+/// Example: "Timeline: 10:30  Price 189.75  Avg 189.60  Vol 132.45万"
 pub fn format_timeline_hover_detail(row: &GuiTimelineRowView) -> String {
     format!(
-        "分时: {}  价格 {}  均价 {}  成交量 {}",
+        "Timeline: {}  Price {}  Avg {}  Vol {}",
         row.time, row.price, row.avg_price_label, row.volume_label
     )
 }
@@ -947,8 +947,8 @@ pub fn get_timeline_row(store: &GuiTimelineStore, index: usize) -> Option<&GuiTi
 }
 
 /// Build the bottom-data hover context text line.
-/// Returns a string like "当前悬停: K线: ..." or "当前悬停: 分时: ..."
-/// Returns "当前悬停: --" when:
+/// Returns a string like "Hover: Candle: ..." or "Hover: Timeline: ..."
+/// Returns "Hover: --" when:
 /// - there is no hover
 /// - hover index is out of bounds
 /// - hover kind does not match the active tab
@@ -958,24 +958,24 @@ pub fn bottom_hover_context_text(
     candles_store: &GuiCandlesStore,
     timeline_store: &GuiTimelineStore,
 ) -> String {
-    let prefix = "当前悬停: ";
+    let prefix = "Hover: ";
     let Some(hover) = chart_hover else {
-        return format!("{prefix}--");
+        return format!("{}--", prefix);
     };
     match (active_tab, hover.kind) {
         (BottomDataTab::Candles, ChartHoverKind::Candle) => {
             match candles_store.items.get(hover.index) {
-                Some(row) => format!("{prefix}{}", format_candle_hover_detail(row)),
-                None => format!("{prefix}--"),
+                Some(row) => format!("{}{}", prefix, format_candle_hover_detail(row)),
+                None => format!("{}--", prefix),
             }
         }
         (BottomDataTab::Timeline, ChartHoverKind::Timeline) => {
             match timeline_store.items.get(hover.index) {
-                Some(row) => format!("{prefix}{}", format_timeline_hover_detail(row)),
-                None => format!("{prefix}--"),
+                Some(row) => format!("{}{}", prefix, format_timeline_hover_detail(row)),
+                None => format!("{}--", prefix),
             }
         }
-        _ => format!("{prefix}--"),
+        _ => format!("{}--", prefix),
     }
 }
 
@@ -2261,13 +2261,13 @@ mod tests {
     fn format_candle_detail_uses_chinese_labels() {
         let row = make_candle_row("10:30", "189.75", "189.90", "189.60", "189.84", 1324500);
         let detail = format_candle_hover_detail(&row);
-        assert!(detail.contains("K线:"), "should start with K线 label");
+        assert!(detail.contains("Candle:"), "should start with Candle label");
         assert!(detail.contains("10:30"));
-        assert!(detail.contains("开"));
-        assert!(detail.contains("高"));
-        assert!(detail.contains("低"));
-        assert!(detail.contains("收"));
-        assert!(detail.contains("量"));
+        assert!(detail.contains("O "));
+        assert!(detail.contains("H "));
+        assert!(detail.contains("L "));
+        assert!(detail.contains("C "));
+        assert!(detail.contains("V "));
         assert!(detail.contains("189.75"));
         assert!(detail.contains("189.90"));
         assert!(detail.contains("189.60"));
@@ -2279,11 +2279,14 @@ mod tests {
     fn format_timeline_detail_uses_chinese_labels() {
         let row = make_timeline_row("10:30", "189.75", "132.45万", "189.60");
         let detail = format_timeline_hover_detail(&row);
-        assert!(detail.contains("分时:"), "should start with 分时 label");
+        assert!(
+            detail.contains("Timeline:"),
+            "should start with Timeline label"
+        );
         assert!(detail.contains("10:30"));
-        assert!(detail.contains("价格"));
-        assert!(detail.contains("均价"));
-        assert!(detail.contains("成交量"));
+        assert!(detail.contains("Price "));
+        assert!(detail.contains("Avg "));
+        assert!(detail.contains("Vol "));
         assert!(detail.contains("189.75"));
         assert!(detail.contains("132.45万"));
         assert!(detail.contains("189.60"));
@@ -2351,7 +2354,7 @@ mod tests {
             &GuiCandlesStore::default(),
             &GuiTimelineStore::default(),
         );
-        assert_eq!(text, "当前悬停: --");
+        assert_eq!(text, "Hover: --");
     }
 
     #[test]
@@ -2367,8 +2370,8 @@ mod tests {
             &store,
             &GuiTimelineStore::default(),
         );
-        assert!(text.contains("当前悬停:"));
-        assert!(text.contains("K线:"));
+        assert!(text.contains("Hover:"));
+        assert!(text.contains("Candle:"));
         assert!(text.contains("10:30"));
     }
 
@@ -2385,8 +2388,8 @@ mod tests {
             &GuiCandlesStore::default(),
             &store,
         );
-        assert!(text.contains("当前悬停:"));
-        assert!(text.contains("分时:"));
+        assert!(text.contains("Hover:"));
+        assert!(text.contains("Timeline:"));
         assert!(text.contains("10:30"));
     }
 
@@ -2404,7 +2407,7 @@ mod tests {
             &cstore,
             &GuiTimelineStore::default(),
         );
-        assert_eq!(text, "当前悬停: --");
+        assert_eq!(text, "Hover: --");
 
         // Timeline hover + Candles tab = neutral
         let mut tstore = GuiTimelineStore::default();
@@ -2418,7 +2421,7 @@ mod tests {
             &GuiCandlesStore::default(),
             &tstore,
         );
-        assert_eq!(text2, "当前悬停: --");
+        assert_eq!(text2, "Hover: --");
     }
 
     #[test]
@@ -2431,7 +2434,7 @@ mod tests {
             &store,
             &GuiTimelineStore::default(),
         );
-        assert_eq!(text, "当前悬停: --");
+        assert_eq!(text, "Hover: --");
 
         let tstore = GuiTimelineStore::default();
         let hover2 = make_hover_timeline(999);
@@ -2441,7 +2444,7 @@ mod tests {
             &GuiCandlesStore::default(),
             &tstore,
         );
-        assert_eq!(text2, "当前悬停: --");
+        assert_eq!(text2, "Hover: --");
     }
 
     // --- Formatting consistency tests ---
@@ -2460,8 +2463,8 @@ mod tests {
             &store,
             &GuiTimelineStore::default(),
         );
-        // Bottom text should be "当前悬停: " + center detail
-        assert_eq!(bottom_text, format!("当前悬停: {}", center_detail));
+        // Bottom text should be "Hover: " + center detail
+        assert_eq!(bottom_text, format!("Hover: {}", center_detail));
     }
 
     #[test]
@@ -2478,7 +2481,7 @@ mod tests {
             &GuiCandlesStore::default(),
             &store,
         );
-        assert_eq!(bottom_text, format!("当前悬停: {}", center_detail));
+        assert_eq!(bottom_text, format!("Hover: {}", center_detail));
     }
 
     // --- Candle visible window tests ---
@@ -2848,9 +2851,9 @@ mod tests {
         let (qs, ts, cs) = make_legend_quote(Some("189.75"), Some("188.20"));
         let legend = derive_reference_line_legend("US.AAPL", &qs, &ts, &cs);
         let text = reference_line_legend_text(&legend);
-        assert!(text.contains("现价 189.75"));
-        assert!(text.contains("报价"));
-        assert!(text.contains("昨收 188.20"));
+        assert!(text.contains("Last 189.75"));
+        assert!(text.contains("Quote"));
+        assert!(text.contains("Prev Close 188.20"));
     }
 
     #[test]
@@ -2858,9 +2861,9 @@ mod tests {
         let (qs, ts, cs) = make_legend_timeline("190.00");
         let legend = derive_reference_line_legend("US.AAPL", &qs, &ts, &cs);
         let text = reference_line_legend_text(&legend);
-        assert!(text.contains("现价 190.00"));
-        assert!(text.contains("分时"));
-        assert!(text.contains("昨收 --"));
+        assert!(text.contains("Last 190.00"));
+        assert!(text.contains("Timeline"));
+        assert!(text.contains("Prev Close --"));
     }
 
     #[test]
@@ -2868,9 +2871,9 @@ mod tests {
         let (qs, ts, cs) = make_legend_candle("189.50");
         let legend = derive_reference_line_legend("US.AAPL", &qs, &ts, &cs);
         let text = reference_line_legend_text(&legend);
-        assert!(text.contains("现价 189.50"));
-        assert!(text.contains("K线"));
-        assert!(text.contains("昨收 --"));
+        assert!(text.contains("Last 189.50"));
+        assert!(text.contains("Candle"));
+        assert!(text.contains("Prev Close --"));
     }
 
     #[test]
@@ -2882,8 +2885,8 @@ mod tests {
             &GuiCandlesStore::default(),
         );
         let text = reference_line_legend_text(&legend);
-        assert!(text.contains("现价 --"));
-        assert!(text.contains("昨收 --"));
+        assert!(text.contains("Last --"));
+        assert!(text.contains("Prev Close --"));
     }
 
     #[test]
@@ -2891,8 +2894,8 @@ mod tests {
         let (qs, ts, cs) = make_legend_quote(Some("189.75"), None);
         let legend = derive_reference_line_legend("US.AAPL", &qs, &ts, &cs);
         let text = reference_line_legend_text(&legend);
-        assert!(text.contains("现价 189.75"));
-        assert!(text.contains("昨收 --"));
+        assert!(text.contains("Last 189.75"));
+        assert!(text.contains("Prev Close --"));
     }
 
     #[test]
@@ -2900,10 +2903,10 @@ mod tests {
         let (qs, ts, cs) = make_legend_quote(Some("100.00"), Some("99.00"));
         let legend = derive_reference_line_legend("US.AAPL", &qs, &ts, &cs);
         let text = reference_line_legend_text(&legend);
-        assert!(text.starts_with("参考线:"));
-        assert!(text.contains("现价"));
-        assert!(text.contains("昨收"));
-        assert!(text.contains("报价"));
+        assert!(text.starts_with("Ref:"));
+        assert!(text.contains("Last"));
+        assert!(text.contains("Prev Close"));
+        assert!(text.contains("Quote"));
     }
 
     #[test]
@@ -2917,8 +2920,11 @@ mod tests {
             .push(make_timeline_row("10:30", "191.00", "1000", "150.00"));
         let legend = derive_reference_line_legend("US.AAPL", &qs, &ts, &GuiCandlesStore::default());
         let text = reference_line_legend_text(&legend);
-        assert!(text.contains("现价 191.00"));
-        assert!(text.contains("分时"), "fallback should show 分时 source");
+        assert!(text.contains("Last 191.00"));
+        assert!(
+            text.contains("Timeline"),
+            "fallback should show 分时 source"
+        );
     }
 
     #[test]
@@ -2935,9 +2941,9 @@ mod tests {
             &GuiCandlesStore::default(),
         );
         let text = reference_line_legend_text(&legend);
-        assert!(text.contains("现价 100.00"));
+        assert!(text.contains("Last 100.00"));
         assert!(
-            text.contains("昨收 --"),
+            text.contains("Prev Close --"),
             "invalid prev_close should show --"
         );
     }
@@ -3102,7 +3108,7 @@ mod tests {
         );
         assert_eq!(
             reference_line_legend_text(&legend),
-            "参考线: 现价 --  昨收 --"
+            "Ref: Last --  Prev Close --"
         );
     }
 
@@ -3112,7 +3118,7 @@ mod tests {
         let legend = derive_reference_line_legend("US.AAPL", &qs, &ts, &cs);
         assert_eq!(
             reference_line_legend_text(&legend),
-            "参考线: 现价 189.75（报价）  昨收 188.20（报价）"
+            "Ref: Last 189.75 (Quote)  Prev Close 188.20 (Quote)"
         );
     }
 
@@ -3122,7 +3128,7 @@ mod tests {
         let legend = derive_reference_line_legend("US.AAPL", &qs, &ts, &cs);
         assert_eq!(
             reference_line_legend_text(&legend),
-            "参考线: 现价 190.00（分时）  昨收 --"
+            "Ref: Last 190.00 (Timeline)  Prev Close --"
         );
     }
 
@@ -3132,7 +3138,7 @@ mod tests {
         let legend = derive_reference_line_legend("US.AAPL", &qs, &ts, &cs);
         assert_eq!(
             reference_line_legend_text(&legend),
-            "参考线: 现价 189.50（K线）  昨收 --"
+            "Ref: Last 189.50 (Candle)  Prev Close --"
         );
     }
 }
