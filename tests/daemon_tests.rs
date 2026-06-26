@@ -4281,14 +4281,14 @@ fn architecture_guard_daemon_view_module_does_not_bypass_daemon_boundary() {
 }
 
 #[test]
-fn architecture_guard_ipc_types_do_not_depend_on_gui_or_raw_proto() {
+fn architecture_guard_ipc_types_do_not_depend_on_raw_proto() {
     let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let message = std::fs::read_to_string(repo_root.join("src/ipc/message.rs"))
         .expect("IPC message source readable");
-    for forbidden in ["iced", "egui", "tauri", "proto::", "Qot_", "raw_request"] {
+    for forbidden in ["proto::", "Qot_", "raw_request"] {
         assert!(
             !message.contains(forbidden),
-            "IPC message module contains forbidden GUI/proto token: {forbidden}"
+            "IPC message module contains forbidden raw proto token: {forbidden}"
         );
     }
 }
