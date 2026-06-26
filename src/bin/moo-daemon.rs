@@ -138,11 +138,27 @@ async fn run() -> Result<(), MooError> {
     }
 
     // Step 2: Market-state-driven feed acquisition (covers watchlist + persisted candidates)
-    if let Err(err) = service.startup_feed_acquisition(&extra_candidates).await {
-        tracing::warn!(
-            error = %err,
-            "startup feed acquisition failed; continuing without market-state filtering"
-        );
+    match service.startup_feed_acquisition(&extra_candidates).await {
+        Ok(result) => {
+            tracing::info!(
+                total = result.total_candidates,
+                watchlist = result.watchlist_candidates,
+                restored = result.restored_candidates,
+                open = result.open,
+                closed = result.closed,
+                unknown = result.unknown,
+                fallback = result.fallback,
+                subscribed = result.subscribed,
+                skipped = result.skipped,
+                "Startup feed acquisition completed"
+            );
+        }
+        Err(err) => {
+            tracing::warn!(
+                error = %err,
+                "startup feed acquisition failed; continuing without market-state filtering"
+            );
+        }
     }
 
     service.start_push_router();

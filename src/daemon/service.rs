@@ -280,6 +280,43 @@ impl DaemonQuoteClient for MooClient {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Startup feed acquisition result types
+// ---------------------------------------------------------------------------
+
+/// Action taken for a symbol during startup feed acquisition.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StartupFeedAction {
+    SubscribeBasic,
+    SkipClosed,
+    SkipUnknown,
+}
+
+/// Decision for a single symbol during startup feed acquisition.
+#[derive(Debug, Clone)]
+pub struct StartupFeedDecision {
+    pub security: crate::Security,
+    pub state: crate::daemon::runtime_policy::MarketSessionState,
+    pub source: crate::daemon::runtime_policy::MarketSessionDecisionSource,
+    pub action: StartupFeedAction,
+    pub reason: String,
+}
+
+/// Structured result of a startup feed acquisition run.
+#[derive(Debug, Clone)]
+pub struct StartupFeedAcquisitionResult {
+    pub total_candidates: usize,
+    pub watchlist_candidates: usize,
+    pub restored_candidates: usize,
+    pub open: usize,
+    pub closed: usize,
+    pub unknown: usize,
+    pub fallback: usize,
+    pub subscribed: usize,
+    pub skipped: usize,
+    pub decisions: Vec<StartupFeedDecision>,
+}
+
 pub struct DaemonService {
     client: Arc<dyn DaemonQuoteClient>,
     inner: Arc<Mutex<Inner>>,
@@ -783,14 +820,13 @@ impl DaemonService {
     pub async fn startup_feed_acquisition(
         &self,
         extra_candidates: &[crate::Security],
-    ) -> Result<(), MooError> {
+    ) -> Result<StartupFeedAcquisitionResult, MooError> {
         let snapshot = self.watchlist_snapshot().await;
         let mut symbols: Vec<crate::Security> = snapshot
             .items
             .iter()
             .map(|item| item.security.clone())
             .collect();
-        // Add extra candidates (persisted subscriptions), deduplicating by code
         let watchlist_candidates = symbols.len();
         let existing_codes: std::collections::HashSet<String> =
             symbols.iter().map(|s| s.code.clone()).collect();
@@ -801,62 +837,91 @@ impl DaemonService {
         }
         let restored_candidates = extra_candidates.len();
         if symbols.is_empty() {
-            return Ok(());
+            return Ok(StartupFeedAcquisitionResult {
+                total_candidates: 0,
+                watchlist_candidates,
+                restored_candidates,
+                open: 0,
+                closed: 0,
+                unknown: 0,
+                fallback: 0,
+                subscribed: 0,
+                skipped: 0,
+                decisions: Vec::new(),
+            });
         }
 
         let provider = crate::daemon::runtime_policy::OpenDMarketSessionProvider::new(
             self.client.clone(),
             crate::daemon::runtime_policy::MarketSessionPolicy::default(),
         );
-        let decisions = provider.decide_for_symbols(&symbols).await;
+        let provider_decisions = provider.decide_for_symbols(&symbols).await;
+
+        use crate::daemon::runtime_policy::{MarketSessionDecisionSource, MarketSessionState};
 
         let mut open_count = 0u64;
         let mut closed_count = 0u64;
         let mut unknown_count = 0u64;
         let mut fallback_count = 0u64;
-        let mut subscribed = Vec::new();
-        let mut skipped = Vec::new();
+        let mut result_decisions = Vec::new();
 
-        for (sym, dec) in symbols.iter().zip(decisions.iter()) {
+        for (sym, dec) in symbols.iter().zip(provider_decisions.iter()) {
+            let action: StartupFeedAction;
             match dec.decision.state {
-                crate::daemon::runtime_policy::MarketSessionState::Open => {
-                    open_count += 1;
-                    if matches!(
-                        dec.source,
-                        crate::daemon::runtime_policy::MarketSessionDecisionSource::PolicyFallback
-                    ) {
+                MarketSessionState::Open => {
+                    if dec.source == MarketSessionDecisionSource::PolicyFallback {
                         fallback_count += 1;
                     }
-                    // Subscribe basic quote for this symbol
+                    open_count += 1;
+                    action = StartupFeedAction::SubscribeBasic;
                     self.restore_global_subscriptions(vec![(sym.clone(), crate::SubType::Basic)])
                         .await?;
-                    subscribed.push(sym.code.clone());
                 }
-                crate::daemon::runtime_policy::MarketSessionState::Closed => {
+                MarketSessionState::Closed => {
                     closed_count += 1;
-                    skipped.push(sym.code.clone());
+                    action = StartupFeedAction::SkipClosed;
                 }
-                crate::daemon::runtime_policy::MarketSessionState::Unknown => {
+                MarketSessionState::Unknown => {
                     unknown_count += 1;
-                    skipped.push(sym.code.clone());
+                    action = StartupFeedAction::SkipUnknown;
                 }
             }
+            result_decisions.push(StartupFeedDecision {
+                security: sym.clone(),
+                state: dec.decision.state,
+                source: dec.source,
+                action,
+                reason: dec.decision.reason.clone(),
+            });
         }
 
+        let result = StartupFeedAcquisitionResult {
+            total_candidates: symbols.len(),
+            watchlist_candidates,
+            restored_candidates,
+            open: open_count as usize,
+            closed: closed_count as usize,
+            unknown: unknown_count as usize,
+            fallback: fallback_count as usize,
+            subscribed: open_count as usize,
+            skipped: (closed_count + unknown_count) as usize,
+            decisions: result_decisions,
+        };
+
         tracing::info!(
-            total = symbols.len(),
-            watchlist = watchlist_candidates,
-            restored = restored_candidates,
-            open = open_count,
-            closed = closed_count,
-            unknown = unknown_count,
-            fallback = fallback_count,
-            subscribed = subscribed.len(),
-            skipped = skipped.len(),
+            total = result.total_candidates,
+            watchlist = result.watchlist_candidates,
+            restored = result.restored_candidates,
+            open = result.open,
+            closed = result.closed,
+            unknown = result.unknown,
+            fallback = result.fallback,
+            subscribed = result.subscribed,
+            skipped = result.skipped,
             "Startup feed acquisition completed"
         );
 
-        Ok(())
+        Ok(result)
     }
 
     pub async fn watchlist_snapshot(&self) -> WatchlistSnapshot {

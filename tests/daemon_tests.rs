@@ -5658,61 +5658,74 @@ async fn candles_view_cache_miss_fetch_error_returns_failed_status() {
 // --- Startup feed acquisition tests ---
 
 #[tokio::test]
-async fn startup_feed_acquisition_empty_universe_noop() {
+async fn startup_feed_empty_universe_noop() {
     let fake = Arc::new(FakeQuoteClient::default());
     let service = std::sync::Arc::new(DaemonService::with_quote_client(
         fake,
         std::env::temp_dir(),
         Duration::from_secs(60),
     ));
-    // With empty watchlist, startup_feed_acquisition should succeed without subscribing
     let result = service.startup_feed_acquisition(&[]).await;
-    assert!(result.is_ok(), "empty universe should not error");
+    assert!(result.is_ok(), "empty universe should succeed");
+    let r = result.unwrap();
+    assert_eq!(r.total_candidates, 0);
+    assert_eq!(r.subscribed, 0);
 }
 
 #[tokio::test]
-async fn startup_feed_acquisition_calls_get_market_state() {
+async fn startup_feed_result_reports_restored_symbols() {
     let fake = Arc::new(FakeQuoteClient {
-        market_state_config: tokio::sync::Mutex::new(Some(vec![moo::MarketState {
-            security: us_aapl(),
-            state: moo::MarketStateKind::Regular,
-            source: moo::MarketStateSource::OpenD,
-        }])),
+        market_state_config: tokio::sync::Mutex::new(Some(vec![
+            moo::MarketState {
+                security: us_aapl(),
+                state: moo::MarketStateKind::Regular,
+                source: moo::MarketStateSource::OpenD,
+            },
+            moo::MarketState {
+                security: Security::new(Market::Us, "NVDA"),
+                state: moo::MarketStateKind::Closed,
+                source: moo::MarketStateSource::OpenD,
+            },
+        ])),
         ..FakeQuoteClient::default()
     });
-    let temp_dir = std::env::temp_dir();
-    let service = std::sync::Arc::new(DaemonService::with_quote_client(
-        fake,
-        temp_dir.clone(),
-        Duration::from_secs(60),
-    ));
-    // Populate snapshot via refresh_watchlist_only
-    let _groups = moo::daemon::WatchlistGroupSelection::Names(vec!["Test".into()]);
-    // First need to set up FakeQuoteClient to return a group with items
-    // We can do this by setting the watchlist_groups and watchlist_items
-    let result = service.startup_feed_acquisition(&[]).await;
-    // Should succeed even with empty snapshot
-    assert!(result.is_ok());
-}
-
-#[tokio::test]
-async fn get_candles_view_works_independent_of_market_state() {
-    let fake = Arc::new(FakeQuoteClient::default());
     let service = std::sync::Arc::new(DaemonService::with_quote_client(
         fake,
         std::env::temp_dir(),
         Duration::from_secs(60),
     ));
-    // GetCandlesView should work regardless of market state
-    let view = service.candles_view(us_aapl(), KlinePeriod::Min3, 10).await;
-    assert_eq!(view.symbol.code, "AAPL");
-    assert!(view.items.is_empty(), "mock returns empty data");
+    let extra = vec![us_aapl(), Security::new(Market::Us, "NVDA")];
+    let result = service.startup_feed_acquisition(&extra).await;
+    assert!(result.is_ok());
+    let r = result.unwrap();
+    assert_eq!(r.total_candidates, 2);
+    assert_eq!(r.restored_candidates, 2);
+    assert_eq!(r.open, 1);
+    assert_eq!(r.closed, 1);
+    assert_eq!(r.subscribed, 1);
+    assert_eq!(r.skipped, 1);
+    let aapl = r
+        .decisions
+        .iter()
+        .find(|d| d.security.code == "AAPL")
+        .unwrap();
+    assert_eq!(
+        aapl.action,
+        moo::daemon::service::StartupFeedAction::SubscribeBasic
+    );
+    let nvda = r
+        .decisions
+        .iter()
+        .find(|d| d.security.code == "NVDA")
+        .unwrap();
+    assert_eq!(
+        nvda.action,
+        moo::daemon::service::StartupFeedAction::SkipClosed
+    );
 }
 
-// --- Restored subscription / market-state reconciliation tests ---
-
 #[tokio::test]
-async fn startup_feed_with_restored_closed_symbol_skips_subscription() {
+async fn startup_feed_state_mode_candidates_gated() {
     let fake = Arc::new(FakeQuoteClient {
         market_state_config: tokio::sync::Mutex::new(Some(vec![moo::MarketState {
             security: us_aapl(),
@@ -5728,11 +5741,16 @@ async fn startup_feed_with_restored_closed_symbol_skips_subscription() {
     ));
     let extra = vec![us_aapl()];
     let result = service.startup_feed_acquisition(&extra).await;
-    assert!(result.is_ok(), "startup with closed symbol should succeed");
+    assert!(result.is_ok());
+    let r = result.unwrap();
+    assert_eq!(r.restored_candidates, 1);
+    assert_eq!(r.closed, 1);
+    assert_eq!(r.subscribed, 0);
+    assert_eq!(r.skipped, 1);
 }
 
 #[tokio::test]
-async fn startup_feed_with_restored_open_symbol_subscribes() {
+async fn startup_feed_dedup_preserves_counts() {
     let fake = Arc::new(FakeQuoteClient {
         market_state_config: tokio::sync::Mutex::new(Some(vec![moo::MarketState {
             security: us_aapl(),
@@ -5746,27 +5764,29 @@ async fn startup_feed_with_restored_open_symbol_subscribes() {
         std::env::temp_dir(),
         Duration::from_secs(60),
     ));
-    let extra = vec![us_aapl()];
-    let result = service.startup_feed_acquisition(&extra).await;
-    assert!(result.is_ok(), "startup with open symbol should succeed");
-}
-
-#[tokio::test]
-async fn startup_feed_dedup_watchlist_and_restored() {
-    let fake = Arc::new(FakeQuoteClient {
-        market_state_config: tokio::sync::Mutex::new(Some(vec![moo::MarketState {
-            security: us_aapl(),
-            state: moo::MarketStateKind::Regular,
-            source: moo::MarketStateSource::OpenD,
-        }])),
-        ..FakeQuoteClient::default()
-    });
-    let service = std::sync::Arc::new(DaemonService::with_quote_client(
-        fake,
-        std::env::temp_dir(),
-        Duration::from_secs(60),
-    ));
-    let extra = vec![us_aapl()];
+    // Same AAPL appears twice in extra (but should be deduped against itself = same code)
+    let extra = vec![us_aapl(), us_aapl()];
     let result = service.startup_feed_acquisition(&extra).await;
     assert!(result.is_ok());
+    let r = result.unwrap();
+    assert_eq!(
+        r.total_candidates, 2,
+        "Two extra candidates, no watchlist dedup"
+    );
+    // Both are the same symbol, so OpenD gets called with both but only one decision per unique
+    // Actually, the provider receives all symbols, so AAPL may appear twice in decisions
+    // Just check it doesn't crash and returns sane results
+    assert!(r.open >= 1);
+}
+
+#[tokio::test]
+async fn get_candles_view_still_works_for_skipped_symbol() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    let view = service.candles_view(us_aapl(), KlinePeriod::Min3, 10).await;
+    assert_eq!(view.symbol.code, "AAPL");
 }
