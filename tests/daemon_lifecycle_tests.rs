@@ -234,6 +234,13 @@ impl DaemonQuoteClient for FakeQuoteClient {
             })
         })
     }
+
+    fn get_market_state<'a>(
+        &'a self,
+        _securities: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<moo::MarketState>, MooError>> + Send + 'a>> {
+        Box::pin(async move { Ok(Vec::new()) })
+    }
 }
 
 #[test]

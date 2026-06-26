@@ -3,6 +3,7 @@
 //! This module defines the daemon's runtime policy for market session state.
 //! The policy is testable with injected time values and does not require OpenD.
 
+use std::sync::Arc;
 use std::time::SystemTime;
 
 // ---------------------------------------------------------------------------
@@ -164,6 +165,142 @@ impl MarketSessionPolicy {
             .duration_since(SystemTime::UNIX_EPOCH)
             .unwrap_or_default();
         self.us_policy.state_at(now.as_secs())
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Market Session Provider Abstraction
+// ---------------------------------------------------------------------------
+
+/// Source of a market session decision.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MarketSessionDecisionSource {
+    OpenD,
+    PolicyFallback,
+    Unknown,
+}
+
+/// Extended decision with source tracking.
+#[derive(Debug, Clone)]
+pub struct MarketSessionDecisionWithSource {
+    pub decision: MarketSessionDecision,
+    pub source: MarketSessionDecisionSource,
+}
+
+impl MarketSessionDecisionWithSource {
+    pub fn new(decision: MarketSessionDecision, source: MarketSessionDecisionSource) -> Self {
+        Self { decision, source }
+    }
+}
+
+/// OpenD-backed market session provider that coordinates OpenD market-state
+/// queries and policy fallback.
+pub struct OpenDMarketSessionProvider {
+    client: Arc<dyn crate::daemon::DaemonQuoteClient>,
+    policy: MarketSessionPolicy,
+}
+
+impl OpenDMarketSessionProvider {
+    pub fn new(
+        client: Arc<dyn crate::daemon::DaemonQuoteClient>,
+        policy: MarketSessionPolicy,
+    ) -> Self {
+        Self { client, policy }
+    }
+
+    /// Decide session state for all symbols. OpenD is authoritative; fallback
+    /// on error.
+    pub async fn decide_for_symbols(
+        &self,
+        symbols: &[crate::Security],
+    ) -> Vec<MarketSessionDecisionWithSource> {
+        if symbols.is_empty() {
+            return Vec::new();
+        }
+        match self.client.get_market_state(symbols.to_vec()).await {
+            Ok(states) => self.decisions_from_opend(states, symbols),
+            Err(err) => {
+                tracing::warn!(
+                    error = %err,
+                    "OpenD get_market_state failed; using policy fallback"
+                );
+                self.fallback_decisions(symbols)
+            }
+        }
+    }
+
+    fn decisions_from_opend(
+        &self,
+        states: Vec<crate::MarketState>,
+        symbols: &[crate::Security],
+    ) -> Vec<MarketSessionDecisionWithSource> {
+        use crate::MarketStateKind;
+        let mut code_to_state: std::collections::HashMap<String, &crate::MarketState> =
+            std::collections::HashMap::new();
+        for ms in &states {
+            code_to_state.insert(ms.security.code.clone(), ms);
+        }
+        let now = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap_or_default();
+        symbols
+            .iter()
+            .map(|sym| {
+                if let Some(ms) = code_to_state.get(&sym.code) {
+                    let decision = match ms.state {
+                        MarketStateKind::Regular
+                        | MarketStateKind::PreMarket
+                        | MarketStateKind::Auction => MarketSessionDecision::open(format!(
+                            "OpenD market state: {:?}",
+                            ms.state
+                        )),
+                        MarketStateKind::Closed
+                        | MarketStateKind::AfterHours
+                        | MarketStateKind::Halted => MarketSessionDecision::closed(format!(
+                            "OpenD market state: {:?}",
+                            ms.state
+                        )),
+                        MarketStateKind::Unknown(r) => MarketSessionDecision::unknown(format!(
+                            "OpenD market state: unknown raw={}",
+                            r
+                        )),
+                        MarketStateKind::Unavailable => MarketSessionDecision::unknown(
+                            "OpenD market state: unavailable".to_string(),
+                        ),
+                    };
+                    MarketSessionDecisionWithSource::new(
+                        decision,
+                        MarketSessionDecisionSource::OpenD,
+                    )
+                } else {
+                    // Symbol not in OpenD response; use policy fallback
+                    let decision = self.policy.session_for_security(sym, now.as_secs());
+                    MarketSessionDecisionWithSource::new(
+                        decision,
+                        MarketSessionDecisionSource::PolicyFallback,
+                    )
+                }
+            })
+            .collect()
+    }
+
+    fn fallback_decisions(
+        &self,
+        symbols: &[crate::Security],
+    ) -> Vec<MarketSessionDecisionWithSource> {
+        let now = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap_or_default();
+        symbols
+            .iter()
+            .map(|sym| {
+                let decision = self.policy.session_for_security(sym, now.as_secs());
+                MarketSessionDecisionWithSource::new(
+                    decision,
+                    MarketSessionDecisionSource::PolicyFallback,
+                )
+            })
+            .collect()
     }
 }
 

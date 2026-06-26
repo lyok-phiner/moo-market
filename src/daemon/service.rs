@@ -144,6 +144,11 @@ pub trait DaemonQuoteClient: DaemonWatchlistClient + Send + Sync {
         >,
     >;
 
+    fn get_market_state<'a>(
+        &'a self,
+        securities: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<crate::MarketState>, MooError>> + Send + 'a>>;
+
     fn get_timeline<'a>(
         &'a self,
         security: Security,
@@ -265,6 +270,13 @@ impl DaemonQuoteClient for MooClient {
         security: Security,
     ) -> Pin<Box<dyn Future<Output = Result<GetTimelineResult, MooError>> + Send + 'a>> {
         Box::pin(MooClient::get_timeline(self, security))
+    }
+
+    fn get_market_state<'a>(
+        &'a self,
+        securities: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<crate::MarketState>, MooError>> + Send + 'a>> {
+        Box::pin(MooClient::get_market_state(self, securities))
     }
 }
 
