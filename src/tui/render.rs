@@ -127,7 +127,6 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
                         Constraint::Length(8),
                         Constraint::Length(5),
                         Constraint::Length(5),
-                        Constraint::Length(5),
                         Constraint::Min(20),
                     ],
                 )

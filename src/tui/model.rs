@@ -440,4 +440,42 @@ mod tests {
         assert!(row.errors.contains("snapshot: snapshot unavailable"));
         assert!(row.errors.contains("3m: kline failed"));
     }
+
+    #[test]
+    fn change_rate_is_dash_when_missing_in_quote_display() {
+        let security = Security::new(Market::Us, "GOOG");
+        let entry = MarketDataViewEntry {
+            security: security.clone(),
+            snapshot: Some(BasicQuote {
+                security,
+                name: Some("Alphabet".to_string()),
+                is_suspended: false,
+                cur_price: 100.0,
+                last_close_price: 0.0,
+                open_price: 0.0,
+                high_price: 0.0,
+                low_price: 0.0,
+                volume: 0,
+                turnover: 0.0,
+                turnover_rate: 0.0,
+                amplitude: 0.0,
+                update_time: None,
+                update_timestamp: None,
+            }),
+            snapshot_source: Some(GetSnapshotSource::Cache),
+            quote_display: Some(MarketDataQuoteDisplay {
+                last: Some("100.000000".to_string()),
+                change: Some("100.000000".to_string()),
+                change_rate: None,
+            }),
+            candles: vec![],
+            errors: vec![],
+        };
+
+        let model = build_loaded_model("Connected", &sample_status(), &sample_watchlist(entry));
+        let row = &model.rows[0];
+        assert_eq!(row.last, "100.00");
+        assert_eq!(row.change, "100.00");
+        assert_eq!(row.change_rate, "-");
+    }
 }
