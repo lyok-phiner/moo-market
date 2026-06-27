@@ -230,6 +230,48 @@ fn runtime_watchlist_refresh_method_exists() {
 }
 
 #[test]
+fn market_data_view_does_not_call_subscription_or_refresh() {
+    let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let daemon_path = repo_root.join("src/daemon/service.rs");
+    if daemon_path.exists() {
+        let source = std::fs::read_to_string(&daemon_path)
+            .unwrap_or_else(|e| panic!("failed to read {}: {e}", daemon_path.display()));
+        // get_market_data_view must not call EnsureSymbolFeeds, SubscribeEvents,
+        // or refresh_watchlist_runtime directly
+        assert!(
+            source.contains("pub async fn get_market_data_view"),
+            "get_market_data_view method must exist"
+        );
+        // Ensure it does not contain subscription/refresh calls
+        let method_source: Vec<&str> = source
+            .lines()
+            .skip_while(|l| !l.contains("pub async fn get_market_data_view"))
+            .take_while(|l| !l.contains("pub async fn"))
+            .collect();
+        let body = method_source.join(
+            "
+",
+        );
+        assert!(
+            !body.contains("EnsureSymbolFeeds"),
+            "get_market_data_view must not call EnsureSymbolFeeds"
+        );
+        assert!(
+            !body.contains("SubscribeEvents"),
+            "get_market_data_view must not call SubscribeEvents"
+        );
+        assert!(
+            !body.contains("refresh_watchlist_runtime"),
+            "get_market_data_view must not call refresh_watchlist_runtime"
+        );
+        assert!(
+            !body.contains("startup_feed_acquisition"),
+            "get_market_data_view must not call startup_feed_acquisition"
+        );
+    }
+}
+
+#[test]
 fn unknown_market_state_is_preserved() {
     let state = moo::opend::market_state::map_market_state(123456);
     assert_eq!(state, MarketStateKind::Unknown(123456));

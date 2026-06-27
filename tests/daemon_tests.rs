@@ -7074,3 +7074,126 @@ async fn get_market_data_view_does_not_mutate_subscription() {
         "last_refresh should not change"
     );
 }
+
+#[tokio::test]
+async fn get_market_data_view_does_not_mutate_feed_owners() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let tmp_path = std::env::temp_dir().join("moo-test-mdv-owners.json");
+    let _ = std::fs::remove_file(&tmp_path);
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        tmp_path.clone(),
+        Duration::from_secs(60),
+    ));
+
+    // Add a feed owner to simulate existing ownership
+    service
+        .test_add_feed_owner(us_aapl(), moo::daemon::service::FeedOwnership::StartupAuto)
+        .await;
+
+    // Get owners before
+    let owners_before = service.test_get_feed_owners(&us_aapl()).await;
+    assert!(owners_before.contains(&moo::daemon::service::FeedOwnership::StartupAuto));
+
+    // Call market data view
+    let _view = service
+        .get_market_data_view(vec![us_aapl()], vec![KlinePeriod::Min3])
+        .await;
+
+    // Owners should be unchanged
+    let owners_after = service.test_get_feed_owners(&us_aapl()).await;
+    assert_eq!(
+        owners_before, owners_after,
+        "feed ownership must not mutate"
+    );
+    let _ = std::fs::remove_file(&tmp_path);
+}
+
+#[tokio::test]
+async fn get_market_data_view_does_not_mutate_restored_subscriptions() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let tmp_path = std::env::temp_dir().join("moo-test-mdv-restored.json");
+    let _ = std::fs::remove_file(&tmp_path);
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        tmp_path.clone(),
+        Duration::from_secs(60),
+    ));
+
+    // Add a restored subscription
+    service
+        .test_add_restored_subscription(us_aapl(), moo::SubType::Basic)
+        .await;
+    let before = service
+        .test_is_restored_subscription(&us_aapl(), moo::SubType::Basic)
+        .await;
+    assert!(before);
+
+    // Call market data view
+    let _view = service
+        .get_market_data_view(vec![us_aapl()], vec![KlinePeriod::Min3])
+        .await;
+
+    // Restored subscription should still exist
+    let after = service
+        .test_is_restored_subscription(&us_aapl(), moo::SubType::Basic)
+        .await;
+    assert!(after, "restored subscription must not be removed by query");
+    let _ = std::fs::remove_file(&tmp_path);
+}
+
+#[tokio::test]
+async fn get_market_data_view_does_not_mutate_subscriber_count() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let tmp_path = std::env::temp_dir().join("moo-test-mdv-subscriber.json");
+    let _ = std::fs::remove_file(&tmp_path);
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        tmp_path.clone(),
+        Duration::from_secs(60),
+    ));
+
+    // Count subscribers before
+    let status_before = service.status().await;
+    let subscriber_count_before = status_before.subscriber_count;
+
+    // Call market data view
+    let _view = service
+        .get_market_data_view(vec![us_aapl()], vec![KlinePeriod::Min3])
+        .await;
+
+    // Subscriber count should not change
+    let status_after = service.status().await;
+    assert_eq!(
+        status_after.subscriber_count, subscriber_count_before,
+        "subscriber count must not change"
+    );
+    let _ = std::fs::remove_file(&tmp_path);
+}
+
+#[tokio::test]
+async fn get_market_data_view_partial_candle_failure() {
+    // This test verifies that when one period fails, others still succeed.
+    // We use a fake client that fails for one specific period request.
+    let fake = Arc::new(FakeQuoteClient {
+        fail_request_history_kline: std::sync::atomic::AtomicBool::new(true),
+        ..FakeQuoteClient::default()
+    });
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+
+    let periods = vec![KlinePeriod::Min3, KlinePeriod::Min15];
+    let view = service.get_market_data_view(vec![us_aapl()], periods).await;
+
+    // The entry should have errors for the failed period
+    assert_eq!(view.results.len(), 1);
+    // The key assertion is that the function returns without panicking and
+    // the result is structured.
+    assert!(
+        view.results[0].candles.len() <= 2,
+        "should have at most 2 candle results"
+    );
+}

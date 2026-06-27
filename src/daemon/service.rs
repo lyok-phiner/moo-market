@@ -3158,10 +3158,12 @@ impl DaemonService {
             match self.get_snapshot(vec![sym.clone()]).await {
                 Ok(mut snap_results) => {
                     if let Some(entry) = snap_results.pop() {
-                        if entry.quote.is_some() {
-                            snapshot = entry.quote;
-                            snapshot_source = Some(entry.source);
-                        } else {
+                        if let Some(quote) = entry.quote {
+                            snapshot = Some(quote);
+                        }
+                        // Always expose the source, even if quote is None
+                        snapshot_source = Some(entry.source);
+                        if snapshot.is_none() {
                             errors.push(crate::MarketDataViewError {
                                 scope: crate::MarketDataViewErrorScope::Snapshot,
                                 message: "snapshot returned empty quote".into(),
