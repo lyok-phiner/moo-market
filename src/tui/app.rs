@@ -28,6 +28,7 @@ pub enum ScreenState {
 pub struct App {
     client: TuiIpcClient,
     show_status: bool,
+    show_help: bool,
     selected: usize,
     current_group: Option<String>,
     group_picker: Option<GroupPickerState>,
@@ -39,6 +40,7 @@ impl App {
         Self {
             client,
             show_status: true,
+            show_help: false,
             selected: 0,
             current_group: None,
             group_picker: None,
@@ -55,7 +57,7 @@ impl App {
         loop {
             terminal.draw(|frame| render::draw(frame, self))?;
             if let Event::Key(key) = event::read()? {
-                if let Some(action) = map_key_event(key, self.picker_open()) {
+                if let Some(action) = map_key_event(key, self.picker_open(), self.show_help) {
                     if self.apply(action) {
                         return Ok(());
                     }
@@ -101,6 +103,14 @@ impl App {
                         self.selected += 1;
                     }
                 }
+                false
+            }
+            Action::ToggleHelp => {
+                // Close picker if open, then toggle help
+                if let Some(picker) = &mut self.group_picker {
+                    picker.open = false;
+                }
+                self.show_help = !self.show_help;
                 false
             }
             Action::OpenPicker => {
@@ -202,6 +212,10 @@ impl App {
 
     pub fn show_status(&self) -> bool {
         self.show_status
+    }
+
+    pub fn show_help(&self) -> bool {
+        self.show_help
     }
 
     pub fn selected(&self) -> usize {
@@ -931,5 +945,95 @@ mod tests {
             picker.last_error.as_deref(),
             Some("Group metadata unavailable")
         );
+    }
+
+    #[test]
+    fn help_toggle_does_not_clear_loaded_rows() {
+        let client = TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        app.apply_load_result(Ok(load_result(&["AAPL", "NVDA"], None, true)), None);
+        assert!(app.current_model().is_some());
+        let row_count = app.current_model().unwrap().rows.len();
+        // Toggle help on
+        app.apply(Action::ToggleHelp);
+        assert!(app.show_help());
+        // Toggle help off
+        app.apply(Action::ToggleHelp);
+        assert!(!app.show_help());
+        // Rows should still be present
+        assert!(app.current_model().is_some());
+        assert_eq!(app.current_model().unwrap().rows.len(), row_count);
+    }
+
+    #[test]
+    fn help_toggle_does_not_change_group() {
+        let client = TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        app.apply_load_result(
+            Ok(load_result(&["AAPL"], Some("Tech"), true)),
+            Some("Tech".to_string()),
+        );
+        assert_eq!(app.current_group(), Some("Tech"));
+        app.apply(Action::ToggleHelp);
+        assert!(app.show_help());
+        assert_eq!(app.current_group(), Some("Tech"));
+        app.apply(Action::ToggleHelp);
+        assert!(!app.show_help());
+        assert_eq!(app.current_group(), Some("Tech"));
+    }
+
+    #[test]
+    fn help_toggle_closes_picker() {
+        let client = TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        app.apply_load_result(Ok(load_result(&["AAPL"], None, true)), None);
+        // Open picker
+        app.apply(Action::OpenPicker);
+        assert!(app.picker_open());
+        // Toggle help should close picker and open help
+        app.apply(Action::ToggleHelp);
+        assert!(!app.picker_open());
+        assert!(app.show_help());
+        // Close help
+        app.apply(Action::ToggleHelp);
+        assert!(!app.show_help());
+    }
+
+    #[test]
+    fn help_open_from_loaded_state() {
+        let client = TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        app.apply_load_result(Ok(load_result(&["AAPL", "NVDA"], None, true)), None);
+        assert!(!app.show_help());
+        app.apply(Action::ToggleHelp);
+        assert!(app.show_help());
+        // Selection unchanged
+        assert_eq!(app.selected(), 0);
+        // Status unchanged
+        assert!(app.show_status());
+    }
+
+    #[test]
+    fn help_opens_from_empty_state() {
+        let client = TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        app.apply_load_result(Ok(load_result(&[], None, true)), None);
+        assert!(!app.show_help());
+        app.apply(Action::ToggleHelp);
+        assert!(app.show_help());
+    }
+
+    #[test]
+    fn help_opens_from_error_state() {
+        let client = TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        app.apply_load_result(Err("offline".to_string()), None);
+        match app.state() {
+            ScreenState::Error { .. } => {}
+            other => panic!("expected error state, got {other:?}"),
+        }
+        assert!(!app.show_help());
+        app.apply(Action::ToggleHelp);
+        assert!(app.show_help());
     }
 }

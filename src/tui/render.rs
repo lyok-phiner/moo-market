@@ -27,7 +27,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
         .split(frame.area());
 
     let mut header_text = format!(
-        "moo-tui  socket={}  group={}  q quit  r reload  s status  g group picker  ↑/↓ select",
+        "moo-tui  socket={}  group={}  q quit  r reload  s status  g groups  h help  ↑/↓ select",
         app.socket_path(),
         app.current_group_label(),
     );
@@ -51,6 +51,8 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
         if let Some(err) = &picker.last_error {
             header_text.push_str(&format!(" | groups: {err}"));
         }
+    } else if app.show_help() {
+        header_text.push_str(" | help open: h/?/Esc close");
     }
     let header = Paragraph::new(header_text)
         .wrap(Wrap { trim: true })
@@ -90,112 +92,149 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
         content_index = 2;
     }
 
-    match app.state() {
-        ScreenState::Loading => {
-            let loading = Paragraph::new("Loading watchlist data...")
-                .block(Block::default().title("Watchlist").borders(Borders::ALL));
-            frame.render_widget(loading, chunks[content_index]);
-        }
-        ScreenState::Error { message } => {
-            let error = Paragraph::new(format!(
-                "Unable to load daemon IPC data.\n\n{message}\n\nPress r to retry or q to quit."
-            ))
+    if app.show_help() {
+        let help_text = render_help_text();
+        let help = Paragraph::new(help_text)
             .block(
                 Block::default()
-                    .title("Offline / Error")
+                    .title("Help / Controls")
                     .borders(Borders::ALL),
             )
-            .style(Style::default().fg(Color::Red));
-            frame.render_widget(error, chunks[content_index]);
-        }
-        ScreenState::Loaded { model, .. } => {
-            let detail_chunks = Layout::default()
-                .direction(Direction::Vertical)
-                .constraints([Constraint::Min(8), Constraint::Length(12)])
-                .split(chunks[content_index]);
-
-            if let Some(message) = &model.empty_message {
-                let empty = Paragraph::new(message.as_str()).block(
-                    Block::default()
-                        .title(format!("Watchlist ({})", app.current_group_label()))
-                        .borders(Borders::ALL),
-                );
-                frame.render_widget(empty, detail_chunks[0]);
-            } else {
-                let header = Row::new(vec![
-                    Cell::from("Symbol"),
-                    Cell::from("Last"),
-                    Cell::from("Change"),
-                    Cell::from("Change%"),
-                    Cell::from("Source"),
-                    Cell::from("3m"),
-                    Cell::from("15m"),
-                    Cell::from("1h"),
-                    Cell::from("Errors"),
-                ])
-                .style(Style::default().add_modifier(Modifier::BOLD));
-
-                let rows = model.rows.iter().enumerate().map(|(index, row)| {
-                    let style = if index == app.selected() {
-                        Style::default()
-                            .fg(Color::Black)
-                            .bg(Color::Cyan)
-                            .add_modifier(Modifier::BOLD)
-                    } else {
-                        Style::default()
-                    };
-                    Row::new(vec![
-                        Cell::from(row.symbol.clone()),
-                        Cell::from(row.last.clone()),
-                        Cell::from(row.change.clone()),
-                        Cell::from(row.change_rate.clone()),
-                        Cell::from(row.snapshot_source.clone()),
-                        Cell::from(row.min3.clone()),
-                        Cell::from(row.min15.clone()),
-                        Cell::from(row.min60.clone()),
-                        Cell::from(row.errors.clone()),
-                    ])
-                    .style(style)
-                });
-
-                let table = Table::new(
-                    rows,
-                    [
-                        Constraint::Length(12),
-                        Constraint::Length(10),
-                        Constraint::Length(10),
-                        Constraint::Length(10),
-                        Constraint::Length(10),
-                        Constraint::Length(8),
-                        Constraint::Length(5),
-                        Constraint::Length(5),
-                        Constraint::Min(20),
-                    ],
-                )
-                .header(header)
-                .block(
-                    Block::default()
-                        .title(format!("Watchlist ({})", app.current_group_label()))
-                        .borders(Borders::ALL),
-                );
-                frame.render_widget(table, detail_chunks[0]);
+            .wrap(Wrap { trim: true });
+        frame.render_widget(help, chunks[content_index]);
+    } else {
+        match app.state() {
+            ScreenState::Loading => {
+                let loading = Paragraph::new("Loading watchlist data...")
+                    .block(Block::default().title("Watchlist").borders(Borders::ALL));
+                frame.render_widget(loading, chunks[content_index]);
             }
-
-            let detail_text = render_detail_text(model.selected_detail(app.selected()));
-            let detail = Paragraph::new(detail_text)
+            ScreenState::Error { message } => {
+                let error = Paragraph::new(format!(
+                    "Unable to load daemon IPC data.\n\n{message}\n\nPress r to retry or q to quit."
+                ))
                 .block(
                     Block::default()
-                        .title("Selected Symbol Detail")
+                        .title("Offline / Error")
                         .borders(Borders::ALL),
                 )
-                .wrap(Wrap { trim: true });
-            frame.render_widget(detail, detail_chunks[1]);
+                .style(Style::default().fg(Color::Red));
+                frame.render_widget(error, chunks[content_index]);
+            }
+            ScreenState::Loaded { model, .. } => {
+                let detail_chunks = Layout::default()
+                    .direction(Direction::Vertical)
+                    .constraints([Constraint::Min(8), Constraint::Length(12)])
+                    .split(chunks[content_index]);
+
+                if let Some(message) = &model.empty_message {
+                    let empty = Paragraph::new(message.as_str()).block(
+                        Block::default()
+                            .title(format!("Watchlist ({})", app.current_group_label()))
+                            .borders(Borders::ALL),
+                    );
+                    frame.render_widget(empty, detail_chunks[0]);
+                } else {
+                    let header = Row::new(vec![
+                        Cell::from("Symbol"),
+                        Cell::from("Last"),
+                        Cell::from("Change"),
+                        Cell::from("Change%"),
+                        Cell::from("Source"),
+                        Cell::from("3m"),
+                        Cell::from("15m"),
+                        Cell::from("1h"),
+                        Cell::from("Errors"),
+                    ])
+                    .style(Style::default().add_modifier(Modifier::BOLD));
+
+                    let rows = model.rows.iter().enumerate().map(|(index, row)| {
+                        let style = if index == app.selected() {
+                            Style::default()
+                                .fg(Color::Black)
+                                .bg(Color::Cyan)
+                                .add_modifier(Modifier::BOLD)
+                        } else {
+                            Style::default()
+                        };
+                        Row::new(vec![
+                            Cell::from(row.symbol.clone()),
+                            Cell::from(row.last.clone()),
+                            Cell::from(row.change.clone()),
+                            Cell::from(row.change_rate.clone()),
+                            Cell::from(row.snapshot_source.clone()),
+                            Cell::from(row.min3.clone()),
+                            Cell::from(row.min15.clone()),
+                            Cell::from(row.min60.clone()),
+                            Cell::from(row.errors.clone()),
+                        ])
+                        .style(style)
+                    });
+
+                    let table = Table::new(
+                        rows,
+                        [
+                            Constraint::Length(12),
+                            Constraint::Length(10),
+                            Constraint::Length(10),
+                            Constraint::Length(10),
+                            Constraint::Length(10),
+                            Constraint::Length(8),
+                            Constraint::Length(5),
+                            Constraint::Length(5),
+                            Constraint::Min(20),
+                        ],
+                    )
+                    .header(header)
+                    .block(
+                        Block::default()
+                            .title(format!("Watchlist ({})", app.current_group_label()))
+                            .borders(Borders::ALL),
+                    );
+                    frame.render_widget(table, detail_chunks[0]);
+                }
+
+                let detail_text = render_detail_text(model.selected_detail(app.selected()));
+                let detail = Paragraph::new(detail_text)
+                    .block(
+                        Block::default()
+                            .title("Selected Symbol Detail")
+                            .borders(Borders::ALL),
+                    )
+                    .wrap(Wrap { trim: true });
+                frame.render_widget(detail, detail_chunks[1]);
+            }
         }
     }
 
     let footer =
         Paragraph::new("Read-only daemon IPC client. No auto-refresh, no subscription mutation.");
     frame.render_widget(footer, chunks[chunks.len() - 1]);
+}
+
+fn render_help_text() -> String {
+    vec![
+        "===== moo-tui Help / Controls =====".to_string(),
+        String::new(),
+        "q      quit".to_string(),
+        "r      reload current group read-only".to_string(),
+        "s      toggle status panel".to_string(),
+        "g      open group picker".to_string(),
+        "\u{2191}/\u{2193}    move selection".to_string(),
+        "Enter  apply selected group when picker is open".to_string(),
+        "Esc    cancel picker / close help".to_string(),
+        "h/?    show/hide help".to_string(),
+        String::new(),
+        "===== Read-only IPC =====".to_string(),
+        "GetStatus".to_string(),
+        "GetWatchlistGroups".to_string(),
+        "GetWatchlistMarketDataView".to_string(),
+        String::new(),
+        "===== Safety Boundary =====".to_string(),
+        "Read-only TUI client. No direct OpenD access.".to_string(),
+        "No auto refresh. No auto subscribe. No trading.".to_string(),
+    ]
+    .join("\n")
 }
 
 fn render_detail_text(detail: Option<&SelectedSymbolDetail>) -> String {
