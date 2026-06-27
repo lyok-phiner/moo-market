@@ -4,6 +4,32 @@ use crate::{
     WatchlistGroupsView, WatchlistMarketDataView,
 };
 
+/// Apply a case-insensitive substring filter to loaded watchlist rows and details.
+/// Returns filtered vectors preserving original order.
+pub fn apply_filter(
+    rows: &[WatchlistTableRow],
+    details: &[SelectedSymbolDetail],
+    query: &str,
+) -> (Vec<WatchlistTableRow>, Vec<SelectedSymbolDetail>) {
+    if query.is_empty() {
+        return (rows.to_vec(), details.to_vec());
+    }
+    let lower = query.to_lowercase();
+    let filtered: Vec<_> = rows
+        .iter()
+        .zip(details.iter())
+        .filter(|(row, detail)| {
+            let symbol_match = row.symbol.to_lowercase().contains(&lower);
+            let name_match = detail.name.to_lowercase().contains(&lower);
+            symbol_match || name_match
+        })
+        .map(|(row, detail)| (row.clone(), detail.clone()))
+        .collect();
+    let filtered_rows = filtered.iter().map(|(r, _)| r.clone()).collect();
+    let filtered_details = filtered.iter().map(|(_, d)| d.clone()).collect();
+    (filtered_rows, filtered_details)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WatchlistTableRow {
     pub symbol: String,
@@ -954,5 +980,115 @@ mod tests {
         assert_eq!(picker.items.len(), 1);
         assert!(picker.items[0].is_all);
         assert!(picker.last_error.is_none());
+    }
+
+    #[test]
+    fn apply_filter_empty_query_returns_all() {
+        let security = Security::new(Market::Us, "AAPL");
+        let entry = MarketDataViewEntry {
+            security: security.clone(),
+            snapshot: None,
+            snapshot_source: None,
+            quote_display: None,
+            candles: vec![],
+            errors: vec![],
+        };
+        let model = build_loaded_model("Connected", &sample_status(), &sample_watchlist(entry));
+        let (rows, details) = apply_filter(&model.rows, &model.details, "");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(details.len(), 1);
+    }
+
+    #[test]
+    fn apply_filter_case_insensitive_matches_symbol() {
+        let security = Security::new(Market::Us, "AAPL");
+        let entry = MarketDataViewEntry {
+            security: security.clone(),
+            snapshot: Some(BasicQuote {
+                security,
+                name: Some("Apple".to_string()),
+                is_suspended: false,
+                cur_price: 100.0,
+                last_close_price: 99.0,
+                open_price: 99.0,
+                high_price: 101.0,
+                low_price: 98.0,
+                volume: 10,
+                turnover: 10.0,
+                turnover_rate: 0.1,
+                amplitude: 0.2,
+                update_time: None,
+                update_timestamp: None,
+            }),
+            snapshot_source: None,
+            quote_display: None,
+            candles: vec![],
+            errors: vec![],
+        };
+        let model = build_loaded_model("Connected", &sample_status(), &sample_watchlist(entry));
+
+        // Lowercase match
+        let (rows, _) = apply_filter(&model.rows, &model.details, "aapl");
+        assert_eq!(rows.len(), 1);
+
+        // Uppercase match
+        let (rows, _) = apply_filter(&model.rows, &model.details, "AAPL");
+        assert_eq!(rows.len(), 1);
+
+        // Partial match
+        let (rows, _) = apply_filter(&model.rows, &model.details, "apl");
+        assert_eq!(rows.len(), 1);
+
+        // Name match
+        let (rows, _) = apply_filter(&model.rows, &model.details, "apple");
+        assert_eq!(rows.len(), 1);
+
+        // No match
+        let (rows, _) = apply_filter(&model.rows, &model.details, "ZZZZ");
+        assert_eq!(rows.len(), 0);
+    }
+
+    #[test]
+    fn apply_filter_preserves_order() {
+        let s1 = Security::new(Market::Us, "AAPL");
+        let s2 = Security::new(Market::Us, "NVDA");
+        let entry1 = MarketDataViewEntry {
+            security: s1,
+            snapshot: None,
+            snapshot_source: None,
+            quote_display: None,
+            candles: vec![],
+            errors: vec![],
+        };
+        let entry2 = MarketDataViewEntry {
+            security: s2,
+            snapshot: None,
+            snapshot_source: None,
+            quote_display: None,
+            candles: vec![],
+            errors: vec![],
+        };
+        let watchlist = WatchlistMarketDataView {
+            symbol_count: 2,
+            view: MarketDataView {
+                results: vec![entry1, entry2],
+            },
+            diagnostics: WatchlistMarketDataViewDiagnostics {
+                watchlist_source: WatchlistMarketDataViewSource::CurrentDaemonWatchlistSnapshot,
+                group_name: None,
+                group_found: true,
+                total_candidates: 2,
+                deduped_symbols: 2,
+            },
+        };
+        let model = build_loaded_model("Connected", &sample_status(), &watchlist);
+
+        let (rows, _) = apply_filter(&model.rows, &model.details, "aapl");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].symbol, "US.AAPL");
+
+        let (rows, _) = apply_filter(&model.rows, &model.details, "nvda");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].symbol, "US.NVDA");
     }
 }

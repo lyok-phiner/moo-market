@@ -7,8 +7,8 @@ use super::{
     input::{map_key_event, Action},
     ipc::TuiIpcClient,
     model::{
-        build_group_picker, build_loaded_model, GroupPickerState, LoadedViewModel,
-        SelectedSymbolDetail,
+        apply_filter, build_group_picker, build_loaded_model, GroupPickerState, LoadedViewModel,
+        SelectedSymbolDetail, WatchlistTableRow,
     },
     render,
 };
@@ -33,6 +33,8 @@ pub struct App {
     current_group: Option<String>,
     group_picker: Option<GroupPickerState>,
     state: ScreenState,
+    filter_query: Option<String>,
+    filter_input: Option<String>,
 }
 
 impl App {
@@ -45,6 +47,8 @@ impl App {
             current_group: None,
             group_picker: None,
             state: ScreenState::Loading,
+            filter_query: None,
+            filter_input: None,
         }
     }
 
@@ -63,7 +67,12 @@ impl App {
         loop {
             terminal.draw(|frame| render::draw(frame, self))?;
             if let Event::Key(key) = event::read()? {
-                if let Some(action) = map_key_event(key, self.picker_open(), self.show_help) {
+                if let Some(action) = map_key_event(
+                    key,
+                    self.picker_open(),
+                    self.show_help,
+                    self.filter_input_open(),
+                ) {
                     if self.apply(action) {
                         return Ok(());
                     }
@@ -153,6 +162,47 @@ impl App {
                 self.reload_for_group(selected_group);
                 false
             }
+            Action::BeginFilter => {
+                if !self.filter_input_open() {
+                    // Seed input with current filter query
+                    self.filter_input = Some(self.filter_query.clone().unwrap_or_default());
+                }
+                false
+            }
+            Action::FilterChar(ch) => {
+                if let Some(buffer) = &mut self.filter_input {
+                    buffer.push(ch);
+                }
+                false
+            }
+            Action::FilterBackspace => {
+                if let Some(buffer) = &mut self.filter_input {
+                    buffer.pop();
+                }
+                false
+            }
+            Action::FilterApply => {
+                if let Some(buffer) = self.filter_input.take() {
+                    let trimmed = buffer.trim().to_string();
+                    if trimmed.is_empty() {
+                        self.filter_query = None;
+                    } else {
+                        self.filter_query = Some(trimmed);
+                    }
+                    self.clamp_selection_to_filtered();
+                }
+                false
+            }
+            Action::FilterCancel => {
+                self.filter_input = None;
+                false
+            }
+            Action::ClearFilter => {
+                self.filter_query = None;
+                self.filter_input = None;
+                self.clamp_selection_to_filtered();
+                false
+            }
             Action::PickerCancel => {
                 if let Some(picker) = &mut self.group_picker {
                     picker.open = false;
@@ -196,6 +246,9 @@ impl App {
                     model,
                     last_error: None,
                 };
+
+                // Reapply filter to fresh data
+                self.clamp_selection_to_filtered();
             }
             Err(message) => {
                 if let Some(model) = previous_loaded {
@@ -240,8 +293,26 @@ impl App {
     }
 
     pub fn current_detail(&self) -> Option<&SelectedSymbolDetail> {
-        self.current_model()
-            .and_then(|model| model.selected_detail(self.selected))
+        let model = self.current_model()?;
+        if let Some(query) = &self.filter_query {
+            if query.is_empty() {
+                return model.details.get(self.selected);
+            }
+            let lower = query.to_lowercase();
+            model
+                .details
+                .iter()
+                .zip(model.rows.iter())
+                .filter(|(detail, row)| {
+                    let symbol_match = row.symbol.to_lowercase().contains(&lower);
+                    let name_match = detail.name.to_lowercase().contains(&lower);
+                    symbol_match || name_match
+                })
+                .nth(self.selected)
+                .map(|(detail, _)| detail)
+        } else {
+            model.details.get(self.selected)
+        }
     }
 
     pub fn last_error(&self) -> Option<&str> {
@@ -286,10 +357,46 @@ impl App {
             .and_then(|item| item.group_name.clone())
     }
 
-    fn rows_len(&self) -> usize {
+    pub fn filter_query(&self) -> Option<&str> {
+        self.filter_query.as_deref()
+    }
+
+    pub fn filter_input_open(&self) -> bool {
+        self.filter_input.is_some()
+    }
+
+    pub fn filter_input_value(&self) -> Option<&str> {
+        self.filter_input.as_deref()
+    }
+
+    /// Number of visible (filtered) rows.
+    pub fn visible_rows_len(&self) -> usize {
+        self.visible_rows().len()
+    }
+
+    /// Returns visible rows (filtered or all).
+    pub fn visible_rows(&self) -> Vec<WatchlistTableRow> {
         match &self.state {
-            ScreenState::Loaded { model, .. } => model.rows.len(),
-            ScreenState::Loading | ScreenState::Error { .. } => 0,
+            ScreenState::Loaded { model, .. } => {
+                if let Some(query) = &self.filter_query {
+                    let (filtered_rows, _) = apply_filter(&model.rows, &model.details, query);
+                    filtered_rows
+                } else {
+                    model.rows.clone()
+                }
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn rows_len(&self) -> usize {
+        self.visible_rows_len()
+    }
+
+    fn clamp_selection_to_filtered(&mut self) {
+        let max = self.visible_rows_len().saturating_sub(1);
+        if self.selected > max {
+            self.selected = max;
         }
     }
 }

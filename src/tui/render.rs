@@ -27,10 +27,23 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
         .split(frame.area());
 
     let mut header_text = format!(
-        "moo-tui  socket={}  group={}  q quit  r reload  s status  g groups  h help  ↑/↓ select",
+        "moo-tui  socket={}  group={}  q quit  r reload  s status  g groups  h help  / filter  c clear  ↑/↓ select",
         app.socket_path(),
         app.current_group_label(),
     );
+    if app.filter_input_open() {
+        let input = app.filter_input_value().unwrap_or("");
+        header_text.push_str(&format!(
+            "\n\nFilter input: {input}  (Enter apply, Esc cancel)"
+        ));
+    } else if let Some(q) = app.filter_query() {
+        if q.is_empty() {
+            header_text.push_str(" | filter=-");
+        } else {
+            header_text.push_str(&format!(" | filter={q}"));
+        }
+    }
+
     if app.picker_open() {
         if let Some(picker) = app.picker_state() {
             header_text.push_str("\n\nGroup picker:\n");
@@ -220,6 +233,8 @@ fn render_help_text() -> String {
         "r      reload current group read-only".to_string(),
         "s      toggle status panel".to_string(),
         "g      open group picker".to_string(),
+        "/      filter symbols".to_string(),
+        "c      clear filter".to_string(),
         "\u{2191}/\u{2193}    move selection".to_string(),
         "Enter  apply selected group when picker is open".to_string(),
         "Esc    cancel picker / close help".to_string(),
