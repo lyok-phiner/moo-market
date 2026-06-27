@@ -6,7 +6,7 @@ use ratatui::{backend::Backend, Terminal};
 use super::{
     input::{map_key_event, Action},
     ipc::TuiIpcClient,
-    model::{build_loaded_model, LoadedViewModel},
+    model::{build_loaded_model, LoadedViewModel, SelectedSymbolDetail},
     render,
 };
 
@@ -145,6 +145,11 @@ impl App {
         }
     }
 
+    pub fn current_detail(&self) -> Option<&SelectedSymbolDetail> {
+        self.current_model()
+            .and_then(|model| model.selected_detail(self.selected))
+    }
+
     pub fn last_error(&self) -> Option<&str> {
         match &self.state {
             ScreenState::Loaded { last_error, .. } => last_error.as_deref(),
@@ -174,9 +179,10 @@ mod tests {
             OrderBookPolicyStats, TickerPolicyStats, TimelinePolicyStats,
         },
         BasicQuote, CandlesView, DaemonStatus, FeedDataStatus, GetSnapshotSource, Market,
-        MarketDataQuoteDisplay, MarketDataView, MarketDataViewEntry, RefreshStatus, Security,
-        StartupFeedAcquisitionResult, StartupFeedStatus, WatchlistMarketDataView,
-        WatchlistMarketDataViewDiagnostics, WatchlistMarketDataViewSource,
+        MarketDataQuoteDisplay, MarketDataView, MarketDataViewEntry, MarketDataViewError,
+        MarketDataViewErrorScope, RefreshStatus, Security, StartupFeedAcquisitionResult,
+        StartupFeedStatus, WatchlistMarketDataView, WatchlistMarketDataViewDiagnostics,
+        WatchlistMarketDataViewSource,
     };
 
     fn sample_status(subscription_count: usize, subscriber_count: usize) -> DaemonStatus {
@@ -279,6 +285,58 @@ mod tests {
         }
     }
 
+    fn sample_watchlist_with_candle_error() -> WatchlistMarketDataView {
+        let security = Security::new(Market::Us, "AAPL");
+        WatchlistMarketDataView {
+            symbol_count: 1,
+            view: MarketDataView {
+                results: vec![MarketDataViewEntry {
+                    security: security.clone(),
+                    snapshot: Some(BasicQuote {
+                        security: security.clone(),
+                        name: Some("AAPL".to_string()),
+                        is_suspended: false,
+                        cur_price: 100.0,
+                        last_close_price: 99.0,
+                        open_price: 99.5,
+                        high_price: 100.5,
+                        low_price: 98.5,
+                        volume: 10,
+                        turnover: 1000.0,
+                        turnover_rate: 0.1,
+                        amplitude: 0.2,
+                        update_time: Some("2026-06-27 12:00:00".to_string()),
+                        update_timestamp: Some(1.0),
+                    }),
+                    snapshot_source: Some(GetSnapshotSource::OpenD),
+                    quote_display: Some(MarketDataQuoteDisplay {
+                        last: Some("100.000000".to_string()),
+                        change: Some("1.000000".to_string()),
+                        change_rate: Some("1.010101".to_string()),
+                    }),
+                    candles: vec![CandlesView {
+                        symbol: security,
+                        period: crate::KlinePeriod::Min15,
+                        items: Vec::new(),
+                        freshness: None,
+                        status: FeedDataStatus::Failed,
+                    }],
+                    errors: vec![MarketDataViewError {
+                        scope: MarketDataViewErrorScope::Candle(crate::KlinePeriod::Min15),
+                        message: "kline failed".to_string(),
+                    }],
+                }],
+            },
+            diagnostics: WatchlistMarketDataViewDiagnostics {
+                watchlist_source: WatchlistMarketDataViewSource::CurrentDaemonWatchlistSnapshot,
+                group_name: None,
+                group_found: true,
+                total_candidates: 1,
+                deduped_symbols: 1,
+            },
+        }
+    }
+
     fn load_result(symbols: &[&str]) -> super::super::ipc::TuiLoadResult {
         super::super::ipc::TuiLoadResult {
             status: sample_status(4, 2),
@@ -336,6 +394,57 @@ mod tests {
         assert_eq!(app.selected(), 2);
         app.apply_load_result(Ok(load_result(&["AAPL"])));
         assert_eq!(app.selected(), 0);
+        assert_eq!(
+            app.current_detail().map(|d| d.symbol.as_str()),
+            Some("US.AAPL")
+        );
+    }
+
+    #[test]
+    fn selected_detail_updates_when_selection_changes() {
+        let client = TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        app.apply_load_result(Ok(load_result(&["AAPL", "NVDA"])));
+        assert_eq!(
+            app.current_detail().map(|d| d.symbol.as_str()),
+            Some("US.AAPL")
+        );
+        app.apply(super::super::input::Action::MoveDown);
+        assert_eq!(
+            app.current_detail().map(|d| d.symbol.as_str()),
+            Some("US.NVDA")
+        );
+    }
+
+    #[test]
+    fn reload_failure_preserves_prior_detail_context_when_rows_are_preserved() {
+        let client = TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        app.apply_load_result(Ok(load_result(&["AAPL", "NVDA"])));
+        app.apply(super::super::input::Action::MoveDown);
+        assert_eq!(
+            app.current_detail().map(|d| d.symbol.as_str()),
+            Some("US.NVDA")
+        );
+        app.apply_load_result(Err("reload failed".to_string()));
+        assert_eq!(
+            app.current_detail().map(|d| d.symbol.as_str()),
+            Some("US.NVDA")
+        );
+        assert_eq!(app.last_error(), Some("reload failed"));
+    }
+
+    #[test]
+    fn selected_detail_exposes_candle_errors() {
+        let client = TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        app.apply_load_result(Ok(super::super::ipc::TuiLoadResult {
+            status: sample_status(4, 2),
+            watchlist: sample_watchlist_with_candle_error(),
+        }));
+        let detail = app.current_detail().expect("detail");
+        assert_eq!(detail.candles[0].error, "kline failed");
+        assert!(detail.errors.contains(&"15m: kline failed".to_string()));
     }
 
     #[test]
@@ -356,6 +465,7 @@ mod tests {
         match app.state() {
             ScreenState::Loaded { model, .. } => {
                 assert!(model.rows.is_empty());
+                assert!(app.current_detail().is_none());
                 assert_eq!(
                     model.empty_message.as_deref(),
                     Some("No watchlist symbols available")

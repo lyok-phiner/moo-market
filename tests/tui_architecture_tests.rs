@@ -130,3 +130,39 @@ fn tui_does_not_compute_local_change_or_change_rate() {
         }
     }
 }
+
+#[test]
+fn tui_does_not_compute_local_indicators_or_rankings() {
+    let root = repo_root();
+    let paths = [
+        root.join("src/bin/moo-tui.rs"),
+        root.join("src/tui/app.rs"),
+        root.join("src/tui/input.rs"),
+        root.join("src/tui/ipc.rs"),
+        root.join("src/tui/model.rs"),
+        root.join("src/tui/render.rs"),
+    ];
+    let forbidden = [
+        "moving_average",
+        "top_mover",
+        "top movers",
+        "ranking",
+        "rankings",
+        "relative_strength",
+        "signal_generator",
+        "rsi(",
+        "ema(",
+        "sma(",
+    ];
+
+    for path in paths {
+        let source = read(&path);
+        for token in forbidden {
+            assert!(
+                !source.contains(token),
+                "{} must not contain local indicator/ranking token {token}",
+                path.display()
+            );
+        }
+    }
+}

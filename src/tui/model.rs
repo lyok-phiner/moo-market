@@ -1,6 +1,7 @@
 use crate::{
     DaemonStatus, FeedDataStatus, GetSnapshotSource, KlinePeriod, Market, MarketDataViewEntry,
-    MarketDataViewErrorScope, RefreshStatus, StartupFeedStatus, WatchlistMarketDataView,
+    MarketDataViewError, MarketDataViewErrorScope, RefreshStatus, StartupFeedStatus,
+    WatchlistMarketDataView,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,6 +18,37 @@ pub struct WatchlistTableRow {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CandleDetailRow {
+    pub period: String,
+    pub bars: String,
+    pub status: String,
+    pub latest_time: String,
+    pub error: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SelectedSymbolDetail {
+    pub symbol: String,
+    pub name: String,
+    pub snapshot: String,
+    pub snapshot_source: String,
+    pub last: String,
+    pub change: String,
+    pub change_rate: String,
+    pub open: String,
+    pub high: String,
+    pub low: String,
+    pub prev_close: String,
+    pub volume: String,
+    pub turnover: String,
+    pub turnover_rate: String,
+    pub amplitude: String,
+    pub updated_at: String,
+    pub candles: Vec<CandleDetailRow>,
+    pub errors: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatusSummary {
     pub connection: String,
     pub subscription_count: String,
@@ -28,8 +60,15 @@ pub struct StatusSummary {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoadedViewModel {
     pub rows: Vec<WatchlistTableRow>,
+    pub details: Vec<SelectedSymbolDetail>,
     pub status: StatusSummary,
     pub empty_message: Option<String>,
+}
+
+impl LoadedViewModel {
+    pub fn selected_detail(&self, index: usize) -> Option<&SelectedSymbolDetail> {
+        self.details.get(index)
+    }
 }
 
 pub fn build_loaded_model(
@@ -42,6 +81,12 @@ pub fn build_loaded_model(
         .results
         .iter()
         .map(build_row)
+        .collect::<Vec<_>>();
+    let details = watchlist
+        .view
+        .results
+        .iter()
+        .map(build_detail)
         .collect::<Vec<_>>();
 
     let empty_message = if watchlist.symbol_count == 0 {
@@ -59,6 +104,7 @@ pub fn build_loaded_model(
 
     LoadedViewModel {
         rows,
+        details,
         status: build_status_summary(connection_label, status),
         empty_message,
     }
@@ -120,6 +166,134 @@ fn build_row(entry: &MarketDataViewEntry) -> WatchlistTableRow {
     }
 }
 
+fn build_detail(entry: &MarketDataViewEntry) -> SelectedSymbolDetail {
+    let symbol = format_symbol(&entry.security.market, &entry.security.code);
+    let errors = error_lines(entry);
+
+    SelectedSymbolDetail {
+        symbol,
+        name: entry
+            .snapshot
+            .as_ref()
+            .and_then(|quote| quote.name.clone())
+            .unwrap_or_else(|| "-".to_string()),
+        snapshot: if entry.snapshot.is_some() {
+            "available".to_string()
+        } else {
+            "-".to_string()
+        },
+        snapshot_source: match entry.snapshot_source {
+            Some(GetSnapshotSource::Cache) => "Cache".to_string(),
+            Some(GetSnapshotSource::OpenD) => "OpenD".to_string(),
+            None => "-".to_string(),
+        },
+        last: entry
+            .quote_display
+            .as_ref()
+            .and_then(|quote| quote.last.as_ref().map(|value| format_display_price(value)))
+            .or_else(|| {
+                entry
+                    .snapshot
+                    .as_ref()
+                    .map(|quote| format_price(quote.cur_price))
+            })
+            .unwrap_or_else(|| "-".to_string()),
+        change: entry
+            .quote_display
+            .as_ref()
+            .and_then(|quote| {
+                quote
+                    .change
+                    .as_ref()
+                    .map(|value| format_display_price(value))
+            })
+            .unwrap_or_else(|| "-".to_string()),
+        change_rate: entry
+            .quote_display
+            .as_ref()
+            .and_then(|quote| {
+                quote
+                    .change_rate
+                    .as_ref()
+                    .map(|value| format_percent(value))
+            })
+            .unwrap_or_else(|| "-".to_string()),
+        open: entry
+            .snapshot
+            .as_ref()
+            .map(|quote| format_price(quote.open_price))
+            .unwrap_or_else(|| "-".to_string()),
+        high: entry
+            .snapshot
+            .as_ref()
+            .map(|quote| format_price(quote.high_price))
+            .unwrap_or_else(|| "-".to_string()),
+        low: entry
+            .snapshot
+            .as_ref()
+            .map(|quote| format_price(quote.low_price))
+            .unwrap_or_else(|| "-".to_string()),
+        prev_close: entry
+            .snapshot
+            .as_ref()
+            .map(|quote| format_price(quote.last_close_price))
+            .unwrap_or_else(|| "-".to_string()),
+        volume: entry
+            .snapshot
+            .as_ref()
+            .map(|quote| quote.volume.to_string())
+            .unwrap_or_else(|| "-".to_string()),
+        turnover: entry
+            .snapshot
+            .as_ref()
+            .map(|quote| format_price(quote.turnover))
+            .unwrap_or_else(|| "-".to_string()),
+        turnover_rate: entry
+            .snapshot
+            .as_ref()
+            .map(|quote| format_price(quote.turnover_rate))
+            .unwrap_or_else(|| "-".to_string()),
+        amplitude: entry
+            .snapshot
+            .as_ref()
+            .map(|quote| format_price(quote.amplitude))
+            .unwrap_or_else(|| "-".to_string()),
+        updated_at: entry
+            .snapshot
+            .as_ref()
+            .and_then(|quote| {
+                quote
+                    .update_time
+                    .clone()
+                    .or_else(|| quote.update_timestamp.map(format_timestamp))
+            })
+            .unwrap_or_else(|| "-".to_string()),
+        candles: entry
+            .candles
+            .iter()
+            .map(|view| build_candle_detail(view, &entry.errors))
+            .collect(),
+        errors,
+    }
+}
+
+fn build_candle_detail(
+    view: &crate::CandlesView,
+    errors: &[MarketDataViewError],
+) -> CandleDetailRow {
+    CandleDetailRow {
+        period: view.period.to_string(),
+        bars: view.items.len().to_string(),
+        status: format!("{:?}", view.status),
+        latest_time: view
+            .items
+            .last()
+            .map(|item| item.time.clone())
+            .unwrap_or_else(|| "-".to_string()),
+        error: errors_for_period(errors, view.period),
+    }
+}
+
 fn format_symbol(market: &Market, code: &str) -> String {
     let market = match market {
         Market::Us => "US",
@@ -155,6 +329,17 @@ fn format_percent(value: &str) -> String {
         .unwrap_or_else(|| "-".to_string())
 }
 
+fn format_timestamp(timestamp: f64) -> String {
+    if !timestamp.is_finite() {
+        return "-".to_string();
+    }
+    if timestamp.fract() == 0.0 {
+        format!("{timestamp:.0}")
+    } else {
+        format!("{timestamp:.3}")
+    }
+}
+
 fn candle_cell(entry: &MarketDataViewEntry, period: KlinePeriod) -> String {
     match entry.candles.iter().find(|c| c.period == period) {
         Some(view) => match view.status {
@@ -165,11 +350,32 @@ fn candle_cell(entry: &MarketDataViewEntry, period: KlinePeriod) -> String {
     }
 }
 
+fn errors_for_period(errors: &[MarketDataViewError], period: KlinePeriod) -> String {
+    let matching = errors
+        .iter()
+        .filter_map(|error| match error.scope {
+            MarketDataViewErrorScope::Candle(error_period) if error_period == period => {
+                Some(error.message.as_str())
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    if matching.is_empty() {
+        "-".to_string()
+    } else {
+        matching.join(" | ")
+    }
+}
+
 fn error_summary(entry: &MarketDataViewEntry) -> String {
     if entry.errors.is_empty() {
         return "-".to_string();
     }
 
+    error_lines(entry).join(" | ")
+}
+
+fn error_lines(entry: &MarketDataViewEntry) -> Vec<String> {
     entry
         .errors
         .iter()
@@ -177,8 +383,7 @@ fn error_summary(entry: &MarketDataViewEntry) -> String {
             MarketDataViewErrorScope::Snapshot => format!("snapshot: {}", error.message),
             MarketDataViewErrorScope::Candle(period) => format!("{period}: {}", error.message),
         })
-        .collect::<Vec<_>>()
-        .join(" | ")
+        .collect()
 }
 
 fn startup_feed_summary(status: &StartupFeedStatus) -> String {
@@ -339,6 +544,171 @@ mod tests {
     }
 
     #[test]
+    fn selected_detail_model_from_full_snapshot_and_quote_display() {
+        let security = Security::new(Market::Us, "AAPL");
+        let entry = MarketDataViewEntry {
+            security: security.clone(),
+            snapshot: Some(BasicQuote {
+                security: security.clone(),
+                name: Some("Apple".to_string()),
+                is_suspended: false,
+                cur_price: 210.5,
+                last_close_price: 209.1,
+                open_price: 209.0,
+                high_price: 211.0,
+                low_price: 208.8,
+                volume: 10,
+                turnover: 100.0,
+                turnover_rate: 0.2,
+                amplitude: 0.5,
+                update_time: Some("2026-06-27 10:00:00".to_string()),
+                update_timestamp: Some(1.0),
+            }),
+            snapshot_source: Some(GetSnapshotSource::OpenD),
+            quote_display: Some(MarketDataQuoteDisplay {
+                last: Some("210.500000".to_string()),
+                change: Some("1.400000".to_string()),
+                change_rate: Some("0.669536".to_string()),
+            }),
+            candles: vec![CandlesView {
+                symbol: security,
+                period: KlinePeriod::Min3,
+                items: vec![CandleView {
+                    time: "2026-06-27 10:00:00".to_string(),
+                    open: "1".to_string(),
+                    high: "2".to_string(),
+                    low: "1".to_string(),
+                    close: "2".to_string(),
+                    volume: 5,
+                    turnover: None,
+                }],
+                freshness: None,
+                status: FeedDataStatus::Live,
+            }],
+            errors: Vec::new(),
+        };
+
+        let model = build_loaded_model("Connected", &sample_status(), &sample_watchlist(entry));
+        let detail = model.selected_detail(0).expect("selected detail");
+        assert_eq!(detail.symbol, "US.AAPL");
+        assert_eq!(detail.name, "Apple");
+        assert_eq!(detail.snapshot, "available");
+        assert_eq!(detail.snapshot_source, "OpenD");
+        assert_eq!(detail.last, "210.50");
+        assert_eq!(detail.change, "1.40");
+        assert_eq!(detail.change_rate, "0.67%");
+        assert_eq!(detail.open, "209.00");
+        assert_eq!(detail.high, "211.00");
+        assert_eq!(detail.low, "208.80");
+        assert_eq!(detail.prev_close, "209.10");
+        assert_eq!(detail.volume, "10");
+        assert_eq!(detail.turnover, "100.00");
+        assert_eq!(detail.turnover_rate, "0.20");
+        assert_eq!(detail.amplitude, "0.50");
+        assert_eq!(detail.updated_at, "2026-06-27 10:00:00");
+        assert_eq!(detail.candles.len(), 1);
+        assert_eq!(detail.candles[0].period, "3m");
+        assert_eq!(detail.candles[0].bars, "1");
+        assert_eq!(detail.candles[0].latest_time, "2026-06-27 10:00:00");
+        assert_eq!(detail.candles[0].error, "-");
+        assert!(detail.errors.is_empty());
+    }
+
+    #[test]
+    fn selected_detail_model_with_missing_snapshot() {
+        let security = Security::new(Market::Us, "NVDA");
+        let entry = MarketDataViewEntry {
+            security,
+            snapshot: None,
+            snapshot_source: None,
+            quote_display: None,
+            candles: vec![],
+            errors: vec![MarketDataViewError {
+                scope: MarketDataViewErrorScope::Snapshot,
+                message: "snapshot unavailable".to_string(),
+            }],
+        };
+
+        let model = build_loaded_model("Connected", &sample_status(), &sample_watchlist(entry));
+        let detail = model.selected_detail(0).expect("selected detail");
+        assert_eq!(detail.snapshot, "-");
+        assert_eq!(detail.name, "-");
+        assert_eq!(detail.snapshot_source, "-");
+        assert_eq!(detail.last, "-");
+        assert_eq!(detail.updated_at, "-");
+        assert!(detail
+            .errors
+            .contains(&"snapshot: snapshot unavailable".to_string()));
+    }
+
+    #[test]
+    fn selected_detail_model_with_candle_errors() {
+        let security = Security::new(Market::Us, "MSFT");
+        let entry = MarketDataViewEntry {
+            security: security.clone(),
+            snapshot: None,
+            snapshot_source: Some(GetSnapshotSource::Cache),
+            quote_display: None,
+            candles: vec![CandlesView {
+                symbol: security,
+                period: KlinePeriod::Min15,
+                items: vec![],
+                freshness: None,
+                status: FeedDataStatus::Failed,
+            }],
+            errors: vec![MarketDataViewError {
+                scope: MarketDataViewErrorScope::Candle(KlinePeriod::Min15),
+                message: "kline failed".to_string(),
+            }],
+        };
+
+        let model = build_loaded_model("Connected", &sample_status(), &sample_watchlist(entry));
+        let detail = model.selected_detail(0).expect("selected detail");
+        assert_eq!(detail.candles.len(), 1);
+        assert_eq!(detail.candles[0].period, "15m");
+        assert_eq!(detail.candles[0].bars, "0");
+        assert_eq!(detail.candles[0].status, "Failed");
+        assert_eq!(detail.candles[0].latest_time, "-");
+        assert_eq!(detail.candles[0].error, "kline failed");
+        assert!(detail.errors.contains(&"15m: kline failed".to_string()));
+    }
+
+    #[test]
+    fn selected_detail_model_with_absent_quote_display() {
+        let security = Security::new(Market::Us, "GOOG");
+        let entry = MarketDataViewEntry {
+            security: security.clone(),
+            snapshot: Some(BasicQuote {
+                security,
+                name: Some("Alphabet".to_string()),
+                is_suspended: false,
+                cur_price: 100.0,
+                last_close_price: 99.0,
+                open_price: 98.0,
+                high_price: 101.0,
+                low_price: 97.0,
+                volume: 5,
+                turnover: 20.0,
+                turnover_rate: 0.3,
+                amplitude: 0.4,
+                update_time: None,
+                update_timestamp: Some(1234.0),
+            }),
+            snapshot_source: Some(GetSnapshotSource::Cache),
+            quote_display: None,
+            candles: vec![],
+            errors: vec![],
+        };
+
+        let model = build_loaded_model("Connected", &sample_status(), &sample_watchlist(entry));
+        let detail = model.selected_detail(0).expect("selected detail");
+        assert_eq!(detail.last, "100.00");
+        assert_eq!(detail.change, "-");
+        assert_eq!(detail.change_rate, "-");
+        assert_eq!(detail.updated_at, "1234");
+    }
+
+    #[test]
     fn empty_watchlist_renders_empty_state_model() {
         let model = build_loaded_model(
             "Connected",
@@ -359,6 +729,8 @@ mod tests {
         );
 
         assert!(model.rows.is_empty());
+        assert!(model.details.is_empty());
+        assert_eq!(model.selected_detail(0), None);
         assert_eq!(
             model.empty_message.as_deref(),
             Some("No watchlist symbols available")
