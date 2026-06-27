@@ -6461,3 +6461,288 @@ async fn refresh_diff_serde_roundtrip() {
     let decoded: moo::daemon::service::RefreshWatchlistDiff = serde_json::from_str(&json).unwrap();
     assert_eq!(decoded, diff);
 }
+
+// --- Refresh diff end-to-end classification tests ---
+
+#[tokio::test]
+async fn diff_removed_manual_symbol_retained_by_manual() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let tmp_path = std::env::temp_dir().join("moo-test-diff-manual.json");
+    let _ = std::fs::remove_file(&tmp_path);
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        tmp_path.clone(),
+        Duration::from_secs(60),
+    ));
+
+    // Set previous universe: AAPL was present
+    let mut prev = std::collections::HashSet::new();
+    prev.insert(us_aapl());
+    service.test_set_previous_refresh_universe(prev).await;
+
+    // Add Manual ownership for AAPL
+    service
+        .test_add_feed_owner(us_aapl(), moo::daemon::service::FeedOwnership::Manual)
+        .await;
+
+    // Call refresh with empty watchlist — AAPL is removed from universe
+    let result = service.refresh_watchlist_runtime().await.unwrap();
+
+    // AAPL should be in retained_by_manual
+    assert!(
+        result.diff.removed.contains(&us_aapl()),
+        "AAPL should be in removed"
+    );
+    assert!(
+        result.diff.retained_by_manual.contains(&us_aapl()),
+        "removed manual symbol should be retained_by_manual"
+    );
+    assert!(
+        !result.diff.eligible_for_auto_release.contains(&us_aapl()),
+        "manual symbol should NOT be eligible_for_auto_release"
+    );
+    let _ = std::fs::remove_file(&tmp_path);
+}
+
+#[tokio::test]
+async fn diff_removed_persisted_symbol_retained_by_persisted() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let tmp_path = std::env::temp_dir().join("moo-test-diff-persisted.json");
+    let _ = std::fs::remove_file(&tmp_path);
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        tmp_path.clone(),
+        Duration::from_secs(60),
+    ));
+
+    // Set previous universe: AAPL was present
+    let mut prev = std::collections::HashSet::new();
+    prev.insert(us_aapl());
+    service.test_set_previous_refresh_universe(prev).await;
+
+    // Add PersistedIntent ownership for AAPL
+    service
+        .test_add_feed_owner(
+            us_aapl(),
+            moo::daemon::service::FeedOwnership::PersistedIntent,
+        )
+        .await;
+
+    // Call refresh with empty watchlist — AAPL is removed
+    let result = service.refresh_watchlist_runtime().await.unwrap();
+
+    assert!(
+        result.diff.removed.contains(&us_aapl()),
+        "AAPL should be in removed"
+    );
+    assert!(
+        result.diff.retained_by_persisted.contains(&us_aapl()),
+        "removed persisted symbol should be retained_by_persisted"
+    );
+    assert!(
+        !result.diff.eligible_for_auto_release.contains(&us_aapl()),
+        "persisted symbol should NOT be eligible_for_auto_release"
+    );
+    let _ = std::fs::remove_file(&tmp_path);
+}
+
+#[tokio::test]
+async fn diff_removed_auto_only_symbol_eligible() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let tmp_path = std::env::temp_dir().join("moo-test-diff-auto.json");
+    let _ = std::fs::remove_file(&tmp_path);
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        tmp_path.clone(),
+        Duration::from_secs(60),
+    ));
+
+    // Set previous universe: AAPL was present
+    let mut prev = std::collections::HashSet::new();
+    prev.insert(us_aapl());
+    service.test_set_previous_refresh_universe(prev).await;
+
+    // Add StartupAuto ownership for AAPL (auto-only)
+    service
+        .test_add_feed_owner(us_aapl(), moo::daemon::service::FeedOwnership::StartupAuto)
+        .await;
+
+    // Call refresh with empty watchlist — AAPL is removed
+    let result = service.refresh_watchlist_runtime().await.unwrap();
+
+    assert!(
+        result.diff.removed.contains(&us_aapl()),
+        "AAPL should be in removed"
+    );
+    assert!(
+        result.diff.eligible_for_auto_release.contains(&us_aapl()),
+        "removed auto-only symbol should be eligible_for_auto_release"
+    );
+    assert!(
+        !result.diff.retained_by_manual.contains(&us_aapl()),
+        "auto-only symbol should NOT be retained_by_manual"
+    );
+    assert!(
+        !result.diff.retained_by_persisted.contains(&us_aapl()),
+        "auto-only symbol should NOT be retained_by_persisted"
+    );
+    let _ = std::fs::remove_file(&tmp_path);
+}
+
+#[tokio::test]
+async fn diff_multi_owner_manual_overrides_auto() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let tmp_path = std::env::temp_dir().join("moo-test-diff-multi-manual.json");
+    let _ = std::fs::remove_file(&tmp_path);
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        tmp_path.clone(),
+        Duration::from_secs(60),
+    ));
+
+    // Set previous universe: AAPL was present
+    let mut prev = std::collections::HashSet::new();
+    prev.insert(us_aapl());
+    service.test_set_previous_refresh_universe(prev).await;
+
+    // Add Manual + RuntimeRefreshAuto ownership
+    service
+        .test_add_feed_owner(us_aapl(), moo::daemon::service::FeedOwnership::Manual)
+        .await;
+    service
+        .test_add_feed_owner(
+            us_aapl(),
+            moo::daemon::service::FeedOwnership::RuntimeRefreshAuto,
+        )
+        .await;
+
+    // Call refresh
+    let result = service.refresh_watchlist_runtime().await.unwrap();
+
+    // Manual should win — retained_by_manual, not eligible
+    assert!(
+        result.diff.retained_by_manual.contains(&us_aapl()),
+        "Manual+Auto symbol should be retained_by_manual"
+    );
+    assert!(
+        !result.diff.eligible_for_auto_release.contains(&us_aapl()),
+        "Manual+Auto symbol should NOT be eligible_for_auto_release"
+    );
+    let _ = std::fs::remove_file(&tmp_path);
+}
+
+#[tokio::test]
+async fn diff_multi_owner_persisted_overrides_auto() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let tmp_path = std::env::temp_dir().join("moo-test-diff-multi-persisted.json");
+    let _ = std::fs::remove_file(&tmp_path);
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        tmp_path.clone(),
+        Duration::from_secs(60),
+    ));
+
+    // Set previous universe: AAPL was present
+    let mut prev = std::collections::HashSet::new();
+    prev.insert(us_aapl());
+    service.test_set_previous_refresh_universe(prev).await;
+
+    // Add PersistedIntent + StartupAuto ownership
+    service
+        .test_add_feed_owner(
+            us_aapl(),
+            moo::daemon::service::FeedOwnership::PersistedIntent,
+        )
+        .await;
+    service
+        .test_add_feed_owner(us_aapl(), moo::daemon::service::FeedOwnership::StartupAuto)
+        .await;
+
+    // Call refresh
+    let result = service.refresh_watchlist_runtime().await.unwrap();
+
+    // PersistedIntent should win — retained_by_persisted, not eligible
+    assert!(
+        result.diff.retained_by_persisted.contains(&us_aapl()),
+        "PersistedIntent+Auto symbol should be retained_by_persisted"
+    );
+    assert!(
+        !result.diff.eligible_for_auto_release.contains(&us_aapl()),
+        "PersistedIntent+Auto symbol should NOT be eligible_for_auto_release"
+    );
+    let _ = std::fs::remove_file(&tmp_path);
+}
+
+#[tokio::test]
+async fn diff_full_security_identity_keeps_separate() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let tmp_path = std::env::temp_dir().join("moo-test-diff-security.json");
+    let _ = std::fs::remove_file(&tmp_path);
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        tmp_path.clone(),
+        Duration::from_secs(60),
+    ));
+
+    let us_aapl = us_aapl();
+    let hk_aapl = Security::new(Market::Hk, "AAPL");
+
+    // Set previous universe: both were present
+    let mut prev = std::collections::HashSet::new();
+    prev.insert(us_aapl.clone());
+    prev.insert(hk_aapl.clone());
+    service.test_set_previous_refresh_universe(prev).await;
+
+    // Only US.AAPL has Manual ownership
+    service
+        .test_add_feed_owner(us_aapl.clone(), moo::daemon::service::FeedOwnership::Manual)
+        .await;
+
+    // Call refresh
+    let result = service.refresh_watchlist_runtime().await.unwrap();
+
+    // Both should be in removed
+    assert!(result.diff.removed.contains(&us_aapl));
+    assert!(result.diff.removed.contains(&hk_aapl));
+
+    // US.AAPL should be retained_by_manual
+    assert!(result.diff.retained_by_manual.contains(&us_aapl));
+
+    // HK.AAPL should be eligible_for_auto_release (no Manual/PersistedIntent)
+    assert!(result.diff.eligible_for_auto_release.contains(&hk_aapl));
+
+    // They are NOT deduped into one
+    assert_eq!(
+        result.diff.removed.len(),
+        2,
+        "US.AAPL and HK.AAPL must be separate entries"
+    );
+    let _ = std::fs::remove_file(&tmp_path);
+}
+
+#[tokio::test]
+async fn diff_added_and_unchanged_classified_correctly() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let tmp_path = std::env::temp_dir().join("moo-test-diff-added.json");
+    let _ = std::fs::remove_file(&tmp_path);
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        tmp_path.clone(),
+        Duration::from_secs(60),
+    ));
+
+    // Set previous universe: NVDA was present
+    let mut prev = std::collections::HashSet::new();
+    prev.insert(Security::new(Market::Us, "NVDA"));
+    service.test_set_previous_refresh_universe(prev).await;
+
+    // Call refresh — empty watchlist, so NVDA is removed and nothing added
+    let result = service.refresh_watchlist_runtime().await.unwrap();
+
+    // With empty watchlist, no symbols are added or unchanged
+    // Previous universe had NVDA, so NVDA is removed
+    assert_eq!(result.diff.added.len(), 0, "added should be 0");
+    assert_eq!(result.diff.removed.len(), 1, "NVDA should be removed");
+    assert_eq!(result.diff.unchanged.len(), 0, "unchanged should be 0");
+    let _ = std::fs::remove_file(&tmp_path);
+}

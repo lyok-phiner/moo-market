@@ -380,6 +380,60 @@ pub struct RefreshWatchlistResult {
     pub diff: RefreshWatchlistDiff,
 }
 
+/// Compute the diff between two candidate universes using feed ownership labels.
+/// This is a standalone function to enable direct unit testing of diff classification.
+pub fn compute_refresh_diff(
+    previous_universe: &std::collections::HashSet<crate::Security>,
+    new_universe: &std::collections::HashSet<crate::Security>,
+    feed_owners: &std::collections::HashMap<
+        crate::Security,
+        std::collections::HashSet<FeedOwnership>,
+    >,
+) -> RefreshWatchlistDiff {
+    let added: Vec<crate::Security> = new_universe
+        .difference(previous_universe)
+        .cloned()
+        .collect();
+    let removed: Vec<crate::Security> = previous_universe
+        .difference(new_universe)
+        .cloned()
+        .collect();
+    let unchanged: Vec<crate::Security> = new_universe
+        .intersection(previous_universe)
+        .cloned()
+        .collect();
+
+    use crate::daemon::service::FeedOwnership;
+    let mut retained_by_manual: Vec<crate::Security> = Vec::new();
+    let mut retained_by_persisted: Vec<crate::Security> = Vec::new();
+    let mut eligible_for_auto_release: Vec<crate::Security> = Vec::new();
+
+    for sym in &removed {
+        let owners = feed_owners.get(sym).cloned().unwrap_or_default();
+        if owners.contains(&FeedOwnership::Manual) {
+            retained_by_manual.push(sym.clone());
+        } else if owners.contains(&FeedOwnership::PersistedIntent) {
+            retained_by_persisted.push(sym.clone());
+        } else if owners.contains(&FeedOwnership::StartupAuto)
+            || owners.contains(&FeedOwnership::RuntimeRefreshAuto)
+        {
+            eligible_for_auto_release.push(sym.clone());
+        } else {
+            // No known owner — safe default: eligible for release
+            eligible_for_auto_release.push(sym.clone());
+        }
+    }
+
+    RefreshWatchlistDiff {
+        added,
+        removed,
+        unchanged,
+        retained_by_manual,
+        retained_by_persisted,
+        eligible_for_auto_release,
+    }
+}
+
 /// Runtime watchlist refresh status: explicit state for IPC observability.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum RefreshStatus {
@@ -926,14 +980,16 @@ impl DaemonService {
                 skipped: 0,
                 decisions: Vec::new(),
             };
-            let diff = RefreshWatchlistDiff {
-                added: Vec::new(),
-                removed: Vec::new(),
-                unchanged: Vec::new(),
-                retained_by_manual: Vec::new(),
-                retained_by_persisted: Vec::new(),
-                eligible_for_auto_release: Vec::new(),
+            let previous_universe = {
+                let mut inner = self.inner.lock().await;
+                std::mem::take(&mut inner.previous_refresh_universe)
             };
+            let feed_owners = {
+                let inner = self.inner.lock().await;
+                inner.feed_owners.clone()
+            };
+            let new_universe = std::collections::HashSet::new();
+            let diff = compute_refresh_diff(&previous_universe, &new_universe, &feed_owners);
             let wr = crate::daemon::service::RefreshWatchlistResult { gating, diff };
             self.inner.lock().await.last_refresh = RefreshStatus::Success(wr.clone());
             return Ok(wr);
@@ -1006,53 +1062,15 @@ impl DaemonService {
             std::mem::take(&mut inner.previous_refresh_universe)
         };
 
-        let added: Vec<crate::Security> = new_universe
-            .difference(&previous_universe)
-            .cloned()
-            .collect();
-        let removed: Vec<crate::Security> = previous_universe
-            .difference(&new_universe)
-            .cloned()
-            .collect();
-        let unchanged: Vec<crate::Security> = new_universe
-            .intersection(&previous_universe)
-            .cloned()
-            .collect();
-
-        // For retained/eligible classification, use explicit feed ownership labels.
         let feed_owners = {
             let inner = self.inner.lock().await;
             inner.feed_owners.clone()
         };
-        use crate::daemon::service::FeedOwnership;
-        let mut retained_by_manual: Vec<crate::Security> = Vec::new();
-        let mut retained_by_persisted: Vec<crate::Security> = Vec::new();
-        let mut eligible_for_auto_release: Vec<crate::Security> = Vec::new();
 
-        for sym in &removed {
-            let owners = feed_owners.get(sym).cloned().unwrap_or_default();
-            if owners.contains(&FeedOwnership::Manual) {
-                retained_by_manual.push(sym.clone());
-            } else if owners.contains(&FeedOwnership::PersistedIntent) {
-                retained_by_persisted.push(sym.clone());
-            } else if owners.contains(&FeedOwnership::StartupAuto)
-                || owners.contains(&FeedOwnership::RuntimeRefreshAuto)
-            {
-                eligible_for_auto_release.push(sym.clone());
-            } else {
-                // No known owner — safe default: eligible for release
-                eligible_for_auto_release.push(sym.clone());
-            }
-        }
-
-        let diff = RefreshWatchlistDiff {
-            added: added.clone(),
-            removed: removed.clone(),
-            unchanged: unchanged.clone(),
-            retained_by_manual: retained_by_manual.clone(),
-            retained_by_persisted: retained_by_persisted.clone(),
-            eligible_for_auto_release: eligible_for_auto_release.clone(),
-        };
+        let diff = compute_refresh_diff(&previous_universe, &new_universe, &feed_owners);
+        let added_count = diff.added.len();
+        let removed_count = diff.removed.len();
+        let unchanged_count = diff.unchanged.len();
 
         // Store new universe for next diff
         self.inner.lock().await.previous_refresh_universe = new_universe;
@@ -1067,9 +1085,9 @@ impl DaemonService {
             closed = wr.gating.closed,
             subscribed = wr.gating.subscribed,
             skipped = wr.gating.skipped,
-            added = added.len(),
-            removed = removed.len(),
-            unchanged = unchanged.len(),
+            added = added_count,
+            removed = removed_count,
+            unchanged = unchanged_count,
             "Runtime watchlist refresh completed"
         );
 
@@ -1248,6 +1266,29 @@ impl DaemonService {
     }
 
     /// Remove a feed ownership label for a security.
+    /// Test-only: set the previous refresh universe for diff testing.
+    /// Intentionally public for integration test access.
+    /// Do not use in production IPC paths.
+    pub async fn test_set_previous_refresh_universe(
+        &self,
+        universe: std::collections::HashSet<crate::Security>,
+    ) {
+        self.inner.lock().await.previous_refresh_universe = universe;
+    }
+
+    /// Test-only: add a feed owner for a security.
+    /// Intentionally public for integration test access.
+    /// Do not use in production IPC paths.
+    pub async fn test_add_feed_owner(&self, security: crate::Security, owner: FeedOwnership) {
+        self.inner
+            .lock()
+            .await
+            .feed_owners
+            .entry(security)
+            .or_insert_with(std::collections::HashSet::new)
+            .insert(owner);
+    }
+
     /// Test-only: get feed owners for a security.
     /// This is intentionally public for integration test access.
     /// Do not use in production IPC paths.
