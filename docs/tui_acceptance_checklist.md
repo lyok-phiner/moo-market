@@ -27,6 +27,7 @@ The following scripts are located under `scripts/` at the project root. Each per
 | `scripts/phase202_tui_launch_options_acceptance.sh` | 202 | Launch options (--help, --socket, --group, --all, invalid combos) |
 | `scripts/phase204_tui_symbol_filter_acceptance.sh` | 204 | Symbol quick filter (/, typing, Enter, Esc, c) |
 | `scripts/phase206_tui_preferences_acceptance.sh` | 206 | UI preferences persistence (load/save, --help, CLI overrides) |
+| `scripts/phase207_tui_layout_status_bar_acceptance.sh` | 207 | Layout cleanup, help-only command guide, bottom status bar, empty-data diagnostics |
 
 ## Running All Scripts
 
@@ -39,7 +40,8 @@ for script in scripts/phase187_tui_runtime_acceptance.sh \
               scripts/phase198_tui_help_overlay_acceptance.sh \
               scripts/phase202_tui_launch_options_acceptance.sh \
               scripts/phase204_tui_symbol_filter_acceptance.sh \
-              scripts/phase206_tui_preferences_acceptance.sh; do
+              scripts/phase206_tui_preferences_acceptance.sh \
+              scripts/phase207_tui_layout_status_bar_acceptance.sh; do
   bash "$script"
   echo "---"
 done
@@ -61,10 +63,13 @@ If a real OpenD-backed daemon socket is available, perform these steps manually:
 7. Press `g` then `Esc` → verify picker closes without changing group.
 8. Press `h` or `?` → verify help overlay opens with controls, IPC names, safety boundary.
 9. Press `Esc` → verify help closes.
-10. Press `s` → verify status panel toggles.
+10. Press `s` → verify expanded diagnostics toggles; it is not shown by default.
 11. Press `r` → verify group reload.
 12. Press `q` → verify clean exit.
-13. Confirm no automatic `RefreshWatchlist` / `EnsureSymbolFeeds` / `SubscribeEvents` occurred.
+13. Verify the header is concise and contains no command prompt list.
+14. Verify the bottom status bar shows socket, group, `subs`, `clients`, startup, refresh, rows, and data state.
+15. Verify empty quote/candle rows use concise table labels while raw errors remain visible in the selected-symbol detail panel.
+16. Confirm no automatic `RefreshWatchlist` / `EnsureSymbolFeeds` / `SubscribeEvents` occurred.
 
 ## Launch Examples
 

@@ -43,6 +43,25 @@ pub struct WatchlistTableRow {
     pub errors: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DataState {
+    Ok,
+    Partial,
+    Empty,
+    Error,
+}
+
+impl DataState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            DataState::Ok => "ok",
+            DataState::Partial => "partial",
+            DataState::Empty => "empty",
+            DataState::Error => "error",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CandleDetailRow {
     pub period: String,
@@ -103,6 +122,7 @@ pub struct LoadedViewModel {
     pub rows: Vec<WatchlistTableRow>,
     pub details: Vec<SelectedSymbolDetail>,
     pub status: StatusSummary,
+    pub data_state: DataState,
     pub empty_message: Option<String>,
 }
 
@@ -189,6 +209,7 @@ pub fn build_loaded_model(
         rows,
         details,
         status: build_status_summary(connection_label, status),
+        data_state: data_state_summary(watchlist),
         empty_message,
     }
 }
@@ -455,7 +476,72 @@ fn error_summary(entry: &MarketDataViewEntry) -> String {
         return "-".to_string();
     }
 
-    error_lines(entry).join(" | ")
+    let has_quote = has_usable_quote(entry);
+    let has_candles = has_usable_candles(entry);
+    let has_snapshot_error = entry
+        .errors
+        .iter()
+        .any(|error| matches!(error.scope, MarketDataViewErrorScope::Snapshot));
+    let has_not_requested_candle = entry.errors.iter().any(|error| {
+        matches!(error.scope, MarketDataViewErrorScope::Candle(_))
+            && error.message.contains("NotRequested")
+    }) || entry
+        .candles
+        .iter()
+        .any(|view| matches!(view.status, FeedDataStatus::NotRequested));
+
+    if !has_quote && !has_candles && has_snapshot_error && has_not_requested_candle {
+        return "No market data".to_string();
+    }
+    if !has_quote && has_snapshot_error {
+        return "No quote".to_string();
+    }
+    if has_not_requested_candle {
+        return "Candles not requested".to_string();
+    }
+    if has_quote || has_candles {
+        return "Partial".to_string();
+    }
+
+    "Error".to_string()
+}
+
+pub fn data_state_summary(watchlist: &WatchlistMarketDataView) -> DataState {
+    if watchlist.symbol_count == 0 || watchlist.view.results.is_empty() {
+        return DataState::Empty;
+    }
+
+    let usable_count = watchlist
+        .view
+        .results
+        .iter()
+        .filter(|entry| has_usable_quote(entry) || has_usable_candles(entry))
+        .count();
+    let error_count = watchlist
+        .view
+        .results
+        .iter()
+        .filter(|entry| !entry.errors.is_empty())
+        .count();
+
+    match (usable_count, error_count) {
+        (0, _) => DataState::Empty,
+        (_, 0) if usable_count == watchlist.view.results.len() => DataState::Ok,
+        _ => DataState::Partial,
+    }
+}
+
+fn has_usable_quote(entry: &MarketDataViewEntry) -> bool {
+    entry
+        .quote_display
+        .as_ref()
+        .and_then(|quote| quote.last.as_ref())
+        .is_some()
+        || entry.snapshot.is_some()
+}
+
+fn has_usable_candles(entry: &MarketDataViewEntry) -> bool {
+    entry.candles.iter().any(|view| !view.items.is_empty())
 }
 
 fn error_lines(entry: &MarketDataViewEntry) -> Vec<String> {
@@ -472,7 +558,7 @@ fn error_lines(entry: &MarketDataViewEntry) -> Vec<String> {
 fn startup_feed_summary(status: &StartupFeedStatus) -> String {
     match status {
         StartupFeedStatus::NotRun => "NotRun".to_string(),
-        StartupFeedStatus::Success(result) => format!("Success(subscribed={})", result.subscribed),
+        StartupFeedStatus::Success(result) => format!("subscribed {}", result.subscribed),
         StartupFeedStatus::Failed(failure) => format!("Failed({:?})", failure.kind),
     }
 }
@@ -892,8 +978,13 @@ mod tests {
         assert_eq!(row.change, "-");
         assert_eq!(row.change_rate, "-");
         assert_eq!(row.min3, "err");
-        assert!(row.errors.contains("snapshot: snapshot unavailable"));
-        assert!(row.errors.contains("3m: kline failed"));
+        assert_eq!(row.errors, "No quote");
+        assert!(model.details[0]
+            .errors
+            .contains(&"snapshot: snapshot unavailable".to_string()));
+        assert!(model.details[0]
+            .errors
+            .contains(&"3m: kline failed".to_string()));
     }
 
     #[test]
@@ -1046,6 +1137,139 @@ mod tests {
         // No match
         let (rows, _) = apply_filter(&model.rows, &model.details, "ZZZZ");
         assert_eq!(rows.len(), 0);
+    }
+
+    #[test]
+    fn data_state_empty_for_symbols_with_no_quote_or_candles() {
+        let security = Security::new(Market::Us, "AAPL");
+        let entry = MarketDataViewEntry {
+            security,
+            snapshot: None,
+            snapshot_source: None,
+            quote_display: None,
+            candles: vec![CandlesView {
+                symbol: Security::new(Market::Us, "AAPL"),
+                period: KlinePeriod::Min3,
+                items: vec![],
+                freshness: None,
+                status: FeedDataStatus::NotRequested,
+            }],
+            errors: vec![
+                MarketDataViewError {
+                    scope: MarketDataViewErrorScope::Snapshot,
+                    message: "snapshot returned empty quote".to_string(),
+                },
+                MarketDataViewError {
+                    scope: MarketDataViewErrorScope::Candle(KlinePeriod::Min3),
+                    message: "candle fetch failed: NotRequested".to_string(),
+                },
+            ],
+        };
+        let watchlist = sample_watchlist(entry);
+        let model = build_loaded_model("Connected", &sample_status(), &watchlist);
+        assert_eq!(model.data_state, DataState::Empty);
+        assert_eq!(model.rows[0].errors, "No market data");
+        assert!(model.details[0]
+            .errors
+            .contains(&"snapshot: snapshot returned empty quote".to_string()));
+    }
+
+    #[test]
+    fn data_state_partial_for_mixed_data_and_errors() {
+        let s1 = Security::new(Market::Us, "AAPL");
+        let s2 = Security::new(Market::Us, "NVDA");
+        let with_data = MarketDataViewEntry {
+            security: s1.clone(),
+            snapshot: Some(BasicQuote {
+                security: s1,
+                name: Some("Apple".to_string()),
+                is_suspended: false,
+                cur_price: 100.0,
+                last_close_price: 99.0,
+                open_price: 99.0,
+                high_price: 101.0,
+                low_price: 98.0,
+                volume: 10,
+                turnover: 10.0,
+                turnover_rate: 0.1,
+                amplitude: 0.2,
+                update_time: None,
+                update_timestamp: None,
+            }),
+            snapshot_source: Some(GetSnapshotSource::Cache),
+            quote_display: None,
+            candles: vec![],
+            errors: vec![],
+        };
+        let error_only = MarketDataViewEntry {
+            security: s2,
+            snapshot: None,
+            snapshot_source: None,
+            quote_display: None,
+            candles: vec![],
+            errors: vec![MarketDataViewError {
+                scope: MarketDataViewErrorScope::Snapshot,
+                message: "snapshot unavailable".to_string(),
+            }],
+        };
+        let watchlist = WatchlistMarketDataView {
+            symbol_count: 2,
+            view: MarketDataView {
+                results: vec![with_data, error_only],
+            },
+            diagnostics: WatchlistMarketDataViewDiagnostics {
+                watchlist_source: WatchlistMarketDataViewSource::CurrentDaemonWatchlistSnapshot,
+                group_name: None,
+                group_found: true,
+                total_candidates: 2,
+                deduped_symbols: 2,
+            },
+        };
+        let model = build_loaded_model("Connected", &sample_status(), &watchlist);
+        assert_eq!(model.data_state, DataState::Partial);
+        assert_eq!(model.rows[1].errors, "No quote");
+    }
+
+    #[test]
+    fn candle_not_requested_error_uses_concise_label() {
+        let security = Security::new(Market::Us, "MSFT");
+        let entry = MarketDataViewEntry {
+            security: security.clone(),
+            snapshot: Some(BasicQuote {
+                security,
+                name: Some("Microsoft".to_string()),
+                is_suspended: false,
+                cur_price: 100.0,
+                last_close_price: 99.0,
+                open_price: 99.0,
+                high_price: 101.0,
+                low_price: 98.0,
+                volume: 10,
+                turnover: 10.0,
+                turnover_rate: 0.1,
+                amplitude: 0.2,
+                update_time: None,
+                update_timestamp: None,
+            }),
+            snapshot_source: Some(GetSnapshotSource::Cache),
+            quote_display: None,
+            candles: vec![CandlesView {
+                symbol: Security::new(Market::Us, "MSFT"),
+                period: KlinePeriod::Min3,
+                items: vec![],
+                freshness: None,
+                status: FeedDataStatus::NotRequested,
+            }],
+            errors: vec![MarketDataViewError {
+                scope: MarketDataViewErrorScope::Candle(KlinePeriod::Min3),
+                message: "candle fetch failed: NotRequested".to_string(),
+            }],
+        };
+        let model = build_loaded_model("Connected", &sample_status(), &sample_watchlist(entry));
+        assert_eq!(model.rows[0].errors, "Candles not requested");
+        assert!(model.details[0]
+            .errors
+            .contains(&"3m: candle fetch failed: NotRequested".to_string()));
     }
 
     #[test]

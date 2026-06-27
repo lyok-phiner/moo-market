@@ -23,6 +23,7 @@ fn tui_modules_use_no_opend_imports() {
         root.join("src/tui/ipc.rs"),
         root.join("src/tui/model.rs"),
         root.join("src/tui/render.rs"),
+        root.join("src/tui/preferences.rs"),
     ];
     let forbidden = ["crate::opend", "moo::opend", "OpendRequester", "MooClient"];
 
@@ -142,6 +143,20 @@ fn tui_baseline_doc_exists() {
 }
 
 #[test]
+fn tui_layout_status_bar_acceptance_helper_exists() {
+    let alt_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .map(|p| p.join("scripts/phase207_tui_layout_status_bar_acceptance.sh"))
+        .unwrap_or_else(|| {
+            repo_root().join("../scripts/phase207_tui_layout_status_bar_acceptance.sh")
+        });
+    assert!(
+        alt_path.exists(),
+        "Phase 207 helper script must exist at scripts/phase207_tui_layout_status_bar_acceptance.sh"
+    );
+}
+
+#[test]
 fn tui_preferences_acceptance_helper_exists() {
     let alt_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
@@ -228,6 +243,15 @@ fn tui_ipc_surface_is_read_only() {
             "src/tui/ipc.rs must not contain forbidden IPC request {token}"
         );
     }
+}
+
+#[test]
+fn tui_header_no_long_command_prompt_list_in_render_source() {
+    let path = repo_root().join("src/tui/render.rs");
+    let source = read(&path);
+    assert!(!source.contains(&format!("{}{}", "q quit", "  r reload")));
+    assert!(!source.contains(&format!("{}{}", "s status", "  g groups")));
+    assert!(!source.contains(&format!("{}{}", "/ filter", "  c clear")));
 }
 
 #[test]

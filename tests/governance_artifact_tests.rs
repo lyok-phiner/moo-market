@@ -412,6 +412,56 @@ fn help_text_contains_filter_controls() {
 }
 
 #[test]
+fn tui_acceptance_checklist_references_phase207() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/tui_acceptance_checklist.md");
+    if path.exists() {
+        let content = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            content.contains("phase207_tui_layout_status_bar_acceptance.sh"),
+            "TUI acceptance checklist must reference phase207"
+        );
+    }
+}
+
+#[test]
+fn tui_baseline_doc_contains_phase207_layout_policy() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("docs/tui_read_only_client_baseline.md");
+    if path.exists() {
+        let content = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            content.contains("Header")
+                && content.contains("does **not** show socket path or command prompts"),
+            "TUI baseline doc must state header is concise and has no command prompts"
+        );
+        assert!(
+            content.contains("Bottom Status Bar")
+                && content.contains("subs=0")
+                && content.contains("clients=1"),
+            "TUI baseline doc must document bottom status bar labels"
+        );
+        assert!(
+            content.contains("active daemon market-data subscriptions")
+                && content.contains("connected to the daemon"),
+            "TUI baseline doc must explain subscriptions/subscribers terminology"
+        );
+        assert!(
+            content.contains("not shown by default"),
+            "TUI baseline doc must state expanded diagnostics are not default"
+        );
+        assert!(
+            content.contains("Raw row errors remain visible"),
+            "TUI baseline doc must state raw errors remain visible"
+        );
+        assert!(
+            content.contains("does not add IPC"),
+            "TUI baseline doc must state layout cleanup adds no IPC"
+        );
+    }
+}
+
+#[test]
 fn tui_acceptance_checklist_references_phase206() {
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/tui_acceptance_checklist.md");

@@ -36,7 +36,7 @@ impl Default for TuiUiPreferences {
     fn default() -> Self {
         Self {
             version: CURRENT_TUI_PREFS_VERSION,
-            show_status: true,
+            show_status: false,
             last_group: None,
             filter_query: None,
         }
@@ -193,7 +193,7 @@ mod tests {
     fn default_preferences_uses_expected_values() {
         let prefs = TuiUiPreferences::default();
         assert_eq!(prefs.version, CURRENT_TUI_PREFS_VERSION);
-        assert!(prefs.show_status);
+        assert!(!prefs.show_status);
         assert_eq!(prefs.last_group, None);
         assert_eq!(prefs.filter_query, None);
     }

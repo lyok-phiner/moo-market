@@ -47,14 +47,14 @@ No other IPC requests are used or allowed.
 
 ## Accepted Visible Sections
 
-1. **Header** — socket path, current group, key hints
-2. **Status panel** (optional, toggled by `s`)
-3. **Watchlist table** — `Symbol`, `Last`, `Change`, `Change%`, `Source`, `3m`, `15m`, `1h`, `Errors`
-4. **Selected-symbol detail panel** — full quote and candle detail
-5. **Symbol filter** (opened by `/`) — local symbol/name substring filter on loaded rows
-6. **Group picker** (opened by `g`) — `All` + daemon groups with symbol counts
-6. **Help overlay** (opened by `h` / `?`) — controls, read-only IPC list, safety boundary
-7. **Footer** — safety reminder
+1. **Header** — concise watch-oriented summary (`moo-tui`, current group, filter, visible rows, data state). It does **not** show socket path or command prompts.
+2. **Watchlist table** — `Symbol`, `Last`, `Change`, `Change%`, `Source`, `3m`, `15m`, `1h`, `Errors`.
+3. **Selected-symbol detail panel** — full quote/candle detail and raw per-symbol diagnostics.
+4. **Bottom status bar** — compact runtime/config diagnostics: connection, socket, group, `subs`, `clients`, startup, refresh, rows, data state.
+5. **Expanded diagnostics panel** (optional, toggled by `s`) — detailed diagnostics. It is not shown by default and is not a permanent top block.
+6. **Symbol filter** (opened by `/`) — local symbol/name substring filter on loaded rows.
+7. **Group picker** (opened by `g`) — `All` + daemon groups with symbol counts.
+8. **Help overlay** (opened by `h` / `?`) — controls, read-only IPC list, safety boundary, and status-label explanations.
 
 ## Accepted Data Sources
 
@@ -109,6 +109,10 @@ Located in `scripts/` at project root:
 - `scripts/phase192_tui_watchlist_group_selector_acceptance.sh` (**historical**, superseded by Phase 195 group picker)
 - `scripts/phase196_tui_group_picker_acceptance.sh` — group picker (g, All + daemon groups, Enter apply, Esc cancel)
 - `scripts/phase198_tui_help_overlay_acceptance.sh` — help overlay (h/? open/close, controls, IPC list, safety boundary)
+- `scripts/phase202_tui_launch_options_acceptance.sh` — launch options (--help, --socket, --group, --all)
+- `scripts/phase204_tui_symbol_filter_acceptance.sh` — symbol quick filter
+- `scripts/phase206_tui_preferences_acceptance.sh` — UI preferences persistence
+- `scripts/phase207_tui_layout_status_bar_acceptance.sh` — layout cleanup, bottom status bar, empty-data diagnostics
 
 ## Known Live OpenD Caveat
 
@@ -207,7 +211,7 @@ Env override: `MOO_TUI_PREFS_PATH`
 
 ```text
 CLI --group/--all  >  persisted last_group  >  hardcoded All
-persisted show_status  >  hardcoded true
+persisted show_status  >  hardcoded false
 persisted filter_query  >  no filter
 ```
 
@@ -233,6 +237,70 @@ persisted filter_query  >  no filter
 - Preferences never trigger daemon mutation.
 - Preferences never persist market data.
 - Preferences never contain secrets.
+
+## Layout, Status Bar, and Empty Market Data Diagnostics
+
+### Header
+
+The always-visible header is concise and watch-oriented:
+
+```text
+moo-tui  group=All  filter=-  rows=2  data=empty
+```
+
+The header must not contain:
+
+- socket path
+- subscriptions/subscribers
+- startup or refresh diagnostics
+- command prompt lists such as `q quit r reload s status g groups`
+
+### Command Guide
+
+Keyboard command guidance lives in the `h` / `?` help overlay only. The help overlay contains all accepted keys and the read-only safety boundary.
+
+### Bottom Status Bar
+
+The bottom one-line status bar contains compact runtime diagnostics:
+
+```text
+Connected | socket=/tmp/moo.sock | group=All | subs=0 | clients=1 | startup=subscribed 0 | refresh=NotRun | rows=2 | data=empty
+```
+
+Label meanings:
+
+- `subs` / `subscriptions`: number of active daemon market-data subscriptions currently held by the daemon subscription table. It is not the number of watchlist symbols.
+- `clients` / `subscribers`: number of active IPC/TUI subscriber sessions connected to the daemon. One running TUI normally appears as `clients=1`.
+- `startup=subscribed 0`: daemon startup feed decision succeeded, but auto-subscribe subscribed zero symbols. This can be valid under market-state gating/baseline logic.
+- `refresh=NotRun`: no runtime `RefreshWatchlist` has been manually executed in this daemon session. TUI must not auto-refresh watchlists.
+
+### Expanded Diagnostics
+
+`s` toggles optional expanded diagnostics. Expanded diagnostics may include socket, group, `subs`, `clients`, startup, refresh, group-list diagnostics, and data/error summary. It is not shown by default.
+
+### Data-State Summary
+
+`data` is a UI-only display summary from already loaded rows/errors:
+
+- `data=ok`: rows have usable quote/candle display and no row errors
+- `data=partial`: at least one row has usable data and at least one row/error exists
+- `data=empty`: symbols exist but no quote/candle data is usable, or no watchlist symbols exist
+- `data=error`: load failed or no rows due to error
+
+This summary does not sort, rank, calculate indicators, or calculate quote change.
+
+### Empty Market Data Diagnostics
+
+Table rows use concise no-data labels such as:
+
+- `No quote`
+- `Candles not requested`
+- `No market data`
+- `Partial`
+
+Raw row errors remain visible in the selected-symbol detail panel and are not hidden or converted into fabricated prices/candles.
+
+Layout cleanup is presentation-only: it does not add IPC, does not mutate daemon state, does not subscribe, and does not refresh automatically.
 
 ## Future Extension Rules
 

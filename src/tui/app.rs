@@ -42,7 +42,7 @@ impl App {
     pub fn new(client: TuiIpcClient) -> Self {
         Self {
             client,
-            show_status: true,
+            show_status: false,
             show_help: false,
             selected: 0,
             current_group: None,
@@ -933,9 +933,9 @@ mod tests {
     fn toggle_status_and_quit_are_hardened() {
         let client = TuiIpcClient::new("/tmp/test.sock");
         let mut app = App::new(client);
-        assert!(app.show_status());
-        assert!(!app.apply(Action::ToggleStatus));
         assert!(!app.show_status());
+        assert!(!app.apply(Action::ToggleStatus));
+        assert!(app.show_status());
         assert!(app.apply(Action::Quit));
     }
 
@@ -1154,8 +1154,8 @@ mod tests {
         assert!(app.show_help());
         // Selection unchanged
         assert_eq!(app.selected(), 0);
-        // Status unchanged
-        assert!(app.show_status());
+        // Diagnostics visibility unchanged
+        assert!(!app.show_status());
     }
 
     #[test]

@@ -7,18 +7,22 @@ use ratatui::{
 
 use super::{
     app::{App, ScreenState},
-    model::SelectedSymbolDetail,
+    model::{DataState, SelectedSymbolDetail},
 };
 
 pub fn draw(frame: &mut Frame<'_>, app: &App) {
-    let header_height = if app.picker_open() { 5 } else { 3 };
+    let header_height = if app.picker_open() || app.filter_input_open() {
+        5
+    } else {
+        3
+    };
     let mut constraints = vec![
         Constraint::Length(header_height),
         Constraint::Min(8),
         Constraint::Length(1),
     ];
     if app.show_status() {
-        constraints.insert(1, Constraint::Length(3));
+        constraints.insert(1, Constraint::Length(4));
     }
 
     let chunks = Layout::default()
@@ -26,23 +30,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
         .constraints(constraints)
         .split(frame.area());
 
-    let mut header_text = format!(
-        "moo-tui  socket={}  group={}  q quit  r reload  s status  g groups  h help  / filter  c clear  ↑/↓ select",
-        app.socket_path(),
-        app.current_group_label(),
-    );
-    if app.filter_input_open() {
-        let input = app.filter_input_value().unwrap_or("");
-        header_text.push_str(&format!(
-            "\n\nFilter input: {input}  (Enter apply, Esc cancel)"
-        ));
-    } else if let Some(q) = app.filter_query() {
-        if q.is_empty() {
-            header_text.push_str(" | filter=-");
-        } else {
-            header_text.push_str(&format!(" | filter={q}"));
-        }
-    }
+    let mut header_text = render_header_text(app);
 
     if app.picker_open() {
         if let Some(picker) = app.picker_state() {
@@ -58,14 +46,14 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
                 };
                 header_text.push_str(&format!("{}{}\n", prefix, item.label));
             }
-            header_text.push_str("Enter apply  Esc cancel  ↑/↓ navigate");
         }
+    } else if app.filter_input_open() {
+        let input = app.filter_input_value().unwrap_or("");
+        header_text.push_str(&format!("\n\nFilter input: {input}"));
     } else if let Some(picker) = app.picker_state() {
         if let Some(err) = &picker.last_error {
-            header_text.push_str(&format!(" | groups: {err}"));
+            header_text.push_str(&format!("  groups={err}"));
         }
-    } else if app.show_help() {
-        header_text.push_str(" | help open: h/?/Esc close");
     }
     let header = Paragraph::new(header_text)
         .wrap(Wrap { trim: true })
@@ -76,16 +64,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
     if app.show_status() {
         let status_text = match app.state() {
             ScreenState::Loaded { model, last_error } => {
-                let mut text = format!(
-                    "{} | group={} | subscriptions={} | subscribers={} | startup={} | last_refresh={} | socket={}",
-                    model.status.connection,
-                    app.current_group_label(),
-                    model.status.subscription_count,
-                    model.status.subscriber_count,
-                    model.status.startup_feed,
-                    model.status.last_refresh,
-                    app.socket_path(),
-                );
+                let mut text = render_expanded_diagnostics_text(app, model);
                 if let Some(error) = last_error {
                     text.push_str(&format!(" | reload_error={error}"));
                 }
@@ -100,7 +79,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
             ScreenState::Error { message } => format!("Disconnected | {message}"),
         };
         let status = Paragraph::new(status_text)
-            .block(Block::default().title("Status").borders(Borders::ALL));
+            .block(Block::default().title("Diagnostics").borders(Borders::ALL));
         frame.render_widget(status, chunks[1]);
         content_index = 2;
     }
@@ -161,7 +140,8 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
                     ])
                     .style(Style::default().add_modifier(Modifier::BOLD));
 
-                    let rows = model.rows.iter().enumerate().map(|(index, row)| {
+                    let visible_rows = app.visible_rows();
+                    let rows = visible_rows.iter().enumerate().map(|(index, row)| {
                         let style = if index == app.selected() {
                             Style::default()
                                 .fg(Color::Black)
@@ -220,9 +200,84 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
         }
     }
 
-    let footer =
-        Paragraph::new("Read-only daemon IPC client. No auto-refresh, no subscription mutation.");
-    frame.render_widget(footer, chunks[chunks.len() - 1]);
+    let bottom_status = Paragraph::new(render_bottom_status_bar(app));
+    frame.render_widget(bottom_status, chunks[chunks.len() - 1]);
+}
+
+fn render_header_text(app: &App) -> String {
+    let filter = app
+        .filter_query()
+        .filter(|value| !value.is_empty())
+        .unwrap_or("-");
+    let rows = app.visible_rows_len();
+    let data = app
+        .current_model()
+        .map(|model| model.data_state.as_str())
+        .unwrap_or(DataState::Error.as_str());
+    format!(
+        "moo-tui  group={}  filter={}  rows={}  data={}",
+        app.current_group_label(),
+        filter,
+        rows,
+        data
+    )
+}
+
+fn render_bottom_status_bar(app: &App) -> String {
+    match app.state() {
+        ScreenState::Loaded { model, last_error } => {
+            let mut text = format!(
+                "{} | socket={} | group={} | subs={} | clients={} | startup={} | refresh={} | rows={} | data={}",
+                model.status.connection,
+                app.socket_path(),
+                app.current_group_label(),
+                model.status.subscription_count,
+                model.status.subscriber_count,
+                model.status.startup_feed,
+                model.status.last_refresh,
+                app.visible_rows_len(),
+                model.data_state.as_str(),
+            );
+            if let Some(error) = last_error {
+                text.push_str(&format!(" | reload_error={error}"));
+            }
+            text
+        }
+        ScreenState::Loading => format!(
+            "Loading | socket={} | group={} | rows=0 | data=empty",
+            app.socket_path(),
+            app.current_group_label()
+        ),
+        ScreenState::Error { message } => format!(
+            "Disconnected | socket={} | group={} | rows=0 | data=error | {message}",
+            app.socket_path(),
+            app.current_group_label()
+        ),
+    }
+}
+
+fn render_expanded_diagnostics_text(app: &App, model: &super::model::LoadedViewModel) -> String {
+    let mut text = format!(
+        "{} | socket={} | group={} | active daemon feed subs={} | IPC/TUI clients={} | startup={} | refresh={} | rows={} | data={} | subs=active daemon feed subscriptions | clients=connected IPC/TUI sessions",
+        model.status.connection,
+        app.socket_path(),
+        app.current_group_label(),
+        model.status.subscription_count,
+        model.status.subscriber_count,
+        model.status.startup_feed,
+        model.status.last_refresh,
+        app.visible_rows_len(),
+        model.data_state.as_str(),
+    );
+    if let Some(error) = app.last_error() {
+        text.push_str(&format!(" | reload_error={error}"));
+    }
+    if let Some(picker) = app.picker_state() {
+        if let Some(err) = &picker.last_error {
+            text.push_str(&format!(" | groups_error={err}"));
+        }
+    }
+    text
 }
 
 fn render_help_text() -> String {
@@ -231,13 +286,13 @@ fn render_help_text() -> String {
         String::new(),
         "q      quit".to_string(),
         "r      reload current group read-only".to_string(),
-        "s      toggle status panel".to_string(),
+        "s      toggle diagnostics".to_string(),
         "g      open group picker".to_string(),
         "/      filter symbols".to_string(),
         "c      clear filter".to_string(),
         "\u{2191}/\u{2193}    move selection".to_string(),
-        "Enter  apply selected group when picker is open".to_string(),
-        "Esc    cancel picker / close help".to_string(),
+        "Enter  apply selected group / apply filter".to_string(),
+        "Esc    cancel picker / close help / cancel filter".to_string(),
         "h/?    show/hide help".to_string(),
         String::new(),
         "===== Read-only IPC =====".to_string(),
@@ -248,6 +303,12 @@ fn render_help_text() -> String {
         "===== Safety Boundary =====".to_string(),
         "Read-only TUI client. No direct OpenD access.".to_string(),
         "No auto refresh. No auto subscribe. No trading.".to_string(),
+        String::new(),
+        "===== Status Labels =====".to_string(),
+        "subs     active daemon feed subscriptions".to_string(),
+        "clients  connected IPC/TUI client sessions".to_string(),
+        "refresh  last manual watchlist refresh".to_string(),
+        "data     ok / partial / empty / error".to_string(),
     ]
     .join("\n")
 }
@@ -312,12 +373,14 @@ mod tests {
         let text = render_help_text();
         assert!(text.contains("q      quit"));
         assert!(text.contains("r      reload current group read-only"));
-        assert!(text.contains("s      toggle status panel"));
+        assert!(text.contains("s      toggle diagnostics"));
         assert!(text.contains("g      open group picker"));
         assert!(text.contains("move selection"));
-        assert!(text.contains("Enter  apply"));
-        assert!(text.contains("Esc    cancel picker / close help"));
+        assert!(text.contains("Enter  apply selected group / apply filter"));
+        assert!(text.contains("Esc    cancel picker / close help / cancel filter"));
         assert!(text.contains("h/?    show/hide help"));
+        assert!(text.contains("/      filter symbols"));
+        assert!(text.contains("c      clear filter"));
     }
 
     #[test]
@@ -335,5 +398,37 @@ mod tests {
         assert!(text.contains("No auto refresh"));
         assert!(text.contains("No auto subscribe"));
         assert!(text.contains("No trading"));
+    }
+
+    #[test]
+    fn help_text_contains_status_label_explanations() {
+        let text = render_help_text();
+        assert!(text.contains("subs     active daemon feed subscriptions"));
+        assert!(text.contains("clients  connected IPC/TUI client sessions"));
+        assert!(text.contains("data     ok / partial / empty / error"));
+    }
+
+    #[test]
+    fn render_source_has_no_header_command_prompt_list() {
+        let source = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tui/render.rs"),
+        )
+        .expect("render source");
+        assert!(!source.contains(&format!("{}{}", "q quit", "  r reload")));
+        assert!(!source.contains(&format!("{}{}", "s status", "  g groups")));
+        assert!(!source.contains(&format!("{}{}", "/ filter", "  c clear")));
+    }
+
+    #[test]
+    fn render_source_has_bottom_status_bar_labels() {
+        let source = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tui/render.rs"),
+        )
+        .expect("render source");
+        assert!(source.contains("subs={}"));
+        assert!(source.contains("clients={}"));
+        assert!(source.contains("startup={}"));
+        assert!(source.contains("refresh={}"));
+        assert!(source.contains("data={}"));
     }
 }
