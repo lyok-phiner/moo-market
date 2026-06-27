@@ -97,6 +97,26 @@ pub struct GetBasicQuoteResult {
     pub quote: Option<BasicQuote>,
 }
 
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct MarketSnapshotQuote {
+    pub security: Security,
+    pub name: Option<String>,
+    pub update_time: Option<String>,
+    pub last_price: Option<f64>,
+    pub open_price: Option<f64>,
+    pub high_price: Option<f64>,
+    pub low_price: Option<f64>,
+    pub prev_close_price: Option<f64>,
+    pub volume: Option<f64>,
+    pub turnover: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct GetMarketSnapshotResult {
+    pub security: Security,
+    pub quote: Option<MarketSnapshotQuote>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct GetOrderBookResult {
     pub security: Security,
@@ -660,6 +680,12 @@ pub struct MarketDataQuoteDisplay {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum MarketDataQuoteSource {
+    BasicQuote,
+    MarketSnapshot,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum MarketDataFallbackSource {
     PreviousTradingDayHistory,
 }
@@ -671,6 +697,9 @@ pub struct MarketDataViewEntry {
     pub snapshot: Option<BasicQuote>,
     pub snapshot_source: Option<GetSnapshotSource>,
     pub quote_display: Option<MarketDataQuoteDisplay>,
+    pub quote_source: Option<MarketDataQuoteSource>,
+    pub quote_time: Option<String>,
+    pub market_snapshot: Option<MarketSnapshotQuote>,
     pub fallback_source: Option<MarketDataFallbackSource>,
     pub fallback_reason: Option<String>,
     pub fallback_time: Option<String>,

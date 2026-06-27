@@ -1,7 +1,7 @@
 use crate::{
     DaemonStatus, FeedDataStatus, GetSnapshotSource, KlinePeriod, Market, MarketDataFallbackSource,
-    MarketDataViewEntry, MarketDataViewError, MarketDataViewErrorScope, RefreshStatus,
-    StartupFeedStatus, WatchlistGroupsView, WatchlistMarketDataView,
+    MarketDataQuoteSource, MarketDataViewEntry, MarketDataViewError, MarketDataViewErrorScope,
+    RefreshStatus, StartupFeedStatus, WatchlistGroupsView, WatchlistMarketDataView,
 };
 
 /// Apply a case-insensitive substring filter to loaded watchlist rows and details.
@@ -276,6 +276,12 @@ fn build_detail(entry: &MarketDataViewEntry) -> SelectedSymbolDetail {
             .snapshot
             .as_ref()
             .and_then(|quote| quote.name.clone())
+            .or_else(|| {
+                entry
+                    .market_snapshot
+                    .as_ref()
+                    .and_then(|quote| quote.name.clone())
+            })
             .unwrap_or_else(|| "-".to_string()),
         snapshot: if entry.snapshot.is_some() {
             "available".to_string()
@@ -318,31 +324,67 @@ fn build_detail(entry: &MarketDataViewEntry) -> SelectedSymbolDetail {
             .snapshot
             .as_ref()
             .map(|quote| format_price(quote.open_price))
+            .or_else(|| {
+                entry
+                    .market_snapshot
+                    .as_ref()
+                    .and_then(|quote| quote.open_price.map(format_price))
+            })
             .unwrap_or_else(|| "-".to_string()),
         high: entry
             .snapshot
             .as_ref()
             .map(|quote| format_price(quote.high_price))
+            .or_else(|| {
+                entry
+                    .market_snapshot
+                    .as_ref()
+                    .and_then(|quote| quote.high_price.map(format_price))
+            })
             .unwrap_or_else(|| "-".to_string()),
         low: entry
             .snapshot
             .as_ref()
             .map(|quote| format_price(quote.low_price))
+            .or_else(|| {
+                entry
+                    .market_snapshot
+                    .as_ref()
+                    .and_then(|quote| quote.low_price.map(format_price))
+            })
             .unwrap_or_else(|| "-".to_string()),
         prev_close: entry
             .snapshot
             .as_ref()
             .map(|quote| format_price(quote.last_close_price))
+            .or_else(|| {
+                entry
+                    .market_snapshot
+                    .as_ref()
+                    .and_then(|quote| quote.prev_close_price.map(format_price))
+            })
             .unwrap_or_else(|| "-".to_string()),
         volume: entry
             .snapshot
             .as_ref()
             .map(|quote| quote.volume.to_string())
+            .or_else(|| {
+                entry
+                    .market_snapshot
+                    .as_ref()
+                    .and_then(|quote| quote.volume.map(|value| format!("{value:.0}")))
+            })
             .unwrap_or_else(|| "-".to_string()),
         turnover: entry
             .snapshot
             .as_ref()
             .map(|quote| format_price(quote.turnover))
+            .or_else(|| {
+                entry
+                    .market_snapshot
+                    .as_ref()
+                    .and_then(|quote| quote.turnover.map(format_price))
+            })
             .unwrap_or_else(|| "-".to_string()),
         turnover_rate: entry
             .snapshot
@@ -355,13 +397,21 @@ fn build_detail(entry: &MarketDataViewEntry) -> SelectedSymbolDetail {
             .map(|quote| format_price(quote.amplitude))
             .unwrap_or_else(|| "-".to_string()),
         updated_at: entry
-            .snapshot
-            .as_ref()
-            .and_then(|quote| {
-                quote
-                    .update_time
-                    .clone()
-                    .or_else(|| quote.update_timestamp.map(format_timestamp))
+            .quote_time
+            .clone()
+            .or_else(|| {
+                entry.snapshot.as_ref().and_then(|quote| {
+                    quote
+                        .update_time
+                        .clone()
+                        .or_else(|| quote.update_timestamp.map(format_timestamp))
+                })
+            })
+            .or_else(|| {
+                entry
+                    .market_snapshot
+                    .as_ref()
+                    .and_then(|quote| quote.update_time.clone())
             })
             .unwrap_or_else(|| "-".to_string()),
         candles: entry
@@ -396,10 +446,14 @@ fn source_label(entry: &MarketDataViewEntry) -> String {
             Some(time) => format!("PrevDay {time}"),
             None => "PrevDay".to_string(),
         },
-        None => match entry.snapshot_source {
-            Some(GetSnapshotSource::Cache) => "Cache".to_string(),
-            Some(GetSnapshotSource::OpenD) => "OpenD".to_string(),
-            None => "-".to_string(),
+        None => match entry.quote_source {
+            Some(MarketDataQuoteSource::MarketSnapshot) => "Snapshot".to_string(),
+            Some(MarketDataQuoteSource::BasicQuote) => "BasicQot".to_string(),
+            None => match entry.snapshot_source {
+                Some(GetSnapshotSource::Cache) => "Cache".to_string(),
+                Some(GetSnapshotSource::OpenD) => "OpenD".to_string(),
+                None => "-".to_string(),
+            },
         },
     }
 }
@@ -559,6 +613,9 @@ fn error_lines(entry: &MarketDataViewEntry) -> Vec<String> {
             MarketDataViewErrorScope::Candle(period) => format!("{period}: {}", error.message),
         })
         .collect::<Vec<_>>();
+    if let Some(time) = &entry.quote_time {
+        lines.push(format!("quote_time={time}"));
+    }
     if let Some(time) = &entry.fallback_time {
         lines.push(format!("fallback_time={time}"));
     }
@@ -672,6 +729,9 @@ mod tests {
                 change: Some("1.400000".to_string()),
                 change_rate: Some("0.669536".to_string()),
             }),
+            quote_source: None,
+            quote_time: None,
+            market_snapshot: None,
             fallback_source: None,
             fallback_reason: None,
             fallback_time: None,
@@ -755,6 +815,9 @@ mod tests {
                 change: Some("1.400000".to_string()),
                 change_rate: Some("0.669536".to_string()),
             }),
+            quote_source: None,
+            quote_time: None,
+            market_snapshot: None,
             fallback_source: None,
             fallback_reason: None,
             fallback_time: None,
@@ -810,6 +873,9 @@ mod tests {
             snapshot: None,
             snapshot_source: None,
             quote_display: None,
+            quote_source: None,
+            quote_time: None,
+            market_snapshot: None,
             fallback_source: None,
             fallback_reason: None,
             fallback_time: None,
@@ -840,6 +906,9 @@ mod tests {
             snapshot: None,
             snapshot_source: Some(GetSnapshotSource::Cache),
             quote_display: None,
+            quote_source: None,
+            quote_time: None,
+            market_snapshot: None,
             fallback_source: None,
             fallback_reason: None,
             fallback_time: None,
@@ -890,6 +959,9 @@ mod tests {
             }),
             snapshot_source: Some(GetSnapshotSource::Cache),
             quote_display: None,
+            quote_source: None,
+            quote_time: None,
+            market_snapshot: None,
             fallback_source: None,
             fallback_reason: None,
             fallback_time: None,
@@ -946,6 +1018,9 @@ mod tests {
                 change: None,
                 change_rate: None,
             }),
+            quote_source: None,
+            quote_time: None,
+            market_snapshot: None,
             fallback_source: Some(crate::MarketDataFallbackSource::PreviousTradingDayHistory),
             fallback_reason: Some(
                 "fallback=previous_trading_day fallback_reason=market_closed_snapshot_empty"
@@ -975,6 +1050,53 @@ mod tests {
     }
 
     #[test]
+    fn row_displays_daemon_provided_market_snapshot_source_and_quote_time() {
+        let security = Security::new(Market::Us, "AAPL");
+        let entry = MarketDataViewEntry {
+            security: security.clone(),
+            snapshot: None,
+            snapshot_source: Some(GetSnapshotSource::OpenD),
+            quote_display: Some(MarketDataQuoteDisplay {
+                last: Some("123.450000".to_string()),
+                change: Some("3.450000".to_string()),
+                change_rate: Some("2.875000".to_string()),
+            }),
+            quote_source: Some(MarketDataQuoteSource::MarketSnapshot),
+            quote_time: Some("2026-06-26 16:00:00".to_string()),
+            market_snapshot: Some(crate::MarketSnapshotQuote {
+                security,
+                name: Some("Apple".to_string()),
+                update_time: Some("2026-06-26 16:00:00".to_string()),
+                last_price: Some(123.45),
+                open_price: Some(120.0),
+                high_price: Some(124.0),
+                low_price: Some(119.0),
+                prev_close_price: Some(120.0),
+                volume: Some(12345.0),
+                turnover: Some(45678.0),
+            }),
+            fallback_source: None,
+            fallback_reason: None,
+            fallback_time: None,
+            candles: vec![],
+            errors: vec![],
+        };
+
+        let model = build_loaded_model("Connected", &sample_status(), &sample_watchlist(entry));
+        let row = &model.rows[0];
+        assert_eq!(row.snapshot_source, "Snapshot");
+        assert_eq!(row.last, "123.45");
+        assert_eq!(row.change, "3.45");
+        assert_eq!(row.change_rate, "2.88%");
+        let detail = &model.details[0];
+        assert_eq!(detail.updated_at, "2026-06-26 16:00:00");
+        assert_eq!(detail.name, "Apple");
+        assert!(detail
+            .errors
+            .contains(&"quote_time=2026-06-26 16:00:00".to_string()));
+    }
+
+    #[test]
     fn row_uses_backend_quote_display_and_formats_change_rate() {
         let security = Security::new(Market::Us, "MSFT");
         let entry = MarketDataViewEntry {
@@ -1001,6 +1123,9 @@ mod tests {
                 change: Some("5.000000".to_string()),
                 change_rate: Some("1.694915".to_string()),
             }),
+            quote_source: None,
+            quote_time: None,
+            market_snapshot: None,
             fallback_source: None,
             fallback_reason: None,
             fallback_time: None,
@@ -1024,6 +1149,9 @@ mod tests {
             snapshot: None,
             snapshot_source: None,
             quote_display: None,
+            quote_source: None,
+            quote_time: None,
+            market_snapshot: None,
             fallback_source: None,
             fallback_reason: None,
             fallback_time: None,
@@ -1088,6 +1216,9 @@ mod tests {
                 change: Some("100.000000".to_string()),
                 change_rate: None,
             }),
+            quote_source: None,
+            quote_time: None,
+            market_snapshot: None,
             fallback_source: None,
             fallback_reason: None,
             fallback_time: None,
@@ -1158,6 +1289,9 @@ mod tests {
             snapshot: None,
             snapshot_source: None,
             quote_display: None,
+            quote_source: None,
+            quote_time: None,
+            market_snapshot: None,
             fallback_source: None,
             fallback_reason: None,
             fallback_time: None,
@@ -1193,6 +1327,9 @@ mod tests {
             }),
             snapshot_source: None,
             quote_display: None,
+            quote_source: None,
+            quote_time: None,
+            market_snapshot: None,
             fallback_source: None,
             fallback_reason: None,
             fallback_time: None,
@@ -1230,6 +1367,9 @@ mod tests {
             snapshot: None,
             snapshot_source: None,
             quote_display: None,
+            quote_source: None,
+            quote_time: None,
+            market_snapshot: None,
             fallback_source: None,
             fallback_reason: None,
             fallback_time: None,
@@ -1284,6 +1424,9 @@ mod tests {
             }),
             snapshot_source: Some(GetSnapshotSource::Cache),
             quote_display: None,
+            quote_source: None,
+            quote_time: None,
+            market_snapshot: None,
             fallback_source: None,
             fallback_reason: None,
             fallback_time: None,
@@ -1295,6 +1438,9 @@ mod tests {
             snapshot: None,
             snapshot_source: None,
             quote_display: None,
+            quote_source: None,
+            quote_time: None,
+            market_snapshot: None,
             fallback_source: None,
             fallback_reason: None,
             fallback_time: None,
@@ -1345,6 +1491,9 @@ mod tests {
             }),
             snapshot_source: Some(GetSnapshotSource::Cache),
             quote_display: None,
+            quote_source: None,
+            quote_time: None,
+            market_snapshot: None,
             fallback_source: None,
             fallback_reason: None,
             fallback_time: None,
@@ -1376,6 +1525,9 @@ mod tests {
             snapshot: None,
             snapshot_source: None,
             quote_display: None,
+            quote_source: None,
+            quote_time: None,
+            market_snapshot: None,
             fallback_source: None,
             fallback_reason: None,
             fallback_time: None,
@@ -1387,6 +1539,9 @@ mod tests {
             snapshot: None,
             snapshot_source: None,
             quote_display: None,
+            quote_source: None,
+            quote_time: None,
+            market_snapshot: None,
             fallback_source: None,
             fallback_reason: None,
             fallback_time: None,

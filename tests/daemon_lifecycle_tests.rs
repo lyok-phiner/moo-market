@@ -140,6 +140,23 @@ impl DaemonQuoteClient for FakeQuoteClient {
         })
     }
 
+    fn get_market_snapshot<'a>(
+        &'a self,
+        securities: Vec<Security>,
+    ) -> Pin<
+        Box<dyn Future<Output = Result<Vec<moo::GetMarketSnapshotResult>, MooError>> + Send + 'a>,
+    > {
+        Box::pin(async move {
+            Ok(securities
+                .into_iter()
+                .map(|security| moo::GetMarketSnapshotResult {
+                    security,
+                    quote: None,
+                })
+                .collect())
+        })
+    }
+
     fn get_order_book<'a>(
         &'a self,
         securities: Vec<Security>,

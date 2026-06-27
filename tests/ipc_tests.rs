@@ -1022,6 +1022,26 @@ fn market_data_quote_display_serde_roundtrip() {
 }
 
 #[test]
+fn market_snapshot_quote_serde_roundtrip() {
+    let quote = moo::MarketSnapshotQuote {
+        security: Security::new(Market::Us, "AAPL"),
+        name: Some("Apple".to_string()),
+        update_time: Some("2026-06-26 16:00:00".to_string()),
+        last_price: Some(123.45),
+        open_price: Some(120.0),
+        high_price: Some(124.0),
+        low_price: Some(119.0),
+        prev_close_price: Some(120.0),
+        volume: Some(12345.0),
+        turnover: Some(45678.0),
+    };
+    let json = serde_json::to_string(&quote).unwrap();
+    assert!(json.contains("update_time"));
+    let decoded: moo::MarketSnapshotQuote = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, quote);
+}
+
+#[test]
 fn market_data_previous_day_fallback_source_serde_roundtrip() {
     let entry = moo::MarketDataViewEntry {
         security: Security::new(Market::Us, "AAPL"),
@@ -1032,6 +1052,9 @@ fn market_data_previous_day_fallback_source_serde_roundtrip() {
             change: None,
             change_rate: None,
         }),
+        quote_source: None,
+        quote_time: None,
+        market_snapshot: None,
         fallback_source: Some(moo::MarketDataFallbackSource::PreviousTradingDayHistory),
         fallback_reason: Some(
             "fallback=previous_trading_day fallback_reason=market_closed_snapshot_empty selected_bar=2026-06-26 16:00:00"
@@ -1063,6 +1086,20 @@ fn market_data_view_response_serde() {
             change: Some("1.230000".to_string()),
             change_rate: Some("1.000000".to_string()),
         }),
+        quote_source: Some(moo::MarketDataQuoteSource::MarketSnapshot),
+        quote_time: Some("2026-06-26 16:00:00".to_string()),
+        market_snapshot: Some(moo::MarketSnapshotQuote {
+            security: Security::new(Market::Us, "AAPL"),
+            name: Some("Apple".to_string()),
+            update_time: Some("2026-06-26 16:00:00".to_string()),
+            last_price: Some(123.45),
+            open_price: Some(120.0),
+            high_price: Some(124.0),
+            low_price: Some(119.0),
+            prev_close_price: Some(120.0),
+            volume: Some(12345.0),
+            turnover: Some(45678.0),
+        }),
         fallback_source: None,
         fallback_reason: None,
         fallback_time: None,
@@ -1088,6 +1125,9 @@ fn market_data_view_entry_full_security() {
         snapshot: None,
         snapshot_source: None,
         quote_display: None,
+        quote_source: None,
+        quote_time: None,
+        market_snapshot: None,
         fallback_source: None,
         fallback_reason: None,
         fallback_time: None,
@@ -1099,6 +1139,9 @@ fn market_data_view_entry_full_security() {
         snapshot: None,
         snapshot_source: None,
         quote_display: None,
+        quote_source: None,
+        quote_time: None,
+        market_snapshot: None,
         fallback_source: None,
         fallback_reason: None,
         fallback_time: None,

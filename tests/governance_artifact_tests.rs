@@ -166,6 +166,18 @@ fn market_data_view_doc_contains_phase208_previous_day_fallback() {
 }
 
 #[test]
+fn market_data_view_doc_contains_phase210_market_snapshot_policy() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/market_data_view_baseline.md");
+    let content = std::fs::read_to_string(&path).unwrap_or_default();
+    assert!(content.contains("Qot_GetSecuritySnapshot = 3203"));
+    assert!(content.contains("quote_source"));
+    assert!(content.contains("quote_time"));
+    assert!(content.contains("snapshot_quote_unusable"));
+    assert!(content.contains("Market Snapshot → closed/unknown-market"));
+}
+
+#[test]
 fn market_data_view_doc_contains_phase209_fallback_date_policy() {
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/market_data_view_baseline.md");
@@ -456,6 +468,16 @@ fn tui_acceptance_checklist_references_phase208() {
 }
 
 #[test]
+fn tui_acceptance_checklist_references_phase210() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/tui_acceptance_checklist.md");
+    let content = std::fs::read_to_string(&path).unwrap_or_default();
+    assert!(content.contains("phase210_market_snapshot_latest_quote_acceptance.sh"));
+    assert!(content.contains("Snapshot"));
+    assert!(content.contains("quote_time"));
+}
+
+#[test]
 fn tui_acceptance_checklist_references_phase209() {
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/tui_acceptance_checklist.md");
@@ -510,6 +532,17 @@ fn tui_baseline_doc_contains_phase208_previous_day_display_policy() {
     assert!(content.contains("PrevDay"));
     assert!(content.contains("does not compute fallback prices"));
     assert!(content.contains("Qot_RequestHistoryKL = 3103"));
+}
+
+#[test]
+fn tui_baseline_doc_contains_phase210_market_snapshot_display_policy() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("docs/tui_read_only_client_baseline.md");
+    let content = std::fs::read_to_string(&path).unwrap_or_default();
+    assert!(content.contains("Market Snapshot Latest Quote Display"));
+    assert!(content.contains("quote_time=<update_time>"));
+    assert!(content.contains("Qot_GetSecuritySnapshot = 3203"));
+    assert!(content.contains("does not compute snapshot prices"));
 }
 
 #[test]

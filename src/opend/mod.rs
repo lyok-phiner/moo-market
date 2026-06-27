@@ -1,6 +1,7 @@
 pub mod get_basic_quote;
 pub mod get_kline;
 pub mod get_order_book;
+pub mod get_security_snapshot;
 pub mod get_ticker;
 pub mod get_timeline;
 pub mod init_connect;
@@ -16,6 +17,7 @@ pub use get_kline::{
     get_kline, kline_period_to_kl_type, qot_get_kl_proto_id, GetCandlesResult, QOT_GET_KL_PROTO_ID,
 };
 pub use get_order_book::{get_order_book, QOT_GET_ORDER_BOOK_PROTO_ID};
+pub use get_security_snapshot::{get_security_snapshot, QOT_GET_SECURITY_SNAPSHOT_PROTO_ID};
 pub use get_ticker::{get_ticker, TickerRequestResult, QOT_GET_TICKER_PROTO_ID};
 pub use get_timeline::{get_timeline, GetTimelineResult, QOT_GET_RT_PROTO_ID};
 pub use init_connect::{init_connect, InitConnectInfo, INIT_CONNECT_PROTO_ID};

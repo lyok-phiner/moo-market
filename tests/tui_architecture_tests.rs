@@ -186,6 +186,20 @@ fn tui_previous_day_fallback_date_acceptance_helper_exists() {
 }
 
 #[test]
+fn tui_market_snapshot_latest_quote_acceptance_helper_exists() {
+    let alt_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .map(|p| p.join("scripts/phase210_market_snapshot_latest_quote_acceptance.sh"))
+        .unwrap_or_else(|| {
+            repo_root().join("../scripts/phase210_market_snapshot_latest_quote_acceptance.sh")
+        });
+    assert!(
+        alt_path.exists(),
+        "Phase 210 helper script must exist at scripts/phase210_market_snapshot_latest_quote_acceptance.sh"
+    );
+}
+
+#[test]
 fn tui_preferences_acceptance_helper_exists() {
     let alt_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()

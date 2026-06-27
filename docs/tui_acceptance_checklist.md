@@ -30,6 +30,7 @@ The following scripts are located under `scripts/` at the project root. Each per
 | `scripts/phase207_tui_layout_status_bar_acceptance.sh` | 207 | Layout cleanup, help-only command guide, bottom status bar, empty-data diagnostics |
 | `scripts/phase208_closed_market_previous_day_fallback_acceptance.sh` | 208 | Closed-market previous trading day fallback display and read-only guards |
 | `scripts/phase209_previous_trading_day_fallback_date_acceptance.sh` | 209 | Previous trading day fallback date correctness, visibility, and read-only guards |
+| `scripts/phase210_market_snapshot_latest_quote_acceptance.sh` | 210 | Market snapshot latest quote source, `Snapshot` label, `quote_time`, and read-only guards |
 
 ## Running All Scripts
 
@@ -45,7 +46,8 @@ for script in scripts/phase187_tui_runtime_acceptance.sh \
               scripts/phase206_tui_preferences_acceptance.sh \
               scripts/phase207_tui_layout_status_bar_acceptance.sh \
               scripts/phase208_closed_market_previous_day_fallback_acceptance.sh \
-              scripts/phase209_previous_trading_day_fallback_date_acceptance.sh; do
+              scripts/phase209_previous_trading_day_fallback_date_acceptance.sh \
+              scripts/phase210_market_snapshot_latest_quote_acceptance.sh; do
   bash "$script"
   echo "---"
 done
@@ -77,7 +79,11 @@ If a real OpenD-backed daemon socket is available, perform these steps manually:
 17. Verify fallback source appears as `PrevDay` / previous trading day history and raw `fallback_reason` remains available in selected-symbol detail.
 18. Verify the exact selected fallback date/time is visible to the operator as `PrevDay <date/time>` and/or `fallback_time=<date/time>` in selected-symbol detail.
 19. Verify the selected fallback date/time matches the expected previous completed trading day for the current session, and raw diagnostics include `selected_bar=<date/time>`.
-20. Confirm no automatic `RefreshWatchlist` / `EnsureSymbolFeeds` / `SubscribeEvents` occurred.
+20. During market or non-market hours, verify symbols with unavailable BasicQuote but usable market snapshot show source `Snapshot`.
+21. Verify snapshot update time is visible as `quote_time=<update_time>` or the selected-symbol detail updated-at value.
+22. Verify closed-market empty BasicQuote does not immediately fall to `PrevDay <date>` history fallback when a usable market snapshot exists.
+23. If market snapshot is unavailable/unusable, verify `PrevDay <date>` history fallback still works when historical daily bars are available.
+24. Confirm no automatic `RefreshWatchlist` / `EnsureSymbolFeeds` / `SubscribeEvents` occurred.
 
 ## Launch Examples
 

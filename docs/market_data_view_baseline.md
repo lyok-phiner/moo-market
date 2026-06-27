@@ -35,11 +35,14 @@ MarketDataViewEntry {
 
 ### Behavior
 
-- Returns per-symbol snapshot/basic quote via `Qot_GetBasicQot = 3004`.
+- Returns per-symbol basic quote from existing live/subscribed BasicQuote cache/OpenD path via `Qot_GetBasicQot = 3004` when available.
+- If BasicQuote is unavailable or unusable, fetches latest read-only market snapshot via `Qot_GetSecuritySnapshot = 3203` / `get_market_snapshot`.
 - Returns per-symbol/per-period K-line candles via `Qot_RequestHistoryKL = 3103`.
 - Supported periods: 3m, 15m, 1h (and all existing `KlinePeriod` variants).
 - Snapshot source diagnostics: `Cache` or `OpenD` from existing snapshot path.
-- Closed-market fallback: when market state is not open and normal snapshot/candle data has no usable quote/candles, the daemon may fetch daily history via `Qot_RequestHistoryKL = 3103` and expose previous completed trading day quote-display fields.
+- Quote source priority: usable BasicQuote → usable Market Snapshot → closed/unknown-market previous completed trading day daily history fallback → explicit no-data diagnostic.
+- Closed-market behavior: usable market snapshot is preferred before historical daily fallback because it is the direct latest snapshot quote source and carries `update_time`.
+- Closed-market fallback: when market state is not open and BasicQuote/market snapshot/candle data has no usable quote/candles, the daemon may fetch daily history via `Qot_RequestHistoryKL = 3103` and expose previous completed trading day quote-display fields.
 - Partial failure: per-symbol/per-period structured errors via `MarketDataViewError`.
 - Read-only: does not subscribe, does not call `EnsureSymbolFeeds`, does not refresh.
 - No subscription/ownership/refresh state mutation.
@@ -97,16 +100,39 @@ All existing `KlinePeriod` variants are supported. The following periods have be
 
 | Field | Source |
 |---|---|
-| `snapshot_source` | Cache / OpenD from existing `GetSnapshot` path |
+| `snapshot_source` | Cache / OpenD from existing `GetSnapshot` / BasicQuote path |
+| `quote_source` | `BasicQuote` when quote display came from live/subscribed BasicQuote; `MarketSnapshot` when it came from `Qot_GetSecuritySnapshot = 3203` |
+| `quote_time` | BasicQuote update time/timestamp or market snapshot `update_time`; clients must surface this for snapshot latest quote visibility |
+| `market_snapshot` | Normalized daemon API model for latest market snapshot fields (`last_price`, `prev_close_price`, `open/high/low`, `volume`, `turnover`, `update_time`) |
 | `fallback_source` | `PreviousTradingDayHistory` when closed/unknown-market fallback populates quote display from daily history |
 | `fallback_time` | Exact selected daily K-line bar time/date used for fallback, copied from `CandleView.time` |
 | `fallback_reason` | Structured diagnostic string such as `fallback=previous_trading_day fallback_reason=market_closed_snapshot_empty selected_bar=2026-06-26 16:00:00` |
 | `candle status` | `FeedDataStatus` from existing `CandlesView` path |
 | `watchlist_source` | Always `CurrentDaemonWatchlistSnapshot` |
 
+## Market snapshot latest quote source
+
+Phase 210 integrates `Qot_GetSecuritySnapshot = 3203` as the preferred read-only latest quote source after BasicQuote and before historical daily fallback.
+
+Official API facts used:
+
+- `get_stock_quote` / `Qot_GetBasicQot = 3004` requires prior subscription for real-time subscribed quotes, so it is not sufficient as the only source for read-only market-data view.
+- `get_market_snapshot` / `Qot_GetSecuritySnapshot = 3203` accepts a security list and returns latest snapshot fields such as `updateTime`, `curPrice`, `lastClosePrice`, `openPrice`, `highPrice`, `lowPrice`, `volume`, and `turnover`.
+- `request_history_kline` / `Qot_RequestHistoryKL = 3103` remains the historical fallback source.
+
+Snapshot quote-display rules:
+
+1. Snapshot is usable only when `last_price` is finite and greater than zero.
+2. `last` = `last_price`.
+3. If `prev_close_price` is finite and greater than zero, daemon computes `change = last_price - prev_close_price` and `change_rate = change / prev_close_price * 100`.
+4. If `prev_close_price` is missing or zero, daemon displays last only and leaves change/change% absent.
+5. `quote_time` is populated from snapshot `update_time` when available.
+6. `fallback_source` remains `None` for market snapshot because snapshot is latest quote data, not historical fallback.
+7. If the snapshot request fails or is empty/unusable, the entry carries explicit diagnostics such as `snapshot_quote_failed: ...`, `snapshot_quote_empty`, or `snapshot_quote_unusable`, and closed/unknown-market daily fallback may still run.
+
 ## Closed-market previous trading day fallback
 
-When market state is `Closed`, `AfterHours`, `Halted`, or otherwise mapped to not-open, and the normal view has no usable live quote/candle data for a symbol, the daemon attempts a read-only daily historical fallback:
+When market state is `Closed`, `AfterHours`, `Halted`, or otherwise mapped to not-open, and BasicQuote/market snapshot/candle data has no usable quote/candle data for a symbol, the daemon attempts a read-only daily historical fallback:
 
 1. Fetch daily K-line history through existing `Qot_RequestHistoryKL = 3103` cache/fetch path.
 2. Parse the daily bar date from `CandleView.time` using the documented/project-observed `YYYY-MM-DD` prefix (for example `2026-06-26` or `2026-06-26 16:00:00`).
@@ -165,7 +191,8 @@ Both commands:
 
 ## OpenD protocol evidence
 
-- `Qot_GetBasicQot = 3004` — snapshot/basic quote path, confirmed in `src/opend/get_basic_qote.rs`.
+- `Qot_GetBasicQot = 3004` — subscribed BasicQuote path, confirmed in `src/opend/get_basic_quote.rs`; official API requires prior subscription for real-time quote data.
+- `Qot_GetSecuritySnapshot = 3203` — latest market snapshot quote path, confirmed in `src/opend/get_security_snapshot.rs` and `proto/Qot_GetSecuritySnapshot.proto`.
 - `Qot_RequestHistoryKL = 3103` — historical K-line path and previous-trading-day fallback path, confirmed in `src/opend/request_history_kline.rs`.
 - `Qot_GetKL = 3110` remains legacy/non-primary and is not used by market-data-view fallback.
 

@@ -16,11 +16,11 @@ use tokio::{
 use crate::{
     api::{
         BasicQuote, BasicQuoteStream, CandlesView, CustomGroupMutationResult, CustomGroupSetResult,
-        GetBasicQuoteResult, GetCandlesResult, GetOrderBookResult, GetSnapshotResult,
-        GetTickerResult, GetTimelineResult, KlinePeriod, MarketDataFeed, MooClient,
-        OrderBookSnapshot, OrderBookView, Security, SubType, SymbolView, TickerView, TimelineView,
-        WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
-        WatchlistSnapshot, WatchlistView,
+        GetBasicQuoteResult, GetCandlesResult, GetMarketSnapshotResult, GetOrderBookResult,
+        GetSnapshotResult, GetTickerResult, GetTimelineResult, KlinePeriod, MarketDataFeed,
+        MarketSnapshotQuote, MooClient, OrderBookSnapshot, OrderBookView, Security, SubType,
+        SymbolView, TickerView, TimelineView, WatchlistGroup, WatchlistGroupTypeFilter,
+        WatchlistItem, WatchlistModifyOp, WatchlistSnapshot, WatchlistView,
     },
     daemon::{
         fanout::{run_push_router, spawn_feed_listener, FanoutState},
@@ -106,6 +106,11 @@ pub trait DaemonQuoteClient: DaemonWatchlistClient + Send + Sync {
         &'a self,
         securities: Vec<Security>,
     ) -> Pin<Box<dyn Future<Output = Result<Vec<GetBasicQuoteResult>, MooError>> + Send + 'a>>;
+
+    fn get_market_snapshot<'a>(
+        &'a self,
+        securities: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<GetMarketSnapshotResult>, MooError>> + Send + 'a>>;
 
     fn get_order_book<'a>(
         &'a self,
@@ -216,6 +221,14 @@ impl DaemonQuoteClient for MooClient {
         securities: Vec<Security>,
     ) -> Pin<Box<dyn Future<Output = Result<Vec<GetBasicQuoteResult>, MooError>> + Send + 'a>> {
         Box::pin(MooClient::get_basic_quote(self, securities))
+    }
+
+    fn get_market_snapshot<'a>(
+        &'a self,
+        securities: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<GetMarketSnapshotResult>, MooError>> + Send + 'a>>
+    {
+        Box::pin(MooClient::get_market_snapshot(self, securities))
     }
 
     fn get_order_book<'a>(
@@ -619,6 +632,40 @@ fn market_data_quote_display(quote: &crate::BasicQuote) -> Option<crate::MarketD
             change_rate,
         })
     }
+}
+
+fn market_snapshot_quote_display(
+    quote: &MarketSnapshotQuote,
+) -> Option<crate::MarketDataQuoteDisplay> {
+    let last_price = quote
+        .last_price
+        .filter(|value| value.is_finite() && *value > 0.0)?;
+    let (change, change_rate) = match quote
+        .prev_close_price
+        .filter(|value| value.is_finite() && *value > 0.0)
+    {
+        Some(prev_close) => {
+            let change_value = last_price - prev_close;
+            (
+                display_f64(change_value),
+                display_f64(change_value / prev_close * 100.0),
+            )
+        }
+        None => (None, None),
+    };
+
+    Some(crate::MarketDataQuoteDisplay {
+        last: display_f64(last_price),
+        change,
+        change_rate,
+    })
+}
+
+fn market_snapshot_is_usable(quote: &MarketSnapshotQuote) -> bool {
+    quote
+        .last_price
+        .filter(|value| value.is_finite() && *value > 0.0)
+        .is_some()
 }
 
 fn display_f64(value: f64) -> Option<String> {
@@ -3336,6 +3383,9 @@ impl DaemonService {
             let mut errors: Vec<crate::MarketDataViewError> = Vec::new();
             let mut snapshot: Option<crate::BasicQuote> = None;
             let mut snapshot_source: Option<GetSnapshotSource> = None;
+            let mut quote_source: Option<crate::MarketDataQuoteSource> = None;
+            let mut quote_time: Option<String> = None;
+            let mut market_snapshot: Option<crate::MarketSnapshotQuote> = None;
             let mut fallback_source: Option<crate::MarketDataFallbackSource> = None;
             let mut fallback_reason: Option<String> = None;
             let mut fallback_time: Option<String> = None;
@@ -3394,13 +3444,66 @@ impl DaemonService {
             let mut quote_display = snapshot
                 .as_ref()
                 .and_then(crate::daemon::service::market_data_quote_display);
+            if quote_display
+                .as_ref()
+                .and_then(|q| q.last.as_ref())
+                .is_some()
+            {
+                quote_source = Some(crate::MarketDataQuoteSource::BasicQuote);
+                quote_time = snapshot.as_ref().and_then(|quote| {
+                    quote
+                        .update_time
+                        .clone()
+                        .or_else(|| quote.update_timestamp.map(|ts| ts.to_string()))
+                });
+            }
+
+            if quote_source.is_none() {
+                match self.client.get_market_snapshot(vec![sym.clone()]).await {
+                    Ok(mut snapshot_results) => {
+                        if let Some(result) = snapshot_results.pop() {
+                            if let Some(quote) = result.quote {
+                                if market_snapshot_is_usable(&quote) {
+                                    quote_display = market_snapshot_quote_display(&quote);
+                                    quote_source =
+                                        Some(crate::MarketDataQuoteSource::MarketSnapshot);
+                                    quote_time = quote.update_time.clone();
+                                    market_snapshot = Some(quote);
+                                } else {
+                                    market_snapshot = Some(quote);
+                                    errors.push(crate::MarketDataViewError {
+                                        scope: crate::MarketDataViewErrorScope::Snapshot,
+                                        message: "snapshot_quote_unusable".to_string(),
+                                    });
+                                }
+                            } else {
+                                errors.push(crate::MarketDataViewError {
+                                    scope: crate::MarketDataViewErrorScope::Snapshot,
+                                    message: "snapshot_quote_empty".to_string(),
+                                });
+                            }
+                        } else {
+                            errors.push(crate::MarketDataViewError {
+                                scope: crate::MarketDataViewErrorScope::Snapshot,
+                                message: "snapshot_quote_empty: no result".to_string(),
+                            });
+                        }
+                    }
+                    Err(error) => {
+                        errors.push(crate::MarketDataViewError {
+                            scope: crate::MarketDataViewErrorScope::Snapshot,
+                            message: format!("snapshot_quote_failed: {error}"),
+                        });
+                    }
+                }
+            }
 
             let has_usable_candles = candles.iter().any(|view| !view.items.is_empty());
-            let has_usable_live_quote = quote_display
+            let has_usable_quote = quote_display
                 .as_ref()
                 .and_then(|q| q.last.as_ref())
                 .is_some();
-            if !has_usable_live_quote && !has_usable_candles {
+            if !has_usable_quote && !has_usable_candles {
                 let decision = session_decisions.get(index);
                 let session_state = decision
                     .map(|decision| decision.decision.state)
@@ -3430,6 +3533,8 @@ impl DaemonService {
                                 selection.previous.as_ref(),
                             ) {
                                 quote_display = Some(display);
+                                quote_source = None;
+                                quote_time = None;
                                 fallback_source = Some(
                                     crate::MarketDataFallbackSource::PreviousTradingDayHistory,
                                 );
@@ -3516,6 +3621,9 @@ impl DaemonService {
                 snapshot,
                 snapshot_source,
                 quote_display,
+                quote_source,
+                quote_time,
+                market_snapshot,
                 fallback_source,
                 fallback_reason,
                 fallback_time,
