@@ -864,4 +864,72 @@ mod tests {
         assert_eq!(picker.items.len(), 1); // Only All
         assert_eq!(picker.last_error.as_deref(), Some("connection refused"));
     }
+
+    #[test]
+    fn apply_named_group_after_all() {
+        let client = TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        // Start with All
+        app.apply_load_result(Ok(load_result(&["AAPL", "NVDA"], None, true)), None);
+        assert_eq!(app.current_group(), None);
+        assert_eq!(app.current_group_label(), "All");
+        // Apply named group
+        app.apply_load_result(
+            Ok(load_result(&["AAPL"], Some("Tech"), true)),
+            Some("Tech".to_string()),
+        );
+        assert_eq!(app.current_group(), Some("Tech"));
+        assert_eq!(app.current_group_label(), "Tech");
+    }
+
+    #[test]
+    fn cancel_picker_preserves_previous_group() {
+        let client = TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        // Start with named group
+        app.apply_load_result(
+            Ok(load_result(&["AAPL"], Some("Tech"), true)),
+            Some("Tech".to_string()),
+        );
+        assert_eq!(app.current_group(), Some("Tech"));
+        // Open picker, navigate, then cancel
+        app.apply(Action::OpenPicker);
+        assert!(app.picker_open());
+        app.apply(Action::MoveDown); // would select AI if navigation is constrained
+        app.apply(Action::PickerCancel);
+        assert!(!app.picker_open());
+        // Cancel should NOT change current group
+        assert_eq!(app.current_group(), Some("Tech"));
+        assert_eq!(app.current_group_label(), "Tech");
+    }
+
+    #[test]
+    fn picker_with_metadata_unavailable() {
+        let client = TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        app.apply_load_result(
+            Ok(super::super::ipc::TuiLoadResult {
+                status: sample_status(4, 2),
+                watchlist: sample_watchlist(&["AAPL"], None, true),
+                groups: Some(WatchlistGroupsView {
+                    groups: Vec::new(),
+                    diagnostics: WatchlistGroupsDiagnostics {
+                        source: WatchlistGroupsSource::CurrentDaemonWatchlistSnapshot,
+                        total_groups: 0,
+                        total_symbols: 0,
+                        deduped_symbols: 0,
+                        group_metadata_available: false,
+                    },
+                }),
+                groups_error: None,
+            }),
+            None,
+        );
+        let picker = app.picker_state().expect("picker should exist");
+        assert_eq!(picker.items.len(), 1); // Only All
+        assert_eq!(
+            picker.last_error.as_deref(),
+            Some("Group metadata unavailable")
+        );
+    }
 }

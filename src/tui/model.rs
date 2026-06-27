@@ -99,7 +99,18 @@ pub fn build_group_picker(
         is_all: true,
     });
 
+    let mut last_error = error.map(|s| s.to_string());
+
     if let Some(view) = groups_view {
+        // Check for metadata-unavailable diagnostic
+        if !view.diagnostics.group_metadata_available {
+            let warning = "Group metadata unavailable".to_string();
+            last_error = Some(match last_error {
+                Some(existing) => format!("{existing}; {warning}"),
+                None => warning,
+            });
+        }
+
         for group in &view.groups {
             items.push(GroupPickerItem {
                 label: format!("{} ({})", group.name, group.symbol_count),
@@ -113,7 +124,7 @@ pub fn build_group_picker(
         items,
         selected_index: 0,
         open: false,
-        last_error: error.map(|s| s.to_string()),
+        last_error,
     }
 }
 
@@ -895,5 +906,53 @@ mod tests {
         assert_eq!(row.last, "100.00");
         assert_eq!(row.change, "100.00");
         assert_eq!(row.change_rate, "-");
+    }
+
+    #[test]
+    fn group_picker_metadata_unavailable_shows_diagnostic() {
+        use crate::{WatchlistGroupsDiagnostics, WatchlistGroupsSource, WatchlistGroupsView};
+        let view = WatchlistGroupsView {
+            groups: Vec::new(),
+            diagnostics: WatchlistGroupsDiagnostics {
+                source: WatchlistGroupsSource::CurrentDaemonWatchlistSnapshot,
+                total_groups: 0,
+                total_symbols: 0,
+                deduped_symbols: 0,
+                group_metadata_available: false,
+            },
+        };
+        let picker = build_group_picker(Some(&view), None);
+        assert_eq!(picker.items.len(), 1);
+        assert!(picker.items[0].is_all);
+        assert_eq!(
+            picker.last_error.as_deref(),
+            Some("Group metadata unavailable")
+        );
+
+        // Combined with existing error
+        let picker2 = build_group_picker(Some(&view), Some("IPC failed"));
+        assert_eq!(
+            picker2.last_error.as_deref(),
+            Some("IPC failed; Group metadata unavailable")
+        );
+    }
+
+    #[test]
+    fn group_picker_empty_metadata_available_no_error() {
+        use crate::{WatchlistGroupsDiagnostics, WatchlistGroupsSource, WatchlistGroupsView};
+        let view = WatchlistGroupsView {
+            groups: Vec::new(),
+            diagnostics: WatchlistGroupsDiagnostics {
+                source: WatchlistGroupsSource::CurrentDaemonWatchlistSnapshot,
+                total_groups: 0,
+                total_symbols: 0,
+                deduped_symbols: 0,
+                group_metadata_available: true,
+            },
+        };
+        let picker = build_group_picker(Some(&view), None);
+        assert_eq!(picker.items.len(), 1);
+        assert!(picker.items[0].is_all);
+        assert!(picker.last_error.is_none());
     }
 }
