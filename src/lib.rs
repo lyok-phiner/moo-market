@@ -7,6 +7,7 @@ pub mod ipc;
 pub mod opend;
 pub mod proto;
 pub mod transport;
+pub mod tui;
 
 pub use api::{
     BasicQuote, BasicQuoteStream, CandleView, CandlesView, CustomGroupMutationResult,
