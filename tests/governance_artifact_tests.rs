@@ -410,3 +410,51 @@ fn help_text_contains_filter_controls() {
         );
     }
 }
+
+#[test]
+fn tui_acceptance_checklist_references_phase206() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/tui_acceptance_checklist.md");
+    if path.exists() {
+        let content = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            content.contains("phase206_tui_preferences_acceptance.sh"),
+            "TUI acceptance checklist must reference phase206"
+        );
+    }
+}
+
+#[test]
+fn tui_baseline_doc_contains_preferences_section() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("docs/tui_read_only_client_baseline.md");
+    if path.exists() {
+        let content = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            content.contains("Local UI Preferences"),
+            "TUI baseline doc must contain Local UI Preferences section"
+        );
+        assert!(
+            content.contains("show_status")
+                && content.contains("last_group")
+                && content.contains("filter_query"),
+            "TUI baseline doc must contain persisted field names"
+        );
+        assert!(
+            content.contains("CLI --group/--all  >  persisted last_group"),
+            "TUI baseline doc must contain preferences precedence"
+        );
+        assert!(
+            content.contains("exits before reading"),
+            "TUI baseline doc must state --help does not read prefs"
+        );
+        assert!(
+            content.contains("local UI-only"),
+            "TUI baseline doc must state preferences are local UI-only"
+        );
+        assert!(
+            content.contains("never trigger daemon mutation"),
+            "TUI baseline doc must state preferences do not mutate daemon"
+        );
+    }
+}

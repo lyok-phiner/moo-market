@@ -2,4 +2,5 @@ pub mod app;
 pub mod input;
 pub mod ipc;
 pub mod model;
+pub mod preferences;
 pub mod render;

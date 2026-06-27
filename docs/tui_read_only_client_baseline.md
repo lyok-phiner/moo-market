@@ -175,6 +175,65 @@ If `--group` is supplied with a whitespace-only value (e.g. `--group "   "`), it
 4. Normal mode (all other keys)
 ```
 
+## Local UI Preferences
+
+`moo-tui` persists operator-convenience UI preferences to a local JSON file.
+
+### Persisted Fields
+
+- `show_status` — status panel visibility
+- `last_group` — last active watchlist group (`null` = All)
+- `filter_query` — active symbol filter (`null` = no filter)
+
+### NOT Persisted
+
+- socket path (stays CLI/env only)
+- loaded market rows, quotes, candles
+- selected-symbol details
+- group list from daemon
+- daemon status or subscriptions
+- startup feed decisions
+- OpenD data
+- account/order/trade data
+- raw IPC responses
+
+### File Path
+
+Default: `data/tui_preferences.json`
+
+Env override: `MOO_TUI_PREFS_PATH`
+
+### Precedence
+
+```text
+CLI --group/--all  >  persisted last_group  >  hardcoded All
+persisted show_status  >  hardcoded true
+persisted filter_query  >  no filter
+```
+
+### `--help` Behavior
+
+`--help` exits before reading, creating, or writing the preferences file.
+
+### Failure Semantics
+
+| Scenario | Behavior |
+|---|---|
+| Missing file | Defaults, no warning |
+| Malformed JSON | Warning via stderr, defaults |
+| Unreadable file | Warning via stderr, defaults |
+| Unknown JSON fields | Ignored |
+| Version mismatch | Warning via stderr, defaults |
+| Write failure | Warning via stderr, no crash |
+| Atomic write | Write to `.tmp` then rename |
+
+### Boundary
+
+- Preferences are local UI-only. Never sent over IPC.
+- Preferences never trigger daemon mutation.
+- Preferences never persist market data.
+- Preferences never contain secrets.
+
 ## Future Extension Rules
 
 Any future extension to `moo-tui` must:

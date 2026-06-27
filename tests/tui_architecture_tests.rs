@@ -142,6 +142,18 @@ fn tui_baseline_doc_exists() {
 }
 
 #[test]
+fn tui_preferences_acceptance_helper_exists() {
+    let alt_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .map(|p| p.join("scripts/phase206_tui_preferences_acceptance.sh"))
+        .unwrap_or_else(|| repo_root().join("../scripts/phase206_tui_preferences_acceptance.sh"));
+    assert!(
+        alt_path.exists(),
+        "Phase 206 helper script must exist at scripts/phase206_tui_preferences_acceptance.sh"
+    );
+}
+
+#[test]
 fn tui_symbol_filter_acceptance_helper_exists() {
     let alt_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()

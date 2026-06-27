@@ -10,6 +10,7 @@ use super::{
         apply_filter, build_group_picker, build_loaded_model, GroupPickerState, LoadedViewModel,
         SelectedSymbolDetail, WatchlistTableRow,
     },
+    preferences::{TuiUiPreferences, CURRENT_TUI_PREFS_VERSION},
     render,
 };
 
@@ -56,6 +57,37 @@ impl App {
     /// Must be called before `run()` or `load_initial()`.
     pub fn set_initial_group(&mut self, group: Option<String>) {
         self.current_group = group;
+    }
+
+    /// Apply preferences to local TUI state before initial load.
+    /// `cli_group_override` is `Some` when `--group` or `--all` was used;
+    /// if `Some`, it takes precedence over the persisted `last_group`.
+    pub fn apply_preferences(
+        &mut self,
+        prefs: &TuiUiPreferences,
+        cli_group_override: Option<Option<String>>,
+    ) {
+        self.show_status = prefs.show_status;
+
+        // Group precedence: CLI > prefs > default (All = None)
+        if let Some(cli_group) = cli_group_override {
+            self.current_group = cli_group;
+        } else {
+            self.current_group = prefs.last_group.clone();
+        }
+
+        // Filter query is stored and applied after load via filter_query field
+        self.filter_query = prefs.filter_query.clone();
+    }
+
+    /// Build a `TuiUiPreferences` from current app state.
+    pub fn current_ui_preferences(&self) -> TuiUiPreferences {
+        TuiUiPreferences {
+            version: CURRENT_TUI_PREFS_VERSION,
+            show_status: self.show_status,
+            last_group: self.current_group.clone(),
+            filter_query: self.filter_query.clone(),
+        }
     }
 
     pub fn load_initial(&mut self) {

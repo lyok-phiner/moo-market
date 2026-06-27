@@ -4,7 +4,11 @@ use crossterm::{
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
 };
-use moo::tui::{app::App, ipc::TuiIpcClient};
+use moo::tui::{
+    app::App,
+    ipc::TuiIpcClient,
+    preferences::{load_preferences, resolve_prefs_path, save_preferences, TuiUiPreferences},
+};
 use ratatui::{backend::CrosstermBackend, Terminal};
 
 /// Parsed CLI launch options for moo-tui.
@@ -104,7 +108,7 @@ fn parse_launch_options() -> Result<Option<TuiLaunchOptions>, String> {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    // Check for --help first
+    // Check for --help first (must not read preferences)
     if std::env::args().any(|a| a == "--help") {
         print_usage();
         return Ok(());
@@ -123,6 +127,19 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     };
 
+    // Load preferences
+    let prefs_path = resolve_prefs_path();
+    let prefs_load_outcome = load_preferences(&prefs_path);
+    let prefs = match &prefs_load_outcome {
+        moo::tui::preferences::TuiPreferencesLoadOutcome::Loaded(p) => p.clone(),
+        _ => TuiUiPreferences::default(),
+    };
+    if let moo::tui::preferences::TuiPreferencesLoadOutcome::DefaultsWithWarning(msg) =
+        &prefs_load_outcome
+    {
+        eprintln!("WARNING: {msg}");
+    }
+
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return run_non_interactive(options);
     }
@@ -138,13 +155,30 @@ fn main() -> Result<(), Box<dyn Error>> {
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
 
-    let result = {
-        let mut app = App::new(client);
-        if let Some(group) = &options.initial_group {
-            app.set_initial_group(Some(group.clone()));
+    let mut app = App::new(client);
+
+    // Determine CLI group override
+    let cli_group_override: Option<Option<String>> =
+        if std::env::args().any(|a| a == "--group" || a == "--all") {
+            Some(options.initial_group.clone())
+        } else {
+            None
+        };
+
+    // Apply preferences with CLI overrides
+    app.apply_preferences(&prefs, cli_group_override);
+
+    let result = app.run(&mut terminal);
+
+    // Save preferences on clean exit
+    if result.is_ok() {
+        let prefs_to_save = app.current_ui_preferences();
+        if let moo::tui::preferences::TuiPreferencesSaveOutcome::SkippedWithWarning(msg) =
+            save_preferences(&prefs_path, &prefs_to_save)
+        {
+            eprintln!("WARNING: {msg}");
         }
-        app.run(&mut terminal)
-    };
+    }
 
     disable_raw_mode()?;
     execute!(terminal.backend_mut(), LeaveAlternateScreen)?;
