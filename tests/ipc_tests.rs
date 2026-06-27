@@ -1034,9 +1034,10 @@ fn market_data_previous_day_fallback_source_serde_roundtrip() {
         }),
         fallback_source: Some(moo::MarketDataFallbackSource::PreviousTradingDayHistory),
         fallback_reason: Some(
-            "fallback=previous_trading_day fallback_reason=market_closed_snapshot_empty"
+            "fallback=previous_trading_day fallback_reason=market_closed_snapshot_empty selected_bar=2026-06-26 16:00:00"
                 .to_string(),
         ),
+        fallback_time: Some("2026-06-26 16:00:00".to_string()),
         candles: vec![],
         errors: vec![moo::MarketDataViewError {
             scope: moo::MarketDataViewErrorScope::Snapshot,
@@ -1045,6 +1046,8 @@ fn market_data_previous_day_fallback_source_serde_roundtrip() {
     };
     let json = serde_json::to_string(&entry).unwrap();
     assert!(json.contains("PreviousTradingDayHistory"));
+    assert!(json.contains("fallback_time"));
+    assert!(json.contains("2026-06-26 16:00:00"));
     let decoded: moo::MarketDataViewEntry = serde_json::from_str(&json).unwrap();
     assert_eq!(decoded, entry);
 }
@@ -1062,6 +1065,7 @@ fn market_data_view_response_serde() {
         }),
         fallback_source: None,
         fallback_reason: None,
+        fallback_time: None,
         candles: vec![],
         errors: vec![],
     };
@@ -1086,6 +1090,7 @@ fn market_data_view_entry_full_security() {
         quote_display: None,
         fallback_source: None,
         fallback_reason: None,
+        fallback_time: None,
         candles: vec![],
         errors: vec![],
     };
@@ -1096,6 +1101,7 @@ fn market_data_view_entry_full_security() {
         quote_display: None,
         fallback_source: None,
         fallback_reason: None,
+        fallback_time: None,
         candles: vec![],
         errors: vec![],
     };

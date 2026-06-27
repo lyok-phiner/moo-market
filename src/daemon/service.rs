@@ -4,7 +4,7 @@ use std::{
     path::PathBuf,
     pin::Pin,
     sync::Arc,
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
 use tokio::{
@@ -633,17 +633,19 @@ fn parse_display_f64(value: &str) -> Option<f64> {
     value.parse::<f64>().ok().filter(|v| v.is_finite())
 }
 
+#[derive(Debug, Clone)]
+struct PreviousTradingDayFallbackSelection {
+    selected: crate::CandleView,
+    previous: Option<crate::CandleView>,
+    latest_allowed_date: String,
+}
+
 fn previous_trading_day_quote_display(
-    daily_candles: &[crate::CandleView],
+    selected: &crate::CandleView,
+    previous: Option<&crate::CandleView>,
 ) -> Option<crate::MarketDataQuoteDisplay> {
-    let latest_close = daily_candles
-        .last()
-        .and_then(|candle| parse_display_f64(&candle.close))?;
-    let previous_close = daily_candles
-        .iter()
-        .rev()
-        .nth(1)
-        .and_then(|candle| parse_display_f64(&candle.close));
+    let latest_close = parse_display_f64(&selected.close)?;
+    let previous_close = previous.and_then(|candle| parse_display_f64(&candle.close));
 
     let (change, change_rate) = if let Some(prev_close) = previous_close {
         let change_value = latest_close - prev_close;
@@ -662,6 +664,108 @@ fn previous_trading_day_quote_display(
         change,
         change_rate,
     })
+}
+
+fn select_previous_trading_day_fallback_bar(
+    daily_candles: &[crate::CandleView],
+    now_secs: u64,
+) -> Result<PreviousTradingDayFallbackSelection, String> {
+    if daily_candles.is_empty() {
+        return Err(
+            "no_history_data previous trading day fallback: no daily history data".to_string(),
+        );
+    }
+
+    let latest_allowed_date = latest_completed_us_daily_bar_date(now_secs);
+    let mut parsed = Vec::with_capacity(daily_candles.len());
+    for candle in daily_candles {
+        let date = parse_daily_bar_date(&candle.time).ok_or_else(|| {
+            format!(
+                "fallback_date_unverified: unable to parse daily bar time '{}'",
+                candle.time
+            )
+        })?;
+        parsed.push((date, candle.clone()));
+    }
+
+    parsed.sort_by(|(left_date, _), (right_date, _)| left_date.cmp(right_date));
+    let eligible = parsed
+        .into_iter()
+        .filter(|(date, _)| date <= &latest_allowed_date)
+        .collect::<Vec<_>>();
+
+    if eligible.is_empty() {
+        return Err(format!(
+            "no completed daily history bar at or before {latest_allowed_date}"
+        ));
+    }
+
+    let selected = eligible.last().map(|(_, candle)| candle.clone()).unwrap();
+    let previous = eligible
+        .iter()
+        .rev()
+        .nth(1)
+        .map(|(_, candle)| candle.clone());
+
+    Ok(PreviousTradingDayFallbackSelection {
+        selected,
+        previous,
+        latest_allowed_date,
+    })
+}
+
+fn parse_daily_bar_date(time: &str) -> Option<String> {
+    let date = time.get(0..10)?;
+    let bytes = date.as_bytes();
+    if bytes.len() == 10
+        && bytes[4] == b'-'
+        && bytes[7] == b'-'
+        && bytes[..4].iter().all(u8::is_ascii_digit)
+        && bytes[5..7].iter().all(u8::is_ascii_digit)
+        && bytes[8..10].iter().all(u8::is_ascii_digit)
+    {
+        Some(date.to_string())
+    } else {
+        None
+    }
+}
+
+fn latest_completed_us_daily_bar_date(now_secs: u64) -> String {
+    let et_secs = crate::daemon::runtime_policy::utc_to_et_timestamp(now_secs);
+    let et_days = (et_secs / 86_400) as i64;
+    let dow = ((et_days + 4) % 7) as u32;
+    let tod = et_secs % 86_400;
+    let close_secs = 16 * 3_600;
+
+    let selected_days = if dow == 0 {
+        et_days - 2
+    } else if dow == 6 {
+        et_days - 1
+    } else if tod >= close_secs {
+        et_days
+    } else {
+        previous_weekday_days(et_days)
+    };
+    let (y, m, d) = crate::daemon::runtime_policy::unix_epoch_days_to_date(selected_days);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+fn previous_weekday_days(mut days: i64) -> i64 {
+    for _ in 0..7 {
+        days -= 1;
+        let dow = ((days + 4) % 7) as u32;
+        if dow != 0 && dow != 6 {
+            return days;
+        }
+    }
+    days
+}
+
+fn current_unix_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
 }
 
 impl DaemonService {
@@ -3234,6 +3338,7 @@ impl DaemonService {
             let mut snapshot_source: Option<GetSnapshotSource> = None;
             let mut fallback_source: Option<crate::MarketDataFallbackSource> = None;
             let mut fallback_reason: Option<String> = None;
+            let mut fallback_time: Option<String> = None;
 
             // Snapshot
             match self.get_snapshot(vec![sym.clone()]).await {
@@ -3305,65 +3410,101 @@ impl DaemonService {
                     MarketSessionState::Closed | MarketSessionState::Unknown
                 ) {
                     let daily = self
-                        .candles_view(sym.clone(), crate::KlinePeriod::Day, 2)
+                        .candles_view(sym.clone(), crate::KlinePeriod::Day, 8)
                         .await;
                     let reason_prefix = match session_state {
                         MarketSessionState::Closed => "market_closed_snapshot_empty",
                         MarketSessionState::Unknown => "market_state_unknown_snapshot_empty",
                         MarketSessionState::Open => "market_open",
                     };
-                    if let Some(display) = previous_trading_day_quote_display(&daily.items) {
-                        quote_display = Some(display);
-                        fallback_source =
-                            Some(crate::MarketDataFallbackSource::PreviousTradingDayHistory);
-                        let source_label = decision
-                            .map(|decision| format!("{:?}", decision.source))
-                            .unwrap_or_else(|| {
-                                format!("{:?}", MarketSessionDecisionSource::Unknown)
-                            });
-                        fallback_reason = Some(format!(
-                            "fallback=previous_trading_day fallback_reason={reason_prefix} market_state={session_state:?} source={source_label}"
-                        ));
-                        errors.retain(|error| {
-                            !matches!(error.scope, crate::MarketDataViewErrorScope::Candle(_))
-                                || !error.message.contains("NotRequested")
-                        });
-                        for (period, empty) in attempted_periods.iter().copied() {
-                            if empty {
+                    let source_label = decision
+                        .map(|decision| format!("{:?}", decision.source))
+                        .unwrap_or_else(|| format!("{:?}", MarketSessionDecisionSource::Unknown));
+                    match select_previous_trading_day_fallback_bar(
+                        &daily.items,
+                        current_unix_secs(),
+                    ) {
+                        Ok(selection) => {
+                            if let Some(display) = previous_trading_day_quote_display(
+                                &selection.selected,
+                                selection.previous.as_ref(),
+                            ) {
+                                quote_display = Some(display);
+                                fallback_source = Some(
+                                    crate::MarketDataFallbackSource::PreviousTradingDayHistory,
+                                );
+                                fallback_time = Some(selection.selected.time.clone());
+                                fallback_reason = Some(format!(
+                                    "fallback=previous_trading_day fallback_reason={reason_prefix} market_state={session_state:?} source={source_label} selected_bar={} latest_allowed_bar={}",
+                                    selection.selected.time, selection.latest_allowed_date
+                                ));
+                                errors.retain(|error| {
+                                    !matches!(
+                                        error.scope,
+                                        crate::MarketDataViewErrorScope::Candle(_)
+                                    ) || !error.message.contains("NotRequested")
+                                });
+                                for (period, empty) in attempted_periods.iter().copied() {
+                                    if empty {
+                                        errors.push(crate::MarketDataViewError {
+                                            scope: crate::MarketDataViewErrorScope::Candle(period),
+                                            message: "closed market: intraday previous-session fallback not implemented".to_string(),
+                                        });
+                                    }
+                                }
                                 errors.push(crate::MarketDataViewError {
-                                    scope: crate::MarketDataViewErrorScope::Candle(period),
-                                    message: "closed market: intraday previous-session fallback not implemented".to_string(),
+                                    scope: crate::MarketDataViewErrorScope::Snapshot,
+                                    message: if selection.previous.is_some() {
+                                        format!(
+                                            "previous trading day fallback: selected_bar={} close and change from daily history",
+                                            selection.selected.time
+                                        )
+                                    } else {
+                                        format!(
+                                            "previous trading day fallback: selected_bar={} close only",
+                                            selection.selected.time
+                                        )
+                                    },
+                                });
+                            } else {
+                                fallback_reason = Some(format!(
+                                    "fallback=previous_trading_day fallback_reason={reason_prefix} market_state={session_state:?} source={source_label} selected_bar={} invalid_close",
+                                    selection.selected.time
+                                ));
+                                errors.retain(|error| {
+                                    !matches!(
+                                        error.scope,
+                                        crate::MarketDataViewErrorScope::Candle(_)
+                                    ) || !error.message.contains("NotRequested")
+                                });
+                                errors.push(crate::MarketDataViewError {
+                                    scope: crate::MarketDataViewErrorScope::Snapshot,
+                                    message: format!(
+                                        "previous trading day fallback: selected_bar={} invalid close",
+                                        selection.selected.time
+                                    ),
                                 });
                             }
                         }
-                        errors.push(crate::MarketDataViewError {
-                            scope: crate::MarketDataViewErrorScope::Snapshot,
-                            message: if daily.items.len() >= 2 {
-                                "previous trading day fallback: close and change from daily history"
-                                    .to_string()
-                            } else {
-                                "previous trading day fallback: close only".to_string()
-                            },
-                        });
-                    } else {
-                        fallback_reason = Some(format!(
-                            "fallback=previous_trading_day fallback_reason={reason_prefix} market_state={session_state:?} no_history_data"
-                        ));
-                        errors.retain(|error| {
-                            !matches!(error.scope, crate::MarketDataViewErrorScope::Candle(_))
-                                || !error.message.contains("NotRequested")
-                        });
-                        errors.push(crate::MarketDataViewError {
-                            scope: crate::MarketDataViewErrorScope::Snapshot,
-                            message: "previous trading day fallback: no daily history data"
-                                .to_string(),
-                        });
-                        for (period, empty) in attempted_periods.iter().copied() {
-                            if empty {
-                                errors.push(crate::MarketDataViewError {
-                                    scope: crate::MarketDataViewErrorScope::Candle(period),
-                                    message: "closed market: intraday previous-session fallback not implemented".to_string(),
-                                });
+                        Err(reason) => {
+                            fallback_reason = Some(format!(
+                                "fallback=previous_trading_day fallback_reason={reason_prefix} market_state={session_state:?} source={source_label} {reason}"
+                            ));
+                            errors.retain(|error| {
+                                !matches!(error.scope, crate::MarketDataViewErrorScope::Candle(_))
+                                    || !error.message.contains("NotRequested")
+                            });
+                            errors.push(crate::MarketDataViewError {
+                                scope: crate::MarketDataViewErrorScope::Snapshot,
+                                message: format!("previous trading day fallback: {reason}"),
+                            });
+                            for (period, empty) in attempted_periods.iter().copied() {
+                                if empty {
+                                    errors.push(crate::MarketDataViewError {
+                                        scope: crate::MarketDataViewErrorScope::Candle(period),
+                                        message: "closed market: intraday previous-session fallback not implemented".to_string(),
+                                    });
+                                }
                             }
                         }
                     }
@@ -3377,6 +3518,7 @@ impl DaemonService {
                 quote_display,
                 fallback_source,
                 fallback_reason,
+                fallback_time,
                 candles,
                 errors,
             });
@@ -3786,3 +3928,115 @@ async fn spawn_delayed_unsubscribe(
 }
 
 pub use crate::daemon::persistence::{read_subscriptions, write_subscriptions};
+
+#[cfg(test)]
+mod previous_trading_day_fallback_tests {
+    use super::*;
+
+    fn daily(time: &str, close: &str) -> crate::CandleView {
+        crate::CandleView {
+            time: time.to_string(),
+            open: close.to_string(),
+            high: close.to_string(),
+            low: close.to_string(),
+            close: close.to_string(),
+            volume: 1,
+            turnover: None,
+        }
+    }
+
+    #[test]
+    fn latest_completed_us_daily_bar_date_handles_weekend_prior_friday() {
+        // Saturday 2026-06-27 10:00 ET.
+        assert_eq!(
+            latest_completed_us_daily_bar_date(1_782_572_400),
+            "2026-06-26"
+        );
+    }
+
+    #[test]
+    fn latest_completed_us_daily_bar_date_handles_weekday_preopen_prior_weekday() {
+        // Monday 2026-06-29 07:00 ET.
+        assert_eq!(
+            latest_completed_us_daily_bar_date(1_782_734_400),
+            "2026-06-26"
+        );
+    }
+
+    #[test]
+    fn latest_completed_us_daily_bar_date_handles_weekday_postclose_today() {
+        // Monday 2026-06-29 17:00 ET.
+        assert_eq!(
+            latest_completed_us_daily_bar_date(1_782_770_400),
+            "2026-06-29"
+        );
+    }
+
+    #[test]
+    fn selects_latest_eligible_bar_from_out_of_order_daily_bars() {
+        let bars = vec![
+            daily("2026-06-26", "102.000000"),
+            daily("2026-06-24", "99.000000"),
+            daily("2026-06-25", "100.000000"),
+        ];
+        let selection =
+            select_previous_trading_day_fallback_bar(&bars, 1_782_572_400).expect("selection");
+        assert_eq!(selection.selected.time, "2026-06-26");
+        assert_eq!(selection.previous.expect("previous").time, "2026-06-25");
+    }
+
+    #[test]
+    fn excludes_unfinished_today_bar_before_open() {
+        let bars = vec![
+            daily("2026-06-26", "102.000000"),
+            daily("2026-06-29", "999.000000"),
+        ];
+        let selection =
+            select_previous_trading_day_fallback_bar(&bars, 1_782_734_400).expect("selection");
+        assert_eq!(selection.selected.time, "2026-06-26");
+        assert!(selection.previous.is_none());
+    }
+
+    #[test]
+    fn allows_today_bar_after_close() {
+        let bars = vec![
+            daily("2026-06-26", "102.000000"),
+            daily("2026-06-29", "105.000000"),
+        ];
+        let selection =
+            select_previous_trading_day_fallback_bar(&bars, 1_782_770_400).expect("selection");
+        assert_eq!(selection.selected.time, "2026-06-29");
+        assert_eq!(selection.previous.expect("previous").time, "2026-06-26");
+    }
+
+    #[test]
+    fn unparsable_daily_bar_time_is_explicitly_rejected() {
+        let err = select_previous_trading_day_fallback_bar(
+            &[daily("not-a-date", "102.000000")],
+            1_782_572_400,
+        )
+        .expect_err("unparseable date should fail");
+        assert!(err.contains("fallback_date_unverified"));
+        assert!(err.contains("not-a-date"));
+    }
+
+    #[test]
+    fn quote_display_uses_selected_and_previous_eligible_closes() {
+        let selected = daily("2026-06-26", "102.000000");
+        let previous = daily("2026-06-25", "100.000000");
+        let display =
+            previous_trading_day_quote_display(&selected, Some(&previous)).expect("display");
+        assert_eq!(display.last.as_deref(), Some("102.000000"));
+        assert_eq!(display.change.as_deref(), Some("2.000000"));
+        assert_eq!(display.change_rate.as_deref(), Some("2.000000"));
+    }
+
+    #[test]
+    fn quote_display_with_one_eligible_bar_leaves_change_absent() {
+        let selected = daily("2026-06-26", "102.000000");
+        let display = previous_trading_day_quote_display(&selected, None).expect("display");
+        assert_eq!(display.last.as_deref(), Some("102.000000"));
+        assert_eq!(display.change, None);
+        assert_eq!(display.change_rate, None);
+    }
+}

@@ -673,6 +673,7 @@ pub struct MarketDataViewEntry {
     pub quote_display: Option<MarketDataQuoteDisplay>,
     pub fallback_source: Option<MarketDataFallbackSource>,
     pub fallback_reason: Option<String>,
+    pub fallback_time: Option<String>,
     pub candles: Vec<CandlesView>,
     pub errors: Vec<MarketDataViewError>,
 }

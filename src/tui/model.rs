@@ -392,7 +392,10 @@ fn build_candle_detail(
 
 fn source_label(entry: &MarketDataViewEntry) -> String {
     match entry.fallback_source {
-        Some(MarketDataFallbackSource::PreviousTradingDayHistory) => "PrevDay".to_string(),
+        Some(MarketDataFallbackSource::PreviousTradingDayHistory) => match &entry.fallback_time {
+            Some(time) => format!("PrevDay {time}"),
+            None => "PrevDay".to_string(),
+        },
         None => match entry.snapshot_source {
             Some(GetSnapshotSource::Cache) => "Cache".to_string(),
             Some(GetSnapshotSource::OpenD) => "OpenD".to_string(),
@@ -556,6 +559,9 @@ fn error_lines(entry: &MarketDataViewEntry) -> Vec<String> {
             MarketDataViewErrorScope::Candle(period) => format!("{period}: {}", error.message),
         })
         .collect::<Vec<_>>();
+    if let Some(time) = &entry.fallback_time {
+        lines.push(format!("fallback_time={time}"));
+    }
     if let Some(reason) = &entry.fallback_reason {
         lines.push(format!("fallback: {reason}"));
     }
@@ -668,6 +674,7 @@ mod tests {
             }),
             fallback_source: None,
             fallback_reason: None,
+            fallback_time: None,
             candles: vec![
                 CandlesView {
                     symbol: security.clone(),
@@ -750,6 +757,7 @@ mod tests {
             }),
             fallback_source: None,
             fallback_reason: None,
+            fallback_time: None,
             candles: vec![CandlesView {
                 symbol: security,
                 period: KlinePeriod::Min3,
@@ -804,6 +812,7 @@ mod tests {
             quote_display: None,
             fallback_source: None,
             fallback_reason: None,
+            fallback_time: None,
             candles: vec![],
             errors: vec![MarketDataViewError {
                 scope: MarketDataViewErrorScope::Snapshot,
@@ -833,6 +842,7 @@ mod tests {
             quote_display: None,
             fallback_source: None,
             fallback_reason: None,
+            fallback_time: None,
             candles: vec![CandlesView {
                 symbol: security,
                 period: KlinePeriod::Min15,
@@ -882,6 +892,7 @@ mod tests {
             quote_display: None,
             fallback_source: None,
             fallback_reason: None,
+            fallback_time: None,
             candles: vec![],
             errors: vec![],
         };
@@ -940,6 +951,7 @@ mod tests {
                 "fallback=previous_trading_day fallback_reason=market_closed_snapshot_empty"
                     .to_string(),
             ),
+            fallback_time: Some("2026-06-26 16:00:00".to_string()),
             candles: vec![],
             errors: vec![MarketDataViewError {
                 scope: MarketDataViewErrorScope::Snapshot,
@@ -952,7 +964,10 @@ mod tests {
         assert_eq!(row.last, "123.45");
         assert_eq!(row.change, "-");
         assert_eq!(row.change_rate, "-");
-        assert_eq!(row.snapshot_source, "PrevDay");
+        assert_eq!(row.snapshot_source, "PrevDay 2026-06-26 16:00:00");
+        assert!(model.details[0]
+            .errors
+            .contains(&"fallback_time=2026-06-26 16:00:00".to_string()));
         assert!(model.details[0]
             .errors
             .iter()
@@ -988,6 +1003,7 @@ mod tests {
             }),
             fallback_source: None,
             fallback_reason: None,
+            fallback_time: None,
             candles: vec![],
             errors: vec![],
         };
@@ -1010,6 +1026,7 @@ mod tests {
             quote_display: None,
             fallback_source: None,
             fallback_reason: None,
+            fallback_time: None,
             candles: vec![CandlesView {
                 symbol: security,
                 period: KlinePeriod::Min3,
@@ -1073,6 +1090,7 @@ mod tests {
             }),
             fallback_source: None,
             fallback_reason: None,
+            fallback_time: None,
             candles: vec![],
             errors: vec![],
         };
@@ -1142,6 +1160,7 @@ mod tests {
             quote_display: None,
             fallback_source: None,
             fallback_reason: None,
+            fallback_time: None,
             candles: vec![],
             errors: vec![],
         };
@@ -1176,6 +1195,7 @@ mod tests {
             quote_display: None,
             fallback_source: None,
             fallback_reason: None,
+            fallback_time: None,
             candles: vec![],
             errors: vec![],
         };
@@ -1212,6 +1232,7 @@ mod tests {
             quote_display: None,
             fallback_source: None,
             fallback_reason: None,
+            fallback_time: None,
             candles: vec![CandlesView {
                 symbol: Security::new(Market::Us, "AAPL"),
                 period: KlinePeriod::Min3,
@@ -1265,6 +1286,7 @@ mod tests {
             quote_display: None,
             fallback_source: None,
             fallback_reason: None,
+            fallback_time: None,
             candles: vec![],
             errors: vec![],
         };
@@ -1275,6 +1297,7 @@ mod tests {
             quote_display: None,
             fallback_source: None,
             fallback_reason: None,
+            fallback_time: None,
             candles: vec![],
             errors: vec![MarketDataViewError {
                 scope: MarketDataViewErrorScope::Snapshot,
@@ -1324,6 +1347,7 @@ mod tests {
             quote_display: None,
             fallback_source: None,
             fallback_reason: None,
+            fallback_time: None,
             candles: vec![CandlesView {
                 symbol: Security::new(Market::Us, "MSFT"),
                 period: KlinePeriod::Min3,
@@ -1354,6 +1378,7 @@ mod tests {
             quote_display: None,
             fallback_source: None,
             fallback_reason: None,
+            fallback_time: None,
             candles: vec![],
             errors: vec![],
         };
@@ -1364,6 +1389,7 @@ mod tests {
             quote_display: None,
             fallback_source: None,
             fallback_reason: None,
+            fallback_time: None,
             candles: vec![],
             errors: vec![],
         };

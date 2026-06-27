@@ -172,6 +172,20 @@ fn tui_previous_day_fallback_acceptance_helper_exists() {
 }
 
 #[test]
+fn tui_previous_day_fallback_date_acceptance_helper_exists() {
+    let alt_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .map(|p| p.join("scripts/phase209_previous_trading_day_fallback_date_acceptance.sh"))
+        .unwrap_or_else(|| {
+            repo_root().join("../scripts/phase209_previous_trading_day_fallback_date_acceptance.sh")
+        });
+    assert!(
+        alt_path.exists(),
+        "Phase 209 helper script must exist at scripts/phase209_previous_trading_day_fallback_date_acceptance.sh"
+    );
+}
+
+#[test]
 fn tui_preferences_acceptance_helper_exists() {
     let alt_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()

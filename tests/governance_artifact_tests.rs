@@ -165,6 +165,17 @@ fn market_data_view_doc_contains_phase208_previous_day_fallback() {
     assert!(content.contains("intraday previous-session fallback not implemented"));
 }
 
+#[test]
+fn market_data_view_doc_contains_phase209_fallback_date_policy() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/market_data_view_baseline.md");
+    let content = std::fs::read_to_string(&path).unwrap_or_default();
+    assert!(content.contains("fallback_time"));
+    assert!(content.contains("selected_bar="));
+    assert!(content.contains("fallback_date_unverified"));
+    assert!(content.contains("no independent exchange holiday calendar"));
+}
+
 // --- TUI baseline doc guards ---
 
 #[test]
@@ -445,6 +456,15 @@ fn tui_acceptance_checklist_references_phase208() {
 }
 
 #[test]
+fn tui_acceptance_checklist_references_phase209() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/tui_acceptance_checklist.md");
+    let content = std::fs::read_to_string(&path).unwrap_or_default();
+    assert!(content.contains("phase209_previous_trading_day_fallback_date_acceptance.sh"));
+    assert!(content.contains("fallback_time"));
+}
+
+#[test]
 fn tui_baseline_doc_contains_phase207_layout_policy() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("docs/tui_read_only_client_baseline.md");
@@ -490,6 +510,17 @@ fn tui_baseline_doc_contains_phase208_previous_day_display_policy() {
     assert!(content.contains("PrevDay"));
     assert!(content.contains("does not compute fallback prices"));
     assert!(content.contains("Qot_RequestHistoryKL = 3103"));
+}
+
+#[test]
+fn tui_baseline_doc_contains_phase209_fallback_date_visibility_policy() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("docs/tui_read_only_client_baseline.md");
+    let content = std::fs::read_to_string(&path).unwrap_or_default();
+    assert!(content.contains("fallback_time"));
+    assert!(content.contains("PrevDay <date/time>"));
+    assert!(content.contains("does not compute fallback prices"));
+    assert!(content.contains("fallback_date_unverified"));
 }
 
 #[test]

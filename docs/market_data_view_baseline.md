@@ -99,7 +99,8 @@ All existing `KlinePeriod` variants are supported. The following periods have be
 |---|---|
 | `snapshot_source` | Cache / OpenD from existing `GetSnapshot` path |
 | `fallback_source` | `PreviousTradingDayHistory` when closed/unknown-market fallback populates quote display from daily history |
-| `fallback_reason` | Structured diagnostic string such as `fallback=previous_trading_day fallback_reason=market_closed_snapshot_empty` |
+| `fallback_time` | Exact selected daily K-line bar time/date used for fallback, copied from `CandleView.time` |
+| `fallback_reason` | Structured diagnostic string such as `fallback=previous_trading_day fallback_reason=market_closed_snapshot_empty selected_bar=2026-06-26 16:00:00` |
 | `candle status` | `FeedDataStatus` from existing `CandlesView` path |
 | `watchlist_source` | Always `CurrentDaemonWatchlistSnapshot` |
 
@@ -108,13 +109,24 @@ All existing `KlinePeriod` variants are supported. The following periods have be
 When market state is `Closed`, `AfterHours`, `Halted`, or otherwise mapped to not-open, and the normal view has no usable live quote/candle data for a symbol, the daemon attempts a read-only daily historical fallback:
 
 1. Fetch daily K-line history through existing `Qot_RequestHistoryKL = 3103` cache/fetch path.
-2. If the latest completed daily bar is available, set `MarketDataQuoteDisplay.last` to that bar's close.
-3. If two completed daily bars are available, compute `change` and `change_rate` daemon-side from previous close to latest close.
-4. If only one daily bar is available, expose last/close only and leave `change`/`change_rate` absent.
-5. Set `fallback_source = PreviousTradingDayHistory` and a `fallback_reason` diagnostic.
-6. If no daily history is available, return explicit diagnostic `previous trading day fallback: no daily history data`.
+2. Parse the daily bar date from `CandleView.time` using the documented/project-observed `YYYY-MM-DD` prefix (for example `2026-06-26` or `2026-06-26 16:00:00`).
+3. Determine the latest eligible completed US daily bar date from current Eastern Time:
+   - Saturday/Sunday selects the prior Friday.
+   - Weekday pre-open selects the prior market weekday.
+   - Weekday post-close may select today's completed bar.
+4. Exclude bars after the latest eligible completed date and select the latest remaining bar deterministically, sorting returned bars by parsed date first.
+5. Expose the selected bar's exact `CandleView.time` as `fallback_time`.
+6. Include the selected bar date/time in `fallback_reason` as `selected_bar=...` and include `latest_allowed_bar=...`.
+7. Set `MarketDataQuoteDisplay.last` to the selected bar close.
+8. If a previous eligible daily bar exists, compute `change` and `change_rate` daemon-side from previous close to selected close.
+9. If only one eligible daily bar is available, expose last/close only and leave `change`/`change_rate` absent.
+10. Set `fallback_source = PreviousTradingDayHistory`.
+11. If no daily history is available, return explicit diagnostic `previous trading day fallback: no daily history data`.
+12. If a daily bar time cannot be parsed/validated, do not silently present it as confirmed previous-trading-day data; return an explicit `fallback_date_unverified` diagnostic and leave fallback quote display absent.
 
-Unknown market state currently attempts the same read-only fallback and includes `market_state_unknown_snapshot_empty` in `fallback_reason`.
+Unknown market state currently attempts the same read-only fallback and includes `market_state_unknown_snapshot_empty` in `fallback_reason`; when fallback succeeds, it still includes `fallback_time` and `selected_bar=...`.
+
+Date correctness limitation: there is no independent exchange holiday calendar in this phase. The daemon relies on OpenD's returned historical daily bars plus weekend/pre-open/post-close gating to avoid using an arbitrary latest returned bar or an unfinished current-day bar.
 
 Intraday previous-session fallback for 3m/15m/1h is intentionally not implemented in this phase. When fallback is attempted and intraday periods remain empty, the diagnostic is explicit:
 
@@ -123,6 +135,8 @@ closed market: intraday previous-session fallback not implemented
 ```
 
 The daemon must not leave misleading `NotRequested` diagnostics for fallback paths it attempted or intentionally limited.
+
+Fallback source alone is insufficient for operator trust; clients must surface `fallback_time` or the selected-bar diagnostic so the operator can see which trading date is displayed.
 
 ## Read-only guarantees
 

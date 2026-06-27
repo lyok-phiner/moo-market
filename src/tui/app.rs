@@ -536,6 +536,7 @@ mod tests {
                     }),
                     fallback_source: None,
                     fallback_reason: None,
+                    fallback_time: None,
                     candles: vec![
                         CandlesView {
                             symbol: security.clone(),
@@ -608,6 +609,7 @@ mod tests {
                     }),
                     fallback_source: None,
                     fallback_reason: None,
+                    fallback_time: None,
                     candles: vec![CandlesView {
                         symbol: security,
                         period: crate::KlinePeriod::Min15,

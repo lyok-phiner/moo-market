@@ -7413,11 +7413,10 @@ async fn closed_market_empty_snapshot_triggers_previous_day_fallback_close_only(
         entry.fallback_source,
         Some(moo::MarketDataFallbackSource::PreviousTradingDayHistory)
     );
-    assert!(entry
-        .fallback_reason
-        .as_deref()
-        .unwrap_or_default()
-        .contains("fallback_reason=market_closed_snapshot_empty"));
+    assert_eq!(entry.fallback_time.as_deref(), Some("2026-06-26 16:00:00"));
+    let fallback_reason = entry.fallback_reason.as_deref().unwrap_or_default();
+    assert!(fallback_reason.contains("fallback_reason=market_closed_snapshot_empty"));
+    assert!(fallback_reason.contains("selected_bar=2026-06-26 16:00:00"));
     let display = entry
         .quote_display
         .as_ref()
@@ -7427,7 +7426,7 @@ async fn closed_market_empty_snapshot_triggers_previous_day_fallback_close_only(
     assert!(display.change_rate.is_none());
     assert!(entry.errors.iter().any(|error| error
         .message
-        .contains("previous trading day fallback: close only")));
+        .contains("previous trading day fallback: selected_bar=2026-06-26 16:00:00 close only")));
     assert!(entry.errors.iter().any(|error| error
         .message
         .contains("intraday previous-session fallback not implemented")));
@@ -7478,6 +7477,93 @@ async fn previous_day_two_daily_bars_compute_change_daemon_side() {
     assert_eq!(display.last.as_deref(), Some("110.000000"));
     assert_eq!(display.change.as_deref(), Some("10.000000"));
     assert_eq!(display.change_rate.as_deref(), Some("10.000000"));
+    assert_eq!(
+        view.results[0].fallback_time.as_deref(),
+        Some("2026-06-26 16:00:00")
+    );
+}
+
+#[tokio::test]
+async fn closed_market_out_of_order_daily_bars_select_latest_eligible_bar() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_get_results(vec![GetBasicQuoteResult {
+        security: us_aapl(),
+        quote: None,
+    }])
+    .await;
+    fake.set_market_states(vec![market_state(us_aapl(), moo::MarketStateKind::Closed)])
+        .await;
+    fake.set_history_results(vec![history_result(
+        us_aapl(),
+        KlinePeriod::Day,
+        vec![
+            candle("2026-06-26 16:00:00", "110.00"),
+            candle("2026-06-25 16:00:00", "100.00"),
+            candle("2026-06-29 09:30:00", "999.00"),
+        ],
+    )])
+    .await;
+    let service = Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+
+    let view = service
+        .get_market_data_view(vec![us_aapl()], vec![KlinePeriod::Min3])
+        .await;
+
+    let entry = &view.results[0];
+    let display = entry.quote_display.as_ref().expect("fallback display");
+    assert_eq!(entry.fallback_time.as_deref(), Some("2026-06-26 16:00:00"));
+    assert_eq!(display.last.as_deref(), Some("110.000000"));
+    assert_eq!(display.change.as_deref(), Some("10.000000"));
+    assert!(entry
+        .fallback_reason
+        .as_deref()
+        .unwrap_or_default()
+        .contains("selected_bar=2026-06-26 16:00:00"));
+}
+
+#[tokio::test]
+async fn closed_market_unparsable_daily_bar_time_returns_explicit_diagnostic() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_get_results(vec![GetBasicQuoteResult {
+        security: us_aapl(),
+        quote: None,
+    }])
+    .await;
+    fake.set_market_states(vec![market_state(us_aapl(), moo::MarketStateKind::Closed)])
+        .await;
+    fake.set_history_results(vec![history_result(
+        us_aapl(),
+        KlinePeriod::Day,
+        vec![candle("bad-time", "110.00")],
+    )])
+    .await;
+    let service = Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+
+    let view = service
+        .get_market_data_view(vec![us_aapl()], vec![KlinePeriod::Min3])
+        .await;
+
+    let entry = &view.results[0];
+    assert!(entry.quote_display.is_none());
+    assert!(entry.fallback_source.is_none());
+    assert!(entry.fallback_time.is_none());
+    assert!(entry
+        .fallback_reason
+        .as_deref()
+        .unwrap_or_default()
+        .contains("fallback_date_unverified"));
+    assert!(entry
+        .errors
+        .iter()
+        .any(|error| error.message.contains("fallback_date_unverified")));
 }
 
 #[tokio::test]
@@ -7594,11 +7680,16 @@ async fn unknown_market_state_attempts_fallback_with_explicit_diagnostic() {
             .and_then(|display| display.last.as_deref()),
         Some("125.000000")
     );
-    assert!(view.results[0]
+    assert_eq!(
+        view.results[0].fallback_time.as_deref(),
+        Some("2026-06-26 16:00:00")
+    );
+    let reason = view.results[0]
         .fallback_reason
         .as_deref()
-        .unwrap_or_default()
-        .contains("market_state_unknown_snapshot_empty"));
+        .unwrap_or_default();
+    assert!(reason.contains("market_state_unknown_snapshot_empty"));
+    assert!(reason.contains("selected_bar=2026-06-26 16:00:00"));
 }
 
 #[tokio::test]
@@ -7638,6 +7729,10 @@ async fn get_watchlist_market_data_view_receives_previous_day_fallback() {
     assert_eq!(
         view.view.results[0].fallback_source,
         Some(moo::MarketDataFallbackSource::PreviousTradingDayHistory)
+    );
+    assert_eq!(
+        view.view.results[0].fallback_time.as_deref(),
+        Some("2026-06-26 16:00:00")
     );
 }
 

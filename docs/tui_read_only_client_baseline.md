@@ -63,9 +63,9 @@ No other IPC requests are used or allowed.
 | Status panel | `DaemonStatus` from `GetStatus` |
 | Watchlist table rows | `WatchlistMarketDataView.view.results` |
 | Quote display (Last, Change, Change%) | `MarketDataQuoteDisplay` (backend-computed, including daemon-side previous trading day fallback when present) |
-| Source column | `snapshot_source` or daemon-provided `fallback_source` (`PrevDay` display label) |
+| Source column | `snapshot_source` or daemon-provided `fallback_source` plus `fallback_time` (`PrevDay <date/time>` display label when available) |
 | Candle columns | `CandlesView.items.len()` and status |
-| Selected-symbol detail | `MarketDataViewEntry` fields, including raw `fallback_reason` diagnostics |
+| Selected-symbol detail | `MarketDataViewEntry` fields, including `fallback_time` and raw `fallback_reason` diagnostics |
 | Group picker items | `WatchlistGroupsView.groups` + `symbol_count` |
 | `All` alias | TUI client alias for `group_name = None` |
 
@@ -309,12 +309,17 @@ TUI behavior:
 
 - displays daemon-provided `MarketDataQuoteDisplay.last/change/change_rate`
 - displays `fallback_source = PreviousTradingDayHistory` as `PrevDay` in the Source column
-- displays raw `fallback_reason` diagnostics in selected-symbol detail
+- when daemon provides `fallback_time`, displays it in the source label as `PrevDay <date/time>` and in selected-symbol detail as `fallback_time=<date/time>`
+- displays raw `fallback_reason` diagnostics in selected-symbol detail, including `selected_bar=<date/time>` when provided
 - does not compute fallback prices, changes, percentages, candles, or dates
 - does not call any additional IPC beyond `GetWatchlistMarketDataView`
 - does not call OpenD, subscribe, refresh, or ensure feeds
 
-Daemon fallback uses `Qot_RequestHistoryKL = 3103`. Intraday previous-session fallback is currently explicit-limitation only when unavailable:
+Daemon fallback uses `Qot_RequestHistoryKL = 3103`. `Qot_GetKL = 3110` remains prohibited for daemon fallback. The daemon selects a deterministic completed daily bar and exposes its exact `fallback_time`; fallback source alone is not considered sufficient visibility.
+
+Date policy limitation: there is no independent exchange holiday calendar in this phase. The daemon relies on OpenD historical daily bars plus weekend/pre-open/post-close gating. If a daily bar date cannot be parsed/validated, daemon returns an explicit `fallback_date_unverified` diagnostic rather than silently presenting it as confirmed previous-trading-day data.
+
+Intraday previous-session fallback is currently explicit-limitation only when unavailable:
 
 ```text
 closed market: intraday previous-session fallback not implemented
