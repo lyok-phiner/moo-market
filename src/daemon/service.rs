@@ -813,21 +813,6 @@ impl DaemonService {
         }
     }
 
-    pub async fn refresh_configured_watchlist_and_subscribe(
-        &self,
-    ) -> Result<WatchlistSnapshot, MooError> {
-        let (groups, max_groups, mode) = {
-            let inner = self.inner.lock().await;
-            (
-                inner.watchlist_groups.clone(),
-                inner.watchlist_max_groups,
-                inner.watchlist_bootstrap_mode.clone(),
-            )
-        };
-        self.refresh_watchlist_and_subscribe(&groups, max_groups, mode)
-            .await
-    }
-
     /// Runtime market-state-gated watchlist refresh.
     /// Refreshes watchlist from OpenD, builds candidate universe, queries
     /// Qot_GetMarketState = 3223, and subscribes only Open symbols.
@@ -2469,9 +2454,9 @@ impl DaemonService {
         group_name: &str,
         op: WatchlistModifyOp,
         securities: Vec<Security>,
-        groups: &WatchlistGroupSelection,
-        max_groups: usize,
-        mode: WatchlistBootstrapMode,
+        _groups: &WatchlistGroupSelection,
+        _max_groups: usize,
+        _mode: WatchlistBootstrapMode,
     ) -> Result<WatchlistSnapshot, MooError> {
         if !self.inner.lock().await.enable_watchlist_write {
             return Err(MooError::InvalidConfig(
@@ -2480,8 +2465,8 @@ impl DaemonService {
             ));
         }
         modify_watchlist(self.client.as_ref(), group_name, op, securities).await?;
-        self.refresh_watchlist_and_subscribe(groups, max_groups, mode)
-            .await
+        self.refresh_watchlist_runtime().await?;
+        Ok(self.watchlist_snapshot().await)
     }
 
     pub async fn validate_configured_custom_group(
@@ -2514,8 +2499,8 @@ impl DaemonService {
             ));
         }
         let result = add_symbols_to_custom_group(self.client.as_ref(), group_name, symbols).await?;
-        // Refresh internal watchlist snapshot so GetWatchlistView returns up-to-date data
-        self.refresh_configured_watchlist_and_subscribe().await?;
+        // Refresh internal watchlist snapshot and run market-state-gated refresh
+        self.refresh_watchlist_runtime().await?;
         Ok(result)
     }
 
@@ -2532,8 +2517,8 @@ impl DaemonService {
         }
         let result =
             remove_symbols_from_custom_group(self.client.as_ref(), group_name, symbols).await?;
-        // Refresh internal watchlist snapshot so GetWatchlistView returns up-to-date data
-        self.refresh_configured_watchlist_and_subscribe().await?;
+        // Refresh internal watchlist snapshot and run market-state-gated refresh
+        self.refresh_watchlist_runtime().await?;
         Ok(result)
     }
 

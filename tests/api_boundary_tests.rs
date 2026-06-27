@@ -181,10 +181,10 @@ fn architecture_guard_daemon_no_gui_patterns() {
     if daemon_path.exists() {
         let source = std::fs::read_to_string(&daemon_path)
             .unwrap_or_else(|e| panic!("failed to read {}: {e}", daemon_path.display()));
-        // Daemon should still have watchlist refresh after custom group mutation
+        // Daemon must use market-state-gated runtime refresh, not unconditional subscribe
         assert!(
-            source.contains("refresh_configured_watchlist_and_subscribe"),
-            "daemon must still refresh watchlist after custom group mutation"
+            source.contains("refresh_watchlist_runtime"),
+            "daemon must use market-state-gated runtime refresh after custom group mutation"
         );
     }
 }
@@ -206,10 +206,25 @@ fn runtime_watchlist_refresh_method_exists() {
             source.contains("pub async fn refresh_watchlist_runtime"),
             "daemon must have runtime market-state-gated watchlist refresh method"
         );
-        // The old unconditional subscribe path must not be used by runtime refresh handler
+        // The legacy unconditional subscribe path (refresh_configured_watchlist_and_subscribe)
+        // must NOT exist — it has been removed in Phase 169.
         assert!(
-            source.contains("refresh_configured_watchlist_and_subscribe"),
-            "old refresh method must still exist for backward compatibility"
+            !source.contains("refresh_configured_watchlist_and_subscribe"),
+            "legacy unconditional subscribe method must not exist"
+        );
+        // Production code must not call refresh_watchlist_and_subscribe directly.
+        // (Tests may still use it.)
+        // The method definition exists but custom group mutation handlers should use
+        // refresh_watchlist_runtime, not the legacy path.
+        assert!(
+            source.contains("pub async fn refresh_watchlist_and_subscribe"),
+            "refresh_watchlist_and_subscribe method must still exist for test compatibility"
+        );
+        // Ensure custom group mutation handlers don't use it
+        assert!(
+            !source.contains("add_symbols_to_configured_custom_group")
+                || source.lines().filter(|l| l.contains("refresh_watchlist_runtime")).count() >= 2,
+            "custom group mutation handlers must use refresh_watchlist_runtime, not the legacy path"
         );
     }
 }
