@@ -297,3 +297,62 @@ fn tui_acceptance_checklist_marks_phase192_historical() {
         );
     }
 }
+
+#[test]
+fn tui_acceptance_checklist_references_phase202() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/tui_acceptance_checklist.md");
+    if path.exists() {
+        let content = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            content.contains("phase202_tui_launch_options_acceptance.sh"),
+            "TUI acceptance checklist must reference phase202"
+        );
+    }
+}
+
+#[test]
+fn tui_baseline_doc_contains_launch_options() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("docs/tui_read_only_client_baseline.md");
+    if path.exists() {
+        let content = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            content.contains("--socket"),
+            "TUI baseline doc must contain --socket"
+        );
+        assert!(
+            content.contains("--group"),
+            "TUI baseline doc must contain --group"
+        );
+        assert!(
+            content.contains("--all"),
+            "TUI baseline doc must contain --all"
+        );
+        assert!(
+            content.contains("--help"),
+            "TUI baseline doc must contain --help"
+        );
+        assert!(
+            content.contains("Socket Precedence"),
+            "TUI baseline doc must contain socket precedence"
+        );
+        assert!(
+            content.contains("exits immediately without connecting"),
+            "TUI baseline doc must state --help exits without daemon connection"
+        );
+    }
+}
+
+#[test]
+fn tui_baseline_doc_launch_options_are_read_only() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("docs/tui_read_only_client_baseline.md");
+    if path.exists() {
+        let content = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            content.contains("Launch options are parsed before any daemon connection"),
+            "TUI baseline doc must state launch options are local"
+        );
+    }
+}
