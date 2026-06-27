@@ -468,6 +468,7 @@ impl Default for Inner {
             diagnostics: crate::daemon::DaemonDiagnosticsStatus {
                 startup_feed_force_fail: false,
             },
+            feed_owners: std::collections::HashMap::new(),
         }
     }
 }
@@ -531,6 +532,11 @@ struct Inner {
     previous_refresh_universe: std::collections::HashSet<crate::Security>,
     /// Diagnostic override flags for operational safety visibility.
     diagnostics: crate::daemon::DaemonDiagnosticsStatus,
+    /// Per-security feed ownership labels.
+    feed_owners: std::collections::HashMap<
+        crate::Security,
+        std::collections::HashSet<crate::daemon::service::FeedOwnership>,
+    >,
 }
 
 impl DaemonService {
@@ -834,6 +840,11 @@ impl DaemonService {
                 Instant::now(),
             );
             inner.stats.opend_subscribe_requests += 1;
+            inner
+                .feed_owners
+                .entry(security.clone())
+                .or_insert_with(std::collections::HashSet::new)
+                .insert(FeedOwnership::Manual);
         }
 
         self.persist_current_subscriptions().await?;
@@ -954,6 +965,7 @@ impl DaemonService {
                     action = StartupFeedAction::SubscribeBasic;
                     self.restore_global_subscriptions(vec![(sym.clone(), crate::SubType::Basic)])
                         .await?;
+                    self.add_feed_owner(sym, FeedOwnership::StartupAuto).await;
                 }
                 MarketSessionState::Closed => {
                     closed_count += 1;
@@ -1007,38 +1019,28 @@ impl DaemonService {
             .cloned()
             .collect();
 
-        // For retained/eligible classification, check ownership of removed symbols
-        let subscription_keys: std::collections::HashSet<
-            crate::daemon::subscription_table::SubscriptionKey,
-        > = {
+        // For retained/eligible classification, use explicit feed ownership labels.
+        let feed_owners = {
             let inner = self.inner.lock().await;
-            inner.table.keys().iter().cloned().collect()
+            inner.feed_owners.clone()
         };
-        let restored_syms: std::collections::HashSet<crate::Security> = {
-            let inner = self.inner.lock().await;
-            inner
-                .restored_subscriptions
-                .iter()
-                .map(|k| k.security.clone())
-                .collect()
-        };
-
-        // We don't have per-subscription ownership tracking yet, so use heuristic:
-        // retained_by_manual = removed symbol present in active subscription table
-        // retained_by_persisted = removed symbol present in restored_subscriptions
-        // eligible_for_auto_release = removed symbol not in either
+        use crate::daemon::service::FeedOwnership;
         let mut retained_by_manual: Vec<crate::Security> = Vec::new();
         let mut retained_by_persisted: Vec<crate::Security> = Vec::new();
         let mut eligible_for_auto_release: Vec<crate::Security> = Vec::new();
 
         for sym in &removed {
-            let in_table = subscription_keys.iter().any(|k| k.security == *sym);
-            let in_restored = restored_syms.contains(sym);
-            if in_restored {
-                retained_by_persisted.push(sym.clone());
-            } else if in_table {
+            let owners = feed_owners.get(sym).cloned().unwrap_or_default();
+            if owners.contains(&FeedOwnership::Manual) {
                 retained_by_manual.push(sym.clone());
+            } else if owners.contains(&FeedOwnership::PersistedIntent) {
+                retained_by_persisted.push(sym.clone());
+            } else if owners.contains(&FeedOwnership::StartupAuto)
+                || owners.contains(&FeedOwnership::RuntimeRefreshAuto)
+            {
+                eligible_for_auto_release.push(sym.clone());
             } else {
+                // No known owner — safe default: eligible for release
                 eligible_for_auto_release.push(sym.clone());
             }
         }
@@ -1133,6 +1135,16 @@ impl DaemonService {
             }
         }
         let restored_candidates = extra_candidates.len();
+        // Label persisted intent candidates (even if not Open — ownership marks intent)
+        for sym in extra_candidates {
+            self.inner
+                .lock()
+                .await
+                .feed_owners
+                .entry(sym.clone())
+                .or_insert_with(std::collections::HashSet::new)
+                .insert(FeedOwnership::PersistedIntent);
+        }
         if symbols.is_empty() {
             return Ok(StartupFeedAcquisitionResult {
                 total_candidates: 0,
@@ -1173,6 +1185,7 @@ impl DaemonService {
                     action = StartupFeedAction::SubscribeBasic;
                     self.restore_global_subscriptions(vec![(sym.clone(), crate::SubType::Basic)])
                         .await?;
+                    self.add_feed_owner(sym, FeedOwnership::StartupAuto).await;
                 }
                 MarketSessionState::Closed => {
                     closed_count += 1;
@@ -1221,6 +1234,31 @@ impl DaemonService {
 
         self.inner.lock().await.startup_feed_result = StartupFeedStatus::Success(result.clone());
         Ok(result)
+    }
+
+    /// Add a feed ownership label for a security.
+    async fn add_feed_owner(&self, security: &crate::Security, owner: FeedOwnership) {
+        self.inner
+            .lock()
+            .await
+            .feed_owners
+            .entry(security.clone())
+            .or_insert_with(std::collections::HashSet::new)
+            .insert(owner);
+    }
+
+    /// Remove a feed ownership label for a security.
+    #[allow(dead_code)]
+    async fn remove_feed_owner(&self, security: &crate::Security, owner: FeedOwnership) {
+        let mut inner = self.inner.lock().await;
+        if let std::collections::hash_map::Entry::Occupied(mut entry) =
+            inner.feed_owners.entry(security.clone())
+        {
+            entry.get_mut().remove(&owner);
+            if entry.get().is_empty() {
+                entry.remove();
+            }
+        }
     }
 
     /// Set diagnostic override flags for operational safety visibility.
@@ -2687,6 +2725,10 @@ impl DaemonService {
                 .subscribe(vec![security], vec![sub_type])
                 .await?;
             self.inner.lock().await.stats.opend_subscribe_requests += 1;
+            // Label as persisted intent when called from startup restore path
+            // (called during startup feed acquisition with StartupAuto,
+            //  during runtime refresh with RuntimeRefreshAuto,
+            //  and during initial persisted subscription restore with PersistedIntent)
         }
         Ok(())
     }
