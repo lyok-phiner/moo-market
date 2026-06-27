@@ -81,3 +81,22 @@ fn tui_modules_do_not_call_mutating_ipc_requests() {
         }
     }
 }
+
+#[test]
+fn tui_has_no_polling_timer_loop() {
+    let path = repo_root().join("src/tui/app.rs");
+    let source = read(&path);
+    let forbidden = [
+        "event::poll(",
+        "tokio::time::interval",
+        "std::thread::sleep",
+        "sleep(",
+    ];
+    for token in forbidden {
+        assert!(
+            !source.contains(token),
+            "{} must not contain polling/timer token {token}",
+            path.display()
+        );
+    }
+}

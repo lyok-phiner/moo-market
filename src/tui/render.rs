@@ -32,14 +32,21 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
     let mut table_index = 1;
     if app.show_status() {
         let status_text = match app.state() {
-            ScreenState::Loaded(model) => format!(
-                "{} | subscriptions={} | subscribers={} | startup={} | last_refresh={}",
-                model.status.connection,
-                model.status.subscription_count,
-                model.status.subscriber_count,
-                model.status.startup_feed,
-                model.status.last_refresh,
-            ),
+            ScreenState::Loaded { model, last_error } => {
+                let mut text = format!(
+                    "{} | subscriptions={} | subscribers={} | startup={} | last_refresh={} | socket={}",
+                    model.status.connection,
+                    model.status.subscription_count,
+                    model.status.subscriber_count,
+                    model.status.startup_feed,
+                    model.status.last_refresh,
+                    app.socket_path(),
+                );
+                if let Some(error) = last_error {
+                    text.push_str(&format!(" | reload_error={error}"));
+                }
+                text
+            }
             ScreenState::Loading => "Loading daemon status...".to_string(),
             ScreenState::Error { message } => format!("Disconnected | {message}"),
         };
@@ -67,7 +74,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
             .style(Style::default().fg(Color::Red));
             frame.render_widget(error, chunks[table_index]);
         }
-        ScreenState::Loaded(model) => {
+        ScreenState::Loaded { model, .. } => {
             if let Some(message) = &model.empty_message {
                 let empty = Paragraph::new(message.as_str())
                     .block(Block::default().title("Watchlist").borders(Borders::ALL));

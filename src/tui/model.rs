@@ -1,7 +1,6 @@
-use crate::daemon::service::{RefreshStatus, StartupFeedStatus};
 use crate::{
     DaemonStatus, FeedDataStatus, GetSnapshotSource, KlinePeriod, Market, MarketDataViewEntry,
-    MarketDataViewErrorScope, WatchlistMarketDataView,
+    MarketDataViewErrorScope, RefreshStatus, StartupFeedStatus, WatchlistMarketDataView,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -181,20 +180,18 @@ mod tests {
             ticker_policy: TickerPolicyStats::default(),
             kline_policy: KlinePolicyStats::default(),
             timeline_policy: TimelinePolicyStats::default(),
-            startup_feed: StartupFeedStatus::Success(
-                crate::daemon::service::StartupFeedAcquisitionResult {
-                    total_candidates: 2,
-                    watchlist_candidates: 2,
-                    restored_candidates: 0,
-                    open: 2,
-                    closed: 0,
-                    unknown: 0,
-                    fallback: 0,
-                    subscribed: 2,
-                    skipped: 0,
-                    decisions: Vec::new(),
-                },
-            ),
+            startup_feed: StartupFeedStatus::Success(crate::StartupFeedAcquisitionResult {
+                total_candidates: 2,
+                watchlist_candidates: 2,
+                restored_candidates: 0,
+                open: 2,
+                closed: 0,
+                unknown: 0,
+                fallback: 0,
+                subscribed: 2,
+                skipped: 0,
+                decisions: Vec::new(),
+            }),
             diagnostics: DaemonDiagnosticsStatus {
                 startup_feed_force_fail: false,
             },

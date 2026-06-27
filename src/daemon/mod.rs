@@ -23,7 +23,8 @@ pub use lifecycle::{
 };
 pub use service::{
     DaemonEvent, DaemonQuoteClient, DaemonService, DaemonWatchlistClient, FeedOwnership,
-    RefreshWatchlistDiff, RefreshWatchlistResult, SubscriptionLease,
+    RefreshStatus, RefreshWatchlistDiff, RefreshWatchlistResult, StartupFeedAcquisitionResult,
+    StartupFeedFailure, StartupFeedFailureKind, StartupFeedStatus, SubscriptionLease,
 };
 pub use snapshot_cache::SnapshotCache;
 pub use stats::DaemonStats;

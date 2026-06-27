@@ -1,4 +1,4 @@
-use std::{io, time::Duration};
+use std::io;
 
 use crossterm::event::{self, Event};
 use ratatui::{backend::Backend, Terminal};
@@ -13,8 +13,13 @@ use super::{
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ScreenState {
     Loading,
-    Loaded(LoadedViewModel),
-    Error { message: String },
+    Loaded {
+        model: LoadedViewModel,
+        last_error: Option<String>,
+    },
+    Error {
+        message: String,
+    },
 }
 
 pub struct App {
@@ -44,12 +49,10 @@ impl App {
         self.load_initial();
         loop {
             terminal.draw(|frame| render::draw(frame, self))?;
-            if event::poll(Duration::from_millis(250))? {
-                if let Event::Key(key) = event::read()? {
-                    if let Some(action) = map_key_event(key) {
-                        if self.apply(action) {
-                            return Ok(());
-                        }
+            if let Event::Key(key) = event::read()? {
+                if let Some(action) = map_key_event(key) {
+                    if self.apply(action) {
+                        return Ok(());
                     }
                 }
             }
@@ -84,8 +87,14 @@ impl App {
     }
 
     pub fn reload(&mut self) {
+        let result = self.client.load_watchlist(self.current_group.clone());
+        self.apply_load_result(result);
+    }
+
+    pub fn apply_load_result(&mut self, result: Result<super::ipc::TuiLoadResult, String>) {
+        let previous_loaded = self.current_model().cloned();
         self.state = ScreenState::Loading;
-        match self.client.load_watchlist(self.current_group.clone()) {
+        match result {
             Ok(load) => {
                 let model = build_loaded_model("Connected", &load.status, &load.watchlist);
                 if model.rows.is_empty() {
@@ -93,11 +102,26 @@ impl App {
                 } else {
                     self.selected = self.selected.min(model.rows.len().saturating_sub(1));
                 }
-                self.state = ScreenState::Loaded(model);
+                self.state = ScreenState::Loaded {
+                    model,
+                    last_error: None,
+                };
             }
             Err(message) => {
-                self.selected = 0;
-                self.state = ScreenState::Error { message };
+                if let Some(model) = previous_loaded {
+                    if model.rows.is_empty() {
+                        self.selected = 0;
+                    } else {
+                        self.selected = self.selected.min(model.rows.len().saturating_sub(1));
+                    }
+                    self.state = ScreenState::Loaded {
+                        model,
+                        last_error: Some(message),
+                    };
+                } else {
+                    self.selected = 0;
+                    self.state = ScreenState::Error { message };
+                }
             }
         }
     }
@@ -114,14 +138,225 @@ impl App {
         &self.state
     }
 
+    pub fn current_model(&self) -> Option<&LoadedViewModel> {
+        match &self.state {
+            ScreenState::Loaded { model, .. } => Some(model),
+            ScreenState::Loading | ScreenState::Error { .. } => None,
+        }
+    }
+
+    pub fn last_error(&self) -> Option<&str> {
+        match &self.state {
+            ScreenState::Loaded { last_error, .. } => last_error.as_deref(),
+            ScreenState::Loading => None,
+            ScreenState::Error { message } => Some(message.as_str()),
+        }
+    }
+
     pub fn socket_path(&self) -> &str {
         self.client.socket_path()
     }
 
     fn rows_len(&self) -> usize {
         match &self.state {
-            ScreenState::Loaded(model) => model.rows.len(),
+            ScreenState::Loaded { model, .. } => model.rows.len(),
             ScreenState::Loading | ScreenState::Error { .. } => 0,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        daemon::{
+            BasicQuotePolicyStats, DaemonDiagnosticsStatus, DaemonStats, KlinePolicyStats,
+            OrderBookPolicyStats, TickerPolicyStats, TimelinePolicyStats,
+        },
+        BasicQuote, CandlesView, DaemonStatus, FeedDataStatus, GetSnapshotSource, Market,
+        MarketDataView, MarketDataViewEntry, RefreshStatus, Security, StartupFeedAcquisitionResult,
+        StartupFeedStatus, WatchlistMarketDataView, WatchlistMarketDataViewDiagnostics,
+        WatchlistMarketDataViewSource,
+    };
+
+    fn sample_status(subscription_count: usize, subscriber_count: usize) -> DaemonStatus {
+        DaemonStatus {
+            stats: DaemonStats::default(),
+            subscriber_count,
+            subscription_count,
+            pending_unsubscribe_count: 0,
+            basic_quote_policy: BasicQuotePolicyStats::default(),
+            order_book_policy: OrderBookPolicyStats::default(),
+            ticker_policy: TickerPolicyStats::default(),
+            kline_policy: KlinePolicyStats::default(),
+            timeline_policy: TimelinePolicyStats::default(),
+            startup_feed: StartupFeedStatus::Success(StartupFeedAcquisitionResult {
+                total_candidates: 2,
+                watchlist_candidates: 2,
+                restored_candidates: 0,
+                open: 2,
+                closed: 0,
+                unknown: 0,
+                fallback: 0,
+                subscribed: 2,
+                skipped: 0,
+                decisions: Vec::new(),
+            }),
+            diagnostics: DaemonDiagnosticsStatus {
+                startup_feed_force_fail: false,
+            },
+            last_refresh: RefreshStatus::NotRun,
+        }
+    }
+
+    fn sample_watchlist(symbols: &[&str]) -> WatchlistMarketDataView {
+        let results = symbols
+            .iter()
+            .map(|code| {
+                let security = Security::new(Market::Us, *code);
+                MarketDataViewEntry {
+                    security: security.clone(),
+                    snapshot: Some(BasicQuote {
+                        security: security.clone(),
+                        name: Some((*code).to_string()),
+                        is_suspended: false,
+                        cur_price: 100.0,
+                        last_close_price: 99.0,
+                        open_price: 99.5,
+                        high_price: 100.5,
+                        low_price: 98.5,
+                        volume: 10,
+                        turnover: 1000.0,
+                        turnover_rate: 0.1,
+                        amplitude: 0.2,
+                        update_time: Some("2026-06-27 12:00:00".to_string()),
+                        update_timestamp: Some(1.0),
+                    }),
+                    snapshot_source: Some(GetSnapshotSource::OpenD),
+                    candles: vec![
+                        CandlesView {
+                            symbol: security.clone(),
+                            period: crate::KlinePeriod::Min3,
+                            items: Vec::new(),
+                            freshness: None,
+                            status: FeedDataStatus::SubscribedNoData,
+                        },
+                        CandlesView {
+                            symbol: security.clone(),
+                            period: crate::KlinePeriod::Min15,
+                            items: Vec::new(),
+                            freshness: None,
+                            status: FeedDataStatus::SubscribedNoData,
+                        },
+                        CandlesView {
+                            symbol: security,
+                            period: crate::KlinePeriod::Min60,
+                            items: Vec::new(),
+                            freshness: None,
+                            status: FeedDataStatus::SubscribedNoData,
+                        },
+                    ],
+                    errors: Vec::new(),
+                }
+            })
+            .collect();
+
+        WatchlistMarketDataView {
+            symbol_count: symbols.len(),
+            view: MarketDataView { results },
+            diagnostics: WatchlistMarketDataViewDiagnostics {
+                watchlist_source: WatchlistMarketDataViewSource::CurrentDaemonWatchlistSnapshot,
+                group_name: None,
+                group_found: true,
+                total_candidates: symbols.len(),
+                deduped_symbols: symbols.len(),
+            },
+        }
+    }
+
+    fn load_result(symbols: &[&str]) -> super::super::ipc::TuiLoadResult {
+        super::super::ipc::TuiLoadResult {
+            status: sample_status(4, 2),
+            watchlist: sample_watchlist(symbols),
+        }
+    }
+
+    #[test]
+    fn app_state_initial_load_success() {
+        let client = TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        app.apply_load_result(Ok(load_result(&["AAPL", "NVDA"])));
+        match app.state() {
+            ScreenState::Loaded { model, last_error } => {
+                assert_eq!(model.rows.len(), 2);
+                assert!(last_error.is_none());
+            }
+            other => panic!("expected loaded state, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn app_state_initial_load_failure() {
+        let client = TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        app.apply_load_result(Err("offline".to_string()));
+        match app.state() {
+            ScreenState::Error { message } => assert_eq!(message, "offline"),
+            other => panic!("expected error state, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn reload_failure_preserves_previous_rows() {
+        let client = TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        app.apply_load_result(Ok(load_result(&["AAPL", "NVDA"])));
+        app.apply_load_result(Err("reload failed".to_string()));
+        match app.state() {
+            ScreenState::Loaded { model, last_error } => {
+                assert_eq!(model.rows.len(), 2);
+                assert_eq!(last_error.as_deref(), Some("reload failed"));
+            }
+            other => panic!("expected loaded state with preserved rows, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn selection_remains_in_bounds_after_reload() {
+        let client = TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        app.apply_load_result(Ok(load_result(&["AAPL", "NVDA", "MSFT"])));
+        app.apply(super::super::input::Action::MoveDown);
+        app.apply(super::super::input::Action::MoveDown);
+        assert_eq!(app.selected(), 2);
+        app.apply_load_result(Ok(load_result(&["AAPL"])));
+        assert_eq!(app.selected(), 0);
+    }
+
+    #[test]
+    fn toggle_status_and_quit_are_hardened() {
+        let client = TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        assert!(app.show_status());
+        assert!(!app.apply(super::super::input::Action::ToggleStatus));
+        assert!(!app.show_status());
+        assert!(app.apply(super::super::input::Action::Quit));
+    }
+
+    #[test]
+    fn empty_watchlist_state_is_loaded_not_error() {
+        let client = TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        app.apply_load_result(Ok(load_result(&[])));
+        match app.state() {
+            ScreenState::Loaded { model, .. } => {
+                assert!(model.rows.is_empty());
+                assert_eq!(
+                    model.empty_message.as_deref(),
+                    Some("No watchlist symbols available")
+                );
+            }
+            other => panic!("expected loaded empty state, got {other:?}"),
         }
     }
 }
