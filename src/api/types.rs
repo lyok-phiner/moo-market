@@ -682,6 +682,10 @@ pub enum WatchlistMarketDataViewSource {
 pub struct WatchlistMarketDataViewDiagnostics {
     pub watchlist_source: WatchlistMarketDataViewSource,
     pub group_name: Option<String>,
+    /// Whether the named group exists in the watchlist snapshot.
+    /// Always true when group_name is None (all-groups query).
+    /// May be false when the named group is not found.
+    pub group_found: bool,
     pub total_candidates: usize,
     pub deduped_symbols: usize,
 }

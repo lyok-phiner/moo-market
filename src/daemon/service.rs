@@ -3227,6 +3227,13 @@ impl DaemonService {
     ) -> crate::WatchlistMarketDataView {
         // Read current watchlist snapshot
         let snapshot = self.watchlist_snapshot().await;
+        let group_found = match group_name {
+            Some(ref name) => snapshot
+                .items
+                .iter()
+                .any(|item| item.groups.iter().any(|g| g == name)),
+            None => true,
+        };
         let candidates: Vec<crate::Security> = if let Some(ref name) = group_name {
             snapshot
                 .items
@@ -3259,6 +3266,7 @@ impl DaemonService {
                 watchlist_source:
                     crate::WatchlistMarketDataViewSource::CurrentDaemonWatchlistSnapshot,
                 group_name,
+                group_found,
                 total_candidates,
                 deduped_symbols,
             },

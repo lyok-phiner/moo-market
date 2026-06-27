@@ -1045,6 +1045,7 @@ fn watchlist_market_data_view_response_serde() {
     let diagnostics = WatchlistMarketDataViewDiagnostics {
         watchlist_source: WatchlistMarketDataViewSource::CurrentDaemonWatchlistSnapshot,
         group_name: None,
+        group_found: true,
         total_candidates: 2,
         deduped_symbols: 2,
     };

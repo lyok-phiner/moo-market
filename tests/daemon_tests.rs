@@ -7261,3 +7261,103 @@ async fn watchlist_market_data_view_diagnostics_reports_source() {
     );
     assert_eq!(result.diagnostics.group_name, None);
 }
+
+#[tokio::test]
+async fn watchlist_market_data_view_diagnostics_group_found() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+
+    // All-groups query should have group_found = true
+    let result = service
+        .get_watchlist_market_data_view(None, vec![KlinePeriod::Min3])
+        .await;
+    assert!(
+        result.diagnostics.group_found,
+        "all-groups query should have group_found=true"
+    );
+}
+
+#[tokio::test]
+async fn watchlist_market_data_view_missing_group_found_false() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+
+    // Request a non-existent group
+    let result = service
+        .get_watchlist_market_data_view(Some("NonExistentGroup".into()), vec![KlinePeriod::Min3])
+        .await;
+
+    assert!(
+        !result.diagnostics.group_found,
+        "non-existent group should have group_found=false"
+    );
+    assert_eq!(result.diagnostics.total_candidates, 0);
+    assert_eq!(result.symbol_count, 0);
+}
+
+#[tokio::test]
+async fn watchlist_market_data_view_does_not_mutate_feed_owners() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let tmp_path = std::env::temp_dir().join("moo-test-wmdv-owners.json");
+    let _ = std::fs::remove_file(&tmp_path);
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        tmp_path.clone(),
+        Duration::from_secs(60),
+    ));
+
+    // Add a feed owner
+    service
+        .test_add_feed_owner(us_aapl(), moo::daemon::service::FeedOwnership::Manual)
+        .await;
+    let owners_before = service.test_get_feed_owners(&us_aapl()).await;
+
+    let _result = service
+        .get_watchlist_market_data_view(None, vec![KlinePeriod::Min3])
+        .await;
+
+    let owners_after = service.test_get_feed_owners(&us_aapl()).await;
+    assert_eq!(
+        owners_before, owners_after,
+        "feed ownership must not mutate"
+    );
+    let _ = std::fs::remove_file(&tmp_path);
+}
+
+#[tokio::test]
+async fn watchlist_market_data_view_does_not_mutate_restored() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let tmp_path = std::env::temp_dir().join("moo-test-wmdv-restored.json");
+    let _ = std::fs::remove_file(&tmp_path);
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        tmp_path.clone(),
+        Duration::from_secs(60),
+    ));
+
+    service
+        .test_add_restored_subscription(us_aapl(), moo::SubType::Basic)
+        .await;
+    let before = service
+        .test_is_restored_subscription(&us_aapl(), moo::SubType::Basic)
+        .await;
+
+    let _result = service
+        .get_watchlist_market_data_view(None, vec![KlinePeriod::Min3])
+        .await;
+
+    let after = service
+        .test_is_restored_subscription(&us_aapl(), moo::SubType::Basic)
+        .await;
+    assert!(before, "precondition: restored subscription should exist");
+    assert!(after, "restored subscription must not be removed");
+    let _ = std::fs::remove_file(&tmp_path);
+}
