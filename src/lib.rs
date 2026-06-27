@@ -19,8 +19,10 @@ pub use api::{
     SubType, SymbolDisplay, SymbolFeedStatus, SymbolView, SymbolViewWarning, TickDirection,
     TickerItemView, TickerView, TimelinePointView, TimelineView, WatchlistGroup,
     WatchlistGroupType, WatchlistGroupTypeFilter, WatchlistGroupView, WatchlistIgnoreReason,
-    WatchlistItem, WatchlistLoadStatus, WatchlistModifyOp, WatchlistSecurityType,
-    WatchlistSnapshot, WatchlistSource, WatchlistSymbolView, WatchlistView, WatchlistWarning,
+    WatchlistItem, WatchlistLoadStatus, WatchlistMarketDataView,
+    WatchlistMarketDataViewDiagnostics, WatchlistMarketDataViewSource, WatchlistModifyOp,
+    WatchlistSecurityType, WatchlistSnapshot, WatchlistSource, WatchlistSymbolView, WatchlistView,
+    WatchlistWarning,
 };
 pub use config::MooConfig;
 pub use daemon::{

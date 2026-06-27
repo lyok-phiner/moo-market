@@ -667,3 +667,29 @@ pub struct MarketDataViewEntry {
 pub struct MarketDataView {
     pub results: Vec<MarketDataViewEntry>,
 }
+
+// ── WatchlistMarketDataView types ─────────────────────────────────────
+
+/// Source of the watchlist snapshot used for a market-data view.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum WatchlistMarketDataViewSource {
+    /// Symbols were derived from the current daemon in-memory watchlist snapshot.
+    CurrentDaemonWatchlistSnapshot,
+}
+
+/// Diagnostics for a watchlist-derived market-data view.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct WatchlistMarketDataViewDiagnostics {
+    pub watchlist_source: WatchlistMarketDataViewSource,
+    pub group_name: Option<String>,
+    pub total_candidates: usize,
+    pub deduped_symbols: usize,
+}
+
+/// Watchlist-derived market-data view combining snapshot and candles.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct WatchlistMarketDataView {
+    pub view: MarketDataView,
+    pub symbol_count: usize,
+    pub diagnostics: WatchlistMarketDataViewDiagnostics,
+}

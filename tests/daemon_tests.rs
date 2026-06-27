@@ -7197,3 +7197,67 @@ async fn get_market_data_view_partial_candle_failure() {
         "should have at most 2 candle results"
     );
 }
+
+// --- GetWatchlistMarketDataView service tests ---
+
+#[tokio::test]
+async fn watchlist_market_data_view_empty_returns_empty() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+
+    let result = service
+        .get_watchlist_market_data_view(None, vec![KlinePeriod::Min3])
+        .await;
+
+    assert_eq!(result.symbol_count, 0);
+    assert_eq!(result.view.results.len(), 0);
+    assert_eq!(result.diagnostics.total_candidates, 0);
+    assert_eq!(result.diagnostics.deduped_symbols, 0);
+}
+
+#[tokio::test]
+async fn watchlist_market_data_view_does_not_mutate_subscription() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+
+    let status_before = service.status().await;
+
+    let _result = service
+        .get_watchlist_market_data_view(None, vec![KlinePeriod::Min3])
+        .await;
+
+    let status_after = service.status().await;
+    assert_eq!(
+        status_after.subscription_count,
+        status_before.subscription_count
+    );
+    assert_eq!(status_after.last_refresh, status_before.last_refresh);
+}
+
+#[tokio::test]
+async fn watchlist_market_data_view_diagnostics_reports_source() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+
+    let result = service
+        .get_watchlist_market_data_view(None, vec![KlinePeriod::Min3])
+        .await;
+
+    assert_eq!(
+        result.diagnostics.watchlist_source,
+        moo::WatchlistMarketDataViewSource::CurrentDaemonWatchlistSnapshot
+    );
+    assert_eq!(result.diagnostics.group_name, None);
+}

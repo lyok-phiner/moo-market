@@ -6,11 +6,12 @@ use moo::{
     BasicQuote, BasicQuotePolicyStats, CandleView, CandlesView, CustomGroupMutationResult,
     CustomGroupMutationStatus, CustomGroupSetResult, CustomGroupSymbolOp, DaemonStatus,
     FeedDataStatus, GetSnapshotResult, GetSnapshotSource, IpcEvent, IpcMessage, IpcRequest,
-    IpcResponse, JsonIpcCodec, KlinePeriod, Market, MarketDataFeed, OrderBookLevelView,
-    OrderBookView, Security, SubType, SymbolDisplay, SymbolFeedStatus, SymbolView, TickerItemView,
-    TickerView, TimelinePointView, TimelineView, WatchlistGroup, WatchlistGroupType,
-    WatchlistGroupView, WatchlistLoadStatus, WatchlistModifyOp, WatchlistSnapshot, WatchlistSource,
-    WatchlistView,
+    IpcResponse, JsonIpcCodec, KlinePeriod, Market, MarketDataFeed, MarketDataView,
+    OrderBookLevelView, OrderBookView, Security, SubType, SymbolDisplay, SymbolFeedStatus,
+    SymbolView, TickerItemView, TickerView, TimelinePointView, TimelineView, WatchlistGroup,
+    WatchlistGroupType, WatchlistGroupView, WatchlistLoadStatus, WatchlistMarketDataView,
+    WatchlistMarketDataViewDiagnostics, WatchlistMarketDataViewSource, WatchlistModifyOp,
+    WatchlistSnapshot, WatchlistSource, WatchlistView,
 };
 use tokio::io::duplex;
 
@@ -1023,4 +1024,41 @@ fn market_data_view_entry_full_security() {
     };
     // Different markets, same code — should not be equal
     assert_ne!(us_aapl, hk_aapl);
+}
+
+// --- GetWatchlistMarketDataView IPC tests ---
+
+#[test]
+fn watchlist_market_data_view_request_serde() {
+    let req = IpcMessage::Request(IpcRequest::GetWatchlistMarketDataView {
+        request_id: Some(1),
+        group_name: None,
+        periods: vec![KlinePeriod::Min3, KlinePeriod::Min15],
+    });
+    let json = serde_json::to_string(&req).unwrap();
+    let decoded: IpcMessage = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, req);
+}
+
+#[test]
+fn watchlist_market_data_view_response_serde() {
+    let diagnostics = WatchlistMarketDataViewDiagnostics {
+        watchlist_source: WatchlistMarketDataViewSource::CurrentDaemonWatchlistSnapshot,
+        group_name: None,
+        total_candidates: 2,
+        deduped_symbols: 2,
+    };
+    let view = WatchlistMarketDataView {
+        view: MarketDataView { results: vec![] },
+        symbol_count: 0,
+        diagnostics,
+    };
+    let resp = IpcResponse::WatchlistMarketDataViewResult {
+        request_id: Some(1),
+        view,
+    };
+    let msg = IpcMessage::Response(resp);
+    let json = serde_json::to_string(&msg).unwrap();
+    let decoded: IpcMessage = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, msg);
 }

@@ -111,6 +111,11 @@ pub enum IpcRequest {
         symbols: Vec<Security>,
         periods: Vec<KlinePeriod>,
     },
+    GetWatchlistMarketDataView {
+        request_id: Option<u64>,
+        group_name: Option<String>,
+        periods: Vec<KlinePeriod>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -242,6 +247,10 @@ pub enum IpcResponse {
     MarketDataViewResult {
         request_id: Option<u64>,
         view: crate::MarketDataView,
+    },
+    WatchlistMarketDataViewResult {
+        request_id: Option<u64>,
+        view: crate::WatchlistMarketDataView,
     },
 }
 

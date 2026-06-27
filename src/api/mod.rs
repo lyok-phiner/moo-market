@@ -13,7 +13,8 @@ pub use types::{
     OrderBookView, QuoteView, Security, SecurityType, SubType, SymbolDisplay, SymbolFeedStatus,
     SymbolView, SymbolViewWarning, TickDirection, TickerItemView, TickerView, TimelinePointView,
     TimelineView, WatchlistGroup, WatchlistGroupType, WatchlistGroupTypeFilter, WatchlistGroupView,
-    WatchlistIgnoreReason, WatchlistItem, WatchlistLoadStatus, WatchlistModifyOp,
+    WatchlistIgnoreReason, WatchlistItem, WatchlistLoadStatus, WatchlistMarketDataView,
+    WatchlistMarketDataViewDiagnostics, WatchlistMarketDataViewSource, WatchlistModifyOp,
     WatchlistSecurityType, WatchlistSnapshot, WatchlistSource, WatchlistSymbolView, WatchlistView,
     WatchlistWarning,
 };

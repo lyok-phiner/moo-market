@@ -3215,6 +3215,56 @@ impl DaemonService {
         crate::MarketDataView { results }
     }
 
+    /// Watchlist-derived market-data view.
+    /// Reads symbols from current daemon watchlist/custom group snapshot (no OpenD refresh).
+    /// If `group_name` is None, returns data for all watchlist symbols.
+    /// If `group_name` is Some(name), returns data only for that group.
+    /// Delegates to `get_market_data_view()` for per-symbol snapshot + candles.
+    pub async fn get_watchlist_market_data_view(
+        &self,
+        group_name: Option<String>,
+        periods: Vec<crate::KlinePeriod>,
+    ) -> crate::WatchlistMarketDataView {
+        // Read current watchlist snapshot
+        let snapshot = self.watchlist_snapshot().await;
+        let candidates: Vec<crate::Security> = if let Some(ref name) = group_name {
+            snapshot
+                .items
+                .iter()
+                .filter(|item| item.groups.iter().any(|g| g == name))
+                .map(|item| item.security.clone())
+                .collect()
+        } else {
+            snapshot
+                .items
+                .iter()
+                .map(|item| item.security.clone())
+                .collect()
+        };
+
+        let total_candidates = candidates.len();
+
+        // Dedup by full Security identity
+        let deduped: std::collections::HashSet<crate::Security> = candidates.into_iter().collect();
+        let deduped_symbols = deduped.len();
+        let symbols: Vec<crate::Security> = deduped.into_iter().collect();
+
+        // Delegate to existing market-data view
+        let market_view = self.get_market_data_view(symbols, periods).await;
+
+        crate::WatchlistMarketDataView {
+            symbol_count: market_view.results.len(),
+            view: market_view,
+            diagnostics: crate::WatchlistMarketDataViewDiagnostics {
+                watchlist_source:
+                    crate::WatchlistMarketDataViewSource::CurrentDaemonWatchlistSnapshot,
+                group_name,
+                total_candidates,
+                deduped_symbols,
+            },
+        }
+    }
+
     pub async fn subscribers_for(
         &self,
         security: &Security,
