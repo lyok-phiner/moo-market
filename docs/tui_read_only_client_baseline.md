@@ -84,16 +84,25 @@ No other IPC requests are used or allowed.
 | Group list unavailable | Picker shows only `All` with error diagnostic |
 | All IPC calls succeed | Table, detail, picker, and status all populated |
 
+## Group Selection History
+
+- **Phase 192** introduced a manual group text-input mode via `g`.
+- **Phase 194** added `GetWatchlistGroups` as a read-only IPC for group list exposure.
+- **Phase 195** replaced manual input with the group picker.
+- **Current behavior:** `g` opens the group picker backed by `GetWatchlistGroups`. Group names and counts are daemon-provided. `All` is the TUI alias for `group_name = None`.
+
+Manual group input (Phase 192) is **superseded** and not presented as current behavior.
+
 ## Acceptance Helper Scripts
 
 Located in `scripts/` at project root:
 
-- `scripts/phase187_tui_runtime_acceptance.sh`
-- `scripts/phase190_tui_quote_display_acceptance.sh`
-- `scripts/phase191_tui_selected_symbol_detail_acceptance.sh`
-- `scripts/phase192_tui_watchlist_group_selector_acceptance.sh`
-- `scripts/phase196_tui_group_picker_acceptance.sh`
-- `scripts/phase198_tui_help_overlay_acceptance.sh`
+- `scripts/phase187_tui_runtime_acceptance.sh` — runtime interactions, offline error, selection bounds
+- `scripts/phase190_tui_quote_display_acceptance.sh` — quote display (Last/Change/Change%)
+- `scripts/phase191_tui_selected_symbol_detail_acceptance.sh` — selected-symbol detail panel
+- `scripts/phase192_tui_watchlist_group_selector_acceptance.sh` (**historical**, superseded by Phase 195 group picker)
+- `scripts/phase196_tui_group_picker_acceptance.sh` — group picker (g, All + daemon groups, Enter apply, Esc cancel)
+- `scripts/phase198_tui_help_overlay_acceptance.sh` — help overlay (h/? open/close, controls, IPC list, safety boundary)
 
 ## Known Live OpenD Caveat
 

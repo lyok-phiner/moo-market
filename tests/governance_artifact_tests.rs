@@ -256,3 +256,44 @@ fn tui_acceptance_checklist_contains_helpers() {
         );
     }
 }
+
+#[test]
+fn tui_baseline_doc_contains_group_picker_reference() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("docs/tui_read_only_client_baseline.md");
+    if path.exists() {
+        let content = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            content.contains("GetWatchlistGroups"),
+            "TUI baseline doc must reference GetWatchlistGroups"
+        );
+        assert!(
+            content.contains("group picker"),
+            "TUI baseline doc must reference group picker"
+        );
+        assert!(
+            content.contains("superseded"),
+            "TUI baseline doc must explicitly mark Phase 192 as superseded"
+        );
+    }
+}
+
+#[test]
+fn tui_acceptance_checklist_marks_phase192_historical() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/tui_acceptance_checklist.md");
+    if path.exists() {
+        let content = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            !content.contains("current behavior")
+                || content.contains("historical")
+                || content.contains("superseded"),
+            "TUI acceptance checklist must mark Phase 192 as historical/superseded"
+        );
+        // Verify the active scripts table still references current picker
+        assert!(
+            content.contains("phase196_tui_group_picker_acceptance.sh"),
+            "TUI acceptance checklist must reference phase196 group picker"
+        );
+    }
+}
