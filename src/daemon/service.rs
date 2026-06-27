@@ -1000,7 +1000,15 @@ impl DaemonService {
             let diff = compute_refresh_diff(&previous_universe, &new_universe, &feed_owners);
 
             // Auto-release eligible symbols from previous universe
+            let mut auto_release_requested: Vec<crate::Security> = Vec::new();
+            let mut auto_release_skipped: Vec<crate::Security> = Vec::new();
             for sym in &diff.eligible_for_auto_release {
+                let in_manual = diff.retained_by_manual.contains(sym);
+                let in_persisted = diff.retained_by_persisted.contains(sym);
+                if in_manual || in_persisted {
+                    auto_release_skipped.push(sym.clone());
+                    continue;
+                }
                 let key_basic = crate::daemon::subscription_table::SubscriptionKey::new(
                     sym.clone(),
                     crate::SubType::Basic,
@@ -1019,7 +1027,12 @@ impl DaemonService {
                     }
                 }
                 self.schedule_or_run_unsubscribe(key_basic).await;
+                auto_release_requested.push(sym.clone());
             }
+
+            let mut diff = diff;
+            diff.auto_release_requested = auto_release_requested;
+            diff.auto_release_skipped = auto_release_skipped;
 
             let wr = crate::daemon::service::RefreshWatchlistResult { gating, diff };
             self.inner.lock().await.last_refresh = RefreshStatus::Success(wr.clone());
@@ -1350,6 +1363,35 @@ impl DaemonService {
         universe: std::collections::HashSet<crate::Security>,
     ) {
         self.inner.lock().await.previous_refresh_universe = universe;
+    }
+
+    /// Test-only: add a restored subscription entry.
+    /// Intentionally public for integration test access.
+    /// Do not use in production IPC paths.
+    pub async fn test_add_restored_subscription(
+        &self,
+        security: crate::Security,
+        sub_type: crate::SubType,
+    ) {
+        let key = crate::daemon::subscription_table::SubscriptionKey::new(security, sub_type);
+        self.inner.lock().await.restored_subscriptions.insert(key);
+    }
+
+    /// Test-only: check if a security is in restored subscriptions.
+    /// Intentionally public for integration test access.
+    /// Do not use in production IPC paths.
+    pub async fn test_is_restored_subscription(
+        &self,
+        security: &crate::Security,
+        sub_type: crate::SubType,
+    ) -> bool {
+        let key =
+            crate::daemon::subscription_table::SubscriptionKey::new(security.clone(), sub_type);
+        self.inner
+            .lock()
+            .await
+            .restored_subscriptions
+            .contains(&key)
     }
 
     /// Test-only: add a feed owner for a security.

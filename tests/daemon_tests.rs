@@ -6748,3 +6748,260 @@ async fn diff_added_and_unchanged_classified_correctly() {
     assert_eq!(result.diff.unchanged.len(), 0, "unchanged should be 0");
     let _ = std::fs::remove_file(&tmp_path);
 }
+
+// --- Auto-release result and protection tests ---
+
+#[tokio::test]
+async fn auto_release_auto_only_symbol_requested() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let tmp_path = std::env::temp_dir().join("moo-test-ar-auto.json");
+    let _ = std::fs::remove_file(&tmp_path);
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        tmp_path.clone(),
+        Duration::from_secs(60),
+    ));
+
+    // Set previous universe: AAPL was present (but NOT in restored_subscriptions)
+    // This simulates a symbol that was auto-subscribed in a previous run
+    // but is no longer in watchlist or persisted intent.
+    let mut prev = std::collections::HashSet::new();
+    prev.insert(us_aapl());
+    service.test_set_previous_refresh_universe(prev).await;
+
+    // Add StartupAuto ownership (no Manual or PersistedIntent)
+    service
+        .test_add_feed_owner(us_aapl(), moo::daemon::service::FeedOwnership::StartupAuto)
+        .await;
+
+    // Call refresh — AAPL is removed from universe (not in watchlist nor restored),
+    // should be in eligible_for_auto_release and then auto_release_requested
+    let result = service.refresh_watchlist_runtime().await.unwrap();
+
+    // AAPL should be in auto_release_requested
+    assert!(
+        result.diff.auto_release_requested.contains(&us_aapl()),
+        "auto-only symbol should be in auto_release_requested"
+    );
+    assert!(
+        !result.diff.auto_release_skipped.contains(&us_aapl()),
+        "auto-only symbol should NOT be in auto_release_skipped"
+    );
+
+    // Ownership should be cleaned up
+    let owners = service.test_get_feed_owners(&us_aapl()).await;
+    assert!(
+        !owners.contains(&moo::daemon::service::FeedOwnership::StartupAuto),
+        "StartupAuto ownership should be removed after auto-release"
+    );
+
+    // Restored subscription should be removed
+    let is_restored = service
+        .test_is_restored_subscription(&us_aapl(), moo::SubType::Basic)
+        .await;
+    assert!(
+        !is_restored,
+        "restored subscription should be removed after auto-release"
+    );
+
+    let _ = std::fs::remove_file(&tmp_path);
+}
+
+#[tokio::test]
+async fn auto_release_manual_symbol_not_requested() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let tmp_path = std::env::temp_dir().join("moo-test-ar-manual.json");
+    let _ = std::fs::remove_file(&tmp_path);
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        tmp_path.clone(),
+        Duration::from_secs(60),
+    ));
+
+    // Set previous universe: AAPL was present
+    let mut prev = std::collections::HashSet::new();
+    prev.insert(us_aapl());
+    service.test_set_previous_refresh_universe(prev).await;
+
+    // Add Manual ownership
+    service
+        .test_add_feed_owner(us_aapl(), moo::daemon::service::FeedOwnership::Manual)
+        .await;
+
+    // Call refresh
+    let result = service.refresh_watchlist_runtime().await.unwrap();
+
+    // AAPL should be in retained_by_manual, NOT auto_release_requested
+    assert!(
+        result.diff.retained_by_manual.contains(&us_aapl()),
+        "manual symbol should be retained_by_manual"
+    );
+    assert!(
+        !result.diff.auto_release_requested.contains(&us_aapl()),
+        "manual symbol should NOT be in auto_release_requested"
+    );
+
+    // Manual ownership should still be present
+    let owners = service.test_get_feed_owners(&us_aapl()).await;
+    assert!(
+        owners.contains(&moo::daemon::service::FeedOwnership::Manual),
+        "Manual ownership should be preserved"
+    );
+
+    let _ = std::fs::remove_file(&tmp_path);
+}
+
+#[tokio::test]
+async fn auto_release_persisted_symbol_not_requested() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let tmp_path = std::env::temp_dir().join("moo-test-ar-persisted.json");
+    let _ = std::fs::remove_file(&tmp_path);
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        tmp_path.clone(),
+        Duration::from_secs(60),
+    ));
+
+    // Set previous universe: AAPL was present
+    let mut prev = std::collections::HashSet::new();
+    prev.insert(us_aapl());
+    service.test_set_previous_refresh_universe(prev).await;
+
+    // Add PersistedIntent ownership
+    service
+        .test_add_feed_owner(
+            us_aapl(),
+            moo::daemon::service::FeedOwnership::PersistedIntent,
+        )
+        .await;
+
+    // Call refresh
+    let result = service.refresh_watchlist_runtime().await.unwrap();
+
+    // AAPL should be in retained_by_persisted, NOT auto_release_requested
+    assert!(
+        result.diff.retained_by_persisted.contains(&us_aapl()),
+        "persisted symbol should be retained_by_persisted"
+    );
+    assert!(
+        !result.diff.auto_release_requested.contains(&us_aapl()),
+        "persisted symbol should NOT be in auto_release_requested"
+    );
+
+    let _ = std::fs::remove_file(&tmp_path);
+}
+
+#[tokio::test]
+async fn auto_release_multi_owner_manual_not_requested() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let tmp_path = std::env::temp_dir().join("moo-test-ar-multi-manual.json");
+    let _ = std::fs::remove_file(&tmp_path);
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        tmp_path.clone(),
+        Duration::from_secs(60),
+    ));
+
+    // Set previous universe: AAPL was present
+    let mut prev = std::collections::HashSet::new();
+    prev.insert(us_aapl());
+    service.test_set_previous_refresh_universe(prev).await;
+
+    // Add Manual + RuntimeRefreshAuto (multi-owner, manual should win)
+    service
+        .test_add_feed_owner(us_aapl(), moo::daemon::service::FeedOwnership::Manual)
+        .await;
+    service
+        .test_add_feed_owner(
+            us_aapl(),
+            moo::daemon::service::FeedOwnership::RuntimeRefreshAuto,
+        )
+        .await;
+
+    // Call refresh
+    let result = service.refresh_watchlist_runtime().await.unwrap();
+
+    // Manual should win — retained, not released
+    assert!(
+        result.diff.retained_by_manual.contains(&us_aapl()),
+        "Manual+Auto symbol should be retained_by_manual"
+    );
+    assert!(
+        !result.diff.auto_release_requested.contains(&us_aapl()),
+        "Manual+Auto symbol should NOT be auto-released"
+    );
+
+    // Both ownership labels should still be present
+    let owners = service.test_get_feed_owners(&us_aapl()).await;
+    assert!(owners.contains(&moo::daemon::service::FeedOwnership::Manual));
+    assert!(owners.contains(&moo::daemon::service::FeedOwnership::RuntimeRefreshAuto));
+
+    let _ = std::fs::remove_file(&tmp_path);
+}
+
+#[tokio::test]
+async fn auto_release_full_security_does_not_collide() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let tmp_path = std::env::temp_dir().join("moo-test-ar-security.json");
+    let _ = std::fs::remove_file(&tmp_path);
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        tmp_path.clone(),
+        Duration::from_secs(60),
+    ));
+
+    let us_aapl = us_aapl();
+    let hk_aapl = Security::new(Market::Hk, "AAPL");
+
+    // Set previous universe: both were present
+    let mut prev = std::collections::HashSet::new();
+    prev.insert(us_aapl.clone());
+    prev.insert(hk_aapl.clone());
+    service.test_set_previous_refresh_universe(prev).await;
+
+    // Only US.AAPL has StartupAuto ownership
+    service
+        .test_add_feed_owner(
+            us_aapl.clone(),
+            moo::daemon::service::FeedOwnership::StartupAuto,
+        )
+        .await;
+
+    // Call refresh
+    let result = service.refresh_watchlist_runtime().await.unwrap();
+
+    // US.AAPL should be auto-released
+    assert!(
+        result.diff.auto_release_requested.contains(&us_aapl),
+        "US.AAPL should be auto-released"
+    );
+
+    // HK.AAPL should be in eligible_for_auto_release but also auto_release_requested
+    // (no owner at all -> goes to eligible -> auto_release_requested)
+    assert!(
+        result.diff.auto_release_requested.contains(&hk_aapl),
+        "HK.AAPL should also be auto-released (no owner)"
+    );
+
+    // They are separate entries
+    assert_eq!(result.diff.removed.len(), 2, "both should be removed");
+
+    let _ = std::fs::remove_file(&tmp_path);
+}
+
+#[tokio::test]
+async fn auto_release_serde_roundtrip() {
+    let diff = moo::daemon::service::RefreshWatchlistDiff {
+        added: vec![],
+        removed: vec![us_aapl()],
+        unchanged: vec![],
+        retained_by_manual: vec![],
+        retained_by_persisted: vec![],
+        eligible_for_auto_release: vec![us_aapl()],
+        auto_release_requested: vec![us_aapl()],
+        auto_release_skipped: vec![],
+    };
+    let json = serde_json::to_string(&diff).unwrap();
+    let decoded: moo::daemon::service::RefreshWatchlistDiff = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, diff);
+}
