@@ -6307,7 +6307,7 @@ async fn refresh_watchlist_runtime_stores_result_in_status() {
     match &status.last_refresh {
         moo::daemon::service::RefreshStatus::Success(r) => {
             assert_eq!(
-                r.total_candidates, 0,
+                r.gating.total_candidates, 0,
                 "empty watchlist should have 0 candidates"
             );
         }
@@ -6326,15 +6326,15 @@ async fn refresh_watchlist_runtime_empty_watchlist_succeeds() {
     ));
 
     let result = service.refresh_watchlist_runtime().await.unwrap();
-    assert_eq!(result.total_candidates, 0);
-    assert_eq!(result.watchlist_candidates, 0);
-    assert_eq!(result.subscribed, 0);
+    assert_eq!(result.gating.total_candidates, 0);
+    assert_eq!(result.gating.watchlist_candidates, 0);
+    assert_eq!(result.gating.subscribed, 0);
 
     // Status should have Success with 0 candidates
     let status = service.status().await;
     match &status.last_refresh {
         moo::daemon::service::RefreshStatus::Success(r) => {
-            assert_eq!(r.total_candidates, 0);
+            assert_eq!(r.gating.total_candidates, 0);
         }
         other => panic!("expected Success, got {:?}", other),
     }

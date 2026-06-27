@@ -48,18 +48,24 @@ async fn probe() -> Result<(), String> {
             println!("request_id = {request_id:?}");
             println!("snapshot items = {}", snapshot.items.len());
             println!("refresh result:");
-            println!("  total_candidates   = {}", result.total_candidates);
-            println!("  watchlist_candidates = {}", result.watchlist_candidates);
-            println!("  restored_candidates  = {}", result.restored_candidates);
-            println!("  open    = {}", result.open);
-            println!("  closed  = {}", result.closed);
-            println!("  unknown = {}", result.unknown);
-            println!("  fallback = {}", result.fallback);
-            println!("  subscribed = {}", result.subscribed);
-            println!("  skipped    = {}", result.skipped);
-            if !result.decisions.is_empty() {
+            println!("  total_candidates   = {}", result.gating.total_candidates);
+            println!(
+                "  watchlist_candidates = {}",
+                result.gating.watchlist_candidates
+            );
+            println!(
+                "  restored_candidates  = {}",
+                result.gating.restored_candidates
+            );
+            println!("  open    = {}", result.gating.open);
+            println!("  closed  = {}", result.gating.closed);
+            println!("  unknown = {}", result.gating.unknown);
+            println!("  fallback = {}", result.gating.fallback);
+            println!("  subscribed = {}", result.gating.subscribed);
+            println!("  skipped    = {}", result.gating.skipped);
+            if !result.gating.decisions.is_empty() {
                 println!("  decisions:");
-                for d in &result.decisions {
+                for d in &result.gating.decisions {
                     let sym = format_symbol(&d.security);
                     println!(
                         "    {sym}: state={:?} source={:?} action={:?} raw_state={:?}",
@@ -85,11 +91,14 @@ async fn probe() -> Result<(), String> {
         }
         moo::daemon::service::RefreshStatus::Success(r) => {
             println!("last_refresh = Success");
-            println!("  total   = {}", r.total_candidates);
-            println!("  open    = {}", r.open);
-            println!("  closed  = {}", r.closed);
-            println!("  subscribed = {}", r.subscribed);
-            println!("  skipped    = {}", r.skipped);
+            println!("  total   = {}", r.gating.total_candidates);
+            println!("  open    = {}", r.gating.open);
+            println!("  closed  = {}", r.gating.closed);
+            println!("  subscribed = {}", r.gating.subscribed);
+            println!("  skipped    = {}", r.gating.skipped);
+            println!("  diff added   = {}", r.diff.added.len());
+            println!("  diff removed = {}", r.diff.removed.len());
+            println!("  diff unchanged = {}", r.diff.unchanged.len());
         }
         moo::daemon::service::RefreshStatus::Failed(f) => {
             println!("last_refresh = Failed: {}", f.message);

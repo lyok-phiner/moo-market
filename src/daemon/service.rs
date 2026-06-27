@@ -340,11 +340,51 @@ pub struct StartupFeedFailure {
     pub failed_at_unix_ms: Option<i64>,
 }
 
+/// Identifies the origin/ownership of a subscription feed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum FeedOwnership {
+    /// Feed acquired during startup auto-subscribe.
+    StartupAuto,
+    /// Feed acquired during runtime RefreshWatchlist.
+    RuntimeRefreshAuto,
+    /// Feed acquired by explicit IPC client action (SubscribeEvents, EnsureSymbolFeeds).
+    Manual,
+    /// Feed candidate loaded from persisted subscription intent.
+    PersistedIntent,
+}
+
+/// Diff of a runtime watchlist refresh: before vs after candidate universe.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct RefreshWatchlistDiff {
+    /// Symbols in new universe but not in previous.
+    pub added: Vec<crate::Security>,
+    /// Symbols in previous universe but not in new.
+    pub removed: Vec<crate::Security>,
+    /// Symbols present in both universes.
+    pub unchanged: Vec<crate::Security>,
+    /// Symbols removed from universe but retained due to manual subscription.
+    pub retained_by_manual: Vec<crate::Security>,
+    /// Symbols removed from universe but retained due to persisted intent.
+    pub retained_by_persisted: Vec<crate::Security>,
+    /// Symbols removed from universe with no manual/persisted retention.
+    /// Eligible for eventual release via delayed unsubscribe.
+    pub eligible_for_auto_release: Vec<crate::Security>,
+}
+
+/// Combined result of a runtime watchlist refresh: gating decisions + diff.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct RefreshWatchlistResult {
+    /// Market-state gating result.
+    pub gating: StartupFeedAcquisitionResult,
+    /// Refresh diff.
+    pub diff: RefreshWatchlistDiff,
+}
+
 /// Runtime watchlist refresh status: explicit state for IPC observability.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum RefreshStatus {
     NotRun,
-    Success(StartupFeedAcquisitionResult),
+    Success(RefreshWatchlistResult),
     Failed(StartupFeedFailure),
 }
 
@@ -424,6 +464,7 @@ impl Default for Inner {
             timeline_unsubscribe_failed: HashSet::new(),
             startup_feed_result: StartupFeedStatus::NotRun,
             last_refresh: RefreshStatus::NotRun,
+            previous_refresh_universe: std::collections::HashSet::new(),
             diagnostics: crate::daemon::DaemonDiagnosticsStatus {
                 startup_feed_force_fail: false,
             },
@@ -486,6 +527,8 @@ struct Inner {
     startup_feed_result: StartupFeedStatus,
     /// Result of the most recent runtime watchlist refresh.
     last_refresh: RefreshStatus,
+    /// Candidate universe from the previous runtime refresh (for diff computation).
+    previous_refresh_universe: std::collections::HashSet<crate::Security>,
     /// Diagnostic override flags for operational safety visibility.
     diagnostics: crate::daemon::DaemonDiagnosticsStatus,
 }
@@ -819,7 +862,7 @@ impl DaemonService {
     /// Returns structured result and stores it in status as last_refresh.
     pub async fn refresh_watchlist_runtime(
         &self,
-    ) -> Result<StartupFeedAcquisitionResult, MooError> {
+    ) -> Result<crate::daemon::service::RefreshWatchlistResult, MooError> {
         // Step 1: Refresh watchlist from OpenD
         let (groups, max_groups, mode) = {
             let inner = self.inner.lock().await;
@@ -860,7 +903,7 @@ impl DaemonService {
         let restored_candidates = extra_candidates.len();
 
         if symbols.is_empty() {
-            let result = StartupFeedAcquisitionResult {
+            let gating = StartupFeedAcquisitionResult {
                 total_candidates: 0,
                 watchlist_candidates,
                 restored_candidates,
@@ -872,8 +915,17 @@ impl DaemonService {
                 skipped: 0,
                 decisions: Vec::new(),
             };
-            self.inner.lock().await.last_refresh = RefreshStatus::Success(result.clone());
-            return Ok(result);
+            let diff = RefreshWatchlistDiff {
+                added: Vec::new(),
+                removed: Vec::new(),
+                unchanged: Vec::new(),
+                retained_by_manual: Vec::new(),
+                retained_by_persisted: Vec::new(),
+                eligible_for_auto_release: Vec::new(),
+            };
+            let wr = crate::daemon::service::RefreshWatchlistResult { gating, diff };
+            self.inner.lock().await.last_refresh = RefreshStatus::Success(wr.clone());
+            return Ok(wr);
         }
 
         // Step 3: Market-state gating
@@ -922,7 +974,7 @@ impl DaemonService {
             });
         }
 
-        let result = StartupFeedAcquisitionResult {
+        let gating = StartupFeedAcquisitionResult {
             total_candidates: symbols.len(),
             watchlist_candidates,
             restored_candidates,
@@ -935,19 +987,92 @@ impl DaemonService {
             decisions: result_decisions,
         };
 
+        let new_universe: std::collections::HashSet<crate::Security> =
+            symbols.iter().cloned().collect();
+        let previous_universe = {
+            let mut inner = self.inner.lock().await;
+            std::mem::take(&mut inner.previous_refresh_universe)
+        };
+
+        let added: Vec<crate::Security> = new_universe
+            .difference(&previous_universe)
+            .cloned()
+            .collect();
+        let removed: Vec<crate::Security> = previous_universe
+            .difference(&new_universe)
+            .cloned()
+            .collect();
+        let unchanged: Vec<crate::Security> = new_universe
+            .intersection(&previous_universe)
+            .cloned()
+            .collect();
+
+        // For retained/eligible classification, check ownership of removed symbols
+        let subscription_keys: std::collections::HashSet<
+            crate::daemon::subscription_table::SubscriptionKey,
+        > = {
+            let inner = self.inner.lock().await;
+            inner.table.keys().iter().cloned().collect()
+        };
+        let restored_syms: std::collections::HashSet<crate::Security> = {
+            let inner = self.inner.lock().await;
+            inner
+                .restored_subscriptions
+                .iter()
+                .map(|k| k.security.clone())
+                .collect()
+        };
+
+        // We don't have per-subscription ownership tracking yet, so use heuristic:
+        // retained_by_manual = removed symbol present in active subscription table
+        // retained_by_persisted = removed symbol present in restored_subscriptions
+        // eligible_for_auto_release = removed symbol not in either
+        let mut retained_by_manual: Vec<crate::Security> = Vec::new();
+        let mut retained_by_persisted: Vec<crate::Security> = Vec::new();
+        let mut eligible_for_auto_release: Vec<crate::Security> = Vec::new();
+
+        for sym in &removed {
+            let in_table = subscription_keys.iter().any(|k| k.security == *sym);
+            let in_restored = restored_syms.contains(sym);
+            if in_restored {
+                retained_by_persisted.push(sym.clone());
+            } else if in_table {
+                retained_by_manual.push(sym.clone());
+            } else {
+                eligible_for_auto_release.push(sym.clone());
+            }
+        }
+
+        let diff = RefreshWatchlistDiff {
+            added: added.clone(),
+            removed: removed.clone(),
+            unchanged: unchanged.clone(),
+            retained_by_manual: retained_by_manual.clone(),
+            retained_by_persisted: retained_by_persisted.clone(),
+            eligible_for_auto_release: eligible_for_auto_release.clone(),
+        };
+
+        // Store new universe for next diff
+        self.inner.lock().await.previous_refresh_universe = new_universe;
+
+        let wr = RefreshWatchlistResult { gating, diff };
+
         tracing::info!(
-            total = result.total_candidates,
-            watchlist = result.watchlist_candidates,
-            restored = result.restored_candidates,
-            open = result.open,
-            closed = result.closed,
-            subscribed = result.subscribed,
-            skipped = result.skipped,
+            total = wr.gating.total_candidates,
+            watchlist = wr.gating.watchlist_candidates,
+            restored = wr.gating.restored_candidates,
+            open = wr.gating.open,
+            closed = wr.gating.closed,
+            subscribed = wr.gating.subscribed,
+            skipped = wr.gating.skipped,
+            added = added.len(),
+            removed = removed.len(),
+            unchanged = unchanged.len(),
             "Runtime watchlist refresh completed"
         );
 
-        self.inner.lock().await.last_refresh = RefreshStatus::Success(result.clone());
-        Ok(result)
+        self.inner.lock().await.last_refresh = RefreshStatus::Success(wr.clone());
+        Ok(wr)
     }
 
     /// Refresh watchlist snapshot WITHOUT auto-subscribing.

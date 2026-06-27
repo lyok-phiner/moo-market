@@ -196,7 +196,7 @@ pub enum IpcResponse {
     RefreshWatchlistAck {
         request_id: Option<u64>,
         snapshot: WatchlistSnapshot,
-        result: crate::daemon::service::StartupFeedAcquisitionResult,
+        result: crate::daemon::service::RefreshWatchlistResult,
     },
     WatchlistModifyAck {
         request_id: Option<u64>,

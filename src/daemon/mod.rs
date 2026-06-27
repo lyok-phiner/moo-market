@@ -22,7 +22,8 @@ pub use lifecycle::{
     WatchlistBootstrapMode, WatchlistGroupSelection,
 };
 pub use service::{
-    DaemonEvent, DaemonQuoteClient, DaemonService, DaemonWatchlistClient, SubscriptionLease,
+    DaemonEvent, DaemonQuoteClient, DaemonService, DaemonWatchlistClient, FeedOwnership,
+    RefreshWatchlistDiff, RefreshWatchlistResult, SubscriptionLease,
 };
 pub use snapshot_cache::SnapshotCache;
 pub use stats::DaemonStats;

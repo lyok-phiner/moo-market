@@ -379,24 +379,34 @@ fn ipc_message_variants_serialize() {
         IpcMessage::Response(IpcResponse::RefreshWatchlistAck {
             request_id: Some(6),
             snapshot: sample_watchlist_snapshot(),
-            result: moo::daemon::service::StartupFeedAcquisitionResult {
-                total_candidates: 2,
-                watchlist_candidates: 2,
-                restored_candidates: 0,
-                open: 0,
-                closed: 2,
-                unknown: 0,
-                fallback: 0,
-                subscribed: 0,
-                skipped: 2,
-                decisions: vec![moo::daemon::service::StartupFeedDecision {
-                    security: moo::Security::new(moo::Market::Us, "AAPL"),
-                    state: moo::daemon::runtime_policy::MarketSessionState::Closed,
-                    source: moo::daemon::runtime_policy::MarketSessionDecisionSource::OpenD,
-                    action: moo::daemon::service::StartupFeedAction::SkipAutoSubscribe,
-                    reason: "test".into(),
-                    raw_state: Some(10),
-                }],
+            result: moo::daemon::service::RefreshWatchlistResult {
+                gating: moo::daemon::service::StartupFeedAcquisitionResult {
+                    total_candidates: 2,
+                    watchlist_candidates: 2,
+                    restored_candidates: 0,
+                    open: 0,
+                    closed: 2,
+                    unknown: 0,
+                    fallback: 0,
+                    subscribed: 0,
+                    skipped: 2,
+                    decisions: vec![moo::daemon::service::StartupFeedDecision {
+                        security: moo::Security::new(moo::Market::Us, "AAPL"),
+                        state: moo::daemon::runtime_policy::MarketSessionState::Closed,
+                        source: moo::daemon::runtime_policy::MarketSessionDecisionSource::OpenD,
+                        action: moo::daemon::service::StartupFeedAction::SkipAutoSubscribe,
+                        reason: "test".into(),
+                        raw_state: Some(10),
+                    }],
+                },
+                diff: moo::daemon::service::RefreshWatchlistDiff {
+                    added: vec![],
+                    removed: vec![],
+                    unchanged: vec![],
+                    retained_by_manual: vec![],
+                    retained_by_persisted: vec![],
+                    eligible_for_auto_release: vec![],
+                },
             },
         }),
         IpcMessage::Response(IpcResponse::WatchlistModifyAck {
@@ -822,7 +832,7 @@ fn daemon_status_roundtrip_with_diagnostics() {
 
 #[test]
 fn refresh_watchlist_ack_serializes() {
-    let result = moo::daemon::service::StartupFeedAcquisitionResult {
+    let gating = moo::daemon::service::StartupFeedAcquisitionResult {
         total_candidates: 2,
         watchlist_candidates: 2,
         restored_candidates: 0,
@@ -833,6 +843,17 @@ fn refresh_watchlist_ack_serializes() {
         subscribed: 0,
         skipped: 2,
         decisions: vec![],
+    };
+    let result = moo::daemon::service::RefreshWatchlistResult {
+        gating,
+        diff: moo::daemon::service::RefreshWatchlistDiff {
+            added: vec![],
+            removed: vec![],
+            unchanged: vec![],
+            retained_by_manual: vec![],
+            retained_by_persisted: vec![],
+            eligible_for_auto_release: vec![],
+        },
     };
     let msg = IpcMessage::Response(IpcResponse::RefreshWatchlistAck {
         request_id: Some(10),
@@ -852,7 +873,7 @@ fn refresh_status_serde_roundtrip() {
     let decoded: moo::daemon::service::RefreshStatus = serde_json::from_str(&json).unwrap();
     assert_eq!(decoded, not_run);
 
-    let result = moo::daemon::service::StartupFeedAcquisitionResult {
+    let gating = moo::daemon::service::StartupFeedAcquisitionResult {
         total_candidates: 1,
         watchlist_candidates: 1,
         restored_candidates: 0,
@@ -864,7 +885,18 @@ fn refresh_status_serde_roundtrip() {
         skipped: 1,
         decisions: vec![],
     };
-    let success = moo::daemon::service::RefreshStatus::Success(result);
+    let wr = moo::daemon::service::RefreshWatchlistResult {
+        gating,
+        diff: moo::daemon::service::RefreshWatchlistDiff {
+            added: vec![],
+            removed: vec![],
+            unchanged: vec![],
+            retained_by_manual: vec![],
+            retained_by_persisted: vec![],
+            eligible_for_auto_release: vec![],
+        },
+    };
+    let success = moo::daemon::service::RefreshStatus::Success(wr);
     let json = serde_json::to_string(&success).unwrap();
     let decoded: moo::daemon::service::RefreshStatus = serde_json::from_str(&json).unwrap();
     assert_eq!(decoded, success);
@@ -898,17 +930,27 @@ fn daemon_status_roundtrip_with_last_refresh() {
             startup_feed_force_fail: false,
         },
         last_refresh: moo::daemon::service::RefreshStatus::Success(
-            moo::daemon::service::StartupFeedAcquisitionResult {
-                total_candidates: 3,
-                watchlist_candidates: 2,
-                restored_candidates: 1,
-                open: 1,
-                closed: 2,
-                unknown: 0,
-                fallback: 0,
-                subscribed: 1,
-                skipped: 2,
-                decisions: vec![],
+            moo::daemon::service::RefreshWatchlistResult {
+                gating: moo::daemon::service::StartupFeedAcquisitionResult {
+                    total_candidates: 3,
+                    watchlist_candidates: 2,
+                    restored_candidates: 1,
+                    open: 1,
+                    closed: 2,
+                    unknown: 0,
+                    fallback: 0,
+                    subscribed: 1,
+                    skipped: 2,
+                    decisions: vec![],
+                },
+                diff: moo::daemon::service::RefreshWatchlistDiff {
+                    added: vec![],
+                    removed: vec![],
+                    unchanged: vec![],
+                    retained_by_manual: vec![],
+                    retained_by_persisted: vec![],
+                    eligible_for_auto_release: vec![],
+                },
             },
         ),
     };
