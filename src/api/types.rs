@@ -635,3 +635,35 @@ pub struct CustomGroupSetResult {
     pub status: CustomGroupMutationStatus,
     pub warnings: Vec<WatchlistWarning>,
 }
+
+// ── MarketDataView types ──────────────────────────────────────────────
+
+/// Scope of a market-data view error.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum MarketDataViewErrorScope {
+    Snapshot,
+    Candle(KlinePeriod),
+}
+
+/// An error for a specific data scope within a market-data view entry.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct MarketDataViewError {
+    pub scope: MarketDataViewErrorScope,
+    pub message: String,
+}
+
+/// One symbol's combined market-data view result.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct MarketDataViewEntry {
+    pub security: Security,
+    pub snapshot: Option<BasicQuote>,
+    pub snapshot_source: Option<GetSnapshotSource>,
+    pub candles: Vec<CandlesView>,
+    pub errors: Vec<MarketDataViewError>,
+}
+
+/// Aggregate market-data view for multiple symbols and periods.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct MarketDataView {
+    pub results: Vec<MarketDataViewEntry>,
+}

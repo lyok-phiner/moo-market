@@ -8,6 +8,7 @@ pub use types::{
     CustomGroupSetResult, CustomGroupSymbolOp, DataFreshness, FeedDataStatus, GetBasicQuoteResult,
     GetCandlesResult, GetOrderBookResult, GetSnapshotResult, GetSnapshotSource, GetTickerResult,
     GetTimelineResult, IgnoredWatchlistItem, KlineFeedStatus, KlinePeriod, Market, MarketDataFeed,
+    MarketDataView, MarketDataViewEntry, MarketDataViewError, MarketDataViewErrorScope,
     MarketState, MarketStateKind, MarketStateSource, OrderBookLevelView, OrderBookSnapshot,
     OrderBookView, QuoteView, Security, SecurityType, SubType, SymbolDisplay, SymbolFeedStatus,
     SymbolView, SymbolViewWarning, TickDirection, TickerItemView, TickerView, TimelinePointView,

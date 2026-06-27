@@ -491,6 +491,26 @@ pub(crate) async fn handle_request(
                 .await
                 .map_err(|_| MooError::Internal("outbound channel closed".into()))
         }
+        IpcRequest::GetMarketDataView {
+            request_id,
+            symbols,
+            periods,
+        } => {
+            tracing::info!(
+                ?request_id,
+                symbols = symbols.len(),
+                periods = ?periods,
+                "IPC GetMarketDataView request"
+            );
+            let view = service.get_market_data_view(symbols, periods).await;
+            outbound
+                .send(IpcMessage::Response(IpcResponse::MarketDataViewResult {
+                    request_id,
+                    view,
+                }))
+                .await
+                .map_err(|_| MooError::Internal("outbound channel closed".into()))
+        }
     }
 }
 

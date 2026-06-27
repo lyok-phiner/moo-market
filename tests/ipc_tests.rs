@@ -966,3 +966,61 @@ fn daemon_status_roundtrip_with_last_refresh() {
     let decoded: moo::DaemonStatus = serde_json::from_str(&json).unwrap();
     assert_eq!(decoded, status);
 }
+
+// --- GetMarketDataView IPC tests ---
+
+#[test]
+fn market_data_view_request_serde() {
+    let req = IpcMessage::Request(IpcRequest::GetMarketDataView {
+        request_id: Some(1),
+        symbols: vec![
+            Security::new(Market::Us, "AAPL"),
+            Security::new(Market::Us, "NVDA"),
+        ],
+        periods: vec![KlinePeriod::Min3, KlinePeriod::Min15],
+    });
+    let json = serde_json::to_string(&req).unwrap();
+    let decoded: IpcMessage = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, req);
+}
+
+#[test]
+fn market_data_view_response_serde() {
+    let entry = moo::MarketDataViewEntry {
+        security: Security::new(Market::Us, "AAPL"),
+        snapshot: None,
+        snapshot_source: None,
+        candles: vec![],
+        errors: vec![],
+    };
+    let view = moo::MarketDataView {
+        results: vec![entry],
+    };
+    let resp = IpcMessage::Response(IpcResponse::MarketDataViewResult {
+        request_id: Some(1),
+        view,
+    });
+    let json = serde_json::to_string(&resp).unwrap();
+    let decoded: IpcMessage = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, resp);
+}
+
+#[test]
+fn market_data_view_entry_full_security() {
+    let us_aapl = moo::MarketDataViewEntry {
+        security: Security::new(Market::Us, "AAPL"),
+        snapshot: None,
+        snapshot_source: None,
+        candles: vec![],
+        errors: vec![],
+    };
+    let hk_aapl = moo::MarketDataViewEntry {
+        security: Security::new(Market::Hk, "AAPL"),
+        snapshot: None,
+        snapshot_source: None,
+        candles: vec![],
+        errors: vec![],
+    };
+    // Different markets, same code — should not be equal
+    assert_ne!(us_aapl, hk_aapl);
+}

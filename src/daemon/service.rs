@@ -3138,6 +3138,81 @@ impl DaemonService {
         Ok(results)
     }
 
+    /// Read-only aggregate market-data view.
+    /// Returns per-symbol snapshot + candles for requested periods.
+    /// Does not mutate subscription state, feed ownership, or refresh state.
+    pub async fn get_market_data_view(
+        &self,
+        symbols: Vec<crate::Security>,
+        periods: Vec<crate::KlinePeriod>,
+    ) -> crate::MarketDataView {
+        use crate::GetSnapshotSource;
+        let mut results = Vec::with_capacity(symbols.len());
+
+        for sym in &symbols {
+            let mut errors: Vec<crate::MarketDataViewError> = Vec::new();
+            let mut snapshot: Option<crate::BasicQuote> = None;
+            let mut snapshot_source: Option<GetSnapshotSource> = None;
+
+            // Snapshot
+            match self.get_snapshot(vec![sym.clone()]).await {
+                Ok(mut snap_results) => {
+                    if let Some(entry) = snap_results.pop() {
+                        if entry.quote.is_some() {
+                            snapshot = entry.quote;
+                            snapshot_source = Some(entry.source);
+                        } else {
+                            errors.push(crate::MarketDataViewError {
+                                scope: crate::MarketDataViewErrorScope::Snapshot,
+                                message: "snapshot returned empty quote".into(),
+                            });
+                        }
+                    } else {
+                        errors.push(crate::MarketDataViewError {
+                            scope: crate::MarketDataViewErrorScope::Snapshot,
+                            message: "no snapshot result".into(),
+                        });
+                    }
+                }
+                Err(e) => {
+                    errors.push(crate::MarketDataViewError {
+                        scope: crate::MarketDataViewErrorScope::Snapshot,
+                        message: format!("snapshot error: {e}"),
+                    });
+                }
+            }
+
+            // Candles
+            let mut candles: Vec<crate::CandlesView> = Vec::new();
+            for period in &periods {
+                let cv = self.candles_view(sym.clone(), *period, 100).await;
+                match cv.status {
+                    crate::FeedDataStatus::Live
+                    | crate::FeedDataStatus::SubscribedNoData
+                    | crate::FeedDataStatus::Stale => {
+                        candles.push(cv);
+                    }
+                    _ => {
+                        errors.push(crate::MarketDataViewError {
+                            scope: crate::MarketDataViewErrorScope::Candle(*period),
+                            message: format!("candle fetch failed: {:?}", cv.status),
+                        });
+                    }
+                }
+            }
+
+            results.push(crate::MarketDataViewEntry {
+                security: sym.clone(),
+                snapshot,
+                snapshot_source,
+                candles,
+                errors,
+            });
+        }
+
+        crate::MarketDataView { results }
+    }
+
     pub async fn subscribers_for(
         &self,
         security: &Security,

@@ -7005,3 +7005,72 @@ async fn auto_release_serde_roundtrip() {
     let decoded: moo::daemon::service::RefreshWatchlistDiff = serde_json::from_str(&json).unwrap();
     assert_eq!(decoded, diff);
 }
+
+// --- GetMarketDataView service tests ---
+
+#[tokio::test]
+async fn get_market_data_view_returns_one_entry_per_symbol() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+
+    let symbols = vec![us_aapl(), Security::new(Market::Us, "NVDA")];
+    let periods = vec![KlinePeriod::Min3];
+
+    let view = service.get_market_data_view(symbols.clone(), periods).await;
+    assert_eq!(view.results.len(), 2);
+    assert_eq!(view.results[0].security, symbols[0]);
+    assert_eq!(view.results[1].security, symbols[1]);
+}
+
+#[tokio::test]
+async fn get_market_data_view_full_security_identity() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+
+    let symbols = vec![us_aapl(), Security::new(Market::Hk, "AAPL")];
+    let periods = vec![KlinePeriod::Min3];
+
+    let view = service.get_market_data_view(symbols, periods).await;
+    // Different markets, same code — separate entries
+    assert_eq!(view.results.len(), 2);
+    assert_ne!(view.results[0].security, view.results[1].security);
+}
+
+#[tokio::test]
+async fn get_market_data_view_does_not_mutate_subscription() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+
+    // Check baseline status
+    let status_before = service.status().await;
+    let sub_count_before = status_before.subscription_count;
+    let last_refresh_before = status_before.last_refresh.clone();
+
+    // Call market data view
+    let symbols = vec![us_aapl()];
+    let periods = vec![KlinePeriod::Min3];
+    let _view = service.get_market_data_view(symbols, periods).await;
+
+    // Verify no state mutation
+    let status_after = service.status().await;
+    assert_eq!(
+        status_after.subscription_count, sub_count_before,
+        "subscription count should not change"
+    );
+    assert_eq!(
+        status_after.last_refresh, last_refresh_before,
+        "last_refresh should not change"
+    );
+}
