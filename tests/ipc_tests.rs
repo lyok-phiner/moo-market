@@ -406,6 +406,8 @@ fn ipc_message_variants_serialize() {
                     retained_by_manual: vec![],
                     retained_by_persisted: vec![],
                     eligible_for_auto_release: vec![],
+                    auto_release_requested: vec![],
+                    auto_release_skipped: vec![],
                 },
             },
         }),
@@ -853,6 +855,8 @@ fn refresh_watchlist_ack_serializes() {
             retained_by_manual: vec![],
             retained_by_persisted: vec![],
             eligible_for_auto_release: vec![],
+            auto_release_requested: vec![],
+            auto_release_skipped: vec![],
         },
     };
     let msg = IpcMessage::Response(IpcResponse::RefreshWatchlistAck {
@@ -894,6 +898,8 @@ fn refresh_status_serde_roundtrip() {
             retained_by_manual: vec![],
             retained_by_persisted: vec![],
             eligible_for_auto_release: vec![],
+            auto_release_requested: vec![],
+            auto_release_skipped: vec![],
         },
     };
     let success = moo::daemon::service::RefreshStatus::Success(wr);
@@ -950,6 +956,8 @@ fn daemon_status_roundtrip_with_last_refresh() {
                     retained_by_manual: vec![],
                     retained_by_persisted: vec![],
                     eligible_for_auto_release: vec![],
+                    auto_release_requested: vec![],
+                    auto_release_skipped: vec![],
                 },
             },
         ),

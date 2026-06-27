@@ -369,6 +369,10 @@ pub struct RefreshWatchlistDiff {
     /// Symbols removed from universe with no manual/persisted retention.
     /// Eligible for eventual release via delayed unsubscribe.
     pub eligible_for_auto_release: Vec<crate::Security>,
+    /// Auto-release was requested for these symbols via delayed unsubscribe.
+    pub auto_release_requested: Vec<crate::Security>,
+    /// Eligible symbols where auto-release was skipped (with reason stored elsewhere).
+    pub auto_release_skipped: Vec<crate::Security>,
 }
 
 /// Combined result of a runtime watchlist refresh: gating decisions + diff.
@@ -431,10 +435,13 @@ pub fn compute_refresh_diff(
         retained_by_manual,
         retained_by_persisted,
         eligible_for_auto_release,
+        auto_release_requested: Vec::new(),
+        auto_release_skipped: Vec::new(),
     }
 }
 
 /// Runtime watchlist refresh status: explicit state for IPC observability.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum RefreshStatus {
     NotRun,
@@ -443,6 +450,7 @@ pub enum RefreshStatus {
 }
 
 /// Startup feed acquisition status: explicit state for IPC observability.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum StartupFeedStatus {
     NotRun,
@@ -990,6 +998,29 @@ impl DaemonService {
             };
             let new_universe = std::collections::HashSet::new();
             let diff = compute_refresh_diff(&previous_universe, &new_universe, &feed_owners);
+
+            // Auto-release eligible symbols from previous universe
+            for sym in &diff.eligible_for_auto_release {
+                let key_basic = crate::daemon::subscription_table::SubscriptionKey::new(
+                    sym.clone(),
+                    crate::SubType::Basic,
+                );
+                {
+                    let mut inner = self.inner.lock().await;
+                    inner.restored_subscriptions.remove(&key_basic);
+                    if let std::collections::hash_map::Entry::Occupied(mut entry) =
+                        inner.feed_owners.entry(sym.clone())
+                    {
+                        entry.get_mut().remove(&FeedOwnership::StartupAuto);
+                        entry.get_mut().remove(&FeedOwnership::RuntimeRefreshAuto);
+                        if entry.get().is_empty() {
+                            entry.remove();
+                        }
+                    }
+                }
+                self.schedule_or_run_unsubscribe(key_basic).await;
+            }
+
             let wr = crate::daemon::service::RefreshWatchlistResult { gating, diff };
             self.inner.lock().await.last_refresh = RefreshStatus::Success(wr.clone());
             return Ok(wr);
@@ -1072,6 +1103,49 @@ impl DaemonService {
         let removed_count = diff.removed.len();
         let unchanged_count = diff.unchanged.len();
 
+        // Auto-release: for eligible symbols, remove from restored subscriptions
+        // and trigger delayed unsubscribe.
+        let mut auto_release_requested: Vec<crate::Security> = Vec::new();
+        let mut auto_release_skipped: Vec<crate::Security> = Vec::new();
+        for sym in &diff.eligible_for_auto_release {
+            // Only trigger release if not retained by Manual or PersistedIntent
+            let in_manual = diff.retained_by_manual.contains(sym);
+            let in_persisted = diff.retained_by_persisted.contains(sym);
+            if in_manual || in_persisted {
+                auto_release_skipped.push(sym.clone());
+                continue;
+            }
+            // Remove from restored_subscriptions
+            let key_basic = crate::daemon::subscription_table::SubscriptionKey::new(
+                sym.clone(),
+                crate::SubType::Basic,
+            );
+            {
+                let mut inner = self.inner.lock().await;
+                inner.restored_subscriptions.remove(&key_basic);
+                // Remove auto ownership labels
+                if let std::collections::hash_map::Entry::Occupied(mut entry) =
+                    inner.feed_owners.entry(sym.clone())
+                {
+                    entry.get_mut().remove(&FeedOwnership::StartupAuto);
+                    entry.get_mut().remove(&FeedOwnership::RuntimeRefreshAuto);
+                    if entry.get().is_empty() {
+                        entry.remove();
+                    }
+                }
+            }
+            // Schedule delayed unsubscribe (safe: only triggers if no remaining interests)
+            self.schedule_or_run_unsubscribe(key_basic).await;
+            auto_release_requested.push(sym.clone());
+        }
+
+        // Update diff with auto-release actions
+        let mut diff = diff;
+        diff.auto_release_requested = auto_release_requested;
+        diff.auto_release_skipped = auto_release_skipped;
+        let auto_release_requested_count = diff.auto_release_requested.len();
+        let auto_release_skipped_count = diff.auto_release_skipped.len();
+
         // Store new universe for next diff
         self.inner.lock().await.previous_refresh_universe = new_universe;
 
@@ -1088,6 +1162,8 @@ impl DaemonService {
             added = added_count,
             removed = removed_count,
             unchanged = unchanged_count,
+            auto_release_requested = auto_release_requested_count,
+            auto_release_skipped = auto_release_skipped_count,
             "Runtime watchlist refresh completed"
         );
 

@@ -6456,6 +6456,8 @@ async fn refresh_diff_serde_roundtrip() {
         retained_by_manual: vec![],
         retained_by_persisted: vec![],
         eligible_for_auto_release: vec![],
+        auto_release_requested: vec![],
+        auto_release_skipped: vec![],
     };
     let json = serde_json::to_string(&diff).unwrap();
     let decoded: moo::daemon::service::RefreshWatchlistDiff = serde_json::from_str(&json).unwrap();
