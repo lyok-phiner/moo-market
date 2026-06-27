@@ -113,6 +113,37 @@ If OpenD is unavailable, deterministic verification relies on:
 - architecture/source guards (7+ guard tests)
 - offline error-path acceptance scripts
 
+## Launch Examples
+
+```bash
+# Default: connect to /tmp/moo.sock, start with all symbols
+cargo run --bin moo-tui
+
+# Explicit socket path
+cargo run --bin moo-tui -- --socket /tmp/moo.sock
+
+# Start with a specific group
+cargo run --bin moo-tui -- --group Tech
+
+# Start with all symbols (explicit)
+cargo run --bin moo-tui -- --all
+
+# Print usage and exit (no daemon connection)
+cargo run --bin moo-tui -- --help
+```
+
+Launch options are parsed before any daemon connection. `--help` exits immediately without connecting.
+
+### Socket Precedence
+
+```text
+CLI --socket  >  MOO_IPC_SOCKET_PATH env  >  /tmp/moo.sock (default)
+```
+
+### Whitespace Group Rule
+
+If `--group` is supplied with a whitespace-only value (e.g. `--group "   "`), it is treated as `--all` (accepting the `group_name = None` semantics).
+
 ## Future Extension Rules
 
 Any future extension to `moo-tui` must:

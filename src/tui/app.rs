@@ -48,6 +48,12 @@ impl App {
         }
     }
 
+    /// Set the initial current group before the first load.
+    /// Must be called before `run()` or `load_initial()`.
+    pub fn set_initial_group(&mut self, group: Option<String>) {
+        self.current_group = group;
+    }
+
     pub fn load_initial(&mut self) {
         self.reload();
     }

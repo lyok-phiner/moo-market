@@ -59,3 +59,22 @@ If a real OpenD-backed daemon socket is available, perform these steps manually:
 11. Press `r` → verify group reload.
 12. Press `q` → verify clean exit.
 13. Confirm no automatic `RefreshWatchlist` / `EnsureSymbolFeeds` / `SubscribeEvents` occurred.
+
+## Launch Examples
+
+```bash
+# Default: connect to /tmp/moo.sock, start with all symbols
+cargo run --bin moo-tui
+
+# Explicit socket path
+cargo run --bin moo-tui -- --socket /tmp/moo.sock
+
+# Start with a specific group
+cargo run --bin moo-tui -- --group Tech
+
+# Start with all symbols (explicit)
+cargo run --bin moo-tui -- --all
+
+# Print usage and exit (no daemon connection)
+cargo run --bin moo-tui -- --help
+```
