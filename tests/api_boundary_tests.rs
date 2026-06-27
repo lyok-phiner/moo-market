@@ -294,6 +294,50 @@ fn watchlist_market_data_view_does_not_call_subscription_or_refresh() {
 }
 
 #[test]
+fn watchlist_groups_view_does_not_call_subscription_refresh_or_opend() {
+    let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let daemon_path = repo_root.join("src/daemon/service.rs");
+    if daemon_path.exists() {
+        let source = std::fs::read_to_string(&daemon_path)
+            .unwrap_or_else(|e| panic!("failed to read {}: {e}", daemon_path.display()));
+        assert!(
+            source.contains("pub async fn get_watchlist_groups"),
+            "get_watchlist_groups method must exist"
+        );
+        let method_source: Vec<&str> = source
+            .lines()
+            .skip_while(|l| !l.contains("pub async fn get_watchlist_groups"))
+            .take_while(|l| !l.contains("pub async fn get_watchlist_market_data_view"))
+            .collect();
+        let body = method_source.join("\n");
+        let forbidden = [
+            "refresh_watchlist_runtime",
+            "refresh_watchlist_only",
+            "refresh_watchlist_and_subscribe",
+            "EnsureSymbolFeeds",
+            "SubscribeEvents",
+            "get_user_security_groups",
+            "get_user_security_groups_by_type",
+            "get_user_securities",
+            "modify_user_security",
+            "restore_global_subscriptions",
+            "startup_feed_acquisition",
+            "self.client.",
+        ];
+        for token in forbidden {
+            assert!(
+                !body.contains(token),
+                "get_watchlist_groups must not contain forbidden token {token}"
+            );
+        }
+        assert!(
+            body.contains("self.watchlist_snapshot().await"),
+            "get_watchlist_groups must read current daemon watchlist snapshot"
+        );
+    }
+}
+
+#[test]
 fn unknown_market_state_is_preserved() {
     let state = moo::opend::market_state::map_market_state(123456);
     assert_eq!(state, MarketStateKind::Unknown(123456));

@@ -1393,6 +1393,13 @@ impl DaemonService {
         self.inner.lock().await.previous_refresh_universe = universe;
     }
 
+    /// Test-only: replace the current watchlist snapshot.
+    /// Intentionally public for integration test access.
+    /// Do not use in production IPC paths.
+    pub async fn test_set_watchlist_snapshot(&self, snapshot: crate::WatchlistSnapshot) {
+        self.inner.lock().await.watchlist_snapshot = snapshot;
+    }
+
     /// Test-only: add a restored subscription entry.
     /// Intentionally public for integration test access.
     /// Do not use in production IPC paths.
@@ -3246,6 +3253,56 @@ impl DaemonService {
         }
 
         crate::MarketDataView { results }
+    }
+
+    /// Read-only watchlist-group summary view.
+    /// Reads current daemon watchlist snapshot only.
+    /// Does not call OpenD, refresh the watchlist, or mutate daemon state.
+    pub async fn get_watchlist_groups(&self) -> crate::WatchlistGroupsView {
+        use std::collections::HashSet;
+
+        let snapshot = self.watchlist_snapshot().await;
+        let total_symbols = snapshot.items.len();
+        let deduped_symbols = snapshot
+            .items
+            .iter()
+            .map(|item| item.security.clone())
+            .collect::<HashSet<_>>()
+            .len();
+
+        let group_metadata_available =
+            !matches!(snapshot.source, crate::WatchlistSource::Unavailable)
+                && snapshot.load_status != crate::WatchlistLoadStatus::Failed;
+
+        let groups = snapshot
+            .groups
+            .iter()
+            .map(|group| {
+                let symbol_count = snapshot
+                    .items
+                    .iter()
+                    .filter(|item| item.groups.iter().any(|name| name == &group.name))
+                    .map(|item| item.security.clone())
+                    .collect::<HashSet<_>>()
+                    .len();
+
+                crate::WatchlistGroupSummary {
+                    name: group.name.clone(),
+                    symbol_count,
+                }
+            })
+            .collect::<Vec<_>>();
+
+        crate::WatchlistGroupsView {
+            diagnostics: crate::WatchlistGroupsDiagnostics {
+                source: crate::WatchlistGroupsSource::CurrentDaemonWatchlistSnapshot,
+                total_groups: groups.len(),
+                total_symbols,
+                deduped_symbols,
+                group_metadata_available,
+            },
+            groups,
+        }
     }
 
     /// Watchlist-derived market-data view.

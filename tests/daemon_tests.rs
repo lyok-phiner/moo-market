@@ -24,7 +24,8 @@ use moo::{
     GetCandlesResult, GetOrderBookResult, GetSnapshotSource, GetTickerResult, GetTimelineResult,
     KlinePeriod, Market, MarketDataFeed, MooError, OrderBookLevelView, OrderBookSnapshot, Security,
     SubType, TickerItemView, TimelinePointView, WatchlistGroup, WatchlistGroupType,
-    WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp, WatchlistSecurityType,
+    WatchlistGroupTypeFilter, WatchlistItem, WatchlistLoadStatus, WatchlistModifyOp,
+    WatchlistSecurityType, WatchlistSnapshot, WatchlistSource,
 };
 use tokio::sync::Mutex;
 
@@ -40,6 +41,10 @@ fn us_nvda() -> Security {
     Security::new(Market::Us, "NVDA")
 }
 
+fn hk_aapl() -> Security {
+    Security::new(Market::Hk, "AAPL")
+}
+
 fn watchlist_group(name: &str) -> WatchlistGroup {
     WatchlistGroup {
         name: name.to_string(),
@@ -50,6 +55,27 @@ fn watchlist_group(name: &str) -> WatchlistGroup {
 
 fn watchlist_item(security: Security) -> WatchlistItem {
     watchlist_item_with_type(security, WatchlistSecurityType::Equity)
+}
+
+fn watchlist_item_in_groups(security: Security, groups: Vec<&str>) -> WatchlistItem {
+    let mut item = watchlist_item(security);
+    item.groups = groups.into_iter().map(|g| g.to_string()).collect();
+    item
+}
+
+fn watchlist_snapshot_with(
+    groups: Vec<WatchlistGroup>,
+    items: Vec<WatchlistItem>,
+) -> WatchlistSnapshot {
+    WatchlistSnapshot {
+        source: WatchlistSource::SelectedGroups,
+        load_status: WatchlistLoadStatus::Complete,
+        groups,
+        items,
+        ignored_for_subscription: Vec::new(),
+        subscribed_from_watchlist: Vec::new(),
+        warnings: Vec::new(),
+    }
 }
 
 fn watchlist_item_with_type(
@@ -7274,6 +7300,244 @@ async fn get_market_data_view_quote_display_absent_when_snapshot_absent() {
         .await;
 
     assert!(view.results[0].quote_display.is_none());
+}
+
+// --- GetWatchlistGroups service tests ---
+
+#[tokio::test]
+async fn watchlist_groups_empty_returns_success_empty() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+
+    let result = service.get_watchlist_groups().await;
+
+    assert!(result.groups.is_empty());
+    assert_eq!(result.diagnostics.total_groups, 0);
+    assert_eq!(result.diagnostics.total_symbols, 0);
+    assert_eq!(result.diagnostics.deduped_symbols, 0);
+    assert!(result.diagnostics.group_metadata_available);
+    assert_eq!(
+        result.diagnostics.source,
+        moo::WatchlistGroupsSource::CurrentDaemonWatchlistSnapshot
+    );
+}
+
+#[tokio::test]
+async fn watchlist_groups_multiple_groups_expected_symbol_counts() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    service
+        .test_set_watchlist_snapshot(watchlist_snapshot_with(
+            vec![watchlist_group("Tech"), watchlist_group("AI")],
+            vec![
+                watchlist_item_in_groups(us_aapl(), vec!["Tech"]),
+                watchlist_item_in_groups(us_nvda(), vec!["Tech", "AI"]),
+            ],
+        ))
+        .await;
+
+    let result = service.get_watchlist_groups().await;
+
+    assert_eq!(result.groups.len(), 2);
+    assert_eq!(result.groups[0].name, "Tech");
+    assert_eq!(result.groups[0].symbol_count, 2);
+    assert_eq!(result.groups[1].name, "AI");
+    assert_eq!(result.groups[1].symbol_count, 1);
+    assert_eq!(result.diagnostics.total_groups, 2);
+    assert_eq!(result.diagnostics.total_symbols, 2);
+    assert_eq!(result.diagnostics.deduped_symbols, 2);
+}
+
+#[tokio::test]
+async fn watchlist_groups_zero_symbol_group_is_returned() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    service
+        .test_set_watchlist_snapshot(watchlist_snapshot_with(
+            vec![watchlist_group("Empty"), watchlist_group("Tech")],
+            vec![watchlist_item_in_groups(us_aapl(), vec!["Tech"])],
+        ))
+        .await;
+
+    let result = service.get_watchlist_groups().await;
+
+    assert_eq!(result.groups[0].name, "Empty");
+    assert_eq!(result.groups[0].symbol_count, 0);
+    assert_eq!(result.groups[1].name, "Tech");
+    assert_eq!(result.groups[1].symbol_count, 1);
+}
+
+#[tokio::test]
+async fn watchlist_groups_same_symbol_same_group_counted_once_by_full_security() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    service
+        .test_set_watchlist_snapshot(watchlist_snapshot_with(
+            vec![watchlist_group("Tech")],
+            vec![
+                watchlist_item_in_groups(us_aapl(), vec!["Tech"]),
+                watchlist_item_in_groups(us_aapl(), vec!["Tech"]),
+            ],
+        ))
+        .await;
+
+    let result = service.get_watchlist_groups().await;
+
+    assert_eq!(result.groups.len(), 1);
+    assert_eq!(result.groups[0].symbol_count, 1);
+    assert_eq!(result.diagnostics.total_symbols, 2);
+    assert_eq!(result.diagnostics.deduped_symbols, 1);
+}
+
+#[tokio::test]
+async fn watchlist_groups_same_code_different_markets_not_merged() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    service
+        .test_set_watchlist_snapshot(watchlist_snapshot_with(
+            vec![watchlist_group("CrossMarket")],
+            vec![
+                watchlist_item_in_groups(us_aapl(), vec!["CrossMarket"]),
+                watchlist_item_in_groups(hk_aapl(), vec!["CrossMarket"]),
+            ],
+        ))
+        .await;
+
+    let result = service.get_watchlist_groups().await;
+
+    assert_eq!(result.groups.len(), 1);
+    assert_eq!(result.groups[0].symbol_count, 2);
+    assert_eq!(result.diagnostics.total_symbols, 2);
+    assert_eq!(result.diagnostics.deduped_symbols, 2);
+}
+
+#[tokio::test]
+async fn watchlist_groups_preserves_snapshot_group_order() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    service
+        .test_set_watchlist_snapshot(watchlist_snapshot_with(
+            vec![
+                watchlist_group("Zulu"),
+                watchlist_group("Alpha"),
+                watchlist_group("Beta"),
+            ],
+            vec![watchlist_item_in_groups(us_aapl(), vec!["Alpha", "Beta"])],
+        ))
+        .await;
+
+    let result = service.get_watchlist_groups().await;
+
+    let names: Vec<&str> = result.groups.iter().map(|g| g.name.as_str()).collect();
+    assert_eq!(names, vec!["Zulu", "Alpha", "Beta"]);
+}
+
+#[tokio::test]
+async fn watchlist_groups_does_not_return_synthetic_all() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    service
+        .test_set_watchlist_snapshot(watchlist_snapshot_with(
+            vec![watchlist_group("Tech")],
+            vec![watchlist_item_in_groups(us_aapl(), vec!["Tech"])],
+        ))
+        .await;
+
+    let result = service.get_watchlist_groups().await;
+
+    assert!(result.groups.iter().all(|g| g.name != "All"));
+}
+
+#[tokio::test]
+async fn watchlist_groups_unavailable_metadata_reports_false() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    service
+        .test_set_watchlist_snapshot(WatchlistSnapshot::unavailable("watchlist load failed"))
+        .await;
+
+    let result = service.get_watchlist_groups().await;
+
+    assert!(result.groups.is_empty());
+    assert!(!result.diagnostics.group_metadata_available);
+    assert_eq!(result.diagnostics.total_groups, 0);
+    assert_eq!(result.diagnostics.total_symbols, 0);
+    assert_eq!(result.diagnostics.deduped_symbols, 0);
+}
+
+#[tokio::test]
+async fn watchlist_groups_does_not_mutate_subscription_or_status() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    service
+        .test_add_feed_owner(us_aapl(), moo::daemon::service::FeedOwnership::Manual)
+        .await;
+    service
+        .test_add_restored_subscription(us_aapl(), moo::SubType::Basic)
+        .await;
+    let owners_before = service.test_get_feed_owners(&us_aapl()).await;
+    let restored_before = service
+        .test_is_restored_subscription(&us_aapl(), moo::SubType::Basic)
+        .await;
+    let status_before = service.status().await;
+
+    let _result = service.get_watchlist_groups().await;
+
+    let owners_after = service.test_get_feed_owners(&us_aapl()).await;
+    let restored_after = service
+        .test_is_restored_subscription(&us_aapl(), moo::SubType::Basic)
+        .await;
+    let status_after = service.status().await;
+
+    assert_eq!(
+        status_after.subscription_count,
+        status_before.subscription_count
+    );
+    assert_eq!(
+        status_after.subscriber_count,
+        status_before.subscriber_count
+    );
+    assert_eq!(status_after.last_refresh, status_before.last_refresh);
+    assert_eq!(status_after.startup_feed, status_before.startup_feed);
+    assert_eq!(owners_after, owners_before);
+    assert!(restored_before);
+    assert!(restored_after);
 }
 
 // --- GetWatchlistMarketDataView service tests ---

@@ -17,7 +17,7 @@ use crate::ipc::{
 };
 use crate::{
     DaemonStatus, IpcMessage, IpcRequest, IpcResponse, KlinePeriod, MarketDataFeed, Security,
-    WatchlistView,
+    WatchlistGroupsView, WatchlistView,
 };
 
 // ---------------------------------------------------------------------------
@@ -147,6 +147,25 @@ pub async fn get_watchlist_view(
     match resp {
         IpcResponse::WatchlistView { view, .. } => Ok(view),
         other => Err(format!("unexpected watchlist response: {other:?}")),
+    }
+}
+
+pub async fn get_watchlist_groups(
+    socket_path: &str,
+    codec: &JsonIpcCodec,
+) -> Result<WatchlistGroupsView, String> {
+    let resp = send_recv(
+        socket_path,
+        codec,
+        IpcRequest::GetWatchlistGroups {
+            request_id: Some(3),
+        },
+    )
+    .await
+    .map_err(|e| format!("GetWatchlistGroups failed: {e}"))?;
+    match resp {
+        IpcResponse::WatchlistGroupsResult { view, .. } => Ok(view),
+        other => Err(format!("unexpected watchlist groups response: {other:?}")),
     }
 }
 

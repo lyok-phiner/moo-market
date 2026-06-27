@@ -9,7 +9,8 @@ use moo::{
     IpcResponse, JsonIpcCodec, KlinePeriod, Market, MarketDataFeed, MarketDataView,
     OrderBookLevelView, OrderBookView, Security, SubType, SymbolDisplay, SymbolFeedStatus,
     SymbolView, TickerItemView, TickerView, TimelinePointView, TimelineView, WatchlistGroup,
-    WatchlistGroupType, WatchlistGroupView, WatchlistLoadStatus, WatchlistMarketDataView,
+    WatchlistGroupSummary, WatchlistGroupType, WatchlistGroupView, WatchlistGroupsDiagnostics,
+    WatchlistGroupsSource, WatchlistGroupsView, WatchlistLoadStatus, WatchlistMarketDataView,
     WatchlistMarketDataViewDiagnostics, WatchlistMarketDataViewSource, WatchlistModifyOp,
     WatchlistSnapshot, WatchlistSource, WatchlistView,
 };
@@ -48,6 +49,22 @@ fn sample_watchlist_view() -> WatchlistView {
         total_symbols: 0,
         subscribed_count: 0,
         warnings: Vec::new(),
+    }
+}
+
+fn sample_watchlist_groups_view() -> WatchlistGroupsView {
+    WatchlistGroupsView {
+        groups: vec![WatchlistGroupSummary {
+            name: "Tech".to_string(),
+            symbol_count: 2,
+        }],
+        diagnostics: WatchlistGroupsDiagnostics {
+            source: WatchlistGroupsSource::CurrentDaemonWatchlistSnapshot,
+            total_groups: 1,
+            total_symbols: 2,
+            deduped_symbols: 2,
+            group_metadata_available: true,
+        },
     }
 }
 
@@ -215,6 +232,9 @@ fn ipc_message_variants_serialize() {
         IpcMessage::Request(IpcRequest::GetWatchlistView {
             request_id: Some(51),
         }),
+        IpcMessage::Request(IpcRequest::GetWatchlistGroups {
+            request_id: Some(511),
+        }),
         IpcMessage::Request(IpcRequest::GetSymbolView {
             request_id: Some(52),
             symbol: us_aapl(),
@@ -337,6 +357,10 @@ fn ipc_message_variants_serialize() {
         IpcMessage::Response(IpcResponse::WatchlistView {
             request_id: Some(51),
             view: sample_watchlist_view(),
+        }),
+        IpcMessage::Response(IpcResponse::WatchlistGroupsResult {
+            request_id: Some(511),
+            view: sample_watchlist_groups_view(),
         }),
         IpcMessage::Response(IpcResponse::SymbolView {
             request_id: Some(52),
@@ -1078,6 +1102,35 @@ fn watchlist_market_data_view_response_serde() {
         view,
     };
     let msg = IpcMessage::Response(resp);
+    let json = serde_json::to_string(&msg).unwrap();
+    let decoded: IpcMessage = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, msg);
+}
+
+#[test]
+fn watchlist_groups_view_serde_roundtrip() {
+    let view = sample_watchlist_groups_view();
+    let json = serde_json::to_string(&view).unwrap();
+    let decoded: WatchlistGroupsView = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, view);
+}
+
+#[test]
+fn watchlist_groups_request_serde() {
+    let req = IpcMessage::Request(IpcRequest::GetWatchlistGroups {
+        request_id: Some(77),
+    });
+    let json = serde_json::to_string(&req).unwrap();
+    let decoded: IpcMessage = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, req);
+}
+
+#[test]
+fn watchlist_groups_response_serde() {
+    let msg = IpcMessage::Response(IpcResponse::WatchlistGroupsResult {
+        request_id: Some(78),
+        view: sample_watchlist_groups_view(),
+    });
     let json = serde_json::to_string(&msg).unwrap();
     let decoded: IpcMessage = serde_json::from_str(&json).unwrap();
     assert_eq!(decoded, msg);

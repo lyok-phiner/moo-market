@@ -705,3 +705,40 @@ pub struct WatchlistMarketDataView {
     pub symbol_count: usize,
     pub diagnostics: WatchlistMarketDataViewDiagnostics,
 }
+
+// ── WatchlistGroupsView types ─────────────────────────────────────────
+
+/// Source of the watchlist snapshot used for a watchlist-group summary view.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum WatchlistGroupsSource {
+    /// Groups were derived from the current daemon in-memory watchlist snapshot.
+    CurrentDaemonWatchlistSnapshot,
+}
+
+/// One daemon-known watchlist group summary.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct WatchlistGroupSummary {
+    pub name: String,
+    pub symbol_count: usize,
+}
+
+/// Diagnostics for a watchlist-group summary view.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct WatchlistGroupsDiagnostics {
+    pub source: WatchlistGroupsSource,
+    pub total_groups: usize,
+    /// Current snapshot item count before full-Security dedup.
+    pub total_symbols: usize,
+    /// Current snapshot symbol count after full-Security dedup.
+    pub deduped_symbols: usize,
+    /// Whether group metadata is available from the current snapshot.
+    /// False only for unavailable/failed snapshot metadata states.
+    pub group_metadata_available: bool,
+}
+
+/// Read-only daemon watchlist-group summary view.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct WatchlistGroupsView {
+    pub groups: Vec<WatchlistGroupSummary>,
+    pub diagnostics: WatchlistGroupsDiagnostics,
+}
