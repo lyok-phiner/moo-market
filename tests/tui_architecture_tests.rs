@@ -100,3 +100,33 @@ fn tui_has_no_polling_timer_loop() {
         );
     }
 }
+
+#[test]
+fn tui_does_not_compute_local_change_or_change_rate() {
+    let root = repo_root();
+    let paths = [
+        root.join("src/bin/moo-tui.rs"),
+        root.join("src/tui/app.rs"),
+        root.join("src/tui/input.rs"),
+        root.join("src/tui/ipc.rs"),
+        root.join("src/tui/model.rs"),
+        root.join("src/tui/render.rs"),
+    ];
+    let forbidden = [
+        "cur_price -",
+        "- quote.last_close_price",
+        "/ quote.last_close_price",
+        "priceSpread",
+    ];
+
+    for path in paths {
+        let source = read(&path);
+        for token in forbidden {
+            assert!(
+                !source.contains(token),
+                "{} must not contain local quote calculation token {token}",
+                path.display()
+            );
+        }
+    }
+}

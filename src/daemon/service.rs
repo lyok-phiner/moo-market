@@ -601,6 +601,34 @@ struct Inner {
     >,
 }
 
+fn market_data_quote_display(quote: &crate::BasicQuote) -> Option<crate::MarketDataQuoteDisplay> {
+    fn display_f64(value: f64) -> Option<String> {
+        if value.is_finite() {
+            Some(format!("{value:.6}"))
+        } else {
+            None
+        }
+    }
+
+    let last = display_f64(quote.cur_price);
+    let change = display_f64(quote.cur_price - quote.last_close_price);
+    let change_rate = if quote.last_close_price == 0.0 {
+        None
+    } else {
+        display_f64((quote.cur_price - quote.last_close_price) / quote.last_close_price * 100.0)
+    };
+
+    if last.is_none() && change.is_none() && change_rate.is_none() {
+        None
+    } else {
+        Some(crate::MarketDataQuoteDisplay {
+            last,
+            change,
+            change_rate,
+        })
+    }
+}
+
 impl DaemonService {
     pub fn new(client: Arc<MooClient>, persistence_path: impl Into<PathBuf>) -> Self {
         Self::with_min_subscription_duration(client, persistence_path, Duration::from_secs(60))
@@ -3203,10 +3231,15 @@ impl DaemonService {
                 }
             }
 
+            let quote_display = snapshot
+                .as_ref()
+                .and_then(crate::daemon::service::market_data_quote_display);
+
             results.push(crate::MarketDataViewEntry {
                 security: sym.clone(),
                 snapshot,
                 snapshot_source,
+                quote_display,
                 candles,
                 errors,
             });

@@ -986,11 +986,28 @@ fn market_data_view_request_serde() {
 }
 
 #[test]
+fn market_data_quote_display_serde_roundtrip() {
+    let display = moo::MarketDataQuoteDisplay {
+        last: Some("123.450000".to_string()),
+        change: Some("1.230000".to_string()),
+        change_rate: Some("1.000000".to_string()),
+    };
+    let json = serde_json::to_string(&display).unwrap();
+    let decoded: moo::MarketDataQuoteDisplay = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, display);
+}
+
+#[test]
 fn market_data_view_response_serde() {
     let entry = moo::MarketDataViewEntry {
         security: Security::new(Market::Us, "AAPL"),
         snapshot: None,
         snapshot_source: None,
+        quote_display: Some(moo::MarketDataQuoteDisplay {
+            last: Some("123.450000".to_string()),
+            change: Some("1.230000".to_string()),
+            change_rate: Some("1.000000".to_string()),
+        }),
         candles: vec![],
         errors: vec![],
     };
@@ -1012,6 +1029,7 @@ fn market_data_view_entry_full_security() {
         security: Security::new(Market::Us, "AAPL"),
         snapshot: None,
         snapshot_source: None,
+        quote_display: None,
         candles: vec![],
         errors: vec![],
     };
@@ -1019,6 +1037,7 @@ fn market_data_view_entry_full_security() {
         security: Security::new(Market::Hk, "AAPL"),
         snapshot: None,
         snapshot_source: None,
+        quote_display: None,
         candles: vec![],
         errors: vec![],
     };

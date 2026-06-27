@@ -7198,6 +7198,84 @@ async fn get_market_data_view_partial_candle_failure() {
     );
 }
 
+#[tokio::test]
+async fn get_market_data_view_includes_quote_display_fields() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_get_results(vec![GetBasicQuoteResult {
+        security: us_aapl(),
+        quote: Some(quote_for_with_timestamp(
+            us_aapl(),
+            100.0,
+            Some(1782093600.0),
+        )),
+    }])
+    .await;
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+
+    let view = service
+        .get_market_data_view(vec![us_aapl()], vec![KlinePeriod::Min3])
+        .await;
+
+    assert_eq!(view.results.len(), 1);
+    let entry = &view.results[0];
+    let quote_display = entry.quote_display.as_ref().expect("quote_display");
+    assert_eq!(quote_display.last.as_deref(), Some("100.000000"));
+    assert_eq!(quote_display.change.as_deref(), Some("-340.200000"));
+    assert_eq!(quote_display.change_rate.as_deref(), Some("-77.283053"));
+}
+
+#[tokio::test]
+async fn get_market_data_view_quote_display_change_rate_absent_when_prev_close_zero() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let mut quote = quote_for_with_timestamp(us_aapl(), 100.0, Some(1782093600.0));
+    quote.last_close_price = 0.0;
+    fake.set_get_results(vec![GetBasicQuoteResult {
+        security: us_aapl(),
+        quote: Some(quote),
+    }])
+    .await;
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+
+    let view = service
+        .get_market_data_view(vec![us_aapl()], vec![KlinePeriod::Min3])
+        .await;
+
+    let entry = &view.results[0];
+    let quote_display = entry.quote_display.as_ref().expect("quote_display");
+    assert_eq!(quote_display.last.as_deref(), Some("100.000000"));
+    assert_eq!(quote_display.change.as_deref(), Some("100.000000"));
+    assert!(quote_display.change_rate.is_none());
+}
+
+#[tokio::test]
+async fn get_market_data_view_quote_display_absent_when_snapshot_absent() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_get_results(vec![GetBasicQuoteResult {
+        security: us_aapl(),
+        quote: None,
+    }])
+    .await;
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+
+    let view = service
+        .get_market_data_view(vec![us_aapl()], vec![KlinePeriod::Min3])
+        .await;
+
+    assert!(view.results[0].quote_display.is_none());
+}
+
 // --- GetWatchlistMarketDataView service tests ---
 
 #[tokio::test]
@@ -7360,4 +7438,40 @@ async fn watchlist_market_data_view_does_not_mutate_restored() {
     assert!(before, "precondition: restored subscription should exist");
     assert!(after, "restored subscription must not be removed");
     let _ = std::fs::remove_file(&tmp_path);
+}
+
+#[tokio::test]
+async fn watchlist_market_data_view_carries_quote_display_unchanged() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_watchlist(
+        vec![watchlist_group("RustTest")],
+        vec![("RustTest", vec![watchlist_item(us_aapl())])],
+    )
+    .await;
+    fake.set_get_results(vec![GetBasicQuoteResult {
+        security: us_aapl(),
+        quote: Some(quote_for_with_timestamp(
+            us_aapl(),
+            100.0,
+            Some(1782093600.0),
+        )),
+    }])
+    .await;
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    service.refresh_watchlist_runtime().await.unwrap();
+
+    let result = service
+        .get_watchlist_market_data_view(None, vec![KlinePeriod::Min3])
+        .await;
+
+    assert_eq!(result.symbol_count, 1);
+    let entry = &result.view.results[0];
+    let quote_display = entry.quote_display.as_ref().expect("quote_display");
+    assert_eq!(quote_display.last.as_deref(), Some("100.000000"));
+    assert_eq!(quote_display.change.as_deref(), Some("-340.200000"));
+    assert_eq!(quote_display.change_rate.as_deref(), Some("-77.283053"));
 }

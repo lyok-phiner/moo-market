@@ -652,12 +652,20 @@ pub struct MarketDataViewError {
     pub message: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct MarketDataQuoteDisplay {
+    pub last: Option<String>,
+    pub change: Option<String>,
+    pub change_rate: Option<String>,
+}
+
 /// One symbol's combined market-data view result.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct MarketDataViewEntry {
     pub security: Security,
     pub snapshot: Option<BasicQuote>,
     pub snapshot_source: Option<GetSnapshotSource>,
+    pub quote_display: Option<MarketDataQuoteDisplay>,
     pub candles: Vec<CandlesView>,
     pub errors: Vec<MarketDataViewError>,
 }

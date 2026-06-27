@@ -8,6 +8,7 @@ pub struct WatchlistTableRow {
     pub symbol: String,
     pub last: String,
     pub change: String,
+    pub change_rate: String,
     pub snapshot_source: String,
     pub min3: String,
     pub min15: String,
@@ -77,11 +78,36 @@ fn build_row(entry: &MarketDataViewEntry) -> WatchlistTableRow {
     WatchlistTableRow {
         symbol: format_symbol(&entry.security.market, &entry.security.code),
         last: entry
-            .snapshot
+            .quote_display
             .as_ref()
-            .map(|quote| format_price(quote.cur_price))
+            .and_then(|quote| quote.last.as_ref().map(|value| format_display_price(value)))
+            .or_else(|| {
+                entry
+                    .snapshot
+                    .as_ref()
+                    .map(|quote| format_price(quote.cur_price))
+            })
             .unwrap_or_else(|| "-".to_string()),
-        change: "-".to_string(),
+        change: entry
+            .quote_display
+            .as_ref()
+            .and_then(|quote| {
+                quote
+                    .change
+                    .as_ref()
+                    .map(|value| format_display_price(value))
+            })
+            .unwrap_or_else(|| "-".to_string()),
+        change_rate: entry
+            .quote_display
+            .as_ref()
+            .and_then(|quote| {
+                quote
+                    .change_rate
+                    .as_ref()
+                    .map(|value| format_percent(value))
+            })
+            .unwrap_or_else(|| "-".to_string()),
         snapshot_source: match entry.snapshot_source {
             Some(GetSnapshotSource::Cache) => "Cache".to_string(),
             Some(GetSnapshotSource::OpenD) => "OpenD".to_string(),
@@ -110,6 +136,23 @@ fn format_price(price: f64) -> String {
     } else {
         "-".to_string()
     }
+}
+
+fn format_display_price(value: &str) -> String {
+    value
+        .parse::<f64>()
+        .ok()
+        .map(format_price)
+        .unwrap_or_else(|| "-".to_string())
+}
+
+fn format_percent(value: &str) -> String {
+    value
+        .parse::<f64>()
+        .ok()
+        .filter(|v| v.is_finite())
+        .map(|v| format!("{v:.2}%"))
+        .unwrap_or_else(|| "-".to_string())
 }
 
 fn candle_cell(entry: &MarketDataViewEntry, period: KlinePeriod) -> String {
@@ -164,9 +207,9 @@ mod tests {
             BasicQuotePolicyStats, DaemonDiagnosticsStatus, DaemonStats, KlinePolicyStats,
             OrderBookPolicyStats, TickerPolicyStats, TimelinePolicyStats,
         },
-        BasicQuote, CandleView, CandlesView, DataFreshness, FeedDataStatus, MarketDataView,
-        MarketDataViewEntry, MarketDataViewError, Security, WatchlistMarketDataView,
-        WatchlistMarketDataViewDiagnostics, WatchlistMarketDataViewSource,
+        BasicQuote, CandleView, CandlesView, DataFreshness, FeedDataStatus, MarketDataQuoteDisplay,
+        MarketDataView, MarketDataViewEntry, MarketDataViewError, Security,
+        WatchlistMarketDataView, WatchlistMarketDataViewDiagnostics, WatchlistMarketDataViewSource,
     };
 
     fn sample_status() -> DaemonStatus {
@@ -237,6 +280,11 @@ mod tests {
                 update_timestamp: Some(1.0),
             }),
             snapshot_source: Some(GetSnapshotSource::OpenD),
+            quote_display: Some(MarketDataQuoteDisplay {
+                last: Some("210.500000".to_string()),
+                change: Some("1.400000".to_string()),
+                change_rate: Some("0.669536".to_string()),
+            }),
             candles: vec![
                 CandlesView {
                     symbol: security.clone(),
@@ -281,7 +329,8 @@ mod tests {
         let row = &model.rows[0];
         assert_eq!(row.symbol, "US.AAPL");
         assert_eq!(row.last, "210.50");
-        assert_eq!(row.change, "-");
+        assert_eq!(row.change, "1.40");
+        assert_eq!(row.change_rate, "0.67%");
         assert_eq!(row.snapshot_source, "OpenD");
         assert_eq!(row.min3, "1");
         assert_eq!(row.min15, "0");
@@ -317,12 +366,52 @@ mod tests {
     }
 
     #[test]
+    fn row_uses_backend_quote_display_and_formats_change_rate() {
+        let security = Security::new(Market::Us, "MSFT");
+        let entry = MarketDataViewEntry {
+            security: security.clone(),
+            snapshot: Some(BasicQuote {
+                security,
+                name: Some("Microsoft".to_string()),
+                is_suspended: false,
+                cur_price: 300.0,
+                last_close_price: 295.0,
+                open_price: 296.0,
+                high_price: 301.0,
+                low_price: 294.0,
+                volume: 10,
+                turnover: 100.0,
+                turnover_rate: 0.2,
+                amplitude: 0.5,
+                update_time: Some("2026-06-27 10:00:00".to_string()),
+                update_timestamp: Some(1.0),
+            }),
+            snapshot_source: Some(GetSnapshotSource::Cache),
+            quote_display: Some(MarketDataQuoteDisplay {
+                last: Some("300.000000".to_string()),
+                change: Some("5.000000".to_string()),
+                change_rate: Some("1.694915".to_string()),
+            }),
+            candles: vec![],
+            errors: vec![],
+        };
+
+        let model = build_loaded_model("Connected", &sample_status(), &sample_watchlist(entry));
+        let row = &model.rows[0];
+        assert_eq!(row.last, "300.00");
+        assert_eq!(row.change, "5.00");
+        assert_eq!(row.change_rate, "1.69%");
+        assert_eq!(row.snapshot_source, "Cache");
+    }
+
+    #[test]
     fn partial_errors_render_row_error_summary() {
         let security = Security::new(Market::Us, "NVDA");
         let entry = MarketDataViewEntry {
             security: security.clone(),
             snapshot: None,
             snapshot_source: None,
+            quote_display: None,
             candles: vec![CandlesView {
                 symbol: security,
                 period: KlinePeriod::Min3,
@@ -345,6 +434,8 @@ mod tests {
         let model = build_loaded_model("Connected", &sample_status(), &sample_watchlist(entry));
         let row = &model.rows[0];
         assert_eq!(row.last, "-");
+        assert_eq!(row.change, "-");
+        assert_eq!(row.change_rate, "-");
         assert_eq!(row.min3, "err");
         assert!(row.errors.contains("snapshot: snapshot unavailable"));
         assert!(row.errors.contains("3m: kline failed"));

@@ -174,9 +174,9 @@ mod tests {
             OrderBookPolicyStats, TickerPolicyStats, TimelinePolicyStats,
         },
         BasicQuote, CandlesView, DaemonStatus, FeedDataStatus, GetSnapshotSource, Market,
-        MarketDataView, MarketDataViewEntry, RefreshStatus, Security, StartupFeedAcquisitionResult,
-        StartupFeedStatus, WatchlistMarketDataView, WatchlistMarketDataViewDiagnostics,
-        WatchlistMarketDataViewSource,
+        MarketDataQuoteDisplay, MarketDataView, MarketDataViewEntry, RefreshStatus, Security,
+        StartupFeedAcquisitionResult, StartupFeedStatus, WatchlistMarketDataView,
+        WatchlistMarketDataViewDiagnostics, WatchlistMarketDataViewSource,
     };
 
     fn sample_status(subscription_count: usize, subscriber_count: usize) -> DaemonStatus {
@@ -233,6 +233,11 @@ mod tests {
                         update_timestamp: Some(1.0),
                     }),
                     snapshot_source: Some(GetSnapshotSource::OpenD),
+                    quote_display: Some(MarketDataQuoteDisplay {
+                        last: Some("100.000000".to_string()),
+                        change: Some("1.000000".to_string()),
+                        change_rate: Some("1.010101".to_string()),
+                    }),
                     candles: vec![
                         CandlesView {
                             symbol: security.clone(),
