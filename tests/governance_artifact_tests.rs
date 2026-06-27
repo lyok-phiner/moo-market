@@ -115,3 +115,41 @@ fn report_template_contains_final_git_status() {
         "report template must contain 'Final' as part of the git status section header"
     );
 }
+
+// --- Market data view doc guards ---
+
+#[test]
+fn market_data_view_baseline_doc_exists() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/market_data_view_baseline.md");
+    assert!(
+        path.exists(),
+        "docs/market_data_view_baseline.md must exist"
+    );
+}
+
+#[test]
+fn market_data_view_doc_contains_qot_get_basic_qot() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/market_data_view_baseline.md");
+    if path.exists() {
+        let content = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            content.contains("Qot_GetBasicQot = 3004"),
+            "market data view doc must reference Qot_GetBasicQot = 3004"
+        );
+    }
+}
+
+#[test]
+fn market_data_view_doc_contains_qot_request_history_kl() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/market_data_view_baseline.md");
+    if path.exists() {
+        let content = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            content.contains("Qot_RequestHistoryKL = 3103"),
+            "market data view doc must reference Qot_RequestHistoryKL = 3103"
+        );
+    }
+}
