@@ -27,6 +27,7 @@ pub struct App {
     show_status: bool,
     selected: usize,
     current_group: Option<String>,
+    group_input: Option<String>,
     state: ScreenState,
 }
 
@@ -37,6 +38,7 @@ impl App {
             show_status: true,
             selected: 0,
             current_group: None,
+            group_input: None,
             state: ScreenState::Loading,
         }
     }
@@ -50,7 +52,7 @@ impl App {
         loop {
             terminal.draw(|frame| render::draw(frame, self))?;
             if let Event::Key(key) = event::read()? {
-                if let Some(action) = map_key_event(key) {
+                if let Some(action) = map_key_event(key, self.group_input_active()) {
                     if self.apply(action) {
                         return Ok(());
                     }
@@ -83,15 +85,50 @@ impl App {
                 }
                 false
             }
+            Action::BeginGroupInput => {
+                self.group_input = Some(self.current_group.clone().unwrap_or_default());
+                false
+            }
+            Action::GroupInputChar(ch) => {
+                if let Some(buffer) = &mut self.group_input {
+                    buffer.push(ch);
+                }
+                false
+            }
+            Action::GroupInputBackspace => {
+                if let Some(buffer) = &mut self.group_input {
+                    buffer.pop();
+                }
+                false
+            }
+            Action::GroupInputApply => {
+                if let Some(buffer) = self.group_input.take() {
+                    let next_group = normalized_group_input(&buffer);
+                    self.reload_for_group(next_group);
+                }
+                false
+            }
+            Action::GroupInputCancel => {
+                self.group_input = None;
+                false
+            }
         }
     }
 
     pub fn reload(&mut self) {
-        let result = self.client.load_watchlist(self.current_group.clone());
-        self.apply_load_result(result);
+        self.reload_for_group(self.current_group.clone());
     }
 
-    pub fn apply_load_result(&mut self, result: Result<super::ipc::TuiLoadResult, String>) {
+    pub fn reload_for_group(&mut self, requested_group: Option<String>) {
+        let result = self.client.load_watchlist(requested_group.clone());
+        self.apply_load_result(result, requested_group);
+    }
+
+    pub fn apply_load_result(
+        &mut self,
+        result: Result<super::ipc::TuiLoadResult, String>,
+        requested_group: Option<String>,
+    ) {
         let previous_loaded = self.current_model().cloned();
         self.state = ScreenState::Loading;
         match result {
@@ -102,6 +139,7 @@ impl App {
                 } else {
                     self.selected = self.selected.min(model.rows.len().saturating_sub(1));
                 }
+                self.current_group = requested_group;
                 self.state = ScreenState::Loaded {
                     model,
                     last_error: None,
@@ -162,11 +200,36 @@ impl App {
         self.client.socket_path()
     }
 
+    pub fn current_group(&self) -> Option<&str> {
+        self.current_group.as_deref()
+    }
+
+    pub fn current_group_label(&self) -> &str {
+        self.current_group.as_deref().unwrap_or("All")
+    }
+
+    pub fn group_input_active(&self) -> bool {
+        self.group_input.is_some()
+    }
+
+    pub fn group_input_value(&self) -> Option<&str> {
+        self.group_input.as_deref()
+    }
+
     fn rows_len(&self) -> usize {
         match &self.state {
             ScreenState::Loaded { model, .. } => model.rows.len(),
             ScreenState::Loading | ScreenState::Error { .. } => 0,
         }
+    }
+}
+
+fn normalized_group_input(input: &str) -> Option<String> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
     }
 }
 
@@ -215,7 +278,11 @@ mod tests {
         }
     }
 
-    fn sample_watchlist(symbols: &[&str]) -> WatchlistMarketDataView {
+    fn sample_watchlist(
+        symbols: &[&str],
+        group_name: Option<&str>,
+        group_found: bool,
+    ) -> WatchlistMarketDataView {
         let results = symbols
             .iter()
             .map(|code| {
@@ -277,8 +344,8 @@ mod tests {
             view: MarketDataView { results },
             diagnostics: WatchlistMarketDataViewDiagnostics {
                 watchlist_source: WatchlistMarketDataViewSource::CurrentDaemonWatchlistSnapshot,
-                group_name: None,
-                group_found: true,
+                group_name: group_name.map(|value| value.to_string()),
+                group_found,
                 total_candidates: symbols.len(),
                 deduped_symbols: symbols.len(),
             },
@@ -337,18 +404,29 @@ mod tests {
         }
     }
 
-    fn load_result(symbols: &[&str]) -> super::super::ipc::TuiLoadResult {
+    fn load_result(
+        symbols: &[&str],
+        group_name: Option<&str>,
+        group_found: bool,
+    ) -> super::super::ipc::TuiLoadResult {
         super::super::ipc::TuiLoadResult {
             status: sample_status(4, 2),
-            watchlist: sample_watchlist(symbols),
+            watchlist: sample_watchlist(symbols, group_name, group_found),
         }
+    }
+
+    #[test]
+    fn current_group_label_defaults_to_all() {
+        let app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+        assert_eq!(app.current_group_label(), "All");
+        assert_eq!(app.current_group(), None);
     }
 
     #[test]
     fn app_state_initial_load_success() {
         let client = TuiIpcClient::new("/tmp/test.sock");
         let mut app = App::new(client);
-        app.apply_load_result(Ok(load_result(&["AAPL", "NVDA"])));
+        app.apply_load_result(Ok(load_result(&["AAPL", "NVDA"], None, true)), None);
         match app.state() {
             ScreenState::Loaded { model, last_error } => {
                 assert_eq!(model.rows.len(), 2);
@@ -362,7 +440,7 @@ mod tests {
     fn app_state_initial_load_failure() {
         let client = TuiIpcClient::new("/tmp/test.sock");
         let mut app = App::new(client);
-        app.apply_load_result(Err("offline".to_string()));
+        app.apply_load_result(Err("offline".to_string()), None);
         match app.state() {
             ScreenState::Error { message } => assert_eq!(message, "offline"),
             other => panic!("expected error state, got {other:?}"),
@@ -370,11 +448,56 @@ mod tests {
     }
 
     #[test]
-    fn reload_failure_preserves_previous_rows() {
+    fn all_group_maps_to_none_and_named_group_maps_to_some() {
+        assert_eq!(normalized_group_input(""), None);
+        assert_eq!(normalized_group_input("   "), None);
+        assert_eq!(normalized_group_input("Tech"), Some("Tech".to_string()));
+        assert_eq!(
+            normalized_group_input("  US Growth  "),
+            Some("US Growth".to_string())
+        );
+    }
+
+    #[test]
+    fn group_input_begin_cancel_and_apply_work() {
         let client = TuiIpcClient::new("/tmp/test.sock");
         let mut app = App::new(client);
-        app.apply_load_result(Ok(load_result(&["AAPL", "NVDA"])));
-        app.apply_load_result(Err("reload failed".to_string()));
+        assert!(!app.group_input_active());
+        app.apply(Action::BeginGroupInput);
+        assert!(app.group_input_active());
+        assert_eq!(app.group_input_value(), Some(""));
+        app.apply(Action::GroupInputChar('T'));
+        app.apply(Action::GroupInputChar('e'));
+        app.apply(Action::GroupInputChar('c'));
+        app.apply(Action::GroupInputChar('h'));
+        assert_eq!(app.group_input_value(), Some("Tech"));
+        app.apply(Action::GroupInputBackspace);
+        assert_eq!(app.group_input_value(), Some("Tec"));
+        app.apply(Action::GroupInputCancel);
+        assert!(!app.group_input_active());
+    }
+
+    #[test]
+    fn named_group_load_commits_current_group_on_success() {
+        let client = TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        app.apply_load_result(
+            Ok(load_result(&["AAPL"], Some("Tech"), true)),
+            Some("Tech".to_string()),
+        );
+        assert_eq!(app.current_group(), Some("Tech"));
+        assert_eq!(app.current_group_label(), "Tech");
+    }
+
+    #[test]
+    fn reload_failure_preserves_previous_rows_and_current_group() {
+        let client = TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        app.apply_load_result(
+            Ok(load_result(&["AAPL", "NVDA"], Some("Tech"), true)),
+            Some("Tech".to_string()),
+        );
+        app.apply_load_result(Err("reload failed".to_string()), Some("Growth".to_string()));
         match app.state() {
             ScreenState::Loaded { model, last_error } => {
                 assert_eq!(model.rows.len(), 2);
@@ -382,18 +505,27 @@ mod tests {
             }
             other => panic!("expected loaded state with preserved rows, got {other:?}"),
         }
+        assert_eq!(app.current_group(), Some("Tech"));
+        assert_eq!(app.current_group_label(), "Tech");
     }
 
     #[test]
-    fn selection_remains_in_bounds_after_reload() {
+    fn selection_remains_in_bounds_after_group_reload() {
         let client = TuiIpcClient::new("/tmp/test.sock");
         let mut app = App::new(client);
-        app.apply_load_result(Ok(load_result(&["AAPL", "NVDA", "MSFT"])));
-        app.apply(super::super::input::Action::MoveDown);
-        app.apply(super::super::input::Action::MoveDown);
+        app.apply_load_result(
+            Ok(load_result(&["AAPL", "NVDA", "MSFT"], Some("Tech"), true)),
+            Some("Tech".to_string()),
+        );
+        app.apply(Action::MoveDown);
+        app.apply(Action::MoveDown);
         assert_eq!(app.selected(), 2);
-        app.apply_load_result(Ok(load_result(&["AAPL"])));
+        app.apply_load_result(
+            Ok(load_result(&["AAPL"], Some("Growth"), true)),
+            Some("Growth".to_string()),
+        );
         assert_eq!(app.selected(), 0);
+        assert_eq!(app.current_group(), Some("Growth"));
         assert_eq!(
             app.current_detail().map(|d| d.symbol.as_str()),
             Some("US.AAPL")
@@ -404,12 +536,12 @@ mod tests {
     fn selected_detail_updates_when_selection_changes() {
         let client = TuiIpcClient::new("/tmp/test.sock");
         let mut app = App::new(client);
-        app.apply_load_result(Ok(load_result(&["AAPL", "NVDA"])));
+        app.apply_load_result(Ok(load_result(&["AAPL", "NVDA"], None, true)), None);
         assert_eq!(
             app.current_detail().map(|d| d.symbol.as_str()),
             Some("US.AAPL")
         );
-        app.apply(super::super::input::Action::MoveDown);
+        app.apply(Action::MoveDown);
         assert_eq!(
             app.current_detail().map(|d| d.symbol.as_str()),
             Some("US.NVDA")
@@ -417,16 +549,40 @@ mod tests {
     }
 
     #[test]
-    fn reload_failure_preserves_prior_detail_context_when_rows_are_preserved() {
+    fn detail_panel_updates_after_group_reload() {
         let client = TuiIpcClient::new("/tmp/test.sock");
         let mut app = App::new(client);
-        app.apply_load_result(Ok(load_result(&["AAPL", "NVDA"])));
-        app.apply(super::super::input::Action::MoveDown);
+        app.apply_load_result(
+            Ok(load_result(&["AAPL", "NVDA"], Some("Tech"), true)),
+            Some("Tech".to_string()),
+        );
+        app.apply(Action::MoveDown);
         assert_eq!(
             app.current_detail().map(|d| d.symbol.as_str()),
             Some("US.NVDA")
         );
-        app.apply_load_result(Err("reload failed".to_string()));
+        app.apply_load_result(
+            Ok(load_result(&["MSFT"], Some("Growth"), true)),
+            Some("Growth".to_string()),
+        );
+        assert_eq!(app.selected(), 0);
+        assert_eq!(
+            app.current_detail().map(|d| d.symbol.as_str()),
+            Some("US.MSFT")
+        );
+    }
+
+    #[test]
+    fn reload_failure_preserves_prior_detail_context_when_rows_are_preserved() {
+        let client = TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        app.apply_load_result(Ok(load_result(&["AAPL", "NVDA"], None, true)), None);
+        app.apply(Action::MoveDown);
+        assert_eq!(
+            app.current_detail().map(|d| d.symbol.as_str()),
+            Some("US.NVDA")
+        );
+        app.apply_load_result(Err("reload failed".to_string()), Some("Tech".to_string()));
         assert_eq!(
             app.current_detail().map(|d| d.symbol.as_str()),
             Some("US.NVDA")
@@ -438,13 +594,59 @@ mod tests {
     fn selected_detail_exposes_candle_errors() {
         let client = TuiIpcClient::new("/tmp/test.sock");
         let mut app = App::new(client);
-        app.apply_load_result(Ok(super::super::ipc::TuiLoadResult {
-            status: sample_status(4, 2),
-            watchlist: sample_watchlist_with_candle_error(),
-        }));
+        app.apply_load_result(
+            Ok(super::super::ipc::TuiLoadResult {
+                status: sample_status(4, 2),
+                watchlist: sample_watchlist_with_candle_error(),
+            }),
+            None,
+        );
         let detail = app.current_detail().expect("detail");
         assert_eq!(detail.candles[0].error, "kline failed");
         assert!(detail.errors.contains(&"15m: kline failed".to_string()));
+    }
+
+    #[test]
+    fn group_not_found_success_empty_renders_cleanly() {
+        let client = TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        app.apply_load_result(
+            Ok(load_result(&[], Some("MissingGroup"), false)),
+            Some("MissingGroup".to_string()),
+        );
+        match app.state() {
+            ScreenState::Loaded { model, .. } => {
+                assert!(model.rows.is_empty());
+                assert_eq!(
+                    model.empty_message.as_deref(),
+                    Some("Watchlist group not found: MissingGroup")
+                );
+            }
+            other => panic!("expected loaded empty missing-group state, got {other:?}"),
+        }
+        assert_eq!(app.current_group(), Some("MissingGroup"));
+    }
+
+    #[test]
+    fn empty_group_success_empty_renders_cleanly() {
+        let client = TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        app.apply_load_result(
+            Ok(load_result(&[], Some("EmptyGroup"), true)),
+            Some("EmptyGroup".to_string()),
+        );
+        match app.state() {
+            ScreenState::Loaded { model, .. } => {
+                assert!(model.rows.is_empty());
+                assert_eq!(
+                    model.empty_message.as_deref(),
+                    Some("No watchlist symbols available")
+                );
+            }
+            other => panic!("expected loaded empty group state, got {other:?}"),
+        }
+        assert_eq!(app.current_group(), Some("EmptyGroup"));
+        assert!(app.current_detail().is_none());
     }
 
     #[test]
@@ -452,16 +654,16 @@ mod tests {
         let client = TuiIpcClient::new("/tmp/test.sock");
         let mut app = App::new(client);
         assert!(app.show_status());
-        assert!(!app.apply(super::super::input::Action::ToggleStatus));
+        assert!(!app.apply(Action::ToggleStatus));
         assert!(!app.show_status());
-        assert!(app.apply(super::super::input::Action::Quit));
+        assert!(app.apply(Action::Quit));
     }
 
     #[test]
     fn empty_watchlist_state_is_loaded_not_error() {
         let client = TuiIpcClient::new("/tmp/test.sock");
         let mut app = App::new(client);
-        app.apply_load_result(Ok(load_result(&[])));
+        app.apply_load_result(Ok(load_result(&[], None, true)), None);
         match app.state() {
             ScreenState::Loaded { model, .. } => {
                 assert!(model.rows.is_empty());

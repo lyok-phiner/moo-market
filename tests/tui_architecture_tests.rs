@@ -64,6 +64,7 @@ fn tui_modules_do_not_call_mutating_ipc_requests() {
     let paths = [
         root.join("src/bin/moo-tui.rs"),
         root.join("src/tui/app.rs"),
+        root.join("src/tui/input.rs"),
         root.join("src/tui/ipc.rs"),
         root.join("src/tui/model.rs"),
         root.join("src/tui/render.rs"),

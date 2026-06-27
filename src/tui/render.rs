@@ -11,8 +11,9 @@ use super::{
 };
 
 pub fn draw(frame: &mut Frame<'_>, app: &App) {
+    let header_height = if app.group_input_active() { 4 } else { 3 };
     let mut constraints = vec![
-        Constraint::Length(3),
+        Constraint::Length(header_height),
         Constraint::Min(8),
         Constraint::Length(1),
     ];
@@ -25,11 +26,20 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
         .constraints(constraints)
         .split(frame.area());
 
-    let header = Paragraph::new(format!(
-        "moo-tui  socket={}  q quit  r reload  s status  ↑/↓ select",
-        app.socket_path()
-    ))
-    .block(Block::default().title("Header").borders(Borders::ALL));
+    let mut header_text = format!(
+        "moo-tui  socket={}  group={}  q quit  r reload  s status  g group  ↑/↓ select",
+        app.socket_path(),
+        app.current_group_label(),
+    );
+    if let Some(input) = app.group_input_value() {
+        header_text.push_str(&format!(
+            "\nGroup input: {}  (Enter apply, Esc cancel, empty = All)",
+            input
+        ));
+    }
+    let header = Paragraph::new(header_text)
+        .wrap(Wrap { trim: true })
+        .block(Block::default().title("Header").borders(Borders::ALL));
     frame.render_widget(header, chunks[0]);
 
     let mut content_index = 1;
@@ -37,8 +47,9 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
         let status_text = match app.state() {
             ScreenState::Loaded { model, last_error } => {
                 let mut text = format!(
-                    "{} | subscriptions={} | subscribers={} | startup={} | last_refresh={} | socket={}",
+                    "{} | group={} | subscriptions={} | subscribers={} | startup={} | last_refresh={} | socket={}",
                     model.status.connection,
+                    app.current_group_label(),
                     model.status.subscription_count,
                     model.status.subscriber_count,
                     model.status.startup_feed,
@@ -84,8 +95,11 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
                 .split(chunks[content_index]);
 
             if let Some(message) = &model.empty_message {
-                let empty = Paragraph::new(message.as_str())
-                    .block(Block::default().title("Watchlist").borders(Borders::ALL));
+                let empty = Paragraph::new(message.as_str()).block(
+                    Block::default()
+                        .title(format!("Watchlist ({})", app.current_group_label()))
+                        .borders(Borders::ALL),
+                );
                 frame.render_widget(empty, detail_chunks[0]);
             } else {
                 let header = Row::new(vec![
@@ -139,7 +153,11 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
                     ],
                 )
                 .header(header)
-                .block(Block::default().title("Watchlist").borders(Borders::ALL));
+                .block(
+                    Block::default()
+                        .title(format!("Watchlist ({})", app.current_group_label()))
+                        .borders(Borders::ALL),
+                );
                 frame.render_widget(table, detail_chunks[0]);
             }
 

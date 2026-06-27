@@ -110,6 +110,26 @@ mod tests {
     }
 
     #[test]
+    fn all_group_maps_to_none_in_watchlist_request() {
+        match build_watchlist_request(None) {
+            IpcRequest::GetWatchlistMarketDataView { group_name, .. } => {
+                assert_eq!(group_name, None);
+            }
+            other => panic!("unexpected watchlist request: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn named_group_maps_to_some_in_watchlist_request() {
+        match build_watchlist_request(Some("Growth".to_string())) {
+            IpcRequest::GetWatchlistMarketDataView { group_name, .. } => {
+                assert_eq!(group_name.as_deref(), Some("Growth"));
+            }
+            other => panic!("unexpected watchlist request: {other:?}"),
+        }
+    }
+
+    #[test]
     fn default_socket_path_prefers_env_override() {
         let key = "MOO_IPC_SOCKET_PATH";
         let original = std::env::var(key).ok();
