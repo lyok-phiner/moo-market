@@ -1,16 +1,20 @@
 use crate::{
     client::{send_recv, with_ipc_runtime},
-    DaemonStatus, IpcRequest, IpcResponse, JsonIpcCodec, KlinePeriod, WatchlistMarketDataView,
+    DaemonStatus, IpcRequest, IpcResponse, JsonIpcCodec, KlinePeriod, WatchlistGroupsView,
+    WatchlistMarketDataView,
 };
 
 const DEFAULT_IPC_SOCKET_PATH: &str = "/tmp/moo.sock";
 const REQUEST_ID_STATUS: u64 = 1001;
 const REQUEST_ID_WATCHLIST: u64 = 1002;
+const REQUEST_ID_GROUPS: u64 = 1003;
 
 #[derive(Debug, Clone)]
 pub struct TuiLoadResult {
     pub status: DaemonStatus,
     pub watchlist: WatchlistMarketDataView,
+    pub groups: Option<WatchlistGroupsView>,
+    pub groups_error: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -57,9 +61,31 @@ impl TuiIpcClient {
                     }
                 };
 
-                Ok(TuiLoadResult { status, watchlist })
+                // Fetch groups separately; failure does not fail the whole load
+                let (groups, groups_error) =
+                    match Self::fetch_groups_inner(&socket_path, &codec).await {
+                        Ok(view) => (Some(view), None),
+                        Err(e) => (None, Some(e)),
+                    };
+
+                Ok(TuiLoadResult {
+                    status,
+                    watchlist,
+                    groups,
+                    groups_error,
+                })
             })
         })
+    }
+
+    async fn fetch_groups_inner(
+        socket_path: &str,
+        codec: &JsonIpcCodec,
+    ) -> Result<WatchlistGroupsView, String> {
+        match send_recv(socket_path, codec, build_groups_request()).await? {
+            IpcResponse::WatchlistGroupsResult { view, .. } => Ok(view),
+            other => Err(format!("unexpected GetWatchlistGroups response: {other:?}")),
+        }
     }
 }
 
@@ -85,6 +111,12 @@ pub fn build_watchlist_request(group_name: Option<String>) -> IpcRequest {
     }
 }
 
+pub fn build_groups_request() -> IpcRequest {
+    IpcRequest::GetWatchlistGroups {
+        request_id: Some(REQUEST_ID_GROUPS),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -106,6 +138,11 @@ mod tests {
                 assert_eq!(periods, default_periods());
             }
             other => panic!("unexpected watchlist request: {other:?}"),
+        }
+
+        match build_groups_request() {
+            IpcRequest::GetWatchlistGroups { .. } => {}
+            other => panic!("unexpected groups request: {other:?}"),
         }
     }
 

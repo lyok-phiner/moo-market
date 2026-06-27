@@ -11,7 +11,7 @@ use super::{
 };
 
 pub fn draw(frame: &mut Frame<'_>, app: &App) {
-    let header_height = if app.group_input_active() { 4 } else { 3 };
+    let header_height = if app.picker_open() { 5 } else { 3 };
     let mut constraints = vec![
         Constraint::Length(header_height),
         Constraint::Min(8),
@@ -27,15 +27,30 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
         .split(frame.area());
 
     let mut header_text = format!(
-        "moo-tui  socket={}  group={}  q quit  r reload  s status  g group  ↑/↓ select",
+        "moo-tui  socket={}  group={}  q quit  r reload  s status  g group picker  ↑/↓ select",
         app.socket_path(),
         app.current_group_label(),
     );
-    if let Some(input) = app.group_input_value() {
-        header_text.push_str(&format!(
-            "\nGroup input: {}  (Enter apply, Esc cancel, empty = All)",
-            input
-        ));
+    if app.picker_open() {
+        if let Some(picker) = app.picker_state() {
+            header_text.push_str("\n\nGroup picker:\n");
+            if let Some(err) = &picker.last_error {
+                header_text.push_str(&format!("Group list unavailable: {err}\n"));
+            }
+            for (i, item) in picker.items.iter().enumerate() {
+                let prefix = if i == picker.selected_index {
+                    "> "
+                } else {
+                    "  "
+                };
+                header_text.push_str(&format!("{}{}\n", prefix, item.label));
+            }
+            header_text.push_str("Enter apply  Esc cancel  ↑/↓ navigate");
+        }
+    } else if let Some(picker) = app.picker_state() {
+        if let Some(err) = &picker.last_error {
+            header_text.push_str(&format!(" | groups: {err}"));
+        }
     }
     let header = Paragraph::new(header_text)
         .wrap(Wrap { trim: true })
@@ -58,6 +73,11 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
                 );
                 if let Some(error) = last_error {
                     text.push_str(&format!(" | reload_error={error}"));
+                }
+                if let Some(picker) = app.picker_state() {
+                    if let Some(err) = &picker.last_error {
+                        text.push_str(&format!(" | groups_error={err}"));
+                    }
                 }
                 text
             }

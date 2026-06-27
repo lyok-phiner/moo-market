@@ -1,7 +1,7 @@
 use crate::{
     DaemonStatus, FeedDataStatus, GetSnapshotSource, KlinePeriod, Market, MarketDataViewEntry,
     MarketDataViewError, MarketDataViewErrorScope, RefreshStatus, StartupFeedStatus,
-    WatchlistMarketDataView,
+    WatchlistGroupsView, WatchlistMarketDataView,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,6 +49,21 @@ pub struct SelectedSymbolDetail {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupPickerItem {
+    pub label: String,
+    pub group_name: Option<String>,
+    pub is_all: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupPickerState {
+    pub items: Vec<GroupPickerItem>,
+    pub selected_index: usize,
+    pub open: bool,
+    pub last_error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatusSummary {
     pub connection: String,
     pub subscription_count: String,
@@ -68,6 +83,37 @@ pub struct LoadedViewModel {
 impl LoadedViewModel {
     pub fn selected_detail(&self, index: usize) -> Option<&SelectedSymbolDetail> {
         self.details.get(index)
+    }
+}
+
+pub fn build_group_picker(
+    groups_view: Option<&WatchlistGroupsView>,
+    error: Option<&str>,
+) -> GroupPickerState {
+    let mut items = Vec::new();
+
+    // First item is always the TUI alias "All"
+    items.push(GroupPickerItem {
+        label: "All".to_string(),
+        group_name: None,
+        is_all: true,
+    });
+
+    if let Some(view) = groups_view {
+        for group in &view.groups {
+            items.push(GroupPickerItem {
+                label: format!("{} ({})", group.name, group.symbol_count),
+                group_name: Some(group.name.clone()),
+                is_all: false,
+            });
+        }
+    }
+
+    GroupPickerState {
+        items,
+        selected_index: 0,
+        open: false,
+        last_error: error.map(|s| s.to_string()),
     }
 }
 

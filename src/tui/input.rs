@@ -7,24 +7,23 @@ pub enum Action {
     ToggleStatus,
     MoveUp,
     MoveDown,
-    BeginGroupInput,
-    GroupInputChar(char),
-    GroupInputBackspace,
-    GroupInputApply,
-    GroupInputCancel,
+    OpenPicker,
+    PickerApply,
+    PickerCancel,
 }
 
-pub fn map_key_event(event: KeyEvent, group_input_active: bool) -> Option<Action> {
+pub fn map_key_event(event: KeyEvent, picker_open: bool) -> Option<Action> {
     if event.kind != KeyEventKind::Press {
         return None;
     }
 
-    if group_input_active {
+    if picker_open {
+        // When picker is open: Enter applies, Esc cancels, arrows navigate
         return match event.code {
-            KeyCode::Esc => Some(Action::GroupInputCancel),
-            KeyCode::Enter => Some(Action::GroupInputApply),
-            KeyCode::Backspace => Some(Action::GroupInputBackspace),
-            KeyCode::Char(ch) => Some(Action::GroupInputChar(ch)),
+            KeyCode::Enter => Some(Action::PickerApply),
+            KeyCode::Esc => Some(Action::PickerCancel),
+            KeyCode::Up => Some(Action::MoveUp),
+            KeyCode::Down => Some(Action::MoveDown),
             _ => None,
         };
     }
@@ -33,7 +32,7 @@ pub fn map_key_event(event: KeyEvent, group_input_active: bool) -> Option<Action
         KeyCode::Char('q') => Some(Action::Quit),
         KeyCode::Char('r') => Some(Action::Reload),
         KeyCode::Char('s') => Some(Action::ToggleStatus),
-        KeyCode::Char('g') => Some(Action::BeginGroupInput),
+        KeyCode::Char('g') => Some(Action::OpenPicker),
         KeyCode::Up => Some(Action::MoveUp),
         KeyCode::Down => Some(Action::MoveDown),
         _ => None,
@@ -50,7 +49,7 @@ mod tests {
     }
 
     #[test]
-    fn maps_quit_reload_toggle_navigation_and_group_entry_keys() {
+    fn maps_quit_reload_toggle_navigation_and_picker_open() {
         assert_eq!(
             map_key_event(press(KeyCode::Char('q')), false),
             Some(Action::Quit)
@@ -65,7 +64,7 @@ mod tests {
         );
         assert_eq!(
             map_key_event(press(KeyCode::Char('g')), false),
-            Some(Action::BeginGroupInput)
+            Some(Action::OpenPicker)
         );
         assert_eq!(
             map_key_event(press(KeyCode::Up), false),
@@ -78,22 +77,22 @@ mod tests {
     }
 
     #[test]
-    fn group_input_mode_maps_chars_enter_backspace_and_escape() {
-        assert_eq!(
-            map_key_event(press(KeyCode::Char('T')), true),
-            Some(Action::GroupInputChar('T'))
-        );
-        assert_eq!(
-            map_key_event(press(KeyCode::Backspace), true),
-            Some(Action::GroupInputBackspace)
-        );
+    fn picker_open_mode_maps_enter_escape_and_arrows() {
         assert_eq!(
             map_key_event(press(KeyCode::Enter), true),
-            Some(Action::GroupInputApply)
+            Some(Action::PickerApply)
         );
         assert_eq!(
             map_key_event(press(KeyCode::Esc), true),
-            Some(Action::GroupInputCancel)
+            Some(Action::PickerCancel)
+        );
+        assert_eq!(
+            map_key_event(press(KeyCode::Up), true),
+            Some(Action::MoveUp)
+        );
+        assert_eq!(
+            map_key_event(press(KeyCode::Down), true),
+            Some(Action::MoveDown)
         );
     }
 
@@ -101,6 +100,6 @@ mod tests {
     fn ignores_unmapped_keys() {
         assert_eq!(map_key_event(press(KeyCode::Left), false), None);
         assert_eq!(map_key_event(press(KeyCode::Char('x')), false), None);
-        assert_eq!(map_key_event(press(KeyCode::Up), true), None);
+        assert_eq!(map_key_event(press(KeyCode::Char('a')), true), None);
     }
 }

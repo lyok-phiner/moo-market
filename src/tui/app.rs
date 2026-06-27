@@ -6,7 +6,10 @@ use ratatui::{backend::Backend, Terminal};
 use super::{
     input::{map_key_event, Action},
     ipc::TuiIpcClient,
-    model::{build_loaded_model, LoadedViewModel, SelectedSymbolDetail},
+    model::{
+        build_group_picker, build_loaded_model, GroupPickerState, LoadedViewModel,
+        SelectedSymbolDetail,
+    },
     render,
 };
 
@@ -27,7 +30,7 @@ pub struct App {
     show_status: bool,
     selected: usize,
     current_group: Option<String>,
-    group_input: Option<String>,
+    group_picker: Option<GroupPickerState>,
     state: ScreenState,
 }
 
@@ -38,7 +41,7 @@ impl App {
             show_status: true,
             selected: 0,
             current_group: None,
-            group_input: None,
+            group_picker: None,
             state: ScreenState::Loading,
         }
     }
@@ -52,7 +55,7 @@ impl App {
         loop {
             terminal.draw(|frame| render::draw(frame, self))?;
             if let Event::Key(key) = event::read()? {
-                if let Some(action) = map_key_event(key, self.group_input_active()) {
+                if let Some(action) = map_key_event(key, self.picker_open()) {
                     if self.apply(action) {
                         return Ok(());
                     }
@@ -73,43 +76,71 @@ impl App {
                 false
             }
             Action::MoveUp => {
-                if self.selected > 0 {
+                if self.picker_open() {
+                    if let Some(picker) = &mut self.group_picker {
+                        if picker.selected_index > 0 {
+                            picker.selected_index -= 1;
+                        }
+                    }
+                } else if self.selected > 0 {
                     self.selected -= 1;
                 }
                 false
             }
             Action::MoveDown => {
-                let row_count = self.rows_len();
-                if self.selected + 1 < row_count {
-                    self.selected += 1;
+                if self.picker_open() {
+                    if let Some(picker) = &mut self.group_picker {
+                        let max = picker.items.len().saturating_sub(1);
+                        if picker.selected_index < max {
+                            picker.selected_index += 1;
+                        }
+                    }
+                } else {
+                    let row_count = self.rows_len();
+                    if self.selected + 1 < row_count {
+                        self.selected += 1;
+                    }
                 }
                 false
             }
-            Action::BeginGroupInput => {
-                self.group_input = Some(self.current_group.clone().unwrap_or_default());
-                false
-            }
-            Action::GroupInputChar(ch) => {
-                if let Some(buffer) = &mut self.group_input {
-                    buffer.push(ch);
+            Action::OpenPicker => {
+                if !self.picker_open() {
+                    // Initialize or reuse existing group picker state
+                    let picker = self
+                        .group_picker
+                        .get_or_insert_with(|| build_group_picker(None, None));
+                    picker.open = true;
+                    // Set selected index to current group if possible
+                    if let Some(current) = &self.current_group {
+                        let idx = picker
+                            .items
+                            .iter()
+                            .position(|item| item.group_name.as_deref() == Some(current.as_str()));
+                        if let Some(i) = idx {
+                            picker.selected_index = i;
+                        } else {
+                            picker.selected_index = 0;
+                        }
+                    } else {
+                        picker.selected_index = 0;
+                    }
                 }
                 false
             }
-            Action::GroupInputBackspace => {
-                if let Some(buffer) = &mut self.group_input {
-                    buffer.pop();
+            Action::PickerApply => {
+                let selected_group = self.picker_selected_group_name();
+                if let Some(picker) = &mut self.group_picker {
+                    picker.open = false;
                 }
+                // Apply only if different from current, or if same but we still reload
+                // For simplicity, always reload with the selected group
+                self.reload_for_group(selected_group);
                 false
             }
-            Action::GroupInputApply => {
-                if let Some(buffer) = self.group_input.take() {
-                    let next_group = normalized_group_input(&buffer);
-                    self.reload_for_group(next_group);
+            Action::PickerCancel => {
+                if let Some(picker) = &mut self.group_picker {
+                    picker.open = false;
                 }
-                false
-            }
-            Action::GroupInputCancel => {
-                self.group_input = None;
                 false
             }
         }
@@ -140,6 +171,11 @@ impl App {
                     self.selected = self.selected.min(model.rows.len().saturating_sub(1));
                 }
                 self.current_group = requested_group;
+
+                // Build group picker from loaded groups data
+                let picker = build_group_picker(load.groups.as_ref(), load.groups_error.as_deref());
+                self.group_picker = Some(picker);
+
                 self.state = ScreenState::Loaded {
                     model,
                     last_error: None,
@@ -208,12 +244,26 @@ impl App {
         self.current_group.as_deref().unwrap_or("All")
     }
 
-    pub fn group_input_active(&self) -> bool {
-        self.group_input.is_some()
+    pub fn picker_open(&self) -> bool {
+        self.group_picker.as_ref().map(|p| p.open).unwrap_or(false)
     }
 
-    pub fn group_input_value(&self) -> Option<&str> {
-        self.group_input.as_deref()
+    pub fn picker_state(&self) -> Option<&GroupPickerState> {
+        self.group_picker.as_ref()
+    }
+
+    pub fn picker_selected_index(&self) -> usize {
+        self.group_picker
+            .as_ref()
+            .map(|p| p.selected_index)
+            .unwrap_or(0)
+    }
+
+    pub fn picker_selected_group_name(&self) -> Option<String> {
+        self.group_picker
+            .as_ref()
+            .and_then(|p| p.items.get(p.selected_index))
+            .and_then(|item| item.group_name.clone())
     }
 
     fn rows_len(&self) -> usize {
@@ -221,15 +271,6 @@ impl App {
             ScreenState::Loaded { model, .. } => model.rows.len(),
             ScreenState::Loading | ScreenState::Error { .. } => 0,
         }
-    }
-}
-
-fn normalized_group_input(input: &str) -> Option<String> {
-    let trimmed = input.trim();
-    if trimmed.is_empty() {
-        None
-    } else {
-        Some(trimmed.to_string())
     }
 }
 
@@ -244,8 +285,9 @@ mod tests {
         BasicQuote, CandlesView, DaemonStatus, FeedDataStatus, GetSnapshotSource, Market,
         MarketDataQuoteDisplay, MarketDataView, MarketDataViewEntry, MarketDataViewError,
         MarketDataViewErrorScope, RefreshStatus, Security, StartupFeedAcquisitionResult,
-        StartupFeedStatus, WatchlistMarketDataView, WatchlistMarketDataViewDiagnostics,
-        WatchlistMarketDataViewSource,
+        StartupFeedStatus, WatchlistGroupSummary, WatchlistGroupsDiagnostics,
+        WatchlistGroupsSource, WatchlistGroupsView, WatchlistMarketDataView,
+        WatchlistMarketDataViewDiagnostics, WatchlistMarketDataViewSource,
     };
 
     fn sample_status(subscription_count: usize, subscriber_count: usize) -> DaemonStatus {
@@ -275,6 +317,28 @@ mod tests {
                 startup_feed_force_fail: false,
             },
             last_refresh: RefreshStatus::NotRun,
+        }
+    }
+
+    fn sample_groups_view() -> WatchlistGroupsView {
+        WatchlistGroupsView {
+            groups: vec![
+                WatchlistGroupSummary {
+                    name: "Tech".to_string(),
+                    symbol_count: 2,
+                },
+                WatchlistGroupSummary {
+                    name: "AI".to_string(),
+                    symbol_count: 1,
+                },
+            ],
+            diagnostics: WatchlistGroupsDiagnostics {
+                source: WatchlistGroupsSource::CurrentDaemonWatchlistSnapshot,
+                total_groups: 2,
+                total_symbols: 2,
+                deduped_symbols: 2,
+                group_metadata_available: true,
+            },
         }
     }
 
@@ -412,6 +476,8 @@ mod tests {
         super::super::ipc::TuiLoadResult {
             status: sample_status(4, 2),
             watchlist: sample_watchlist(symbols, group_name, group_found),
+            groups: Some(sample_groups_view()),
+            groups_error: None,
         }
     }
 
@@ -448,33 +514,86 @@ mod tests {
     }
 
     #[test]
-    fn all_group_maps_to_none_and_named_group_maps_to_some() {
-        assert_eq!(normalized_group_input(""), None);
-        assert_eq!(normalized_group_input("   "), None);
-        assert_eq!(normalized_group_input("Tech"), Some("Tech".to_string()));
-        assert_eq!(
-            normalized_group_input("  US Growth  "),
-            Some("US Growth".to_string())
-        );
+    fn picker_includes_all_and_daemon_groups() {
+        let client = TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        app.apply_load_result(Ok(load_result(&["AAPL"], None, true)), None);
+        let picker = app.picker_state().expect("picker should be initialized");
+        assert!(!picker.items.is_empty());
+        assert!(picker.items[0].is_all);
+        assert_eq!(picker.items[0].group_name, None);
+        assert_eq!(picker.items[0].label, "All");
+        assert!(!picker.items[1].is_all);
+        assert_eq!(picker.items[1].group_name.as_deref(), Some("Tech"));
+        assert!(picker.items[1].label.contains("(2)"));
+        assert!(!picker.items[2].is_all);
+        assert_eq!(picker.items[2].group_name.as_deref(), Some("AI"));
+        assert!(picker.items[2].label.contains("(1)"));
     }
 
     #[test]
-    fn group_input_begin_cancel_and_apply_work() {
+    fn picker_opens_and_closes() {
         let client = TuiIpcClient::new("/tmp/test.sock");
         let mut app = App::new(client);
-        assert!(!app.group_input_active());
-        app.apply(Action::BeginGroupInput);
-        assert!(app.group_input_active());
-        assert_eq!(app.group_input_value(), Some(""));
-        app.apply(Action::GroupInputChar('T'));
-        app.apply(Action::GroupInputChar('e'));
-        app.apply(Action::GroupInputChar('c'));
-        app.apply(Action::GroupInputChar('h'));
-        assert_eq!(app.group_input_value(), Some("Tech"));
-        app.apply(Action::GroupInputBackspace);
-        assert_eq!(app.group_input_value(), Some("Tec"));
-        app.apply(Action::GroupInputCancel);
-        assert!(!app.group_input_active());
+        app.apply_load_result(Ok(load_result(&["AAPL"], None, true)), None);
+        assert!(!app.picker_open());
+        app.apply(Action::OpenPicker);
+        assert!(app.picker_open());
+        app.apply(Action::PickerCancel);
+        assert!(!app.picker_open());
+    }
+
+    #[test]
+    fn picker_navigation_works() {
+        let client = TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        app.apply_load_result(Ok(load_result(&["AAPL"], None, true)), None);
+        app.apply(Action::OpenPicker);
+        assert_eq!(app.picker_selected_index(), 0);
+        app.apply(Action::MoveDown);
+        assert_eq!(app.picker_selected_index(), 1);
+        app.apply(Action::MoveDown);
+        assert_eq!(app.picker_selected_index(), 2);
+        app.apply(Action::MoveUp);
+        assert_eq!(app.picker_selected_index(), 1);
+    }
+
+    #[test]
+    fn picker_apply_selects_named_group() {
+        let client = TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        app.apply_load_result(
+            Ok(load_result(&["AAPL"], Some("Tech"), true)),
+            Some("Tech".to_string()),
+        );
+        assert_eq!(app.current_group(), Some("Tech"));
+        // Open picker and move to AI
+        app.apply(Action::OpenPicker);
+        app.apply(Action::MoveDown);
+        app.apply(Action::MoveDown);
+        assert_eq!(app.picker_selected_group_name(), Some("AI".to_string()));
+        // Apply - this will reload but in test we simulate by directly calling apply_load_result
+        app.apply_load_result(
+            Ok(load_result(&["NVDA"], Some("AI"), true)),
+            Some("AI".to_string()),
+        );
+        assert_eq!(app.current_group(), Some("AI"));
+    }
+
+    #[test]
+    fn picker_apply_selects_all() {
+        let client = TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        // Start with named group
+        app.apply_load_result(
+            Ok(load_result(&["AAPL"], Some("Tech"), true)),
+            Some("Tech".to_string()),
+        );
+        assert_eq!(app.current_group(), Some("Tech"));
+        // Apply All by loading with None
+        app.apply_load_result(Ok(load_result(&["AAPL", "NVDA"], None, true)), None);
+        assert_eq!(app.current_group(), None);
+        assert_eq!(app.current_group_label(), "All");
     }
 
     #[test]
@@ -598,6 +717,8 @@ mod tests {
             Ok(super::super::ipc::TuiLoadResult {
                 status: sample_status(4, 2),
                 watchlist: sample_watchlist_with_candle_error(),
+                groups: Some(sample_groups_view()),
+                groups_error: None,
             }),
             None,
         );
@@ -675,5 +796,72 @@ mod tests {
             }
             other => panic!("expected loaded empty state, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn picker_initialized_with_load_result_groups() {
+        let client = TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        // Load with None group (All) and with groups
+        app.apply_load_result(
+            Ok(super::super::ipc::TuiLoadResult {
+                status: sample_status(4, 2),
+                watchlist: sample_watchlist(&["AAPL", "NVDA"], None, true),
+                groups: Some(sample_groups_view()),
+                groups_error: None,
+            }),
+            None,
+        );
+        let picker = app.picker_state().expect("picker should exist");
+        assert_eq!(picker.items.len(), 3); // All + Tech + AI
+        assert!(picker.items[0].is_all);
+        assert_eq!(picker.items[1].group_name.as_deref(), Some("Tech"));
+        assert_eq!(picker.items[2].group_name.as_deref(), Some("AI"));
+        assert!(picker.last_error.is_none());
+    }
+
+    #[test]
+    fn picker_shows_all_when_groups_empty() {
+        let client = TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        app.apply_load_result(
+            Ok(super::super::ipc::TuiLoadResult {
+                status: sample_status(4, 2),
+                watchlist: sample_watchlist(&["AAPL"], None, true),
+                groups: Some(WatchlistGroupsView {
+                    groups: Vec::new(),
+                    diagnostics: WatchlistGroupsDiagnostics {
+                        source: WatchlistGroupsSource::CurrentDaemonWatchlistSnapshot,
+                        total_groups: 0,
+                        total_symbols: 0,
+                        deduped_symbols: 0,
+                        group_metadata_available: true,
+                    },
+                }),
+                groups_error: None,
+            }),
+            None,
+        );
+        let picker = app.picker_state().expect("picker should exist");
+        assert_eq!(picker.items.len(), 1); // Only All
+        assert!(picker.items[0].is_all);
+    }
+
+    #[test]
+    fn picker_shows_error_when_groups_fail() {
+        let client = TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        app.apply_load_result(
+            Ok(super::super::ipc::TuiLoadResult {
+                status: sample_status(4, 2),
+                watchlist: sample_watchlist(&["AAPL"], None, true),
+                groups: None,
+                groups_error: Some("connection refused".to_string()),
+            }),
+            None,
+        );
+        let picker = app.picker_state().expect("picker should exist");
+        assert_eq!(picker.items.len(), 1); // Only All
+        assert_eq!(picker.last_error.as_deref(), Some("connection refused"));
     }
 }
