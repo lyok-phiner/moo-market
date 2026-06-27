@@ -62,9 +62,10 @@ No other IPC requests are used or allowed.
 |---|---|
 | Status panel | `DaemonStatus` from `GetStatus` |
 | Watchlist table rows | `WatchlistMarketDataView.view.results` |
-| Quote display (Last, Change, Change%) | `MarketDataQuoteDisplay` (backend-computed) |
+| Quote display (Last, Change, Change%) | `MarketDataQuoteDisplay` (backend-computed, including daemon-side previous trading day fallback when present) |
+| Source column | `snapshot_source` or daemon-provided `fallback_source` (`PrevDay` display label) |
 | Candle columns | `CandlesView.items.len()` and status |
-| Selected-symbol detail | `MarketDataViewEntry` fields |
+| Selected-symbol detail | `MarketDataViewEntry` fields, including raw `fallback_reason` diagnostics |
 | Group picker items | `WatchlistGroupsView.groups` + `symbol_count` |
 | `All` alias | TUI client alias for `group_name = None` |
 
@@ -300,7 +301,26 @@ Table rows use concise no-data labels such as:
 
 Raw row errors remain visible in the selected-symbol detail panel and are not hidden or converted into fabricated prices/candles.
 
-Layout cleanup is presentation-only: it does not add IPC, does not mutate daemon state, does not subscribe, and does not refresh automatically.
+### Previous Trading Day Fallback Display
+
+Outside market hours, `GetWatchlistMarketDataView` may return daemon-side previous completed trading day fallback data when live snapshot/candle data is otherwise empty.
+
+TUI behavior:
+
+- displays daemon-provided `MarketDataQuoteDisplay.last/change/change_rate`
+- displays `fallback_source = PreviousTradingDayHistory` as `PrevDay` in the Source column
+- displays raw `fallback_reason` diagnostics in selected-symbol detail
+- does not compute fallback prices, changes, percentages, candles, or dates
+- does not call any additional IPC beyond `GetWatchlistMarketDataView`
+- does not call OpenD, subscribe, refresh, or ensure feeds
+
+Daemon fallback uses `Qot_RequestHistoryKL = 3103`. Intraday previous-session fallback is currently explicit-limitation only when unavailable:
+
+```text
+closed market: intraday previous-session fallback not implemented
+```
+
+Layout cleanup and fallback display are presentation-only on the TUI side: this does not add IPC, does not mutate daemon state, does not subscribe, and does not refresh automatically.
 
 ## Future Extension Rules
 

@@ -602,14 +602,6 @@ struct Inner {
 }
 
 fn market_data_quote_display(quote: &crate::BasicQuote) -> Option<crate::MarketDataQuoteDisplay> {
-    fn display_f64(value: f64) -> Option<String> {
-        if value.is_finite() {
-            Some(format!("{value:.6}"))
-        } else {
-            None
-        }
-    }
-
     let last = display_f64(quote.cur_price);
     let change = display_f64(quote.cur_price - quote.last_close_price);
     let change_rate = if quote.last_close_price == 0.0 {
@@ -627,6 +619,49 @@ fn market_data_quote_display(quote: &crate::BasicQuote) -> Option<crate::MarketD
             change_rate,
         })
     }
+}
+
+fn display_f64(value: f64) -> Option<String> {
+    if value.is_finite() {
+        Some(format!("{value:.6}"))
+    } else {
+        None
+    }
+}
+
+fn parse_display_f64(value: &str) -> Option<f64> {
+    value.parse::<f64>().ok().filter(|v| v.is_finite())
+}
+
+fn previous_trading_day_quote_display(
+    daily_candles: &[crate::CandleView],
+) -> Option<crate::MarketDataQuoteDisplay> {
+    let latest_close = daily_candles
+        .last()
+        .and_then(|candle| parse_display_f64(&candle.close))?;
+    let previous_close = daily_candles
+        .iter()
+        .rev()
+        .nth(1)
+        .and_then(|candle| parse_display_f64(&candle.close));
+
+    let (change, change_rate) = if let Some(prev_close) = previous_close {
+        let change_value = latest_close - prev_close;
+        let rate = if prev_close == 0.0 {
+            None
+        } else {
+            display_f64(change_value / prev_close * 100.0)
+        };
+        (display_f64(change_value), rate)
+    } else {
+        (None, None)
+    };
+
+    Some(crate::MarketDataQuoteDisplay {
+        last: display_f64(latest_close),
+        change,
+        change_rate,
+    })
 }
 
 impl DaemonService {
@@ -3181,13 +3216,24 @@ impl DaemonService {
         symbols: Vec<crate::Security>,
         periods: Vec<crate::KlinePeriod>,
     ) -> crate::MarketDataView {
+        use crate::daemon::runtime_policy::{
+            MarketSessionDecisionSource, MarketSessionState, OpenDMarketSessionProvider,
+        };
         use crate::GetSnapshotSource;
         let mut results = Vec::with_capacity(symbols.len());
 
-        for sym in &symbols {
+        let session_provider = OpenDMarketSessionProvider::new(
+            Arc::clone(&self.client),
+            crate::daemon::runtime_policy::MarketSessionPolicy::default(),
+        );
+        let session_decisions = session_provider.decide_for_symbols(&symbols).await;
+
+        for (index, sym) in symbols.iter().enumerate() {
             let mut errors: Vec<crate::MarketDataViewError> = Vec::new();
             let mut snapshot: Option<crate::BasicQuote> = None;
             let mut snapshot_source: Option<GetSnapshotSource> = None;
+            let mut fallback_source: Option<crate::MarketDataFallbackSource> = None;
+            let mut fallback_reason: Option<String> = None;
 
             // Snapshot
             match self.get_snapshot(vec![sym.clone()]).await {
@@ -3221,8 +3267,10 @@ impl DaemonService {
 
             // Candles
             let mut candles: Vec<crate::CandlesView> = Vec::new();
+            let mut attempted_periods = Vec::new();
             for period in &periods {
                 let cv = self.candles_view(sym.clone(), *period, 100).await;
+                attempted_periods.push((*period, cv.items.is_empty()));
                 match cv.status {
                     crate::FeedDataStatus::Live
                     | crate::FeedDataStatus::SubscribedNoData
@@ -3238,15 +3286,97 @@ impl DaemonService {
                 }
             }
 
-            let quote_display = snapshot
+            let mut quote_display = snapshot
                 .as_ref()
                 .and_then(crate::daemon::service::market_data_quote_display);
+
+            let has_usable_candles = candles.iter().any(|view| !view.items.is_empty());
+            let has_usable_live_quote = quote_display
+                .as_ref()
+                .and_then(|q| q.last.as_ref())
+                .is_some();
+            if !has_usable_live_quote && !has_usable_candles {
+                let decision = session_decisions.get(index);
+                let session_state = decision
+                    .map(|decision| decision.decision.state)
+                    .unwrap_or(MarketSessionState::Unknown);
+                if matches!(
+                    session_state,
+                    MarketSessionState::Closed | MarketSessionState::Unknown
+                ) {
+                    let daily = self
+                        .candles_view(sym.clone(), crate::KlinePeriod::Day, 2)
+                        .await;
+                    let reason_prefix = match session_state {
+                        MarketSessionState::Closed => "market_closed_snapshot_empty",
+                        MarketSessionState::Unknown => "market_state_unknown_snapshot_empty",
+                        MarketSessionState::Open => "market_open",
+                    };
+                    if let Some(display) = previous_trading_day_quote_display(&daily.items) {
+                        quote_display = Some(display);
+                        fallback_source =
+                            Some(crate::MarketDataFallbackSource::PreviousTradingDayHistory);
+                        let source_label = decision
+                            .map(|decision| format!("{:?}", decision.source))
+                            .unwrap_or_else(|| {
+                                format!("{:?}", MarketSessionDecisionSource::Unknown)
+                            });
+                        fallback_reason = Some(format!(
+                            "fallback=previous_trading_day fallback_reason={reason_prefix} market_state={session_state:?} source={source_label}"
+                        ));
+                        errors.retain(|error| {
+                            !matches!(error.scope, crate::MarketDataViewErrorScope::Candle(_))
+                                || !error.message.contains("NotRequested")
+                        });
+                        for (period, empty) in attempted_periods.iter().copied() {
+                            if empty {
+                                errors.push(crate::MarketDataViewError {
+                                    scope: crate::MarketDataViewErrorScope::Candle(period),
+                                    message: "closed market: intraday previous-session fallback not implemented".to_string(),
+                                });
+                            }
+                        }
+                        errors.push(crate::MarketDataViewError {
+                            scope: crate::MarketDataViewErrorScope::Snapshot,
+                            message: if daily.items.len() >= 2 {
+                                "previous trading day fallback: close and change from daily history"
+                                    .to_string()
+                            } else {
+                                "previous trading day fallback: close only".to_string()
+                            },
+                        });
+                    } else {
+                        fallback_reason = Some(format!(
+                            "fallback=previous_trading_day fallback_reason={reason_prefix} market_state={session_state:?} no_history_data"
+                        ));
+                        errors.retain(|error| {
+                            !matches!(error.scope, crate::MarketDataViewErrorScope::Candle(_))
+                                || !error.message.contains("NotRequested")
+                        });
+                        errors.push(crate::MarketDataViewError {
+                            scope: crate::MarketDataViewErrorScope::Snapshot,
+                            message: "previous trading day fallback: no daily history data"
+                                .to_string(),
+                        });
+                        for (period, empty) in attempted_periods.iter().copied() {
+                            if empty {
+                                errors.push(crate::MarketDataViewError {
+                                    scope: crate::MarketDataViewErrorScope::Candle(period),
+                                    message: "closed market: intraday previous-session fallback not implemented".to_string(),
+                                });
+                            }
+                        }
+                    }
+                }
+            }
 
             results.push(crate::MarketDataViewEntry {
                 security: sym.clone(),
                 snapshot,
                 snapshot_source,
                 quote_display,
+                fallback_source,
+                fallback_reason,
                 candles,
                 errors,
             });

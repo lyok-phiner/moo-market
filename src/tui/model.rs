@@ -1,7 +1,7 @@
 use crate::{
-    DaemonStatus, FeedDataStatus, GetSnapshotSource, KlinePeriod, Market, MarketDataViewEntry,
-    MarketDataViewError, MarketDataViewErrorScope, RefreshStatus, StartupFeedStatus,
-    WatchlistGroupsView, WatchlistMarketDataView,
+    DaemonStatus, FeedDataStatus, GetSnapshotSource, KlinePeriod, Market, MarketDataFallbackSource,
+    MarketDataViewEntry, MarketDataViewError, MarketDataViewErrorScope, RefreshStatus,
+    StartupFeedStatus, WatchlistGroupsView, WatchlistMarketDataView,
 };
 
 /// Apply a case-insensitive substring filter to loaded watchlist rows and details.
@@ -258,11 +258,7 @@ fn build_row(entry: &MarketDataViewEntry) -> WatchlistTableRow {
                     .map(|value| format_percent(value))
             })
             .unwrap_or_else(|| "-".to_string()),
-        snapshot_source: match entry.snapshot_source {
-            Some(GetSnapshotSource::Cache) => "Cache".to_string(),
-            Some(GetSnapshotSource::OpenD) => "OpenD".to_string(),
-            None => "-".to_string(),
-        },
+        snapshot_source: source_label(entry),
         min3: candle_cell(entry, KlinePeriod::Min3),
         min15: candle_cell(entry, KlinePeriod::Min15),
         min60: candle_cell(entry, KlinePeriod::Min60),
@@ -286,11 +282,7 @@ fn build_detail(entry: &MarketDataViewEntry) -> SelectedSymbolDetail {
         } else {
             "-".to_string()
         },
-        snapshot_source: match entry.snapshot_source {
-            Some(GetSnapshotSource::Cache) => "Cache".to_string(),
-            Some(GetSnapshotSource::OpenD) => "OpenD".to_string(),
-            None => "-".to_string(),
-        },
+        snapshot_source: source_label(entry),
         last: entry
             .quote_display
             .as_ref()
@@ -395,6 +387,17 @@ fn build_candle_detail(
             .map(|item| item.time.clone())
             .unwrap_or_else(|| "-".to_string()),
         error: errors_for_period(errors, view.period),
+    }
+}
+
+fn source_label(entry: &MarketDataViewEntry) -> String {
+    match entry.fallback_source {
+        Some(MarketDataFallbackSource::PreviousTradingDayHistory) => "PrevDay".to_string(),
+        None => match entry.snapshot_source {
+            Some(GetSnapshotSource::Cache) => "Cache".to_string(),
+            Some(GetSnapshotSource::OpenD) => "OpenD".to_string(),
+            None => "-".to_string(),
+        },
     }
 }
 
@@ -545,14 +548,18 @@ fn has_usable_candles(entry: &MarketDataViewEntry) -> bool {
 }
 
 fn error_lines(entry: &MarketDataViewEntry) -> Vec<String> {
-    entry
+    let mut lines = entry
         .errors
         .iter()
         .map(|error| match error.scope {
             MarketDataViewErrorScope::Snapshot => format!("snapshot: {}", error.message),
             MarketDataViewErrorScope::Candle(period) => format!("{period}: {}", error.message),
         })
-        .collect()
+        .collect::<Vec<_>>();
+    if let Some(reason) = &entry.fallback_reason {
+        lines.push(format!("fallback: {reason}"));
+    }
+    lines
 }
 
 fn startup_feed_summary(status: &StartupFeedStatus) -> String {
@@ -659,6 +666,8 @@ mod tests {
                 change: Some("1.400000".to_string()),
                 change_rate: Some("0.669536".to_string()),
             }),
+            fallback_source: None,
+            fallback_reason: None,
             candles: vec![
                 CandlesView {
                     symbol: security.clone(),
@@ -739,6 +748,8 @@ mod tests {
                 change: Some("1.400000".to_string()),
                 change_rate: Some("0.669536".to_string()),
             }),
+            fallback_source: None,
+            fallback_reason: None,
             candles: vec![CandlesView {
                 symbol: security,
                 period: KlinePeriod::Min3,
@@ -791,6 +802,8 @@ mod tests {
             snapshot: None,
             snapshot_source: None,
             quote_display: None,
+            fallback_source: None,
+            fallback_reason: None,
             candles: vec![],
             errors: vec![MarketDataViewError {
                 scope: MarketDataViewErrorScope::Snapshot,
@@ -818,6 +831,8 @@ mod tests {
             snapshot: None,
             snapshot_source: Some(GetSnapshotSource::Cache),
             quote_display: None,
+            fallback_source: None,
+            fallback_reason: None,
             candles: vec![CandlesView {
                 symbol: security,
                 period: KlinePeriod::Min15,
@@ -865,6 +880,8 @@ mod tests {
             }),
             snapshot_source: Some(GetSnapshotSource::Cache),
             quote_display: None,
+            fallback_source: None,
+            fallback_reason: None,
             candles: vec![],
             errors: vec![],
         };
@@ -907,6 +924,42 @@ mod tests {
     }
 
     #[test]
+    fn row_displays_daemon_provided_previous_day_fallback_source() {
+        let security = Security::new(Market::Us, "AAPL");
+        let entry = MarketDataViewEntry {
+            security,
+            snapshot: None,
+            snapshot_source: None,
+            quote_display: Some(MarketDataQuoteDisplay {
+                last: Some("123.450000".to_string()),
+                change: None,
+                change_rate: None,
+            }),
+            fallback_source: Some(crate::MarketDataFallbackSource::PreviousTradingDayHistory),
+            fallback_reason: Some(
+                "fallback=previous_trading_day fallback_reason=market_closed_snapshot_empty"
+                    .to_string(),
+            ),
+            candles: vec![],
+            errors: vec![MarketDataViewError {
+                scope: MarketDataViewErrorScope::Snapshot,
+                message: "previous trading day fallback: close only".to_string(),
+            }],
+        };
+
+        let model = build_loaded_model("Connected", &sample_status(), &sample_watchlist(entry));
+        let row = &model.rows[0];
+        assert_eq!(row.last, "123.45");
+        assert_eq!(row.change, "-");
+        assert_eq!(row.change_rate, "-");
+        assert_eq!(row.snapshot_source, "PrevDay");
+        assert!(model.details[0]
+            .errors
+            .iter()
+            .any(|line| line.contains("fallback=previous_trading_day")));
+    }
+
+    #[test]
     fn row_uses_backend_quote_display_and_formats_change_rate() {
         let security = Security::new(Market::Us, "MSFT");
         let entry = MarketDataViewEntry {
@@ -933,6 +986,8 @@ mod tests {
                 change: Some("5.000000".to_string()),
                 change_rate: Some("1.694915".to_string()),
             }),
+            fallback_source: None,
+            fallback_reason: None,
             candles: vec![],
             errors: vec![],
         };
@@ -953,6 +1008,8 @@ mod tests {
             snapshot: None,
             snapshot_source: None,
             quote_display: None,
+            fallback_source: None,
+            fallback_reason: None,
             candles: vec![CandlesView {
                 symbol: security,
                 period: KlinePeriod::Min3,
@@ -1014,6 +1071,8 @@ mod tests {
                 change: Some("100.000000".to_string()),
                 change_rate: None,
             }),
+            fallback_source: None,
+            fallback_reason: None,
             candles: vec![],
             errors: vec![],
         };
@@ -1081,6 +1140,8 @@ mod tests {
             snapshot: None,
             snapshot_source: None,
             quote_display: None,
+            fallback_source: None,
+            fallback_reason: None,
             candles: vec![],
             errors: vec![],
         };
@@ -1113,6 +1174,8 @@ mod tests {
             }),
             snapshot_source: None,
             quote_display: None,
+            fallback_source: None,
+            fallback_reason: None,
             candles: vec![],
             errors: vec![],
         };
@@ -1147,6 +1210,8 @@ mod tests {
             snapshot: None,
             snapshot_source: None,
             quote_display: None,
+            fallback_source: None,
+            fallback_reason: None,
             candles: vec![CandlesView {
                 symbol: Security::new(Market::Us, "AAPL"),
                 period: KlinePeriod::Min3,
@@ -1198,6 +1263,8 @@ mod tests {
             }),
             snapshot_source: Some(GetSnapshotSource::Cache),
             quote_display: None,
+            fallback_source: None,
+            fallback_reason: None,
             candles: vec![],
             errors: vec![],
         };
@@ -1206,6 +1273,8 @@ mod tests {
             snapshot: None,
             snapshot_source: None,
             quote_display: None,
+            fallback_source: None,
+            fallback_reason: None,
             candles: vec![],
             errors: vec![MarketDataViewError {
                 scope: MarketDataViewErrorScope::Snapshot,
@@ -1253,6 +1322,8 @@ mod tests {
             }),
             snapshot_source: Some(GetSnapshotSource::Cache),
             quote_display: None,
+            fallback_source: None,
+            fallback_reason: None,
             candles: vec![CandlesView {
                 symbol: Security::new(Market::Us, "MSFT"),
                 period: KlinePeriod::Min3,
@@ -1281,6 +1352,8 @@ mod tests {
             snapshot: None,
             snapshot_source: None,
             quote_display: None,
+            fallback_source: None,
+            fallback_reason: None,
             candles: vec![],
             errors: vec![],
         };
@@ -1289,6 +1362,8 @@ mod tests {
             snapshot: None,
             snapshot_source: None,
             quote_display: None,
+            fallback_source: None,
+            fallback_reason: None,
             candles: vec![],
             errors: vec![],
         };

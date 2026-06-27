@@ -131,6 +131,46 @@ fn quote_for_with_timestamp(
     }
 }
 
+fn candle(time: &str, close: &str) -> CandleView {
+    CandleView {
+        time: time.to_string(),
+        open: close.to_string(),
+        high: close.to_string(),
+        low: close.to_string(),
+        close: close.to_string(),
+        volume: 100,
+        turnover: None,
+    }
+}
+
+fn history_result(
+    security: Security,
+    period: KlinePeriod,
+    candles: Vec<CandleView>,
+) -> moo::opend::request_history_kline::GetHistoryKlineResult {
+    moo::opend::request_history_kline::GetHistoryKlineResult {
+        security,
+        period,
+        candles,
+        freshness: Some(DataFreshness {
+            last_update_ms: Some(1),
+            age_ms: None,
+            stale_after_ms: i64::MAX,
+            is_stale: false,
+        }),
+        next_req_key: None,
+    }
+}
+
+fn market_state(security: Security, state: moo::MarketStateKind) -> moo::MarketState {
+    moo::MarketState {
+        security,
+        state,
+        source: moo::MarketStateSource::OpenD,
+        raw_state: None,
+    }
+}
+
 fn order_book_snapshot(security: Security) -> OrderBookSnapshot {
     OrderBookSnapshot {
         symbol: security,
@@ -153,6 +193,8 @@ fn order_book_snapshot(security: Security) -> OrderBookSnapshot {
         }),
     }
 }
+
+type HistoryKlineCall = (Security, KlinePeriod, String, String, i32);
 
 #[derive(Default)]
 struct FakeQuoteClient {
@@ -177,7 +219,11 @@ struct FakeQuoteClient {
     security_reads: Mutex<Vec<String>>,
     push_stream_calls: AtomicUsize,
     fail_request_history_kline: std::sync::atomic::AtomicBool,
+    request_history_calls: Mutex<Vec<HistoryKlineCall>>,
+    request_history_results: Mutex<Vec<moo::opend::request_history_kline::GetHistoryKlineResult>>,
     market_state_config: tokio::sync::Mutex<Option<Vec<moo::MarketState>>>,
+    market_state_calls: Mutex<Vec<Vec<Security>>>,
+    refresh_watchlist_calls: AtomicUsize,
 }
 
 impl FakeQuoteClient {
@@ -263,6 +309,29 @@ impl FakeQuoteClient {
 
     async fn security_reads(&self) -> Vec<String> {
         self.security_reads.lock().await.clone()
+    }
+
+    async fn set_history_results(
+        &self,
+        results: Vec<moo::opend::request_history_kline::GetHistoryKlineResult>,
+    ) {
+        *self.request_history_results.lock().await = results;
+    }
+
+    async fn request_history_calls(&self) -> Vec<HistoryKlineCall> {
+        self.request_history_calls.lock().await.clone()
+    }
+
+    async fn set_market_states(&self, states: Vec<moo::MarketState>) {
+        *self.market_state_config.lock().await = Some(states);
+    }
+
+    async fn market_state_call_count(&self) -> usize {
+        self.market_state_calls.lock().await.len()
+    }
+
+    fn refresh_watchlist_call_count(&self) -> usize {
+        self.refresh_watchlist_calls.load(Ordering::SeqCst)
     }
 }
 
@@ -443,9 +512,9 @@ impl DaemonQuoteClient for FakeQuoteClient {
         &'a self,
         security: Security,
         period: KlinePeriod,
-        _begin_time: &'a str,
-        _end_time: &'a str,
-        _max_count: i32,
+        begin_time: &'a str,
+        end_time: &'a str,
+        max_count: i32,
     ) -> Pin<
         Box<
             dyn Future<
@@ -461,16 +530,29 @@ impl DaemonQuoteClient for FakeQuoteClient {
             .fail_request_history_kline
             .load(std::sync::atomic::Ordering::SeqCst);
         Box::pin(async move {
+            self.request_history_calls.lock().await.push((
+                security.clone(),
+                period,
+                begin_time.to_string(),
+                end_time.to_string(),
+                max_count,
+            ));
             if fail {
                 return Err(MooError::Internal("simulated fetch failure".into()));
             }
-            Ok(moo::opend::request_history_kline::GetHistoryKlineResult {
-                security,
-                period,
-                candles: Vec::new(),
-                freshness: None,
-                next_req_key: None,
-            })
+            let all_results = self.request_history_results.lock().await.clone();
+            Ok(all_results
+                .into_iter()
+                .find(|result| result.security == security && result.period == period)
+                .unwrap_or_else(
+                    || moo::opend::request_history_kline::GetHistoryKlineResult {
+                        security,
+                        period,
+                        candles: Vec::new(),
+                        freshness: None,
+                        next_req_key: None,
+                    },
+                ))
         })
     }
 
@@ -490,16 +572,11 @@ impl DaemonQuoteClient for FakeQuoteClient {
 
     fn get_market_state<'a>(
         &'a self,
-        _securities: Vec<Security>,
+        securities: Vec<Security>,
     ) -> Pin<Box<dyn Future<Output = Result<Vec<moo::MarketState>, MooError>> + Send + 'a>> {
-        // Clone the config synchronously since Box::pin needs a sync initializer
-        let config = self
-            .market_state_config
-            .try_lock()
-            .ok()
-            .and_then(|g| g.clone());
         Box::pin(async move {
-            if let Some(states) = config {
+            self.market_state_calls.lock().await.push(securities);
+            if let Some(states) = self.market_state_config.lock().await.clone() {
                 Ok(states)
             } else {
                 Ok(Vec::new())
@@ -7289,6 +7366,8 @@ async fn get_market_data_view_quote_display_absent_when_snapshot_absent() {
         quote: None,
     }])
     .await;
+    fake.set_market_states(vec![market_state(us_aapl(), moo::MarketStateKind::Regular)])
+        .await;
     let service = std::sync::Arc::new(DaemonService::with_quote_client(
         fake,
         std::env::temp_dir(),
@@ -7300,6 +7379,266 @@ async fn get_market_data_view_quote_display_absent_when_snapshot_absent() {
         .await;
 
     assert!(view.results[0].quote_display.is_none());
+}
+
+#[tokio::test]
+async fn closed_market_empty_snapshot_triggers_previous_day_fallback_close_only() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_get_results(vec![GetBasicQuoteResult {
+        security: us_aapl(),
+        quote: None,
+    }])
+    .await;
+    fake.set_market_states(vec![market_state(us_aapl(), moo::MarketStateKind::Closed)])
+        .await;
+    fake.set_history_results(vec![history_result(
+        us_aapl(),
+        KlinePeriod::Day,
+        vec![candle("2026-06-26 16:00:00", "123.45")],
+    )])
+    .await;
+    let service = Arc::new(DaemonService::with_quote_client(
+        Arc::clone(&fake) as Arc<dyn DaemonQuoteClient>,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+
+    let view = service
+        .get_market_data_view(vec![us_aapl()], vec![KlinePeriod::Min3])
+        .await;
+
+    let entry = &view.results[0];
+    assert_eq!(entry.security, us_aapl());
+    assert_eq!(
+        entry.fallback_source,
+        Some(moo::MarketDataFallbackSource::PreviousTradingDayHistory)
+    );
+    assert!(entry
+        .fallback_reason
+        .as_deref()
+        .unwrap_or_default()
+        .contains("fallback_reason=market_closed_snapshot_empty"));
+    let display = entry
+        .quote_display
+        .as_ref()
+        .expect("fallback quote display");
+    assert_eq!(display.last.as_deref(), Some("123.450000"));
+    assert!(display.change.is_none());
+    assert!(display.change_rate.is_none());
+    assert!(entry.errors.iter().any(|error| error
+        .message
+        .contains("previous trading day fallback: close only")));
+    assert!(entry.errors.iter().any(|error| error
+        .message
+        .contains("intraday previous-session fallback not implemented")));
+    assert!(!entry
+        .errors
+        .iter()
+        .any(|error| error.message.contains("NotRequested")));
+    assert_eq!(fake.market_state_call_count().await, 1);
+    let calls = fake.request_history_calls().await;
+    assert!(calls
+        .iter()
+        .any(|(_, period, _, _, _)| *period == KlinePeriod::Day));
+}
+
+#[tokio::test]
+async fn previous_day_two_daily_bars_compute_change_daemon_side() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_get_results(vec![GetBasicQuoteResult {
+        security: us_aapl(),
+        quote: None,
+    }])
+    .await;
+    fake.set_market_states(vec![market_state(us_aapl(), moo::MarketStateKind::Closed)])
+        .await;
+    fake.set_history_results(vec![history_result(
+        us_aapl(),
+        KlinePeriod::Day,
+        vec![
+            candle("2026-06-25 16:00:00", "100.00"),
+            candle("2026-06-26 16:00:00", "110.00"),
+        ],
+    )])
+    .await;
+    let service = Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+
+    let view = service
+        .get_market_data_view(vec![us_aapl()], vec![KlinePeriod::Min3])
+        .await;
+
+    let display = view.results[0]
+        .quote_display
+        .as_ref()
+        .expect("fallback quote display");
+    assert_eq!(display.last.as_deref(), Some("110.000000"));
+    assert_eq!(display.change.as_deref(), Some("10.000000"));
+    assert_eq!(display.change_rate.as_deref(), Some("10.000000"));
+}
+
+#[tokio::test]
+async fn open_market_live_data_does_not_use_fallback() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_get_results(vec![GetBasicQuoteResult {
+        security: us_aapl(),
+        quote: Some(quote_for(us_aapl(), 101.0)),
+    }])
+    .await;
+    fake.set_market_states(vec![market_state(us_aapl(), moo::MarketStateKind::Regular)])
+        .await;
+    let service = Arc::new(DaemonService::with_quote_client(
+        Arc::clone(&fake) as Arc<dyn DaemonQuoteClient>,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+
+    let view = service
+        .get_market_data_view(vec![us_aapl()], vec![KlinePeriod::Min3])
+        .await;
+
+    assert!(view.results[0].fallback_source.is_none());
+    assert!(view.results[0].fallback_reason.is_none());
+    assert_eq!(
+        view.results[0]
+            .quote_display
+            .as_ref()
+            .and_then(|display| display.last.as_deref()),
+        Some("101.000000")
+    );
+    assert!(!fake
+        .request_history_calls()
+        .await
+        .iter()
+        .any(|(_, period, _, _, _)| *period == KlinePeriod::Day));
+}
+
+#[tokio::test]
+async fn closed_market_no_historical_data_returns_explicit_diagnostic_without_mutation() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_get_results(vec![GetBasicQuoteResult {
+        security: us_aapl(),
+        quote: None,
+    }])
+    .await;
+    fake.set_market_states(vec![market_state(us_aapl(), moo::MarketStateKind::Closed)])
+        .await;
+    let service = Arc::new(DaemonService::with_quote_client(
+        Arc::clone(&fake) as Arc<dyn DaemonQuoteClient>,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    let before = service.status().await;
+
+    let view = service
+        .get_market_data_view(vec![us_aapl()], vec![KlinePeriod::Min3])
+        .await;
+    let after = service.status().await;
+
+    assert!(view.results[0].quote_display.is_none());
+    assert!(view.results[0]
+        .fallback_reason
+        .as_deref()
+        .unwrap_or_default()
+        .contains("no_history_data"));
+    assert!(view.results[0]
+        .errors
+        .iter()
+        .any(|error| error.message.contains("no daily history data")));
+    assert_eq!(after.subscription_count, before.subscription_count);
+    assert_eq!(after.subscriber_count, before.subscriber_count);
+    assert_eq!(after.startup_feed, before.startup_feed);
+    assert_eq!(after.last_refresh, before.last_refresh);
+    assert_eq!(fake.subscribe_call_count().await, 0);
+    assert_eq!(fake.unsubscribe_call_count().await, 0);
+    assert_eq!(fake.modify_call_count().await, 0);
+    assert_eq!(fake.refresh_watchlist_call_count(), 0);
+}
+
+#[tokio::test]
+async fn unknown_market_state_attempts_fallback_with_explicit_diagnostic() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_get_results(vec![GetBasicQuoteResult {
+        security: us_aapl(),
+        quote: None,
+    }])
+    .await;
+    fake.set_market_states(vec![market_state(
+        us_aapl(),
+        moo::MarketStateKind::Unknown(999),
+    )])
+    .await;
+    fake.set_history_results(vec![history_result(
+        us_aapl(),
+        KlinePeriod::Day,
+        vec![candle("2026-06-26 16:00:00", "125.00")],
+    )])
+    .await;
+    let service = Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+
+    let view = service
+        .get_market_data_view(vec![us_aapl()], vec![KlinePeriod::Min15])
+        .await;
+
+    assert_eq!(
+        view.results[0]
+            .quote_display
+            .as_ref()
+            .and_then(|display| display.last.as_deref()),
+        Some("125.000000")
+    );
+    assert!(view.results[0]
+        .fallback_reason
+        .as_deref()
+        .unwrap_or_default()
+        .contains("market_state_unknown_snapshot_empty"));
+}
+
+#[tokio::test]
+async fn get_watchlist_market_data_view_receives_previous_day_fallback() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_get_results(vec![GetBasicQuoteResult {
+        security: us_aapl(),
+        quote: None,
+    }])
+    .await;
+    fake.set_market_states(vec![market_state(us_aapl(), moo::MarketStateKind::Closed)])
+        .await;
+    fake.set_history_results(vec![history_result(
+        us_aapl(),
+        KlinePeriod::Day,
+        vec![candle("2026-06-26 16:00:00", "123.45")],
+    )])
+    .await;
+    let service = Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    service
+        .test_set_watchlist_snapshot(watchlist_snapshot_with(
+            vec![watchlist_group("Tech")],
+            vec![watchlist_item_in_groups(us_aapl(), vec!["Tech"])],
+        ))
+        .await;
+
+    let view = service
+        .get_watchlist_market_data_view(Some("Tech".to_string()), vec![KlinePeriod::Min3])
+        .await;
+
+    assert_eq!(view.symbol_count, 1);
+    assert_eq!(view.view.results[0].security, us_aapl());
+    assert_eq!(
+        view.view.results[0].fallback_source,
+        Some(moo::MarketDataFallbackSource::PreviousTradingDayHistory)
+    );
 }
 
 // --- GetWatchlistGroups service tests ---

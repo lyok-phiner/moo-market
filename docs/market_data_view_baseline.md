@@ -39,6 +39,7 @@ MarketDataViewEntry {
 - Returns per-symbol/per-period K-line candles via `Qot_RequestHistoryKL = 3103`.
 - Supported periods: 3m, 15m, 1h (and all existing `KlinePeriod` variants).
 - Snapshot source diagnostics: `Cache` or `OpenD` from existing snapshot path.
+- Closed-market fallback: when market state is not open and normal snapshot/candle data has no usable quote/candles, the daemon may fetch daily history via `Qot_RequestHistoryKL = 3103` and expose previous completed trading day quote-display fields.
 - Partial failure: per-symbol/per-period structured errors via `MarketDataViewError`.
 - Read-only: does not subscribe, does not call `EnsureSymbolFeeds`, does not refresh.
 - No subscription/ownership/refresh state mutation.
@@ -97,8 +98,31 @@ All existing `KlinePeriod` variants are supported. The following periods have be
 | Field | Source |
 |---|---|
 | `snapshot_source` | Cache / OpenD from existing `GetSnapshot` path |
+| `fallback_source` | `PreviousTradingDayHistory` when closed/unknown-market fallback populates quote display from daily history |
+| `fallback_reason` | Structured diagnostic string such as `fallback=previous_trading_day fallback_reason=market_closed_snapshot_empty` |
 | `candle status` | `FeedDataStatus` from existing `CandlesView` path |
 | `watchlist_source` | Always `CurrentDaemonWatchlistSnapshot` |
+
+## Closed-market previous trading day fallback
+
+When market state is `Closed`, `AfterHours`, `Halted`, or otherwise mapped to not-open, and the normal view has no usable live quote/candle data for a symbol, the daemon attempts a read-only daily historical fallback:
+
+1. Fetch daily K-line history through existing `Qot_RequestHistoryKL = 3103` cache/fetch path.
+2. If the latest completed daily bar is available, set `MarketDataQuoteDisplay.last` to that bar's close.
+3. If two completed daily bars are available, compute `change` and `change_rate` daemon-side from previous close to latest close.
+4. If only one daily bar is available, expose last/close only and leave `change`/`change_rate` absent.
+5. Set `fallback_source = PreviousTradingDayHistory` and a `fallback_reason` diagnostic.
+6. If no daily history is available, return explicit diagnostic `previous trading day fallback: no daily history data`.
+
+Unknown market state currently attempts the same read-only fallback and includes `market_state_unknown_snapshot_empty` in `fallback_reason`.
+
+Intraday previous-session fallback for 3m/15m/1h is intentionally not implemented in this phase. When fallback is attempted and intraday periods remain empty, the diagnostic is explicit:
+
+```text
+closed market: intraday previous-session fallback not implemented
+```
+
+The daemon must not leave misleading `NotRequested` diagnostics for fallback paths it attempted or intentionally limited.
 
 ## Read-only guarantees
 
@@ -128,7 +152,8 @@ Both commands:
 ## OpenD protocol evidence
 
 - `Qot_GetBasicQot = 3004` — snapshot/basic quote path, confirmed in `src/opend/get_basic_qote.rs`.
-- `Qot_RequestHistoryKL = 3103` — historical K-line path, confirmed in `src/opend/request_history_kline.rs`.
+- `Qot_RequestHistoryKL = 3103` — historical K-line path and previous-trading-day fallback path, confirmed in `src/opend/request_history_kline.rs`.
+- `Qot_GetKL = 3110` remains legacy/non-primary and is not used by market-data-view fallback.
 
 ## Full `Security` identity
 

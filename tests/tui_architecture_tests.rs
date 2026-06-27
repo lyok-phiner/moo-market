@@ -157,6 +157,21 @@ fn tui_layout_status_bar_acceptance_helper_exists() {
 }
 
 #[test]
+fn tui_previous_day_fallback_acceptance_helper_exists() {
+    let alt_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .map(|p| p.join("scripts/phase208_closed_market_previous_day_fallback_acceptance.sh"))
+        .unwrap_or_else(|| {
+            repo_root()
+                .join("../scripts/phase208_closed_market_previous_day_fallback_acceptance.sh")
+        });
+    assert!(
+        alt_path.exists(),
+        "Phase 208 helper script must exist at scripts/phase208_closed_market_previous_day_fallback_acceptance.sh"
+    );
+}
+
+#[test]
 fn tui_preferences_acceptance_helper_exists() {
     let alt_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()

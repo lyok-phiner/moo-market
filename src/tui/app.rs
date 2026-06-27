@@ -534,6 +534,8 @@ mod tests {
                         change: Some("1.000000".to_string()),
                         change_rate: Some("1.010101".to_string()),
                     }),
+                    fallback_source: None,
+                    fallback_reason: None,
                     candles: vec![
                         CandlesView {
                             symbol: security.clone(),
@@ -604,6 +606,8 @@ mod tests {
                         change: Some("1.000000".to_string()),
                         change_rate: Some("1.010101".to_string()),
                     }),
+                    fallback_source: None,
+                    fallback_reason: None,
                     candles: vec![CandlesView {
                         symbol: security,
                         period: crate::KlinePeriod::Min15,

@@ -1022,6 +1022,34 @@ fn market_data_quote_display_serde_roundtrip() {
 }
 
 #[test]
+fn market_data_previous_day_fallback_source_serde_roundtrip() {
+    let entry = moo::MarketDataViewEntry {
+        security: Security::new(Market::Us, "AAPL"),
+        snapshot: None,
+        snapshot_source: None,
+        quote_display: Some(moo::MarketDataQuoteDisplay {
+            last: Some("123.450000".to_string()),
+            change: None,
+            change_rate: None,
+        }),
+        fallback_source: Some(moo::MarketDataFallbackSource::PreviousTradingDayHistory),
+        fallback_reason: Some(
+            "fallback=previous_trading_day fallback_reason=market_closed_snapshot_empty"
+                .to_string(),
+        ),
+        candles: vec![],
+        errors: vec![moo::MarketDataViewError {
+            scope: moo::MarketDataViewErrorScope::Snapshot,
+            message: "previous trading day fallback: close only".to_string(),
+        }],
+    };
+    let json = serde_json::to_string(&entry).unwrap();
+    assert!(json.contains("PreviousTradingDayHistory"));
+    let decoded: moo::MarketDataViewEntry = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, entry);
+}
+
+#[test]
 fn market_data_view_response_serde() {
     let entry = moo::MarketDataViewEntry {
         security: Security::new(Market::Us, "AAPL"),
@@ -1032,6 +1060,8 @@ fn market_data_view_response_serde() {
             change: Some("1.230000".to_string()),
             change_rate: Some("1.000000".to_string()),
         }),
+        fallback_source: None,
+        fallback_reason: None,
         candles: vec![],
         errors: vec![],
     };
@@ -1054,6 +1084,8 @@ fn market_data_view_entry_full_security() {
         snapshot: None,
         snapshot_source: None,
         quote_display: None,
+        fallback_source: None,
+        fallback_reason: None,
         candles: vec![],
         errors: vec![],
     };
@@ -1062,6 +1094,8 @@ fn market_data_view_entry_full_security() {
         snapshot: None,
         snapshot_source: None,
         quote_display: None,
+        fallback_source: None,
+        fallback_reason: None,
         candles: vec![],
         errors: vec![],
     };

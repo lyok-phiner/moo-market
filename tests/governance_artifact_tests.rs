@@ -154,6 +154,17 @@ fn market_data_view_doc_contains_qot_request_history_kl() {
     }
 }
 
+#[test]
+fn market_data_view_doc_contains_phase208_previous_day_fallback() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/market_data_view_baseline.md");
+    let content = std::fs::read_to_string(&path).unwrap_or_default();
+    assert!(content.contains("PreviousTradingDayHistory"));
+    assert!(content.contains("fallback=previous_trading_day"));
+    assert!(content.contains("Qot_GetKL = 3110"));
+    assert!(content.contains("intraday previous-session fallback not implemented"));
+}
+
 // --- TUI baseline doc guards ---
 
 #[test]
@@ -425,6 +436,15 @@ fn tui_acceptance_checklist_references_phase207() {
 }
 
 #[test]
+fn tui_acceptance_checklist_references_phase208() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/tui_acceptance_checklist.md");
+    let content = std::fs::read_to_string(&path).unwrap_or_default();
+    assert!(content.contains("phase208_closed_market_previous_day_fallback_acceptance.sh"));
+    assert!(content.contains("previous completed trading day"));
+}
+
+#[test]
 fn tui_baseline_doc_contains_phase207_layout_policy() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("docs/tui_read_only_client_baseline.md");
@@ -459,6 +479,17 @@ fn tui_baseline_doc_contains_phase207_layout_policy() {
             "TUI baseline doc must state layout cleanup adds no IPC"
         );
     }
+}
+
+#[test]
+fn tui_baseline_doc_contains_phase208_previous_day_display_policy() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("docs/tui_read_only_client_baseline.md");
+    let content = std::fs::read_to_string(&path).unwrap_or_default();
+    assert!(content.contains("Previous Trading Day Fallback Display"));
+    assert!(content.contains("PrevDay"));
+    assert!(content.contains("does not compute fallback prices"));
+    assert!(content.contains("Qot_RequestHistoryKL = 3103"));
 }
 
 #[test]

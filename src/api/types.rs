@@ -659,6 +659,11 @@ pub struct MarketDataQuoteDisplay {
     pub change_rate: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum MarketDataFallbackSource {
+    PreviousTradingDayHistory,
+}
+
 /// One symbol's combined market-data view result.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct MarketDataViewEntry {
@@ -666,6 +671,8 @@ pub struct MarketDataViewEntry {
     pub snapshot: Option<BasicQuote>,
     pub snapshot_source: Option<GetSnapshotSource>,
     pub quote_display: Option<MarketDataQuoteDisplay>,
+    pub fallback_source: Option<MarketDataFallbackSource>,
+    pub fallback_reason: Option<String>,
     pub candles: Vec<CandlesView>,
     pub errors: Vec<MarketDataViewError>,
 }

@@ -28,6 +28,7 @@ The following scripts are located under `scripts/` at the project root. Each per
 | `scripts/phase204_tui_symbol_filter_acceptance.sh` | 204 | Symbol quick filter (/, typing, Enter, Esc, c) |
 | `scripts/phase206_tui_preferences_acceptance.sh` | 206 | UI preferences persistence (load/save, --help, CLI overrides) |
 | `scripts/phase207_tui_layout_status_bar_acceptance.sh` | 207 | Layout cleanup, help-only command guide, bottom status bar, empty-data diagnostics |
+| `scripts/phase208_closed_market_previous_day_fallback_acceptance.sh` | 208 | Closed-market previous trading day fallback display and read-only guards |
 
 ## Running All Scripts
 
@@ -41,7 +42,8 @@ for script in scripts/phase187_tui_runtime_acceptance.sh \
               scripts/phase202_tui_launch_options_acceptance.sh \
               scripts/phase204_tui_symbol_filter_acceptance.sh \
               scripts/phase206_tui_preferences_acceptance.sh \
-              scripts/phase207_tui_layout_status_bar_acceptance.sh; do
+              scripts/phase207_tui_layout_status_bar_acceptance.sh \
+              scripts/phase208_closed_market_previous_day_fallback_acceptance.sh; do
   bash "$script"
   echo "---"
 done
@@ -69,7 +71,9 @@ If a real OpenD-backed daemon socket is available, perform these steps manually:
 13. Verify the header is concise and contains no command prompt list.
 14. Verify the bottom status bar shows socket, group, `subs`, `clients`, startup, refresh, rows, and data state.
 15. Verify empty quote/candle rows use concise table labels while raw errors remain visible in the selected-symbol detail panel.
-16. Confirm no automatic `RefreshWatchlist` / `EnsureSymbolFeeds` / `SubscribeEvents` occurred.
+16. During non-market hours, verify symbols with available history show previous completed trading day data instead of empty quote when live snapshot is empty.
+17. Verify fallback source appears as `PrevDay` / previous trading day history and raw `fallback_reason` remains available in selected-symbol detail.
+18. Confirm no automatic `RefreshWatchlist` / `EnsureSymbolFeeds` / `SubscribeEvents` occurred.
 
 ## Launch Examples
 
