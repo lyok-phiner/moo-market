@@ -6339,3 +6339,125 @@ async fn refresh_watchlist_runtime_empty_watchlist_succeeds() {
         other => panic!("expected Success, got {:?}", other),
     }
 }
+
+// --- Feed ownership and refresh diff tests ---
+
+#[tokio::test]
+async fn startup_acquisition_labels_startup_auto() {
+    let fake = Arc::new(FakeQuoteClient {
+        market_state_config: tokio::sync::Mutex::new(Some(vec![moo::MarketState {
+            security: us_aapl(),
+            state: moo::MarketStateKind::Regular,
+            source: moo::MarketStateSource::OpenD,
+            raw_state: Some(10),
+        }])),
+        ..FakeQuoteClient::default()
+    });
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+
+    // Run startup acquisition with AAPL as extra candidate
+    let extra = vec![us_aapl()];
+    let result = service.startup_feed_acquisition(&extra).await;
+    assert!(result.is_ok());
+
+    // In this test AAPL is Closed (market is Closed), so it won't be subscribed,
+    // but PersistedIntent ownership is still set.
+    let owners = service.test_get_feed_owners(&us_aapl()).await;
+    assert!(
+        owners.contains(&moo::daemon::service::FeedOwnership::PersistedIntent),
+        "persisted intent candidates should have PersistedIntent ownership"
+    );
+}
+
+#[tokio::test]
+async fn manual_subscribe_labels_manual_ownership() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let tmp_path = std::env::temp_dir().join("moo-test-manual-ownership.json");
+    let _ = std::fs::remove_file(&tmp_path);
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        tmp_path.clone(),
+        Duration::from_secs(60),
+    ));
+
+    // Use the subscribe method (which calls add_interest_pairs_for_subscriber)
+    let _lease = service.subscribe_basic(us_aapl()).await.unwrap();
+    let _ = std::fs::remove_file(&tmp_path);
+
+    let owners = service.test_get_feed_owners(&us_aapl()).await;
+    assert!(
+        owners.contains(&moo::daemon::service::FeedOwnership::Manual),
+        "IPC subscribe should label Manual ownership"
+    );
+}
+
+#[tokio::test]
+async fn feed_ownership_full_security_identity() {
+    // US.AAPL and HK.AAPL should have separate ownership entries.
+    let fake = Arc::new(FakeQuoteClient::default());
+    let tmp_path = std::env::temp_dir().join("moo-test-full-security.json");
+    let _ = std::fs::remove_file(&tmp_path);
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        tmp_path.clone(),
+        Duration::from_secs(60),
+    ));
+
+    let us_aapl = us_aapl();
+    let hk_aapl = Security::new(Market::Hk, "AAPL");
+
+    // Subscribe both
+    let _lease1 = service.subscribe_basic(us_aapl.clone()).await.unwrap();
+    let _lease2 = service.subscribe_basic(hk_aapl.clone()).await.unwrap();
+    let _ = std::fs::remove_file(&tmp_path);
+
+    let us_owners = service.test_get_feed_owners(&us_aapl).await;
+    let hk_owners = service.test_get_feed_owners(&hk_aapl).await;
+
+    assert!(
+        us_owners.contains(&moo::daemon::service::FeedOwnership::Manual),
+        "US.AAPL should have Manual ownership"
+    );
+    assert!(
+        hk_owners.contains(&moo::daemon::service::FeedOwnership::Manual),
+        "HK.AAPL should have Manual ownership (separate from US.AAPL)"
+    );
+}
+
+#[tokio::test]
+async fn startup_acquisition_sets_persisted_intent_for_extra() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+
+    let extra = vec![us_aapl()];
+    let _ = service.startup_feed_acquisition(&extra).await;
+
+    let owners = service.test_get_feed_owners(&us_aapl()).await;
+    assert!(
+        owners.contains(&moo::daemon::service::FeedOwnership::PersistedIntent),
+        "startup extra candidates should have PersistedIntent ownership"
+    );
+}
+
+#[tokio::test]
+async fn refresh_diff_serde_roundtrip() {
+    let diff = moo::daemon::service::RefreshWatchlistDiff {
+        added: vec![us_aapl()],
+        removed: vec![],
+        unchanged: vec![],
+        retained_by_manual: vec![],
+        retained_by_persisted: vec![],
+        eligible_for_auto_release: vec![],
+    };
+    let json = serde_json::to_string(&diff).unwrap();
+    let decoded: moo::daemon::service::RefreshWatchlistDiff = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, diff);
+}

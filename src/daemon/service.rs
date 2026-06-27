@@ -1248,6 +1248,22 @@ impl DaemonService {
     }
 
     /// Remove a feed ownership label for a security.
+    /// Test-only: get feed owners for a security.
+    /// This is intentionally public for integration test access.
+    /// Do not use in production IPC paths.
+    pub async fn test_get_feed_owners(
+        &self,
+        security: &crate::Security,
+    ) -> std::collections::HashSet<FeedOwnership> {
+        self.inner
+            .lock()
+            .await
+            .feed_owners
+            .get(security)
+            .cloned()
+            .unwrap_or_default()
+    }
+
     #[allow(dead_code)]
     async fn remove_feed_owner(&self, security: &crate::Security, owner: FeedOwnership) {
         let mut inner = self.inner.lock().await;
