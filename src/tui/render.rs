@@ -287,3 +287,38 @@ fn render_detail_text(detail: Option<&SelectedSymbolDetail>) -> String {
         errors,
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn help_text_contains_controls() {
+        let text = render_help_text();
+        assert!(text.contains("q      quit"));
+        assert!(text.contains("r      reload current group read-only"));
+        assert!(text.contains("s      toggle status panel"));
+        assert!(text.contains("g      open group picker"));
+        assert!(text.contains("move selection"));
+        assert!(text.contains("Enter  apply"));
+        assert!(text.contains("Esc    cancel picker / close help"));
+        assert!(text.contains("h/?    show/hide help"));
+    }
+
+    #[test]
+    fn help_text_contains_read_only_ipc() {
+        let text = render_help_text();
+        assert!(text.contains("GetStatus"));
+        assert!(text.contains("GetWatchlistGroups"));
+        assert!(text.contains("GetWatchlistMarketDataView"));
+    }
+
+    #[test]
+    fn help_text_contains_safety_boundary() {
+        let text = render_help_text();
+        assert!(text.contains("No direct OpenD access"));
+        assert!(text.contains("No auto refresh"));
+        assert!(text.contains("No auto subscribe"));
+        assert!(text.contains("No trading"));
+    }
+}

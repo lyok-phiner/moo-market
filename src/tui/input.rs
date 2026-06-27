@@ -151,7 +151,9 @@ mod tests {
         );
         // Other keys are ignored when help is open
         assert_eq!(map_key_event(press(KeyCode::Char('r')), false, true), None);
+        assert_eq!(map_key_event(press(KeyCode::Char('s')), false, true), None);
         assert_eq!(map_key_event(press(KeyCode::Char('g')), false, true), None);
+        assert_eq!(map_key_event(press(KeyCode::Enter), false, true), None);
         assert_eq!(map_key_event(press(KeyCode::Up), false, true), None);
     }
 
