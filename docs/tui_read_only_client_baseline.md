@@ -1,0 +1,118 @@
+# TUI Read-Only Client Baseline
+
+## Architecture Boundary
+
+```
+moo-daemon  <-- IPC -->  moo-tui
+```
+
+`moo-tui` is a standalone terminal client process. It communicates with `moo-daemon` over Unix domain socket IPC only.
+
+`moo-tui` must not:
+- connect to OpenD directly
+- call OpenD protocol methods
+- import or access daemon runtime internals for business logic
+- mutate subscriptions automatically
+
+## Accepted IPC Calls
+
+`moo-tui` uses only the following read-only requests defined in `src/tui/ipc.rs`:
+
+| Request | Response | Purpose |
+|---|---|---|
+| `GetStatus` | `Status { status: DaemonStatus }` | Daemon operational status |
+| `GetWatchlistGroups` | `WatchlistGroupsResult { view: WatchlistGroupsView }` | Watchlist group names + symbol counts |
+| `GetWatchlistMarketDataView { group_name, periods }` | `WatchlistMarketDataViewResult { view: WatchlistMarketDataView }` | Per-symbol watchlist market data |
+
+No other IPC requests are used or allowed.
+
+## Accepted Key Map
+
+| Key | Mode | Action |
+|---|---|---|
+| `q` | Any | Quit |
+| `r` | Normal | Reload current group read-only |
+| `s` | Normal | Toggle status panel |
+| `g` | Normal | Open group picker |
+| `↑` / `↓` | Normal/Picker | Move selection |
+| `Enter` | Picker | Apply selected group |
+| `Esc` | Picker/Help | Cancel picker / Close help |
+| `h` / `?` | Normal/Picker | Open help |
+| `h` / `?` / `Esc` | Help | Close help |
+
+## Accepted Visible Sections
+
+1. **Header** — socket path, current group, key hints
+2. **Status panel** (optional, toggled by `s`)
+3. **Watchlist table** — `Symbol`, `Last`, `Change`, `Change%`, `Source`, `3m`, `15m`, `1h`, `Errors`
+4. **Selected-symbol detail panel** — full quote and candle detail
+5. **Group picker** (opened by `g`) — `All` + daemon groups with symbol counts
+6. **Help overlay** (opened by `h` / `?`) — controls, read-only IPC list, safety boundary
+7. **Footer** — safety reminder
+
+## Accepted Data Sources
+
+| Section | Data Source |
+|---|---|
+| Status panel | `DaemonStatus` from `GetStatus` |
+| Watchlist table rows | `WatchlistMarketDataView.view.results` |
+| Quote display (Last, Change, Change%) | `MarketDataQuoteDisplay` (backend-computed) |
+| Candle columns | `CandlesView.items.len()` and status |
+| Selected-symbol detail | `MarketDataViewEntry` fields |
+| Group picker items | `WatchlistGroupsView.groups` + `symbol_count` |
+| `All` alias | TUI client alias for `group_name = None` |
+
+## Safety Boundary
+
+- No direct OpenD access.
+- No auto refresh.
+- No auto subscribe.
+- No trading.
+- No polling/retry loop.
+- No local market-data calculation (change/change%, indicators, rankings, top movers).
+- No group name invention or local group count calculation.
+- No GUI/web dependencies (`iced`, `wgpu`, `winit`).
+
+## Offline / Live Runtime Behavior
+
+| Scenario | Behavior |
+|---|---|
+| Daemon offline (no socket) | TUI shows error: `"cannot connect to daemon at <path>"` |
+| Daemon starts after TUI | Reload with `r` |
+| Watchlist empty | Shows `"No watchlist symbols available"` |
+| Group not found | Shows `"Watchlist group not found: <group>"` |
+| Group list unavailable | Picker shows only `All` with error diagnostic |
+| All IPC calls succeed | Table, detail, picker, and status all populated |
+
+## Acceptance Helper Scripts
+
+Located in `scripts/` at project root:
+
+- `scripts/phase187_tui_runtime_acceptance.sh`
+- `scripts/phase190_tui_quote_display_acceptance.sh`
+- `scripts/phase191_tui_selected_symbol_detail_acceptance.sh`
+- `scripts/phase192_tui_watchlist_group_selector_acceptance.sh`
+- `scripts/phase196_tui_group_picker_acceptance.sh`
+- `scripts/phase198_tui_help_overlay_acceptance.sh`
+
+## Known Live OpenD Caveat
+
+Full live TUI runtime acceptance depends on a real OpenD-backed daemon environment with interactive terminal access.
+
+If OpenD is unavailable, deterministic verification relies on:
+- unit tests (53+ TUI tests)
+- architecture/source guards (7+ guard tests)
+- offline error-path acceptance scripts
+
+## Future Extension Rules
+
+Any future extension to `moo-tui` must:
+
+1. Preserve the `moo-daemon <-- IPC --> moo-tui` boundary.
+2. Not add direct OpenD access.
+3. Not add automatic refresh/subscription/polling.
+4. Not add local market-data calculation.
+5. Not add GUI/web dependencies.
+6. Use only accepted IPC unless a new read-only IPC is approved through governance.
+7. Be guarded by architecture/source tests.
+8. Be documented in this baseline document.

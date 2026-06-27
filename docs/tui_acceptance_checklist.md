@@ -1,0 +1,57 @@
+# TUI Acceptance Checklist
+
+This document lists available acceptance verification helpers for `moo-tui`.
+
+## Quick Start
+
+```bash
+# Build everything
+cd code && cargo build --bin moo-daemon --bin moo-tui
+
+# Run all deterministic tests
+cd code && cargo test tui:: --lib && cargo test --test tui_architecture_tests
+```
+
+## Acceptance Helper Scripts
+
+The following scripts are located under `scripts/` at the project root. Each performs offline daemon verification, optional live socket verification if available, and deterministic test verification.
+
+| Script | Phase | Focus |
+|---|---|---|
+| `scripts/phase187_tui_runtime_acceptance.sh` | 187 | Runtime interactions (q/r/s/↑/↓), offline daemon error, selection bounds |
+| `scripts/phase190_tui_quote_display_acceptance.sh` | 190 | Quote display (Last/Change/Change%), backend-provided fields |
+| `scripts/phase191_tui_selected_symbol_detail_acceptance.sh` | 191 | Selected-symbol detail panel |
+| `scripts/phase192_tui_watchlist_group_selector_acceptance.sh` | 192 | Manual group input (legacy, replaced by picker in Phase 195) |
+| `scripts/phase196_tui_group_picker_acceptance.sh` | 196 | Group picker (g, All + daemon groups, Enter apply, Esc cancel) |
+| `scripts/phase198_tui_help_overlay_acceptance.sh` | 198 | Help overlay (h/? open/close, controls, IPC list, safety boundary) |
+
+## Running All Scripts
+
+```bash
+for script in scripts/phase187_tui_runtime_acceptance.sh \
+              scripts/phase190_tui_quote_display_acceptance.sh \
+              scripts/phase191_tui_selected_symbol_detail_acceptance.sh \
+              scripts/phase196_tui_group_picker_acceptance.sh \
+              scripts/phase198_tui_help_overlay_acceptance.sh; do
+  bash "$script"
+  echo "---"
+done
+```
+
+## Interactive Checklist (Live Daemon Required)
+
+If a real OpenD-backed daemon socket is available, perform these steps manually:
+
+1. Start daemon: `cargo run --bin moo-daemon`
+2. Start TUI: `cargo run --bin moo-tui`
+3. Verify table loads with watchlist symbols.
+4. Press `g` → verify picker opens, shows `All` + daemon groups with counts.
+5. Press `↑`/`↓` → verify picker navigation.
+6. Press `Enter` → verify group applies, table reloads.
+7. Press `g` then `Esc` → verify picker closes without changing group.
+8. Press `h` or `?` → verify help overlay opens with controls, IPC names, safety boundary.
+9. Press `Esc` → verify help closes.
+10. Press `s` → verify status panel toggles.
+11. Press `r` → verify group reload.
+12. Press `q` → verify clean exit.
+13. Confirm no automatic `RefreshWatchlist` / `EnsureSymbolFeeds` / `SubscribeEvents` occurred.

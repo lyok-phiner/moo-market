@@ -133,6 +133,66 @@ fn tui_does_not_compute_local_change_or_change_rate() {
 }
 
 #[test]
+fn tui_baseline_doc_exists() {
+    let path = repo_root().join("docs/tui_read_only_client_baseline.md");
+    assert!(
+        path.exists(),
+        "TUI baseline doc must exist at docs/tui_read_only_client_baseline.md"
+    );
+}
+
+#[test]
+fn tui_acceptance_checklist_exists() {
+    let path = repo_root().join("docs/tui_acceptance_checklist.md");
+    assert!(
+        path.exists(),
+        "TUI acceptance checklist must exist at docs/tui_acceptance_checklist.md"
+    );
+}
+
+#[test]
+fn tui_ipc_surface_is_read_only() {
+    let path = repo_root().join("src/tui/ipc.rs");
+    let source = read(&path);
+    // Verify the three accepted IPC requests are built
+    assert!(
+        source.contains("IpcRequest::GetStatus"),
+        "tui/ipc.rs must build GetStatus requests"
+    );
+    assert!(
+        source.contains("IpcRequest::GetWatchlistMarketDataView"),
+        "tui/ipc.rs must build GetWatchlistMarketDataView requests"
+    );
+    assert!(
+        source.contains("IpcRequest::GetWatchlistGroups"),
+        "tui/ipc.rs must build GetWatchlistGroups requests"
+    );
+    // Verify no forbidden IPC requests are built
+    // Note: must use specific patterns that don't substring-match accepted calls
+    let forbidden = [
+        "IpcRequest::Subscribe {",
+        "IpcRequest::Unsubscribe {",
+        "IpcRequest::RefreshWatchlist",
+        "IpcRequest::EnsureSymbolFeeds",
+        "IpcRequest::SubscribeEvents",
+        "IpcRequest::GetSnapshot",
+        "IpcRequest::AddToWatchlist",
+        "IpcRequest::RemoveFromWatchlist",
+        "IpcRequest::ListCustomGroups",
+        "IpcRequest::AddSymbolsToCustomGroup",
+        "IpcRequest::RemoveSymbolsFromCustomGroup",
+        "IpcRequest::GetCustomGroupSymbols",
+        "IpcRequest::SetCustomGroupSymbols",
+    ];
+    for token in forbidden {
+        assert!(
+            !source.contains(token),
+            "src/tui/ipc.rs must not contain forbidden IPC request {token}"
+        );
+    }
+}
+
+#[test]
 fn tui_does_not_compute_local_indicators_or_rankings() {
     let root = repo_root();
     let paths = [

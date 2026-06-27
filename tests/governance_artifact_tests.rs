@@ -153,3 +153,106 @@ fn market_data_view_doc_contains_qot_request_history_kl() {
         );
     }
 }
+
+// --- TUI baseline doc guards ---
+
+#[test]
+fn tui_baseline_doc_contains_architecture_boundary() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("docs/tui_read_only_client_baseline.md");
+    if path.exists() {
+        let content = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            content.contains("moo-daemon  <-- IPC -->  moo-tui"),
+            "TUI baseline doc must contain architecture boundary"
+        );
+    }
+}
+
+#[test]
+fn tui_baseline_doc_contains_accepted_ipc() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("docs/tui_read_only_client_baseline.md");
+    if path.exists() {
+        let content = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            content.contains("GetStatus"),
+            "TUI baseline doc must reference GetStatus"
+        );
+        assert!(
+            content.contains("GetWatchlistGroups"),
+            "TUI baseline doc must reference GetWatchlistGroups"
+        );
+        assert!(
+            content.contains("GetWatchlistMarketDataView"),
+            "TUI baseline doc must reference GetWatchlistMarketDataView"
+        );
+    }
+}
+
+#[test]
+fn tui_baseline_doc_contains_safety_boundary() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("docs/tui_read_only_client_baseline.md");
+    if path.exists() {
+        let content = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            content.contains("No direct OpenD access"),
+            "TUI baseline doc must contain No direct OpenD access"
+        );
+        assert!(
+            content.contains("No auto refresh"),
+            "TUI baseline doc must contain No auto refresh"
+        );
+        assert!(
+            content.contains("No auto subscribe"),
+            "TUI baseline doc must contain No auto subscribe"
+        );
+        assert!(
+            content.contains("No trading"),
+            "TUI baseline doc must contain No trading"
+        );
+        assert!(
+            content.contains("No polling"),
+            "TUI baseline doc must contain No polling"
+        );
+    }
+}
+
+#[test]
+fn tui_baseline_doc_contains_acceptance_helpers() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("docs/tui_read_only_client_baseline.md");
+    if path.exists() {
+        let content = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            content.contains("phase187_tui_runtime_acceptance.sh"),
+            "TUI baseline doc must reference phase187 acceptance script"
+        );
+        assert!(
+            content.contains("phase198_tui_help_overlay_acceptance.sh"),
+            "TUI baseline doc must reference phase198 acceptance script"
+        );
+    }
+}
+
+#[test]
+fn tui_acceptance_checklist_contains_helpers() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/tui_acceptance_checklist.md");
+    if path.exists() {
+        let content = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            content.contains("phase187_tui_runtime_acceptance.sh"),
+            "TUI acceptance checklist must reference phase187"
+        );
+        assert!(
+            content.contains("phase191_tui_selected_symbol_detail_acceptance.sh"),
+            "TUI acceptance checklist must reference phase191"
+        );
+        assert!(
+            content.contains("phase198_tui_help_overlay_acceptance.sh"),
+            "TUI acceptance checklist must reference phase198"
+        );
+    }
+}
