@@ -142,6 +142,18 @@ fn tui_baseline_doc_exists() {
 }
 
 #[test]
+fn tui_symbol_filter_acceptance_helper_exists() {
+    let alt_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .map(|p| p.join("scripts/phase204_tui_symbol_filter_acceptance.sh"))
+        .unwrap_or_else(|| repo_root().join("../scripts/phase204_tui_symbol_filter_acceptance.sh"));
+    assert!(
+        alt_path.exists(),
+        "Phase 204 helper script must exist at scripts/phase204_tui_symbol_filter_acceptance.sh"
+    );
+}
+
+#[test]
 fn tui_launch_options_acceptance_helper_exists() {
     let path = repo_root().join("../scripts/phase202_tui_launch_options_acceptance.sh");
     // Script lives at project root, outside the code/ worktree

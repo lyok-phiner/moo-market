@@ -36,9 +36,14 @@ No other IPC requests are used or allowed.
 | `g` | Normal | Open group picker |
 | `↑` / `↓` | Normal/Picker | Move selection |
 | `Enter` | Picker | Apply selected group |
-| `Esc` | Picker/Help | Cancel picker / Close help |
+| `Esc` | Picker/Help/Filter | Cancel picker / Close help / Cancel filter input |
 | `h` / `?` | Normal/Picker | Open help |
 | `h` / `?` / `Esc` | Help | Close help |
+| `/` | Normal | Open filter input |
+| `c` | Normal | Clear active filter |
+| typing | Filter input | Edit filter text |
+| `Backspace` | Filter input | Remove last character |
+| `Enter` | Filter input | Apply filter |
 
 ## Accepted Visible Sections
 
@@ -46,7 +51,8 @@ No other IPC requests are used or allowed.
 2. **Status panel** (optional, toggled by `s`)
 3. **Watchlist table** — `Symbol`, `Last`, `Change`, `Change%`, `Source`, `3m`, `15m`, `1h`, `Errors`
 4. **Selected-symbol detail panel** — full quote and candle detail
-5. **Group picker** (opened by `g`) — `All` + daemon groups with symbol counts
+5. **Symbol filter** (opened by `/`) — local symbol/name substring filter on loaded rows
+6. **Group picker** (opened by `g`) — `All` + daemon groups with symbol counts
 6. **Help overlay** (opened by `h` / `?`) — controls, read-only IPC list, safety boundary
 7. **Footer** — safety reminder
 
@@ -143,6 +149,31 @@ CLI --socket  >  MOO_IPC_SOCKET_PATH env  >  /tmp/moo.sock (default)
 ### Whitespace Group Rule
 
 If `--group` is supplied with a whitespace-only value (e.g. `--group "   "`), it is treated as `--all` (accepting the `group_name = None` semantics).
+
+## Accepted Filter Behavior
+
+1. `/` opens filter input (local client-side buffer, no IPC).
+2. Typing edits the filter input buffer.
+3. `Backspace` removes a character.
+4. `Enter` applies the filter to currently loaded rows.
+5. `Esc` cancels filter input and preserves prior filter.
+6. `c` in normal mode clears the active filter.
+7. Filter is case-insensitive substring match on symbol/code and name display strings.
+8. Filter preserves original row order.
+9. Filter clamps row selection and selected-symbol detail follows filtered selection.
+10. No-match filter shows clean empty filtered state.
+11. Filter is preserved across reload (`r`) and group changes.
+12. Filter does not emit daemon IPC.
+13. Filter does not compute market analytics, rankings, or indicators.
+
+### Key Precedence
+
+```text
+1. Help mode (h/?/Esc)
+2. Group picker mode (arrows/Enter/Esc)
+3. Filter input mode (typing/Enter/Esc/Backspace)
+4. Normal mode (all other keys)
+```
 
 ## Future Extension Rules
 

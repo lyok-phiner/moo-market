@@ -25,6 +25,7 @@ The following scripts are located under `scripts/` at the project root. Each per
 | `scripts/phase196_tui_group_picker_acceptance.sh` | 196 | Group picker (g, All + daemon groups, Enter apply, Esc cancel) |
 | `scripts/phase198_tui_help_overlay_acceptance.sh` | 198 | Help overlay (h/? open/close, controls, IPC list, safety boundary) |
 | `scripts/phase202_tui_launch_options_acceptance.sh` | 202 | Launch options (--help, --socket, --group, --all, invalid combos) |
+| `scripts/phase204_tui_symbol_filter_acceptance.sh` | 204 | Symbol quick filter (/, typing, Enter, Esc, c) |
 
 ## Running All Scripts
 
@@ -35,7 +36,8 @@ for script in scripts/phase187_tui_runtime_acceptance.sh \
               scripts/phase191_tui_selected_symbol_detail_acceptance.sh \
               scripts/phase196_tui_group_picker_acceptance.sh \
               scripts/phase198_tui_help_overlay_acceptance.sh \
-              scripts/phase202_tui_launch_options_acceptance.sh; do
+              scripts/phase202_tui_launch_options_acceptance.sh \
+              scripts/phase204_tui_symbol_filter_acceptance.sh; do
   bash "$script"
   echo "---"
 done

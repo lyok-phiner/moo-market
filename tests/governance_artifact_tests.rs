@@ -356,3 +356,57 @@ fn tui_baseline_doc_launch_options_are_read_only() {
         );
     }
 }
+
+#[test]
+fn tui_acceptance_checklist_references_phase204() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/tui_acceptance_checklist.md");
+    if path.exists() {
+        let content = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            content.contains("phase204_tui_symbol_filter_acceptance.sh"),
+            "TUI acceptance checklist must reference phase204"
+        );
+    }
+}
+
+#[test]
+fn tui_baseline_doc_contains_filter_controls() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("docs/tui_read_only_client_baseline.md");
+    if path.exists() {
+        let content = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            content.contains("/") && content.contains("filter"),
+            "TUI baseline doc must contain filter key /"
+        );
+        assert!(
+            content.contains("Clear active filter") || content.contains("c      clear filter"),
+            "TUI baseline doc must contain 'c' clear filter"
+        );
+        assert!(
+            content.contains("no IPC"),
+            "TUI baseline doc must state filter does not emit IPC"
+        );
+        assert!(
+            content.contains("does not compute market analytics"),
+            "TUI baseline doc must state filter does not compute market data"
+        );
+    }
+}
+
+#[test]
+fn help_text_contains_filter_controls() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tui/render.rs");
+    if path.exists() {
+        let content = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            content.contains("/      filter symbols"),
+            "Help text must contain / filter symbols"
+        );
+        assert!(
+            content.contains("c      clear filter"),
+            "Help text must contain c clear filter"
+        );
+    }
+}
