@@ -590,3 +590,33 @@ fn tui_baseline_doc_contains_preferences_section() {
         );
     }
 }
+
+// ── Source file size governance ────────────────────────────────────
+
+#[test]
+fn agents_md_contains_file_size_governance_rule() {
+    let content = std::fs::read_to_string(AGENTS_MD)
+        .unwrap_or_else(|e| panic!("failed to read {AGENTS_MD}: {e}"));
+    assert!(
+        content.contains("400"),
+        "{AGENTS_MD} must mention the 400-line file size target"
+    );
+    assert!(
+        content.contains("production source"),
+        "{AGENTS_MD} file size rule must reference production source files"
+    );
+    assert!(
+        content.contains("exception"),
+        "{AGENTS_MD} file size rule must mention exception handling"
+    );
+    assert!(
+        content.contains("phase report"),
+        "{AGENTS_MD} file size rule must mention phase reports"
+    );
+    assert!(
+        content.contains("behavior")
+            || content.contains("correctness")
+            || content.contains("layering"),
+        "{AGENTS_MD} file size rule must reference behavior or correctness or layering"
+    );
+}

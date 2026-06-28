@@ -228,9 +228,18 @@ When reviewing an agent result:
 - Check whether the report proves runtime behavior, not just compilation.
 - Treat `PARTIAL`, `BLOCKED`, or `Known remaining risks` as inputs for the next phase.
 - If the agent guessed protocol/API details, stop and verify official information before issuing the next task.
-- If the report says a provider/helper is “available” but not wired into the daemon behavior, classify as `PARTIAL`.
+- If the report says a provider/helper is "available" but not wired into the daemon behavior, classify as `PARTIAL`.
 - If the report says the daemon logs a decision but does not enforce it, classify as `PARTIAL` or `NEEDS FIX`.
 - If persisted state can bypass startup gating, require reconciliation before accepting startup-subscription behavior.
 - If a bug is fixed only by env override without determining the correct official path, do not accept as resolved.
 - After each review, generate the next phase task `.md` directly when follow-up work remains.
 - Every next phase task must require a `reports/` report file and final commit/hash/status evidence.
+
+## Source file size governance
+
+- Prefer production source files to stay at or below 400 lines.
+- New production source files must stay at or below 400 lines unless a phase report documents a temporary exception, why the exception is necessary, and the follow-up split plan.
+- Existing files above 400 lines are technical debt and must not grow without explicit justification.
+- Refactor phases must reduce oversized files and keep new extracted modules cohesive.
+- Do not split files mechanically if it damages ownership, layering, behavior, or correctness; preserve behavior first, then reduce size safely.
+- Phase reports for phases that touch oversized files must include old and new line counts.

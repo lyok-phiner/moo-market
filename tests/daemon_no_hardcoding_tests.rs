@@ -157,9 +157,19 @@ fn service_decomposition_line_count_does_not_regress() {
     let service = read_file("src/daemon/service.rs");
     let service_line_count = service.lines().count();
     assert!(
-        service_line_count < 1708,
-        "service.rs line count must stay below the Phase 218 baseline: {service_line_count}"
+        service_line_count <= 1153,
+        "service.rs line count must stay <= Phase 219 baseline: {service_line_count} > 1153"
     );
+
+    // Capped temporary exceptions (technical debt, to be split in later phases)
+    use std::collections::HashMap;
+    let exceptions: HashMap<&str, usize> = [
+        ("src/daemon/service_refresh.rs", 572),
+        ("src/daemon/service_drainers.rs", 503),
+    ]
+    .iter()
+    .cloned()
+    .collect();
 
     for rel in service_decomposition_modules()
         .iter()
@@ -167,20 +177,17 @@ fn service_decomposition_line_count_does_not_regress() {
         .filter(|rel| *rel != "src/daemon/service.rs")
     {
         let line_count = read_file(rel).lines().count();
-        // service_drainers.rs is a coherent multi-feed drainer block;
-        // it is expected to exceed 400 lines and will be split in a later phase.
-        // service_drainers.rs and service_refresh.rs are coherent multi-feed
-        // blocks that exceed 400 lines; they will be split in a later phase.
-        if rel == "src/daemon/service_drainers.rs" && line_count > 400 {
-            continue;
+        if let Some(cap) = exceptions.get(rel) {
+            assert!(
+                line_count <= *cap,
+                "capped temporary exception {rel} must not exceed {cap} lines: {line_count}"
+            );
+        } else {
+            assert!(
+                line_count <= 400,
+                "new decomposition helper module {rel} should stay <=400 lines, got {line_count}"
+            );
         }
-        if rel == "src/daemon/service_refresh.rs" && line_count > 400 {
-            continue;
-        }
-        assert!(
-            line_count <= 400,
-            "new decomposition helper module {rel} should stay <=400 lines, got {line_count}"
-        );
     }
 }
 
