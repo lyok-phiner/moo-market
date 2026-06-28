@@ -19,6 +19,10 @@ fn non_test_part(source: &str) -> &str {
 
 const DAEMON_PRODUCTION: &[&str] = &[
     "src/daemon/service.rs",
+    "src/daemon/service_client.rs",
+    "src/daemon/service_helpers.rs",
+    "src/daemon/service_status.rs",
+    "src/daemon/service_types.rs",
     "src/daemon/runtime_policy.rs",
     "src/daemon/lifecycle.rs",
     "src/daemon/fanout.rs",
@@ -105,11 +109,42 @@ fn qot_request_history_kl_proto_id_in_opend_module() {
 
 #[test]
 fn no_qot_get_kl_in_daemon_service() {
-    let source = read_file("src/daemon/service.rs");
+    for rel in [
+        "src/daemon/service.rs",
+        "src/daemon/service_client.rs",
+        "src/daemon/service_helpers.rs",
+        "src/daemon/service_status.rs",
+        "src/daemon/service_types.rs",
+    ] {
+        let source = read_file(rel);
+        assert!(
+            !source.contains("QOT_GET_KL"),
+            "QOT_GET_KL referenced in {rel}"
+        );
+    }
+}
+
+#[test]
+fn service_decomposition_line_count_does_not_regress() {
+    let service = read_file("src/daemon/service.rs");
+    let service_line_count = service.lines().count();
     assert!(
-        !source.contains("QOT_GET_KL"),
-        "QOT_GET_KL referenced in service.rs"
+        service_line_count < 3796,
+        "service.rs line count must stay below the Phase 212 baseline: {service_line_count}"
     );
+
+    for rel in [
+        "src/daemon/service_client.rs",
+        "src/daemon/service_helpers.rs",
+        "src/daemon/service_status.rs",
+        "src/daemon/service_types.rs",
+    ] {
+        let line_count = read_file(rel).lines().count();
+        assert!(
+            line_count <= 400,
+            "new decomposition helper module {rel} should stay <=400 lines, got {line_count}"
+        );
+    }
 }
 
 #[test]

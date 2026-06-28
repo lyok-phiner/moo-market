@@ -1,8 +1,6 @@
 use std::{
     collections::{HashMap, HashSet},
-    future::Future,
     path::PathBuf,
-    pin::Pin,
     sync::Arc,
     time::Duration,
 };
@@ -15,12 +13,11 @@ use tokio::{
 
 use crate::{
     api::{
-        BasicQuote, BasicQuoteStream, CandlesView, CustomGroupMutationResult, CustomGroupSetResult,
-        GetBasicQuoteResult, GetCandlesResult, GetMarketSnapshotResult, GetOrderBookResult,
+        BasicQuote, CandlesView, CustomGroupMutationResult, CustomGroupSetResult, GetCandlesResult,
         GetSnapshotResult, GetTickerResult, GetTimelineResult, KlinePeriod, MarketDataFeed,
-        MarketSnapshotQuote, MooClient, OrderBookSnapshot, OrderBookView, Security, SubType,
-        SymbolView, TickerView, TimelineView, WatchlistGroup, WatchlistGroupTypeFilter,
-        WatchlistItem, WatchlistModifyOp, WatchlistSnapshot, WatchlistView,
+        MooClient, OrderBookSnapshot, OrderBookView, Security, SubType, SymbolView, TickerView,
+        TimelineView, WatchlistGroup, WatchlistItem, WatchlistModifyOp, WatchlistSnapshot,
+        WatchlistView,
     },
     daemon::{
         fanout::{run_push_router, spawn_feed_listener, FanoutState},
@@ -48,428 +45,29 @@ use crate::{
     IpcEvent, MooError,
 };
 
+use super::service_helpers::{
+    market_data_quote_display, market_snapshot_is_usable, market_snapshot_quote_display,
+};
+
+#[path = "service_status.rs"]
+mod service_status;
+use service_status::{
+    basic_quote_policy_stats_from_inner, kline_policy_stats_from_inner,
+    order_book_policy_stats_from_inner, ticker_policy_stats_from_inner,
+    timeline_policy_stats_from_inner, union_subscription_keys,
+};
+
 use crate::opend::{
     QOT_UPDATE_KL_PROTO_ID, QOT_UPDATE_ORDER_BOOK_PROTO_ID, QOT_UPDATE_RT_PROTO_ID,
     QOT_UPDATE_TICKER_PROTO_ID,
 };
 
-#[derive(Debug, Clone)]
-pub enum DaemonEvent {
-    BasicQuote(BasicQuote),
-}
-
-pub struct SubscriptionLease {
-    pub subscriber_id: SubscriberId,
-    pub receiver: mpsc::Receiver<DaemonEvent>,
-    pub initial_snapshot: Option<BasicQuote>,
-}
-
-pub trait DaemonWatchlistClient: Send + Sync {
-    fn get_user_security_groups<'a>(
-        &'a self,
-    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>>;
-
-    fn get_user_security_groups_by_type<'a>(
-        &'a self,
-        group_type: WatchlistGroupTypeFilter,
-    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>>;
-
-    fn get_user_securities<'a>(
-        &'a self,
-        group_name: &'a str,
-    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistItem>, MooError>> + Send + 'a>>;
-
-    fn modify_user_security<'a>(
-        &'a self,
-        group_name: &'a str,
-        op: WatchlistModifyOp,
-        securities: Vec<Security>,
-    ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>>;
-}
-
-pub trait DaemonQuoteClient: DaemonWatchlistClient + Send + Sync {
-    fn subscribe_push_stream(&self) -> BasicQuoteStream;
-
-    fn subscribe<'a>(
-        &'a self,
-        securities: Vec<Security>,
-        sub_types: Vec<SubType>,
-    ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>>;
-
-    fn unsubscribe<'a>(
-        &'a self,
-        securities: Vec<Security>,
-        sub_types: Vec<SubType>,
-    ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>>;
-
-    fn get_basic_quote<'a>(
-        &'a self,
-        securities: Vec<Security>,
-    ) -> Pin<Box<dyn Future<Output = Result<Vec<GetBasicQuoteResult>, MooError>> + Send + 'a>>;
-
-    fn get_market_snapshot<'a>(
-        &'a self,
-        securities: Vec<Security>,
-    ) -> Pin<Box<dyn Future<Output = Result<Vec<GetMarketSnapshotResult>, MooError>> + Send + 'a>>;
-
-    fn get_order_book<'a>(
-        &'a self,
-        securities: Vec<Security>,
-    ) -> Pin<Box<dyn Future<Output = Result<Vec<GetOrderBookResult>, MooError>> + Send + 'a>>;
-
-    fn get_ticker<'a>(
-        &'a self,
-        security: Security,
-        limit: i32,
-    ) -> Pin<Box<dyn Future<Output = Result<GetTickerResult, MooError>> + Send + 'a>>;
-
-    fn get_candles<'a>(
-        &'a self,
-        security: Security,
-        period: KlinePeriod,
-        limit: i32,
-    ) -> Pin<Box<dyn Future<Output = Result<GetCandlesResult, MooError>> + Send + 'a>>;
-
-    fn request_history_kline<'a>(
-        &'a self,
-        security: Security,
-        period: KlinePeriod,
-        begin_time: &'a str,
-        end_time: &'a str,
-        max_count: i32,
-    ) -> Pin<
-        Box<
-            dyn Future<
-                    Output = Result<
-                        crate::opend::request_history_kline::GetHistoryKlineResult,
-                        MooError,
-                    >,
-                > + Send
-                + 'a,
-        >,
-    >;
-
-    fn get_market_state<'a>(
-        &'a self,
-        securities: Vec<Security>,
-    ) -> Pin<Box<dyn Future<Output = Result<Vec<crate::MarketState>, MooError>> + Send + 'a>>;
-
-    fn get_timeline<'a>(
-        &'a self,
-        security: Security,
-    ) -> Pin<Box<dyn Future<Output = Result<GetTimelineResult, MooError>> + Send + 'a>>;
-}
-
-impl DaemonWatchlistClient for MooClient {
-    fn get_user_security_groups<'a>(
-        &'a self,
-    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>> {
-        Box::pin(MooClient::get_user_security_groups(self))
-    }
-
-    fn get_user_security_groups_by_type<'a>(
-        &'a self,
-        group_type: WatchlistGroupTypeFilter,
-    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>> {
-        Box::pin(MooClient::get_user_security_groups_by_type(
-            self, group_type,
-        ))
-    }
-
-    fn get_user_securities<'a>(
-        &'a self,
-        group_name: &'a str,
-    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistItem>, MooError>> + Send + 'a>> {
-        Box::pin(MooClient::get_user_securities(self, group_name))
-    }
-
-    fn modify_user_security<'a>(
-        &'a self,
-        group_name: &'a str,
-        op: WatchlistModifyOp,
-        securities: Vec<Security>,
-    ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>> {
-        Box::pin(MooClient::modify_user_security(
-            self, group_name, op, securities,
-        ))
-    }
-}
-
-impl DaemonQuoteClient for MooClient {
-    fn subscribe_push_stream(&self) -> BasicQuoteStream {
-        MooClient::subscribe_push_stream(self)
-    }
-
-    fn subscribe<'a>(
-        &'a self,
-        securities: Vec<Security>,
-        sub_types: Vec<SubType>,
-    ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>> {
-        Box::pin(MooClient::subscribe(self, securities, sub_types))
-    }
-
-    fn unsubscribe<'a>(
-        &'a self,
-        securities: Vec<Security>,
-        sub_types: Vec<SubType>,
-    ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>> {
-        Box::pin(MooClient::unsubscribe(self, securities, sub_types))
-    }
-
-    fn get_basic_quote<'a>(
-        &'a self,
-        securities: Vec<Security>,
-    ) -> Pin<Box<dyn Future<Output = Result<Vec<GetBasicQuoteResult>, MooError>> + Send + 'a>> {
-        Box::pin(MooClient::get_basic_quote(self, securities))
-    }
-
-    fn get_market_snapshot<'a>(
-        &'a self,
-        securities: Vec<Security>,
-    ) -> Pin<Box<dyn Future<Output = Result<Vec<GetMarketSnapshotResult>, MooError>> + Send + 'a>>
-    {
-        Box::pin(MooClient::get_market_snapshot(self, securities))
-    }
-
-    fn get_order_book<'a>(
-        &'a self,
-        securities: Vec<Security>,
-    ) -> Pin<Box<dyn Future<Output = Result<Vec<GetOrderBookResult>, MooError>> + Send + 'a>> {
-        Box::pin(MooClient::get_order_book(self, securities))
-    }
-
-    fn get_ticker<'a>(
-        &'a self,
-        security: Security,
-        limit: i32,
-    ) -> Pin<Box<dyn Future<Output = Result<GetTickerResult, MooError>> + Send + 'a>> {
-        Box::pin(MooClient::get_ticker(self, security, limit))
-    }
-
-    fn get_candles<'a>(
-        &'a self,
-        security: Security,
-        period: KlinePeriod,
-        limit: i32,
-    ) -> Pin<Box<dyn Future<Output = Result<GetCandlesResult, MooError>> + Send + 'a>> {
-        Box::pin(MooClient::get_candles(self, security, period, limit))
-    }
-
-    fn request_history_kline<'a>(
-        &'a self,
-        security: Security,
-        period: KlinePeriod,
-        begin_time: &'a str,
-        end_time: &'a str,
-        max_count: i32,
-    ) -> Pin<
-        Box<
-            dyn Future<
-                    Output = Result<
-                        crate::opend::request_history_kline::GetHistoryKlineResult,
-                        MooError,
-                    >,
-                > + Send
-                + 'a,
-        >,
-    > {
-        Box::pin(MooClient::request_history_kline(
-            self, security, period, begin_time, end_time, max_count,
-        ))
-    }
-
-    fn get_timeline<'a>(
-        &'a self,
-        security: Security,
-    ) -> Pin<Box<dyn Future<Output = Result<GetTimelineResult, MooError>> + Send + 'a>> {
-        Box::pin(MooClient::get_timeline(self, security))
-    }
-
-    fn get_market_state<'a>(
-        &'a self,
-        securities: Vec<Security>,
-    ) -> Pin<Box<dyn Future<Output = Result<Vec<crate::MarketState>, MooError>> + Send + 'a>> {
-        Box::pin(MooClient::get_market_state(self, securities))
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Startup feed acquisition result types
-// ---------------------------------------------------------------------------
-
-/// Action taken for a symbol during startup feed acquisition.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum StartupFeedAction {
-    SubscribeBasic,
-    /// Symbol was skipped because OpenD/fallback classified market as closed.
-    SkipClosed,
-    /// Symbol was skipped because OpenD/fallback could not determine market state.
-    SkipUnknown,
-    /// Symbol was skipped — generic alias for auto-subscribe skip.
-    SkipAutoSubscribe,
-}
-
-/// Decision for a single symbol during startup feed acquisition.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct StartupFeedDecision {
-    pub security: crate::Security,
-    pub state: crate::daemon::runtime_policy::MarketSessionState,
-    pub source: crate::daemon::runtime_policy::MarketSessionDecisionSource,
-    pub action: StartupFeedAction,
-    pub reason: String,
-    /// Raw OpenD market-state value, if available from OpenD response.
-    pub raw_state: Option<i32>,
-}
-
-/// Structured result of a startup feed acquisition run.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct StartupFeedAcquisitionResult {
-    pub total_candidates: usize,
-    pub watchlist_candidates: usize,
-    pub restored_candidates: usize,
-    pub open: usize,
-    pub closed: usize,
-    pub unknown: usize,
-    pub fallback: usize,
-    pub subscribed: usize,
-    pub skipped: usize,
-    pub decisions: Vec<StartupFeedDecision>,
-}
-
-/// Identifies the origin of a startup feed acquisition failure.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum StartupFeedFailureKind {
-    /// Real acquisition error from OpenD or daemon service.
-    RuntimeError,
-    /// Diagnostic forced failure (e.g. MOO_STARTUP_FEED_FORCE_FAIL).
-    DiagnosticForceFail,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct StartupFeedFailure {
-    pub kind: StartupFeedFailureKind,
-    pub message: String,
-    pub previous_result_present: bool,
-    pub failed_at_unix_ms: Option<i64>,
-}
-
-/// Identifies the origin/ownership of a subscription feed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
-pub enum FeedOwnership {
-    /// Feed acquired during startup auto-subscribe.
-    StartupAuto,
-    /// Feed acquired during runtime RefreshWatchlist.
-    RuntimeRefreshAuto,
-    /// Feed acquired by explicit IPC client action (SubscribeEvents, EnsureSymbolFeeds).
-    Manual,
-    /// Feed candidate loaded from persisted subscription intent.
-    PersistedIntent,
-}
-
-/// Diff of a runtime watchlist refresh: before vs after candidate universe.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct RefreshWatchlistDiff {
-    /// Symbols in new universe but not in previous.
-    pub added: Vec<crate::Security>,
-    /// Symbols in previous universe but not in new.
-    pub removed: Vec<crate::Security>,
-    /// Symbols present in both universes.
-    pub unchanged: Vec<crate::Security>,
-    /// Symbols removed from universe but retained due to manual subscription.
-    pub retained_by_manual: Vec<crate::Security>,
-    /// Symbols removed from universe but retained due to persisted intent.
-    pub retained_by_persisted: Vec<crate::Security>,
-    /// Symbols removed from universe with no manual/persisted retention.
-    /// Eligible for eventual release via delayed unsubscribe.
-    pub eligible_for_auto_release: Vec<crate::Security>,
-    /// Auto-release was requested for these symbols via delayed unsubscribe.
-    pub auto_release_requested: Vec<crate::Security>,
-    /// Eligible symbols where auto-release was skipped (with reason stored elsewhere).
-    pub auto_release_skipped: Vec<crate::Security>,
-}
-
-/// Combined result of a runtime watchlist refresh: gating decisions + diff.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct RefreshWatchlistResult {
-    /// Market-state gating result.
-    pub gating: StartupFeedAcquisitionResult,
-    /// Refresh diff.
-    pub diff: RefreshWatchlistDiff,
-}
-
-/// Compute the diff between two candidate universes using feed ownership labels.
-/// This is a standalone function to enable direct unit testing of diff classification.
-pub fn compute_refresh_diff(
-    previous_universe: &std::collections::HashSet<crate::Security>,
-    new_universe: &std::collections::HashSet<crate::Security>,
-    feed_owners: &std::collections::HashMap<
-        crate::Security,
-        std::collections::HashSet<FeedOwnership>,
-    >,
-) -> RefreshWatchlistDiff {
-    let added: Vec<crate::Security> = new_universe
-        .difference(previous_universe)
-        .cloned()
-        .collect();
-    let removed: Vec<crate::Security> = previous_universe
-        .difference(new_universe)
-        .cloned()
-        .collect();
-    let unchanged: Vec<crate::Security> = new_universe
-        .intersection(previous_universe)
-        .cloned()
-        .collect();
-
-    use crate::daemon::service::FeedOwnership;
-    let mut retained_by_manual: Vec<crate::Security> = Vec::new();
-    let mut retained_by_persisted: Vec<crate::Security> = Vec::new();
-    let mut eligible_for_auto_release: Vec<crate::Security> = Vec::new();
-
-    for sym in &removed {
-        let owners = feed_owners.get(sym).cloned().unwrap_or_default();
-        if owners.contains(&FeedOwnership::Manual) {
-            retained_by_manual.push(sym.clone());
-        } else if owners.contains(&FeedOwnership::PersistedIntent) {
-            retained_by_persisted.push(sym.clone());
-        } else if owners.contains(&FeedOwnership::StartupAuto)
-            || owners.contains(&FeedOwnership::RuntimeRefreshAuto)
-        {
-            eligible_for_auto_release.push(sym.clone());
-        } else {
-            // No known owner — safe default: eligible for release
-            eligible_for_auto_release.push(sym.clone());
-        }
-    }
-
-    RefreshWatchlistDiff {
-        added,
-        removed,
-        unchanged,
-        retained_by_manual,
-        retained_by_persisted,
-        eligible_for_auto_release,
-        auto_release_requested: Vec::new(),
-        auto_release_skipped: Vec::new(),
-    }
-}
-
-/// Runtime watchlist refresh status: explicit state for IPC observability.
-#[allow(clippy::large_enum_variant)]
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum RefreshStatus {
-    NotRun,
-    Success(RefreshWatchlistResult),
-    Failed(StartupFeedFailure),
-}
-
-/// Startup feed acquisition status: explicit state for IPC observability.
-#[allow(clippy::large_enum_variant)]
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum StartupFeedStatus {
-    NotRun,
-    Success(StartupFeedAcquisitionResult),
-    Failed(StartupFeedFailure),
-}
+pub use super::service_client::{DaemonQuoteClient, DaemonWatchlistClient};
+pub use super::service_types::{
+    compute_refresh_diff, DaemonEvent, FeedOwnership, RefreshStatus, RefreshWatchlistDiff,
+    RefreshWatchlistResult, StartupFeedAcquisitionResult, StartupFeedAction, StartupFeedDecision,
+    StartupFeedFailure, StartupFeedFailureKind, StartupFeedStatus, SubscriptionLease,
+};
 
 pub struct DaemonService {
     client: Arc<dyn DaemonQuoteClient>,
@@ -612,68 +210,6 @@ struct Inner {
         crate::Security,
         std::collections::HashSet<crate::daemon::service::FeedOwnership>,
     >,
-}
-
-fn market_data_quote_display(quote: &crate::BasicQuote) -> Option<crate::MarketDataQuoteDisplay> {
-    let last = display_f64(quote.cur_price);
-    let change = display_f64(quote.cur_price - quote.last_close_price);
-    let change_rate = if quote.last_close_price == 0.0 {
-        None
-    } else {
-        display_f64((quote.cur_price - quote.last_close_price) / quote.last_close_price * 100.0)
-    };
-
-    if last.is_none() && change.is_none() && change_rate.is_none() {
-        None
-    } else {
-        Some(crate::MarketDataQuoteDisplay {
-            last,
-            change,
-            change_rate,
-        })
-    }
-}
-
-fn market_snapshot_quote_display(
-    quote: &MarketSnapshotQuote,
-) -> Option<crate::MarketDataQuoteDisplay> {
-    let last_price = quote
-        .last_price
-        .filter(|value| value.is_finite() && *value > 0.0)?;
-    let (change, change_rate) = match quote
-        .prev_close_price
-        .filter(|value| value.is_finite() && *value > 0.0)
-    {
-        Some(prev_close) => {
-            let change_value = last_price - prev_close;
-            (
-                display_f64(change_value),
-                display_f64(change_value / prev_close * 100.0),
-            )
-        }
-        None => (None, None),
-    };
-
-    Some(crate::MarketDataQuoteDisplay {
-        last: display_f64(last_price),
-        change,
-        change_rate,
-    })
-}
-
-fn market_snapshot_is_usable(quote: &MarketSnapshotQuote) -> bool {
-    quote
-        .last_price
-        .filter(|value| value.is_finite() && *value > 0.0)
-        .is_some()
-}
-
-fn display_f64(value: f64) -> Option<String> {
-    if value.is_finite() {
-        Some(format!("{value:.6}"))
-    } else {
-        None
-    }
 }
 
 impl DaemonService {
@@ -3295,9 +2831,7 @@ impl DaemonService {
                 }
             }
 
-            let mut quote_display = snapshot
-                .as_ref()
-                .and_then(crate::daemon::service::market_data_quote_display);
+            let mut quote_display = snapshot.as_ref().and_then(market_data_quote_display);
             if quote_display
                 .as_ref()
                 .and_then(|q| q.last.as_ref())
@@ -3577,84 +3111,6 @@ impl DaemonService {
         path: impl AsRef<std::path::Path>,
     ) -> Result<Vec<PersistedSubscription>, MooError> {
         persistence::read_subscriptions(path)
-    }
-}
-
-fn union_subscription_keys(inner: &Inner) -> HashSet<SubscriptionKey> {
-    let mut keys = inner.table.keys().into_iter().collect::<HashSet<_>>();
-    keys.extend(inner.restored_subscriptions.iter().cloned());
-    keys
-}
-
-fn basic_quote_policy_stats_from_inner(inner: &Inner) -> BasicQuotePolicyStats {
-    BasicQuotePolicyStats {
-        active_lease_count: inner
-            .feed_leases
-            .lease_count_for_feed(&MarketDataFeed::BasicQuote),
-        active_symbol_count: inner
-            .feed_leases
-            .active_symbol_count_for_feed(&MarketDataFeed::BasicQuote),
-        opend_subscribed_count: inner.basic_quote_opend_subscribed.len(),
-        pending_unsubscribe_count: inner.basic_quote_pending_unsubscribes.len(),
-        subscribe_failed_count: inner.basic_quote_subscribe_failed.len(),
-        unsubscribe_failed_count: inner.basic_quote_unsubscribe_failed.len(),
-    }
-}
-
-fn order_book_policy_stats_from_inner(inner: &Inner) -> OrderBookPolicyStats {
-    OrderBookPolicyStats {
-        active_lease_count: inner
-            .feed_leases
-            .lease_count_for_feed(&MarketDataFeed::OrderBook),
-        active_symbol_count: inner
-            .feed_leases
-            .active_symbol_count_for_feed(&MarketDataFeed::OrderBook),
-        backend_subscribed_count: inner.order_book_opend_subscribed.len(),
-        pending_unsubscribe_count: inner.order_book_pending_unsubscribes.len(),
-        subscribe_failed_count: inner.order_book_subscribe_failed.len(),
-        unsubscribe_failed_count: inner.order_book_unsubscribe_failed.len(),
-    }
-}
-
-fn ticker_policy_stats_from_inner(inner: &Inner) -> TickerPolicyStats {
-    TickerPolicyStats {
-        active_lease_count: inner
-            .feed_leases
-            .lease_count_for_feed(&MarketDataFeed::Ticker),
-        active_symbol_count: inner
-            .feed_leases
-            .active_symbol_count_for_feed(&MarketDataFeed::Ticker),
-        backend_subscribed_count: inner.ticker_opend_subscribed.len(),
-        pending_unsubscribe_count: inner.ticker_pending_unsubscribes.len(),
-        subscribe_failed_count: inner.ticker_subscribe_failed.len(),
-        unsubscribe_failed_count: inner.ticker_unsubscribe_failed.len(),
-    }
-}
-
-fn kline_policy_stats_from_inner(inner: &Inner) -> KlinePolicyStats {
-    KlinePolicyStats {
-        active_lease_count: inner.feed_leases.kline_lease_count(),
-        active_symbol_count: inner.feed_leases.kline_active_symbols().len(),
-        active_symbol_period_count: inner.kline_opend_subscribed.len(),
-        backend_subscribed_count: inner.kline_opend_subscribed.len(),
-        pending_unsubscribe_count: inner.kline_pending_unsubscribes.len(),
-        subscribe_failed_count: inner.kline_subscribe_failed.len(),
-        unsubscribe_failed_count: inner.kline_unsubscribe_failed.len(),
-    }
-}
-
-fn timeline_policy_stats_from_inner(inner: &Inner) -> TimelinePolicyStats {
-    TimelinePolicyStats {
-        active_lease_count: inner
-            .feed_leases
-            .lease_count_for_feed(&MarketDataFeed::Timeline),
-        active_symbol_count: inner
-            .feed_leases
-            .active_symbol_count_for_feed(&MarketDataFeed::Timeline),
-        backend_subscribed_count: inner.timeline_opend_subscribed.len(),
-        pending_unsubscribe_count: inner.timeline_pending_unsubscribes.len(),
-        subscribe_failed_count: inner.timeline_subscribe_failed.len(),
-        unsubscribe_failed_count: inner.timeline_unsubscribe_failed.len(),
     }
 }
 

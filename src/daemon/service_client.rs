@@ -1,0 +1,239 @@
+use std::{future::Future, pin::Pin};
+
+use crate::{
+    api::{
+        BasicQuoteStream, GetBasicQuoteResult, GetCandlesResult, GetMarketSnapshotResult,
+        GetOrderBookResult, GetTickerResult, GetTimelineResult, KlinePeriod, MooClient, Security,
+        SubType, WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
+    },
+    MooError,
+};
+
+pub trait DaemonWatchlistClient: Send + Sync {
+    fn get_user_security_groups<'a>(
+        &'a self,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>>;
+
+    fn get_user_security_groups_by_type<'a>(
+        &'a self,
+        group_type: WatchlistGroupTypeFilter,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>>;
+
+    fn get_user_securities<'a>(
+        &'a self,
+        group_name: &'a str,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistItem>, MooError>> + Send + 'a>>;
+
+    fn modify_user_security<'a>(
+        &'a self,
+        group_name: &'a str,
+        op: WatchlistModifyOp,
+        securities: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>>;
+}
+
+pub trait DaemonQuoteClient: DaemonWatchlistClient + Send + Sync {
+    fn subscribe_push_stream(&self) -> BasicQuoteStream;
+
+    fn subscribe<'a>(
+        &'a self,
+        securities: Vec<Security>,
+        sub_types: Vec<SubType>,
+    ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>>;
+
+    fn unsubscribe<'a>(
+        &'a self,
+        securities: Vec<Security>,
+        sub_types: Vec<SubType>,
+    ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>>;
+
+    fn get_basic_quote<'a>(
+        &'a self,
+        securities: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<GetBasicQuoteResult>, MooError>> + Send + 'a>>;
+
+    fn get_market_snapshot<'a>(
+        &'a self,
+        securities: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<GetMarketSnapshotResult>, MooError>> + Send + 'a>>;
+
+    fn get_order_book<'a>(
+        &'a self,
+        securities: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<GetOrderBookResult>, MooError>> + Send + 'a>>;
+
+    fn get_ticker<'a>(
+        &'a self,
+        security: Security,
+        limit: i32,
+    ) -> Pin<Box<dyn Future<Output = Result<GetTickerResult, MooError>> + Send + 'a>>;
+
+    fn get_candles<'a>(
+        &'a self,
+        security: Security,
+        period: KlinePeriod,
+        limit: i32,
+    ) -> Pin<Box<dyn Future<Output = Result<GetCandlesResult, MooError>> + Send + 'a>>;
+
+    fn request_history_kline<'a>(
+        &'a self,
+        security: Security,
+        period: KlinePeriod,
+        begin_time: &'a str,
+        end_time: &'a str,
+        max_count: i32,
+    ) -> Pin<
+        Box<
+            dyn Future<
+                    Output = Result<
+                        crate::opend::request_history_kline::GetHistoryKlineResult,
+                        MooError,
+                    >,
+                > + Send
+                + 'a,
+        >,
+    >;
+
+    fn get_market_state<'a>(
+        &'a self,
+        securities: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<crate::MarketState>, MooError>> + Send + 'a>>;
+
+    fn get_timeline<'a>(
+        &'a self,
+        security: Security,
+    ) -> Pin<Box<dyn Future<Output = Result<GetTimelineResult, MooError>> + Send + 'a>>;
+}
+
+impl DaemonWatchlistClient for MooClient {
+    fn get_user_security_groups<'a>(
+        &'a self,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>> {
+        Box::pin(MooClient::get_user_security_groups(self))
+    }
+
+    fn get_user_security_groups_by_type<'a>(
+        &'a self,
+        group_type: WatchlistGroupTypeFilter,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>> {
+        Box::pin(MooClient::get_user_security_groups_by_type(
+            self, group_type,
+        ))
+    }
+
+    fn get_user_securities<'a>(
+        &'a self,
+        group_name: &'a str,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistItem>, MooError>> + Send + 'a>> {
+        Box::pin(MooClient::get_user_securities(self, group_name))
+    }
+
+    fn modify_user_security<'a>(
+        &'a self,
+        group_name: &'a str,
+        op: WatchlistModifyOp,
+        securities: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>> {
+        Box::pin(MooClient::modify_user_security(
+            self, group_name, op, securities,
+        ))
+    }
+}
+
+impl DaemonQuoteClient for MooClient {
+    fn subscribe_push_stream(&self) -> BasicQuoteStream {
+        MooClient::subscribe_push_stream(self)
+    }
+
+    fn subscribe<'a>(
+        &'a self,
+        securities: Vec<Security>,
+        sub_types: Vec<SubType>,
+    ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>> {
+        Box::pin(MooClient::subscribe(self, securities, sub_types))
+    }
+
+    fn unsubscribe<'a>(
+        &'a self,
+        securities: Vec<Security>,
+        sub_types: Vec<SubType>,
+    ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>> {
+        Box::pin(MooClient::unsubscribe(self, securities, sub_types))
+    }
+
+    fn get_basic_quote<'a>(
+        &'a self,
+        securities: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<GetBasicQuoteResult>, MooError>> + Send + 'a>> {
+        Box::pin(MooClient::get_basic_quote(self, securities))
+    }
+
+    fn get_market_snapshot<'a>(
+        &'a self,
+        securities: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<GetMarketSnapshotResult>, MooError>> + Send + 'a>>
+    {
+        Box::pin(MooClient::get_market_snapshot(self, securities))
+    }
+
+    fn get_order_book<'a>(
+        &'a self,
+        securities: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<GetOrderBookResult>, MooError>> + Send + 'a>> {
+        Box::pin(MooClient::get_order_book(self, securities))
+    }
+
+    fn get_ticker<'a>(
+        &'a self,
+        security: Security,
+        limit: i32,
+    ) -> Pin<Box<dyn Future<Output = Result<GetTickerResult, MooError>> + Send + 'a>> {
+        Box::pin(MooClient::get_ticker(self, security, limit))
+    }
+
+    fn get_candles<'a>(
+        &'a self,
+        security: Security,
+        period: KlinePeriod,
+        limit: i32,
+    ) -> Pin<Box<dyn Future<Output = Result<GetCandlesResult, MooError>> + Send + 'a>> {
+        Box::pin(MooClient::get_candles(self, security, period, limit))
+    }
+
+    fn request_history_kline<'a>(
+        &'a self,
+        security: Security,
+        period: KlinePeriod,
+        begin_time: &'a str,
+        end_time: &'a str,
+        max_count: i32,
+    ) -> Pin<
+        Box<
+            dyn Future<
+                    Output = Result<
+                        crate::opend::request_history_kline::GetHistoryKlineResult,
+                        MooError,
+                    >,
+                > + Send
+                + 'a,
+        >,
+    > {
+        Box::pin(MooClient::request_history_kline(
+            self, security, period, begin_time, end_time, max_count,
+        ))
+    }
+
+    fn get_timeline<'a>(
+        &'a self,
+        security: Security,
+    ) -> Pin<Box<dyn Future<Output = Result<GetTimelineResult, MooError>> + Send + 'a>> {
+        Box::pin(MooClient::get_timeline(self, security))
+    }
+
+    fn get_market_state<'a>(
+        &'a self,
+        securities: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<crate::MarketState>, MooError>> + Send + 'a>> {
+        Box::pin(MooClient::get_market_state(self, securities))
+    }
+}
