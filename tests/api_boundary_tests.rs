@@ -281,14 +281,17 @@ fn market_data_view_does_not_call_subscription_or_refresh() {
 fn market_data_view_does_not_use_history_as_latest_quote_fallback() {
     let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let daemon_path = repo_root.join("src/daemon/service.rs");
+    let quote_path = repo_root.join("src/daemon/service_market_data_quote.rs");
     let source = std::fs::read_to_string(&daemon_path)
         .unwrap_or_else(|e| panic!("failed to read {}: {e}", daemon_path.display()));
+    let quote_source = std::fs::read_to_string(&quote_path)
+        .unwrap_or_else(|e| panic!("failed to read {}: {e}", quote_path.display()));
     let method_source: Vec<&str> = source
         .lines()
         .skip_while(|l| !l.contains("pub async fn get_market_data_view"))
-        .take_while(|l| !l.contains("pub async fn get_watchlist_groups"))
+        .take_while(|l| !l.contains("pub async fn subscribers_for"))
         .collect();
-    let body = method_source.join("\n");
+    let body = format!("{}\n{}", method_source.join("\n"), quote_source);
     let forbidden = [
         "PreviousTradingDayHistory",
         "previous_trading_day_quote_display",
@@ -300,13 +303,13 @@ fn market_data_view_does_not_use_history_as_latest_quote_fallback() {
     for token in forbidden {
         assert!(
             !body.contains(token),
-            "get_market_data_view must not use hidden history quote fallback token: {token}"
+            "market-data latest quote policy must not use hidden history quote fallback token: {token}"
         );
     }
     assert!(
         body.contains("latest_quote_unavailable")
             && body.contains("no history quote substitution performed"),
-        "get_market_data_view must expose explicit latest quote unavailable diagnostics"
+        "market-data latest quote policy must expose explicit latest quote unavailable diagnostics"
     );
 }
 

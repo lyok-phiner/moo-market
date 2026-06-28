@@ -38,14 +38,13 @@ use crate::{
     IpcEvent, MooError,
 };
 
-use super::service_helpers::{
-    market_data_quote_display, market_snapshot_is_usable, market_snapshot_quote_display,
-};
-
+#[path = "service_market_data_quote.rs"]
+mod service_market_data_quote;
 #[path = "service_status.rs"]
 mod service_status;
 #[path = "service_watchlist.rs"]
 mod service_watchlist;
+use service_market_data_quote::decide_latest_quote;
 use service_status::{
     basic_quote_policy_stats_from_inner, kline_policy_stats_from_inner,
     order_book_policy_stats_from_inner, ticker_policy_stats_from_inner,
@@ -2586,9 +2585,7 @@ impl DaemonService {
             let mut errors: Vec<crate::MarketDataViewError> = Vec::new();
             let mut snapshot: Option<crate::BasicQuote> = None;
             let mut snapshot_source: Option<GetSnapshotSource> = None;
-            let mut quote_source: Option<crate::MarketDataQuoteSource> = None;
-            let mut quote_time: Option<String> = None;
-            let mut market_snapshot: Option<crate::MarketSnapshotQuote> = None;
+            let mut basic_quote_missing_subscription_hint = false;
 
             // Snapshot
             match self.get_snapshot(vec![sym.clone()]).await {
@@ -2600,10 +2597,7 @@ impl DaemonService {
                         // Always expose the source, even if quote is None
                         snapshot_source = Some(entry.source);
                         if snapshot.is_none() {
-                            errors.push(crate::MarketDataViewError {
-                                scope: crate::MarketDataViewErrorScope::Snapshot,
-                                message: "basic_quote_empty_or_subscription_required: Qot_GetBasicQot requires prior Basic subscription; trying MarketSnapshot".into(),
-                            });
+                            basic_quote_missing_subscription_hint = true;
                         }
                     } else {
                         errors.push(crate::MarketDataViewError {
@@ -2639,91 +2633,34 @@ impl DaemonService {
                 }
             }
 
-            let mut quote_display = snapshot.as_ref().and_then(market_data_quote_display);
-            if quote_display
-                .as_ref()
-                .and_then(|q| q.last.as_ref())
-                .is_some()
-            {
-                quote_source = Some(crate::MarketDataQuoteSource::BasicQuote);
-                quote_time = snapshot.as_ref().and_then(|quote| {
-                    quote
-                        .update_time
-                        .clone()
-                        .or_else(|| quote.update_timestamp.map(|ts| ts.to_string()))
-                });
-            }
-
-            if quote_source.is_none() {
-                match self.client.get_market_snapshot(vec![sym.clone()]).await {
-                    Ok(mut snapshot_results) => {
-                        if let Some(result) = snapshot_results.pop() {
-                            if let Some(quote) = result.quote {
-                                if market_snapshot_is_usable(&quote) {
-                                    quote_display = market_snapshot_quote_display(&quote);
-                                    quote_source =
-                                        Some(crate::MarketDataQuoteSource::MarketSnapshot);
-                                    quote_time = quote.update_time.clone();
-                                    market_snapshot = Some(quote);
-                                } else {
-                                    market_snapshot = Some(quote);
-                                    errors.push(crate::MarketDataViewError {
-                                        scope: crate::MarketDataViewErrorScope::Snapshot,
-                                        message: "snapshot_quote_unusable".to_string(),
-                                    });
-                                }
-                            } else {
-                                errors.push(crate::MarketDataViewError {
-                                    scope: crate::MarketDataViewErrorScope::Snapshot,
-                                    message: "snapshot_quote_empty".to_string(),
-                                });
-                            }
-                        } else {
-                            errors.push(crate::MarketDataViewError {
-                                scope: crate::MarketDataViewErrorScope::Snapshot,
-                                message: "snapshot_quote_empty: no result".to_string(),
-                            });
-                        }
-                    }
-                    Err(error) => {
-                        errors.push(crate::MarketDataViewError {
-                            scope: crate::MarketDataViewErrorScope::Snapshot,
-                            message: format!("snapshot_quote_failed: {error}"),
-                        });
-                    }
-                }
-            }
-
-            let has_usable_quote = quote_display
-                .as_ref()
-                .and_then(|q| q.last.as_ref())
-                .is_some();
-            if !has_usable_quote {
-                let (state_label, source_label) = session_decisions
-                    .get(index)
-                    .map(|decision| {
-                        (
-                            format!("{:?}", decision.decision.state),
-                            format!("{:?}", decision.source),
-                        )
-                    })
-                    .unwrap_or_else(|| ("Unavailable".to_string(), "Unknown".to_string()));
-                errors.push(crate::MarketDataViewError {
-                    scope: crate::MarketDataViewErrorScope::Snapshot,
-                    message: format!(
-                        "latest_quote_unavailable: source=MarketSnapshot market_state={state_label} market_state_source={source_label}; no history quote substitution performed"
-                    ),
-                });
-            }
+            let (state_label, source_label) = session_decisions
+                .get(index)
+                .map(|decision| {
+                    (
+                        format!("{:?}", decision.decision.state),
+                        format!("{:?}", decision.source),
+                    )
+                })
+                .unwrap_or_else(|| ("Unavailable".to_string(), "Unknown".to_string()));
+            let quote_decision = decide_latest_quote(
+                self.client.as_ref(),
+                sym,
+                snapshot.as_ref(),
+                basic_quote_missing_subscription_hint,
+                state_label,
+                source_label,
+            )
+            .await;
+            errors.extend(quote_decision.errors);
 
             results.push(crate::MarketDataViewEntry {
                 security: sym.clone(),
                 snapshot,
                 snapshot_source,
-                quote_display,
-                quote_source,
-                quote_time,
-                market_snapshot,
+                quote_display: quote_decision.quote_display,
+                quote_source: quote_decision.quote_source,
+                quote_time: quote_decision.quote_time,
+                market_snapshot: quote_decision.market_snapshot,
                 fallback_source: None,
                 fallback_reason: None,
                 fallback_time: None,

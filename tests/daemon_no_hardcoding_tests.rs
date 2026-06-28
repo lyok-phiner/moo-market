@@ -22,6 +22,7 @@ fn service_decomposition_modules() -> &'static [&'static str] {
         "src/daemon/service.rs",
         "src/daemon/service_client.rs",
         "src/daemon/service_helpers.rs",
+        "src/daemon/service_market_data_quote.rs",
         "src/daemon/service_status.rs",
         "src/daemon/service_types.rs",
         "src/daemon/service_watchlist.rs",
@@ -32,6 +33,7 @@ const DAEMON_PRODUCTION: &[&str] = &[
     "src/daemon/service.rs",
     "src/daemon/service_client.rs",
     "src/daemon/service_helpers.rs",
+    "src/daemon/service_market_data_quote.rs",
     "src/daemon/service_status.rs",
     "src/daemon/service_types.rs",
     "src/daemon/service_watchlist.rs",
@@ -141,8 +143,8 @@ fn service_decomposition_line_count_does_not_regress() {
     let service = read_file("src/daemon/service.rs");
     let service_line_count = service.lines().count();
     assert!(
-        service_line_count < 3252,
-        "service.rs line count must stay below the Phase 213 baseline: {service_line_count}"
+        service_line_count < 2952,
+        "service.rs line count must stay below the Phase 214 baseline: {service_line_count}"
     );
 
     for rel in service_decomposition_modules()
@@ -154,6 +156,25 @@ fn service_decomposition_line_count_does_not_regress() {
         assert!(
             line_count <= 400,
             "new decomposition helper module {rel} should stay <=400 lines, got {line_count}"
+        );
+    }
+}
+
+#[test]
+fn latest_quote_policy_module_has_no_hidden_history_fallback_tokens() {
+    let source = read_file("src/daemon/service_market_data_quote.rs");
+    for token in [
+        "PreviousTradingDayHistory",
+        "fallback_time",
+        "fallback_source",
+        "fallback_reason",
+        "request_history_kline",
+        "KlinePeriod::Day",
+        "candles_view",
+    ] {
+        assert!(
+            !source.contains(token),
+            "latest quote policy module must not contain hidden history fallback token {token}"
         );
     }
 }
