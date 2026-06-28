@@ -22,7 +22,9 @@ fn service_decomposition_modules() -> &'static [&'static str] {
         "src/daemon/service.rs",
         "src/daemon/service_client.rs",
         "src/daemon/service_helpers.rs",
+        "src/daemon/service_market_data_candles.rs",
         "src/daemon/service_market_data_quote.rs",
+        "src/daemon/service_snapshot.rs",
         "src/daemon/service_status.rs",
         "src/daemon/service_types.rs",
         "src/daemon/service_watchlist.rs",
@@ -33,7 +35,9 @@ const DAEMON_PRODUCTION: &[&str] = &[
     "src/daemon/service.rs",
     "src/daemon/service_client.rs",
     "src/daemon/service_helpers.rs",
+    "src/daemon/service_market_data_candles.rs",
     "src/daemon/service_market_data_quote.rs",
+    "src/daemon/service_snapshot.rs",
     "src/daemon/service_status.rs",
     "src/daemon/service_types.rs",
     "src/daemon/service_watchlist.rs",
@@ -143,8 +147,8 @@ fn service_decomposition_line_count_does_not_regress() {
     let service = read_file("src/daemon/service.rs");
     let service_line_count = service.lines().count();
     assert!(
-        service_line_count < 2952,
-        "service.rs line count must stay below the Phase 214 baseline: {service_line_count}"
+        service_line_count < 2889,
+        "service.rs line count must stay below the Phase 215 baseline: {service_line_count}"
     );
 
     for rel in service_decomposition_modules()
@@ -180,8 +184,44 @@ fn latest_quote_policy_module_has_no_hidden_history_fallback_tokens() {
 }
 
 #[test]
+fn market_data_cache_modules_have_no_hidden_latest_fallback_tokens() {
+    for rel in [
+        "src/daemon/service_market_data_candles.rs",
+        "src/daemon/service_snapshot.rs",
+    ] {
+        let source = read_file(rel);
+        for token in [
+            "PreviousTradingDayHistory",
+            "fallback_time = Some",
+            "fallback_source = Some",
+            "fallback_reason = Some",
+            "previous_trading_day_quote_display",
+            "select_previous_trading_day_fallback_bar",
+        ] {
+            assert!(
+                !source.contains(token),
+                "market-data cache module {rel} must not contain hidden latest fallback token {token}"
+            );
+        }
+    }
+}
+
+#[test]
+fn candle_history_module_uses_explicit_request_history_path() {
+    let source = read_file("src/daemon/service_market_data_candles.rs");
+    assert!(
+        source.contains("request_history_kline"),
+        "candle/history module must keep explicit RequestHistoryKL fetch path"
+    );
+    assert!(
+        source.contains("GetCandlesView cache miss fetch failed"),
+        "candle/history module must preserve explicit cache-miss error status"
+    );
+}
+
+#[test]
 fn candles_view_accepts_passthrough_params() {
-    let source = read_file("src/daemon/service.rs");
+    let source = read_file("src/daemon/service_market_data_candles.rs");
     assert!(
         source.contains("security: Security"),
         "candles_view must accept Security"
