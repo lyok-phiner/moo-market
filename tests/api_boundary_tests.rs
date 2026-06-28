@@ -178,15 +178,16 @@ fn architecture_guard_client_does_not_access_opend() {
 fn architecture_guard_daemon_no_gui_patterns() {
     let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let daemon_path = repo_root.join("src/daemon/service.rs");
-    if daemon_path.exists() {
-        let source = std::fs::read_to_string(&daemon_path)
-            .unwrap_or_else(|e| panic!("failed to read {}: {e}", daemon_path.display()));
-        // Daemon must use market-state-gated runtime refresh, not unconditional subscribe
-        assert!(
-            source.contains("refresh_watchlist_runtime"),
-            "daemon must use market-state-gated runtime refresh after custom group mutation"
-        );
-    }
+    let refresh_path = repo_root.join("src/daemon/service_refresh.rs");
+    let source = std::fs::read_to_string(&daemon_path)
+        .unwrap_or_else(|e| panic!("failed to read {}: {e}", daemon_path.display()));
+    let refresh_src = std::fs::read_to_string(&refresh_path)
+        .unwrap_or_else(|e| panic!("failed to read {}: {e}", refresh_path.display()));
+    assert!(
+        source.contains("refresh_watchlist_runtime")
+            || refresh_src.contains("refresh_watchlist_runtime"),
+        "daemon must use market-state-gated runtime refresh after custom group mutation"
+    );
 }
 
 #[test]
@@ -199,40 +200,47 @@ fn domain_types_do_not_require_generated_proto() {
 fn runtime_watchlist_refresh_method_exists() {
     let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let daemon_path = repo_root.join("src/daemon/service.rs");
-    if daemon_path.exists() {
-        let source = std::fs::read_to_string(&daemon_path)
-            .unwrap_or_else(|e| panic!("failed to read {}: {e}", daemon_path.display()));
-        assert!(
-            source.contains("pub async fn refresh_watchlist_runtime"),
-            "daemon must have runtime market-state-gated watchlist refresh method"
-        );
-        // The legacy unconditional subscribe path (refresh_configured_watchlist_and_subscribe)
-        // must NOT exist — it has been removed in Phase 169.
-        assert!(
-            !source.contains("refresh_configured_watchlist_and_subscribe"),
-            "legacy unconditional subscribe method must not exist"
-        );
-        // Production code must not call refresh_watchlist_and_subscribe directly.
-        // (Tests may still use it.)
-        // The method definition exists but custom group mutation handlers should use
-        // refresh_watchlist_runtime, not the legacy path.
-        assert!(
-            source.contains("pub async fn refresh_watchlist_and_subscribe"),
-            "refresh_watchlist_and_subscribe method must still exist for test compatibility"
-        );
-        // Ensure custom group mutation handlers don't use it.
-        let watchlist_source =
-            std::fs::read_to_string(repo_root.join("src/daemon/service_watchlist.rs"))
-                .unwrap_or_else(|e| panic!("failed to read service_watchlist.rs: {e}"));
-        assert!(
-            watchlist_source.lines().filter(|l| l.contains("refresh_watchlist_runtime")).count() >= 2,
-            "custom group mutation handlers must use refresh_watchlist_runtime, not the legacy path"
-        );
-        assert!(
-            !watchlist_source.contains("refresh_watchlist_and_subscribe(groups"),
-            "custom group mutation handlers must not call refresh_watchlist_and_subscribe"
-        );
-    }
+    let refresh_path = repo_root.join("src/daemon/service_refresh.rs");
+    let source = std::fs::read_to_string(&daemon_path)
+        .unwrap_or_else(|e| panic!("failed to read {}: {e}", daemon_path.display()));
+    let refresh_src = std::fs::read_to_string(&refresh_path)
+        .unwrap_or_else(|e| panic!("failed to read {}: {e}", refresh_path.display()));
+    assert!(
+        source.contains("pub async fn refresh_watchlist_runtime")
+            || refresh_src.contains("pub async fn refresh_watchlist_runtime"),
+        "daemon must have runtime market-state-gated watchlist refresh method"
+    );
+    // The legacy unconditional subscribe path must NOT exist in either file.
+    assert!(
+        !source.contains("refresh_configured_watchlist_and_subscribe"),
+        "legacy unconditional subscribe method must not exist in service.rs"
+    );
+    assert!(
+        !refresh_src.contains("refresh_configured_watchlist_and_subscribe"),
+        "legacy unconditional subscribe method must not exist in service_refresh.rs"
+    );
+    // Production code must not call refresh_watchlist_and_subscribe directly.
+    assert!(
+        source.contains("pub async fn refresh_watchlist_and_subscribe")
+            || refresh_src.contains("pub async fn refresh_watchlist_and_subscribe"),
+        "refresh_watchlist_and_subscribe method must still exist for test compatibility"
+    );
+    // Ensure custom group mutation handlers don't use it.
+    let watchlist_source =
+        std::fs::read_to_string(repo_root.join("src/daemon/service_watchlist.rs"))
+            .unwrap_or_else(|e| panic!("failed to read service_watchlist.rs: {e}"));
+    assert!(
+        watchlist_source
+            .lines()
+            .filter(|l| l.contains("refresh_watchlist_runtime"))
+            .count()
+            >= 2,
+        "custom group mutation handlers must use refresh_watchlist_runtime, not the legacy path"
+    );
+    assert!(
+        !watchlist_source.contains("refresh_watchlist_and_subscribe(groups"),
+        "custom group mutation handlers must not call refresh_watchlist_and_subscribe"
+    );
 }
 
 #[test]
