@@ -155,14 +155,15 @@ fn market_data_view_doc_contains_qot_request_history_kl() {
 }
 
 #[test]
-fn market_data_view_doc_contains_phase208_previous_day_fallback() {
+fn market_data_view_doc_contains_phase211_hidden_fallback_prohibition() {
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/market_data_view_baseline.md");
     let content = std::fs::read_to_string(&path).unwrap_or_default();
-    assert!(content.contains("PreviousTradingDayHistory"));
-    assert!(content.contains("fallback=previous_trading_day"));
+    assert!(content.contains("Hidden market-data fallback prohibition"));
+    assert!(content
+        .contains("Historical K-line remains available only for explicit candle/history requests"));
     assert!(content.contains("Qot_GetKL = 3110"));
-    assert!(content.contains("intraday previous-session fallback not implemented"));
+    assert!(content.contains("latest_quote_unavailable"));
 }
 
 #[test]
@@ -174,18 +175,21 @@ fn market_data_view_doc_contains_phase210_market_snapshot_policy() {
     assert!(content.contains("quote_source"));
     assert!(content.contains("quote_time"));
     assert!(content.contains("snapshot_quote_unusable"));
-    assert!(content.contains("Market Snapshot → closed/unknown-market"));
+    assert!(content.contains("usable BasicQuote when already available/subscribed → usable Market Snapshot → explicit no-data/error diagnostic"));
 }
 
 #[test]
-fn market_data_view_doc_contains_phase209_fallback_date_policy() {
+fn official_market_data_flow_doc_contains_layering_and_api_policy() {
     let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/market_data_view_baseline.md");
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/official_market_data_flow.md");
     let content = std::fs::read_to_string(&path).unwrap_or_default();
-    assert!(content.contains("fallback_time"));
-    assert!(content.contains("selected_bar="));
-    assert!(content.contains("fallback_date_unverified"));
-    assert!(content.contains("no independent exchange holiday calendar"));
+    assert!(content.contains("L1 OpenD protocol wrappers"));
+    assert!(content.contains("L3 Daemon market-data service / policy"));
+    assert!(content.contains("Qot_GetMarketState` | `3223"));
+    assert!(content.contains("Qot_GetSecuritySnapshot` | `3203"));
+    assert!(content.contains("Qot_GetBasicQot` | `3004"));
+    assert!(content.contains("Qot_RequestHistoryKL` | `3103"));
+    assert!(content.contains("Historical K-line policy"));
 }
 
 // --- TUI baseline doc guards ---
@@ -459,12 +463,14 @@ fn tui_acceptance_checklist_references_phase207() {
 }
 
 #[test]
-fn tui_acceptance_checklist_references_phase208() {
+fn tui_acceptance_checklist_marks_hidden_history_fallback_removed() {
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/tui_acceptance_checklist.md");
     let content = std::fs::read_to_string(&path).unwrap_or_default();
-    assert!(content.contains("phase208_closed_market_previous_day_fallback_acceptance.sh"));
-    assert!(content.contains("previous completed trading day"));
+    assert!(content.contains("phase211_official_market_data_flow_fallback_audit.sh"));
+    assert!(content.contains(
+        "explicit diagnostics are displayed instead of hidden `PrevDay` quote substitution"
+    ));
 }
 
 #[test]
@@ -475,15 +481,6 @@ fn tui_acceptance_checklist_references_phase210() {
     assert!(content.contains("phase210_market_snapshot_latest_quote_acceptance.sh"));
     assert!(content.contains("Snapshot"));
     assert!(content.contains("quote_time"));
-}
-
-#[test]
-fn tui_acceptance_checklist_references_phase209() {
-    let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/tui_acceptance_checklist.md");
-    let content = std::fs::read_to_string(&path).unwrap_or_default();
-    assert!(content.contains("phase209_previous_trading_day_fallback_date_acceptance.sh"));
-    assert!(content.contains("fallback_time"));
 }
 
 #[test]
@@ -524,14 +521,15 @@ fn tui_baseline_doc_contains_phase207_layout_policy() {
 }
 
 #[test]
-fn tui_baseline_doc_contains_phase208_previous_day_display_policy() {
+fn tui_baseline_doc_contains_phase211_no_hidden_history_quote_policy() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("docs/tui_read_only_client_baseline.md");
     let content = std::fs::read_to_string(&path).unwrap_or_default();
-    assert!(content.contains("Previous Trading Day Fallback Display"));
-    assert!(content.contains("PrevDay"));
-    assert!(content.contains("does not compute fallback prices"));
-    assert!(content.contains("Qot_RequestHistoryKL = 3103"));
+    assert!(content.contains("Hidden History Quote Fallback Prohibited"));
+    assert!(content.contains("does not display `PrevDay` as a normal latest quote source"));
+    assert!(
+        content.contains("Qot_RequestHistoryKL = 3103` only for explicit candle/history requests")
+    );
 }
 
 #[test]
@@ -539,21 +537,10 @@ fn tui_baseline_doc_contains_phase210_market_snapshot_display_policy() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("docs/tui_read_only_client_baseline.md");
     let content = std::fs::read_to_string(&path).unwrap_or_default();
-    assert!(content.contains("Market Snapshot Latest Quote Display"));
+    assert!(content.contains("Official Latest Quote Display"));
     assert!(content.contains("quote_time=<update_time>"));
     assert!(content.contains("Qot_GetSecuritySnapshot = 3203"));
     assert!(content.contains("does not compute snapshot prices"));
-}
-
-#[test]
-fn tui_baseline_doc_contains_phase209_fallback_date_visibility_policy() {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("docs/tui_read_only_client_baseline.md");
-    let content = std::fs::read_to_string(&path).unwrap_or_default();
-    assert!(content.contains("fallback_time"));
-    assert!(content.contains("PrevDay <date/time>"));
-    assert!(content.contains("does not compute fallback prices"));
-    assert!(content.contains("fallback_date_unverified"));
 }
 
 #[test]

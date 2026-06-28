@@ -200,6 +200,20 @@ fn tui_market_snapshot_latest_quote_acceptance_helper_exists() {
 }
 
 #[test]
+fn tui_official_market_data_flow_acceptance_helper_exists() {
+    let alt_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .map(|p| p.join("scripts/phase211_official_market_data_flow_fallback_audit.sh"))
+        .unwrap_or_else(|| {
+            repo_root().join("../scripts/phase211_official_market_data_flow_fallback_audit.sh")
+        });
+    assert!(
+        alt_path.exists(),
+        "Phase 211 helper script must exist at scripts/phase211_official_market_data_flow_fallback_audit.sh"
+    );
+}
+
+#[test]
 fn tui_preferences_acceptance_helper_exists() {
     let alt_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()

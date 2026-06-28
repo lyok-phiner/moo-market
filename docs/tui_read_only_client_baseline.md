@@ -62,10 +62,10 @@ No other IPC requests are used or allowed.
 |---|---|
 | Status panel | `DaemonStatus` from `GetStatus` |
 | Watchlist table rows | `WatchlistMarketDataView.view.results` |
-| Quote display (Last, Change, Change%) | `MarketDataQuoteDisplay` (backend-computed, including daemon-side BasicQuote, market snapshot, or previous trading day fallback when present) |
-| Source column | daemon-provided `quote_source` (`BasicQot` / `Snapshot`), legacy `snapshot_source`, or daemon-provided `fallback_source` plus `fallback_time` (`PrevDay <date/time>` display label when available) |
+| Quote display (Last, Change, Change%) | `MarketDataQuoteDisplay` (backend-computed from daemon-side BasicQuote or market snapshot only for latest quote rows) |
+| Source column | daemon-provided `quote_source` (`BasicQot` / `Snapshot`) or legacy `snapshot_source`; normal latest quote rows must not display hidden history fallback as `PrevDay` |
 | Candle columns | `CandlesView.items.len()` and status |
-| Selected-symbol detail | `MarketDataViewEntry` fields, including `quote_time`, `market_snapshot`, `fallback_time`, and raw `fallback_reason` diagnostics |
+| Selected-symbol detail | `MarketDataViewEntry` fields, including `quote_time`, `market_snapshot`, and explicit row diagnostics/errors |
 | Group picker items | `WatchlistGroupsView.groups` + `symbol_count` |
 | `All` alias | TUI client alias for `group_name = None` |
 
@@ -301,7 +301,7 @@ Table rows use concise no-data labels such as:
 
 Raw row errors remain visible in the selected-symbol detail panel and are not hidden or converted into fabricated prices/candles.
 
-### Market Snapshot Latest Quote Display
+### Official Latest Quote Display
 
 `GetWatchlistMarketDataView` may return daemon-side latest market snapshot quote data when live/subscribed BasicQuote is unavailable.
 
@@ -311,37 +311,26 @@ TUI behavior:
 - displays `quote_source = MarketSnapshot` as `Snapshot` in the Source column
 - displays daemon-provided snapshot update time as `quote_time=<update_time>` in selected-symbol detail and uses it for the detail `updated_at` field
 - may display daemon-provided normalized snapshot detail fields such as open/high/low/previous close/volume/turnover
+- displays explicit daemon errors such as `basic_quote_empty_or_subscription_required`, `snapshot_quote_failed`, `snapshot_quote_empty`, `snapshot_quote_unusable`, and `latest_quote_unavailable`
 - does not compute snapshot prices, changes, percentages, or timestamps
 - does not call any additional IPC beyond `GetWatchlistMarketDataView`
+- does not add IPC for display-only latest quote rendering
 - does not call OpenD, subscribe, refresh, or ensure feeds
 
-Daemon latest quote priority is BasicQuote → Market Snapshot → previous completed trading day history fallback → explicit no-data diagnostics. BasicQuote comes from `Qot_GetBasicQot = 3004`, which requires prior subscription for real-time quote data. Market snapshot comes from `Qot_GetSecuritySnapshot = 3203`. Historical fallback remains `Qot_RequestHistoryKL = 3103`; `Qot_GetKL = 3110` remains prohibited.
+Daemon latest quote policy is: usable already-available/subscribed BasicQuote → usable Market Snapshot → explicit no-data/error diagnostics. BasicQuote comes from `Qot_GetBasicQot = 3004`, which requires prior subscription for real-time quote data. Market snapshot comes from `Qot_GetSecuritySnapshot = 3203`. Historical K-line uses `Qot_RequestHistoryKL = 3103` only for explicit candle/history requests; it is not latest quote fallback. `Qot_GetKL = 3110` remains prohibited for daemon fetch-on-miss/hidden fallback.
 
-## Previous Trading Day Fallback Display
+### Hidden History Quote Fallback Prohibited
 
-Outside market hours, `GetWatchlistMarketDataView` may return daemon-side previous completed trading day fallback data when BasicQuote/market snapshot/candle data is otherwise empty.
+`moo-tui` must not present hidden previous-day history data as latest quote data.
 
-TUI behavior:
+Current behavior:
 
-- displays daemon-provided `MarketDataQuoteDisplay.last/change/change_rate`
-- displays `fallback_source = PreviousTradingDayHistory` as `PrevDay` in the Source column
-- when daemon provides `fallback_time`, displays it in the source label as `PrevDay <date/time>` and in selected-symbol detail as `fallback_time=<date/time>`
-- displays raw `fallback_reason` diagnostics in selected-symbol detail, including `selected_bar=<date/time>` when provided
+- does not display `PrevDay` as a normal latest quote source
+- does not infer dates from `fallback_reason`
 - does not compute fallback prices, changes, percentages, candles, or dates
-- does not call any additional IPC beyond `GetWatchlistMarketDataView`
-- does not call OpenD, subscribe, refresh, or ensure feeds
+- displays explicit no-data diagnostics instead of hiding them behind historical quote substitution
 
-Daemon fallback uses `Qot_RequestHistoryKL = 3103`. `Qot_GetKL = 3110` remains prohibited for daemon fallback. The daemon selects a deterministic completed daily bar and exposes its exact `fallback_time`; fallback source alone is not considered sufficient visibility.
-
-Date policy limitation: there is no independent exchange holiday calendar in this phase. The daemon relies on OpenD historical daily bars plus weekend/pre-open/post-close gating. If a daily bar date cannot be parsed/validated, daemon returns an explicit `fallback_date_unverified` diagnostic rather than silently presenting it as confirmed previous-trading-day data.
-
-Intraday previous-session fallback is currently explicit-limitation only when unavailable:
-
-```text
-closed market: intraday previous-session fallback not implemented
-```
-
-Layout cleanup and fallback display are presentation-only on the TUI side: this does not add IPC, does not mutate daemon state, does not subscribe, and does not refresh automatically.
+If a future explicit history view is added, it must be a separate explicit operator/API flow and remain daemon-owned/display-only from the TUI perspective.
 
 ## Future Extension Rules
 

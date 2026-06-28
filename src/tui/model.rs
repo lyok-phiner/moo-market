@@ -1,7 +1,7 @@
 use crate::{
-    DaemonStatus, FeedDataStatus, GetSnapshotSource, KlinePeriod, Market, MarketDataFallbackSource,
-    MarketDataQuoteSource, MarketDataViewEntry, MarketDataViewError, MarketDataViewErrorScope,
-    RefreshStatus, StartupFeedStatus, WatchlistGroupsView, WatchlistMarketDataView,
+    DaemonStatus, FeedDataStatus, GetSnapshotSource, KlinePeriod, Market, MarketDataQuoteSource,
+    MarketDataViewEntry, MarketDataViewError, MarketDataViewErrorScope, RefreshStatus,
+    StartupFeedStatus, WatchlistGroupsView, WatchlistMarketDataView,
 };
 
 /// Apply a case-insensitive substring filter to loaded watchlist rows and details.
@@ -441,19 +441,13 @@ fn build_candle_detail(
 }
 
 fn source_label(entry: &MarketDataViewEntry) -> String {
-    match entry.fallback_source {
-        Some(MarketDataFallbackSource::PreviousTradingDayHistory) => match &entry.fallback_time {
-            Some(time) => format!("PrevDay {time}"),
-            None => "PrevDay".to_string(),
-        },
-        None => match entry.quote_source {
-            Some(MarketDataQuoteSource::MarketSnapshot) => "Snapshot".to_string(),
-            Some(MarketDataQuoteSource::BasicQuote) => "BasicQot".to_string(),
-            None => match entry.snapshot_source {
-                Some(GetSnapshotSource::Cache) => "Cache".to_string(),
-                Some(GetSnapshotSource::OpenD) => "OpenD".to_string(),
-                None => "-".to_string(),
-            },
+    match entry.quote_source {
+        Some(MarketDataQuoteSource::MarketSnapshot) => "Snapshot".to_string(),
+        Some(MarketDataQuoteSource::BasicQuote) => "BasicQot".to_string(),
+        None => match entry.snapshot_source {
+            Some(GetSnapshotSource::Cache) => "Cache".to_string(),
+            Some(GetSnapshotSource::OpenD) => "OpenD".to_string(),
+            None => "-".to_string(),
         },
     }
 }
@@ -1007,7 +1001,7 @@ mod tests {
     }
 
     #[test]
-    fn row_displays_daemon_provided_previous_day_fallback_source() {
+    fn row_does_not_display_previous_day_fallback_as_latest_source() {
         let security = Security::new(Market::Us, "AAPL");
         let entry = MarketDataViewEntry {
             security,
@@ -1039,7 +1033,8 @@ mod tests {
         assert_eq!(row.last, "123.45");
         assert_eq!(row.change, "-");
         assert_eq!(row.change_rate, "-");
-        assert_eq!(row.snapshot_source, "PrevDay 2026-06-26 16:00:00");
+        assert_ne!(row.snapshot_source, "PrevDay 2026-06-26 16:00:00");
+        assert_eq!(row.snapshot_source, "-");
         assert!(model.details[0]
             .errors
             .contains(&"fallback_time=2026-06-26 16:00:00".to_string()));

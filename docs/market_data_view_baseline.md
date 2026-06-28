@@ -35,14 +35,15 @@ MarketDataViewEntry {
 
 ### Behavior
 
-- Returns per-symbol basic quote from existing live/subscribed BasicQuote cache/OpenD path via `Qot_GetBasicQot = 3004` when available.
-- If BasicQuote is unavailable or unusable, fetches latest read-only market snapshot via `Qot_GetSecuritySnapshot = 3203` / `get_market_snapshot`.
-- Returns per-symbol/per-period K-line candles via `Qot_RequestHistoryKL = 3103`.
+- Determines market state explicitly for diagnostics and source policy context.
+- Returns per-symbol basic quote from existing live/subscribed BasicQuote cache/OpenD path via `Qot_GetBasicQot = 3004` when already available/subscribed.
+- If BasicQuote is unavailable, empty, or subscription-required, fetches latest read-only market snapshot via `Qot_GetSecuritySnapshot = 3203` / `get_market_snapshot`.
+- Returns per-symbol/per-period K-line candles via `Qot_RequestHistoryKL = 3103` only for explicitly requested candle periods.
 - Supported periods: 3m, 15m, 1h (and all existing `KlinePeriod` variants).
 - Snapshot source diagnostics: `Cache` or `OpenD` from existing snapshot path.
-- Quote source priority: usable BasicQuote → usable Market Snapshot → closed/unknown-market previous completed trading day daily history fallback → explicit no-data diagnostic.
-- Closed-market behavior: usable market snapshot is preferred before historical daily fallback because it is the direct latest snapshot quote source and carries `update_time`.
-- Closed-market fallback: when market state is not open and BasicQuote/market snapshot/candle data has no usable quote/candles, the daemon may fetch daily history via `Qot_RequestHistoryKL = 3103` and expose previous completed trading day quote-display fields.
+- Latest quote source policy: usable BasicQuote when already available/subscribed → usable Market Snapshot → explicit no-data/error diagnostic.
+- Hidden quote fallback is prohibited: daily/history K-line data must not be used to populate latest quote fields when BasicQuote/Snapshot is unavailable or unusable.
+- Closed/unknown-market behavior: usable market snapshot remains the latest quote source; if snapshot is unavailable/unusable, the entry returns explicit diagnostics and no historical quote substitution.
 - Partial failure: per-symbol/per-period structured errors via `MarketDataViewError`.
 - Read-only: does not subscribe, does not call `EnsureSymbolFeeds`, does not refresh.
 - No subscription/ownership/refresh state mutation.
@@ -104,65 +105,48 @@ All existing `KlinePeriod` variants are supported. The following periods have be
 | `quote_source` | `BasicQuote` when quote display came from live/subscribed BasicQuote; `MarketSnapshot` when it came from `Qot_GetSecuritySnapshot = 3203` |
 | `quote_time` | BasicQuote update time/timestamp or market snapshot `update_time`; clients must surface this for snapshot latest quote visibility |
 | `market_snapshot` | Normalized daemon API model for latest market snapshot fields (`last_price`, `prev_close_price`, `open/high/low`, `volume`, `turnover`, `update_time`) |
-| `fallback_source` | `PreviousTradingDayHistory` when closed/unknown-market fallback populates quote display from daily history |
-| `fallback_time` | Exact selected daily K-line bar time/date used for fallback, copied from `CandleView.time` |
-| `fallback_reason` | Structured diagnostic string such as `fallback=previous_trading_day fallback_reason=market_closed_snapshot_empty selected_bar=2026-06-26 16:00:00` |
+| `fallback_source` | Deprecated/legacy field retained for API compatibility; Phase 211 production latest quote path must leave it absent unless a future explicit history view is approved |
+| `fallback_time` | Deprecated/legacy field retained for API compatibility; normal latest quote rows must not populate it |
+| `fallback_reason` | Deprecated/legacy field retained for API compatibility; hidden `fallback=previous_trading_day` latest quote substitution is prohibited |
 | `candle status` | `FeedDataStatus` from existing `CandlesView` path |
 | `watchlist_source` | Always `CurrentDaemonWatchlistSnapshot` |
 
-## Market snapshot latest quote source
+## Official market data flow and latest quote source
 
-Phase 210 integrates `Qot_GetSecuritySnapshot = 3203` as the preferred read-only latest quote source after BasicQuote and before historical daily fallback.
+Phase 211 defines the canonical flow in `docs/official_market_data_flow.md`.
 
 Official API facts used:
 
-- `get_stock_quote` / `Qot_GetBasicQot = 3004` requires prior subscription for real-time subscribed quotes, so it is not sufficient as the only source for read-only market-data view.
-- `get_market_snapshot` / `Qot_GetSecuritySnapshot = 3203` accepts a security list and returns latest snapshot fields such as `updateTime`, `curPrice`, `lastClosePrice`, `openPrice`, `highPrice`, `lowPrice`, `volume`, and `turnover`.
-- `request_history_kline` / `Qot_RequestHistoryKL = 3103` remains the historical fallback source.
+- `get_market_state` / `Qot_GetMarketState = 3223` provides market-state diagnostics; current code maps pre-market, regular, after-hours, closed, auction, unknown, and unavailable states.
+- `get_stock_quote` / `Qot_GetBasicQot = 3004` requires prior Basic quote subscription for real-time subscribed quotes, so it is not sufficient as the only source for read-only market-data view.
+- `get_market_snapshot` / `Qot_GetSecuritySnapshot = 3203` accepts a security list and returns latest snapshot fields such as `updateTime`, `curPrice`, `lastClosePrice`, `openPrice`, `highPrice`, `lowPrice`, `volume`, `turnover`, plus proto fields for pre-market/after-hours/overnight data.
+- `request_history_kline` / `Qot_RequestHistoryKL = 3103` is the explicit historical/candle API, not a hidden latest quote fallback.
 
-Snapshot quote-display rules:
+Latest quote-display rules:
 
-1. Snapshot is usable only when `last_price` is finite and greater than zero.
-2. `last` = `last_price`.
-3. If `prev_close_price` is finite and greater than zero, daemon computes `change = last_price - prev_close_price` and `change_rate = change / prev_close_price * 100`.
-4. If `prev_close_price` is missing or zero, daemon displays last only and leaves change/change% absent.
-5. `quote_time` is populated from snapshot `update_time` when available.
-6. `fallback_source` remains `None` for market snapshot because snapshot is latest quote data, not historical fallback.
-7. If the snapshot request fails or is empty/unusable, the entry carries explicit diagnostics such as `snapshot_quote_failed: ...`, `snapshot_quote_empty`, or `snapshot_quote_unusable`, and closed/unknown-market daily fallback may still run.
+1. Query market state for diagnostics/source context.
+2. Use BasicQuote only when the existing subscribed/cache path returns a usable latest quote.
+3. If BasicQuote is absent, empty, unusable, or subscription-required, use `Qot_GetSecuritySnapshot = 3203` as the primary read-only latest quote source.
+4. Snapshot is usable only when `last_price` is finite and greater than zero.
+5. `last` = snapshot `last_price`.
+6. If `prev_close_price` is finite and greater than zero, daemon computes `change = last_price - prev_close_price` and `change_rate = change / prev_close_price * 100`.
+7. If `prev_close_price` is missing or zero, daemon displays last only and leaves change/change% absent.
+8. `quote_time` is populated from snapshot `update_time` when available.
+9. If latest quote cannot be obtained, return explicit diagnostics such as `basic_quote_empty_or_subscription_required`, `snapshot_quote_failed: ...`, `snapshot_quote_empty`, `snapshot_quote_unusable`, and `latest_quote_unavailable: ... no history quote substitution performed`.
+10. Do not query daily history to fill `quote_display`, `quote_source`, `quote_time`, `fallback_source`, `fallback_time`, or `fallback_reason` for latest quote rows.
 
-## Closed-market previous trading day fallback
+## Hidden market-data fallback prohibition
 
-When market state is `Closed`, `AfterHours`, `Halted`, or otherwise mapped to not-open, and BasicQuote/market snapshot/candle data has no usable quote/candle data for a symbol, the daemon attempts a read-only daily historical fallback:
+The previous Phase 208/209 hidden previous-trading-day quote fallback is removed from production latest quote paths. Prohibited behavior:
 
-1. Fetch daily K-line history through existing `Qot_RequestHistoryKL = 3103` cache/fetch path.
-2. Parse the daily bar date from `CandleView.time` using the documented/project-observed `YYYY-MM-DD` prefix (for example `2026-06-26` or `2026-06-26 16:00:00`).
-3. Determine the latest eligible completed US daily bar date from current Eastern Time:
-   - Saturday/Sunday selects the prior Friday.
-   - Weekday pre-open selects the prior market weekday.
-   - Weekday post-close may select today's completed bar.
-4. Exclude bars after the latest eligible completed date and select the latest remaining bar deterministically, sorting returned bars by parsed date first.
-5. Expose the selected bar's exact `CandleView.time` as `fallback_time`.
-6. Include the selected bar date/time in `fallback_reason` as `selected_bar=...` and include `latest_allowed_bar=...`.
-7. Set `MarketDataQuoteDisplay.last` to the selected bar close.
-8. If a previous eligible daily bar exists, compute `change` and `change_rate` daemon-side from previous close to selected close.
-9. If only one eligible daily bar is available, expose last/close only and leave `change`/`change_rate` absent.
-10. Set `fallback_source = PreviousTradingDayHistory`.
-11. If no daily history is available, return explicit diagnostic `previous trading day fallback: no daily history data`.
-12. If a daily bar time cannot be parsed/validated, do not silently present it as confirmed previous-trading-day data; return an explicit `fallback_date_unverified` diagnostic and leave fallback quote display absent.
+- BasicQuote empty → daily history quote.
+- Snapshot failed/empty/unusable → daily history quote.
+- Unknown market state → daily history quote shown as latest.
+- TUI Source column showing `PrevDay` for normal latest quote rows.
 
-Unknown market state currently attempts the same read-only fallback and includes `market_state_unknown_snapshot_empty` in `fallback_reason`; when fallback succeeds, it still includes `fallback_time` and `selected_bar=...`.
+Historical K-line remains available only for explicit candle/history requests through `Qot_RequestHistoryKL = 3103`.
 
-Date correctness limitation: there is no independent exchange holiday calendar in this phase. The daemon relies on OpenD's returned historical daily bars plus weekend/pre-open/post-close gating to avoid using an arbitrary latest returned bar or an unfinished current-day bar.
-
-Intraday previous-session fallback for 3m/15m/1h is intentionally not implemented in this phase. When fallback is attempted and intraday periods remain empty, the diagnostic is explicit:
-
-```text
-closed market: intraday previous-session fallback not implemented
-```
-
-The daemon must not leave misleading `NotRequested` diagnostics for fallback paths it attempted or intentionally limited.
-
-Fallback source alone is insufficient for operator trust; clients must surface `fallback_time` or the selected-bar diagnostic so the operator can see which trading date is displayed.
+If an operator wants previous trading day data, it must be surfaced as an explicit history/candle result or a future explicit history view, not hidden latest quote substitution.
 
 ## Read-only guarantees
 
@@ -193,8 +177,8 @@ Both commands:
 
 - `Qot_GetBasicQot = 3004` — subscribed BasicQuote path, confirmed in `src/opend/get_basic_quote.rs`; official API requires prior subscription for real-time quote data.
 - `Qot_GetSecuritySnapshot = 3203` — latest market snapshot quote path, confirmed in `src/opend/get_security_snapshot.rs` and `proto/Qot_GetSecuritySnapshot.proto`.
-- `Qot_RequestHistoryKL = 3103` — historical K-line path and previous-trading-day fallback path, confirmed in `src/opend/request_history_kline.rs`.
-- `Qot_GetKL = 3110` remains legacy/non-primary and is not used by market-data-view fallback.
+- `Qot_RequestHistoryKL = 3103` — explicit historical K-line/candle path, confirmed in `src/opend/request_history_kline.rs`; it must not be used as hidden latest quote fallback.
+- `Qot_GetKL = 3110` remains legacy/non-primary and is not used by daemon fetch-on-miss or hidden fallback.
 
 ## Full `Security` identity
 
