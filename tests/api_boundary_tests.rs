@@ -220,11 +220,17 @@ fn runtime_watchlist_refresh_method_exists() {
             source.contains("pub async fn refresh_watchlist_and_subscribe"),
             "refresh_watchlist_and_subscribe method must still exist for test compatibility"
         );
-        // Ensure custom group mutation handlers don't use it
+        // Ensure custom group mutation handlers don't use it.
+        let watchlist_source =
+            std::fs::read_to_string(repo_root.join("src/daemon/service_watchlist.rs"))
+                .unwrap_or_else(|e| panic!("failed to read service_watchlist.rs: {e}"));
         assert!(
-            !source.contains("add_symbols_to_configured_custom_group")
-                || source.lines().filter(|l| l.contains("refresh_watchlist_runtime")).count() >= 2,
+            watchlist_source.lines().filter(|l| l.contains("refresh_watchlist_runtime")).count() >= 2,
             "custom group mutation handlers must use refresh_watchlist_runtime, not the legacy path"
+        );
+        assert!(
+            !watchlist_source.contains("refresh_watchlist_and_subscribe(groups"),
+            "custom group mutation handlers must not call refresh_watchlist_and_subscribe"
         );
     }
 }
@@ -320,7 +326,7 @@ fn official_market_data_flow_doc_exists_and_prohibits_hidden_fallback() {
 #[test]
 fn watchlist_market_data_view_does_not_call_subscription_or_refresh() {
     let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let daemon_path = repo_root.join("src/daemon/service.rs");
+    let daemon_path = repo_root.join("src/daemon/service_watchlist.rs");
     if daemon_path.exists() {
         let source = std::fs::read_to_string(&daemon_path)
             .unwrap_or_else(|e| panic!("failed to read {}: {e}", daemon_path.display()));
@@ -328,21 +334,35 @@ fn watchlist_market_data_view_does_not_call_subscription_or_refresh() {
             source.contains("pub async fn get_watchlist_market_data_view"),
             "get_watchlist_market_data_view method must exist"
         );
-        // Simple guard: the method must call get_market_data_view.
+        let method_source: Vec<&str> = source
+            .lines()
+            .skip_while(|l| !l.contains("pub async fn get_watchlist_market_data_view"))
+            .collect();
+        let body = method_source.join("\n");
         assert!(
-            source.contains("get_market_data_view"),
+            body.contains("get_market_data_view"),
             "get_watchlist_market_data_view should call get_market_data_view"
         );
-        // Ensure bad patterns are not used in the method.
-        // We cannot easily parse method bodies, but we can check the full file
-        // and rely on the get_market_data_view guard for the inner logic.
+        for token in [
+            "refresh_watchlist_runtime",
+            "refresh_watchlist_only",
+            "refresh_watchlist_and_subscribe",
+            "EnsureSymbolFeeds",
+            "SubscribeEvents",
+            "startup_feed_acquisition",
+        ] {
+            assert!(
+                !body.contains(token),
+                "get_watchlist_market_data_view must not contain forbidden token {token}"
+            );
+        }
     }
 }
 
 #[test]
 fn watchlist_groups_view_does_not_call_subscription_refresh_or_opend() {
     let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let daemon_path = repo_root.join("src/daemon/service.rs");
+    let daemon_path = repo_root.join("src/daemon/service_watchlist.rs");
     if daemon_path.exists() {
         let source = std::fs::read_to_string(&daemon_path)
             .unwrap_or_else(|e| panic!("failed to read {}: {e}", daemon_path.display()));

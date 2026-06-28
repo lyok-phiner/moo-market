@@ -17,12 +17,24 @@ fn non_test_part(source: &str) -> &str {
     &source[..test_start]
 }
 
+fn service_decomposition_modules() -> &'static [&'static str] {
+    &[
+        "src/daemon/service.rs",
+        "src/daemon/service_client.rs",
+        "src/daemon/service_helpers.rs",
+        "src/daemon/service_status.rs",
+        "src/daemon/service_types.rs",
+        "src/daemon/service_watchlist.rs",
+    ]
+}
+
 const DAEMON_PRODUCTION: &[&str] = &[
     "src/daemon/service.rs",
     "src/daemon/service_client.rs",
     "src/daemon/service_helpers.rs",
     "src/daemon/service_status.rs",
     "src/daemon/service_types.rs",
+    "src/daemon/service_watchlist.rs",
     "src/daemon/runtime_policy.rs",
     "src/daemon/lifecycle.rs",
     "src/daemon/fanout.rs",
@@ -73,15 +85,21 @@ fn no_custom_group_names_in_daemon_production() {
 
 #[test]
 fn no_raw_protocol_id_literals_in_daemon_service() {
-    let source = read_file("src/daemon/service.rs");
-    for (i, line) in source.lines().enumerate() {
-        let trimmed = line.trim();
-        if trimmed.starts_with("//") || trimmed.starts_with("/*") {
-            continue;
-        }
-        for pid in &["3110u32", "3103u32", "3222u32"] {
-            if trimmed.contains(pid) {
-                panic!("Raw protocol ID '{pid}' on line {}: {}", i + 1, trimmed);
+    for rel in service_decomposition_modules() {
+        let source = read_file(rel);
+        for (i, line) in source.lines().enumerate() {
+            let trimmed = line.trim();
+            if trimmed.starts_with("//") || trimmed.starts_with("/*") {
+                continue;
+            }
+            for pid in &["3110u32", "3103u32", "3222u32"] {
+                if trimmed.contains(pid) {
+                    panic!(
+                        "Raw protocol ID '{pid}' in {rel} on line {}: {}",
+                        i + 1,
+                        trimmed
+                    );
+                }
             }
         }
     }
@@ -109,13 +127,7 @@ fn qot_request_history_kl_proto_id_in_opend_module() {
 
 #[test]
 fn no_qot_get_kl_in_daemon_service() {
-    for rel in [
-        "src/daemon/service.rs",
-        "src/daemon/service_client.rs",
-        "src/daemon/service_helpers.rs",
-        "src/daemon/service_status.rs",
-        "src/daemon/service_types.rs",
-    ] {
+    for rel in service_decomposition_modules() {
         let source = read_file(rel);
         assert!(
             !source.contains("QOT_GET_KL"),
@@ -129,16 +141,15 @@ fn service_decomposition_line_count_does_not_regress() {
     let service = read_file("src/daemon/service.rs");
     let service_line_count = service.lines().count();
     assert!(
-        service_line_count < 3796,
-        "service.rs line count must stay below the Phase 212 baseline: {service_line_count}"
+        service_line_count < 3252,
+        "service.rs line count must stay below the Phase 213 baseline: {service_line_count}"
     );
 
-    for rel in [
-        "src/daemon/service_client.rs",
-        "src/daemon/service_helpers.rs",
-        "src/daemon/service_status.rs",
-        "src/daemon/service_types.rs",
-    ] {
+    for rel in service_decomposition_modules()
+        .iter()
+        .copied()
+        .filter(|rel| *rel != "src/daemon/service.rs")
+    {
         let line_count = read_file(rel).lines().count();
         assert!(
             line_count <= 400,

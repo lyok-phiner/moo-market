@@ -13,11 +13,9 @@ use tokio::{
 
 use crate::{
     api::{
-        BasicQuote, CandlesView, CustomGroupMutationResult, CustomGroupSetResult, GetCandlesResult,
-        GetSnapshotResult, GetTickerResult, GetTimelineResult, KlinePeriod, MarketDataFeed,
-        MooClient, OrderBookSnapshot, OrderBookView, Security, SubType, SymbolView, TickerView,
-        TimelineView, WatchlistGroup, WatchlistItem, WatchlistModifyOp, WatchlistSnapshot,
-        WatchlistView,
+        BasicQuote, CandlesView, GetCandlesResult, GetSnapshotResult, GetTickerResult,
+        GetTimelineResult, KlinePeriod, MarketDataFeed, MooClient, OrderBookSnapshot,
+        OrderBookView, Security, SubType, SymbolView, TickerView, TimelineView, WatchlistSnapshot,
     },
     daemon::{
         fanout::{run_push_router, spawn_feed_listener, FanoutState},
@@ -30,15 +28,10 @@ use crate::{
             PersistedSubscription, SubscriberId, SubscriptionKey, SubscriptionTable,
         },
         view::{
-            basic_quote_requested, candles_view, is_basic_subscribed, order_book_requested,
-            order_book_view, symbol_view, ticker_requested, ticker_view, timeline_view,
-            watchlist_view_from_snapshot,
+            basic_quote_requested, candles_view, order_book_requested, order_book_view,
+            symbol_view, ticker_requested, ticker_view, timeline_view,
         },
-        watchlist::{
-            add_symbols_to_custom_group, build_watchlist_snapshot, get_custom_group_symbols,
-            list_custom_groups, modify_watchlist, remove_symbols_from_custom_group,
-            set_custom_group_symbols_without_validation, CustomGroupCache,
-        },
+        watchlist::{build_watchlist_snapshot, CustomGroupCache},
         BasicQuotePolicyStats, BootstrapSource, KlinePolicyStats, OrderBookPolicyStats,
         TickerPolicyStats, TimelinePolicyStats, WatchlistBootstrapMode, WatchlistGroupSelection,
     },
@@ -51,6 +44,8 @@ use super::service_helpers::{
 
 #[path = "service_status.rs"]
 mod service_status;
+#[path = "service_watchlist.rs"]
+mod service_watchlist;
 use service_status::{
     basic_quote_policy_stats_from_inner, kline_policy_stats_from_inner,
     order_book_policy_stats_from_inner, ticker_policy_stats_from_inner,
@@ -338,67 +333,6 @@ impl DaemonService {
             kline_unsub_delay,
             timeline_unsub_delay,
         }
-    }
-
-    pub async fn set_watchlist_write_enabled(&self, enabled: bool) {
-        self.inner.lock().await.enable_watchlist_write = enabled;
-    }
-
-    pub async fn configure_watchlist(
-        &self,
-        groups: WatchlistGroupSelection,
-        max_groups: usize,
-        write_enabled: bool,
-        mode: WatchlistBootstrapMode,
-        custom_group_cache_ttl_ms: u64,
-    ) {
-        let mut inner = self.inner.lock().await;
-        inner.watchlist_groups = groups;
-        inner.watchlist_max_groups = max_groups;
-        inner.enable_watchlist_write = write_enabled;
-        inner.watchlist_bootstrap_mode = mode;
-        inner.custom_group_cache_ttl = Duration::from_millis(custom_group_cache_ttl_ms);
-    }
-
-    pub async fn invalidate_custom_group_cache(&self) {
-        self.inner.lock().await.custom_group_cache = None;
-    }
-
-    /// Returns a copy of the cached group list if fresh, else fetches and caches.
-    pub(crate) async fn list_custom_groups_cached(
-        &self,
-        force_refresh: bool,
-    ) -> Result<Vec<WatchlistGroup>, MooError> {
-        {
-            let inner = self.inner.lock().await;
-            if !force_refresh {
-                if let Some(ref cache) = inner.custom_group_cache {
-                    if cache.is_fresh(inner.custom_group_cache_ttl) {
-                        return Ok(cache.groups().to_vec());
-                    }
-                }
-            }
-        }
-        let groups = list_custom_groups(self.client.as_ref()).await?;
-        let mut inner = self.inner.lock().await;
-        inner.custom_group_cache = Some(CustomGroupCache::new(groups.clone()));
-        Ok(groups)
-    }
-
-    /// Validates a custom group exists, using cache if possible.
-    pub(crate) async fn validate_custom_group_cached(
-        &self,
-        group_name: &str,
-        force_refresh: bool,
-    ) -> Result<WatchlistGroup, MooError> {
-        let groups = self.list_custom_groups_cached(force_refresh).await?;
-        let group = groups
-            .into_iter()
-            .find(|g| g.name == group_name)
-            .ok_or_else(|| {
-                MooError::InvalidConfig(format!("Custom group '{group_name}' does not exist"))
-            })?;
-        Ok(group)
     }
 
     pub fn start_push_router(&self) {
@@ -1079,26 +1013,6 @@ impl DaemonService {
                         .as_millis() as i64,
                 ),
             });
-    }
-
-    pub async fn watchlist_snapshot(&self) -> WatchlistSnapshot {
-        self.inner.lock().await.watchlist_snapshot.clone()
-    }
-
-    pub async fn watchlist_view(&self) -> WatchlistView {
-        let inner = self.inner.lock().await;
-        watchlist_view_from_snapshot(
-            &inner.watchlist_snapshot,
-            |security| inner.snapshots.get(security).cloned(),
-            |security, _sub_type| {
-                is_basic_subscribed(&inner.table, &inner.restored_subscriptions, security)
-            },
-            |security| {
-                inner
-                    .feed_leases
-                    .has_active_lease(security, &MarketDataFeed::BasicQuote)
-            },
-        )
     }
 
     pub async fn symbol_view(&self, security: Security) -> SymbolView {
@@ -2387,112 +2301,6 @@ impl DaemonService {
         timeline_view(security, timeline, requested)
     }
 
-    pub async fn modify_configured_watchlist(
-        &self,
-        group_name: &str,
-        op: WatchlistModifyOp,
-        securities: Vec<Security>,
-    ) -> Result<WatchlistSnapshot, MooError> {
-        let (groups, max_groups, mode) = {
-            let inner = self.inner.lock().await;
-            (
-                inner.watchlist_groups.clone(),
-                inner.watchlist_max_groups,
-                inner.watchlist_bootstrap_mode.clone(),
-            )
-        };
-        self.modify_watchlist(group_name, op, securities, &groups, max_groups, mode)
-            .await
-    }
-
-    pub async fn modify_watchlist(
-        &self,
-        group_name: &str,
-        op: WatchlistModifyOp,
-        securities: Vec<Security>,
-        _groups: &WatchlistGroupSelection,
-        _max_groups: usize,
-        _mode: WatchlistBootstrapMode,
-    ) -> Result<WatchlistSnapshot, MooError> {
-        if !self.inner.lock().await.enable_watchlist_write {
-            return Err(MooError::InvalidConfig(
-                "MOO_ENABLE_WATCHLIST_WRITE is false; refusing to modify server-side watchlist"
-                    .to_string(),
-            ));
-        }
-        modify_watchlist(self.client.as_ref(), group_name, op, securities).await?;
-        self.refresh_watchlist_runtime().await?;
-        Ok(self.watchlist_snapshot().await)
-    }
-
-    pub async fn validate_configured_custom_group(
-        &self,
-        group_name: &str,
-    ) -> Result<WatchlistGroup, MooError> {
-        self.validate_custom_group_cached(group_name, false).await
-    }
-
-    pub async fn list_configured_custom_groups(&self) -> Result<Vec<WatchlistGroup>, MooError> {
-        self.list_custom_groups_cached(false).await
-    }
-
-    pub async fn get_configured_custom_group_symbols(
-        &self,
-        group_name: &str,
-    ) -> Result<Vec<WatchlistItem>, MooError> {
-        get_custom_group_symbols(self.client.as_ref(), group_name).await
-    }
-
-    pub async fn add_symbols_to_configured_custom_group(
-        &self,
-        group_name: &str,
-        symbols: Vec<Security>,
-    ) -> Result<CustomGroupMutationResult, MooError> {
-        if !self.inner.lock().await.enable_watchlist_write {
-            return Err(MooError::InvalidConfig(
-                "MOO_ENABLE_WATCHLIST_WRITE is false; refusing to modify server-side watchlist"
-                    .to_string(),
-            ));
-        }
-        let result = add_symbols_to_custom_group(self.client.as_ref(), group_name, symbols).await?;
-        // Refresh internal watchlist snapshot and run market-state-gated refresh
-        self.refresh_watchlist_runtime().await?;
-        Ok(result)
-    }
-
-    pub async fn remove_symbols_from_configured_custom_group(
-        &self,
-        group_name: &str,
-        symbols: Vec<Security>,
-    ) -> Result<CustomGroupMutationResult, MooError> {
-        if !self.inner.lock().await.enable_watchlist_write {
-            return Err(MooError::InvalidConfig(
-                "MOO_ENABLE_WATCHLIST_WRITE is false; refusing to modify server-side watchlist"
-                    .to_string(),
-            ));
-        }
-        let result =
-            remove_symbols_from_custom_group(self.client.as_ref(), group_name, symbols).await?;
-        // Refresh internal watchlist snapshot and run market-state-gated refresh
-        self.refresh_watchlist_runtime().await?;
-        Ok(result)
-    }
-
-    pub async fn set_configured_custom_group_symbols(
-        &self,
-        group_name: &str,
-        symbols: Vec<Security>,
-    ) -> Result<CustomGroupSetResult, MooError> {
-        if !self.inner.lock().await.enable_watchlist_write {
-            return Err(MooError::InvalidConfig(
-                "MOO_ENABLE_WATCHLIST_WRITE is false; refusing to modify server-side watchlist"
-                    .to_string(),
-            ));
-        }
-        self.validate_custom_group_cached(group_name, false).await?;
-        set_custom_group_symbols_without_validation(self.client.as_ref(), group_name, symbols).await
-    }
-
     pub async fn restore_global_subscriptions(
         &self,
         interests: Vec<(Security, SubType)>,
@@ -2925,114 +2733,6 @@ impl DaemonService {
         }
 
         crate::MarketDataView { results }
-    }
-
-    /// Read-only watchlist-group summary view.
-    /// Reads current daemon watchlist snapshot only.
-    /// Does not call OpenD, refresh the watchlist, or mutate daemon state.
-    pub async fn get_watchlist_groups(&self) -> crate::WatchlistGroupsView {
-        use std::collections::HashSet;
-
-        let snapshot = self.watchlist_snapshot().await;
-        let total_symbols = snapshot.items.len();
-        let deduped_symbols = snapshot
-            .items
-            .iter()
-            .map(|item| item.security.clone())
-            .collect::<HashSet<_>>()
-            .len();
-
-        let group_metadata_available =
-            !matches!(snapshot.source, crate::WatchlistSource::Unavailable)
-                && snapshot.load_status != crate::WatchlistLoadStatus::Failed;
-
-        let groups = snapshot
-            .groups
-            .iter()
-            .map(|group| {
-                let symbol_count = snapshot
-                    .items
-                    .iter()
-                    .filter(|item| item.groups.iter().any(|name| name == &group.name))
-                    .map(|item| item.security.clone())
-                    .collect::<HashSet<_>>()
-                    .len();
-
-                crate::WatchlistGroupSummary {
-                    name: group.name.clone(),
-                    symbol_count,
-                }
-            })
-            .collect::<Vec<_>>();
-
-        crate::WatchlistGroupsView {
-            diagnostics: crate::WatchlistGroupsDiagnostics {
-                source: crate::WatchlistGroupsSource::CurrentDaemonWatchlistSnapshot,
-                total_groups: groups.len(),
-                total_symbols,
-                deduped_symbols,
-                group_metadata_available,
-            },
-            groups,
-        }
-    }
-
-    /// Watchlist-derived market-data view.
-    /// Reads symbols from current daemon watchlist/custom group snapshot (no OpenD refresh).
-    /// If `group_name` is None, returns data for all watchlist symbols.
-    /// If `group_name` is Some(name), returns data only for that group.
-    /// Delegates to `get_market_data_view()` for per-symbol snapshot + candles.
-    pub async fn get_watchlist_market_data_view(
-        &self,
-        group_name: Option<String>,
-        periods: Vec<crate::KlinePeriod>,
-    ) -> crate::WatchlistMarketDataView {
-        // Read current watchlist snapshot
-        let snapshot = self.watchlist_snapshot().await;
-        let group_found = match group_name {
-            Some(ref name) => snapshot
-                .items
-                .iter()
-                .any(|item| item.groups.iter().any(|g| g == name)),
-            None => true,
-        };
-        let candidates: Vec<crate::Security> = if let Some(ref name) = group_name {
-            snapshot
-                .items
-                .iter()
-                .filter(|item| item.groups.iter().any(|g| g == name))
-                .map(|item| item.security.clone())
-                .collect()
-        } else {
-            snapshot
-                .items
-                .iter()
-                .map(|item| item.security.clone())
-                .collect()
-        };
-
-        let total_candidates = candidates.len();
-
-        // Dedup by full Security identity
-        let deduped: std::collections::HashSet<crate::Security> = candidates.into_iter().collect();
-        let deduped_symbols = deduped.len();
-        let symbols: Vec<crate::Security> = deduped.into_iter().collect();
-
-        // Delegate to existing market-data view
-        let market_view = self.get_market_data_view(symbols, periods).await;
-
-        crate::WatchlistMarketDataView {
-            symbol_count: market_view.results.len(),
-            view: market_view,
-            diagnostics: crate::WatchlistMarketDataViewDiagnostics {
-                watchlist_source:
-                    crate::WatchlistMarketDataViewSource::CurrentDaemonWatchlistSnapshot,
-                group_name,
-                group_found,
-                total_candidates,
-                deduped_symbols,
-            },
-        }
     }
 
     pub async fn subscribers_for(
