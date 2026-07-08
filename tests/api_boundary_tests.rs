@@ -246,7 +246,7 @@ fn runtime_watchlist_refresh_method_exists() {
 #[test]
 fn market_data_view_does_not_call_subscription_or_refresh() {
     let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let daemon_path = repo_root.join("src/daemon/service.rs");
+    let daemon_path = repo_root.join("src/daemon/service_market_data.rs");
     if daemon_path.exists() {
         let source = std::fs::read_to_string(&daemon_path)
             .unwrap_or_else(|e| panic!("failed to read {}: {e}", daemon_path.display()));
@@ -288,7 +288,7 @@ fn market_data_view_does_not_call_subscription_or_refresh() {
 #[test]
 fn market_data_view_does_not_use_history_as_latest_quote_fallback() {
     let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let daemon_path = repo_root.join("src/daemon/service.rs");
+    let daemon_path = repo_root.join("src/daemon/service_market_data.rs");
     let quote_path = repo_root.join("src/daemon/service_market_data_quote.rs");
     let source = std::fs::read_to_string(&daemon_path)
         .unwrap_or_else(|e| panic!("failed to read {}: {e}", daemon_path.display()));

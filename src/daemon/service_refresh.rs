@@ -29,10 +29,6 @@ impl DaemonService {
         }
     }
 
-    /// Runtime market-state-gated watchlist refresh.
-    /// Refreshes watchlist from OpenD, builds candidate universe, queries
-    /// Qot_GetMarketState = 3223, and subscribes only Open symbols.
-    /// Returns structured result and stores it in status as last_refresh.
     pub async fn refresh_watchlist_runtime(
         &self,
     ) -> Result<crate::daemon::service::RefreshWatchlistResult, MooError> {
@@ -284,8 +280,6 @@ impl DaemonService {
         Ok(wr)
     }
 
-    /// Refresh watchlist snapshot WITHOUT auto-subscribing.
-    /// Used by startup feed acquisition which makes market-state-driven subscription decisions.
     pub async fn refresh_watchlist_only(
         &self,
         groups: &WatchlistGroupSelection,
@@ -319,10 +313,6 @@ impl DaemonService {
         Ok(snapshot)
     }
 
-    /// Market-state-driven startup feed acquisition.
-    /// Queries OpenD market state and subscribes only symbols classified as Open.
-    /// `extra_candidates` are additional symbols (e.g. from persisted subscriptions)
-    /// that should be considered alongside the watchlist universe.
     pub async fn startup_feed_acquisition(
         &self,
         extra_candidates: &[crate::Security],
@@ -443,7 +433,6 @@ impl DaemonService {
         Ok(result)
     }
 
-    /// Add a feed ownership label for a security.
     async fn add_feed_owner(&self, security: &crate::Security, owner: FeedOwnership) {
         self.inner
             .lock()
@@ -454,10 +443,6 @@ impl DaemonService {
             .insert(owner);
     }
 
-    /// Remove a feed ownership label for a security.
-    /// Test-only: set the previous refresh universe for diff testing.
-    /// Intentionally public for integration test access.
-    /// Do not use in production IPC paths.
     pub async fn test_set_previous_refresh_universe(
         &self,
         universe: std::collections::HashSet<crate::Security>,
@@ -465,16 +450,10 @@ impl DaemonService {
         self.inner.lock().await.previous_refresh_universe = universe;
     }
 
-    /// Test-only: replace the current watchlist snapshot.
-    /// Intentionally public for integration test access.
-    /// Do not use in production IPC paths.
     pub async fn test_set_watchlist_snapshot(&self, snapshot: crate::WatchlistSnapshot) {
         self.inner.lock().await.watchlist_snapshot = snapshot;
     }
 
-    /// Test-only: add a restored subscription entry.
-    /// Intentionally public for integration test access.
-    /// Do not use in production IPC paths.
     pub async fn test_add_restored_subscription(
         &self,
         security: crate::Security,
@@ -484,9 +463,6 @@ impl DaemonService {
         self.inner.lock().await.restored_subscriptions.insert(key);
     }
 
-    /// Test-only: check if a security is in restored subscriptions.
-    /// Intentionally public for integration test access.
-    /// Do not use in production IPC paths.
     pub async fn test_is_restored_subscription(
         &self,
         security: &crate::Security,
@@ -501,9 +477,6 @@ impl DaemonService {
             .contains(&key)
     }
 
-    /// Test-only: add a feed owner for a security.
-    /// Intentionally public for integration test access.
-    /// Do not use in production IPC paths.
     pub async fn test_add_feed_owner(&self, security: crate::Security, owner: FeedOwnership) {
         self.inner
             .lock()
@@ -514,9 +487,6 @@ impl DaemonService {
             .insert(owner);
     }
 
-    /// Test-only: get feed owners for a security.
-    /// This is intentionally public for integration test access.
-    /// Do not use in production IPC paths.
     pub async fn test_get_feed_owners(
         &self,
         security: &crate::Security,
@@ -543,12 +513,10 @@ impl DaemonService {
         }
     }
 
-    /// Set diagnostic override flags for operational safety visibility.
     pub async fn set_diagnostics(&self, diagnostics: crate::daemon::DaemonDiagnosticsStatus) {
         self.inner.lock().await.diagnostics = diagnostics;
     }
 
-    /// Set startup feed status to Failed. Called from daemon binary on acquisition failure.
     pub async fn set_startup_feed_failed(
         &self,
         kind: crate::daemon::service::StartupFeedFailureKind,

@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use tokio::{
     sync::Mutex,
+    task::JoinHandle,
     time::{Duration, Instant},
 };
 
@@ -11,7 +12,7 @@ use crate::{
     MarketDataFeed,
 };
 
-use super::{DaemonService, Inner, JoinHandle};
+use super::{DaemonService, Inner};
 
 impl DaemonService {
     pub async fn drain_due_basic_quote_unsubscribes(&self) {
@@ -469,11 +470,9 @@ impl DaemonService {
     }
 }
 
+#[rustfmt::skip]
 pub(super) async fn spawn_delayed_unsubscribe(
-    client: Arc<dyn DaemonQuoteClient>,
-    inner: Arc<Mutex<Inner>>,
-    key: SubscriptionKey,
-    delay: Duration,
+    client: Arc<dyn DaemonQuoteClient>, inner: Arc<Mutex<Inner>>, key: SubscriptionKey, delay: Duration,
 ) -> JoinHandle<()> {
     tokio::spawn(async move {
         if !delay.is_zero() {

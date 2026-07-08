@@ -1,6 +1,14 @@
 use std::collections::HashSet;
 
 use crate::{
+    api::{Security, SubType},
+    daemon::{
+        stats::DaemonStats,
+        subscription_table::{PersistedSubscription, SubscriberId},
+    },
+};
+
+use crate::{
     api::MarketDataFeed,
     daemon::{
         BasicQuotePolicyStats, KlinePolicyStats, OrderBookPolicyStats, SubscriptionKey,
@@ -85,5 +93,92 @@ pub(super) fn timeline_policy_stats_from_inner(inner: &Inner) -> TimelinePolicyS
         pending_unsubscribe_count: inner.timeline_pending_unsubscribes.len(),
         subscribe_failed_count: inner.timeline_subscribe_failed.len(),
         unsubscribe_failed_count: inner.timeline_unsubscribe_failed.len(),
+    }
+}
+
+impl super::DaemonService {
+    pub async fn basic_quote_policy_stats(&self) -> BasicQuotePolicyStats {
+        let inner = self.inner.lock().await;
+        basic_quote_policy_stats_from_inner(&inner)
+    }
+
+    pub async fn order_book_policy_stats(&self) -> OrderBookPolicyStats {
+        let inner = self.inner.lock().await;
+        order_book_policy_stats_from_inner(&inner)
+    }
+
+    pub async fn ticker_policy_stats(&self) -> TickerPolicyStats {
+        let inner = self.inner.lock().await;
+        ticker_policy_stats_from_inner(&inner)
+    }
+
+    pub async fn kline_policy_stats(&self) -> KlinePolicyStats {
+        let inner = self.inner.lock().await;
+        kline_policy_stats_from_inner(&inner)
+    }
+
+    pub async fn timeline_policy_stats(&self) -> TimelinePolicyStats {
+        let inner = self.inner.lock().await;
+        timeline_policy_stats_from_inner(&inner)
+    }
+}
+
+impl super::DaemonService {
+    pub async fn subscribers_for(
+        &self,
+        security: &Security,
+        sub_type: SubType,
+    ) -> Vec<SubscriberId> {
+        self.inner
+            .lock()
+            .await
+            .table
+            .subscribers_for(security, sub_type)
+    }
+
+    pub async fn stats(&self) -> DaemonStats {
+        self.inner.lock().await.stats.clone()
+    }
+
+    pub async fn pending_unsubscribe_count(&self) -> usize {
+        self.inner.lock().await.pending_unsubscribes.len()
+    }
+
+    pub async fn persisted_entries(&self) -> Vec<PersistedSubscription> {
+        let inner = self.inner.lock().await;
+        union_subscription_keys(&inner)
+            .into_iter()
+            .map(|key| PersistedSubscription {
+                security: key.security,
+                sub_type: key.sub_type,
+            })
+            .collect()
+    }
+
+    pub async fn subscriber_count(&self) -> usize {
+        self.inner.lock().await.subscriber_senders.len()
+    }
+
+    pub async fn subscription_count(&self) -> usize {
+        let inner = self.inner.lock().await;
+        union_subscription_keys(&inner).len()
+    }
+
+    pub async fn status(&self) -> crate::daemon::DaemonStatus {
+        let inner = self.inner.lock().await;
+        crate::daemon::DaemonStatus {
+            stats: inner.stats.clone(),
+            subscriber_count: inner.subscriber_senders.len(),
+            subscription_count: union_subscription_keys(&inner).len(),
+            pending_unsubscribe_count: inner.pending_unsubscribes.len(),
+            basic_quote_policy: basic_quote_policy_stats_from_inner(&inner),
+            order_book_policy: order_book_policy_stats_from_inner(&inner),
+            ticker_policy: ticker_policy_stats_from_inner(&inner),
+            kline_policy: kline_policy_stats_from_inner(&inner),
+            timeline_policy: timeline_policy_stats_from_inner(&inner),
+            startup_feed: inner.startup_feed_result.clone(),
+            diagnostics: inner.diagnostics.clone(),
+            last_refresh: inner.last_refresh.clone(),
+        }
     }
 }

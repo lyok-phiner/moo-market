@@ -2,11 +2,14 @@ use tokio::{sync::mpsc, time::Instant};
 
 use crate::{
     api::{BasicQuote, MarketDataFeed, Security, SubType, SymbolView},
-    daemon::{feed_lease::FeedLeaseOwner, subscription_table::SubscriptionKey},
+    daemon::{
+        feed_lease::FeedLeaseOwner,
+        subscription_table::{SubscriberId, SubscriptionKey},
+    },
     IpcEvent, MooError,
 };
 
-use super::{DaemonService, FeedOwnership, SubscriberId, SubscriptionLease};
+use super::{DaemonService, FeedOwnership, SubscriptionLease};
 
 impl DaemonService {
     pub async fn subscribe_basic(&self, security: Security) -> Result<SubscriptionLease, MooError> {

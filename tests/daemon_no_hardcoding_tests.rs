@@ -21,11 +21,15 @@ fn service_decomposition_modules() -> &'static [&'static str] {
     &[
         "src/daemon/service.rs",
         "src/daemon/service_client.rs",
+        "src/daemon/service_core.rs",
         "src/daemon/service_drainers.rs",
         "src/daemon/service_fanout.rs",
+        "src/daemon/service_feed_leases.rs",
         "src/daemon/service_helpers.rs",
+        "src/daemon/service_market_data.rs",
         "src/daemon/service_market_data_candles.rs",
         "src/daemon/service_market_data_quote.rs",
+        "src/daemon/service_opend_feeds.rs",
         "src/daemon/service_persistence.rs",
         "src/daemon/service_refresh.rs",
         "src/daemon/service_snapshot.rs",
@@ -157,15 +161,15 @@ fn service_decomposition_line_count_does_not_regress() {
     let service = read_file("src/daemon/service.rs");
     let service_line_count = service.lines().count();
     assert!(
-        service_line_count <= 1153,
-        "service.rs line count must stay <= Phase 219 baseline: {service_line_count} > 1153"
+        service_line_count <= 400,
+        "service.rs facade line count must stay <=400 after Phase 220: {service_line_count} > 400"
     );
 
     // Capped temporary exceptions (technical debt, to be split in later phases)
     use std::collections::HashMap;
     let exceptions: HashMap<&str, usize> = [
-        ("src/daemon/service_refresh.rs", 572),
-        ("src/daemon/service_drainers.rs", 503),
+        ("src/daemon/service_refresh.rs", 540),
+        ("src/daemon/service_drainers.rs", 502),
     ]
     .iter()
     .cloned()
