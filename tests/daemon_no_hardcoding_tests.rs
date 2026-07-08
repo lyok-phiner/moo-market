@@ -23,6 +23,11 @@ fn service_decomposition_modules() -> &'static [&'static str] {
         "src/daemon/service_client.rs",
         "src/daemon/service_core.rs",
         "src/daemon/service_drainers.rs",
+        "src/daemon/service_drainers_basic.rs",
+        "src/daemon/service_drainers_kline.rs",
+        "src/daemon/service_drainers_order_book.rs",
+        "src/daemon/service_drainers_ticker.rs",
+        "src/daemon/service_drainers_timeline.rs",
         "src/daemon/service_fanout.rs",
         "src/daemon/service_feed_leases.rs",
         "src/daemon/service_helpers.rs",
@@ -33,6 +38,7 @@ fn service_decomposition_modules() -> &'static [&'static str] {
         "src/daemon/service_persistence.rs",
         "src/daemon/service_refresh.rs",
         "src/daemon/service_snapshot.rs",
+        "src/daemon/service_startup.rs",
         "src/daemon/service_status.rs",
         "src/daemon/service_subscriptions.rs",
         "src/daemon/service_types.rs",
@@ -43,14 +49,24 @@ fn service_decomposition_modules() -> &'static [&'static str] {
 const DAEMON_PRODUCTION: &[&str] = &[
     "src/daemon/service.rs",
     "src/daemon/service_client.rs",
+    "src/daemon/service_core.rs",
     "src/daemon/service_drainers.rs",
+    "src/daemon/service_drainers_basic.rs",
+    "src/daemon/service_drainers_kline.rs",
+    "src/daemon/service_drainers_order_book.rs",
+    "src/daemon/service_drainers_ticker.rs",
+    "src/daemon/service_drainers_timeline.rs",
     "src/daemon/service_fanout.rs",
+    "src/daemon/service_feed_leases.rs",
     "src/daemon/service_helpers.rs",
+    "src/daemon/service_market_data.rs",
     "src/daemon/service_market_data_candles.rs",
     "src/daemon/service_market_data_quote.rs",
+    "src/daemon/service_opend_feeds.rs",
     "src/daemon/service_persistence.rs",
     "src/daemon/service_refresh.rs",
     "src/daemon/service_snapshot.rs",
+    "src/daemon/service_startup.rs",
     "src/daemon/service_status.rs",
     "src/daemon/service_subscriptions.rs",
     "src/daemon/service_types.rs",
@@ -165,33 +181,16 @@ fn service_decomposition_line_count_does_not_regress() {
         "service.rs facade line count must stay <=400 after Phase 220: {service_line_count} > 400"
     );
 
-    // Capped temporary exceptions (technical debt, to be split in later phases)
-    use std::collections::HashMap;
-    let exceptions: HashMap<&str, usize> = [
-        ("src/daemon/service_refresh.rs", 540),
-        ("src/daemon/service_drainers.rs", 502),
-    ]
-    .iter()
-    .cloned()
-    .collect();
-
     for rel in service_decomposition_modules()
         .iter()
         .copied()
         .filter(|rel| *rel != "src/daemon/service.rs")
     {
         let line_count = read_file(rel).lines().count();
-        if let Some(cap) = exceptions.get(rel) {
-            assert!(
-                line_count <= *cap,
-                "capped temporary exception {rel} must not exceed {cap} lines: {line_count}"
-            );
-        } else {
-            assert!(
-                line_count <= 400,
-                "new decomposition helper module {rel} should stay <=400 lines, got {line_count}"
-            );
-        }
+        assert!(
+            line_count <= 400,
+            "service decomposition module {rel} must stay <=400 lines, got {line_count}"
+        );
     }
 }
 

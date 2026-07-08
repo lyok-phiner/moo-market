@@ -2,6 +2,16 @@
 mod service_core;
 #[path = "service_drainers.rs"]
 mod service_drainers;
+#[path = "service_drainers_basic.rs"]
+mod service_drainers_basic;
+#[path = "service_drainers_kline.rs"]
+mod service_drainers_kline;
+#[path = "service_drainers_order_book.rs"]
+mod service_drainers_order_book;
+#[path = "service_drainers_ticker.rs"]
+mod service_drainers_ticker;
+#[path = "service_drainers_timeline.rs"]
+mod service_drainers_timeline;
 #[path = "service_fanout.rs"]
 mod service_fanout;
 #[path = "service_feed_leases.rs"]
@@ -20,6 +30,8 @@ mod service_persistence;
 mod service_refresh;
 #[path = "service_snapshot.rs"]
 mod service_snapshot;
+#[path = "service_startup.rs"]
+mod service_startup;
 #[path = "service_status.rs"]
 mod service_status;
 #[path = "service_subscriptions.rs"]
