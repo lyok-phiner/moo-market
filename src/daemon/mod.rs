@@ -15,6 +15,7 @@ pub mod subscription_table;
 mod view;
 mod watchlist;
 mod watchlist_cache;
+mod watchlist_custom_groups;
 mod watchlist_ignore;
 mod watchlist_selection;
 mod watchlist_validation;

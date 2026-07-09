@@ -7,10 +7,11 @@ use crate::{
     },
     daemon::{
         view::{is_basic_subscribed, watchlist_view_from_snapshot},
-        watchlist::{
+        watchlist::modify_watchlist,
+        watchlist_cache::CustomGroupCache,
+        watchlist_custom_groups::{
             add_symbols_to_custom_group, get_custom_group_symbols, list_custom_groups,
-            modify_watchlist, remove_symbols_from_custom_group,
-            set_custom_group_symbols_without_validation, CustomGroupCache,
+            remove_symbols_from_custom_group, set_custom_group_symbols_without_validation,
         },
         WatchlistBootstrapMode, WatchlistGroupSelection,
     },
