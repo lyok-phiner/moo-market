@@ -15,6 +15,8 @@ use super::{
 mod app_actions;
 #[path = "app_filter.rs"]
 mod app_filter;
+#[path = "app_group_picker.rs"]
+mod app_group_picker;
 #[path = "app_reload.rs"]
 mod app_reload;
 
@@ -158,28 +160,6 @@ impl App {
 
     pub fn current_group_label(&self) -> &str {
         self.current_group.as_deref().unwrap_or("All")
-    }
-
-    pub fn picker_open(&self) -> bool {
-        self.group_picker.as_ref().map(|p| p.open).unwrap_or(false)
-    }
-
-    pub fn picker_state(&self) -> Option<&GroupPickerState> {
-        self.group_picker.as_ref()
-    }
-
-    pub fn picker_selected_index(&self) -> usize {
-        self.group_picker
-            .as_ref()
-            .map(|p| p.selected_index)
-            .unwrap_or(0)
-    }
-
-    pub fn picker_selected_group_name(&self) -> Option<String> {
-        self.group_picker
-            .as_ref()
-            .and_then(|p| p.items.get(p.selected_index))
-            .and_then(|item| item.group_name.clone())
     }
 }
 
