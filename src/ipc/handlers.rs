@@ -11,6 +11,7 @@ use crate::{
             handle_remove_from_watchlist, handle_remove_symbols_from_custom_group,
             handle_set_custom_group_symbols,
         },
+        handlers_status::handle_get_status,
         handlers_watchlist::{
             handle_get_symbol_view, handle_get_watchlist, handle_get_watchlist_groups,
             handle_get_watchlist_market_data_view, handle_get_watchlist_view,
@@ -31,14 +32,7 @@ pub(crate) async fn handle_request(
     let _ = codec; // still passed for API compatibility
     match request {
         IpcRequest::GetStatus { request_id } => {
-            tracing::info!(?request_id, "IPC GetStatus request");
-            outbound
-                .send(IpcMessage::Response(IpcResponse::Status {
-                    request_id,
-                    status: service.status().await,
-                }))
-                .await
-                .map_err(|_| MooError::Internal("outbound channel closed".into()))
+            handle_get_status(outbound, service, request_id).await
         }
         IpcRequest::GetWatchlist { request_id } => {
             handle_get_watchlist(outbound, service, request_id).await
@@ -327,7 +321,6 @@ pub(crate) async fn handle_request(
         }
         IpcRequest::SubscribeEvents { request_id } => {
             // SubscribeEvents is handled in session.rs read_loop.
-            // This arm exists for pattern exhaustiveness.
             outbound
                 .send(IpcMessage::Response(IpcResponse::EventsSubscribed {
                     request_id,

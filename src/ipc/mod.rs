@@ -2,6 +2,7 @@ pub mod codec;
 pub mod frame;
 mod handlers;
 mod handlers_custom_groups;
+mod handlers_status;
 mod handlers_watchlist;
 pub mod message;
 pub mod server;
