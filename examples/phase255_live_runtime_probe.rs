@@ -11,7 +11,7 @@
 //!   MOO_PHASE255_SUBSCRIBE_TEST=true
 //!   MOO_PHASE255_TIMEOUT_MS=5000
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use moo::{
     api::helpers::format_symbol,
@@ -310,6 +310,17 @@ async fn run_subscribe_probe(
     duration: Duration,
 ) -> Result<(), ProbeError> {
     println!("phase255.subscribe.symbol={}", format_symbol(symbol));
+    let status_before = get_status_with_timeout(socket_path, codec, duration).await?;
+    println!(
+        "phase255.subscribe.status_before=subscriptions:{} pending:{} opend_subscribe_requests:{} basic_active_leases:{} basic_active_symbols:{} basic_subscribe_failed:{}",
+        status_before.subscription_count,
+        status_before.pending_unsubscribe_count,
+        status_before.stats.opend_subscribe_requests,
+        status_before.basic_quote_policy.active_lease_count,
+        status_before.basic_quote_policy.active_symbol_count,
+        status_before.basic_quote_policy.subscribe_failed_count,
+    );
+
     let mut stream = timeout(duration, UnixStream::connect(socket_path))
         .await
         .map_err(|_| ProbeError {
@@ -359,33 +370,49 @@ async fn run_subscribe_probe(
         }
     }
 
+    let push_wait_started = Instant::now();
     match recv_response_with_timeout(&mut stream, codec, duration).await {
         Ok(IpcResponse::MarketDataSnapshot { security, .. }) => {
             println!(
-                "phase255.push=market_data_snapshot symbol={} classification=push_observed",
-                format_symbol(&security)
+                "phase255.push=market_data_snapshot symbol={} elapsed_ms={} classification=push_observed",
+                format_symbol(&security),
+                push_wait_started.elapsed().as_millis()
             );
         }
         Ok(IpcResponse::MarketDataUpdate { security, .. }) => {
             println!(
-                "phase255.push=market_data_update symbol={} classification=push_observed",
-                format_symbol(&security)
+                "phase255.push=market_data_update symbol={} elapsed_ms={} classification=push_observed",
+                format_symbol(&security),
+                push_wait_started.elapsed().as_millis()
             );
         }
         Ok(other) => {
             println!(
-                "phase255.push=other_response classification=no_push_observed_yet response={:?}",
+                "phase255.push=other_response elapsed_ms={} classification=no_push_observed_yet response={:?}",
+                push_wait_started.elapsed().as_millis(),
                 other
             );
         }
         Err(err) if err.classification == "read_timeout" => {
             println!(
-                "phase255.push=timeout timeout_ms={} classification=expected_data_session_or_window_issue",
-                duration.as_millis()
+                "phase255.push=timeout timeout_ms={} elapsed_ms={} classification=expected_data_session_or_window_issue",
+                duration.as_millis(),
+                push_wait_started.elapsed().as_millis()
             );
         }
         Err(err) => return Err(err),
     }
+
+    let status_after = get_status_with_timeout(socket_path, codec, duration).await?;
+    println!(
+        "phase255.subscribe.status_after=subscriptions:{} pending:{} opend_subscribe_requests:{} basic_active_leases:{} basic_active_symbols:{} basic_subscribe_failed:{}",
+        status_after.subscription_count,
+        status_after.pending_unsubscribe_count,
+        status_after.stats.opend_subscribe_requests,
+        status_after.basic_quote_policy.active_lease_count,
+        status_after.basic_quote_policy.active_symbol_count,
+        status_after.basic_quote_policy.subscribe_failed_count,
+    );
 
     Ok(())
 }
