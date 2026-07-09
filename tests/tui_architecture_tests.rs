@@ -13,6 +13,7 @@ fn tui_runtime_module_paths() -> Vec<std::path::PathBuf> {
     vec![
         root.join("src/bin/moo-tui.rs"),
         root.join("src/tui/app.rs"),
+        root.join("src/tui/app_actions.rs"),
         root.join("src/tui/input.rs"),
         root.join("src/tui/ipc.rs"),
         root.join("src/tui/model.rs"),
