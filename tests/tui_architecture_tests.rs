@@ -66,6 +66,9 @@ fn daemon_runtime_modules_do_not_import_tui() {
         root.join("src/daemon/watchlist_selection.rs"),
         root.join("src/daemon/watchlist_validation.rs"),
         root.join("src/ipc/handlers.rs"),
+        root.join("src/ipc/handlers_custom_groups.rs"),
+        root.join("src/ipc/handlers_status.rs"),
+        root.join("src/ipc/handlers_watchlist.rs"),
         root.join("src/bin/moo-daemon.rs"),
     ];
 
