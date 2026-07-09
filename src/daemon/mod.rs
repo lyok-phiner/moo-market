@@ -17,6 +17,7 @@ mod watchlist;
 mod watchlist_cache;
 mod watchlist_ignore;
 mod watchlist_selection;
+mod watchlist_validation;
 
 pub use crate::opend::is_opend_rate_limit_error;
 pub use feed_lease::{BasicQuoteFeedPolicyState, FeedLeaseOwner, FeedLeaseTable};

@@ -3,19 +3,22 @@ use std::collections::{BTreeMap, HashSet};
 use crate::{
     api::{
         CustomGroupMutationResult, CustomGroupMutationStatus, CustomGroupSetResult,
-        CustomGroupSymbolOp, Security, WatchlistGroup, WatchlistGroupType,
-        WatchlistGroupTypeFilter, WatchlistItem, WatchlistLoadStatus, WatchlistModifyOp,
-        WatchlistSnapshot, WatchlistWarning,
+        CustomGroupSymbolOp, Security, WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem,
+        WatchlistLoadStatus, WatchlistModifyOp, WatchlistSnapshot, WatchlistWarning,
     },
     daemon::{
         watchlist_ignore::{dedup_auto_subscribe, ignore_reason},
         watchlist_selection::{derive_watchlist_source, select_groups},
+        watchlist_validation::{dedup_securities, security_key, validate_custom_group},
         DaemonWatchlistClient, WatchlistBootstrapMode,
     },
     MooError,
 };
 
 pub use super::watchlist_cache::CustomGroupCache;
+
+#[cfg(test)]
+use crate::api::WatchlistGroupType;
 
 pub(crate) async fn build_watchlist_snapshot(
     client: &dyn DaemonWatchlistClient,
@@ -94,45 +97,6 @@ pub(crate) async fn modify_watchlist(
     client
         .modify_user_security(group_name, op, securities)
         .await
-}
-
-/// Validate that a named group exists and is a Custom group.
-pub(crate) async fn validate_custom_group(
-    client: &dyn DaemonWatchlistClient,
-    group_name: &str,
-) -> Result<WatchlistGroup, MooError> {
-    let groups = client
-        .get_user_security_groups_by_type(WatchlistGroupTypeFilter::Custom)
-        .await?;
-    groups
-        .iter()
-        .find(|g| g.name == group_name)
-        .cloned()
-        .ok_or_else(|| {
-            MooError::UnexpectedResponse(format!("custom group not found: {group_name}"))
-        })
-        .and_then(|g| {
-            if g.group_type != WatchlistGroupType::Custom {
-                Err(MooError::UnexpectedResponse(format!(
-                    "watchlist group is not custom: {}",
-                    g.name
-                )))
-            } else {
-                Ok(g)
-            }
-        })
-}
-
-fn dedup_securities(securities: Vec<Security>) -> Vec<Security> {
-    let mut seen = HashSet::new();
-    securities
-        .into_iter()
-        .filter(|s| seen.insert(s.clone()))
-        .collect()
-}
-
-fn security_key(security: &Security) -> String {
-    format!("{:?}:{}", security.market, security.code)
 }
 
 pub(crate) async fn list_custom_groups(
