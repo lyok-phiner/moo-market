@@ -78,6 +78,7 @@ const DAEMON_PRODUCTION: &[&str] = &[
     "src/daemon/view.rs",
     "src/daemon/watchlist.rs",
     "src/daemon/watchlist_cache.rs",
+    "src/daemon/watchlist_selection.rs",
     "src/daemon/subscription_table.rs",
     "src/daemon/snapshot_cache.rs",
     "src/daemon/stats.rs",
