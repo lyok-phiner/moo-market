@@ -5,8 +5,7 @@ use std::{
 
 const PRODUCTION_LINE_LIMIT: usize = 400;
 
-const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] =
-    &[("src/client.rs", 674), ("src/ipc/handlers.rs", 613)];
+const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[("src/ipc/handlers.rs", 613)];
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
