@@ -1,0 +1,171 @@
+use crate::WatchlistGroupsView;
+
+/// Apply a case-insensitive substring filter to loaded watchlist rows and details.
+/// Returns filtered vectors preserving original order.
+pub fn apply_filter(
+    rows: &[WatchlistTableRow],
+    details: &[SelectedSymbolDetail],
+    query: &str,
+) -> (Vec<WatchlistTableRow>, Vec<SelectedSymbolDetail>) {
+    if query.is_empty() {
+        return (rows.to_vec(), details.to_vec());
+    }
+    let lower = query.to_lowercase();
+    let filtered: Vec<_> = rows
+        .iter()
+        .zip(details.iter())
+        .filter(|(row, detail)| {
+            let symbol_match = row.symbol.to_lowercase().contains(&lower);
+            let name_match = detail.name.to_lowercase().contains(&lower);
+            symbol_match || name_match
+        })
+        .map(|(row, detail)| (row.clone(), detail.clone()))
+        .collect();
+    let filtered_rows = filtered.iter().map(|(r, _)| r.clone()).collect();
+    let filtered_details = filtered.iter().map(|(_, d)| d.clone()).collect();
+    (filtered_rows, filtered_details)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WatchlistTableRow {
+    pub symbol: String,
+    pub last: String,
+    pub change: String,
+    pub change_rate: String,
+    pub snapshot_source: String,
+    pub min3: String,
+    pub min15: String,
+    pub min60: String,
+    pub errors: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DataState {
+    Ok,
+    Partial,
+    Empty,
+    Error,
+}
+
+impl DataState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            DataState::Ok => "ok",
+            DataState::Partial => "partial",
+            DataState::Empty => "empty",
+            DataState::Error => "error",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CandleDetailRow {
+    pub period: String,
+    pub bars: String,
+    pub status: String,
+    pub latest_time: String,
+    pub error: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SelectedSymbolDetail {
+    pub symbol: String,
+    pub name: String,
+    pub snapshot: String,
+    pub snapshot_source: String,
+    pub last: String,
+    pub change: String,
+    pub change_rate: String,
+    pub open: String,
+    pub high: String,
+    pub low: String,
+    pub prev_close: String,
+    pub volume: String,
+    pub turnover: String,
+    pub turnover_rate: String,
+    pub amplitude: String,
+    pub updated_at: String,
+    pub candles: Vec<CandleDetailRow>,
+    pub errors: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupPickerItem {
+    pub label: String,
+    pub group_name: Option<String>,
+    pub is_all: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupPickerState {
+    pub items: Vec<GroupPickerItem>,
+    pub selected_index: usize,
+    pub open: bool,
+    pub last_error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StatusSummary {
+    pub connection: String,
+    pub subscription_count: String,
+    pub subscriber_count: String,
+    pub startup_feed: String,
+    pub last_refresh: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoadedViewModel {
+    pub rows: Vec<WatchlistTableRow>,
+    pub details: Vec<SelectedSymbolDetail>,
+    pub status: StatusSummary,
+    pub data_state: DataState,
+    pub empty_message: Option<String>,
+}
+
+impl LoadedViewModel {
+    pub fn selected_detail(&self, index: usize) -> Option<&SelectedSymbolDetail> {
+        self.details.get(index)
+    }
+}
+
+pub fn build_group_picker(
+    groups_view: Option<&WatchlistGroupsView>,
+    error: Option<&str>,
+) -> GroupPickerState {
+    let mut items = Vec::new();
+
+    // First item is always the TUI alias "All"
+    items.push(GroupPickerItem {
+        label: "All".to_string(),
+        group_name: None,
+        is_all: true,
+    });
+
+    let mut last_error = error.map(|s| s.to_string());
+
+    if let Some(view) = groups_view {
+        // Check for metadata-unavailable diagnostic
+        if !view.diagnostics.group_metadata_available {
+            let warning = "Group metadata unavailable".to_string();
+            last_error = Some(match last_error {
+                Some(existing) => format!("{existing}; {warning}"),
+                None => warning,
+            });
+        }
+
+        for group in &view.groups {
+            items.push(GroupPickerItem {
+                label: format!("{} ({})", group.name, group.symbol_count),
+                group_name: Some(group.name.clone()),
+                is_all: false,
+            });
+        }
+    }
+
+    GroupPickerState {
+        items,
+        selected_index: 0,
+        open: false,
+        last_error,
+    }
+}
