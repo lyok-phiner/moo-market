@@ -11,6 +11,7 @@ mod rate_limit_policy;
 pub mod request_history_kline;
 pub mod requester;
 pub mod subscribe;
+mod subscribe_decode;
 pub mod watchlist;
 mod watchlist_utf8;
 
