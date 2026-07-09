@@ -18,11 +18,11 @@ use crate::{
     },
     daemon::{
         feed_lease::FeedLeaseTable,
+        lifecycle_config::{WatchlistBootstrapMode, WatchlistGroupSelection},
         snapshot_cache::SnapshotCache,
         stats::DaemonStats,
         subscription_table::{SubscriberId, SubscriptionKey, SubscriptionTable},
         watchlist::CustomGroupCache,
-        WatchlistBootstrapMode, WatchlistGroupSelection,
     },
     IpcEvent,
 };

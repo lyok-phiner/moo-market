@@ -1,6 +1,6 @@
 use crate::{
     api::{WatchlistGroup, WatchlistItem, WatchlistSource, WatchlistWarning},
-    daemon::{WatchlistBootstrapMode, WatchlistGroupSelection},
+    daemon::lifecycle_config::{WatchlistBootstrapMode, WatchlistGroupSelection},
 };
 
 pub(super) fn derive_watchlist_source(

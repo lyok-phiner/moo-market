@@ -57,6 +57,7 @@ fn daemon_runtime_modules_do_not_import_tui() {
     let paths = [
         root.join("src/daemon/service.rs"),
         root.join("src/daemon/lifecycle.rs"),
+        root.join("src/daemon/lifecycle_config.rs"),
         root.join("src/ipc/handlers.rs"),
         root.join("src/bin/moo-daemon.rs"),
     ];

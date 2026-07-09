@@ -6,10 +6,11 @@ use crate::{
         WatchlistModifyOp, WatchlistSnapshot, WatchlistWarning,
     },
     daemon::{
+        lifecycle_config::WatchlistBootstrapMode,
         watchlist_ignore::{dedup_auto_subscribe, ignore_reason},
         watchlist_selection::{derive_watchlist_source, select_groups},
         watchlist_validation::security_key,
-        DaemonWatchlistClient, WatchlistBootstrapMode,
+        DaemonWatchlistClient,
     },
     MooError,
 };

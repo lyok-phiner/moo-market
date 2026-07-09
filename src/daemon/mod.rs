@@ -1,6 +1,7 @@
 mod fanout;
 pub mod feed_lease;
 pub mod lifecycle;
+mod lifecycle_config;
 pub mod persistence;
 pub mod runtime_policy;
 mod runtime_policy_time;
@@ -26,9 +27,11 @@ pub use lifecycle::{
     cleanup_socket_path, load_persisted_subscriptions_for_startup, prepare_socket_path,
     restore_persisted_subscriptions, run_basic_quote_unsub_drain_loop, run_kline_unsub_drain_loop,
     run_order_book_unsub_drain_loop, run_ticker_unsub_drain_loop, run_timeline_unsub_drain_loop,
-    BasicQuotePolicyStats, BootstrapSource, DaemonDiagnosticsStatus, DaemonRuntimeConfig,
-    DaemonStatus, KlinePolicyStats, OrderBookPolicyStats, TickerPolicyStats, TimelinePolicyStats,
-    WatchlistBootstrapMode, WatchlistGroupSelection,
+    BasicQuotePolicyStats, DaemonDiagnosticsStatus, DaemonStatus, KlinePolicyStats,
+    OrderBookPolicyStats, TickerPolicyStats, TimelinePolicyStats,
+};
+pub use lifecycle_config::{
+    BootstrapSource, DaemonRuntimeConfig, WatchlistBootstrapMode, WatchlistGroupSelection,
 };
 pub use service::{
     DaemonEvent, DaemonQuoteClient, DaemonService, DaemonWatchlistClient, FeedOwnership,
