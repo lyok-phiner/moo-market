@@ -24,6 +24,7 @@ fn tui_runtime_module_paths() -> Vec<std::path::PathBuf> {
         root.join("src/tui/model_format.rs"),
         root.join("src/tui/model_types.rs"),
         root.join("src/tui/render.rs"),
+        root.join("src/tui/render_detail.rs"),
         root.join("src/tui/preferences.rs"),
     ]
 }
