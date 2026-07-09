@@ -14,6 +14,7 @@ pub mod stats;
 pub mod subscription_table;
 mod view;
 mod watchlist;
+mod watchlist_cache;
 
 pub use crate::opend::is_opend_rate_limit_error;
 pub use feed_lease::{BasicQuoteFeedPolicyState, FeedLeaseOwner, FeedLeaseTable};
