@@ -59,6 +59,12 @@ fn daemon_runtime_modules_do_not_import_tui() {
         root.join("src/daemon/lifecycle.rs"),
         root.join("src/daemon/lifecycle_config.rs"),
         root.join("src/daemon/lifecycle_socket.rs"),
+        root.join("src/daemon/runtime_policy_time.rs"),
+        root.join("src/daemon/watchlist_cache.rs"),
+        root.join("src/daemon/watchlist_custom_groups.rs"),
+        root.join("src/daemon/watchlist_ignore.rs"),
+        root.join("src/daemon/watchlist_selection.rs"),
+        root.join("src/daemon/watchlist_validation.rs"),
         root.join("src/ipc/handlers.rs"),
         root.join("src/bin/moo-daemon.rs"),
     ];

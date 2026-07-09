@@ -120,7 +120,6 @@ async fn run() -> Result<(), MooError> {
         }
     };
 
-    // Step 1: Refresh watchlist (Watchlist mode) or load nothing (State/None mode)
     if matches!(
         runtime_config.bootstrap_source,
         moo::BootstrapSource::Watchlist
@@ -153,8 +152,6 @@ async fn run() -> Result<(), MooError> {
         }
     }
 
-    // Step 2: Market-state-driven feed acquisition with combined candidates
-    // (watchlist snapshot + persisted subscription intent)
     match service
         .startup_feed_acquisition(&persisted_candidates)
         .await
@@ -172,7 +169,6 @@ async fn run() -> Result<(), MooError> {
                 skipped = result.skipped,
                 "Startup feed acquisition completed"
             );
-            // Diagnostic force-fail: overwrite Success with Failed for runtime verification.
             if runtime_config.startup_feed_force_fail {
                 tracing::warn!(
                     "MOO_STARTUP_FEED_FORCE_FAIL is set (diagnostic only); overwriting startup feed status with Failed"

@@ -1,0 +1,81 @@
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+const PRODUCTION_LINE_LIMIT: usize = 400;
+
+const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] =
+    &[("src/client.rs", 674), ("src/ipc/handlers.rs", 613)];
+
+fn repo_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
+fn collect_rust_files(dir: &Path, files: &mut Vec<PathBuf>) {
+    for entry in
+        fs::read_dir(dir).unwrap_or_else(|e| panic!("failed to read {}: {e}", dir.display()))
+    {
+        let entry =
+            entry.unwrap_or_else(|e| panic!("failed to read entry in {}: {e}", dir.display()));
+        let path = entry.path();
+        if path.is_dir() {
+            collect_rust_files(&path, files);
+        } else if path.extension().is_some_and(|ext| ext == "rs") {
+            files.push(path);
+        }
+    }
+}
+
+fn is_generated_or_test_only(rel: &str) -> bool {
+    rel.starts_with("src/proto/")
+        || rel.ends_with("_tests.rs")
+        || rel.ends_with("/tests.rs")
+        || rel.contains("/fixtures/")
+}
+
+fn deferred_limit(rel: &str) -> Option<usize> {
+    DEFERRED_OVERSIZED_PRODUCTION_FILES
+        .iter()
+        .find_map(|(path, limit)| (*path == rel).then_some(*limit))
+}
+
+#[test]
+fn production_rust_modules_stay_within_line_count_policy_or_documented_deferred_caps() {
+    let root = repo_root();
+    let mut files = Vec::new();
+    collect_rust_files(&root.join("src"), &mut files);
+
+    let mut violations = Vec::new();
+    for path in files {
+        let rel = path
+            .strip_prefix(&root)
+            .unwrap_or_else(|e| panic!("failed to strip {}: {e}", path.display()))
+            .to_string_lossy()
+            .replace('\\', "/");
+        if is_generated_or_test_only(&rel) {
+            continue;
+        }
+
+        let source = fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
+        let line_count = source.lines().count();
+        if let Some(max_allowed) = deferred_limit(&rel) {
+            if line_count > max_allowed {
+                violations.push(format!(
+                    "{rel}: {line_count} lines exceeds documented deferred cap {max_allowed}"
+                ));
+            }
+        } else if line_count > PRODUCTION_LINE_LIMIT {
+            violations.push(format!(
+                "{rel}: {line_count} lines exceeds production limit {PRODUCTION_LINE_LIMIT}"
+            ));
+        }
+    }
+
+    assert!(
+        violations.is_empty(),
+        "production line-count governance violations:\n{}",
+        violations.join("\n")
+    );
+}
