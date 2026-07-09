@@ -6,15 +6,15 @@ use ratatui::{backend::Backend, Terminal};
 use super::{
     input::map_key_event,
     ipc::TuiIpcClient,
-    model::{
-        apply_filter, GroupPickerState, LoadedViewModel, SelectedSymbolDetail, WatchlistTableRow,
-    },
+    model::{GroupPickerState, LoadedViewModel},
     preferences::{TuiUiPreferences, CURRENT_TUI_PREFS_VERSION},
     render,
 };
 
 #[path = "app_actions.rs"]
 mod app_actions;
+#[path = "app_filter.rs"]
+mod app_filter;
 #[path = "app_reload.rs"]
 mod app_reload;
 
@@ -140,29 +140,6 @@ impl App {
         }
     }
 
-    pub fn current_detail(&self) -> Option<&SelectedSymbolDetail> {
-        let model = self.current_model()?;
-        if let Some(query) = &self.filter_query {
-            if query.is_empty() {
-                return model.details.get(self.selected);
-            }
-            let lower = query.to_lowercase();
-            model
-                .details
-                .iter()
-                .zip(model.rows.iter())
-                .filter(|(detail, row)| {
-                    let symbol_match = row.symbol.to_lowercase().contains(&lower);
-                    let name_match = detail.name.to_lowercase().contains(&lower);
-                    symbol_match || name_match
-                })
-                .nth(self.selected)
-                .map(|(detail, _)| detail)
-        } else {
-            model.details.get(self.selected)
-        }
-    }
-
     pub fn last_error(&self) -> Option<&str> {
         match &self.state {
             ScreenState::Loaded { last_error, .. } => last_error.as_deref(),
@@ -203,49 +180,6 @@ impl App {
             .as_ref()
             .and_then(|p| p.items.get(p.selected_index))
             .and_then(|item| item.group_name.clone())
-    }
-
-    pub fn filter_query(&self) -> Option<&str> {
-        self.filter_query.as_deref()
-    }
-
-    pub fn filter_input_open(&self) -> bool {
-        self.filter_input.is_some()
-    }
-
-    pub fn filter_input_value(&self) -> Option<&str> {
-        self.filter_input.as_deref()
-    }
-
-    /// Number of visible (filtered) rows.
-    pub fn visible_rows_len(&self) -> usize {
-        self.visible_rows().len()
-    }
-
-    /// Returns visible rows (filtered or all).
-    pub fn visible_rows(&self) -> Vec<WatchlistTableRow> {
-        match &self.state {
-            ScreenState::Loaded { model, .. } => {
-                if let Some(query) = &self.filter_query {
-                    let (filtered_rows, _) = apply_filter(&model.rows, &model.details, query);
-                    filtered_rows
-                } else {
-                    model.rows.clone()
-                }
-            }
-            _ => Vec::new(),
-        }
-    }
-
-    fn rows_len(&self) -> usize {
-        self.visible_rows_len()
-    }
-
-    fn clamp_selection_to_filtered(&mut self) {
-        let max = self.visible_rows_len().saturating_sub(1);
-        if self.selected > max {
-            self.selected = max;
-        }
     }
 }
 
