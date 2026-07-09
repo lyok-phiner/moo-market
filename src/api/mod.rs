@@ -1,6 +1,7 @@
 pub mod client;
 pub mod helpers;
 pub mod types;
+mod types_watchlist;
 
 pub use client::{BasicQuoteStream, MooClient, RawOpendResponse};
 pub use types::{
