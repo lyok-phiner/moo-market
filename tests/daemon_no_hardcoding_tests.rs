@@ -75,6 +75,7 @@ const DAEMON_PRODUCTION: &[&str] = &[
     "src/daemon/runtime_policy_time.rs",
     "src/daemon/lifecycle.rs",
     "src/daemon/lifecycle_config.rs",
+    "src/daemon/lifecycle_socket.rs",
     "src/daemon/fanout.rs",
     "src/daemon/view.rs",
     "src/daemon/watchlist.rs",
