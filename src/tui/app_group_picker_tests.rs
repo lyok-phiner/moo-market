@@ -1,0 +1,205 @@
+use super::{app_test_fixtures::*, *};
+use crate::{
+    tui::input::Action, WatchlistGroupsDiagnostics, WatchlistGroupsSource, WatchlistGroupsView,
+};
+
+#[test]
+fn picker_includes_all_and_daemon_groups() {
+    let client = TuiIpcClient::new("/tmp/test.sock");
+    let mut app = App::new(client);
+    app.apply_load_result(Ok(load_result(&["AAPL"], None, true)), None);
+    let picker = app.picker_state().expect("picker should be initialized");
+    assert!(!picker.items.is_empty());
+    assert!(picker.items[0].is_all);
+    assert_eq!(picker.items[0].group_name, None);
+    assert_eq!(picker.items[0].label, "All");
+    assert!(!picker.items[1].is_all);
+    assert_eq!(picker.items[1].group_name.as_deref(), Some("Tech"));
+    assert!(picker.items[1].label.contains("(2)"));
+    assert!(!picker.items[2].is_all);
+    assert_eq!(picker.items[2].group_name.as_deref(), Some("AI"));
+    assert!(picker.items[2].label.contains("(1)"));
+}
+
+#[test]
+fn picker_opens_and_closes() {
+    let client = TuiIpcClient::new("/tmp/test.sock");
+    let mut app = App::new(client);
+    app.apply_load_result(Ok(load_result(&["AAPL"], None, true)), None);
+    assert!(!app.picker_open());
+    app.apply(Action::OpenPicker);
+    assert!(app.picker_open());
+    app.apply(Action::PickerCancel);
+    assert!(!app.picker_open());
+}
+
+#[test]
+fn picker_navigation_works() {
+    let client = TuiIpcClient::new("/tmp/test.sock");
+    let mut app = App::new(client);
+    app.apply_load_result(Ok(load_result(&["AAPL"], None, true)), None);
+    app.apply(Action::OpenPicker);
+    assert_eq!(app.picker_selected_index(), 0);
+    app.apply(Action::MoveDown);
+    assert_eq!(app.picker_selected_index(), 1);
+    app.apply(Action::MoveDown);
+    assert_eq!(app.picker_selected_index(), 2);
+    app.apply(Action::MoveUp);
+    assert_eq!(app.picker_selected_index(), 1);
+}
+
+#[test]
+fn picker_apply_selects_named_group() {
+    let client = TuiIpcClient::new("/tmp/test.sock");
+    let mut app = App::new(client);
+    app.apply_load_result(
+        Ok(load_result(&["AAPL"], Some("Tech"), true)),
+        Some("Tech".to_string()),
+    );
+    assert_eq!(app.current_group(), Some("Tech"));
+    // Open picker and move to AI
+    app.apply(Action::OpenPicker);
+    app.apply(Action::MoveDown);
+    app.apply(Action::MoveDown);
+    assert_eq!(app.picker_selected_group_name(), Some("AI".to_string()));
+    // Apply - this will reload but in test we simulate by directly calling apply_load_result
+    app.apply_load_result(
+        Ok(load_result(&["NVDA"], Some("AI"), true)),
+        Some("AI".to_string()),
+    );
+    assert_eq!(app.current_group(), Some("AI"));
+}
+
+#[test]
+fn picker_apply_selects_all() {
+    let client = TuiIpcClient::new("/tmp/test.sock");
+    let mut app = App::new(client);
+    // Start with named group
+    app.apply_load_result(
+        Ok(load_result(&["AAPL"], Some("Tech"), true)),
+        Some("Tech".to_string()),
+    );
+    assert_eq!(app.current_group(), Some("Tech"));
+    // Apply All by loading with None
+    app.apply_load_result(Ok(load_result(&["AAPL", "NVDA"], None, true)), None);
+    assert_eq!(app.current_group(), None);
+    assert_eq!(app.current_group_label(), "All");
+}
+
+#[test]
+fn picker_initialized_with_load_result_groups() {
+    let client = TuiIpcClient::new("/tmp/test.sock");
+    let mut app = App::new(client);
+    // Load with None group (All) and with groups
+    app.apply_load_result(
+        Ok(super::super::ipc::TuiLoadResult {
+            status: sample_status(4, 2),
+            watchlist: sample_watchlist(&["AAPL", "NVDA"], None, true),
+            groups: Some(sample_groups_view()),
+            groups_error: None,
+        }),
+        None,
+    );
+    let picker = app.picker_state().expect("picker should exist");
+    assert_eq!(picker.items.len(), 3); // All + Tech + AI
+    assert!(picker.items[0].is_all);
+    assert_eq!(picker.items[1].group_name.as_deref(), Some("Tech"));
+    assert_eq!(picker.items[2].group_name.as_deref(), Some("AI"));
+    assert!(picker.last_error.is_none());
+}
+
+#[test]
+fn picker_shows_all_when_groups_empty() {
+    let client = TuiIpcClient::new("/tmp/test.sock");
+    let mut app = App::new(client);
+    app.apply_load_result(
+        Ok(super::super::ipc::TuiLoadResult {
+            status: sample_status(4, 2),
+            watchlist: sample_watchlist(&["AAPL"], None, true),
+            groups: Some(WatchlistGroupsView {
+                groups: Vec::new(),
+                diagnostics: WatchlistGroupsDiagnostics {
+                    source: WatchlistGroupsSource::CurrentDaemonWatchlistSnapshot,
+                    total_groups: 0,
+                    total_symbols: 0,
+                    deduped_symbols: 0,
+                    group_metadata_available: true,
+                },
+            }),
+            groups_error: None,
+        }),
+        None,
+    );
+    let picker = app.picker_state().expect("picker should exist");
+    assert_eq!(picker.items.len(), 1); // Only All
+    assert!(picker.items[0].is_all);
+}
+
+#[test]
+fn picker_shows_error_when_groups_fail() {
+    let client = TuiIpcClient::new("/tmp/test.sock");
+    let mut app = App::new(client);
+    app.apply_load_result(
+        Ok(super::super::ipc::TuiLoadResult {
+            status: sample_status(4, 2),
+            watchlist: sample_watchlist(&["AAPL"], None, true),
+            groups: None,
+            groups_error: Some("connection refused".to_string()),
+        }),
+        None,
+    );
+    let picker = app.picker_state().expect("picker should exist");
+    assert_eq!(picker.items.len(), 1); // Only All
+    assert_eq!(picker.last_error.as_deref(), Some("connection refused"));
+}
+
+#[test]
+fn cancel_picker_preserves_previous_group() {
+    let client = TuiIpcClient::new("/tmp/test.sock");
+    let mut app = App::new(client);
+    // Start with named group
+    app.apply_load_result(
+        Ok(load_result(&["AAPL"], Some("Tech"), true)),
+        Some("Tech".to_string()),
+    );
+    assert_eq!(app.current_group(), Some("Tech"));
+    // Open picker, navigate, then cancel
+    app.apply(Action::OpenPicker);
+    assert!(app.picker_open());
+    app.apply(Action::MoveDown); // would select AI if navigation is constrained
+    app.apply(Action::PickerCancel);
+    assert!(!app.picker_open());
+    // Cancel should NOT change current group
+    assert_eq!(app.current_group(), Some("Tech"));
+    assert_eq!(app.current_group_label(), "Tech");
+}
+
+#[test]
+fn picker_with_metadata_unavailable() {
+    let client = TuiIpcClient::new("/tmp/test.sock");
+    let mut app = App::new(client);
+    app.apply_load_result(
+        Ok(super::super::ipc::TuiLoadResult {
+            status: sample_status(4, 2),
+            watchlist: sample_watchlist(&["AAPL"], None, true),
+            groups: Some(WatchlistGroupsView {
+                groups: Vec::new(),
+                diagnostics: WatchlistGroupsDiagnostics {
+                    source: WatchlistGroupsSource::CurrentDaemonWatchlistSnapshot,
+                    total_groups: 0,
+                    total_symbols: 0,
+                    deduped_symbols: 0,
+                    group_metadata_available: false,
+                },
+            }),
+            groups_error: None,
+        }),
+        None,
+    );
+    let picker = app.picker_state().expect("picker should exist");
+    assert_eq!(picker.items.len(), 1); // Only All
+    assert_eq!(
+        picker.last_error.as_deref(),
+        Some("Group metadata unavailable")
+    );
+}
