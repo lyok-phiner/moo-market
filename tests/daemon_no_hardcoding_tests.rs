@@ -72,6 +72,7 @@ const DAEMON_PRODUCTION: &[&str] = &[
     "src/daemon/service_types.rs",
     "src/daemon/service_watchlist.rs",
     "src/daemon/runtime_policy.rs",
+    "src/daemon/runtime_policy_time.rs",
     "src/daemon/lifecycle.rs",
     "src/daemon/fanout.rs",
     "src/daemon/view.rs",
