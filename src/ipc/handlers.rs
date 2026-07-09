@@ -4,7 +4,13 @@ use tokio::sync::{mpsc, Mutex};
 
 use crate::{
     daemon::{DaemonService, FeedLeaseOwner, SubscriberId, SubscriptionKey},
-    ipc::{IpcCodec, IpcMessage, IpcRequest, IpcResponse},
+    ipc::{
+        handlers_watchlist::{
+            handle_get_symbol_view, handle_get_watchlist, handle_get_watchlist_groups,
+            handle_get_watchlist_market_data_view, handle_get_watchlist_view,
+        },
+        IpcCodec, IpcMessage, IpcRequest, IpcResponse,
+    },
     MooError, SubType, WatchlistModifyOp,
 };
 
@@ -29,34 +35,13 @@ pub(crate) async fn handle_request(
                 .map_err(|_| MooError::Internal("outbound channel closed".into()))
         }
         IpcRequest::GetWatchlist { request_id } => {
-            tracing::info!(?request_id, "IPC GetWatchlist request");
-            outbound
-                .send(IpcMessage::Response(IpcResponse::WatchlistSnapshot {
-                    request_id,
-                    snapshot: service.watchlist_snapshot().await,
-                }))
-                .await
-                .map_err(|_| MooError::Internal("outbound channel closed".into()))
+            handle_get_watchlist(outbound, service, request_id).await
         }
         IpcRequest::GetWatchlistView { request_id } => {
-            tracing::info!(?request_id, "IPC GetWatchlistView request");
-            outbound
-                .send(IpcMessage::Response(IpcResponse::WatchlistView {
-                    request_id,
-                    view: service.watchlist_view().await,
-                }))
-                .await
-                .map_err(|_| MooError::Internal("outbound channel closed".into()))
+            handle_get_watchlist_view(outbound, service, request_id).await
         }
         IpcRequest::GetSymbolView { request_id, symbol } => {
-            tracing::info!(?request_id, symbol = ?symbol, "IPC GetSymbolView request");
-            outbound
-                .send(IpcMessage::Response(IpcResponse::SymbolView {
-                    request_id,
-                    view: service.symbol_view(symbol).await,
-                }))
-                .await
-                .map_err(|_| MooError::Internal("outbound channel closed".into()))
+            handle_get_symbol_view(outbound, service, request_id, symbol).await
         }
         IpcRequest::GetOrderBookView { request_id, symbol } => {
             tracing::info!(?request_id, symbol = ?symbol, "IPC GetOrderBookView request");
@@ -516,32 +501,13 @@ pub(crate) async fn handle_request(
             group_name,
             periods,
         } => {
-            tracing::info!(
-                ?request_id,
-                ?group_name,
-                periods = ?periods,
-                "IPC GetWatchlistMarketDataView request"
-            );
-            let view = service
-                .get_watchlist_market_data_view(group_name, periods)
-                .await;
-            outbound
-                .send(IpcMessage::Response(
-                    IpcResponse::WatchlistMarketDataViewResult { request_id, view },
-                ))
-                .await
-                .map_err(|_| MooError::Internal("outbound channel closed".into()))
+            handle_get_watchlist_market_data_view(
+                outbound, service, request_id, group_name, periods,
+            )
+            .await
         }
         IpcRequest::GetWatchlistGroups { request_id } => {
-            tracing::info!(?request_id, "IPC GetWatchlistGroups request");
-            let view = service.get_watchlist_groups().await;
-            outbound
-                .send(IpcMessage::Response(IpcResponse::WatchlistGroupsResult {
-                    request_id,
-                    view,
-                }))
-                .await
-                .map_err(|_| MooError::Internal("outbound channel closed".into()))
+            handle_get_watchlist_groups(outbound, service, request_id).await
         }
     }
 }

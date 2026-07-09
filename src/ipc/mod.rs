@@ -1,6 +1,7 @@
 pub mod codec;
 pub mod frame;
 mod handlers;
+mod handlers_watchlist;
 pub mod message;
 pub mod server;
 pub mod session;
