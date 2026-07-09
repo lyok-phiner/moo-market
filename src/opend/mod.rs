@@ -7,6 +7,7 @@ pub mod get_timeline;
 pub mod init_connect;
 pub mod market_state;
 pub mod rate_limit;
+mod rate_limit_policy;
 pub mod request_history_kline;
 pub mod requester;
 pub mod subscribe;
