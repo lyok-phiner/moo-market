@@ -12,6 +12,7 @@ pub mod request_history_kline;
 pub mod requester;
 pub mod subscribe;
 pub mod watchlist;
+mod watchlist_utf8;
 
 pub use get_basic_quote::{get_basic_quote, QOT_GET_BASIC_QOT_PROTO_ID};
 pub use get_kline::{
