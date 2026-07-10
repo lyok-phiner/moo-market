@@ -8,7 +8,7 @@ use crate::{
 
 use super::{market_state::to_proto_security, OpendRequester};
 
-pub const QOT_GET_TICKER_PROTO_ID: u32 = 3007;
+pub const QOT_GET_TICKER_PROTO_ID: u32 = 3010;
 
 pub const MAX_TICKER_REQUEST_LIMIT: i32 = 1000;
 
@@ -109,6 +109,11 @@ mod tests {
 
     fn test_security() -> Security {
         Security::new(Market::Us, "AAPL")
+    }
+
+    #[test]
+    fn ticker_protocol_id_is_3010() {
+        assert_eq!(QOT_GET_TICKER_PROTO_ID, 3010);
     }
 
     #[test]

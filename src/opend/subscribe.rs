@@ -105,7 +105,7 @@ fn kline_sub_type_to_i32(period: KlinePeriod) -> i32 {
 }
 
 pub const QOT_UPDATE_ORDER_BOOK_PROTO_ID: u32 = 3013;
-pub const QOT_UPDATE_TICKER_PROTO_ID: u32 = 3008;
+pub const QOT_UPDATE_TICKER_PROTO_ID: u32 = 3011;
 pub const QOT_UPDATE_KL_PROTO_ID: u32 = 3111;
 
 pub fn decode_ticker_push(
@@ -301,7 +301,7 @@ pub fn decode_kline_push(
 
 // ---- Timeline/RT push decoder (Phase 063) ----
 
-pub const QOT_UPDATE_RT_PROTO_ID: u32 = 3006;
+pub const QOT_UPDATE_RT_PROTO_ID: u32 = 3009;
 
 pub fn decode_timeline_push(
     packet: &crate::transport::codec::OpendPacket,

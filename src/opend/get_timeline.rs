@@ -8,7 +8,7 @@ use crate::{
 
 use super::{market_state::to_proto_security, OpendRequester};
 
-pub const QOT_GET_RT_PROTO_ID: u32 = 3101;
+pub const QOT_GET_RT_PROTO_ID: u32 = 3008;
 pub const MAX_TIMELINE_POINTS: usize = 1000;
 
 pub async fn get_timeline(
@@ -101,6 +101,11 @@ mod tests {
 
     fn test_security() -> Security {
         Security::new(Market::Us, "AAPL")
+    }
+
+    #[test]
+    fn rt_protocol_id_is_3008() {
+        assert_eq!(QOT_GET_RT_PROTO_ID, 3008);
     }
 
     #[test]
