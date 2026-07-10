@@ -54,20 +54,45 @@ impl DaemonService {
                 }
             }
 
-            // Candles
+            // K-line/candle periods are explicit daemon-owned request/response
+            // acquisition for this aggregate view. They do not depend on TUI-owned
+            // OpenD access or active streaming leases.
             let mut candles: Vec<crate::CandlesView> = Vec::new();
             for period in &periods {
-                let cv = self.candles_view(sym.clone(), *period, 100).await;
+                let cv = self
+                    .explicit_kline_request_view(sym.clone(), *period, 100)
+                    .await;
                 match cv.status {
                     crate::FeedDataStatus::Live
                     | crate::FeedDataStatus::SubscribedNoData
                     | crate::FeedDataStatus::Stale => {
+                        if cv.items.is_empty() {
+                            errors.push(crate::MarketDataViewError {
+                                scope: crate::MarketDataViewErrorScope::Candle(*period),
+                                message: "kline request returned no data; quota/permission/session possible".into(),
+                            });
+                        }
                         candles.push(cv);
                     }
-                    _ => {
+                    crate::FeedDataStatus::Failed => {
+                        candles.push(cv);
                         errors.push(crate::MarketDataViewError {
                             scope: crate::MarketDataViewErrorScope::Candle(*period),
-                            message: format!("candle fetch failed: {:?}", cv.status),
+                            message: "kline request failed; quota/permission/session possible"
+                                .into(),
+                        });
+                    }
+                    crate::FeedDataStatus::NotRequested => {
+                        errors.push(crate::MarketDataViewError {
+                            scope: crate::MarketDataViewErrorScope::Candle(*period),
+                            message: "kline request not attempted".into(),
+                        });
+                    }
+                    crate::FeedDataStatus::Subscribing => {
+                        candles.push(cv);
+                        errors.push(crate::MarketDataViewError {
+                            scope: crate::MarketDataViewErrorScope::Candle(*period),
+                            message: "kline request pending".into(),
                         });
                     }
                 }

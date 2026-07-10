@@ -100,62 +100,67 @@ impl DaemonService {
         ticker_view(security, ticker, requested, limit)
     }
 
-    pub async fn candles_view(
+    async fn fetch_candles_cache_if_missing(
         &self,
-        security: Security,
+        security: &Security,
         period: KlinePeriod,
         limit: usize,
-    ) -> CandlesView {
-        // Check cache first
+    ) -> Result<(), crate::MooError> {
         let has_cached = {
             let inner = self.inner.lock().await;
             inner
                 .candles_cache
                 .contains_key(&(security.clone(), period))
         };
+        if has_cached {
+            return Ok(());
+        }
 
-        if !has_cached {
-            // Fetch from OpenD on cache miss using Qot_RequestHistoryKL (3103)
-            let now = crate::daemon::runtime_policy::today_date_string();
-            let lookback = crate::daemon::runtime_policy::default_lookback_days_for_period(period);
-            let (begin, end) =
-                crate::daemon::runtime_policy::history_kline_date_range(&now, lookback);
-            let max_count = limit.min(1000) as i32;
-            match self
-                .client
-                .request_history_kline(security.clone(), period, &begin, &end, max_count)
-                .await
-            {
-                Ok(result) => {
-                    let candles: Vec<crate::CandleView> = result.candles;
-                    let get_result = crate::GetCandlesResult {
-                        security: security.clone(),
-                        period,
-                        candles,
-                        update_time: None,
-                        freshness: result.freshness,
-                    };
-                    let mut inner = self.inner.lock().await;
-                    inner
-                        .candles_cache
-                        .insert((security.clone(), period), get_result);
-                }
-                Err(err) => {
-                    tracing::warn!(
-                        ?security,
-                        ?period,
-                        error = %err,
-                        "GetCandlesView cache miss fetch failed; returning explicit error status"
-                    );
-                    return CandlesView {
-                        symbol: security,
-                        period,
-                        items: Vec::new(),
-                        freshness: None,
-                        status: crate::FeedDataStatus::Failed,
-                    };
-                }
-            }
+        let now = crate::daemon::runtime_policy::today_date_string();
+        let lookback = crate::daemon::runtime_policy::default_lookback_days_for_period(period);
+        let (begin, end) = crate::daemon::runtime_policy::history_kline_date_range(&now, lookback);
+        let max_count = limit.min(1000) as i32;
+        let result = self
+            .client
+            .request_history_kline(security.clone(), period, &begin, &end, max_count)
+            .await?;
+        let get_result = crate::GetCandlesResult {
+            security: security.clone(),
+            period,
+            candles: result.candles,
+            update_time: None,
+            freshness: result.freshness,
+        };
+        let mut inner = self.inner.lock().await;
+        inner
+            .candles_cache
+            .insert((security.clone(), period), get_result);
+        Ok(())
+    }
+
+    pub async fn candles_view(
+        &self,
+        security: Security,
+        period: KlinePeriod,
+        limit: usize,
+    ) -> CandlesView {
+        if let Err(err) = self
+            .fetch_candles_cache_if_missing(&security, period, limit)
+            .await
+        {
+            tracing::warn!(
+                ?security,
+                ?period,
+                error = %err,
+                "GetCandlesView cache miss fetch failed; returning explicit error status"
+            );
+            return CandlesView {
+                symbol: security,
+                period,
+                items: Vec::new(),
+                freshness: None,
+                status: crate::FeedDataStatus::Failed,
+            };
         }
 
         let inner = self.inner.lock().await;
@@ -164,6 +169,36 @@ impl DaemonService {
             .has_active_lease(&security, &MarketDataFeed::Kline { period });
         let candles = inner.candles_cache.get(&(security.clone(), period));
         candles_view(security, period, candles, requested, limit)
+    }
+
+    pub(super) async fn explicit_kline_request_view(
+        &self,
+        security: Security,
+        period: KlinePeriod,
+        limit: usize,
+    ) -> CandlesView {
+        if let Err(err) = self
+            .fetch_candles_cache_if_missing(&security, period, limit)
+            .await
+        {
+            tracing::warn!(
+                ?security,
+                ?period,
+                error = %err,
+                "MarketDataView explicit K-line request failed"
+            );
+            return CandlesView {
+                symbol: security,
+                period,
+                items: Vec::new(),
+                freshness: None,
+                status: crate::FeedDataStatus::Failed,
+            };
+        }
+
+        let inner = self.inner.lock().await;
+        let candles = inner.candles_cache.get(&(security.clone(), period));
+        candles_view(security, period, candles, true, limit)
     }
 
     #[doc(hidden)]

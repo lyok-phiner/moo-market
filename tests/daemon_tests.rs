@@ -8294,6 +8294,132 @@ async fn watchlist_market_data_view_does_not_mutate_restored() {
 }
 
 #[tokio::test]
+async fn watchlist_market_data_view_requests_configured_klines() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_watchlist(
+        vec![watchlist_group("RustTest")],
+        vec![("RustTest", vec![watchlist_item(us_aapl())])],
+    )
+    .await;
+    fake.set_history_results(vec![
+        history_result(us_aapl(), KlinePeriod::Min3, vec![candle("t3", "101")]),
+        history_result(us_aapl(), KlinePeriod::Min15, vec![candle("t15", "102")]),
+        history_result(us_aapl(), KlinePeriod::Min60, vec![candle("t60", "103")]),
+    ])
+    .await;
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        Arc::clone(&fake) as Arc<dyn DaemonQuoteClient>,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    service.refresh_watchlist_runtime().await.unwrap();
+
+    let result = service
+        .get_watchlist_market_data_view(
+            None,
+            vec![KlinePeriod::Min3, KlinePeriod::Min15, KlinePeriod::Min60],
+        )
+        .await;
+
+    let calls = fake.request_history_calls().await;
+    let periods: Vec<KlinePeriod> = calls.iter().map(|(_, period, _, _, _)| *period).collect();
+    assert_eq!(
+        periods,
+        vec![KlinePeriod::Min3, KlinePeriod::Min15, KlinePeriod::Min60]
+    );
+    assert!(calls
+        .iter()
+        .all(|(_, _, _, _, max_count)| *max_count == 100));
+    let entry = &result.view.results[0];
+    assert_eq!(entry.candles.len(), 3);
+    assert!(entry
+        .candles
+        .iter()
+        .all(|view| matches!(view.status, moo::FeedDataStatus::Live)));
+    assert!(entry.candles.iter().all(|view| view.items.len() == 1));
+    assert!(entry
+        .errors
+        .iter()
+        .all(|error| !error.message.contains("NotRequested")));
+}
+
+#[tokio::test]
+async fn watchlist_market_data_view_keeps_partial_results_on_kline_failure() {
+    let fake = Arc::new(FakeQuoteClient {
+        fail_request_history_kline: std::sync::atomic::AtomicBool::new(true),
+        ..Default::default()
+    });
+    fake.set_watchlist(
+        vec![watchlist_group("RustTest")],
+        vec![("RustTest", vec![watchlist_item(us_aapl())])],
+    )
+    .await;
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        Arc::clone(&fake) as Arc<dyn DaemonQuoteClient>,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    service.refresh_watchlist_runtime().await.unwrap();
+
+    let result = service
+        .get_watchlist_market_data_view(None, vec![KlinePeriod::Min3])
+        .await;
+
+    assert_eq!(result.symbol_count, 1);
+    let entry = &result.view.results[0];
+    assert_eq!(entry.candles.len(), 1);
+    assert!(matches!(
+        entry.candles[0].status,
+        moo::FeedDataStatus::Failed
+    ));
+    assert!(entry.errors.iter().any(|error| {
+        matches!(
+            error.scope,
+            moo::MarketDataViewErrorScope::Candle(KlinePeriod::Min3)
+        ) && error.message.contains("kline request failed")
+            && error.message.contains("quota/permission/session possible")
+    }));
+}
+
+#[tokio::test]
+async fn watchlist_market_data_view_classifies_empty_kline_result() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_watchlist(
+        vec![watchlist_group("RustTest")],
+        vec![("RustTest", vec![watchlist_item(us_aapl())])],
+    )
+    .await;
+    fake.set_history_results(vec![history_result(
+        us_aapl(),
+        KlinePeriod::Min3,
+        Vec::new(),
+    )])
+    .await;
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        Arc::clone(&fake) as Arc<dyn DaemonQuoteClient>,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    service.refresh_watchlist_runtime().await.unwrap();
+
+    let result = service
+        .get_watchlist_market_data_view(None, vec![KlinePeriod::Min3])
+        .await;
+
+    let entry = &result.view.results[0];
+    assert_eq!(entry.candles.len(), 1);
+    assert!(matches!(entry.candles[0].status, moo::FeedDataStatus::Live));
+    assert!(entry.candles[0].items.is_empty());
+    assert!(entry.errors.iter().any(|error| {
+        matches!(
+            error.scope,
+            moo::MarketDataViewErrorScope::Candle(KlinePeriod::Min3)
+        ) && error.message.contains("kline request returned no data")
+            && error.message.contains("quota/permission/session possible")
+    }));
+}
+
+#[tokio::test]
 async fn watchlist_market_data_view_carries_quote_display_unchanged() {
     let fake = Arc::new(FakeQuoteClient::default());
     fake.set_watchlist(
