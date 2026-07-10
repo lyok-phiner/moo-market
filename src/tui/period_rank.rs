@@ -9,10 +9,10 @@ pub const RANK_REFRESH_INTERVAL_MS: u64 = 5_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RankMovement {
-    New,
-    Up(u32),
-    Down(u32),
-    Unchanged,
+    New { current: u32 },
+    Up { previous: u32, current: u32 },
+    Down { previous: u32, current: u32 },
+    Unchanged { rank: u32 },
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -48,7 +48,7 @@ impl PeriodRankWorkflow {
         self.movements
             .get(security)
             .copied()
-            .unwrap_or(RankMovement::New)
+            .unwrap_or(RankMovement::New { current: 0 })
     }
     pub fn record_success(&mut self, result: PeriodRankResult, now: Instant) {
         self.movements = result
@@ -56,14 +56,18 @@ impl PeriodRankWorkflow {
             .iter()
             .map(|entry| {
                 let movement = match self.previous_successful_ranks.get(&entry.security) {
-                    None => RankMovement::New,
-                    Some(previous) if *previous > entry.rank => {
-                        RankMovement::Up(*previous - entry.rank)
-                    }
-                    Some(previous) if *previous < entry.rank => {
-                        RankMovement::Down(entry.rank - *previous)
-                    }
-                    Some(_) => RankMovement::Unchanged,
+                    None => RankMovement::New {
+                        current: entry.rank,
+                    },
+                    Some(previous) if *previous > entry.rank => RankMovement::Up {
+                        previous: *previous,
+                        current: entry.rank,
+                    },
+                    Some(previous) if *previous < entry.rank => RankMovement::Down {
+                        previous: *previous,
+                        current: entry.rank,
+                    },
+                    Some(_) => RankMovement::Unchanged { rank: entry.rank },
                 };
                 (entry.security.clone(), movement)
             })
@@ -116,20 +120,30 @@ impl PeriodRankPanelState {
     }
     pub fn title_suffix(&self, next_refresh_at: Option<Instant>, now: Instant) -> String {
         match self {
-            Self::Loading => "loading".into(),
+            Self::Loading => "Updated: loading · Showing: 0 / 0".into(),
             Self::Ready {
-                updated_unix_secs, ..
+                result,
+                updated_unix_secs,
+                ..
             } => format!(
-                "updated {} · next {}s",
+                "Updated: {} · Showing: {} / {} · Next: {}s",
                 hhmmss(*updated_unix_secs),
+                result.entries.len(),
+                result.all_count,
                 countdown(next_refresh_at, now)
             ),
             Self::Stale {
+                result,
                 updated_unix_secs,
                 error,
                 ..
-            } => format!("stale since {}: {error}", hhmmss(*updated_unix_secs)),
-            Self::Error(error) => format!("error: {error}"),
+            } => format!(
+                "Updated: {} · Showing: {} / {} · STALE: {error}",
+                hhmmss(*updated_unix_secs),
+                result.entries.len(),
+                result.all_count
+            ),
+            Self::Error(error) => format!("Updated: unavailable · Showing: 0 / 0 · Error: {error}"),
         }
     }
 }
@@ -143,12 +157,7 @@ fn countdown(deadline: Option<Instant>, now: Instant) -> u64 {
 }
 fn hhmmss(secs: u64) -> String {
     let day = secs % 86_400;
-    format!(
-        "{:02}:{:02}:{:02} UTC",
-        day / 3600,
-        (day / 60) % 60,
-        day % 60
-    )
+    format!("{:02}:{:02}:{:02}", day / 3600, (day / 60) % 60, day % 60)
 }
 
 #[cfg(test)]
@@ -178,19 +187,25 @@ mod tests {
         w.record_success(result(&[("B", 1), ("A", 2), ("C", 3), ("D", 4)]), now);
         assert_eq!(
             w.movement(&Security::new(Market::Us, "B")),
-            RankMovement::Up(1)
+            RankMovement::Up {
+                previous: 2,
+                current: 1
+            }
         );
         assert_eq!(
             w.movement(&Security::new(Market::Us, "A")),
-            RankMovement::Down(1)
+            RankMovement::Down {
+                previous: 1,
+                current: 2
+            }
         );
         assert_eq!(
             w.movement(&Security::new(Market::Us, "C")),
-            RankMovement::Unchanged
+            RankMovement::Unchanged { rank: 3 }
         );
         assert_eq!(
             w.movement(&Security::new(Market::Us, "D")),
-            RankMovement::New
+            RankMovement::New { current: 4 }
         );
     }
     #[test]
@@ -202,17 +217,28 @@ mod tests {
         w.record_success(result(&[("A", 1)]), now);
         assert_eq!(
             w.movement(&Security::new(Market::Us, "A")),
-            RankMovement::Up(1)
+            RankMovement::Up {
+                previous: 2,
+                current: 1
+            }
         );
     }
     #[test]
-    fn title_shows_last_successful_update() {
+    fn showing_count_uses_all_count() {
         let mut w = PeriodRankWorkflow::default();
         let now = Instant::now();
-        w.record_success(result(&[("A", 1)]), now);
-        assert!(w
+        let mut ranked = result(&[("A", 1)]);
+        ranked.all_count = 6_429;
+        w.record_success(ranked, now);
+        let title = w
             .panel
-            .title_suffix(Some(now + Duration::from_secs(5)), now)
-            .contains("updated"));
+            .title_suffix(Some(now + Duration::from_secs(5)), now);
+        assert!(title.contains("Updated:"));
+        assert!(title.contains("Showing: 1 / 6429"));
+    }
+
+    #[test]
+    fn rank_refresh_still_5_seconds() {
+        assert_eq!(RANK_REFRESH_INTERVAL_MS, 5_000);
     }
 }

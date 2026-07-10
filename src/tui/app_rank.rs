@@ -18,15 +18,20 @@ impl App {
             .title_suffix(self.period_rank_next_refresh_at, now)
     }
     pub fn rank_symbol_is_watchlist_member(&self, security: &crate::Security) -> bool {
-        let market = match &security.market {
-            crate::Market::Us => "US",
-            crate::Market::Hk => "HK",
-            crate::Market::Cn => "CN",
-            crate::Market::Unknown(value) => value,
-        };
-        let label = format!("{market}.{}", security.code);
+        let label = format_security(security);
         self.current_model()
             .is_some_and(|model| model.rows.iter().any(|row| row.symbol == label))
+    }
+    pub fn rank_symbol_is_live(&self, security: &crate::Security) -> bool {
+        let label = format_security(security);
+        self.current_model().is_some_and(|model| {
+            model.rows.iter().any(|row| {
+                row.symbol == label && row.live_state == crate::tui::model::LiveRowState::Live
+            })
+        })
+    }
+    pub fn rank_symbol_is_current_detail(&self, security: &crate::Security) -> bool {
+        self.selected_security().as_ref() == Some(security)
     }
     pub(super) fn refresh_period_rank_now(&mut self) {
         let now = Instant::now();
@@ -64,4 +69,14 @@ impl App {
             self.refresh_period_rank_now();
         }
     }
+}
+
+fn format_security(security: &crate::Security) -> String {
+    let market = match &security.market {
+        crate::Market::Us => "US",
+        crate::Market::Hk => "HK",
+        crate::Market::Cn => "CN",
+        crate::Market::Unknown(value) => value,
+    };
+    format!("{market}.{}", security.code)
 }

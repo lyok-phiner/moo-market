@@ -19,6 +19,22 @@ fn us_aapl() -> Security {
     Security::new(Market::Us, "AAPL")
 }
 
+#[test]
+fn live_marker_reflects_tracking_state_and_detail_marker_tracks_selection() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL", "NVDA"], None)), None);
+    assert!(app.rank_symbol_is_watchlist_member(&us_aapl()));
+    assert!(!app.rank_symbol_is_live(&us_aapl()));
+    assert!(app.rank_symbol_is_current_detail(&us_aapl()));
+
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::InitialSymbolView(symbol_view("101", "2026-07-10 12:00:00")),
+    );
+    assert!(app.rank_symbol_is_live(&us_aapl()));
+    assert!(!app.rank_symbol_is_current_detail(&Security::new(Market::Us, "NVDA")));
+}
+
 fn symbol_view(price: &str, update_time: &str) -> SymbolView {
     SymbolView {
         symbol: us_aapl(),

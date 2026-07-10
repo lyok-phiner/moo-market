@@ -459,7 +459,7 @@ fn tui_header_no_long_command_prompt_list_in_render_source() {
 }
 
 #[test]
-fn rank_workflow_is_local_discovery_only_and_render_does_not_refresh() {
+fn workflow_preserves_live_first_boundary_and_no_auto_subscription_from_rank() {
     let workflow = read(&repo_root().join("src/tui/period_rank.rs"));
     let rank_render = read(&repo_root().join("src/tui/render_rank.rs"));
     let app_rank = read(&repo_root().join("src/tui/app_rank.rs"));
@@ -471,6 +471,17 @@ fn rank_workflow_is_local_discovery_only_and_render_does_not_refresh() {
     assert!(app_rank.contains("RANK_REFRESH_INTERVAL_MS"));
     assert!(!app_rank.contains("GetSnapshot"));
     assert!(!live.contains("PeriodRank"));
+    assert!(!app_rank.contains("start_live_watchlist_updates"));
+    assert!(!app_rank.contains("EnsureSymbolFeeds"));
+}
+
+#[test]
+fn no_auto_watchlist_mutation_from_rank() {
+    let actions = read(&repo_root().join("src/tui/app_actions.rs"));
+    let rank = read(&repo_root().join("src/tui/app_rank.rs"));
+    assert!(actions.contains("Action::AddSelectedRankToWatchlist"));
+    assert!(actions.contains("add_symbols_to_custom_group"));
+    assert!(!rank.contains("add_symbols_to_custom_group"));
 }
 
 #[test]

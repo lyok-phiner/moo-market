@@ -14,14 +14,16 @@ use crate::{
 };
 
 const RANK_WIDTH: usize = 4;
+const DETAIL_WIDTH: usize = 2;
 const MEMBER_WIDTH: usize = 2;
+const LIVE_WIDTH: usize = 5;
 const LAST_WIDTH: usize = 10;
 const CHANGE_WIDTH: usize = 8;
-const MOVE_WIDTH: usize = 5;
+const MOVE_WIDTH: usize = 18;
 
 pub(super) fn render_rank_panel(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::Rect) {
     let title = format!(
-        "US 5m Gainers Top 50 — {}",
+        "US 5m Top50 — {}",
         app.period_rank_title_suffix(std::time::Instant::now())
     );
     match app.period_rank() {
@@ -54,9 +56,19 @@ fn render_rows(
             Style::default()
         };
         Row::new(vec![
+            Cell::from(if app.rank_symbol_is_current_detail(&entry.security) {
+                "▶"
+            } else {
+                ""
+            }),
             Cell::from(right(&entry.rank.to_string(), RANK_WIDTH)),
             Cell::from(if app.rank_symbol_is_watchlist_member(&entry.security) {
                 "W"
+            } else {
+                ""
+            }),
+            Cell::from(if app.rank_symbol_is_live(&entry.security) {
+                "LIVE"
             } else {
                 ""
             }),
@@ -80,8 +92,10 @@ fn render_rows(
 
 fn header() -> Row<'static> {
     Row::new(vec![
+        Cell::from("▶"),
         Cell::from(right("#", RANK_WIDTH)),
         Cell::from("W"),
+        Cell::from("LIVE"),
         Cell::from("Symbol"),
         Cell::from(right("Last", LAST_WIDTH)),
         Cell::from(right("5m%", CHANGE_WIDTH)),
@@ -90,10 +104,12 @@ fn header() -> Row<'static> {
     .style(Style::default().add_modifier(Modifier::BOLD))
 }
 
-fn constraints() -> [Constraint; 6] {
+fn constraints() -> [Constraint; 8] {
     [
+        Constraint::Length(DETAIL_WIDTH as u16),
         Constraint::Length(RANK_WIDTH as u16),
         Constraint::Length(MEMBER_WIDTH as u16),
+        Constraint::Length(LIVE_WIDTH as u16),
         Constraint::Min(10),
         Constraint::Length(LAST_WIDTH as u16),
         Constraint::Length(CHANGE_WIDTH as u16),
@@ -160,10 +176,14 @@ fn format_percent(value: f64) -> String {
 
 fn format_movement(movement: RankMovement) -> String {
     match movement {
-        RankMovement::New => "NEW".into(),
-        RankMovement::Up(amount) => format!("↑{amount}"),
-        RankMovement::Down(amount) => format!("↓{amount}"),
-        RankMovement::Unchanged => "-".into(),
+        RankMovement::New { current } => format!("NEW → {current}"),
+        RankMovement::Up { previous, current } => {
+            format!("{previous} → {current} ↑{}", previous - current)
+        }
+        RankMovement::Down { previous, current } => {
+            format!("{previous} → {current} ↓{}", current - previous)
+        }
+        RankMovement::Unchanged { rank } => format!("{rank} → {rank} -"),
     }
 }
 
@@ -187,9 +207,24 @@ mod tests {
         assert_eq!(format_percent(-1.234), "-1.23%");
         assert_eq!(format_percent(0.0), "0.00%");
         assert_eq!(right("+1.23%", CHANGE_WIDTH), "  +1.23%");
-        assert_eq!(format_movement(RankMovement::New), "NEW");
-        assert_eq!(format_movement(RankMovement::Up(3)), "↑3");
-        assert_eq!(format_movement(RankMovement::Down(2)), "↓2");
-        assert_eq!(format_movement(RankMovement::Unchanged), "-");
+        assert_eq!(format_movement(RankMovement::New { current: 4 }), "NEW → 4");
+        assert_eq!(
+            format_movement(RankMovement::Up {
+                previous: 5,
+                current: 2
+            }),
+            "5 → 2 ↑3"
+        );
+        assert_eq!(
+            format_movement(RankMovement::Down {
+                previous: 2,
+                current: 4
+            }),
+            "2 → 4 ↓2"
+        );
+        assert_eq!(
+            format_movement(RankMovement::Unchanged { rank: 3 }),
+            "3 → 3 -"
+        );
     }
 }
