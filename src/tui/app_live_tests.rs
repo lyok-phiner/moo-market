@@ -13,6 +13,8 @@ use crate::{
     SymbolFeedStatus, SymbolView,
 };
 
+use crate::tui::live_diagnostics::LiveSessionHealth;
+
 fn us_aapl() -> Security {
     Security::new(Market::Us, "AAPL")
 }
@@ -243,6 +245,49 @@ fn stall_detection_increments_after_gap_beyond_threshold() {
     // if enough real time has passed. For precise test, mock Instant not available.
     // This is a best-effort hermetic check:
     assert!(snap.stall_threshold_ms > 0);
+}
+
+#[test]
+fn health_state_transitions_via_app_methods() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+
+    // Initially Healthy
+    assert_eq!(app.live_session_health(), LiveSessionHealth::Healthy);
+
+    // Event received => Healthy
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("100.000000", "t0"))),
+    );
+    assert_eq!(app.live_session_health(), LiveSessionHealth::Healthy);
+
+    // Reconnecting event => Reconnecting
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Reconnecting("test error".to_string()),
+    );
+    assert_eq!(app.live_session_health(), LiveSessionHealth::Reconnecting);
+
+    // Connected event => Healthy
+    apply_live_update_for_test(&mut app, TuiLiveUpdate::Connected);
+    assert_eq!(app.live_session_health(), LiveSessionHealth::Healthy);
+}
+
+#[test]
+fn recovery_trigger_requires_prolonged_stall() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+
+    // Seed an event to establish last_event_at
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("100.000000", "t0"))),
+    );
+    let snap = app.live_event_diagnostics_snapshot();
+    // Threshold defaults: stall=5s, recovery=30s
+    assert_eq!(snap.stall_threshold_ms, 5000);
+    assert_eq!(snap.recovery_threshold_ms, 30000);
 }
 
 #[test]

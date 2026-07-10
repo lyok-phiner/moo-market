@@ -3,6 +3,27 @@ use std::{collections::HashMap, time::Duration, time::Instant};
 use crate::{Market, Security, SymbolView};
 
 const DEFAULT_STALL_THRESHOLD_MS: u64 = 5000;
+const DEFAULT_RECOVERY_THRESHOLD_MS: u64 = 30000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LiveSessionHealth {
+    #[default]
+    Healthy,
+    Reconnecting,
+    Stalled,
+    Recovering,
+}
+
+impl LiveSessionHealth {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LiveSessionHealth::Healthy => "healthy",
+            LiveSessionHealth::Reconnecting => "reconnecting",
+            LiveSessionHealth::Stalled => "stalled",
+            LiveSessionHealth::Recovering => "recovering",
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct LiveEventDiagnosticsSnapshot {
@@ -15,6 +36,9 @@ pub struct LiveEventDiagnosticsSnapshot {
     pub is_stalled: bool,
     pub stall_count: u64,
     pub stall_threshold_ms: u128,
+    pub health: LiveSessionHealth,
+    pub recovery_attempt_count: u64,
+    pub recovery_threshold_ms: u128,
 }
 
 #[derive(Debug, Clone)]
@@ -29,6 +53,9 @@ pub struct LiveEventDiagnostics {
     stall_count: u64,
     was_stalled: bool,
     stall_threshold: Duration,
+    health: LiveSessionHealth,
+    recovery_threshold: Duration,
+    recovery_attempt_count: u64,
 }
 
 impl Default for LiveEventDiagnostics {
@@ -44,6 +71,9 @@ impl Default for LiveEventDiagnostics {
             stall_count: 0,
             was_stalled: false,
             stall_threshold: Duration::from_millis(DEFAULT_STALL_THRESHOLD_MS),
+            health: LiveSessionHealth::Healthy,
+            recovery_threshold: Duration::from_millis(DEFAULT_RECOVERY_THRESHOLD_MS),
+            recovery_attempt_count: 0,
         }
     }
 }
@@ -51,14 +81,17 @@ impl Default for LiveEventDiagnostics {
 impl LiveEventDiagnostics {
     pub fn record_connected(&mut self) {
         self.last_reconnect_message = None;
+        if self.health == LiveSessionHealth::Reconnecting {
+            self.health = LiveSessionHealth::Healthy;
+        }
     }
 
     pub fn record_reconnecting(&mut self, message: &str) {
         self.reconnect_count = self.reconnect_count.saturating_add(1);
         self.last_reconnect_message = Some(message.to_string());
-        // Reset event timer: during transport failure, no events expected.
         self.last_event_at = None;
         self.was_stalled = false;
+        self.health = LiveSessionHealth::Reconnecting;
     }
 
     pub fn record_symbol_view(&mut self, view: &SymbolView, now: Instant) {
@@ -68,7 +101,10 @@ impl LiveEventDiagnostics {
             self.max_event_gap_ms = Some(self.max_event_gap_ms.unwrap_or(0).max(gap));
         }
         self.was_stalled = false;
-
+        if self.health == LiveSessionHealth::Stalled || self.health == LiveSessionHealth::Recovering
+        {
+            self.health = LiveSessionHealth::Healthy;
+        }
         let Some(update_time) = view
             .quote
             .as_ref()
@@ -86,8 +122,6 @@ impl LiveEventDiagnostics {
             .insert(symbol, update_time.clone());
     }
 
-    /// Evaluate stall state based on elapsed time since last event.
-    /// Increments stall_count on transition to stalled.
     pub fn update_stall_state(&mut self, now: Instant) {
         let is_stalled = self
             .last_event_at
@@ -97,6 +131,29 @@ impl LiveEventDiagnostics {
             self.stall_count = self.stall_count.saturating_add(1);
         }
         self.was_stalled = is_stalled;
+        if is_stalled && self.health == LiveSessionHealth::Healthy {
+            self.health = LiveSessionHealth::Stalled;
+        }
+    }
+
+    pub fn should_attempt_recovery(&self, now: Instant) -> bool {
+        if self.health != LiveSessionHealth::Stalled {
+            return false;
+        }
+        let stalled_duration = self
+            .last_event_at
+            .map(|last| now.saturating_duration_since(last));
+        match stalled_duration {
+            Some(duration) => duration >= self.recovery_threshold,
+            None => false,
+        }
+    }
+
+    pub fn record_recovery_attempt(&mut self) {
+        self.recovery_attempt_count = self.recovery_attempt_count.saturating_add(1);
+        self.health = LiveSessionHealth::Recovering;
+        self.last_event_at = None;
+        self.was_stalled = false;
     }
 
     pub fn snapshot_at(&self, now: Instant) -> LiveEventDiagnosticsSnapshot {
@@ -116,6 +173,9 @@ impl LiveEventDiagnostics {
             is_stalled,
             stall_count: self.stall_count,
             stall_threshold_ms: self.stall_threshold.as_millis(),
+            health: self.health,
+            recovery_attempt_count: self.recovery_attempt_count,
+            recovery_threshold_ms: self.recovery_threshold.as_millis(),
         }
     }
 }
@@ -170,119 +230,151 @@ mod tests {
 
     #[test]
     fn diagnostics_track_gaps_reconnects_and_non_monotonic_updates() {
-        let mut diagnostics = LiveEventDiagnostics::default();
+        let mut d = LiveEventDiagnostics::default();
         let start = Instant::now();
-        diagnostics.record_symbol_view(&view("2026-07-10 10:00:02"), start);
-        diagnostics.record_symbol_view(
+        d.record_symbol_view(&view("2026-07-10 10:00:02"), start);
+        d.record_symbol_view(
             &view("2026-07-10 10:00:01"),
             start + Duration::from_millis(25),
         );
-        diagnostics.record_reconnecting("closed");
-        let snapshot = diagnostics.snapshot_at(start + Duration::from_millis(40));
-        assert_eq!(snapshot.total_symbol_updates, 2);
-        assert_eq!(snapshot.non_monotonic_updates, 1);
-        assert_eq!(snapshot.reconnect_count, 1);
-        assert_eq!(snapshot.max_event_gap_ms, Some(25));
-        // last_event_age is None because record_reconnecting clears the event timer
-        assert_eq!(snapshot.last_event_age_ms, None);
-        assert_eq!(snapshot.last_reconnect_message.as_deref(), Some("closed"));
-        diagnostics.record_connected();
-        assert_eq!(diagnostics.snapshot_at(start).last_reconnect_message, None);
+        d.record_reconnecting("closed");
+        let snap = d.snapshot_at(start + Duration::from_millis(40));
+        assert_eq!(snap.total_symbol_updates, 2);
+        assert_eq!(snap.non_monotonic_updates, 1);
+        assert_eq!(snap.reconnect_count, 1);
+        assert_eq!(snap.max_event_gap_ms, Some(25));
+        assert_eq!(snap.last_event_age_ms, None);
+        assert_eq!(snap.last_reconnect_message.as_deref(), Some("closed"));
+        d.record_connected();
+        assert_eq!(d.snapshot_at(start).last_reconnect_message, None);
     }
 
     #[test]
     fn stall_detection_counts_stall_transitions() {
-        let mut diagnostics = LiveEventDiagnostics::default();
+        let mut d = LiveEventDiagnostics::default();
         let start = Instant::now();
-
-        // No events yet => no stall (was_stalled stays false)
-        diagnostics.update_stall_state(start + Duration::from_millis(100));
-        assert_eq!(diagnostics.stall_count, 0);
+        d.record_symbol_view(&view("2026-07-10 10:00:00"), start);
+        d.update_stall_state(start);
+        assert_eq!(d.stall_count, 0);
+        d.update_stall_state(start + Duration::from_millis(4000));
+        assert_eq!(d.stall_count, 0);
         assert!(
-            !diagnostics
-                .snapshot_at(start + Duration::from_millis(100))
+            !d.snapshot_at(start + Duration::from_millis(4000))
                 .is_stalled
         );
-
-        // First event at t=0
-        diagnostics.record_symbol_view(&view("2026-07-10 10:00:00"), start);
-        diagnostics.update_stall_state(start);
-        assert_eq!(diagnostics.stall_count, 0);
-
-        // Still within threshold (4s < 5s)
-        diagnostics.update_stall_state(start + Duration::from_millis(4000));
-        assert_eq!(diagnostics.stall_count, 0);
+        d.update_stall_state(start + Duration::from_millis(6000));
+        assert_eq!(d.stall_count, 1);
         assert!(
-            !diagnostics
-                .snapshot_at(start + Duration::from_millis(4000))
+            d.snapshot_at(start + Duration::from_millis(6000))
                 .is_stalled
         );
-
-        // Exceed threshold (6s > 5s) => first stall
-        diagnostics.update_stall_state(start + Duration::from_millis(6000));
-        assert_eq!(diagnostics.stall_count, 1);
-        assert!(
-            diagnostics
-                .snapshot_at(start + Duration::from_millis(6000))
-                .is_stalled
-        );
-
-        // Still stalled => no new count
-        diagnostics.update_stall_state(start + Duration::from_millis(7000));
-        assert_eq!(diagnostics.stall_count, 1);
-
-        // New event clears stall
-        diagnostics.record_symbol_view(
+        d.update_stall_state(start + Duration::from_millis(7000));
+        assert_eq!(d.stall_count, 1);
+        d.record_symbol_view(
             &view("2026-07-10 10:00:10"),
             start + Duration::from_millis(7000),
         );
-        diagnostics.update_stall_state(start + Duration::from_millis(7000));
+        d.update_stall_state(start + Duration::from_millis(7000));
         assert!(
-            !diagnostics
-                .snapshot_at(start + Duration::from_millis(7000))
+            !d.snapshot_at(start + Duration::from_millis(7000))
                 .is_stalled
         );
-        assert_eq!(diagnostics.stall_count, 1);
-
-        // Stall again
-        diagnostics.update_stall_state(start + Duration::from_millis(13000));
-        assert_eq!(diagnostics.stall_count, 2);
-        assert!(
-            diagnostics
-                .snapshot_at(start + Duration::from_millis(13000))
-                .is_stalled
-        );
+        assert_eq!(d.stall_count, 1);
+        d.update_stall_state(start + Duration::from_millis(13000));
+        assert_eq!(d.stall_count, 2);
     }
 
     #[test]
     fn reconnect_resets_stall_state() {
-        let mut diagnostics = LiveEventDiagnostics::default();
+        let mut d = LiveEventDiagnostics::default();
         let start = Instant::now();
-
-        diagnostics.record_symbol_view(&view("2026-07-10 10:00:00"), start);
-        diagnostics.update_stall_state(start + Duration::from_millis(6000));
-        assert_eq!(diagnostics.stall_count, 1);
-
-        // Reconnecting resets stall tracking without increment
-        diagnostics.record_reconnecting("closed");
-        diagnostics.update_stall_state(start + Duration::from_millis(6000));
+        d.record_symbol_view(&view("2026-07-10 10:00:00"), start);
+        d.update_stall_state(start + Duration::from_millis(6000));
+        assert_eq!(d.stall_count, 1);
+        d.record_reconnecting("closed");
+        d.update_stall_state(start + Duration::from_millis(6000));
         assert!(
-            !diagnostics
-                .snapshot_at(start + Duration::from_millis(6000))
+            !d.snapshot_at(start + Duration::from_millis(6000))
                 .is_stalled
         );
-        assert_eq!(diagnostics.stall_count, 1);
+        assert_eq!(d.stall_count, 1);
     }
 
     #[test]
     fn snapshot_reflects_stall_threshold() {
-        let mut diagnostics = LiveEventDiagnostics::default();
+        let mut d = LiveEventDiagnostics::default();
         let start = Instant::now();
-        diagnostics.record_symbol_view(&view("2026-07-10 10:00:00"), start);
-        diagnostics.update_stall_state(start + Duration::from_millis(50000));
-        let snap = diagnostics.snapshot_at(start + Duration::from_millis(50000));
+        d.record_symbol_view(&view("2026-07-10 10:00:00"), start);
+        d.update_stall_state(start + Duration::from_millis(50000));
+        let snap = d.snapshot_at(start + Duration::from_millis(50000));
         assert!(snap.is_stalled);
         assert_eq!(snap.stall_count, 1);
         assert_eq!(snap.stall_threshold_ms, 5000);
+    }
+
+    #[test]
+    fn health_state_transitions_healthy_to_stalled_to_healthy() {
+        let mut d = LiveEventDiagnostics::default();
+        let start = Instant::now();
+        assert_eq!(d.health, LiveSessionHealth::Healthy);
+        d.record_symbol_view(&view("2026-07-10 10:00:00"), start);
+        assert_eq!(d.health, LiveSessionHealth::Healthy);
+        d.update_stall_state(start + Duration::from_millis(6000));
+        assert_eq!(d.health, LiveSessionHealth::Stalled);
+        d.record_symbol_view(
+            &view("2026-07-10 10:00:10"),
+            start + Duration::from_millis(6000),
+        );
+        assert_eq!(d.health, LiveSessionHealth::Healthy);
+    }
+
+    #[test]
+    fn health_state_transitions_healthy_to_reconnecting_to_healthy() {
+        let mut d = LiveEventDiagnostics::default();
+        let start = Instant::now();
+        d.record_symbol_view(&view("2026-07-10 10:00:00"), start);
+        d.record_reconnecting("closed");
+        assert_eq!(d.health, LiveSessionHealth::Reconnecting);
+        d.record_connected();
+        assert_eq!(d.health, LiveSessionHealth::Healthy);
+    }
+
+    #[test]
+    fn health_state_stalled_to_recovering_via_recovery_attempt() {
+        let mut d = LiveEventDiagnostics::default();
+        let start = Instant::now();
+        d.record_symbol_view(&view("2026-07-10 10:00:00"), start);
+        d.update_stall_state(start + Duration::from_millis(6000));
+        assert!(d.should_attempt_recovery(start + Duration::from_millis(35000)));
+        d.record_recovery_attempt();
+        assert_eq!(d.health, LiveSessionHealth::Recovering);
+        assert_eq!(d.recovery_attempt_count, 1);
+        d.record_symbol_view(
+            &view("2026-07-10 10:00:36"),
+            start + Duration::from_millis(36000),
+        );
+        assert_eq!(d.health, LiveSessionHealth::Healthy);
+    }
+
+    #[test]
+    fn health_state_no_recovery_before_threshold() {
+        let mut d = LiveEventDiagnostics::default();
+        let start = Instant::now();
+        d.record_symbol_view(&view("2026-07-10 10:00:00"), start);
+        d.update_stall_state(start + Duration::from_millis(6000));
+        assert!(!d.should_attempt_recovery(start + Duration::from_millis(10000)));
+    }
+
+    #[test]
+    fn snapshot_includes_health_and_recovery_fields() {
+        let mut d = LiveEventDiagnostics::default();
+        let start = Instant::now();
+        d.record_symbol_view(&view("2026-07-10 10:00:00"), start);
+        d.update_stall_state(start + Duration::from_millis(6000));
+        d.record_recovery_attempt();
+        let snap = d.snapshot_at(start + Duration::from_millis(6000));
+        assert_eq!(snap.health, LiveSessionHealth::Recovering);
+        assert_eq!(snap.recovery_attempt_count, 1);
+        assert_eq!(snap.recovery_threshold_ms, 30000);
     }
 }

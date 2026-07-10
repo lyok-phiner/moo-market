@@ -188,6 +188,10 @@ impl App {
         self.live_event_diagnostics.snapshot_at(Instant::now())
     }
 
+    pub fn live_session_health(&self) -> crate::tui::live_diagnostics::LiveSessionHealth {
+        self.live_event_diagnostics_snapshot().health
+    }
+
     pub fn drain_live_updates_for_probe(&mut self) -> bool {
         self.drain_live_updates()
     }

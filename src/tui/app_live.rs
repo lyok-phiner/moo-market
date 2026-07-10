@@ -48,7 +48,20 @@ impl App {
         }
         self.live_event_diagnostics
             .update_stall_state(Instant::now());
+        self.maybe_recover_from_stall();
         changed
+    }
+
+    /// Attempt automatic recovery from a prolonged stall by restarting the live
+    /// IPC session (reconnect + re-subscribe + re-ensure BasicQuote leases)
+    /// without Snapshot fallback.
+    fn maybe_recover_from_stall(&mut self) {
+        let now = Instant::now();
+        if !self.live_event_diagnostics.should_attempt_recovery(now) {
+            return;
+        }
+        self.live_event_diagnostics.record_recovery_attempt();
+        self.restart_live_updates_for_current_model();
     }
 
     pub(super) fn apply_live_update(&mut self, update: TuiLiveUpdate) -> bool {

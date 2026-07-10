@@ -274,7 +274,7 @@ fn render_expanded_diagnostics_text(app: &App, model: &super::model::LoadedViewM
         .map(|value| value.to_string())
         .unwrap_or_else(|| "-".to_string());
     let mut text = format!(
-        "{} | socket={} | group={} | active daemon feed subs={} | IPC/TUI clients={} | startup={} | refresh={} | rows={} | data={} | live_events={} | live_reconnects={} | live_non_monotonic={} | live_last_age_ms={} | live_max_gap_ms={} | subs=active daemon feed subscriptions | clients=connected IPC/TUI sessions",
+        "{} | socket={} | group={} | active daemon feed subs={} | IPC/TUI clients={} | startup={} | refresh={} | rows={} | data={} | live_health={} | live_events={} | live_reconnects={} | live_non_monotonic={} | live_last_age_ms={} | live_max_gap_ms={} | subs=active daemon feed subscriptions | clients=connected IPC/TUI sessions",
         model.status.connection,
         app.socket_path(),
         app.current_group_label(),
@@ -284,6 +284,7 @@ fn render_expanded_diagnostics_text(app: &App, model: &super::model::LoadedViewM
         model.status.last_refresh,
         app.visible_rows_len(),
         model.data_state.as_str(),
+        live.health.as_str(),
         live.total_symbol_updates,
         live.reconnect_count,
         live.non_monotonic_updates,
@@ -294,6 +295,12 @@ fn render_expanded_diagnostics_text(app: &App, model: &super::model::LoadedViewM
         text.push_str(&format!(
             " | LIVE_STALLED={} (threshold={}ms)",
             live.stall_count, live.stall_threshold_ms
+        ));
+    }
+    if live.health.as_str() == "recovering" {
+        text.push_str(&format!(
+            " | live_recovery_attempts={} (threshold={}ms)",
+            live.recovery_attempt_count, live.recovery_threshold_ms
         ));
     }
     if let Some(message) = live.last_reconnect_message {
@@ -348,6 +355,8 @@ fn render_help_text() -> String {
         "live_events / live_last_age_ms / live_max_gap_ms track bounded push diagnostics"
             .to_string(),
         "is_stalled / stall_count / stall_threshold_ms track silent stall detection".to_string(),
+        "live_health tracks session state: healthy / reconnecting / stalled / recovering"
+            .to_string(),
     ]
     .join("\n")
 }

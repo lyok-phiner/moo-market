@@ -399,7 +399,22 @@ fn interactive_tui_exposes_bounded_live_event_diagnostics_without_schema_changes
     assert!(render.contains("live_last_age_ms={}"));
     assert!(render.contains("live_max_gap_ms={}"));
     assert!(render.contains("LIVE_STALLED={}"));
+    assert!(render.contains("live_health={}"));
     assert!(!diagnostics.contains("IpcRequest"));
+}
+
+#[test]
+fn interactive_tui_has_health_state_machine_without_schema_changes() {
+    let diagnostics = read(&repo_root().join("src/tui/live_diagnostics.rs"));
+    let app_live = read(&repo_root().join("src/tui/app_live.rs"));
+    assert!(diagnostics.contains("LiveSessionHealth"));
+    assert!(diagnostics.contains("record_recovery_attempt"));
+    assert!(diagnostics.contains("should_attempt_recovery"));
+    assert!(app_live.contains("maybe_recover_from_stall"));
+    assert!(app_live.contains("restart_live_updates_for_current_model"));
+    assert!(!diagnostics.contains("IpcRequest"));
+    assert!(!app_live.contains("GetSnapshot"));
+    assert!(!app_live.contains("GetWatchlistMarketDataView"));
 }
 
 #[test]
