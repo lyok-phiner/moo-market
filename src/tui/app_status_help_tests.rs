@@ -41,6 +41,18 @@ fn default_layout_hides_header_and_diagnostics() {
 }
 
 #[test]
+fn default_watchlist_is_high_density_scanner() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_load_result(Ok(load_result(&["AAPL"], None, true)), None);
+    let out = rendered(&app, 100, 24);
+    assert!(out.contains("Symbol"));
+    assert!(out.contains("Last"));
+    assert!(out.contains("Change%"));
+    assert!(out.contains("+1.01%"));
+    assert!(out.contains("Selected Symbol Detail"));
+}
+
+#[test]
 fn diagnostics_toggle_shows_and_hides_panel_without_selection_change() {
     let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
     app.apply_load_result(Ok(load_result(&["AAPL", "NVDA"], None, true)), None);

@@ -76,6 +76,7 @@ fn watchlist_scanner_formats_signed_change_percent() {
     assert_eq!(format_change_percent("-1.234%"), "-1.23%");
     assert_eq!(format_change_percent("0.000%"), "0.00%");
     assert_eq!(format_change_percent("-"), "-");
+    assert_eq!(right("1.23", LAST_WIDTH), "      1.23");
 }
 
 #[test]
