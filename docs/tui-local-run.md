@@ -1,4 +1,4 @@
-# Local TUI developer launch
+# Local TUI developer launch and diagnostics
 
 Use the Phase 280 developer launcher to validate the local environment, start a script-owned daemon if needed, wait for IPC readiness, and launch the TUI:
 
@@ -7,6 +7,24 @@ Use the Phase 280 developer launcher to validate the local environment, start a 
 ```
 
 From the project root, the convenience wrapper delegates to the committed script under `code/scripts/run-tui.sh`.
+
+## Runtime diagnostics
+
+Use the Phase 281 diagnostics helper to inspect local runtime health without starting or stopping services:
+
+```bash
+./scripts/diagnose-runtime.sh
+```
+
+It reports repository status, required tools, relevant environment variables, OpenD TCP reachability, binary presence, IPC socket state, optional read-only TUI probe status, daemon PID-file hints, and daemon log tail output.
+
+By default diagnostics complete even when issues are found and summarize issue/warning counts. Use strict mode when automation should fail on any issue or warning:
+
+```bash
+./scripts/diagnose-runtime.sh --strict
+```
+
+The diagnostics command is read-only: it does not build binaries, start daemons, stop daemons, remove sockets, remove PID files, or modify logs.
 
 ## Prerequisites
 
