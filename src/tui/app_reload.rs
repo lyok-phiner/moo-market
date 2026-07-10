@@ -42,6 +42,9 @@ impl App {
 
                 // Reapply filter to fresh data
                 self.clamp_selection_to_filtered();
+                if !self.secondary_feeds_current_for_selection() {
+                    self.clear_secondary_feeds();
+                }
             }
             Err(message) => {
                 if let Some(model) = previous_loaded {
@@ -54,6 +57,9 @@ impl App {
                         model,
                         last_error: Some(message),
                     };
+                    if !self.secondary_feeds_current_for_selection() {
+                        self.clear_secondary_feeds();
+                    }
                 } else {
                     self.selected = 0;
                     self.state = ScreenState::Error { message };

@@ -11,6 +11,19 @@ use crate::{
     WatchlistMarketDataViewSource,
 };
 
+pub(super) fn empty_secondary_feed(symbol: &str) -> super::super::model::TuiSecondaryFeedDetail {
+    super::super::model::TuiSecondaryFeedDetail {
+        symbol: symbol.to_string(),
+        order_book_bids: 0,
+        order_book_asks: 0,
+        order_book_status: "available".to_string(),
+        ticker_items: 0,
+        ticker_status: "available".to_string(),
+        timeline_items: 0,
+        timeline_status: "available".to_string(),
+    }
+}
+
 pub(super) fn sample_status(subscription_count: usize, subscriber_count: usize) -> DaemonStatus {
     DaemonStatus {
         stats: DaemonStats::default(),

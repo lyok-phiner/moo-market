@@ -5942,9 +5942,28 @@ async fn get_candles_view_still_works_for_skipped_symbol() {
 
 #[tokio::test]
 async fn persisted_state_loads_from_fixture() {
-    let fixture_path = "/tmp/moo-persisted-fixture.json";
-    let loaded = moo::daemon::lifecycle::load_persisted_subscriptions_for_startup(fixture_path)
+    let fixture_path =
+        std::env::temp_dir().join(format!("moo-persisted-fixture-{}.json", std::process::id()));
+    let fixture = vec![
+        moo::PersistedSubscription {
+            security: us_aapl(),
+            sub_type: moo::SubType::Basic,
+        },
+        moo::PersistedSubscription {
+            security: us_nvda(),
+            sub_type: moo::SubType::Ticker,
+        },
+    ];
+    std::fs::write(
+        &fixture_path,
+        serde_json::to_string_pretty(&fixture).expect("serialize fixture"),
+    )
+    .expect("write fixture");
+
+    let loaded = moo::daemon::lifecycle::load_persisted_subscriptions_for_startup(&fixture_path)
         .expect("fixture should load");
+    std::fs::remove_file(&fixture_path).ok();
+
     assert_eq!(loaded.len(), 2, "fixture has 2 symbols");
     assert_eq!(loaded[0].security.code, "AAPL");
     assert_eq!(loaded[1].security.code, "NVDA");
@@ -5962,9 +5981,13 @@ async fn persisted_state_missing_file_returns_empty() {
 
 #[tokio::test]
 async fn persisted_state_malformed_file_returns_error() {
-    let result = moo::daemon::lifecycle::load_persisted_subscriptions_for_startup(
-        "/tmp/moo-malformed-fixture.json",
-    );
+    let fixture_path =
+        std::env::temp_dir().join(format!("moo-malformed-fixture-{}.json", std::process::id()));
+    std::fs::write(&fixture_path, "{not valid json").expect("write malformed fixture");
+
+    let result = moo::daemon::lifecycle::load_persisted_subscriptions_for_startup(&fixture_path);
+    std::fs::remove_file(&fixture_path).ok();
+
     assert!(result.is_err(), "malformed file must return error");
 }
 

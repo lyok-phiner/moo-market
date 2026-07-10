@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use super::App;
 use crate::tui::input::Action;
 
@@ -18,7 +20,7 @@ impl App {
                     self.move_picker_up();
                 } else if self.selected > 0 {
                     self.selected -= 1;
-                    self.secondary_feeds = None;
+                    self.clear_secondary_feeds();
                 }
                 false
             }
@@ -29,7 +31,7 @@ impl App {
                     let row_count = self.rows_len();
                     if self.selected + 1 < row_count {
                         self.selected += 1;
-                        self.secondary_feeds = None;
+                        self.clear_secondary_feeds();
                     }
                 }
                 false
@@ -101,10 +103,15 @@ impl App {
     }
 
     pub(super) fn refresh_detail_feeds(&mut self) {
+        self.refresh_detail_feeds_at(Instant::now());
+    }
+
+    pub(super) fn refresh_detail_feeds_at(&mut self, now: Instant) {
         let (security, symbol) = match self.selected_security_and_display() {
             Some(pair) => pair,
             None => return,
         };
+        let loaded_security = security.clone();
         let result = self.client.load_detail_feeds(security);
         let details = crate::tui::model::TuiSecondaryFeedDetail {
             symbol,
@@ -134,5 +141,7 @@ impl App {
             },
         };
         self.secondary_feeds = Some(details);
+        self.secondary_feeds_security = Some(loaded_security);
+        self.schedule_next_secondary_feed_refresh_at(now);
     }
 }

@@ -1,5 +1,5 @@
 use std::io;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crossterm::event::{self, Event};
 use ratatui::{backend::Backend, Terminal};
@@ -11,6 +11,8 @@ use super::{
     preferences::{TuiUiPreferences, CURRENT_TUI_PREFS_VERSION},
     render,
 };
+
+const SECONDARY_FEED_REFRESH_INTERVAL: Duration = Duration::from_secs(1);
 
 #[path = "app_actions.rs"]
 mod app_actions;
@@ -44,6 +46,8 @@ pub struct App {
     filter_query: Option<String>,
     filter_input: Option<String>,
     secondary_feeds: Option<TuiSecondaryFeedDetail>,
+    secondary_feeds_security: Option<crate::Security>,
+    secondary_feed_next_refresh_at: Option<Instant>,
 }
 
 impl App {
@@ -59,6 +63,8 @@ impl App {
             filter_query: None,
             filter_input: None,
             secondary_feeds: None,
+            secondary_feeds_security: None,
+            secondary_feed_next_refresh_at: None,
         }
     }
 
@@ -107,7 +113,8 @@ impl App {
         self.load_initial();
         loop {
             terminal.draw(|frame| render::draw(frame, self))?;
-            if event::poll(Duration::from_millis(1000))? {
+            let poll_timeout = self.secondary_feed_poll_timeout_at(Instant::now());
+            if event::poll(poll_timeout)? {
                 if let Event::Key(key) = event::read()? {
                     if let Some(action) = map_key_event(
                         key,
@@ -120,13 +127,8 @@ impl App {
                         }
                     }
                 }
-            } else if self.secondary_feeds.is_some()
-                && !self.show_help
-                && !self.picker_open()
-                && !self.filter_input_open()
-            {
-                self.refresh_detail_feeds();
             }
+            self.auto_refresh_secondary_feeds_if_due();
         }
     }
 
@@ -175,6 +177,66 @@ impl App {
 
     pub fn secondary_feeds(&self) -> Option<&TuiSecondaryFeedDetail> {
         self.secondary_feeds.as_ref()
+    }
+
+    pub(super) fn clear_secondary_feeds(&mut self) {
+        self.secondary_feeds = None;
+        self.secondary_feeds_security = None;
+        self.secondary_feed_next_refresh_at = None;
+    }
+
+    pub(super) fn schedule_next_secondary_feed_refresh_at(&mut self, now: Instant) {
+        self.secondary_feed_next_refresh_at = Some(now + SECONDARY_FEED_REFRESH_INTERVAL);
+    }
+
+    pub(super) fn secondary_feeds_visible_for_refresh(&self) -> bool {
+        self.secondary_feeds.is_some()
+            && self.secondary_feeds_current_for_selection()
+            && !self.show_help
+            && !self.picker_open()
+            && !self.filter_input_open()
+    }
+
+    pub(super) fn secondary_feeds_due_at(&self, now: Instant) -> bool {
+        self.secondary_feeds_visible_for_refresh()
+            && self
+                .secondary_feed_next_refresh_at
+                .is_some_and(|next| now >= next)
+    }
+
+    pub(super) fn secondary_feed_poll_timeout_at(&self, now: Instant) -> Duration {
+        if !self.secondary_feeds_visible_for_refresh() {
+            return SECONDARY_FEED_REFRESH_INTERVAL;
+        }
+        match self.secondary_feed_next_refresh_at {
+            Some(next) => next
+                .saturating_duration_since(now)
+                .max(Duration::from_millis(1)),
+            None => SECONDARY_FEED_REFRESH_INTERVAL,
+        }
+    }
+
+    pub(super) fn auto_refresh_secondary_feeds_if_due(&mut self) {
+        let now = Instant::now();
+        if self.secondary_feeds_due_at(now) {
+            self.refresh_detail_feeds_at(now);
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn secondary_feed_next_refresh_scheduled(&self) -> bool {
+        self.secondary_feed_next_refresh_at.is_some()
+    }
+
+    pub(super) fn secondary_feeds_current_for_selection(&self) -> bool {
+        match (
+            &self.secondary_feeds,
+            &self.secondary_feeds_security,
+            self.selected_security(),
+        ) {
+            (Some(_), Some(loaded), Some(selected)) => loaded == &selected,
+            _ => false,
+        }
     }
 
     pub(super) fn selected_security(&self) -> Option<crate::Security> {
