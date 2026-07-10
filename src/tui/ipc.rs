@@ -248,4 +248,32 @@ mod tests {
             std::env::remove_var(key);
         }
     }
+
+    #[test]
+    fn secondary_feed_requests_are_read_only() {
+        let sec = Security::new(crate::Market::Us, "AAPL");
+
+        match build_order_book_request(&sec) {
+            IpcRequest::GetOrderBookView { symbol, .. } => {
+                assert_eq!(symbol.code, "AAPL");
+                assert_eq!(symbol.market, crate::Market::Us);
+            }
+            other => panic!("unexpected order book request: {other:?}"),
+        }
+
+        match build_ticker_request(&sec) {
+            IpcRequest::GetTickerView { symbol, limit, .. } => {
+                assert_eq!(symbol.code, "AAPL");
+                assert_eq!(limit, 10);
+            }
+            other => panic!("unexpected ticker request: {other:?}"),
+        }
+
+        match build_timeline_request(&sec) {
+            IpcRequest::GetTimelineView { symbol, .. } => {
+                assert_eq!(symbol.code, "AAPL");
+            }
+            other => panic!("unexpected timeline request: {other:?}"),
+        }
+    }
 }

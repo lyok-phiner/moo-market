@@ -120,6 +120,10 @@ mod tests {
             Some(Action::ClearFilter)
         );
         assert_eq!(
+            map_key_event(press(KeyCode::Char('d')), false, false, false),
+            Some(Action::RefreshDetailFeeds)
+        );
+        assert_eq!(
             map_key_event(press(KeyCode::Up), false, false, false),
             Some(Action::MoveUp)
         );

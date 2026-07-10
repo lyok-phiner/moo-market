@@ -1,0 +1,159 @@
+#[cfg(test)]
+    use super::*;
+
+    #[test]
+    fn help_text_contains_controls() {
+        let text = render_help_text();
+        assert!(text.contains("q      quit"));
+        assert!(text.contains("r      reload current group read-only"));
+        assert!(text.contains("s      toggle diagnostics"));
+        assert!(text.contains("g      open group picker"));
+        assert!(text.contains("move selection"));
+        assert!(text.contains("Enter  apply selected group / apply filter"));
+        assert!(text.contains("Esc    cancel picker / close help / cancel filter"));
+        assert!(text.contains("h/?    show/hide help"));
+        assert!(text.contains("/      filter symbols"));
+        assert!(text.contains("c      clear filter"));
+    }
+
+    #[test]
+    fn help_text_contains_read_only_ipc() {
+        let text = render_help_text();
+        assert!(text.contains("GetStatus"));
+        assert!(text.contains("GetWatchlistGroups"));
+        assert!(text.contains("GetWatchlistMarketDataView"));
+    }
+
+    #[test]
+    fn help_text_contains_safety_boundary() {
+        let text = render_help_text();
+        assert!(text.contains("No direct OpenD access"));
+        assert!(text.contains("No auto refresh"));
+        assert!(text.contains("No auto subscribe"));
+        assert!(text.contains("No trading"));
+    }
+
+    #[test]
+    fn help_text_contains_status_label_explanations() {
+        let text = render_help_text();
+        assert!(text.contains("subs     active daemon feed subscriptions"));
+        assert!(text.contains("clients  connected IPC/TUI client sessions"));
+        assert!(text.contains("data     ok / partial / empty / error"));
+        assert!(
+            text.contains("partial  rows are valid; some live fields unavailable/not requested")
+        );
+    }
+
+    #[test]
+    fn render_source_has_no_header_command_prompt_list() {
+        let source = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tui/render.rs"),
+        )
+        .expect("render source");
+        assert!(!source.contains(&format!("{}{}", "q quit", "  r reload")));
+        assert!(!source.contains(&format!("{}{}", "s status", "  g groups")));
+        assert!(!source.contains(&format!("{}{}", "/ filter", "  c clear")));
+    }
+
+    #[test]
+    fn render_source_has_bottom_status_bar_labels() {
+        let source = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tui/render.rs"),
+        )
+        .expect("render source");
+        assert!(source.contains("subs={}"));
+        assert!(source.contains("clients={}"));
+        assert!(source.contains("startup={}"));
+        assert!(source.contains("refresh={}"));
+        assert!(source.contains("data={}"));
+    }
+
+    #[test]
+    fn detail_panel_renders_secondary_feed_summary() {
+        use crate::tui::model::{SelectedSymbolDetail, TuiSecondaryFeedDetail};
+        let detail = SelectedSymbolDetail {
+            symbol: "US.AAPL".into(),
+            name: "Apple".into(),
+            snapshot: "available".into(),
+            snapshot_source: "BasicQot".into(),
+            last: "100.00".into(),
+            change: "1.00".into(),
+            change_rate: "1.00%".into(),
+            open: "99.00".into(),
+            high: "101.00".into(),
+            low: "98.00".into(),
+            prev_close: "99.00".into(),
+            volume: "1000".into(),
+            turnover: "100000".into(),
+            turnover_rate: "0.5".into(),
+            amplitude: "3.0".into(),
+            updated_at: "2026-07-09".into(),
+            candles: vec![],
+            errors: vec![],
+        };
+        let feeds = TuiSecondaryFeedDetail {
+            order_book_bids: 25,
+            order_book_asks: 32,
+            order_book_status: "available".into(),
+            ticker_items: 1,
+            ticker_status: "available".into(),
+            timeline_items: 0,
+            timeline_status: "available".into(),
+        };
+        let text = render_detail::render_detail_text(Some(&detail), Some(&feeds));
+        assert!(text.contains("ob=25x32 available"));
+        assert!(text.contains("ticker=1 available"));
+        assert!(text.contains("timeline=0 available"));
+    }
+
+    #[test]
+    fn detail_panel_omits_secondary_feed_line_when_unloaded() {
+        let text = render_detail::render_detail_text(None, None);
+        assert!(!text.contains("ob="));
+        assert!(!text.contains("ticker="));
+        assert!(!text.contains("timeline="));
+    }
+
+    #[test]
+    fn detail_panel_renders_partial_secondary_feed_errors() {
+        use crate::tui::model::{SelectedSymbolDetail, TuiSecondaryFeedDetail};
+        let detail = SelectedSymbolDetail {
+            symbol: "US.AAPL".into(),
+            name: "Apple".into(),
+            snapshot: "available".into(),
+            snapshot_source: "BasicQot".into(),
+            last: "100.00".into(),
+            change: "1.00".into(),
+            change_rate: "1.00%".into(),
+            open: "99.00".into(),
+            high: "101.00".into(),
+            low: "98.00".into(),
+            prev_close: "99.00".into(),
+            volume: "1000".into(),
+            turnover: "100000".into(),
+            turnover_rate: "0.5".into(),
+            amplitude: "3.0".into(),
+            updated_at: "2026-07-09".into(),
+            candles: vec![],
+            errors: vec![],
+        };
+        let feeds = TuiSecondaryFeedDetail {
+            order_book_bids: 0,
+            order_book_asks: 0,
+            order_book_status: "error: TEST".into(),
+            ticker_items: 1,
+            ticker_status: "available".into(),
+            timeline_items: 0,
+            timeline_status: "available".into(),
+        };
+        let text = render_detail::render_detail_text(Some(&detail), Some(&feeds));
+        assert!(text.contains("ob=0x0 error: TEST"));
+        assert!(text.contains("ticker=1 available"));
+        assert!(text.contains("timeline=0 available"));
+    }
+
+    #[test]
+    fn help_text_documents_detail_feed_refresh_key() {
+        let text = render_help_text();
+        assert!(text.contains("d      refresh selected symbol detail feeds"));
+    }
