@@ -77,7 +77,8 @@ impl App {
             TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(view))
             | TuiLiveUpdate::InitialSymbolView(view) => {
                 self.live_event_diagnostics
-                    .record_symbol_view(&view, std::time::Instant::now());
+                    .record_symbol_view(&view, Instant::now());
+                self.data_integrity.check(&view, Instant::now());
                 self.apply_symbol_view_update(&view)
             }
             TuiLiveUpdate::Event(_) => false,

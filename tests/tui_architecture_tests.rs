@@ -354,6 +354,17 @@ fn tui_live_probe_uses_live_first_path_not_snapshot() {
 }
 
 #[test]
+fn data_integrity_module_uses_no_snapshot_or_ipc_schema() {
+    let integrity = read(&repo_root().join("src/tui/data_integrity.rs"));
+    assert!(integrity.contains("DataIntegrity"));
+    assert!(integrity.contains("duplicate_events"));
+    assert!(integrity.contains("gap_violations"));
+    assert!(!integrity.contains("GetSnapshot"));
+    assert!(!integrity.contains("IpcRequest"));
+    assert!(!integrity.contains("DaemonStatus"));
+}
+
+#[test]
 fn interactive_tui_quote_values_change_only_from_live_events() {
     let reload = read(&repo_root().join("src/tui/app_reload.rs"));
     let live_app = read(&repo_root().join("src/tui/app_live.rs"));

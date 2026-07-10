@@ -1,4 +1,5 @@
 pub mod app;
+pub mod data_integrity;
 pub mod input;
 pub mod ipc;
 pub mod ipc_live;

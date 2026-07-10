@@ -309,6 +309,9 @@ fn render_expanded_diagnostics_text(app: &App, model: &super::model::LoadedViewM
             live.event_latency_min_ms, live.event_latency_max_ms
         ));
     }
+    if let Some(alarm) = app.data_integrity_snapshot().integrity_alarm {
+        text.push_str(&format!(" | INTEGRITY_ALARM={alarm}"));
+    }
     if let Some(message) = live.last_reconnect_message {
         text.push_str(&format!(" | live_reconnecting={message}"));
     }

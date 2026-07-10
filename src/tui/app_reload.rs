@@ -13,6 +13,7 @@ impl App {
     }
 
     pub fn reload_for_group(&mut self, requested_group: Option<String>) {
+        self.data_integrity.clear_alarm();
         let result = self
             .client
             .load_watchlist_membership(requested_group.clone());

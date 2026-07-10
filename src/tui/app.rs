@@ -5,6 +5,7 @@ use crossterm::event::{self, Event};
 use ratatui::{backend::Backend, Terminal};
 
 use super::{
+    data_integrity::{DataIntegrity, DataIntegritySnapshot},
     input::map_key_event,
     ipc::{TuiIpcClient, TuiLiveUpdates},
     live_diagnostics::{LiveEventDiagnostics, LiveEventDiagnosticsSnapshot},
@@ -57,6 +58,7 @@ pub struct App {
     secondary_feed_next_refresh_at: Option<Instant>,
     live_updates: Option<TuiLiveUpdates>,
     live_event_diagnostics: LiveEventDiagnostics,
+    data_integrity: DataIntegrity,
 }
 
 impl App {
@@ -76,7 +78,12 @@ impl App {
             secondary_feed_next_refresh_at: None,
             live_updates: None,
             live_event_diagnostics: LiveEventDiagnostics::default(),
+            data_integrity: DataIntegrity::default(),
         }
+    }
+
+    pub fn data_integrity_snapshot(&self) -> DataIntegritySnapshot {
+        self.data_integrity.snapshot()
     }
 
     /// Set the initial current group before the first load.
