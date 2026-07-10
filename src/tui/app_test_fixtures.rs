@@ -6,9 +6,10 @@ use crate::{
     BasicQuote, CandlesView, DaemonStatus, FeedDataStatus, GetSnapshotSource, Market,
     MarketDataQuoteDisplay, MarketDataView, MarketDataViewEntry, MarketDataViewError,
     MarketDataViewErrorScope, RefreshStatus, Security, StartupFeedAcquisitionResult,
-    StartupFeedStatus, WatchlistGroupSummary, WatchlistGroupsDiagnostics, WatchlistGroupsSource,
-    WatchlistGroupsView, WatchlistMarketDataView, WatchlistMarketDataViewDiagnostics,
-    WatchlistMarketDataViewSource,
+    StartupFeedStatus, SymbolDisplay, WatchlistGroupSummary, WatchlistGroupView,
+    WatchlistGroupsDiagnostics, WatchlistGroupsSource, WatchlistGroupsView, WatchlistLoadStatus,
+    WatchlistMarketDataView, WatchlistMarketDataViewDiagnostics, WatchlistMarketDataViewSource,
+    WatchlistSource, WatchlistSymbolView, WatchlistView,
 };
 
 pub(super) fn empty_secondary_feed(symbol: &str) -> super::super::model::TuiSecondaryFeedDetail {
@@ -211,6 +212,53 @@ pub(super) fn sample_watchlist_with_candle_error() -> WatchlistMarketDataView {
             total_candidates: 1,
             deduped_symbols: 1,
         },
+    }
+}
+
+pub(super) fn membership_result(
+    symbols: &[&str],
+    group_name: Option<&str>,
+) -> super::super::ipc::TuiMembershipResult {
+    let symbol_views = symbols
+        .iter()
+        .map(|code| {
+            let symbol = Security::new(Market::Us, *code);
+            WatchlistSymbolView {
+                symbol: symbol.clone(),
+                display: SymbolDisplay {
+                    market: "US".to_string(),
+                    code: (*code).to_string(),
+                    name: Some((*code).to_string()),
+                    label: format!("US.{code}"),
+                },
+                subscribed: false,
+                quote_status: FeedDataStatus::NotRequested,
+                freshness: None,
+            }
+        })
+        .collect::<Vec<_>>();
+    super::super::ipc::TuiMembershipResult {
+        status: sample_status(0, 0),
+        watchlist: WatchlistView {
+            source: WatchlistSource::SelectedGroups,
+            load_status: if symbols.is_empty() {
+                WatchlistLoadStatus::Empty
+            } else {
+                WatchlistLoadStatus::Complete
+            },
+            groups: vec![WatchlistGroupView {
+                name: group_name.unwrap_or("All").to_string(),
+                group_type: crate::WatchlistGroupType::Custom,
+                symbols: symbol_views,
+                symbol_count: symbols.len(),
+            }],
+            total_symbols: symbols.len(),
+            subscribed_count: 0,
+            warnings: Vec::new(),
+        },
+        groups: Some(sample_groups_view()),
+        groups_error: None,
+        requested_group: group_name.map(|value| value.to_string()),
     }
 }
 

@@ -2,7 +2,7 @@ use crate::{
     client::{send_recv, with_ipc_runtime},
     tui::ipc_live,
     DaemonStatus, IpcRequest, IpcResponse, JsonIpcCodec, KlinePeriod, OrderBookView, Security,
-    TickerView, TimelineView, WatchlistGroupsView, WatchlistMarketDataView,
+    TickerView, TimelineView, WatchlistGroupsView, WatchlistMarketDataView, WatchlistView,
 };
 
 pub use ipc_live::{
@@ -12,6 +12,7 @@ pub use ipc_live::{
 const DEFAULT_IPC_SOCKET_PATH: &str = "/tmp/moo.sock";
 const REQUEST_ID_STATUS: u64 = 1001;
 const REQUEST_ID_WATCHLIST: u64 = 1002;
+const REQUEST_ID_WATCHLIST_VIEW: u64 = 1004;
 const REQUEST_ID_GROUPS: u64 = 1003;
 const REQUEST_ID_ORDER_BOOK: u64 = 2001;
 const REQUEST_ID_TICKER: u64 = 2002;
@@ -23,6 +24,15 @@ pub struct TuiLoadResult {
     pub watchlist: WatchlistMarketDataView,
     pub groups: Option<WatchlistGroupsView>,
     pub groups_error: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct TuiMembershipResult {
+    pub status: DaemonStatus,
+    pub watchlist: WatchlistView,
+    pub groups: Option<WatchlistGroupsView>,
+    pub groups_error: Option<String>,
+    pub requested_group: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -98,7 +108,45 @@ impl TuiIpcClient {
         ipc_live::start_live_watchlist_updates(self.socket_path.clone(), self.codec, securities)
     }
 
-    pub fn load_watchlist(&self, group_name: Option<String>) -> Result<TuiLoadResult, String> {
+    pub fn load_watchlist_membership(
+        &self,
+        group_name: Option<String>,
+    ) -> Result<TuiMembershipResult, String> {
+        let socket_path = self.socket_path.clone();
+        let codec = self.codec;
+        with_ipc_runtime(|rt| {
+            rt.block_on(async move {
+                let status = match send_recv(&socket_path, &codec, build_status_request()).await? {
+                    IpcResponse::Status { status, .. } => status,
+                    other => return Err(format!("unexpected GetStatus response: {other:?}")),
+                };
+
+                let watchlist =
+                    match send_recv(&socket_path, &codec, build_watchlist_view_request()).await? {
+                        IpcResponse::WatchlistView { view, .. } => view,
+                        other => {
+                            return Err(format!("unexpected GetWatchlistView response: {other:?}"))
+                        }
+                    };
+
+                let (groups, groups_error) =
+                    match Self::fetch_groups_inner(&socket_path, &codec).await {
+                        Ok(view) => (Some(view), None),
+                        Err(e) => (None, Some(e)),
+                    };
+
+                Ok(TuiMembershipResult {
+                    status,
+                    watchlist,
+                    groups,
+                    groups_error,
+                    requested_group: group_name,
+                })
+            })
+        })
+    }
+
+    pub fn load_probe_snapshot(&self, group_name: Option<String>) -> Result<TuiLoadResult, String> {
         let socket_path = self.socket_path.clone();
         let codec = self.codec;
         with_ipc_runtime(|rt| {
@@ -157,6 +205,12 @@ pub fn default_periods() -> Vec<KlinePeriod> {
 pub fn build_status_request() -> IpcRequest {
     IpcRequest::GetStatus {
         request_id: Some(REQUEST_ID_STATUS),
+    }
+}
+
+pub fn build_watchlist_view_request() -> IpcRequest {
+    IpcRequest::GetWatchlistView {
+        request_id: Some(REQUEST_ID_WATCHLIST_VIEW),
     }
 }
 

@@ -1,5 +1,5 @@
 use super::{
-    app_live::test_support::apply_live_update_for_test, app_test_fixtures::load_result, App,
+    app_live::test_support::apply_live_update_for_test, app_test_fixtures::membership_result, App,
 };
 use crate::{
     tui::{
@@ -66,9 +66,36 @@ fn tui_subscribes_to_visible_watchlist_symbols() {
 }
 
 #[test]
+fn interactive_tui_creates_pending_rows_from_watchlist_membership() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL", "NVDA"], None)), None);
+    let model = app.current_model().unwrap();
+    assert_eq!(model.rows.len(), 2);
+    assert_eq!(model.rows[0].symbol, "US.AAPL");
+    assert_eq!(model.rows[0].last, "--");
+    assert_eq!(model.rows[0].snapshot_source, "pending");
+    assert_eq!(model.rows[0].live_state.as_str(), "pending");
+    assert_eq!(model.details[0].updated_at, "pending");
+}
+
+#[test]
+fn pending_row_becomes_live_on_initial_symbol_view() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    assert!(apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::InitialSymbolView(symbol_view("101.000000", "t1"))
+    ));
+    let model = app.current_model().unwrap();
+    assert_eq!(model.rows[0].last, "101.00");
+    assert_eq!(model.rows[0].snapshot_source, "live");
+    assert_eq!(model.rows[0].live_state.as_str(), "live");
+}
+
+#[test]
 fn tui_applies_repeated_quote_updates_to_existing_row() {
     let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_load_result(Ok(load_result(&["AAPL"], None, true)), None);
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
     let first = TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("101.000000", "t1")));
     let second = TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("102.000000", "t2")));
 
@@ -83,7 +110,7 @@ fn tui_applies_repeated_quote_updates_to_existing_row() {
 #[test]
 fn tui_redraw_path_observes_updated_row_values() {
     let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_load_result(Ok(load_result(&["AAPL"], None, true)), None);
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
     apply_live_update_for_test(
         &mut app,
         TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("104.000000", "t4"))),
@@ -104,9 +131,38 @@ fn tui_redraw_path_observes_updated_row_values() {
 }
 
 #[test]
+fn reload_resets_rows_to_pending_before_new_live_events() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("102.000000", "t2"))),
+    );
+    assert_eq!(app.current_model().unwrap().rows[0].last, "102.00");
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    let model = app.current_model().unwrap();
+    assert_eq!(model.rows[0].last, "--");
+    assert_eq!(model.rows[0].live_state.as_str(), "pending");
+}
+
+#[test]
+fn removed_symbol_event_is_ignored_after_reload() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    app.apply_membership_result(Ok(membership_result(&["NVDA"], None)), None);
+    let changed = apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("102.000000", "t2"))),
+    );
+    assert!(!changed);
+    assert_eq!(app.current_model().unwrap().rows[0].symbol, "US.NVDA");
+    assert_eq!(app.current_model().unwrap().rows[0].last, "--");
+}
+
+#[test]
 fn selection_or_focus_change_does_not_stop_global_quote_updates() {
     let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_load_result(Ok(load_result(&["AAPL", "NVDA"], None, true)), None);
+    app.apply_membership_result(Ok(membership_result(&["AAPL", "NVDA"], None)), None);
     app.apply(Action::ToggleWatchlistFocus);
     assert!(apply_live_update_for_test(
         &mut app,
@@ -118,7 +174,7 @@ fn selection_or_focus_change_does_not_stop_global_quote_updates() {
 #[test]
 fn secondary_feed_timer_does_not_block_main_ipc_event_processing() {
     let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_load_result(Ok(load_result(&["AAPL"], None, true)), None);
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
     let timeout = app.main_poll_timeout_at(std::time::Instant::now());
     assert!(timeout <= std::time::Duration::from_millis(100));
 }

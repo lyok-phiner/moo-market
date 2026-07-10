@@ -270,14 +270,18 @@ fn tui_ipc_surface_is_read_only() {
     let path = repo_root().join("src/tui/ipc.rs");
     let source = read(&path);
     let live_source = read(&repo_root().join("src/tui/ipc_live.rs"));
-    // Verify the three accepted IPC requests are built
+    // Verify accepted interactive/probe IPC requests are built
     assert!(
         source.contains("IpcRequest::GetStatus"),
         "tui/ipc.rs must build GetStatus requests"
     );
     assert!(
+        source.contains("IpcRequest::GetWatchlistView"),
+        "tui/ipc.rs must build GetWatchlistView membership requests"
+    );
+    assert!(
         source.contains("IpcRequest::GetWatchlistMarketDataView"),
-        "tui/ipc.rs must build GetWatchlistMarketDataView requests"
+        "tui/ipc.rs may retain GetWatchlistMarketDataView for non-interactive probe compatibility"
     );
     assert!(
         source.contains("IpcRequest::GetWatchlistGroups"),
@@ -314,6 +318,48 @@ fn tui_ipc_surface_is_read_only() {
             "src/tui/ipc.rs must not contain forbidden IPC request {token}"
         );
     }
+}
+
+#[test]
+fn interactive_tui_does_not_request_get_snapshot_or_watchlist_market_data_snapshot() {
+    let app_reload = read(&repo_root().join("src/tui/app_reload.rs"));
+    let app = read(&repo_root().join("src/tui/app.rs"));
+    let interactive = format!("{app_reload}\n{app}");
+    assert!(!interactive.contains("GetSnapshot"));
+    assert!(!interactive.contains("GetWatchlistMarketDataView"));
+    assert!(!interactive.contains("load_probe_snapshot"));
+    assert!(interactive.contains("load_watchlist_membership"));
+    assert!(interactive.contains("restart_live_updates_for_current_model"));
+}
+
+#[test]
+fn interactive_tui_bootstrap_uses_membership_then_live_events() {
+    let reload = read(&repo_root().join("src/tui/app_reload.rs"));
+    let live = read(&repo_root().join("src/tui/ipc_live.rs"));
+    assert!(reload.contains("build_pending_live_model"));
+    assert!(reload.contains("LiveRowState::Pending"));
+    assert!(live.contains("IpcRequest::SubscribeEvents"));
+    assert!(live.contains("IpcRequest::EnsureSymbolFeeds"));
+}
+
+#[test]
+fn interactive_tui_quote_values_change_only_from_live_events() {
+    let reload = read(&repo_root().join("src/tui/app_reload.rs"));
+    let live_app = read(&repo_root().join("src/tui/app_live.rs"));
+    assert!(reload.contains("last: \"--\".to_string()"));
+    assert!(!reload.contains("format_display_price"));
+    assert!(live_app.contains("apply_symbol_view_to_row"));
+    assert!(live_app.contains("IpcEvent::SymbolViewUpdated"));
+}
+
+#[test]
+fn interactive_tui_has_no_snapshot_timeout_fallback() {
+    let live = read(&repo_root().join("src/tui/ipc_live.rs"));
+    let app = read(&repo_root().join("src/tui/app_live.rs"));
+    let source = format!("{live}\n{app}");
+    assert!(!source.contains("GetSnapshot"));
+    assert!(!source.contains("GetWatchlistMarketDataView"));
+    assert!(!source.contains("load_probe_snapshot"));
 }
 
 #[test]

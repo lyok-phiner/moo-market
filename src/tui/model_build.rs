@@ -9,7 +9,7 @@ use super::{
         format_percent, format_price, format_symbol, format_timestamp, has_usable_candles,
         has_usable_quote, source_label,
     },
-    CandleDetailRow, DataState, LoadedViewModel, SelectedSymbolDetail, StatusSummary,
+    CandleDetailRow, DataState, LiveRowState, LoadedViewModel, SelectedSymbolDetail, StatusSummary,
     WatchlistTableRow,
 };
 
@@ -102,6 +102,7 @@ fn build_row(entry: &MarketDataViewEntry) -> WatchlistTableRow {
         min15: candle_cell(entry, KlinePeriod::Min15),
         min60: candle_cell(entry, KlinePeriod::Min60),
         errors: error_summary(entry),
+        live_state: LiveRowState::Pending,
     }
 }
 

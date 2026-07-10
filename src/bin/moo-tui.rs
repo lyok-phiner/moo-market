@@ -192,7 +192,7 @@ fn run_non_interactive(options: TuiLaunchOptions) -> Result<(), Box<dyn Error>> 
         Some(path) => TuiIpcClient::new(path.clone()),
         None => TuiIpcClient::default(),
     };
-    match client.load_watchlist(options.initial_group) {
+    match client.load_probe_snapshot(options.initial_group) {
         Ok(load) => {
             println!(
                 "moo-tui non-interactive: connected rows={} subscriptions={} subscribers={}",

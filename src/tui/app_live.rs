@@ -132,8 +132,9 @@ fn apply_symbol_view_to_row(row: &mut WatchlistTableRow, view: &crate::SymbolVie
             .as_deref()
             .map(format_percent)
             .unwrap_or_else(|| "-".to_string());
-        row.snapshot_source = "BasicQot".to_string();
+        row.snapshot_source = "live".to_string();
         row.errors = "-".to_string();
+        row.live_state = crate::tui::model::LiveRowState::Live;
     }
 }
 
@@ -142,8 +143,8 @@ fn apply_symbol_view_to_detail(detail: &mut SelectedSymbolDetail, view: &crate::
         detail.name = name.clone();
     }
     if let Some(quote) = &view.quote {
-        detail.snapshot = "available".to_string();
-        detail.snapshot_source = "BasicQot".to_string();
+        detail.snapshot = "live".to_string();
+        detail.snapshot_source = "live".to_string();
         detail.last = quote
             .last_price
             .as_deref()

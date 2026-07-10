@@ -22,7 +22,8 @@ moo-daemon  <-- IPC -->  moo-tui
 |---|---|---|
 | `GetStatus` | `Status { status: DaemonStatus }` | Daemon operational status |
 | `GetWatchlistGroups` | `WatchlistGroupsResult { view: WatchlistGroupsView }` | Watchlist group names + symbol counts |
-| `GetWatchlistMarketDataView { group_name, periods }` | `WatchlistMarketDataViewResult { view: WatchlistMarketDataView }` | Per-symbol watchlist market data |
+| `GetWatchlistView` | `WatchlistView { view }` | Interactive watchlist membership only |
+| `GetWatchlistMarketDataView { group_name, periods }` | `WatchlistMarketDataViewResult { view: WatchlistMarketDataView }` | Non-interactive probe compatibility only |
 
 No other IPC requests are used or allowed.
 
@@ -61,13 +62,42 @@ No other IPC requests are used or allowed.
 | Section | Data Source |
 |---|---|
 | Status panel | `DaemonStatus` from `GetStatus` |
-| Watchlist table rows | `WatchlistMarketDataView.view.results` |
-| Quote display (Last, Change, Change%) | `MarketDataQuoteDisplay` (backend-computed from daemon-side BasicQuote or market snapshot only for latest quote rows) |
-| Source column | daemon-provided `quote_source` (`BasicQot` / `Snapshot`) or legacy `snapshot_source`; normal latest quote rows must not display hidden history fallback as `PrevDay` |
+| Watchlist table rows | Interactive mode: `GetWatchlistView` membership, then live daemon `SymbolViewUpdated` events |
+| Quote display (Last, Change, Change%) | Interactive mode: live daemon `SymbolView` BasicQuote fields only |
+| Source column | Interactive mode: `pending` before live data, `live` after daemon event-path data |
 | Candle columns | `CandlesView.items.len()` and status |
 | Selected-symbol detail | `MarketDataViewEntry` fields, including `quote_time`, `market_snapshot`, and explicit row diagnostics/errors |
 | Group picker items | `WatchlistGroupsView.groups` + `symbol_count` |
 | `All` alias | TUI client alias for `group_name = None` |
+
+## Interactive Live-First Runtime
+
+Interactive `moo-tui` is live-first:
+
+1. Load watchlist membership with `GetWatchlistView`.
+2. Create placeholder rows in `Pending` state.
+3. Open a persistent daemon IPC live connection.
+4. Send `SubscribeEvents`.
+5. Send daemon-owned `EnsureSymbolFeeds(BasicQuote)` for visible rows.
+6. Apply `InitialSymbolView` / `SymbolViewUpdated` messages to rows.
+7. Redraw continuously without keyboard input.
+
+Interactive mode does not call `GetSnapshot` and does not call `GetWatchlistMarketDataView` for quote bootstrap. Quote values begin as placeholders and are populated only through the live daemon event path.
+
+Row state semantics:
+
+| State | Meaning |
+|---|---|
+| Pending | Symbol membership is known; quote fields are unavailable and displayed as `--` / `pending` / `waiting`. |
+| Live | A live IPC initial/update event populated the row. |
+| Unavailable | Reserved for explicit daemon/OpenD unavailability. |
+| Error | Live session or symbol-feed error visible to the operator. |
+
+Reload behavior: reload stops the old live session, reloads membership, resets rows to `Pending`, starts a new live session, re-subscribes to events, and re-ensures BasicQuote leases. Old snapshot values are not restored.
+
+Reconnect/failure behavior: live IPC reader termination is surfaced as a visible reload/live-session error; the explicit retry path is `r` reload, which rebuilds membership and live subscriptions without Snapshot fallback.
+
+Non-interactive probe mode may still use one-shot snapshot-backed `GetWatchlistMarketDataView` for connectivity/status evidence. This is a compatibility path and is separated from interactive runtime.
 
 ## Safety Boundary
 
@@ -89,7 +119,7 @@ No other IPC requests are used or allowed.
 | Watchlist empty | Shows `"No watchlist symbols available"` |
 | Group not found | Shows `"Watchlist group not found: <group>"` |
 | Group list unavailable | Picker shows only `All` with error diagnostic |
-| All IPC calls succeed | Table, detail, picker, and status all populated |
+| All interactive IPC calls succeed | Membership rows appear as Pending, then live events populate quote values |
 
 ## Group Selection History
 
@@ -303,7 +333,7 @@ Raw row errors remain visible in the selected-symbol detail panel and are not hi
 
 ### Official Latest Quote Display
 
-`GetWatchlistMarketDataView` may return daemon-side latest market snapshot quote data when live/subscribed BasicQuote is unavailable.
+`GetWatchlistMarketDataView` may return daemon-side latest market snapshot quote data when live/subscribed BasicQuote is unavailable for compatibility clients and non-interactive probes. Interactive `moo-tui` does not use this request for quote bootstrap.
 
 TUI behavior:
 

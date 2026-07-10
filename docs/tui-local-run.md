@@ -8,6 +8,16 @@ Use the Phase 280 developer launcher to validate the local environment, start a 
 
 From the project root, the convenience wrapper delegates to the committed script under `code/scripts/run-tui.sh`.
 
+## Interactive live-first behavior
+
+Interactive `moo-tui` is live-first. It loads watchlist membership first, displays rows as `Pending`, then starts a persistent daemon IPC live session using `SubscribeEvents` plus daemon-owned `EnsureSymbolFeeds(BasicQuote)` leases for visible rows. Quote values are populated only by `InitialSymbolView` / `SymbolViewUpdated` messages from the daemon event path.
+
+Interactive mode does not use `GetSnapshot` or snapshot-backed `GetWatchlistMarketDataView` for quote bootstrap. Reload with `r` rebuilds membership, resets rows to `Pending`, restarts the live IPC session, and re-ensures BasicQuote leases without a Snapshot fallback.
+
+Non-interactive probe mode remains a separate compatibility path for connection/status checks and may use one-shot watchlist market-data IPC.
+
+Main quote values are separate from secondary feeds. The main table uses live BasicQuote events; `d` still performs on-demand read-only OrderBook/Ticker/Timeline detail requests for the selected symbol.
+
 ## Runtime diagnostics
 
 Use the Phase 281 diagnostics helper to inspect local runtime health without starting or stopping services:

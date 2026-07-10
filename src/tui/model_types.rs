@@ -201,6 +201,25 @@ impl WatchlistContext {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LiveRowState {
+    Pending,
+    Live,
+    Unavailable,
+    Error,
+}
+
+impl LiveRowState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LiveRowState::Pending => "pending",
+            LiveRowState::Live => "live",
+            LiveRowState::Unavailable => "unavailable",
+            LiveRowState::Error => "error",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WatchlistTableRow {
     pub symbol: String,
@@ -212,6 +231,7 @@ pub struct WatchlistTableRow {
     pub min15: String,
     pub min60: String,
     pub errors: String,
+    pub live_state: LiveRowState,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
