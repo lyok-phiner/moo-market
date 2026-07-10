@@ -313,6 +313,7 @@ fn render_help_text() -> String {
         "clients  connected IPC/TUI client sessions".to_string(),
         "refresh  last manual watchlist refresh".to_string(),
         "data     ok / partial / empty / error".to_string(),
+        "partial  rows are valid; some live fields unavailable/not requested".to_string(),
     ]
     .join("\n")
 }
@@ -359,6 +360,9 @@ mod tests {
         assert!(text.contains("subs     active daemon feed subscriptions"));
         assert!(text.contains("clients  connected IPC/TUI client sessions"));
         assert!(text.contains("data     ok / partial / empty / error"));
+        assert!(
+            text.contains("partial  rows are valid; some live fields unavailable/not requested")
+        );
     }
 
     #[test]
