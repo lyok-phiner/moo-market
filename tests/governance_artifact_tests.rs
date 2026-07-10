@@ -239,12 +239,12 @@ fn tui_baseline_doc_contains_safety_boundary() {
             "TUI baseline doc must contain No direct OpenD access"
         );
         assert!(
-            content.contains("No auto refresh"),
-            "TUI baseline doc must contain No auto refresh"
+            content.contains("daemon IPC events"),
+            "TUI baseline doc must document daemon IPC event live refresh"
         );
         assert!(
-            content.contains("No auto subscribe"),
-            "TUI baseline doc must contain No auto subscribe"
+            content.contains("BasicQuote leases"),
+            "TUI baseline doc must document daemon-owned BasicQuote leases"
         );
         assert!(
             content.contains("No trading"),

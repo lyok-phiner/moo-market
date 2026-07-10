@@ -42,6 +42,7 @@ impl App {
                 if !self.secondary_feeds_current_for_selection() {
                     self.clear_secondary_feeds();
                 }
+                self.restart_live_updates_for_current_model();
             }
             Err(message) => {
                 if let Some(model) = previous_loaded {
@@ -56,6 +57,7 @@ impl App {
                     }
                 } else {
                     self.watchlist_context.reset_active_selection();
+                    self.stop_live_updates();
                     self.state = ScreenState::Error { message };
                 }
             }

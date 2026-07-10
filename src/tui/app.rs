@@ -6,7 +6,7 @@ use ratatui::{backend::Backend, Terminal};
 
 use super::{
     input::map_key_event,
-    ipc::TuiIpcClient,
+    ipc::{TuiIpcClient, TuiLiveUpdates},
     model::{
         GroupPickerState, LoadedViewModel, SelectedSymbolDetail, TuiSecondaryFeedDetail,
         WatchlistContext, WatchlistFocus,
@@ -16,6 +16,7 @@ use super::{
 };
 
 const SECONDARY_FEED_REFRESH_INTERVAL: Duration = Duration::from_secs(1);
+const LIVE_UPDATE_POLL_INTERVAL: Duration = Duration::from_millis(100);
 
 #[path = "app_actions.rs"]
 mod app_actions;
@@ -23,6 +24,8 @@ mod app_actions;
 mod app_filter;
 #[path = "app_group_picker.rs"]
 mod app_group_picker;
+#[path = "app_live.rs"]
+mod app_live;
 #[path = "app_reload.rs"]
 mod app_reload;
 
@@ -51,6 +54,7 @@ pub struct App {
     secondary_feeds: Option<TuiSecondaryFeedDetail>,
     secondary_feeds_security: Option<crate::Security>,
     secondary_feed_next_refresh_at: Option<Instant>,
+    live_updates: Option<TuiLiveUpdates>,
 }
 
 impl App {
@@ -68,6 +72,7 @@ impl App {
             secondary_feeds: None,
             secondary_feeds_security: None,
             secondary_feed_next_refresh_at: None,
+            live_updates: None,
         }
     }
 
@@ -115,8 +120,9 @@ impl App {
     pub fn run<B: Backend>(&mut self, terminal: &mut Terminal<B>) -> io::Result<()> {
         self.load_initial();
         loop {
+            self.drain_live_updates();
             terminal.draw(|frame| render::draw(frame, self))?;
-            let poll_timeout = self.secondary_feed_poll_timeout_at(Instant::now());
+            let poll_timeout = self.main_poll_timeout_at(Instant::now());
             if event::poll(poll_timeout)? {
                 if let Event::Key(key) = event::read()? {
                     if let Some(action) = map_key_event(
@@ -131,6 +137,7 @@ impl App {
                     }
                 }
             }
+            self.drain_live_updates();
             self.auto_refresh_secondary_feeds_if_due();
         }
     }
@@ -211,6 +218,11 @@ impl App {
                 .is_some_and(|next| now >= next)
     }
 
+    pub(super) fn main_poll_timeout_at(&self, now: Instant) -> Duration {
+        self.secondary_feed_poll_timeout_at(now)
+            .min(LIVE_UPDATE_POLL_INTERVAL)
+    }
+
     pub(super) fn secondary_feed_poll_timeout_at(&self, now: Instant) -> Duration {
         if !self.secondary_feeds_visible_for_refresh() {
             return SECONDARY_FEED_REFRESH_INTERVAL;
@@ -271,6 +283,9 @@ impl App {
 #[cfg(test)]
 #[path = "app_group_picker_tests.rs"]
 mod app_group_picker_tests;
+#[cfg(test)]
+#[path = "app_live_tests.rs"]
+mod app_live_tests;
 #[cfg(test)]
 #[path = "app_load_tests.rs"]
 mod app_load_tests;

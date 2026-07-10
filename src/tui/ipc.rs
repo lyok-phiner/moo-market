@@ -1,7 +1,12 @@
 use crate::{
     client::{send_recv, with_ipc_runtime},
+    tui::ipc_live,
     DaemonStatus, IpcRequest, IpcResponse, JsonIpcCodec, KlinePeriod, OrderBookView, Security,
     TickerView, TimelineView, WatchlistGroupsView, WatchlistMarketDataView,
+};
+
+pub use ipc_live::{
+    build_ensure_basic_quote_request, build_subscribe_events_request, TuiLiveUpdate, TuiLiveUpdates,
 };
 
 const DEFAULT_IPC_SOCKET_PATH: &str = "/tmp/moo.sock";
@@ -87,6 +92,10 @@ impl TuiIpcClient {
                 }
             })
         })
+    }
+
+    pub fn start_live_watchlist_updates(&self, securities: Vec<Security>) -> TuiLiveUpdates {
+        ipc_live::start_live_watchlist_updates(self.socket_path.clone(), self.codec, securities)
     }
 
     pub fn load_watchlist(&self, group_name: Option<String>) -> Result<TuiLoadResult, String> {

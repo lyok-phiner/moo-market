@@ -1,0 +1,244 @@
+use std::{
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc,
+    },
+    thread,
+    time::Duration,
+};
+
+use crate::{
+    ipc::{read_framed_message, write_framed_message, IpcCodec, DEFAULT_MAX_FRAME_LEN},
+    IpcEvent, IpcMessage, IpcRequest, IpcResponse, JsonIpcCodec, MarketDataFeed, Security,
+};
+
+const REQUEST_ID_SUBSCRIBE_EVENTS: u64 = 3001;
+const REQUEST_ID_ENSURE_BASE: u64 = 4000;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum TuiLiveUpdate {
+    Event(IpcEvent),
+    InitialSymbolView(crate::SymbolView),
+    Error(String),
+}
+
+#[derive(Debug)]
+pub struct TuiLiveUpdates {
+    rx: mpsc::Receiver<TuiLiveUpdate>,
+    stop: Arc<AtomicBool>,
+    handle: Option<thread::JoinHandle<()>>,
+}
+
+impl TuiLiveUpdates {
+    pub fn try_recv(&self) -> Result<TuiLiveUpdate, mpsc::TryRecvError> {
+        self.rx.try_recv()
+    }
+}
+
+impl Drop for TuiLiveUpdates {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+pub fn start_live_watchlist_updates(
+    socket_path: String,
+    codec: JsonIpcCodec,
+    securities: Vec<Security>,
+) -> TuiLiveUpdates {
+    let (tx, rx) = mpsc::channel();
+    let stop = Arc::new(AtomicBool::new(false));
+    let thread_stop = Arc::clone(&stop);
+    let handle = thread::spawn(move || {
+        let runtime = match tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        {
+            Ok(runtime) => runtime,
+            Err(err) => {
+                let _ = tx.send(TuiLiveUpdate::Error(format!(
+                    "live IPC runtime init failed: {err}"
+                )));
+                return;
+            }
+        };
+        runtime.block_on(async move {
+            if let Err(err) =
+                live_watchlist_update_loop(socket_path, codec, securities, tx.clone(), thread_stop)
+                    .await
+            {
+                let _ = tx.send(TuiLiveUpdate::Error(err));
+            }
+        });
+    });
+    TuiLiveUpdates {
+        rx,
+        stop,
+        handle: Some(handle),
+    }
+}
+
+async fn live_watchlist_update_loop(
+    socket_path: String,
+    codec: JsonIpcCodec,
+    securities: Vec<Security>,
+    tx: mpsc::Sender<TuiLiveUpdate>,
+    stop: Arc<AtomicBool>,
+) -> Result<(), String> {
+    use tokio::net::UnixStream;
+
+    if securities.is_empty() {
+        return Ok(());
+    }
+
+    let stream = UnixStream::connect(&socket_path)
+        .await
+        .map_err(|err| format!("cannot connect live IPC to daemon at {socket_path}: {err}."))?;
+    let (mut reader, mut writer) = stream.into_split();
+
+    write_request(&mut writer, &codec, build_subscribe_events_request()).await?;
+    expect_events_subscribed(&mut reader, &codec).await?;
+
+    for (index, security) in securities.into_iter().enumerate() {
+        if stop.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        write_request(
+            &mut writer,
+            &codec,
+            build_ensure_basic_quote_request(security, index),
+        )
+        .await?;
+        if let Some(view) = expect_symbol_feeds_ack(&mut reader, &codec).await? {
+            let _ = tx.send(TuiLiveUpdate::InitialSymbolView(view));
+        }
+    }
+
+    while !stop.load(Ordering::Relaxed) {
+        match tokio::time::timeout(
+            Duration::from_millis(250),
+            read_framed_message(&mut reader, DEFAULT_MAX_FRAME_LEN),
+        )
+        .await
+        {
+            Ok(Ok(bytes)) => match codec.decode(&bytes).map_err(|err| err.to_string())? {
+                IpcMessage::Event(event) => {
+                    if tx.send(TuiLiveUpdate::Event(event)).is_err() {
+                        return Ok(());
+                    }
+                }
+                IpcMessage::Response(response) => match response {
+                    IpcResponse::SymbolFeedsAck { view, .. } => {
+                        let _ = tx.send(TuiLiveUpdate::InitialSymbolView(view));
+                    }
+                    IpcResponse::ConnectionError { message } => {
+                        return Err(format!("live IPC connection error: {message}"));
+                    }
+                    _ => {}
+                },
+                IpcMessage::Request(request) => {
+                    return Err(format!(
+                        "unexpected live IPC request from daemon: {request:?}"
+                    ));
+                }
+            },
+            Ok(Err(err)) => return Err(format!("live IPC read error: {err}")),
+            Err(_) => continue,
+        }
+    }
+
+    Ok(())
+}
+
+async fn write_request<W>(
+    writer: &mut W,
+    codec: &JsonIpcCodec,
+    request: IpcRequest,
+) -> Result<(), String>
+where
+    W: tokio::io::AsyncWrite + Unpin,
+{
+    let bytes = codec
+        .encode(&IpcMessage::Request(request))
+        .map_err(|err| format!("live IPC encode error: {err}"))?;
+    write_framed_message(writer, &bytes)
+        .await
+        .map_err(|err| format!("live IPC write error: {err}"))
+}
+
+async fn read_live_message<R>(reader: &mut R, codec: &JsonIpcCodec) -> Result<IpcMessage, String>
+where
+    R: tokio::io::AsyncRead + Unpin,
+{
+    let bytes = read_framed_message(reader, DEFAULT_MAX_FRAME_LEN)
+        .await
+        .map_err(|err| format!("live IPC read error: {err}"))?;
+    codec
+        .decode(&bytes)
+        .map_err(|err| format!("live IPC decode error: {err}"))
+}
+
+async fn expect_events_subscribed<R>(reader: &mut R, codec: &JsonIpcCodec) -> Result<(), String>
+where
+    R: tokio::io::AsyncRead + Unpin,
+{
+    match read_live_message(reader, codec).await? {
+        IpcMessage::Response(IpcResponse::EventsSubscribed { .. }) => Ok(()),
+        IpcMessage::Response(other) => {
+            Err(format!("unexpected SubscribeEvents response: {other:?}"))
+        }
+        IpcMessage::Event(_) => Err("unexpected event before SubscribeEvents ack".to_string()),
+        IpcMessage::Request(request) => Err(format!(
+            "unexpected request before SubscribeEvents ack: {request:?}"
+        )),
+    }
+}
+
+async fn expect_symbol_feeds_ack<R>(
+    reader: &mut R,
+    codec: &JsonIpcCodec,
+) -> Result<Option<crate::SymbolView>, String>
+where
+    R: tokio::io::AsyncRead + Unpin,
+{
+    loop {
+        match read_live_message(reader, codec).await? {
+            IpcMessage::Response(IpcResponse::SymbolFeedsAck { view, .. }) => {
+                return Ok(Some(view));
+            }
+            IpcMessage::Response(IpcResponse::SymbolViewError { message, .. }) => {
+                return Err(format!("EnsureSymbolFeeds failed: {message}"));
+            }
+            IpcMessage::Response(IpcResponse::ConnectionError { message }) => {
+                return Err(format!("live IPC connection error: {message}"));
+            }
+            IpcMessage::Response(_) => continue,
+            IpcMessage::Event(event) => match event {
+                IpcEvent::SymbolViewUpdated(view) => return Ok(Some(view)),
+                _ => continue,
+            },
+            IpcMessage::Request(request) => {
+                return Err(format!(
+                    "unexpected live IPC request from daemon: {request:?}"
+                ));
+            }
+        }
+    }
+}
+
+pub fn build_subscribe_events_request() -> IpcRequest {
+    IpcRequest::SubscribeEvents {
+        request_id: Some(REQUEST_ID_SUBSCRIBE_EVENTS),
+    }
+}
+
+pub fn build_ensure_basic_quote_request(security: Security, index: usize) -> IpcRequest {
+    IpcRequest::EnsureSymbolFeeds {
+        request_id: Some(REQUEST_ID_ENSURE_BASE + index as u64),
+        symbol: security,
+        feeds: vec![MarketDataFeed::BasicQuote],
+    }
+}

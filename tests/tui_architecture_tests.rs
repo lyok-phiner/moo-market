@@ -83,9 +83,12 @@ fn daemon_runtime_modules_do_not_import_tui() {
 }
 
 #[test]
-fn tui_modules_do_not_call_mutating_ipc_requests() {
+fn tui_modules_do_not_call_unapproved_mutating_ipc_requests() {
     let paths = tui_runtime_module_paths();
-    let forbidden = ["RefreshWatchlist", "EnsureSymbolFeeds", "SubscribeEvents"];
+    // Phase 282 intentionally allows SubscribeEvents + EnsureSymbolFeeds from
+    // src/tui/ipc.rs only, so the TUI can receive live BasicQuote pushes for
+    // visible watchlist rows without calling OpenD directly or changing IPC.
+    let forbidden = ["RefreshWatchlist"];
 
     for path in paths {
         let source = read(&path);
@@ -266,6 +269,7 @@ fn tui_acceptance_checklist_exists() {
 fn tui_ipc_surface_is_read_only() {
     let path = repo_root().join("src/tui/ipc.rs");
     let source = read(&path);
+    let live_source = read(&repo_root().join("src/tui/ipc_live.rs"));
     // Verify the three accepted IPC requests are built
     assert!(
         source.contains("IpcRequest::GetStatus"),
@@ -279,14 +283,22 @@ fn tui_ipc_surface_is_read_only() {
         source.contains("IpcRequest::GetWatchlistGroups"),
         "tui/ipc.rs must build GetWatchlistGroups requests"
     );
-    // Verify no forbidden IPC requests are built
-    // Note: must use specific patterns that don't substring-match accepted calls
+    // Verify no forbidden IPC requests are built.
+    // Phase 282 permits IpcRequest::SubscribeEvents and
+    // IpcRequest::EnsureSymbolFeeds in this module only for live, daemon-owned
+    // BasicQuote updates of visible rows. Raw Subscribe/Unsubscribe remain forbidden.
+    assert!(
+        live_source.contains("IpcRequest::SubscribeEvents"),
+        "src/tui/ipc.rs must subscribe to daemon IPC events for live refresh"
+    );
+    assert!(
+        live_source.contains("IpcRequest::EnsureSymbolFeeds"),
+        "src/tui/ipc.rs must ensure BasicQuote feed leases for visible rows"
+    );
     let forbidden = [
         "IpcRequest::Subscribe {",
         "IpcRequest::Unsubscribe {",
         "IpcRequest::RefreshWatchlist",
-        "IpcRequest::EnsureSymbolFeeds",
-        "IpcRequest::SubscribeEvents",
         "IpcRequest::GetSnapshot",
         "IpcRequest::AddToWatchlist",
         "IpcRequest::RemoveFromWatchlist",

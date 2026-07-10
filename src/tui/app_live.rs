@@ -1,0 +1,226 @@
+use crate::{
+    tui::{
+        ipc::TuiLiveUpdate,
+        model::{SelectedSymbolDetail, WatchlistTableRow},
+    },
+    IpcEvent, Market, Security,
+};
+
+use super::{App, ScreenState};
+impl App {
+    pub(super) fn restart_live_updates_for_current_model(&mut self) {
+        self.live_updates = None;
+        let securities = self
+            .current_model()
+            .map(|model| securities_from_details(&model.details))
+            .unwrap_or_default();
+        if securities.is_empty() {
+            return;
+        }
+        self.live_updates = Some(self.client.start_live_watchlist_updates(securities));
+    }
+
+    pub(super) fn stop_live_updates(&mut self) {
+        self.live_updates = None;
+    }
+
+    pub(super) fn drain_live_updates(&mut self) -> bool {
+        let mut changed = false;
+        let mut updates = Vec::new();
+        if let Some(live_updates) = &self.live_updates {
+            loop {
+                match live_updates.try_recv() {
+                    Ok(update) => updates.push(update),
+                    Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        updates.push(TuiLiveUpdate::Error(
+                            "live IPC update stream disconnected".to_string(),
+                        ));
+                        break;
+                    }
+                }
+            }
+        }
+        for update in updates {
+            changed |= self.apply_live_update(update);
+        }
+        changed
+    }
+
+    pub(super) fn apply_live_update(&mut self, update: TuiLiveUpdate) -> bool {
+        match update {
+            TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(view))
+            | TuiLiveUpdate::InitialSymbolView(view) => self.apply_symbol_view_update(&view),
+            TuiLiveUpdate::Event(_) => false,
+            TuiLiveUpdate::Error(message) => self.set_live_update_error(message),
+        }
+    }
+
+    fn set_live_update_error(&mut self, message: String) -> bool {
+        match &mut self.state {
+            ScreenState::Loaded { last_error, .. } => {
+                *last_error = Some(message);
+                true
+            }
+            ScreenState::Loading | ScreenState::Error { .. } => false,
+        }
+    }
+
+    fn apply_symbol_view_update(&mut self, view: &crate::SymbolView) -> bool {
+        let ScreenState::Loaded { model, .. } = &mut self.state else {
+            return false;
+        };
+        let symbol = format_symbol(&view.symbol);
+        let Some(index) = model
+            .details
+            .iter()
+            .position(|detail| detail.symbol == symbol)
+        else {
+            return false;
+        };
+
+        let before_row = model.rows[index].clone();
+        let before_detail = model.details[index].clone();
+        apply_symbol_view_to_row(&mut model.rows[index], view);
+        apply_symbol_view_to_detail(&mut model.details[index], view);
+        model.rows[index] != before_row || model.details[index] != before_detail
+    }
+}
+
+fn securities_from_details(details: &[SelectedSymbolDetail]) -> Vec<Security> {
+    details
+        .iter()
+        .filter_map(|detail| security_from_symbol(&detail.symbol))
+        .collect()
+}
+
+fn security_from_symbol(symbol: &str) -> Option<Security> {
+    let (market, code) = symbol.split_once('.')?;
+    let market = match market {
+        "US" => Market::Us,
+        "HK" => Market::Hk,
+        "CN" => Market::Cn,
+        other => Market::Unknown(other.to_string()),
+    };
+    Some(Security::new(market, code))
+}
+
+fn format_symbol(security: &Security) -> String {
+    let market = match &security.market {
+        Market::Us => "US".to_string(),
+        Market::Hk => "HK".to_string(),
+        Market::Cn => "CN".to_string(),
+        Market::Unknown(value) => value.clone(),
+    };
+    format!("{market}.{}", security.code)
+}
+
+fn apply_symbol_view_to_row(row: &mut WatchlistTableRow, view: &crate::SymbolView) {
+    if let Some(quote) = &view.quote {
+        row.last = quote
+            .last_price
+            .as_deref()
+            .map(format_display_price)
+            .unwrap_or_else(|| "-".to_string());
+        row.change = quote
+            .change
+            .as_deref()
+            .map(format_display_price)
+            .unwrap_or_else(|| "-".to_string());
+        row.change_rate = quote
+            .change_rate
+            .as_deref()
+            .map(format_percent)
+            .unwrap_or_else(|| "-".to_string());
+        row.snapshot_source = "BasicQot".to_string();
+        row.errors = "-".to_string();
+    }
+}
+
+fn apply_symbol_view_to_detail(detail: &mut SelectedSymbolDetail, view: &crate::SymbolView) {
+    if let Some(name) = &view.display.name {
+        detail.name = name.clone();
+    }
+    if let Some(quote) = &view.quote {
+        detail.snapshot = "available".to_string();
+        detail.snapshot_source = "BasicQot".to_string();
+        detail.last = quote
+            .last_price
+            .as_deref()
+            .map(format_display_price)
+            .unwrap_or_else(|| "-".to_string());
+        detail.change = quote
+            .change
+            .as_deref()
+            .map(format_display_price)
+            .unwrap_or_else(|| "-".to_string());
+        detail.change_rate = quote
+            .change_rate
+            .as_deref()
+            .map(format_percent)
+            .unwrap_or_else(|| "-".to_string());
+        detail.open = quote
+            .open_price
+            .as_deref()
+            .map(format_display_price)
+            .unwrap_or_else(|| "-".to_string());
+        detail.high = quote
+            .high_price
+            .as_deref()
+            .map(format_display_price)
+            .unwrap_or_else(|| "-".to_string());
+        detail.low = quote
+            .low_price
+            .as_deref()
+            .map(format_display_price)
+            .unwrap_or_else(|| "-".to_string());
+        detail.prev_close = quote
+            .prev_close_price
+            .as_deref()
+            .map(format_display_price)
+            .unwrap_or_else(|| "-".to_string());
+        detail.volume = quote
+            .volume
+            .map(|value| value.to_string())
+            .unwrap_or_else(|| "-".to_string());
+        detail.turnover = quote
+            .turnover
+            .as_deref()
+            .map(format_display_price)
+            .unwrap_or_else(|| "-".to_string());
+        detail.updated_at = quote.update_time.clone().unwrap_or_else(|| "-".to_string());
+        detail
+            .errors
+            .retain(|line| !line.starts_with("quote_time="));
+        if let Some(update_time) = &quote.update_time {
+            detail.errors.push(format!("quote_time={update_time}"));
+        }
+    }
+}
+
+fn format_display_price(value: &str) -> String {
+    value
+        .parse::<f64>()
+        .ok()
+        .filter(|value| value.is_finite())
+        .map(|value| format!("{value:.2}"))
+        .unwrap_or_else(|| "-".to_string())
+}
+
+fn format_percent(value: &str) -> String {
+    value
+        .parse::<f64>()
+        .ok()
+        .filter(|value| value.is_finite())
+        .map(|value| format!("{value:.2}%"))
+        .unwrap_or_else(|| "-".to_string())
+}
+
+#[cfg(test)]
+pub(crate) mod test_support {
+    use super::*;
+
+    pub(crate) fn apply_live_update_for_test(app: &mut App, update: TuiLiveUpdate) -> bool {
+        app.apply_live_update(update)
+    }
+}

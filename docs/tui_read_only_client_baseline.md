@@ -72,8 +72,8 @@ No other IPC requests are used or allowed.
 ## Safety Boundary
 
 - No direct OpenD access.
-- No auto refresh.
-- No auto subscribe.
+- Live row refresh uses daemon IPC events and daemon-owned BasicQuote leases for visible watchlist symbols.
+- No direct OpenD polling fallback.
 - No trading.
 - No polling/retry loop.
 - No local market-data calculation (change/change%, indicators, rankings, top movers).

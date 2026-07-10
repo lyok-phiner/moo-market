@@ -29,8 +29,8 @@ fn help_text_contains_read_only_ipc() {
 fn help_text_contains_safety_boundary() {
     let text = render_help_text();
     assert!(text.contains("No direct OpenD access"));
-    assert!(text.contains("No auto refresh"));
-    assert!(text.contains("No auto subscribe"));
+    assert!(text.contains("daemon IPC events"));
+    assert!(text.contains("BasicQuote leases"));
     assert!(text.contains("No trading"));
 }
 
