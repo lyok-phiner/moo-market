@@ -178,3 +178,40 @@ fn secondary_feed_timer_does_not_block_main_ipc_event_processing() {
     let timeout = app.main_poll_timeout_at(std::time::Instant::now());
     assert!(timeout <= std::time::Duration::from_millis(100));
 }
+
+#[test]
+fn reconnect_status_is_visible_and_clears_after_live_session_recovers() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+
+    assert!(apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Reconnecting("live IPC read error: closed".to_string())
+    ));
+    assert_eq!(app.last_error(), Some("live IPC read error: closed"));
+
+    assert!(apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Connected
+    ));
+    assert_eq!(app.last_error(), None);
+}
+
+#[test]
+fn filter_change_preserves_global_quote_updates_for_hidden_rows() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL", "NVDA"], None)), None);
+    app.apply(Action::BeginFilter);
+    app.apply(Action::FilterChar('N'));
+    app.apply(Action::FilterChar('V'));
+    app.apply(Action::FilterApply);
+    assert_eq!(app.visible_rows_len(), 1);
+
+    assert!(apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("106.000000", "t6")))
+    ));
+    let model = app.current_model().unwrap();
+    assert_eq!(model.rows[0].symbol, "US.AAPL");
+    assert_eq!(model.rows[0].last, "106.00");
+}

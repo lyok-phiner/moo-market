@@ -49,6 +49,8 @@ impl App {
 
     pub(super) fn apply_live_update(&mut self, update: TuiLiveUpdate) -> bool {
         match update {
+            TuiLiveUpdate::Connected => self.clear_live_update_error(),
+            TuiLiveUpdate::Reconnecting(message) => self.set_live_update_error(message),
             TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(view))
             | TuiLiveUpdate::InitialSymbolView(view) => self.apply_symbol_view_update(&view),
             TuiLiveUpdate::Event(_) => false,
@@ -59,10 +61,23 @@ impl App {
     fn set_live_update_error(&mut self, message: String) -> bool {
         match &mut self.state {
             ScreenState::Loaded { last_error, .. } => {
+                if last_error.as_deref() == Some(message.as_str()) {
+                    return false;
+                }
                 *last_error = Some(message);
                 true
             }
             ScreenState::Loading | ScreenState::Error { .. } => false,
+        }
+    }
+
+    fn clear_live_update_error(&mut self) -> bool {
+        match &mut self.state {
+            ScreenState::Loaded { last_error, .. } if last_error.is_some() => {
+                *last_error = None;
+                true
+            }
+            ScreenState::Loaded { .. } | ScreenState::Loading | ScreenState::Error { .. } => false,
         }
     }
 

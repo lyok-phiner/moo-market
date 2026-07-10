@@ -14,9 +14,13 @@ use crate::{
 
 const REQUEST_ID_SUBSCRIBE_EVENTS: u64 = 3001;
 const REQUEST_ID_ENSURE_BASE: u64 = 4000;
+const LIVE_RECONNECT_DELAY: Duration = Duration::from_millis(250);
+const LIVE_RECONNECT_SLEEP_SLICE: Duration = Duration::from_millis(25);
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum TuiLiveUpdate {
+    Connected,
+    Reconnecting(String),
     Event(IpcEvent),
     InitialSymbolView(crate::SymbolView),
     Error(String),
@@ -66,18 +70,66 @@ pub fn start_live_watchlist_updates(
             }
         };
         runtime.block_on(async move {
-            if let Err(err) =
-                live_watchlist_update_loop(socket_path, codec, securities, tx.clone(), thread_stop)
-                    .await
-            {
-                let _ = tx.send(TuiLiveUpdate::Error(err));
-            }
+            live_watchlist_reconnect_loop(socket_path, codec, securities, tx, thread_stop).await;
         });
     });
     TuiLiveUpdates {
         rx,
         stop,
         handle: Some(handle),
+    }
+}
+
+async fn live_watchlist_reconnect_loop(
+    socket_path: String,
+    codec: JsonIpcCodec,
+    securities: Vec<Security>,
+    tx: mpsc::Sender<TuiLiveUpdate>,
+    stop: Arc<AtomicBool>,
+) {
+    if securities.is_empty() {
+        return;
+    }
+
+    while !stop.load(Ordering::Relaxed) {
+        match live_watchlist_update_loop(
+            socket_path.clone(),
+            codec,
+            securities.clone(),
+            tx.clone(),
+            Arc::clone(&stop),
+        )
+        .await
+        {
+            Ok(()) if stop.load(Ordering::Relaxed) => return,
+            Ok(()) => {
+                if tx
+                    .send(TuiLiveUpdate::Reconnecting(
+                        "live IPC session ended; reconnecting".to_string(),
+                    ))
+                    .is_err()
+                {
+                    return;
+                }
+            }
+            Err(err) => {
+                if stop.load(Ordering::Relaxed) {
+                    return;
+                }
+                if tx.send(TuiLiveUpdate::Reconnecting(err)).is_err() {
+                    return;
+                }
+            }
+        }
+        wait_before_reconnect(&stop).await;
+    }
+}
+
+async fn wait_before_reconnect(stop: &AtomicBool) {
+    let mut slept = Duration::ZERO;
+    while slept < LIVE_RECONNECT_DELAY && !stop.load(Ordering::Relaxed) {
+        tokio::time::sleep(LIVE_RECONNECT_SLEEP_SLICE).await;
+        slept += LIVE_RECONNECT_SLEEP_SLICE;
     }
 }
 
@@ -89,10 +141,6 @@ async fn live_watchlist_update_loop(
     stop: Arc<AtomicBool>,
 ) -> Result<(), String> {
     use tokio::net::UnixStream;
-
-    if securities.is_empty() {
-        return Ok(());
-    }
 
     let stream = UnixStream::connect(&socket_path)
         .await
@@ -116,6 +164,8 @@ async fn live_watchlist_update_loop(
             let _ = tx.send(TuiLiveUpdate::InitialSymbolView(view));
         }
     }
+
+    let _ = tx.send(TuiLiveUpdate::Connected);
 
     while !stop.load(Ordering::Relaxed) {
         match tokio::time::timeout(

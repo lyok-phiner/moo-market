@@ -363,6 +363,18 @@ fn interactive_tui_has_no_snapshot_timeout_fallback() {
 }
 
 #[test]
+fn interactive_tui_live_reconnect_reuses_subscribe_and_ensure_without_snapshot() {
+    let live = read(&repo_root().join("src/tui/ipc_live.rs"));
+    assert!(live.contains("live_watchlist_reconnect_loop"));
+    assert!(live.contains("TuiLiveUpdate::Reconnecting"));
+    assert!(live.contains("build_subscribe_events_request()"));
+    assert!(live.contains("build_ensure_basic_quote_request"));
+    assert!(!live.contains("IpcRequest::GetSnapshot"));
+    assert!(!live.contains("IpcRequest::GetWatchlistMarketDataView"));
+    assert!(!live.contains("IpcRequest::ReleaseSymbolFeeds"));
+}
+
+#[test]
 fn tui_header_no_long_command_prompt_list_in_render_source() {
     let path = repo_root().join("src/tui/render.rs");
     let source = read(&path);
