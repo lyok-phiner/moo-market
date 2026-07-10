@@ -100,7 +100,8 @@ impl App {
         prefs: &TuiUiPreferences,
         cli_group_override: Option<Option<String>>,
     ) {
-        self.show_status = prefs.show_status;
+        // Diagnostics are hidden on startup; `s` toggles them on demand.
+        self.show_status = false;
 
         // Group precedence: CLI > prefs > default (All = None)
         if let Some(cli_group) = cli_group_override {

@@ -78,9 +78,20 @@ moo-tui --socket /tmp/moo.sock --live-soak-seconds 60
 
 Checks: repository status, toolchain, OpenD, binaries, IPC socket, daemon PID, log tail.
 
+### Interactive layout
+
+The default `moo-tui` main screen is intentionally compact:
+
+```text
+Watchlist
+Selected Symbol Detail
+```
+
+The Header panel is removed from the default main screen. Current group remains visible in the Watchlist title. Filter input and group picker appear only while those modes are active. Diagnostics are hidden by default and consume no layout height until toggled on.
+
 ### TUI inline diagnostics
 
-Press `s` in interactive TUI to toggle the diagnostics panel. Shows:
+Press `s` in interactive TUI to toggle the diagnostics panel on demand. Press `s` again to hide it and return the reclaimed space to the Watchlist. Diagnostics calculations continue while hidden. Shows:
 
 | Field | Description |
 |---|---|
@@ -93,6 +104,7 @@ Press `s` in interactive TUI to toggle the diagnostics panel. Shows:
 | `LIVE_STALLED` | Appears when event stream is stalled (no events >5s) |
 | `lat_min/avg/max` | Per-event latency in ms (OpenD→TUI) |
 | `live_recovery_attempts` | Automatic recovery restarts |
+| `INTEGRITY_ALARM` | Duplicate/gap integrity alarm, if active |
 
 ### Production acceptance
 

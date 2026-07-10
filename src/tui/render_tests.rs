@@ -6,7 +6,7 @@ fn help_text_contains_controls() {
     let text = render_help_text();
     assert!(text.contains("q      quit"));
     assert!(text.contains("r      reload current group read-only"));
-    assert!(text.contains("s      toggle diagnostics"));
+    assert!(text.contains("s      toggle diagnostics (hidden by default)"));
     assert!(text.contains("g      open group picker"));
     assert!(text.contains("move selection"));
     assert!(text.contains("Tab    toggle active watchlist focus"));
@@ -44,6 +44,7 @@ fn help_text_contains_status_label_explanations() {
     assert!(text.contains("live_events / live_last_age_ms / live_max_gap_ms"));
     assert!(text.contains("is_stalled / stall_count / stall_threshold_ms"));
     assert!(text.contains("live_health tracks session state"));
+    assert!(text.contains("Diagnostics are optional and hidden by default"));
 }
 
 #[test]
@@ -58,19 +59,15 @@ fn render_source_has_no_header_command_prompt_list() {
 }
 
 #[test]
-fn render_source_has_bottom_status_bar_labels() {
+fn render_source_hides_header_and_default_diagnostics() {
     let source = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tui/render.rs"),
     )
     .expect("render source");
-    assert!(source.contains("subs={}"));
-    assert!(source.contains("clients={}"));
-    assert!(source.contains("startup={}"));
-    assert!(source.contains("refresh={}"));
-    assert!(source.contains("data={}"));
-    assert!(source.contains("live_events={}"));
-    assert!(source.contains("live_health={}"));
-    assert!(source.contains("LIVE_STALLED={}"));
+    assert!(!source.contains("title(\"Header\")"));
+    assert!(source.contains("app.show_status()"));
+    assert!(source.contains("title(\"Diagnostics\")"));
+    assert!(source.contains("INTEGRITY_ALARM"));
 }
 
 #[test]

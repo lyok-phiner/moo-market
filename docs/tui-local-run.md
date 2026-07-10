@@ -18,6 +18,21 @@ Non-interactive probe mode remains a separate compatibility path for connection/
 
 Main quote values are separate from secondary feeds. The main table uses live BasicQuote events; `d` still performs on-demand read-only OrderBook/Ticker/Timeline detail requests for the selected symbol.
 
+## Compact default layout
+
+The default interactive screen is compact and shows only the primary trading information:
+
+```text
+Watchlist
+Selected Symbol Detail
+```
+
+The former Header panel is not part of the default main screen. The Watchlist title already carries the current group, while active filter entry and group picking appear only as transient panels when those modes are open.
+
+Diagnostics are hidden by default and reserve no layout height until explicitly toggled with `s`. Health, stall, reconnect, and market-data integrity calculations continue internally while the panel is hidden. Actionable transient states such as reload errors, reconnecting/stalled health, and integrity alarms may still appear as a one-line status message.
+
+Small terminals use the same adaptive layout: Watchlist receives the flexible area and Selected Symbol Detail retains a compact fixed area; very small screens degrade by clipping content rather than panicking.
+
 ## Runtime diagnostics
 
 Use the Phase 281 diagnostics helper to inspect local runtime health without starting or stopping services:
@@ -124,7 +139,7 @@ MOO_DEV_KEEP_DAEMON=1 ./scripts/run-tui.sh
 The script prints a short reminder before launch:
 
 ```text
-q quit | d refresh detail feeds | Tab toggle logical watchlist focus | h/? help
+q quit | s diagnostics | d refresh detail feeds | Tab toggle logical watchlist focus | h/? help
 ```
 
 ## Troubleshooting OpenD connectivity

@@ -1,5 +1,20 @@
 use super::{app_test_fixtures::*, *};
-use crate::tui::input::Action;
+use crate::tui::{input::Action, render};
+
+fn rendered(app: &App, width: u16, height: u16) -> String {
+    let backend = ratatui::backend::TestBackend::new(width, height);
+    let mut terminal = ratatui::Terminal::new(backend).expect("terminal");
+    terminal
+        .draw(|frame| render::draw(frame, app))
+        .expect("draw");
+    terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect::<String>()
+}
 
 #[test]
 fn toggle_status_and_quit_are_hardened() {
@@ -9,6 +24,89 @@ fn toggle_status_and_quit_are_hardened() {
     assert!(!app.apply(Action::ToggleStatus));
     assert!(app.show_status());
     assert!(app.apply(Action::Quit));
+}
+
+#[test]
+fn default_layout_hides_header_and_diagnostics() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_load_result(
+        Ok(load_result(&["AAPL", "NVDA"], Some("Tech"), true)),
+        Some("Tech".into()),
+    );
+    let out = rendered(&app, 100, 30);
+    assert!(!out.contains("Header"));
+    assert!(!out.contains("Diagnostics"));
+    assert!(out.contains("Watchlist (Tech)"));
+    assert!(out.contains("Selected Symbol Detail"));
+}
+
+#[test]
+fn diagnostics_toggle_shows_and_hides_panel_without_selection_change() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_load_result(Ok(load_result(&["AAPL", "NVDA"], None, true)), None);
+    app.apply(Action::MoveDown);
+    assert_eq!(app.selected(), 1);
+    assert!(!rendered(&app, 100, 30).contains("Diagnostics"));
+    app.apply(Action::ToggleStatus);
+    assert!(rendered(&app, 100, 30).contains("Diagnostics"));
+    assert_eq!(app.selected(), 1);
+    app.apply(Action::ToggleStatus);
+    assert!(!rendered(&app, 100, 30).contains("Diagnostics"));
+    assert_eq!(app.selected(), 1);
+}
+
+#[test]
+fn hidden_diagnostics_consumes_no_layout_height_and_watchlist_expands() {
+    let symbols = [
+        "AAPL", "NVDA", "MSFT", "META", "GOOG", "AMZN", "TSLA", "AMD", "AVGO", "CRM", "ORCL",
+        "ADBE", "INTC", "QCOM", "NFLX", "SHOP", "SNOW", "MDB",
+    ];
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_load_result(Ok(load_result(&symbols, None, true)), None);
+    let compact = rendered(&app, 100, 26);
+    app.apply(Action::ToggleStatus);
+    let expanded = rendered(&app, 100, 26);
+    let compact_rows = symbols.iter().filter(|s| compact.contains(**s)).count();
+    let expanded_rows = symbols.iter().filter(|s| expanded.contains(**s)).count();
+    assert!(
+        compact_rows > expanded_rows,
+        "compact={compact_rows} expanded={expanded_rows}"
+    );
+}
+
+#[test]
+fn small_terminal_layout_remains_safe() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_load_result(Ok(load_result(&["AAPL"], None, true)), None);
+    let out = rendered(&app, 40, 6);
+    assert!(out.contains("Watchlist") || out.contains("Selected"));
+}
+
+#[test]
+fn persisted_diagnostics_visibility_is_not_restored_on_startup() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_preferences(
+        &crate::tui::preferences::TuiUiPreferences {
+            show_status: true,
+            ..Default::default()
+        },
+        None,
+    );
+    assert!(!app.show_status());
+}
+
+#[test]
+fn diagnostics_toggle_preserves_loaded_state_and_live_diagnostics() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_load_result(Ok(load_result(&["AAPL"], None, true)), None);
+    let before = app.live_event_diagnostics_snapshot();
+    app.apply(Action::ToggleStatus);
+    app.apply(Action::ToggleStatus);
+    assert!(app.current_model().is_some());
+    assert_eq!(
+        app.live_event_diagnostics_snapshot().total_symbol_updates,
+        before.total_symbol_updates
+    );
 }
 
 #[test]
