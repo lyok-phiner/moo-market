@@ -6,18 +6,23 @@ use ratatui::{
 };
 
 use crate::{
-    tui::{app::App, period_rank::PeriodRankPanelState},
+    tui::{
+        app::App,
+        period_rank::{PeriodRankPanelState, RankMovement},
+    },
     PeriodRankResult,
 };
 
 const RANK_WIDTH: usize = 4;
+const MEMBER_WIDTH: usize = 2;
 const LAST_WIDTH: usize = 10;
 const CHANGE_WIDTH: usize = 8;
+const MOVE_WIDTH: usize = 5;
 
 pub(super) fn render_rank_panel(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::Rect) {
     let title = format!(
         "US 5m Gainers Top 50 — {}",
-        app.period_rank().title_suffix()
+        app.period_rank_title_suffix(std::time::Instant::now())
     );
     match app.period_rank() {
         PeriodRankPanelState::Ready { result, .. } | PeriodRankPanelState::Stale { result, .. } => {
@@ -50,11 +55,20 @@ fn render_rows(
         };
         Row::new(vec![
             Cell::from(right(&entry.rank.to_string(), RANK_WIDTH)),
+            Cell::from(if app.rank_symbol_is_watchlist_member(&entry.security) {
+                "W"
+            } else {
+                ""
+            }),
             Cell::from(format_symbol(&entry.security)).style(symbol_style(selected)),
             Cell::from(right(&format_price(entry.current_price), LAST_WIDTH))
                 .style(direction_style(color, selected)),
             Cell::from(right(&format_percent(entry.change_ratio), CHANGE_WIDTH))
                 .style(direction_style(color, selected)),
+            Cell::from(right(
+                &format_movement(app.period_rank_movement(&entry.security)),
+                MOVE_WIDTH,
+            )),
         ])
         .style(row_style)
     });
@@ -67,19 +81,23 @@ fn render_rows(
 fn header() -> Row<'static> {
     Row::new(vec![
         Cell::from(right("#", RANK_WIDTH)),
+        Cell::from("W"),
         Cell::from("Symbol"),
         Cell::from(right("Last", LAST_WIDTH)),
         Cell::from(right("5m%", CHANGE_WIDTH)),
+        Cell::from(right("Move", MOVE_WIDTH)),
     ])
     .style(Style::default().add_modifier(Modifier::BOLD))
 }
 
-fn constraints() -> [Constraint; 4] {
+fn constraints() -> [Constraint; 6] {
     [
         Constraint::Length(RANK_WIDTH as u16),
+        Constraint::Length(MEMBER_WIDTH as u16),
         Constraint::Min(10),
         Constraint::Length(LAST_WIDTH as u16),
         Constraint::Length(CHANGE_WIDTH as u16),
+        Constraint::Length(MOVE_WIDTH as u16),
     ]
 }
 
@@ -140,6 +158,15 @@ fn format_percent(value: f64) -> String {
     }
 }
 
+fn format_movement(movement: RankMovement) -> String {
+    match movement {
+        RankMovement::New => "NEW".into(),
+        RankMovement::Up(amount) => format!("↑{amount}"),
+        RankMovement::Down(amount) => format!("↓{amount}"),
+        RankMovement::Unchanged => "-".into(),
+    }
+}
+
 fn change_color(value: f64) -> Color {
     if value > 0.0 {
         Color::Green
@@ -160,5 +187,9 @@ mod tests {
         assert_eq!(format_percent(-1.234), "-1.23%");
         assert_eq!(format_percent(0.0), "0.00%");
         assert_eq!(right("+1.23%", CHANGE_WIDTH), "  +1.23%");
+        assert_eq!(format_movement(RankMovement::New), "NEW");
+        assert_eq!(format_movement(RankMovement::Up(3)), "↑3");
+        assert_eq!(format_movement(RankMovement::Down(2)), "↓2");
+        assert_eq!(format_movement(RankMovement::Unchanged), "-");
     }
 }

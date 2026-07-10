@@ -3,6 +3,16 @@ use std::time::Instant;
 use super::{App, MainPanelFocus};
 use crate::tui::input::Action;
 
+fn format_security(security: &crate::Security) -> String {
+    let market = match &security.market {
+        crate::Market::Us => "US",
+        crate::Market::Hk => "HK",
+        crate::Market::Cn => "CN",
+        crate::Market::Unknown(value) => value,
+    };
+    format!("{market}.{}", security.code)
+}
+
 impl App {
     pub fn apply(&mut self, action: Action) -> bool {
         match action {
@@ -195,24 +205,29 @@ impl App {
             self.set_live_update_error("select a custom group before adding rank symbols".into());
             return;
         };
-        let security = match self.period_rank() {
-            crate::tui::period_rank::PeriodRankPanelState::Ready { result, .. }
-            | crate::tui::period_rank::PeriodRankPanelState::Stale { result, .. } => result
-                .entries
-                .get(self.period_rank_selection)
-                .map(|entry| entry.security.clone()),
-            _ => None,
-        };
+        let security = self
+            .period_rank()
+            .result()
+            .and_then(|result| result.entries.get(self.period_rank_selection))
+            .map(|entry| entry.security.clone());
         let Some(security) = security else {
             return;
         };
+        let symbol = format_security(&security);
+        if self.rank_symbol_is_watchlist_member(&security) {
+            self.set_live_update_error(format!("Already in Watchlist: {symbol}"));
+            return;
+        }
         match self
             .client
             .add_symbols_to_custom_group(&group, vec![security])
         {
-            Ok(()) => self.reload_for_group(Some(group)),
+            Ok(()) => {
+                self.reload_for_group(Some(group));
+                self.set_live_update_error(format!("Added {symbol} to Watchlist"));
+            }
             Err(error) => {
-                self.set_live_update_error(format!("rank add failed: {error}"));
+                self.set_live_update_error(format!("Add failed: {error}"));
             }
         }
     }

@@ -1,6 +1,6 @@
 # OpenD Protocol IDs
 
-Canonical project protocol IDs are defined in `src/opend/protocol_ids.rs` and guarded by `tests/opend_protocol_mapping_tests.rs`.
+This is the canonical protocol mapping document. Canonical Rust IDs are defined in `src/opend/protocol_ids.rs` and guarded by `tests/opend_protocol_mapping_tests.rs`. The full Proto baseline and hash manifest are documented in `docs/moomoo-proto-baseline.md` and `docs/moomoo-proto-sha256.txt`.
 
 Phase 297 updated the official proto baseline from the official npm package:
 
@@ -13,17 +13,7 @@ download date: 2026-07-10
 license/provenance: official moomoo-api npm package distribution
 ```
 
-Minimal proto upgrade decision:
-
-```text
-current proto file count before upgrade: 111
-official proto file count: 165
-missing local files in official audit: 54
-extra local files: 0
-selected dependency closure for protocol 3416:
-  proto/Qot_GetPeriodChangeRank.proto sha256=228386f81edce703cb2283c5d6bbd66a6358b30404fa23087fce2f4925e01b49
-  proto/Qot_OptionCommon.proto sha256=598fec3fa0bb29270699c65578a31ea4c08f81c354d41232c81da9324245d7ca
-```
+Phase 297 first installed the minimal protocol-3416 dependency closure. Phase 298 validated and installed the complete 165-file official package filename set. See the canonical baseline manifest for the full audit and local customization classification.
 
 ## Quote request/response protocols
 

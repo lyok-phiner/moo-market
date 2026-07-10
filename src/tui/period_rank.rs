@@ -1,8 +1,19 @@
-use std::time::Instant;
+use std::{
+    collections::HashMap,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
 
-use crate::PeriodRankResult;
+use crate::{PeriodRankResult, Security};
 
 pub const RANK_REFRESH_INTERVAL_MS: u64 = 5_000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RankMovement {
+    New,
+    Up(u32),
+    Down(u32),
+    Unchanged,
+}
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub enum PeriodRankPanelState {
@@ -11,29 +22,197 @@ pub enum PeriodRankPanelState {
     Ready {
         result: PeriodRankResult,
         updated_at: Instant,
+        updated_unix_secs: u64,
     },
     Stale {
         result: PeriodRankResult,
         updated_at: Instant,
+        updated_unix_secs: u64,
         error: String,
     },
     Error(String),
 }
 
-impl PeriodRankPanelState {
+#[derive(Debug, Default)]
+pub struct PeriodRankWorkflow {
+    pub panel: PeriodRankPanelState,
+    previous_successful_ranks: HashMap<Security, u32>,
+    movements: HashMap<Security, RankMovement>,
+}
+
+impl PeriodRankWorkflow {
     pub fn rows_len(&self) -> usize {
+        self.panel.result().map_or(0, |r| r.entries.len())
+    }
+    pub fn movement(&self, security: &Security) -> RankMovement {
+        self.movements
+            .get(security)
+            .copied()
+            .unwrap_or(RankMovement::New)
+    }
+    pub fn record_success(&mut self, result: PeriodRankResult, now: Instant) {
+        self.movements = result
+            .entries
+            .iter()
+            .map(|entry| {
+                let movement = match self.previous_successful_ranks.get(&entry.security) {
+                    None => RankMovement::New,
+                    Some(previous) if *previous > entry.rank => {
+                        RankMovement::Up(*previous - entry.rank)
+                    }
+                    Some(previous) if *previous < entry.rank => {
+                        RankMovement::Down(entry.rank - *previous)
+                    }
+                    Some(_) => RankMovement::Unchanged,
+                };
+                (entry.security.clone(), movement)
+            })
+            .collect();
+        self.previous_successful_ranks = result
+            .entries
+            .iter()
+            .map(|entry| (entry.security.clone(), entry.rank))
+            .collect();
+        self.panel = PeriodRankPanelState::Ready {
+            result,
+            updated_at: now,
+            updated_unix_secs: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs(),
+        };
+    }
+    pub fn record_error(&mut self, error: String) {
+        self.panel = match &self.panel {
+            PeriodRankPanelState::Ready {
+                result,
+                updated_at,
+                updated_unix_secs,
+            }
+            | PeriodRankPanelState::Stale {
+                result,
+                updated_at,
+                updated_unix_secs,
+                ..
+            } => PeriodRankPanelState::Stale {
+                result: result.clone(),
+                updated_at: *updated_at,
+                updated_unix_secs: *updated_unix_secs,
+                error,
+            },
+            PeriodRankPanelState::Loading | PeriodRankPanelState::Error(_) => {
+                PeriodRankPanelState::Error(error)
+            }
+        };
+    }
+}
+
+impl PeriodRankPanelState {
+    pub fn result(&self) -> Option<&PeriodRankResult> {
         match self {
-            Self::Ready { result, .. } | Self::Stale { result, .. } => result.entries.len(),
-            Self::Loading | Self::Error(_) => 0,
+            Self::Ready { result, .. } | Self::Stale { result, .. } => Some(result),
+            _ => None,
         }
     }
-
-    pub fn title_suffix(&self) -> String {
+    pub fn title_suffix(&self, next_refresh_at: Option<Instant>, now: Instant) -> String {
         match self {
-            Self::Loading => "loading".to_string(),
-            Self::Ready { result, .. } => format!("{} shown", result.entries.len()),
-            Self::Stale { error, .. } => format!("stale: {error}"),
+            Self::Loading => "loading".into(),
+            Self::Ready {
+                updated_unix_secs, ..
+            } => format!(
+                "updated {} · next {}s",
+                hhmmss(*updated_unix_secs),
+                countdown(next_refresh_at, now)
+            ),
+            Self::Stale {
+                updated_unix_secs,
+                error,
+                ..
+            } => format!("stale since {}: {error}", hhmmss(*updated_unix_secs)),
             Self::Error(error) => format!("error: {error}"),
         }
+    }
+}
+
+fn countdown(deadline: Option<Instant>, now: Instant) -> u64 {
+    deadline.map_or(0, |d| {
+        d.saturating_duration_since(now)
+            .as_secs()
+            .min(Duration::from_millis(RANK_REFRESH_INTERVAL_MS).as_secs())
+    })
+}
+fn hhmmss(secs: u64) -> String {
+    let day = secs % 86_400;
+    format!(
+        "{:02}:{:02}:{:02} UTC",
+        day / 3600,
+        (day / 60) % 60,
+        day % 60
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Market, PeriodRankEntry};
+    fn result(items: &[(&str, u32)]) -> PeriodRankResult {
+        PeriodRankResult {
+            all_count: items.len() as u32,
+            entries: items
+                .iter()
+                .map(|(code, rank)| PeriodRankEntry {
+                    rank: *rank,
+                    security: Security::new(Market::Us, *code),
+                    name: String::new(),
+                    current_price: 1.0,
+                    change_ratio: 1.0,
+                })
+                .collect(),
+        }
+    }
+    #[test]
+    fn movement_marks_new_up_down_and_unchanged() {
+        let mut w = PeriodRankWorkflow::default();
+        let now = Instant::now();
+        w.record_success(result(&[("A", 1), ("B", 2), ("C", 3)]), now);
+        w.record_success(result(&[("B", 1), ("A", 2), ("C", 3), ("D", 4)]), now);
+        assert_eq!(
+            w.movement(&Security::new(Market::Us, "B")),
+            RankMovement::Up(1)
+        );
+        assert_eq!(
+            w.movement(&Security::new(Market::Us, "A")),
+            RankMovement::Down(1)
+        );
+        assert_eq!(
+            w.movement(&Security::new(Market::Us, "C")),
+            RankMovement::Unchanged
+        );
+        assert_eq!(
+            w.movement(&Security::new(Market::Us, "D")),
+            RankMovement::New
+        );
+    }
+    #[test]
+    fn error_preserves_previous_comparison_baseline() {
+        let mut w = PeriodRankWorkflow::default();
+        let now = Instant::now();
+        w.record_success(result(&[("A", 2)]), now);
+        w.record_error("x".into());
+        w.record_success(result(&[("A", 1)]), now);
+        assert_eq!(
+            w.movement(&Security::new(Market::Us, "A")),
+            RankMovement::Up(1)
+        );
+    }
+    #[test]
+    fn title_shows_last_successful_update() {
+        let mut w = PeriodRankWorkflow::default();
+        let now = Instant::now();
+        w.record_success(result(&[("A", 1)]), now);
+        assert!(w
+            .panel
+            .title_suffix(Some(now + Duration::from_secs(5)), now)
+            .contains("updated"));
     }
 }

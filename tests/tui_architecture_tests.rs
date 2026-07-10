@@ -459,6 +459,21 @@ fn tui_header_no_long_command_prompt_list_in_render_source() {
 }
 
 #[test]
+fn rank_workflow_is_local_discovery_only_and_render_does_not_refresh() {
+    let workflow = read(&repo_root().join("src/tui/period_rank.rs"));
+    let rank_render = read(&repo_root().join("src/tui/render_rank.rs"));
+    let app_rank = read(&repo_root().join("src/tui/app_rank.rs"));
+    let live = read(&repo_root().join("src/tui/ipc_live.rs"));
+    assert!(workflow.contains("previous_successful_ranks"));
+    assert!(!workflow.contains("IpcRequest"));
+    assert!(!rank_render.contains("load_us_five_minute_gainers"));
+    assert!(!rank_render.contains("EnsureSymbolFeeds"));
+    assert!(app_rank.contains("RANK_REFRESH_INTERVAL_MS"));
+    assert!(!app_rank.contains("GetSnapshot"));
+    assert!(!live.contains("PeriodRank"));
+}
+
+#[test]
 fn tui_does_not_compute_local_indicators_or_rankings() {
     let paths = tui_runtime_module_paths();
     let forbidden = [

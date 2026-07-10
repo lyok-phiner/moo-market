@@ -110,6 +110,17 @@ Required process:
 2. Put the confirmed value in the phase task spec.
 3. Add or update docs/tests so the same uncertainty cannot reappear.
 
+Before declaring an official Moomoo protocol or proto missing:
+
+1. Inspect the current full `proto/` directory.
+2. Inspect `docs/moomoo-proto-baseline.md` and `docs/opend_protocol_ids.md`.
+3. Inspect Git history.
+4. Verify the installed official Proto package version and hash manifest.
+5. Verify the current OpenD version through runtime evidence.
+6. Consult the current official documentation/package.
+
+A stale report or old file listing is not sufficient evidence that a protocol is unsupported.
+
 Known current protocol decisions:
 
 - `Qot_RequestHistoryKL = 3103` is the daemon primary historical K-line path.
