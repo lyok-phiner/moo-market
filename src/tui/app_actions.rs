@@ -47,6 +47,10 @@ impl App {
                 self.move_selection_last();
                 false
             }
+            Action::ToggleWatchlistFocus => {
+                self.toggle_watchlist_focus();
+                false
+            }
             Action::ToggleHelp => {
                 // Close picker if open, then toggle help
                 self.close_picker();
@@ -141,6 +145,15 @@ impl App {
 
     pub(super) fn move_selection_last(&mut self) {
         if !self.picker_open() && self.watchlist_context.move_active_last(self.rows_len()) {
+            self.clear_secondary_feeds();
+        }
+    }
+
+    pub(super) fn toggle_watchlist_focus(&mut self) {
+        if self.picker_open() {
+            return;
+        }
+        if self.watchlist_context.toggle_active_focus() {
             self.clear_secondary_feeds();
         }
     }

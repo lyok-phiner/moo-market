@@ -85,6 +85,16 @@ fn watchlist_context_focus_change_is_idempotent() {
 }
 
 #[test]
+fn watchlist_context_toggle_switches_between_logical_watchlists() {
+    let mut context = WatchlistContext::default();
+
+    assert!(context.toggle_active_focus());
+    assert_eq!(context.active_focus(), WatchlistFocus::Secondary);
+    assert!(context.toggle_active_focus());
+    assert_eq!(context.active_focus(), WatchlistFocus::Primary);
+}
+
+#[test]
 fn watchlist_context_can_switch_to_secondary_focus() {
     let mut context = WatchlistContext::default();
 

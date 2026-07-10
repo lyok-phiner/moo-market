@@ -33,6 +33,34 @@ fn app_defaults_to_primary_watchlist_focus() {
 }
 
 #[test]
+fn tab_toggles_active_watchlist_focus() {
+    let client = TuiIpcClient::new("/tmp/test.sock");
+    let mut app = App::new(client);
+
+    app.apply(Action::ToggleWatchlistFocus);
+    assert_eq!(app.active_watchlist_focus(), WatchlistFocus::Secondary);
+
+    app.apply(Action::ToggleWatchlistFocus);
+    assert_eq!(app.active_watchlist_focus(), WatchlistFocus::Primary);
+}
+
+#[test]
+fn focus_toggle_clears_secondary_feed_context() {
+    let client = TuiIpcClient::new("/tmp/test.sock");
+    let mut app = App::new(client);
+    app.apply_load_result(Ok(load_result(&["AAPL"], None, true)), None);
+    app.secondary_feeds = Some(empty_secondary_feed("US.AAPL"));
+    app.secondary_feeds_security = Some(Security::new(Market::Us, "AAPL"));
+    app.schedule_next_secondary_feed_refresh_at(Instant::now());
+
+    app.apply(Action::ToggleWatchlistFocus);
+
+    assert!(app.secondary_feeds().is_none());
+    assert!(app.secondary_feeds_security.is_none());
+    assert!(!app.secondary_feed_next_refresh_scheduled());
+}
+
+#[test]
 fn selected_detail_updates_when_selection_changes() {
     let client = TuiIpcClient::new("/tmp/test.sock");
     let mut app = App::new(client);

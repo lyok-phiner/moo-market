@@ -221,8 +221,9 @@ fn render_header_text(app: &App) -> String {
         .map(|model| model.data_state.as_str())
         .unwrap_or(DataState::Error.as_str());
     format!(
-        "moo-tui  group={}  filter={}  rows={}  data={}",
+        "moo-tui  group={}  focus={:?}  filter={}  rows={}  data={}",
         app.current_group_label(),
+        app.active_watchlist_focus(),
         filter,
         rows,
         data
@@ -300,6 +301,7 @@ fn render_help_text() -> String {
         "\u{2191}/\u{2193}    move selection".to_string(),
         "PgUp/PgDn page selection".to_string(),
         "Home/End first/last symbol".to_string(),
+        "Tab    toggle active watchlist focus".to_string(),
         "Enter  apply selected group / apply filter".to_string(),
         "Esc    cancel picker / close help / cancel filter".to_string(),
         "h/?    show/hide help".to_string(),

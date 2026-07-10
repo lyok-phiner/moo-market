@@ -11,6 +11,7 @@ pub enum Action {
     MovePageDown,
     MoveFirst,
     MoveLast,
+    ToggleWatchlistFocus,
     OpenPicker,
     PickerApply,
     PickerCancel,
@@ -78,6 +79,7 @@ pub fn map_key_event(
         KeyCode::Char('/') => Some(Action::BeginFilter),
         KeyCode::Char('c') => Some(Action::ClearFilter),
         KeyCode::Char('d') => Some(Action::RefreshDetailFeeds),
+        KeyCode::Tab => Some(Action::ToggleWatchlistFocus),
         KeyCode::Up => Some(Action::MoveUp),
         KeyCode::Down => Some(Action::MoveDown),
         KeyCode::PageUp => Some(Action::MovePageUp),
@@ -154,6 +156,10 @@ mod tests {
         assert_eq!(
             map_key_event(press(KeyCode::End), false, false, false),
             Some(Action::MoveLast)
+        );
+        assert_eq!(
+            map_key_event(press(KeyCode::Tab), false, false, false),
+            Some(Action::ToggleWatchlistFocus)
         );
     }
 

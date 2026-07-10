@@ -126,6 +126,14 @@ impl WatchlistContext {
         true
     }
 
+    pub fn toggle_active_focus(&mut self) -> bool {
+        let next = match self.active_focus {
+            WatchlistFocus::Primary => WatchlistFocus::Secondary,
+            WatchlistFocus::Secondary => WatchlistFocus::Primary,
+        };
+        self.set_active_focus(next)
+    }
+
     pub fn selected_index(self) -> usize {
         self.selection_for(self.active_focus).index()
     }
