@@ -120,7 +120,11 @@ impl App {
                         }
                     }
                 }
-            } else if self.secondary_feeds.is_some() {
+            } else if self.secondary_feeds.is_some()
+                && !self.show_help
+                && !self.picker_open()
+                && !self.filter_input_open()
+            {
                 self.refresh_detail_feeds();
             }
         }
