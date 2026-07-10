@@ -10,6 +10,9 @@ mod render_detail;
 
 use super::app::{App, ScreenState};
 
+const LAST_WIDTH: usize = 10;
+const CHANGE_RATE_WIDTH: usize = 10;
+
 pub fn draw(frame: &mut Frame<'_>, app: &App) {
     let mut constraints = Vec::new();
     if app.picker_open() {
@@ -128,51 +131,38 @@ fn render_loaded_content(
     } else {
         let header = Row::new(vec![
             Cell::from("Symbol"),
-            Cell::from("Last"),
-            Cell::from("Change"),
-            Cell::from("Change%"),
-            Cell::from("Source"),
-            Cell::from("3m"),
-            Cell::from("15m"),
-            Cell::from("1h"),
-            Cell::from("Errors"),
+            Cell::from(right("Last", LAST_WIDTH)),
+            Cell::from(right("Change%", CHANGE_RATE_WIDTH)),
         ])
         .style(Style::default().add_modifier(Modifier::BOLD));
         let visible_rows = app.visible_rows();
         let rows = visible_rows.iter().enumerate().map(|(index, row)| {
-            let style = if index == app.selected() {
+            let selected = index == app.selected();
+            let color = change_color(&row.change_rate);
+            let row_style = if selected {
                 Style::default()
-                    .fg(Color::Black)
-                    .bg(Color::Cyan)
+                    .bg(Color::DarkGray)
                     .add_modifier(Modifier::BOLD)
             } else {
                 Style::default()
             };
             Row::new(vec![
                 Cell::from(row.symbol.clone()),
-                Cell::from(row.last.clone()),
-                Cell::from(row.change.clone()),
-                Cell::from(row.change_rate.clone()),
-                Cell::from(row.snapshot_source.clone()),
-                Cell::from(row.min3.clone()),
-                Cell::from(row.min15.clone()),
-                Cell::from(row.min60.clone()),
-                Cell::from(row.errors.clone()),
+                Cell::from(right(&row.last, LAST_WIDTH)).style(Style::default().fg(color)),
+                Cell::from(right(
+                    &format_change_percent(&row.change_rate),
+                    CHANGE_RATE_WIDTH,
+                ))
+                .style(Style::default().fg(color)),
             ])
-            .style(style)
+            .style(row_style)
         });
         let table = Table::new(
             rows,
             [
-                Constraint::Length(12),
-                Constraint::Length(10),
-                Constraint::Length(10),
-                Constraint::Length(10),
-                Constraint::Length(10),
-                Constraint::Length(8),
-                Constraint::Length(5),
-                Constraint::Length(5),
-                Constraint::Min(20),
+                Constraint::Min(14),
+                Constraint::Length(LAST_WIDTH as u16),
+                Constraint::Length(CHANGE_RATE_WIDTH as u16),
             ],
         )
         .header(header)
@@ -196,6 +186,29 @@ fn render_loaded_content(
         )
         .wrap(Wrap { trim: true });
     frame.render_widget(detail, detail_chunks[1]);
+}
+
+fn right(value: &str, width: usize) -> String {
+    format!("{value:>width$}")
+}
+
+fn format_change_percent(value: &str) -> String {
+    if value == "-" || value == "--" {
+        return value.to_string();
+    }
+    match value.trim_end_matches('%').parse::<f64>() {
+        Ok(v) if v.is_finite() && v > 0.0 => format!("+{v:.2}%"),
+        Ok(v) if v.is_finite() => format!("{v:.2}%"),
+        _ => value.to_string(),
+    }
+}
+
+fn change_color(value: &str) -> Color {
+    match value.trim_end_matches('%').parse::<f64>() {
+        Ok(v) if v > 0.0 => Color::Green,
+        Ok(v) if v < 0.0 => Color::Red,
+        _ => Color::Gray,
+    }
 }
 
 fn render_picker_text(app: &App) -> String {

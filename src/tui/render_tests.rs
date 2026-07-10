@@ -71,6 +71,37 @@ fn render_source_hides_header_and_default_diagnostics() {
 }
 
 #[test]
+fn watchlist_scanner_formats_signed_change_percent() {
+    assert_eq!(format_change_percent("1.234%"), "+1.23%");
+    assert_eq!(format_change_percent("-1.234%"), "-1.23%");
+    assert_eq!(format_change_percent("0.000%"), "0.00%");
+    assert_eq!(format_change_percent("-"), "-");
+}
+
+#[test]
+fn watchlist_source_uses_high_density_default_columns() {
+    let source = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tui/render.rs"),
+    )
+    .expect("render source");
+    assert!(source.contains("Cell::from(\"Symbol\")"));
+    assert!(source.contains("Cell::from(right(\"Last\""));
+    assert!(source.contains("Cell::from(right(\"Change%\""));
+    assert!(!source.contains("Cell::from(\"Change\")"));
+    assert!(!source.contains("Cell::from(\"3m\")"));
+    assert!(!source.contains("Cell::from(\"15m\")"));
+    assert!(!source.contains("Cell::from(\"1h\")"));
+    assert!(!source.contains("Cell::from(\"Errors\")"));
+}
+
+#[test]
+fn watchlist_scanner_uses_price_colors() {
+    assert_eq!(change_color("+1.23%"), Color::Green);
+    assert_eq!(change_color("-1.23%"), Color::Red);
+    assert_eq!(change_color("0.00%"), Color::Gray);
+}
+
+#[test]
 fn detail_panel_renders_secondary_feed_summary() {
     use crate::tui::model::{SelectedSymbolDetail, TuiSecondaryFeedDetail};
     let detail = SelectedSymbolDetail {

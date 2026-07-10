@@ -87,7 +87,7 @@ Watchlist
 Selected Symbol Detail
 ```
 
-The Header panel is removed from the default main screen. Current group remains visible in the Watchlist title. Filter input and group picker appear only while those modes are active. Diagnostics are hidden by default and consume no layout height until toggled on.
+The Header panel is removed from the default main screen. Current group remains visible in the Watchlist title. Filter input and group picker appear only while those modes are active. Diagnostics are hidden by default and consume no layout height until toggled on. The Watchlist defaults to a high-density scanner (`Symbol`, right-aligned `Last`, right-aligned signed `Change%`); detailed quote, candle, and error fields remain available in Selected Symbol Detail.
 
 ### TUI inline diagnostics
 
