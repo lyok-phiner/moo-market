@@ -26,6 +26,79 @@ pub fn apply_filter(
     (filtered_rows, filtered_details)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct WatchlistSelection {
+    index: usize,
+}
+
+impl WatchlistSelection {
+    pub fn index(self) -> usize {
+        self.index
+    }
+
+    pub fn reset(&mut self) -> bool {
+        self.move_to(0, usize::MAX)
+    }
+
+    pub fn clamp_to_len(&mut self, len: usize) -> bool {
+        let max = len.saturating_sub(1);
+        if len == 0 {
+            self.reset()
+        } else if self.index > max {
+            self.move_to(max, len)
+        } else {
+            false
+        }
+    }
+
+    pub fn move_to(&mut self, index: usize, len: usize) -> bool {
+        if index >= len || self.index == index {
+            return false;
+        }
+        self.index = index;
+        true
+    }
+
+    pub fn move_previous(&mut self, len: usize) -> bool {
+        if len == 0 {
+            return false;
+        }
+        self.move_to(self.index.saturating_sub(1), len)
+    }
+
+    pub fn move_next(&mut self, len: usize) -> bool {
+        if len == 0 {
+            return false;
+        }
+        self.move_to(self.index.saturating_add(1).min(len - 1), len)
+    }
+
+    pub fn move_page_up(&mut self, step: usize, len: usize) -> bool {
+        if len == 0 {
+            return false;
+        }
+        self.move_to(self.index.saturating_sub(step), len)
+    }
+
+    pub fn move_page_down(&mut self, step: usize, len: usize) -> bool {
+        if len == 0 {
+            return false;
+        }
+        self.move_to(self.index.saturating_add(step).min(len - 1), len)
+    }
+
+    pub fn move_first(&mut self, len: usize) -> bool {
+        self.move_to(0, len)
+    }
+
+    pub fn move_last(&mut self, len: usize) -> bool {
+        if len == 0 {
+            return false;
+        }
+        self.move_to(len - 1, len)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WatchlistTableRow {
     pub symbol: String,

@@ -7,7 +7,10 @@ use ratatui::{backend::Backend, Terminal};
 use super::{
     input::map_key_event,
     ipc::TuiIpcClient,
-    model::{GroupPickerState, LoadedViewModel, TuiSecondaryFeedDetail},
+    model::{
+        GroupPickerState, LoadedViewModel, SelectedSymbolDetail, TuiSecondaryFeedDetail,
+        WatchlistSelection,
+    },
     preferences::{TuiUiPreferences, CURRENT_TUI_PREFS_VERSION},
     render,
 };
@@ -39,7 +42,7 @@ pub struct App {
     client: TuiIpcClient,
     show_status: bool,
     show_help: bool,
-    selected: usize,
+    selection: WatchlistSelection,
     current_group: Option<String>,
     group_picker: Option<GroupPickerState>,
     state: ScreenState,
@@ -56,7 +59,7 @@ impl App {
             client,
             show_status: false,
             show_help: false,
-            selected: 0,
+            selection: WatchlistSelection::default(),
             current_group: None,
             group_picker: None,
             state: ScreenState::Loading,
@@ -141,7 +144,7 @@ impl App {
     }
 
     pub fn selected(&self) -> usize {
-        self.selected
+        self.selection.index()
     }
 
     pub fn state(&self) -> &ScreenState {
@@ -240,44 +243,24 @@ impl App {
     }
 
     pub(super) fn selected_security(&self) -> Option<crate::Security> {
-        self.current_model()
-            .and_then(|model| model.details.get(self.selected))
-            .and_then(|detail| {
-                let parts: Vec<&str> = detail.symbol.splitn(2, '.').collect();
-                if parts.len() == 2 {
-                    let market = match parts[0] {
-                        "US" => crate::Market::Us,
-                        "HK" => crate::Market::Hk,
-                        "CN" => crate::Market::Cn,
-                        other => crate::Market::Unknown(other.to_string()),
-                    };
-                    Some(crate::Security::new(market, parts[1]))
-                } else {
-                    None
-                }
-            })
+        self.current_detail().and_then(Self::security_from_detail)
     }
 
     pub(super) fn selected_security_and_display(&self) -> Option<(crate::Security, String)> {
-        self.current_model()
-            .and_then(|model| model.details.get(self.selected))
-            .and_then(|detail| {
-                let parts: Vec<&str> = detail.symbol.splitn(2, '.').collect();
-                if parts.len() == 2 {
-                    let market = match parts[0] {
-                        "US" => crate::Market::Us,
-                        "HK" => crate::Market::Hk,
-                        "CN" => crate::Market::Cn,
-                        other => crate::Market::Unknown(other.to_string()),
-                    };
-                    Some((
-                        crate::Security::new(market, parts[1]),
-                        detail.symbol.clone(),
-                    ))
-                } else {
-                    None
-                }
-            })
+        self.current_detail().and_then(|detail| {
+            Self::security_from_detail(detail).map(|security| (security, detail.symbol.clone()))
+        })
+    }
+
+    fn security_from_detail(detail: &SelectedSymbolDetail) -> Option<crate::Security> {
+        let (market, code) = detail.symbol.split_once('.')?;
+        let market = match market {
+            "US" => crate::Market::Us,
+            "HK" => crate::Market::Hk,
+            "CN" => crate::Market::Cn,
+            other => crate::Market::Unknown(other.to_string()),
+        };
+        Some(crate::Security::new(market, code))
     }
 }
 

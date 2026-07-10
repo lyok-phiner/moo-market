@@ -18,8 +18,7 @@ impl App {
             Action::MoveUp => {
                 if self.picker_open() {
                     self.move_picker_up();
-                } else if self.selected > 0 {
-                    self.selected -= 1;
+                } else if self.selection.move_previous(self.rows_len()) {
                     self.clear_secondary_feeds();
                 }
                 false
@@ -27,12 +26,8 @@ impl App {
             Action::MoveDown => {
                 if self.picker_open() {
                     self.move_picker_down();
-                } else {
-                    let row_count = self.rows_len();
-                    if self.selected + 1 < row_count {
-                        self.selected += 1;
-                        self.clear_secondary_feeds();
-                    }
+                } else if self.selection.move_next(self.rows_len()) {
+                    self.clear_secondary_feeds();
                 }
                 false
             }
@@ -119,39 +114,35 @@ impl App {
     }
 
     pub(super) fn move_selection_page_up(&mut self) {
-        self.move_selection_to(self.selected.saturating_sub(self.selection_page_step()));
+        if !self.picker_open()
+            && self
+                .selection
+                .move_page_up(self.selection_page_step(), self.rows_len())
+        {
+            self.clear_secondary_feeds();
+        }
     }
 
     pub(super) fn move_selection_page_down(&mut self) {
-        let row_count = self.rows_len();
-        if row_count == 0 {
-            return;
+        if !self.picker_open()
+            && self
+                .selection
+                .move_page_down(self.selection_page_step(), self.rows_len())
+        {
+            self.clear_secondary_feeds();
         }
-        let max = row_count.saturating_sub(1);
-        self.move_selection_to(
-            self.selected
-                .saturating_add(self.selection_page_step())
-                .min(max),
-        );
     }
 
     pub(super) fn move_selection_first(&mut self) {
-        self.move_selection_to(0);
+        if !self.picker_open() && self.selection.move_first(self.rows_len()) {
+            self.clear_secondary_feeds();
+        }
     }
 
     pub(super) fn move_selection_last(&mut self) {
-        let row_count = self.rows_len();
-        if row_count > 0 {
-            self.move_selection_to(row_count - 1);
+        if !self.picker_open() && self.selection.move_last(self.rows_len()) {
+            self.clear_secondary_feeds();
         }
-    }
-
-    fn move_selection_to(&mut self, index: usize) {
-        if self.picker_open() || self.selected == index || index >= self.rows_len() {
-            return;
-        }
-        self.selected = index;
-        self.clear_secondary_feeds();
     }
 
     fn selection_page_step(&self) -> usize {

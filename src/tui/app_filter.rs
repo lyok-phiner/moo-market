@@ -6,7 +6,7 @@ impl App {
         let model = self.current_model()?;
         if let Some(query) = &self.filter_query {
             if query.is_empty() {
-                return model.details.get(self.selected);
+                return model.details.get(self.selected());
             }
             let lower = query.to_lowercase();
             model
@@ -18,10 +18,10 @@ impl App {
                     let name_match = detail.name.to_lowercase().contains(&lower);
                     symbol_match || name_match
                 })
-                .nth(self.selected)
+                .nth(self.selected())
                 .map(|(detail, _)| detail)
         } else {
-            model.details.get(self.selected)
+            model.details.get(self.selected())
         }
     }
 
@@ -62,9 +62,10 @@ impl App {
     }
 
     pub(super) fn clamp_selection_to_filtered(&mut self) {
-        let max = self.visible_rows_len().saturating_sub(1);
-        if self.selected > max {
-            self.selected = max;
+        let previous = self.selected();
+        self.selection.clamp_to_len(self.visible_rows_len());
+        if self.selected() != previous {
+            self.clear_secondary_feeds();
         }
     }
 }
