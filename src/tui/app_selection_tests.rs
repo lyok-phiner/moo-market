@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use super::{app_test_fixtures::*, *};
-use crate::{tui::input::Action, Market, Security};
+use crate::{tui::input::Action, tui::model::WatchlistFocus, Market, Security};
 
 #[test]
 fn selection_remains_in_bounds_after_group_reload() {
@@ -24,6 +24,12 @@ fn selection_remains_in_bounds_after_group_reload() {
         app.current_detail().map(|d| d.symbol.as_str()),
         Some("US.AAPL")
     );
+}
+
+#[test]
+fn app_defaults_to_primary_watchlist_focus() {
+    let app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    assert_eq!(app.active_watchlist_focus(), WatchlistFocus::Primary);
 }
 
 #[test]

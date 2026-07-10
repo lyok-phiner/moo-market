@@ -63,7 +63,8 @@ impl App {
 
     pub(super) fn clamp_selection_to_filtered(&mut self) {
         let previous = self.selected();
-        self.selection.clamp_to_len(self.visible_rows_len());
+        self.watchlist_context
+            .clamp_active_selection_to_len(self.visible_rows_len());
         if self.selected() != previous {
             self.clear_secondary_feeds();
         }

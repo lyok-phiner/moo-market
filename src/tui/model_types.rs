@@ -99,6 +99,80 @@ impl WatchlistSelection {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WatchlistFocus {
+    #[default]
+    Primary,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct WatchlistContext {
+    active_focus: WatchlistFocus,
+    primary_selection: WatchlistSelection,
+}
+
+impl WatchlistContext {
+    pub fn active_focus(self) -> WatchlistFocus {
+        self.active_focus
+    }
+
+    pub fn set_active_focus(&mut self, focus: WatchlistFocus) -> bool {
+        if self.active_focus == focus {
+            return false;
+        }
+        self.active_focus = focus;
+        true
+    }
+
+    pub fn selected_index(self) -> usize {
+        self.active_selection().index()
+    }
+
+    pub fn reset_active_selection(&mut self) -> bool {
+        self.active_selection_mut().reset()
+    }
+
+    pub fn clamp_active_selection_to_len(&mut self, len: usize) -> bool {
+        self.active_selection_mut().clamp_to_len(len)
+    }
+
+    pub fn move_active_previous(&mut self, len: usize) -> bool {
+        self.active_selection_mut().move_previous(len)
+    }
+
+    pub fn move_active_next(&mut self, len: usize) -> bool {
+        self.active_selection_mut().move_next(len)
+    }
+
+    pub fn move_active_page_up(&mut self, step: usize, len: usize) -> bool {
+        self.active_selection_mut().move_page_up(step, len)
+    }
+
+    pub fn move_active_page_down(&mut self, step: usize, len: usize) -> bool {
+        self.active_selection_mut().move_page_down(step, len)
+    }
+
+    pub fn move_active_first(&mut self, len: usize) -> bool {
+        self.active_selection_mut().move_first(len)
+    }
+
+    pub fn move_active_last(&mut self, len: usize) -> bool {
+        self.active_selection_mut().move_last(len)
+    }
+
+    fn active_selection(self) -> WatchlistSelection {
+        match self.active_focus {
+            WatchlistFocus::Primary => self.primary_selection,
+        }
+    }
+
+    fn active_selection_mut(&mut self) -> &mut WatchlistSelection {
+        match self.active_focus {
+            WatchlistFocus::Primary => &mut self.primary_selection,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WatchlistTableRow {
     pub symbol: String,

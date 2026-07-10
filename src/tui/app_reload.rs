@@ -24,7 +24,8 @@ impl App {
         match result {
             Ok(load) => {
                 let model = build_loaded_model("Connected", &load.status, &load.watchlist);
-                self.selection.clamp_to_len(model.rows.len());
+                self.watchlist_context
+                    .clamp_active_selection_to_len(model.rows.len());
                 self.current_group = requested_group;
 
                 // Build group picker from loaded groups data
@@ -44,7 +45,8 @@ impl App {
             }
             Err(message) => {
                 if let Some(model) = previous_loaded {
-                    self.selection.clamp_to_len(model.rows.len());
+                    self.watchlist_context
+                        .clamp_active_selection_to_len(model.rows.len());
                     self.state = ScreenState::Loaded {
                         model,
                         last_error: Some(message),
@@ -53,7 +55,7 @@ impl App {
                         self.clear_secondary_feeds();
                     }
                 } else {
-                    self.selection.reset();
+                    self.watchlist_context.reset_active_selection();
                     self.state = ScreenState::Error { message };
                 }
             }

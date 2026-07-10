@@ -9,7 +9,7 @@ pub use model_build::{build_loaded_model, build_status_summary, data_state_summa
 pub use model_types::{
     apply_filter, build_group_picker, CandleDetailRow, DataState, GroupPickerItem,
     GroupPickerState, LoadedViewModel, SelectedSymbolDetail, StatusSummary, TuiSecondaryFeedDetail,
-    WatchlistSelection, WatchlistTableRow,
+    WatchlistContext, WatchlistFocus, WatchlistSelection, WatchlistTableRow,
 };
 
 #[cfg(test)]

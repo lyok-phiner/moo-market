@@ -9,7 +9,7 @@ use super::{
     ipc::TuiIpcClient,
     model::{
         GroupPickerState, LoadedViewModel, SelectedSymbolDetail, TuiSecondaryFeedDetail,
-        WatchlistSelection,
+        WatchlistContext, WatchlistFocus,
     },
     preferences::{TuiUiPreferences, CURRENT_TUI_PREFS_VERSION},
     render,
@@ -42,7 +42,7 @@ pub struct App {
     client: TuiIpcClient,
     show_status: bool,
     show_help: bool,
-    selection: WatchlistSelection,
+    watchlist_context: WatchlistContext,
     current_group: Option<String>,
     group_picker: Option<GroupPickerState>,
     state: ScreenState,
@@ -59,7 +59,7 @@ impl App {
             client,
             show_status: false,
             show_help: false,
-            selection: WatchlistSelection::default(),
+            watchlist_context: WatchlistContext::default(),
             current_group: None,
             group_picker: None,
             state: ScreenState::Loading,
@@ -144,7 +144,11 @@ impl App {
     }
 
     pub fn selected(&self) -> usize {
-        self.selection.index()
+        self.watchlist_context.selected_index()
+    }
+
+    pub fn active_watchlist_focus(&self) -> WatchlistFocus {
+        self.watchlist_context.active_focus()
     }
 
     pub fn state(&self) -> &ScreenState {

@@ -18,7 +18,7 @@ impl App {
             Action::MoveUp => {
                 if self.picker_open() {
                     self.move_picker_up();
-                } else if self.selection.move_previous(self.rows_len()) {
+                } else if self.watchlist_context.move_active_previous(self.rows_len()) {
                     self.clear_secondary_feeds();
                 }
                 false
@@ -26,7 +26,7 @@ impl App {
             Action::MoveDown => {
                 if self.picker_open() {
                     self.move_picker_down();
-                } else if self.selection.move_next(self.rows_len()) {
+                } else if self.watchlist_context.move_active_next(self.rows_len()) {
                     self.clear_secondary_feeds();
                 }
                 false
@@ -116,8 +116,8 @@ impl App {
     pub(super) fn move_selection_page_up(&mut self) {
         if !self.picker_open()
             && self
-                .selection
-                .move_page_up(self.selection_page_step(), self.rows_len())
+                .watchlist_context
+                .move_active_page_up(self.selection_page_step(), self.rows_len())
         {
             self.clear_secondary_feeds();
         }
@@ -126,21 +126,21 @@ impl App {
     pub(super) fn move_selection_page_down(&mut self) {
         if !self.picker_open()
             && self
-                .selection
-                .move_page_down(self.selection_page_step(), self.rows_len())
+                .watchlist_context
+                .move_active_page_down(self.selection_page_step(), self.rows_len())
         {
             self.clear_secondary_feeds();
         }
     }
 
     pub(super) fn move_selection_first(&mut self) {
-        if !self.picker_open() && self.selection.move_first(self.rows_len()) {
+        if !self.picker_open() && self.watchlist_context.move_active_first(self.rows_len()) {
             self.clear_secondary_feeds();
         }
     }
 
     pub(super) fn move_selection_last(&mut self) {
-        if !self.picker_open() && self.selection.move_last(self.rows_len()) {
+        if !self.picker_open() && self.watchlist_context.move_active_last(self.rows_len()) {
             self.clear_secondary_feeds();
         }
     }
