@@ -21,13 +21,22 @@ impl DaemonService {
         );
         let session_decisions = session_provider.decide_for_symbols(&symbols).await;
 
+        // Step 0: Ensure Basic subscription for view symbols and populate cache.
+        // This is daemon-owned acquisition so `get_snapshot` below can find
+        // BasicQot data instead of falling through to subscription-required
+        // diagnostics + snapshot fallback.
+        for sym in &symbols {
+            self.ensure_basic_quote_opend_subscription(sym).await;
+            self.refresh_basic_quote_cache_if_missing(sym).await;
+        }
+
         for (index, sym) in symbols.iter().enumerate() {
             let mut errors: Vec<crate::MarketDataViewError> = Vec::new();
             let mut snapshot: Option<crate::BasicQuote> = None;
             let mut snapshot_source: Option<GetSnapshotSource> = None;
             let mut basic_quote_missing_subscription_hint = false;
 
-            // Snapshot
+            // Snapshot (cache will be populated from Step 0 if BasicQot succeeded)
             match self.get_snapshot(vec![sym.clone()]).await {
                 Ok(mut snap_results) => {
                     if let Some(entry) = snap_results.pop() {

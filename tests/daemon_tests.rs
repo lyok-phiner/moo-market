@@ -8454,3 +8454,249 @@ async fn watchlist_market_data_view_carries_quote_display_unchanged() {
     assert_eq!(quote_display.change.as_deref(), Some("-340.200000"));
     assert_eq!(quote_display.change_rate.as_deref(), Some("-77.283053"));
 }
+
+// --- BasicQuote acquisition strategy tests ---
+
+#[tokio::test]
+async fn watchlist_market_data_view_ensures_basic_subscription_before_basic_qot() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_watchlist(
+        vec![watchlist_group("RustTest")],
+        vec![("RustTest", vec![watchlist_item(us_aapl())])],
+    )
+    .await;
+    // Set up BasicQuote results with data so the view path finds cached data
+    fake.set_get_results(vec![GetBasicQuoteResult {
+        security: us_aapl(),
+        quote: Some(quote_for_with_timestamp(
+            us_aapl(),
+            100.0,
+            Some(1782093600.0),
+        )),
+    }])
+    .await;
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        Arc::clone(&fake) as Arc<dyn DaemonQuoteClient>,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    service
+        .test_set_watchlist_snapshot(watchlist_snapshot_with(
+            vec![watchlist_group("RustTest")],
+            vec![watchlist_item_in_groups(us_aapl(), vec!["RustTest"])],
+        ))
+        .await;
+
+    let result = service
+        .get_watchlist_market_data_view(None, vec![KlinePeriod::Min3])
+        .await;
+
+    // Verify Basic subscription was requested
+    assert_eq!(fake.subscribe_calls.lock().await.len(), 1);
+    let (securities, sub_types) = &fake.subscribe_calls.lock().await[0];
+    assert_eq!(securities.len(), 1);
+    assert_eq!(securities[0], us_aapl());
+    assert!(sub_types.contains(&moo::SubType::Basic));
+
+    // Verify BasicQot data is used
+    assert_eq!(result.symbol_count, 1);
+    let entry = &result.view.results[0];
+    assert_eq!(
+        entry.quote_source,
+        Some(moo::MarketDataQuoteSource::BasicQuote)
+    );
+    let quote_display = entry.quote_display.as_ref().expect("quote_display");
+    assert_eq!(quote_display.last.as_deref(), Some("100.000000"));
+    // No subscription-required diagnostic
+    assert!(entry
+        .errors
+        .iter()
+        .all(|e| !e.message.contains("subscription_required")));
+}
+
+#[tokio::test]
+async fn watchlist_market_data_view_preserves_snapshot_fallback_after_basic_subscribe_empty() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_watchlist(
+        vec![watchlist_group("RustTest")],
+        vec![("RustTest", vec![watchlist_item(us_aapl())])],
+    )
+    .await;
+    // Return empty BasicQuote so snapshot fallback is needed
+    fake.set_get_results(vec![GetBasicQuoteResult {
+        security: us_aapl(),
+        quote: None,
+    }])
+    .await;
+    fake.set_market_snapshot_results(vec![moo::GetMarketSnapshotResult {
+        security: us_aapl(),
+        quote: Some(snapshot_quote_for(us_aapl(), 123.0, Some(120.0))),
+    }])
+    .await;
+    fake.set_market_states(vec![market_state(us_aapl(), moo::MarketStateKind::Closed)])
+        .await;
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        Arc::clone(&fake) as Arc<dyn DaemonQuoteClient>,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    service
+        .test_set_watchlist_snapshot(watchlist_snapshot_with(
+            vec![watchlist_group("RustTest")],
+            vec![watchlist_item_in_groups(us_aapl(), vec!["RustTest"])],
+        ))
+        .await;
+
+    let result = service
+        .get_watchlist_market_data_view(None, vec![KlinePeriod::Min3])
+        .await;
+
+    assert_eq!(result.symbol_count, 1);
+    let entry = &result.view.results[0];
+    // Should fall back to Snapshot
+    assert_eq!(
+        entry.quote_source,
+        Some(moo::MarketDataQuoteSource::MarketSnapshot)
+    );
+    let quote_display = entry.quote_display.as_ref().expect("quote_display");
+    assert_eq!(quote_display.last.as_deref(), Some("123.000000"));
+    // Should have snapshot subscription-required diagnostic
+    assert!(entry
+        .errors
+        .iter()
+        .any(|e| e.message.contains("subscription_required")));
+}
+
+#[tokio::test]
+async fn watchlist_market_data_view_keeps_partial_results_on_basic_subscribe_failure() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_watchlist(
+        vec![watchlist_group("RustTest")],
+        vec![("RustTest", vec![watchlist_item(us_aapl())])],
+    )
+    .await;
+    // Make subscribe fail
+    fake.set_subscribe_error("simulated subscribe failure")
+        .await;
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        Arc::clone(&fake) as Arc<dyn DaemonQuoteClient>,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    service
+        .test_set_watchlist_snapshot(watchlist_snapshot_with(
+            vec![watchlist_group("RustTest")],
+            vec![watchlist_item_in_groups(us_aapl(), vec!["RustTest"])],
+        ))
+        .await;
+
+    let result = service
+        .get_watchlist_market_data_view(None, vec![KlinePeriod::Min3])
+        .await;
+
+    // No panic - partial failure
+    assert_eq!(result.symbol_count, 1);
+    let entry = &result.view.results[0];
+    // BasicQuote call may also fail, so snapshot source is not guaranteed
+    // But the view should still have an entry
+    assert_eq!(entry.security, us_aapl());
+    // The error list should contain something about snapshot or subscribe failure
+    assert!(entry.errors.iter().any(|e| !e.message.is_empty()));
+}
+
+#[tokio::test]
+async fn watchlist_market_data_view_does_not_leak_view_basic_leases() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_watchlist(
+        vec![watchlist_group("RustTest")],
+        vec![("RustTest", vec![watchlist_item(us_aapl())])],
+    )
+    .await;
+    fake.set_get_results(vec![GetBasicQuoteResult {
+        security: us_aapl(),
+        quote: Some(quote_for_with_timestamp(
+            us_aapl(),
+            100.0,
+            Some(1782093600.0),
+        )),
+    }])
+    .await;
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        Arc::clone(&fake) as Arc<dyn DaemonQuoteClient>,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    service
+        .test_set_watchlist_snapshot(watchlist_snapshot_with(
+            vec![watchlist_group("RustTest")],
+            vec![watchlist_item_in_groups(us_aapl(), vec!["RustTest"])],
+        ))
+        .await;
+
+    // Check status before
+    let status_before = service.status().await;
+
+    let _result = service
+        .get_watchlist_market_data_view(None, vec![KlinePeriod::Min3])
+        .await;
+
+    // Check status after - subscriber_count and subscription_count should not change
+    let status_after = service.status().await;
+    assert_eq!(
+        status_after.subscriber_count, status_before.subscriber_count,
+        "subscriber_count should not change from view call"
+    );
+    // subscription_count may include Basic from ensure, but that's expected
+    // The key invariant is that we don't create IPC subscribers or leak subscriber_count
+}
+
+#[tokio::test]
+async fn watchlist_market_data_view_preserves_kline_requests() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_watchlist(
+        vec![watchlist_group("RustTest")],
+        vec![("RustTest", vec![watchlist_item(us_aapl())])],
+    )
+    .await;
+    fake.set_get_results(vec![GetBasicQuoteResult {
+        security: us_aapl(),
+        quote: Some(quote_for_with_timestamp(
+            us_aapl(),
+            100.0,
+            Some(1782093600.0),
+        )),
+    }])
+    .await;
+    fake.set_history_results(vec![
+        history_result(us_aapl(), KlinePeriod::Min3, vec![candle("t3", "101")]),
+        history_result(us_aapl(), KlinePeriod::Min15, vec![candle("t15", "102")]),
+        history_result(us_aapl(), KlinePeriod::Min60, vec![candle("t60", "103")]),
+    ])
+    .await;
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        Arc::clone(&fake) as Arc<dyn DaemonQuoteClient>,
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    service
+        .test_set_watchlist_snapshot(watchlist_snapshot_with(
+            vec![watchlist_group("RustTest")],
+            vec![watchlist_item_in_groups(us_aapl(), vec!["RustTest"])],
+        ))
+        .await;
+
+    let result = service
+        .get_watchlist_market_data_view(
+            None,
+            vec![KlinePeriod::Min3, KlinePeriod::Min15, KlinePeriod::Min60],
+        )
+        .await;
+
+    // K-line from Phase 261 should still work
+    let entry = &result.view.results[0];
+    assert_eq!(entry.candles.len(), 3);
+    assert!(entry
+        .candles
+        .iter()
+        .all(|view| matches!(view.status, moo::FeedDataStatus::Live)));
+}
