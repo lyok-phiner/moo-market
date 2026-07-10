@@ -6,6 +6,7 @@ pub mod get_ticker;
 pub mod get_timeline;
 pub mod init_connect;
 pub mod market_state;
+pub mod protocol_ids;
 pub mod rate_limit;
 mod rate_limit_policy;
 pub mod request_history_kline;
