@@ -1,0 +1,117 @@
+# Local TUI developer launch
+
+Use the Phase 280 developer launcher to validate the local environment, start a script-owned daemon if needed, wait for IPC readiness, and launch the TUI:
+
+```bash
+./scripts/run-tui.sh
+```
+
+From the project root, the convenience wrapper delegates to the committed script under `code/scripts/run-tui.sh`.
+
+## Prerequisites
+
+- `bash`
+- `cargo`
+- `rustc`
+- `timeout`
+- `kill`, `sleep`, and standard shell builtins
+- A separately started MooMoo/Futu OpenD instance reachable over TCP
+
+The script only checks TCP reachability. It does not validate OpenD authentication, market permissions, or account state.
+
+## Defaults
+
+The script respects explicit environment values. If values are not set, it uses isolated developer defaults:
+
+```text
+MOO_OPEND_HOST=127.0.0.1
+MOO_OPEND_PORT=11111
+MOO_IPC_SOCKET_PATH=/tmp/moo-dev.sock
+MOO_SUBSCRIPTION_STATE_PATH=/tmp/moo-dev-subscriptions.json
+MOO_DEV_DAEMON_LOG=/tmp/moo-dev-daemon.log
+MOO_DEV_DAEMON_PID_FILE=/tmp/moo-dev-daemon.pid
+MOO_LOG_LEVEL=info
+```
+
+Also respected when set:
+
+```text
+MOO_CONNECT_TIMEOUT_MS
+MOO_REQUEST_TIMEOUT_MS
+RUST_LOG
+```
+
+## Build behavior
+
+By default the script runs:
+
+```bash
+cargo build --bin moo-daemon --bin moo-tui
+```
+
+Skip build only when existing debug binaries are already present:
+
+```bash
+MOO_DEV_SKIP_BUILD=1 ./scripts/run-tui.sh
+# or
+./scripts/run-tui.sh --skip-build
+```
+
+Skip-build mode fails if either binary is missing or not executable.
+
+## Clean git strict mode
+
+A dirty `code/` working tree prints a warning but does not block launch by default.
+
+To require a clean tree:
+
+```bash
+MOO_DEV_REQUIRE_CLEAN_GIT=1 ./scripts/run-tui.sh
+# or
+./scripts/run-tui.sh --require-clean
+```
+
+## Existing daemon reuse
+
+If a Unix socket already exists at `MOO_IPC_SOCKET_PATH`, the script runs a read-only TUI status/list load probe. If the daemon is ready, the script prints `reusing existing daemon`, launches the TUI, and does not stop that daemon during cleanup.
+
+If the socket is stale, the script removes only that Unix socket. If the path is a regular file, directory, symlink, or other non-socket object, the script fails and never deletes it.
+
+## Script-owned daemon cleanup
+
+When the script starts `moo-daemon`, it records that PID in `MOO_DEV_DAEMON_PID_FILE`. On normal exit, error, `SIGINT`, or `SIGTERM`, the script sends `SIGTERM` only to that script-owned PID, removes only its matching PID file, and removes only a remaining Unix socket at the configured IPC path.
+
+The daemon log is retained by default for diagnostics.
+
+To keep a script-started daemon running after TUI exit:
+
+```bash
+MOO_DEV_KEEP_DAEMON=1 ./scripts/run-tui.sh
+# or
+./scripts/run-tui.sh --keep-daemon
+```
+
+## TUI controls reminder
+
+The script prints a short reminder before launch:
+
+```text
+q quit | d refresh detail feeds | Tab toggle logical watchlist focus | h/? help
+```
+
+## Troubleshooting OpenD connectivity
+
+If OpenD is unavailable, the script fails before daemon startup and prints the checked host/port. Start OpenD separately or set:
+
+```bash
+export MOO_OPEND_HOST=127.0.0.1
+export MOO_OPEND_PORT=11111
+```
+
+## Troubleshooting socket conflicts
+
+If the configured socket path contains a non-socket file, the script refuses to delete it. Choose another socket path or remove the conflicting file manually after verifying it is safe:
+
+```bash
+MOO_IPC_SOCKET_PATH=/tmp/moo-dev-alt.sock ./scripts/run-tui.sh
+```
