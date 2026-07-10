@@ -290,6 +290,12 @@ fn render_expanded_diagnostics_text(app: &App, model: &super::model::LoadedViewM
         last_event_age,
         max_gap,
     );
+    if live.is_stalled {
+        text.push_str(&format!(
+            " | LIVE_STALLED={} (threshold={}ms)",
+            live.stall_count, live.stall_threshold_ms
+        ));
+    }
     if let Some(message) = live.last_reconnect_message {
         text.push_str(&format!(" | live_reconnecting={message}"));
     }
@@ -341,6 +347,7 @@ fn render_help_text() -> String {
         "partial  rows are valid; some live fields unavailable/not requested".to_string(),
         "live_events / live_last_age_ms / live_max_gap_ms track bounded push diagnostics"
             .to_string(),
+        "is_stalled / stall_count / stall_threshold_ms track silent stall detection".to_string(),
     ]
     .join("\n")
 }

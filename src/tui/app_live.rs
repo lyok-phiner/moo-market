@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use crate::{
     tui::{
         ipc::TuiLiveUpdate,
@@ -44,6 +46,8 @@ impl App {
         for update in updates {
             changed |= self.apply_live_update(update);
         }
+        self.live_event_diagnostics
+            .update_stall_state(Instant::now());
         changed
     }
 

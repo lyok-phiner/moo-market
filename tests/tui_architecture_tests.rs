@@ -344,6 +344,16 @@ fn interactive_tui_bootstrap_uses_membership_then_live_events() {
 }
 
 #[test]
+fn tui_live_probe_uses_live_first_path_not_snapshot() {
+    let probe = read(&repo_root().join("src/tui/live_probe.rs"));
+    assert!(probe.contains("load_watchlist_membership"));
+    assert!(probe.contains("live_event_diagnostics_snapshot"));
+    assert!(probe.contains("total_symbol_updates"));
+    assert!(!probe.contains("load_probe_snapshot"));
+    assert!(!probe.contains("GetWatchlistMarketDataView"));
+}
+
+#[test]
 fn interactive_tui_quote_values_change_only_from_live_events() {
     let reload = read(&repo_root().join("src/tui/app_reload.rs"));
     let live_app = read(&repo_root().join("src/tui/app_live.rs"));
@@ -382,10 +392,36 @@ fn interactive_tui_exposes_bounded_live_event_diagnostics_without_schema_changes
     assert!(diagnostics.contains("LiveEventDiagnostics"));
     assert!(diagnostics.contains("record_symbol_view"));
     assert!(diagnostics.contains("non_monotonic_updates"));
+    assert!(diagnostics.contains("update_stall_state"));
+    assert!(diagnostics.contains("is_stalled"));
+    assert!(diagnostics.contains("stall_count"));
     assert!(render.contains("live_events={}"));
     assert!(render.contains("live_last_age_ms={}"));
     assert!(render.contains("live_max_gap_ms={}"));
+    assert!(render.contains("LIVE_STALLED={}"));
     assert!(!diagnostics.contains("IpcRequest"));
+}
+
+#[test]
+fn interactive_tui_main_poll_integrates_stall_detection_without_snapshot_or_schema() {
+    let app_live = read(&repo_root().join("src/tui/app_live.rs"));
+    let diagnostics = read(&repo_root().join("src/tui/live_diagnostics.rs"));
+    assert!(app_live.contains("update_stall_state"));
+    assert!(!app_live.contains("GetSnapshot"));
+    assert!(!app_live.contains("GetWatchlistMarketDataView"));
+    assert!(!diagnostics.contains("DaemonStatus"));
+    assert!(!diagnostics.contains("GetStatus"));
+}
+
+#[test]
+fn interactive_tui_sustained_reload_cycles_use_membership_and_live_events_only() {
+    let reload = read(&repo_root().join("src/tui/app_reload.rs"));
+    let app = read(&repo_root().join("src/tui/app.rs"));
+    let combined = format!("{reload}\n{app}");
+    assert!(combined.contains("reload_for_group"));
+    assert!(combined.contains("apply_membership_result"));
+    assert!(combined.contains("restart_live_updates_for_current_model"));
+    assert!(!combined.contains("GetWatchlistMarketDataView"));
 }
 
 #[test]

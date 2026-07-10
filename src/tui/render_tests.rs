@@ -42,6 +42,7 @@ fn help_text_contains_status_label_explanations() {
     assert!(text.contains("data     ok / partial / empty / error"));
     assert!(text.contains("partial  rows are valid; some live fields unavailable/not requested"));
     assert!(text.contains("live_events / live_last_age_ms / live_max_gap_ms"));
+    assert!(text.contains("is_stalled / stall_count / stall_threshold_ms"));
 }
 
 #[test]
@@ -67,6 +68,7 @@ fn render_source_has_bottom_status_bar_labels() {
     assert!(source.contains("refresh={}"));
     assert!(source.contains("data={}"));
     assert!(source.contains("live_events={}"));
+    assert!(source.contains("LIVE_STALLED={}"));
 }
 
 #[test]
