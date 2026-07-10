@@ -33,6 +33,9 @@ pub struct LiveEventDiagnosticsSnapshot {
     pub last_event_age_ms: Option<u128>,
     pub max_event_gap_ms: Option<u128>,
     pub last_reconnect_message: Option<String>,
+    pub event_latency_min_ms: Option<u128>,
+    pub event_latency_max_ms: Option<u128>,
+    pub event_latency_avg_ms: Option<u128>,
     pub is_stalled: bool,
     pub stall_count: u64,
     pub stall_threshold_ms: u128,
@@ -50,6 +53,10 @@ pub struct LiveEventDiagnostics {
     max_event_gap_ms: Option<u128>,
     last_reconnect_message: Option<String>,
     last_quote_time_by_symbol: HashMap<String, String>,
+    latency_min_ms: Option<u128>,
+    latency_max_ms: Option<u128>,
+    latency_total_us: u128,
+    latency_count: u64,
     stall_count: u64,
     was_stalled: bool,
     stall_threshold: Duration,
@@ -68,6 +75,10 @@ impl Default for LiveEventDiagnostics {
             max_event_gap_ms: None,
             last_reconnect_message: None,
             last_quote_time_by_symbol: HashMap::new(),
+            latency_min_ms: None,
+            latency_max_ms: None,
+            latency_total_us: 0,
+            latency_count: 0,
             stall_count: 0,
             was_stalled: false,
             stall_threshold: Duration::from_millis(DEFAULT_STALL_THRESHOLD_MS),
@@ -176,6 +187,13 @@ impl LiveEventDiagnostics {
             health: self.health,
             recovery_attempt_count: self.recovery_attempt_count,
             recovery_threshold_ms: self.recovery_threshold.as_millis(),
+            event_latency_min_ms: self.latency_min_ms,
+            event_latency_max_ms: self.latency_max_ms,
+            event_latency_avg_ms: if self.latency_count > 0 {
+                Some(self.latency_total_us / 1000 / self.latency_count as u128)
+            } else {
+                None
+            },
         }
     }
 }

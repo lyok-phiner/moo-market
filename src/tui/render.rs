@@ -303,6 +303,12 @@ fn render_expanded_diagnostics_text(app: &App, model: &super::model::LoadedViewM
             live.recovery_attempt_count, live.recovery_threshold_ms
         ));
     }
+    if let Some(avg) = live.event_latency_avg_ms {
+        text.push_str(&format!(
+            " | lat_min={:?} avg={avg} max={:?}ms",
+            live.event_latency_min_ms, live.event_latency_max_ms
+        ));
+    }
     if let Some(message) = live.last_reconnect_message {
         text.push_str(&format!(" | live_reconnecting={message}"));
     }
