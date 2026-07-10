@@ -68,7 +68,9 @@ pub struct App {
     price_flash: PriceFlashState,
     period_rank: PeriodRankWorkflow,
     period_rank_next_refresh_at: Option<Instant>,
-    period_rank_selection: usize,
+    period_rank_selection: Option<crate::Security>,
+    period_rank_selection_index: Option<usize>,
+    period_rank_refresh_in_flight: bool,
     main_panel_focus: MainPanelFocus,
 }
 
@@ -93,7 +95,9 @@ impl App {
             price_flash: PriceFlashState::default(),
             period_rank: PeriodRankWorkflow::default(),
             period_rank_next_refresh_at: None,
-            period_rank_selection: 0,
+            period_rank_selection: None,
+            period_rank_selection_index: None,
+            period_rank_refresh_in_flight: false,
             main_panel_focus: MainPanelFocus::Watchlist,
         }
     }
@@ -338,6 +342,9 @@ mod app_live_tests;
 #[cfg(test)]
 #[path = "app_load_tests.rs"]
 mod app_load_tests;
+#[cfg(test)]
+#[path = "app_rank_tests.rs"]
+mod app_rank_tests;
 #[cfg(test)]
 #[path = "app_selection_tests.rs"]
 mod app_selection_tests;

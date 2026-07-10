@@ -145,9 +145,7 @@ impl App {
 
     pub(super) fn move_selection_page_up(&mut self) {
         if self.main_panel_focus == MainPanelFocus::PeriodRank {
-            self.period_rank_selection = self
-                .period_rank_selection
-                .saturating_sub(self.selection_page_step());
+            self.move_rank_selection_by_page(false);
             return;
         }
         if !self.picker_open()
@@ -161,11 +159,7 @@ impl App {
 
     pub(super) fn move_selection_page_down(&mut self) {
         if self.main_panel_focus == MainPanelFocus::PeriodRank {
-            let max = self.period_rank.rows_len().saturating_sub(1);
-            self.period_rank_selection = self
-                .period_rank_selection
-                .saturating_add(self.selection_page_step())
-                .min(max);
+            self.move_rank_selection_by_page(true);
             return;
         }
         if !self.picker_open()
@@ -179,7 +173,7 @@ impl App {
 
     pub(super) fn move_selection_first(&mut self) {
         if self.main_panel_focus == MainPanelFocus::PeriodRank {
-            self.period_rank_selection = 0;
+            self.set_rank_selection_index(0);
             return;
         }
         if !self.picker_open() && self.watchlist_context.move_active_first(self.rows_len()) {
@@ -189,7 +183,7 @@ impl App {
 
     pub(super) fn move_selection_last(&mut self) {
         if self.main_panel_focus == MainPanelFocus::PeriodRank {
-            self.period_rank_selection = self.period_rank.rows_len().saturating_sub(1);
+            self.set_rank_selection_index(self.period_rank.rows_len().saturating_sub(1));
             return;
         }
         if !self.picker_open() && self.watchlist_context.move_active_last(self.rows_len()) {
@@ -205,12 +199,8 @@ impl App {
             self.set_live_update_error("select a custom group before adding rank symbols".into());
             return;
         };
-        let security = self
-            .period_rank()
-            .result()
-            .and_then(|result| result.entries.get(self.period_rank_selection))
-            .map(|entry| entry.security.clone());
-        let Some(security) = security else {
+        let Some(security) = self.selected_rank_security() else {
+            self.set_live_update_error("No selected rank symbol to add".into());
             return;
         };
         let symbol = format_security(&security);
@@ -233,12 +223,43 @@ impl App {
     }
 
     pub(super) fn move_rank_selection_previous(&mut self) {
-        self.period_rank_selection = self.period_rank_selection.saturating_sub(1);
+        let index = self
+            .period_rank_selection_index
+            .unwrap_or(0)
+            .saturating_sub(1);
+        self.set_rank_selection_index(index);
     }
 
     pub(super) fn move_rank_selection_next(&mut self) {
-        let max = self.period_rank.rows_len().saturating_sub(1);
-        self.period_rank_selection = self.period_rank_selection.saturating_add(1).min(max);
+        let index = self
+            .period_rank_selection_index
+            .unwrap_or(0)
+            .saturating_add(1);
+        self.set_rank_selection_index(index);
+    }
+
+    fn move_rank_selection_by_page(&mut self, down: bool) {
+        let current = self.period_rank_selection_index.unwrap_or(0);
+        let next = if down {
+            current.saturating_add(self.selection_page_step())
+        } else {
+            current.saturating_sub(self.selection_page_step())
+        };
+        self.set_rank_selection_index(next);
+    }
+
+    fn set_rank_selection_index(&mut self, index: usize) {
+        let Some(result) = self.period_rank().result() else {
+            self.period_rank_selection = None;
+            self.period_rank_selection_index = None;
+            return;
+        };
+        let resolved = index.min(result.entries.len().saturating_sub(1));
+        self.period_rank_selection = result
+            .entries
+            .get(resolved)
+            .map(|entry| entry.security.clone());
+        self.period_rank_selection_index = self.period_rank_selection.as_ref().map(|_| resolved);
     }
 
     pub(super) fn toggle_watchlist_focus(&mut self) {

@@ -48,7 +48,7 @@ fn render_rows(
     result: &PeriodRankResult,
 ) {
     let rows = result.entries.iter().enumerate().map(|(index, entry)| {
-        let selected = app.period_rank_selected() == index;
+        let selected = app.period_rank_selected() == Some(index);
         let color = change_color(entry.change_ratio);
         let row_style = if selected {
             Style::default().bg(Color::DarkGray)

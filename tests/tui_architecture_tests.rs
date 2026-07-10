@@ -476,12 +476,30 @@ fn workflow_preserves_live_first_boundary_and_no_auto_subscription_from_rank() {
 }
 
 #[test]
-fn no_auto_watchlist_mutation_from_rank() {
+fn rank_refresh_hardening_adds_no_auto_watchlist_mutation() {
     let actions = read(&repo_root().join("src/tui/app_actions.rs"));
     let rank = read(&repo_root().join("src/tui/app_rank.rs"));
     assert!(actions.contains("Action::AddSelectedRankToWatchlist"));
     assert!(actions.contains("add_symbols_to_custom_group"));
     assert!(!rank.contains("add_symbols_to_custom_group"));
+}
+
+#[test]
+fn rank_refresh_hardening_adds_no_snapshot_or_new_ipc_surface() {
+    let rank = read(&repo_root().join("src/tui/app_rank.rs"));
+    assert!(!rank.contains("GetSnapshot"));
+    assert!(!rank.contains("GetWatchlistMarketDataView"));
+    assert!(!rank.contains("IpcRequest"));
+    assert!(!rank.contains("IpcResponse"));
+}
+
+#[test]
+fn rank_refresh_hardening_preserves_watchlist_detail_ownership() {
+    let rank = read(&repo_root().join("src/tui/app_rank.rs"));
+    let actions = read(&repo_root().join("src/tui/app_actions.rs"));
+    assert!(rank.contains("self.selected_security()"));
+    assert!(!rank.contains("secondary_feeds ="));
+    assert!(!actions.contains("rank_selected_detail"));
 }
 
 #[test]

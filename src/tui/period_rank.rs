@@ -118,6 +118,19 @@ impl PeriodRankPanelState {
             _ => None,
         }
     }
+    pub fn title_suffix_with_refresh(
+        &self,
+        next_refresh_at: Option<Instant>,
+        now: Instant,
+        refresh_in_flight: bool,
+    ) -> String {
+        let suffix = self.title_suffix(next_refresh_at, now);
+        if refresh_in_flight {
+            format!("{suffix} · Refreshing")
+        } else {
+            suffix
+        }
+    }
     pub fn title_suffix(&self, next_refresh_at: Option<Instant>, now: Instant) -> String {
         match self {
             Self::Loading => "Updated: loading · Showing: 0 / 0".into(),
