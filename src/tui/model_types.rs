@@ -103,12 +103,14 @@ impl WatchlistSelection {
 pub enum WatchlistFocus {
     #[default]
     Primary,
+    Secondary,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct WatchlistContext {
     active_focus: WatchlistFocus,
     primary_selection: WatchlistSelection,
+    secondary_selection: WatchlistSelection,
 }
 
 impl WatchlistContext {
@@ -125,7 +127,19 @@ impl WatchlistContext {
     }
 
     pub fn selected_index(self) -> usize {
-        self.active_selection().index()
+        self.selection_for(self.active_focus).index()
+    }
+
+    pub fn selected_index_for(self, focus: WatchlistFocus) -> usize {
+        self.selection_for(focus).index()
+    }
+
+    pub fn reset_selection_for(&mut self, focus: WatchlistFocus) -> bool {
+        self.selection_for_mut(focus).reset()
+    }
+
+    pub fn clamp_selection_for_to_len(&mut self, focus: WatchlistFocus, len: usize) -> bool {
+        self.selection_for_mut(focus).clamp_to_len(len)
     }
 
     pub fn reset_active_selection(&mut self) -> bool {
@@ -160,16 +174,22 @@ impl WatchlistContext {
         self.active_selection_mut().move_last(len)
     }
 
-    fn active_selection(self) -> WatchlistSelection {
-        match self.active_focus {
+    fn selection_for(self, focus: WatchlistFocus) -> WatchlistSelection {
+        match focus {
             WatchlistFocus::Primary => self.primary_selection,
+            WatchlistFocus::Secondary => self.secondary_selection,
+        }
+    }
+
+    fn selection_for_mut(&mut self, focus: WatchlistFocus) -> &mut WatchlistSelection {
+        match focus {
+            WatchlistFocus::Primary => &mut self.primary_selection,
+            WatchlistFocus::Secondary => &mut self.secondary_selection,
         }
     }
 
     fn active_selection_mut(&mut self) -> &mut WatchlistSelection {
-        match self.active_focus {
-            WatchlistFocus::Primary => &mut self.primary_selection,
-        }
+        self.selection_for_mut(self.active_focus)
     }
 }
 

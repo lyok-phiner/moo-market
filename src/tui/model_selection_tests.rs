@@ -85,6 +85,49 @@ fn watchlist_context_focus_change_is_idempotent() {
 }
 
 #[test]
+fn watchlist_context_can_switch_to_secondary_focus() {
+    let mut context = WatchlistContext::default();
+
+    assert!(context.set_active_focus(WatchlistFocus::Secondary));
+    assert_eq!(context.active_focus(), WatchlistFocus::Secondary);
+    assert_eq!(context.selected_index(), 0);
+    assert!(!context.set_active_focus(WatchlistFocus::Secondary));
+}
+
+#[test]
+fn watchlist_context_keeps_independent_selection_per_focus() {
+    let mut context = WatchlistContext::default();
+
+    assert!(context.move_active_page_down(5, 10));
+    assert_eq!(context.selected_index_for(WatchlistFocus::Primary), 5);
+    assert_eq!(context.selected_index_for(WatchlistFocus::Secondary), 0);
+
+    assert!(context.set_active_focus(WatchlistFocus::Secondary));
+    assert!(context.move_active_next(3));
+    assert_eq!(context.selected_index_for(WatchlistFocus::Primary), 5);
+    assert_eq!(context.selected_index_for(WatchlistFocus::Secondary), 1);
+
+    assert!(context.set_active_focus(WatchlistFocus::Primary));
+    assert_eq!(context.selected_index(), 5);
+}
+
+#[test]
+fn watchlist_context_can_clamp_or_reset_specific_focus() {
+    let mut context = WatchlistContext::default();
+
+    assert!(context.move_active_page_down(8, 10));
+    assert!(context.set_active_focus(WatchlistFocus::Secondary));
+    assert!(context.move_active_page_down(4, 10));
+
+    assert!(context.clamp_selection_for_to_len(WatchlistFocus::Primary, 3));
+    assert_eq!(context.selected_index_for(WatchlistFocus::Primary), 2);
+    assert_eq!(context.selected_index_for(WatchlistFocus::Secondary), 4);
+
+    assert!(context.reset_selection_for(WatchlistFocus::Secondary));
+    assert_eq!(context.selected_index_for(WatchlistFocus::Secondary), 0);
+}
+
+#[test]
 fn watchlist_selection_ignores_empty_len_moves() {
     let mut selection = WatchlistSelection::default();
 
