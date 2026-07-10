@@ -11,12 +11,12 @@ use moo::tui::{
 };
 use ratatui::{backend::CrosstermBackend, Terminal};
 
-/// Parsed CLI launch options for moo-tui.
 #[derive(Debug)]
 struct TuiLaunchOptions {
     socket_path: Option<String>,
     initial_group: Option<String>,
     live_probe: bool,
+    live_soak_seconds: Option<u64>,
 }
 
 fn print_usage() {
@@ -46,9 +46,11 @@ Examples:
 
 fn parse_launch_options() -> Result<Option<TuiLaunchOptions>, String> {
     let args: Vec<String> = std::env::args().collect();
-    // args[0] is binary path, skip it for parsing
     let flags: Vec<&str> = args.iter().skip(1).map(|s| s.as_str()).collect();
+    parse_flags(&flags)
+}
 
+fn parse_flags(flags: &[&str]) -> Result<Option<TuiLaunchOptions>, String> {
     if flags.is_empty() {
         return Ok(None);
     }
@@ -57,6 +59,7 @@ fn parse_launch_options() -> Result<Option<TuiLaunchOptions>, String> {
     let mut initial_group: Option<String> = None;
     let mut all_flag: bool = false;
     let mut live_probe = false;
+    let mut live_soak_seconds: Option<u64> = None;
     let mut i = 0;
 
     while i < flags.len() {
@@ -67,6 +70,7 @@ fn parse_launch_options() -> Result<Option<TuiLaunchOptions>, String> {
                     socket_path: None,
                     initial_group: None,
                     live_probe: false,
+                    live_soak_seconds: None,
                 }));
             }
             "--socket" => {
@@ -94,6 +98,16 @@ fn parse_launch_options() -> Result<Option<TuiLaunchOptions>, String> {
             "--live-probe" => {
                 live_probe = true;
             }
+            "--live-soak-seconds" => {
+                i += 1;
+                let v = flags.get(i).ok_or_else(|| {
+                    "error: --live-soak-seconds requires a numeric argument".to_string()
+                })?;
+                live_soak_seconds = Some(
+                    v.parse::<u64>()
+                        .map_err(|_| format!("error: invalid --live-soak-seconds value: '{v}'"))?,
+                );
+            }
             other => {
                 return Err(format!("error: unknown flag or value '{other}'"));
             }
@@ -113,6 +127,7 @@ fn parse_launch_options() -> Result<Option<TuiLaunchOptions>, String> {
         socket_path,
         initial_group,
         live_probe,
+        live_soak_seconds,
     }))
 }
 
@@ -129,6 +144,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             socket_path: None,
             initial_group: None,
             live_probe: false,
+            live_soak_seconds: None,
         },
         Err(msg) => {
             eprintln!("{msg}");
@@ -202,6 +218,10 @@ fn run_non_interactive(options: TuiLaunchOptions) -> Result<(), Box<dyn Error>> 
         Some(path) => TuiIpcClient::new(path.clone()),
         None => TuiIpcClient::default(),
     };
+    if let Some(secs) = options.live_soak_seconds {
+        return moo::tui::live_probe::run_live_soak(client, options.initial_group, secs)
+            .map_err(Into::into);
+    }
     if options.live_probe {
         return moo::tui::live_probe::run_live_probe(client, options.initial_group)
             .map_err(Into::into);
@@ -262,6 +282,15 @@ mod tests {
     }
 
     #[test]
+    fn live_soak_seconds_option_parses() {
+        let opts = parse_flags(&["--live-soak-seconds", "60"])
+            .unwrap()
+            .unwrap();
+        assert_eq!(opts.live_soak_seconds, Some(60));
+        assert!(parse_flags(&["--live-soak-seconds", "abc"]).is_err());
+    }
+
+    #[test]
     fn group_and_all_together_error() {
         let result = parse_args_inner(&["binary", "--group", "Tech", "--all"]);
         assert!(result.is_err());
@@ -316,71 +345,6 @@ mod tests {
 
     // Helper that simulates env::args() by inserting a fake binary name
     fn parse_args_inner(args: &[&str]) -> Result<Option<TuiLaunchOptions>, String> {
-        let flags: Vec<&str> = args.iter().skip(1).copied().collect();
-
-        if flags.is_empty() {
-            return Ok(None);
-        }
-
-        let mut socket_path: Option<String> = None;
-        let mut initial_group: Option<String> = None;
-        let mut all_flag: bool = false;
-        let mut live_probe = false;
-        let mut i = 0;
-
-        while i < flags.len() {
-            match flags[i] {
-                "--help" => {
-                    return Ok(Some(TuiLaunchOptions {
-                        socket_path: None,
-                        initial_group: None,
-                        live_probe: false,
-                    }));
-                }
-                "--socket" => {
-                    i += 1;
-                    let value = flags
-                        .get(i)
-                        .ok_or_else(|| "error: --socket requires a path argument".to_string())?;
-                    socket_path = Some(value.to_string());
-                }
-                "--group" => {
-                    i += 1;
-                    let value = flags
-                        .get(i)
-                        .ok_or_else(|| "error: --group requires a name argument".to_string())?;
-                    let trimmed = value.trim();
-                    if trimmed.is_empty() {
-                        initial_group = None;
-                    } else {
-                        initial_group = Some(trimmed.to_string());
-                    }
-                }
-                "--all" => {
-                    all_flag = true;
-                }
-                "--live-probe" => {
-                    live_probe = true;
-                }
-                other => {
-                    return Err(format!("error: unknown flag or value '{other}'"));
-                }
-            }
-            i += 1;
-        }
-
-        if initial_group.is_some() && all_flag {
-            return Err("error: --group and --all cannot be used together".to_string());
-        }
-
-        if all_flag {
-            initial_group = None;
-        }
-
-        Ok(Some(TuiLaunchOptions {
-            socket_path,
-            initial_group,
-            live_probe,
-        }))
+        parse_flags(&args[1..])
     }
 }
