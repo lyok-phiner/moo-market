@@ -27,6 +27,7 @@ impl App {
     ) {
         let previous_loaded = self.current_model().cloned();
         self.stop_live_updates();
+        self.price_flash.clear();
         self.state = ScreenState::Loading;
         match result {
             Ok(load) => {

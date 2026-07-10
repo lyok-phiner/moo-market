@@ -14,6 +14,7 @@ use super::{
         WatchlistContext, WatchlistFocus,
     },
     preferences::{TuiUiPreferences, CURRENT_TUI_PREFS_VERSION},
+    price_flash::{PriceFlashDirection, PriceFlashState},
     render,
 };
 
@@ -59,6 +60,7 @@ pub struct App {
     live_updates: Option<TuiLiveUpdates>,
     live_event_diagnostics: LiveEventDiagnostics,
     data_integrity: DataIntegrity,
+    price_flash: PriceFlashState,
 }
 
 impl App {
@@ -79,7 +81,12 @@ impl App {
             live_updates: None,
             live_event_diagnostics: LiveEventDiagnostics::default(),
             data_integrity: DataIntegrity::default(),
+            price_flash: PriceFlashState::default(),
         }
+    }
+
+    pub fn price_flash_direction(&self, symbol: &str, now: Instant) -> Option<PriceFlashDirection> {
+        self.price_flash.direction_for(symbol, now)
     }
 
     pub fn data_integrity_snapshot(&self) -> DataIntegritySnapshot {

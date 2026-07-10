@@ -7,4 +7,5 @@ pub mod live_diagnostics;
 pub mod live_probe;
 pub mod model;
 pub mod preferences;
+pub mod price_flash;
 pub mod render;

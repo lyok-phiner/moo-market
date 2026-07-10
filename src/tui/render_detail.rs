@@ -5,7 +5,7 @@ pub(super) fn render_detail_text(
     feeds: Option<&TuiSecondaryFeedDetail>,
 ) -> String {
     let Some(detail) = detail else {
-        return "No symbol selected.\n\nSelected: -\nQuote: snapshot: -\nCandles: -\nErrors: -"
+        return "Quote:      No symbol selected\nOHLC:       -\nActivity:   -\nLive:       -\nSecondary:  -\nErrors:     -"
             .to_string();
     };
 
@@ -31,12 +31,26 @@ pub(super) fn render_detail_text(
         detail.errors.join(" | ")
     };
 
-    let detail_text = format!(
-        "Selected: symbol={} name={} snapshot={} source={}\nQuote: last={} change={} change%={} open={} high={} low={} prev_close={} volume={} turnover={} turnover_rate={} amplitude={} updated={}\nCandles: {}\nErrors: {}",
+    let secondary = feeds
+        .map(|feeds| {
+            format!(
+                "symbol={} ob={}x{} {} | ticker={} {} | timeline={} {}",
+                feeds.symbol,
+                feeds.order_book_bids,
+                feeds.order_book_asks,
+                feeds.order_book_status,
+                feeds.ticker_items,
+                feeds.ticker_status,
+                feeds.timeline_items,
+                feeds.timeline_status,
+            )
+        })
+        .unwrap_or_else(|| "-".to_string());
+
+    format!(
+        "Quote:      {} ({}) | Last {} | Change {} | Change% {}\nOHLC:       Open {} | High {} | Low {} | Prev Close {}\nActivity:   Volume {} | Turnover {} | Turnover Rate {} | Amplitude {}\nLive:       State {} | Source {} | Updated {}\nSecondary:  {}\nCandles:    {}\nErrors:     {}",
         detail.symbol,
         detail.name,
-        detail.snapshot,
-        detail.snapshot_source,
         detail.last,
         detail.change,
         detail.change_rate,
@@ -48,25 +62,11 @@ pub(super) fn render_detail_text(
         detail.turnover,
         detail.turnover_rate,
         detail.amplitude,
+        detail.snapshot,
+        detail.snapshot_source,
         detail.updated_at,
+        secondary,
         candles,
         errors,
-    );
-
-    if let Some(feeds) = feeds {
-        let secondary = format!(
-            "\nSecondary: symbol={} ob={}x{} {} | ticker={} {} | timeline={} {}",
-            feeds.symbol,
-            feeds.order_book_bids,
-            feeds.order_book_asks,
-            feeds.order_book_status,
-            feeds.ticker_items,
-            feeds.ticker_status,
-            feeds.timeline_items,
-            feeds.timeline_status,
-        );
-        return format!("{detail_text}{secondary}");
-    }
-
-    detail_text
+    )
 }

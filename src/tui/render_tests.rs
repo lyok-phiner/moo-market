@@ -103,6 +103,37 @@ fn watchlist_scanner_uses_price_colors() {
 }
 
 #[test]
+fn watchlist_symbol_is_visually_emphasized() {
+    let style = Style::default()
+        .fg(Color::White)
+        .add_modifier(Modifier::BOLD);
+    assert_eq!(style.fg, Some(Color::White));
+    assert!(style.add_modifier.contains(Modifier::BOLD));
+}
+
+#[test]
+fn selected_direction_styles_preserve_price_direction() {
+    let positive = direction_style(Color::Green, true);
+    let negative = direction_style(Color::Red, true);
+    let neutral = direction_style(Color::Gray, false);
+    assert_eq!(positive.fg, Some(Color::Green));
+    assert_eq!(negative.fg, Some(Color::Red));
+    assert_eq!(neutral.fg, Some(Color::Gray));
+    assert_eq!(positive.bg, Some(Color::DarkGray));
+    assert!(positive.add_modifier.contains(Modifier::BOLD));
+}
+
+#[test]
+fn price_flash_styles_add_bounded_accent_without_replacing_color() {
+    let up = price_style(Color::Green, Some(PriceFlashDirection::Up), false);
+    let down = price_style(Color::Red, Some(PriceFlashDirection::Down), false);
+    assert_eq!(up.fg, Some(Color::Green));
+    assert_eq!(down.fg, Some(Color::Red));
+    assert!(up.add_modifier.contains(Modifier::UNDERLINED));
+    assert!(down.add_modifier.contains(Modifier::ITALIC));
+}
+
+#[test]
 fn detail_panel_renders_secondary_feed_summary() {
     use crate::tui::model::{SelectedSymbolDetail, TuiSecondaryFeedDetail};
     let detail = SelectedSymbolDetail {

@@ -133,6 +133,98 @@ fn tui_redraw_path_observes_updated_row_values() {
 }
 
 #[test]
+fn uptick_sets_bounded_positive_flash() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("101.000000", "t1"))),
+    );
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("102.000000", "t2"))),
+    );
+    assert_eq!(
+        app.price_flash_direction("US.AAPL", std::time::Instant::now()),
+        Some(crate::tui::price_flash::PriceFlashDirection::Up)
+    );
+}
+
+#[test]
+fn downtick_sets_bounded_negative_flash() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("102.000000", "t1"))),
+    );
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("101.000000", "t2"))),
+    );
+    assert_eq!(
+        app.price_flash_direction("US.AAPL", std::time::Instant::now()),
+        Some(crate::tui::price_flash::PriceFlashDirection::Down)
+    );
+}
+
+#[test]
+fn unchanged_price_does_not_flash() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("101.000000", "t1"))),
+    );
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("101.000000", "t2"))),
+    );
+    assert_eq!(
+        app.price_flash_direction("US.AAPL", std::time::Instant::now()),
+        None
+    );
+}
+
+#[test]
+fn reload_clears_price_flash_state() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("101.000000", "t1"))),
+    );
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("102.000000", "t2"))),
+    );
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    assert_eq!(
+        app.price_flash_direction("US.AAPL", std::time::Instant::now()),
+        None
+    );
+}
+
+#[test]
+fn removed_symbol_drops_flash_state() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("101.000000", "t1"))),
+    );
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("102.000000", "t2"))),
+    );
+    app.apply_membership_result(Ok(membership_result(&["NVDA"], None)), None);
+    assert_eq!(
+        app.price_flash_direction("US.AAPL", std::time::Instant::now()),
+        None
+    );
+}
+
+#[test]
 fn reload_resets_rows_to_pending_before_new_live_events() {
     let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
     app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);

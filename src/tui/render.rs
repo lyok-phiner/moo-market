@@ -8,7 +8,10 @@ use ratatui::{
 #[path = "render_detail.rs"]
 mod render_detail;
 
-use super::app::{App, ScreenState};
+use super::{
+    app::{App, ScreenState},
+    price_flash::PriceFlashDirection,
+};
 
 const LAST_WIDTH: usize = 10;
 const CHANGE_RATE_WIDTH: usize = 10;
@@ -136,24 +139,37 @@ fn render_loaded_content(
         ])
         .style(Style::default().add_modifier(Modifier::BOLD));
         let visible_rows = app.visible_rows();
+        let now = std::time::Instant::now();
         let rows = visible_rows.iter().enumerate().map(|(index, row)| {
             let selected = index == app.selected();
             let color = change_color(&row.change_rate);
             let row_style = if selected {
+                Style::default().bg(Color::DarkGray)
+            } else {
                 Style::default()
+            };
+            let symbol_style = if selected {
+                Style::default()
+                    .fg(Color::White)
                     .bg(Color::DarkGray)
                     .add_modifier(Modifier::BOLD)
             } else {
                 Style::default()
+                    .fg(Color::White)
+                    .add_modifier(Modifier::BOLD)
             };
             Row::new(vec![
-                Cell::from(row.symbol.clone()),
-                Cell::from(right(&row.last, LAST_WIDTH)).style(Style::default().fg(color)),
+                Cell::from(row.symbol.clone()).style(symbol_style),
+                Cell::from(right(&row.last, LAST_WIDTH)).style(price_style(
+                    color,
+                    app.price_flash_direction(&row.symbol, now),
+                    selected,
+                )),
                 Cell::from(right(
                     &format_change_percent(&row.change_rate),
                     CHANGE_RATE_WIDTH,
                 ))
-                .style(Style::default().fg(color)),
+                .style(direction_style(color, selected)),
             ])
             .style(row_style)
         });
@@ -209,6 +225,25 @@ fn change_color(value: &str) -> Color {
         Ok(v) if v < 0.0 => Color::Red,
         _ => Color::Gray,
     }
+}
+
+fn direction_style(color: Color, selected: bool) -> Style {
+    let style = Style::default().fg(color);
+    if selected {
+        style.bg(Color::DarkGray).add_modifier(Modifier::BOLD)
+    } else {
+        style
+    }
+}
+
+fn price_style(color: Color, flash: Option<PriceFlashDirection>, selected: bool) -> Style {
+    let mut style = direction_style(color, selected);
+    style = match flash {
+        Some(PriceFlashDirection::Up) => style.add_modifier(Modifier::UNDERLINED),
+        Some(PriceFlashDirection::Down) => style.add_modifier(Modifier::ITALIC),
+        None => style,
+    };
+    style
 }
 
 fn render_picker_text(app: &App) -> String {

@@ -46,8 +46,9 @@ impl App {
         for update in updates {
             changed |= self.apply_live_update(update);
         }
-        self.live_event_diagnostics
-            .update_stall_state(Instant::now());
+        let now = Instant::now();
+        self.live_event_diagnostics.update_stall_state(now);
+        self.price_flash.expire_at(now);
         self.maybe_recover_from_stall();
         changed
     }
@@ -126,7 +127,16 @@ impl App {
         let before_detail = model.details[index].clone();
         apply_symbol_view_to_row(&mut model.rows[index], view);
         apply_symbol_view_to_detail(&mut model.details[index], view);
-        model.rows[index] != before_row || model.details[index] != before_detail
+        let row_changed = model.rows[index] != before_row;
+        if row_changed {
+            self.price_flash.record_change(
+                &symbol,
+                &before_row.last,
+                &model.rows[index].last,
+                Instant::now(),
+            );
+        }
+        row_changed || model.details[index] != before_detail
     }
 }
 
