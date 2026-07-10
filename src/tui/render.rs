@@ -190,8 +190,10 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
                     frame.render_widget(table, detail_chunks[0]);
                 }
 
-                let detail_text =
-                    render_detail::render_detail_text(model.selected_detail(app.selected()));
+                let detail_text = render_detail::render_detail_text(
+                    model.selected_detail(app.selected()),
+                    app.secondary_feeds(),
+                );
                 let detail = Paragraph::new(detail_text)
                     .block(
                         Block::default()
@@ -290,6 +292,7 @@ fn render_help_text() -> String {
         String::new(),
         "q      quit".to_string(),
         "r      reload current group read-only".to_string(),
+        "d      refresh selected symbol detail feeds".to_string(),
         "s      toggle diagnostics".to_string(),
         "g      open group picker".to_string(),
         "/      filter symbols".to_string(),

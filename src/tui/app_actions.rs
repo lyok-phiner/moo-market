@@ -91,6 +91,45 @@ impl App {
                 self.close_picker();
                 false
             }
+            Action::RefreshDetailFeeds => {
+                self.refresh_detail_feeds();
+                false
+            }
         }
+    }
+
+    pub(super) fn refresh_detail_feeds(&mut self) {
+        let security = match self.selected_security() {
+            Some(sec) => sec,
+            None => return,
+        };
+        let result = self.client.load_detail_feeds(security);
+        let details = crate::tui::model::TuiSecondaryFeedDetail {
+            order_book_bids: result
+                .order_book
+                .as_ref()
+                .map(|v| v.bids.len())
+                .unwrap_or(0),
+            order_book_asks: result
+                .order_book
+                .as_ref()
+                .map(|v| v.asks.len())
+                .unwrap_or(0),
+            order_book_status: match &result.order_book {
+                Ok(_) => "available".into(),
+                Err(e) => format!("error: {e}"),
+            },
+            ticker_items: result.ticker.as_ref().map(|v| v.items.len()).unwrap_or(0),
+            ticker_status: match &result.ticker {
+                Ok(_) => "available".into(),
+                Err(e) => format!("error: {e}"),
+            },
+            timeline_items: result.timeline.as_ref().map(|v| v.items.len()).unwrap_or(0),
+            timeline_status: match &result.timeline {
+                Ok(_) => "available".into(),
+                Err(e) => format!("error: {e}"),
+            },
+        };
+        self.secondary_feeds = Some(details);
     }
 }

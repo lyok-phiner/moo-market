@@ -17,6 +17,7 @@ pub enum Action {
     FilterApply,
     FilterCancel,
     ClearFilter,
+    RefreshDetailFeeds,
 }
 
 pub fn map_key_event(
@@ -72,6 +73,7 @@ pub fn map_key_event(
         KeyCode::Char('h') | KeyCode::Char('?') => Some(Action::ToggleHelp),
         KeyCode::Char('/') => Some(Action::BeginFilter),
         KeyCode::Char('c') => Some(Action::ClearFilter),
+        KeyCode::Char('d') => Some(Action::RefreshDetailFeeds),
         KeyCode::Up => Some(Action::MoveUp),
         KeyCode::Down => Some(Action::MoveDown),
         _ => None,

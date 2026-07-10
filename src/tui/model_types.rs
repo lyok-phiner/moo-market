@@ -114,6 +114,17 @@ pub struct StatusSummary {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TuiSecondaryFeedDetail {
+    pub order_book_bids: usize,
+    pub order_book_asks: usize,
+    pub order_book_status: String,
+    pub ticker_items: usize,
+    pub ticker_status: String,
+    pub timeline_items: usize,
+    pub timeline_status: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoadedViewModel {
     pub rows: Vec<WatchlistTableRow>,
     pub details: Vec<SelectedSymbolDetail>,

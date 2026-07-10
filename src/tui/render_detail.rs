@@ -1,6 +1,9 @@
-use crate::tui::model::SelectedSymbolDetail;
+use crate::tui::model::{SelectedSymbolDetail, TuiSecondaryFeedDetail};
 
-pub(super) fn render_detail_text(detail: Option<&SelectedSymbolDetail>) -> String {
+pub(super) fn render_detail_text(
+    detail: Option<&SelectedSymbolDetail>,
+    feeds: Option<&TuiSecondaryFeedDetail>,
+) -> String {
     let Some(detail) = detail else {
         return "No symbol selected.\n\nSelected: -\nQuote: snapshot: -\nCandles: -\nErrors: -"
             .to_string();
@@ -28,7 +31,7 @@ pub(super) fn render_detail_text(detail: Option<&SelectedSymbolDetail>) -> Strin
         detail.errors.join(" | ")
     };
 
-    format!(
+    let detail_text = format!(
         "Selected: symbol={} name={} snapshot={} source={}\nQuote: last={} change={} change%={} open={} high={} low={} prev_close={} volume={} turnover={} turnover_rate={} amplitude={} updated={}\nCandles: {}\nErrors: {}",
         detail.symbol,
         detail.name,
@@ -48,5 +51,21 @@ pub(super) fn render_detail_text(detail: Option<&SelectedSymbolDetail>) -> Strin
         detail.updated_at,
         candles,
         errors,
-    )
+    );
+
+    if let Some(feeds) = feeds {
+        let secondary = format!(
+            "\nSecondary: ob={}x{} {} | ticker={} {} | timeline={} {}",
+            feeds.order_book_bids,
+            feeds.order_book_asks,
+            feeds.order_book_status,
+            feeds.ticker_items,
+            feeds.ticker_status,
+            feeds.timeline_items,
+            feeds.timeline_status,
+        );
+        return format!("{detail_text}{secondary}");
+    }
+
+    detail_text
 }

@@ -6,7 +6,7 @@ use ratatui::{backend::Backend, Terminal};
 use super::{
     input::map_key_event,
     ipc::TuiIpcClient,
-    model::{GroupPickerState, LoadedViewModel},
+    model::{GroupPickerState, LoadedViewModel, TuiSecondaryFeedDetail},
     preferences::{TuiUiPreferences, CURRENT_TUI_PREFS_VERSION},
     render,
 };
@@ -42,6 +42,7 @@ pub struct App {
     state: ScreenState,
     filter_query: Option<String>,
     filter_input: Option<String>,
+    secondary_feeds: Option<TuiSecondaryFeedDetail>,
 }
 
 impl App {
@@ -56,6 +57,7 @@ impl App {
             state: ScreenState::Loading,
             filter_query: None,
             filter_input: None,
+            secondary_feeds: None,
         }
     }
 
@@ -160,6 +162,29 @@ impl App {
 
     pub fn current_group_label(&self) -> &str {
         self.current_group.as_deref().unwrap_or("All")
+    }
+
+    pub fn secondary_feeds(&self) -> Option<&TuiSecondaryFeedDetail> {
+        self.secondary_feeds.as_ref()
+    }
+
+    pub(super) fn selected_security(&self) -> Option<crate::Security> {
+        self.current_model()
+            .and_then(|model| model.details.get(self.selected))
+            .and_then(|detail| {
+                let parts: Vec<&str> = detail.symbol.splitn(2, '.').collect();
+                if parts.len() == 2 {
+                    let market = match parts[0] {
+                        "US" => crate::Market::Us,
+                        "HK" => crate::Market::Hk,
+                        "CN" => crate::Market::Cn,
+                        other => crate::Market::Unknown(other.to_string()),
+                    };
+                    Some(crate::Security::new(market, parts[1]))
+                } else {
+                    None
+                }
+            })
     }
 }
 

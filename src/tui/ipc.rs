@@ -1,13 +1,16 @@
 use crate::{
     client::{send_recv, with_ipc_runtime},
-    DaemonStatus, IpcRequest, IpcResponse, JsonIpcCodec, KlinePeriod, WatchlistGroupsView,
-    WatchlistMarketDataView,
+    DaemonStatus, IpcRequest, IpcResponse, JsonIpcCodec, KlinePeriod, OrderBookView, Security,
+    TickerView, TimelineView, WatchlistGroupsView, WatchlistMarketDataView,
 };
 
 const DEFAULT_IPC_SOCKET_PATH: &str = "/tmp/moo.sock";
 const REQUEST_ID_STATUS: u64 = 1001;
 const REQUEST_ID_WATCHLIST: u64 = 1002;
 const REQUEST_ID_GROUPS: u64 = 1003;
+const REQUEST_ID_ORDER_BOOK: u64 = 2001;
+const REQUEST_ID_TICKER: u64 = 2002;
+const REQUEST_ID_TIMELINE: u64 = 2003;
 
 #[derive(Debug, Clone)]
 pub struct TuiLoadResult {
@@ -29,6 +32,13 @@ impl Default for TuiIpcClient {
     }
 }
 
+#[derive(Debug, Clone)]
+pub struct TuiSecondaryFeedResult {
+    pub order_book: Result<OrderBookView, String>,
+    pub ticker: Result<TickerView, String>,
+    pub timeline: Result<TimelineView, String>,
+}
+
 impl TuiIpcClient {
     pub fn new(socket_path: impl Into<String>) -> Self {
         Self {
@@ -39,6 +49,44 @@ impl TuiIpcClient {
 
     pub fn socket_path(&self) -> &str {
         &self.socket_path
+    }
+
+    pub fn load_detail_feeds(&self, security: Security) -> TuiSecondaryFeedResult {
+        let socket_path = self.socket_path.clone();
+        let codec = self.codec;
+        with_ipc_runtime(|rt| {
+            rt.block_on(async move {
+                let order_book =
+                    send_recv(&socket_path, &codec, build_order_book_request(&security))
+                        .await
+                        .and_then(|resp| match resp {
+                            IpcResponse::OrderBookView { view, .. } => Ok(view),
+                            other => {
+                                Err(format!("unexpected GetOrderBookView response: {other:?}"))
+                            }
+                        });
+
+                let ticker = send_recv(&socket_path, &codec, build_ticker_request(&security))
+                    .await
+                    .and_then(|resp| match resp {
+                        IpcResponse::TickerView { view, .. } => Ok(view),
+                        other => Err(format!("unexpected GetTickerView response: {other:?}")),
+                    });
+
+                let timeline = send_recv(&socket_path, &codec, build_timeline_request(&security))
+                    .await
+                    .and_then(|resp| match resp {
+                        IpcResponse::TimelineView { view, .. } => Ok(view),
+                        other => Err(format!("unexpected GetTimelineView response: {other:?}")),
+                    });
+
+                TuiSecondaryFeedResult {
+                    order_book,
+                    ticker,
+                    timeline,
+                }
+            })
+        })
     }
 
     pub fn load_watchlist(&self, group_name: Option<String>) -> Result<TuiLoadResult, String> {
@@ -114,6 +162,28 @@ pub fn build_watchlist_request(group_name: Option<String>) -> IpcRequest {
 pub fn build_groups_request() -> IpcRequest {
     IpcRequest::GetWatchlistGroups {
         request_id: Some(REQUEST_ID_GROUPS),
+    }
+}
+
+pub fn build_order_book_request(security: &Security) -> IpcRequest {
+    IpcRequest::GetOrderBookView {
+        request_id: Some(REQUEST_ID_ORDER_BOOK),
+        symbol: security.clone(),
+    }
+}
+
+pub fn build_ticker_request(security: &Security) -> IpcRequest {
+    IpcRequest::GetTickerView {
+        request_id: Some(REQUEST_ID_TICKER),
+        symbol: security.clone(),
+        limit: 10,
+    }
+}
+
+pub fn build_timeline_request(security: &Security) -> IpcRequest {
+    IpcRequest::GetTimelineView {
+        request_id: Some(REQUEST_ID_TIMELINE),
+        symbol: security.clone(),
     }
 }
 
