@@ -22,7 +22,7 @@ fn help_text_contains_read_only_ipc() {
     let text = render_help_text();
     assert!(text.contains("GetStatus"));
     assert!(text.contains("GetWatchlistGroups"));
-    assert!(text.contains("GetWatchlistMarketDataView"));
+    assert!(text.contains("GetWatchlistView"));
 }
 
 #[test]
@@ -41,6 +41,7 @@ fn help_text_contains_status_label_explanations() {
     assert!(text.contains("clients  connected IPC/TUI client sessions"));
     assert!(text.contains("data     ok / partial / empty / error"));
     assert!(text.contains("partial  rows are valid; some live fields unavailable/not requested"));
+    assert!(text.contains("live_events / live_last_age_ms / live_max_gap_ms"));
 }
 
 #[test]
@@ -65,6 +66,7 @@ fn render_source_has_bottom_status_bar_labels() {
     assert!(source.contains("startup={}"));
     assert!(source.contains("refresh={}"));
     assert!(source.contains("data={}"));
+    assert!(source.contains("live_events={}"));
 }
 
 #[test]

@@ -7,6 +7,7 @@ use ratatui::{backend::Backend, Terminal};
 use super::{
     input::map_key_event,
     ipc::{TuiIpcClient, TuiLiveUpdates},
+    live_diagnostics::{LiveEventDiagnostics, LiveEventDiagnosticsSnapshot},
     model::{
         GroupPickerState, LoadedViewModel, SelectedSymbolDetail, TuiSecondaryFeedDetail,
         WatchlistContext, WatchlistFocus,
@@ -55,6 +56,7 @@ pub struct App {
     secondary_feeds_security: Option<crate::Security>,
     secondary_feed_next_refresh_at: Option<Instant>,
     live_updates: Option<TuiLiveUpdates>,
+    live_event_diagnostics: LiveEventDiagnostics,
 }
 
 impl App {
@@ -73,6 +75,7 @@ impl App {
             secondary_feeds_security: None,
             secondary_feed_next_refresh_at: None,
             live_updates: None,
+            live_event_diagnostics: LiveEventDiagnostics::default(),
         }
     }
 
@@ -179,6 +182,14 @@ impl App {
 
     pub fn socket_path(&self) -> &str {
         self.client.socket_path()
+    }
+
+    pub fn live_event_diagnostics_snapshot(&self) -> LiveEventDiagnosticsSnapshot {
+        self.live_event_diagnostics.snapshot_at(Instant::now())
+    }
+
+    pub fn drain_live_updates_for_probe(&mut self) -> bool {
+        self.drain_live_updates()
     }
 
     pub fn current_group(&self) -> Option<&str> {

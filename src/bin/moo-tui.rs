@@ -16,17 +16,19 @@ use ratatui::{backend::CrosstermBackend, Terminal};
 struct TuiLaunchOptions {
     socket_path: Option<String>,
     initial_group: Option<String>,
+    live_probe: bool,
 }
 
 fn print_usage() {
     eprintln!(
         "\
-moo-tui [--socket PATH] [--group NAME | --all]
+moo-tui [--socket PATH] [--group NAME | --all] [--live-probe]
 
 Launch options:
   --socket PATH  daemon IPC socket path (overrides env/default)
   --group NAME   initial watchlist group name
   --all          initial group = all symbols (default)
+  --live-probe   non-interactive live-first probe using membership + BasicQuote events
   --help         print this usage message
 
 Safety boundary:
@@ -37,6 +39,7 @@ Examples:
   moo-tui --socket /tmp/moo.sock
   moo-tui --group Tech
   moo-tui --all
+  moo-tui --live-probe
   moo-tui --help"
     );
 }
@@ -53,6 +56,7 @@ fn parse_launch_options() -> Result<Option<TuiLaunchOptions>, String> {
     let mut socket_path: Option<String> = None;
     let mut initial_group: Option<String> = None;
     let mut all_flag: bool = false;
+    let mut live_probe = false;
     let mut i = 0;
 
     while i < flags.len() {
@@ -62,6 +66,7 @@ fn parse_launch_options() -> Result<Option<TuiLaunchOptions>, String> {
                 return Ok(Some(TuiLaunchOptions {
                     socket_path: None,
                     initial_group: None,
+                    live_probe: false,
                 }));
             }
             "--socket" => {
@@ -86,6 +91,9 @@ fn parse_launch_options() -> Result<Option<TuiLaunchOptions>, String> {
             "--all" => {
                 all_flag = true;
             }
+            "--live-probe" => {
+                live_probe = true;
+            }
             other => {
                 return Err(format!("error: unknown flag or value '{other}'"));
             }
@@ -104,6 +112,7 @@ fn parse_launch_options() -> Result<Option<TuiLaunchOptions>, String> {
     Ok(Some(TuiLaunchOptions {
         socket_path,
         initial_group,
+        live_probe,
     }))
 }
 
@@ -119,6 +128,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Ok(None) => TuiLaunchOptions {
             socket_path: None,
             initial_group: None,
+            live_probe: false,
         },
         Err(msg) => {
             eprintln!("{msg}");
@@ -192,6 +202,10 @@ fn run_non_interactive(options: TuiLaunchOptions) -> Result<(), Box<dyn Error>> 
         Some(path) => TuiIpcClient::new(path.clone()),
         None => TuiIpcClient::default(),
     };
+    if options.live_probe {
+        return moo::tui::live_probe::run_live_probe(client, options.initial_group)
+            .map_err(Into::into);
+    }
     match client.load_probe_snapshot(options.initial_group) {
         Ok(load) => {
             println!(
@@ -238,6 +252,13 @@ mod tests {
         let result = parse_args_inner(&["binary", "--all"]);
         let opts = result.unwrap().unwrap();
         assert_eq!(opts.initial_group, None);
+    }
+
+    #[test]
+    fn live_probe_option_parses() {
+        let result = parse_args_inner(&["binary", "--live-probe"]);
+        let opts = result.unwrap().unwrap();
+        assert!(opts.live_probe);
     }
 
     #[test]
@@ -304,6 +325,7 @@ mod tests {
         let mut socket_path: Option<String> = None;
         let mut initial_group: Option<String> = None;
         let mut all_flag: bool = false;
+        let mut live_probe = false;
         let mut i = 0;
 
         while i < flags.len() {
@@ -312,6 +334,7 @@ mod tests {
                     return Ok(Some(TuiLaunchOptions {
                         socket_path: None,
                         initial_group: None,
+                        live_probe: false,
                     }));
                 }
                 "--socket" => {
@@ -336,6 +359,9 @@ mod tests {
                 "--all" => {
                     all_flag = true;
                 }
+                "--live-probe" => {
+                    live_probe = true;
+                }
                 other => {
                     return Err(format!("error: unknown flag or value '{other}'"));
                 }
@@ -354,6 +380,7 @@ mod tests {
         Ok(Some(TuiLaunchOptions {
             socket_path,
             initial_group,
+            live_probe,
         }))
     }
 }

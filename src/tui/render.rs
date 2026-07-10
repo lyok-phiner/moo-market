@@ -264,8 +264,17 @@ fn render_bottom_status_bar(app: &App) -> String {
 }
 
 fn render_expanded_diagnostics_text(app: &App, model: &super::model::LoadedViewModel) -> String {
+    let live = app.live_event_diagnostics_snapshot();
+    let last_event_age = live
+        .last_event_age_ms
+        .map(|value| value.to_string())
+        .unwrap_or_else(|| "-".to_string());
+    let max_gap = live
+        .max_event_gap_ms
+        .map(|value| value.to_string())
+        .unwrap_or_else(|| "-".to_string());
     let mut text = format!(
-        "{} | socket={} | group={} | active daemon feed subs={} | IPC/TUI clients={} | startup={} | refresh={} | rows={} | data={} | subs=active daemon feed subscriptions | clients=connected IPC/TUI sessions",
+        "{} | socket={} | group={} | active daemon feed subs={} | IPC/TUI clients={} | startup={} | refresh={} | rows={} | data={} | live_events={} | live_reconnects={} | live_non_monotonic={} | live_last_age_ms={} | live_max_gap_ms={} | subs=active daemon feed subscriptions | clients=connected IPC/TUI sessions",
         model.status.connection,
         app.socket_path(),
         app.current_group_label(),
@@ -275,7 +284,15 @@ fn render_expanded_diagnostics_text(app: &App, model: &super::model::LoadedViewM
         model.status.last_refresh,
         app.visible_rows_len(),
         model.data_state.as_str(),
+        live.total_symbol_updates,
+        live.reconnect_count,
+        live.non_monotonic_updates,
+        last_event_age,
+        max_gap,
     );
+    if let Some(message) = live.last_reconnect_message {
+        text.push_str(&format!(" | live_reconnecting={message}"));
+    }
     if let Some(error) = app.last_error() {
         text.push_str(&format!(" | reload_error={error}"));
     }
@@ -309,7 +326,7 @@ fn render_help_text() -> String {
         "===== Read-only IPC =====".to_string(),
         "GetStatus".to_string(),
         "GetWatchlistGroups".to_string(),
-        "GetWatchlistMarketDataView".to_string(),
+        "GetWatchlistView".to_string(),
         String::new(),
         "===== Safety Boundary =====".to_string(),
         "Read-only TUI client. No direct OpenD access.".to_string(),
@@ -322,6 +339,8 @@ fn render_help_text() -> String {
         "refresh  last manual watchlist refresh".to_string(),
         "data     ok / partial / empty / error".to_string(),
         "partial  rows are valid; some live fields unavailable/not requested".to_string(),
+        "live_events / live_last_age_ms / live_max_gap_ms track bounded push diagnostics"
+            .to_string(),
     ]
     .join("\n")
 }

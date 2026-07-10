@@ -19,6 +19,7 @@ fn tui_runtime_module_paths() -> Vec<std::path::PathBuf> {
         root.join("src/tui/app_reload.rs"),
         root.join("src/tui/input.rs"),
         root.join("src/tui/ipc.rs"),
+        root.join("src/tui/live_diagnostics.rs"),
         root.join("src/tui/model.rs"),
         root.join("src/tui/model_build.rs"),
         root.join("src/tui/model_format.rs"),
@@ -372,6 +373,19 @@ fn interactive_tui_live_reconnect_reuses_subscribe_and_ensure_without_snapshot()
     assert!(!live.contains("IpcRequest::GetSnapshot"));
     assert!(!live.contains("IpcRequest::GetWatchlistMarketDataView"));
     assert!(!live.contains("IpcRequest::ReleaseSymbolFeeds"));
+}
+
+#[test]
+fn interactive_tui_exposes_bounded_live_event_diagnostics_without_schema_changes() {
+    let diagnostics = read(&repo_root().join("src/tui/live_diagnostics.rs"));
+    let render = read(&repo_root().join("src/tui/render.rs"));
+    assert!(diagnostics.contains("LiveEventDiagnostics"));
+    assert!(diagnostics.contains("record_symbol_view"));
+    assert!(diagnostics.contains("non_monotonic_updates"));
+    assert!(render.contains("live_events={}"));
+    assert!(render.contains("live_last_age_ms={}"));
+    assert!(render.contains("live_max_gap_ms={}"));
+    assert!(!diagnostics.contains("IpcRequest"));
 }
 
 #[test]

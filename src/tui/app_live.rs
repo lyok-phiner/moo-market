@@ -49,10 +49,20 @@ impl App {
 
     pub(super) fn apply_live_update(&mut self, update: TuiLiveUpdate) -> bool {
         match update {
-            TuiLiveUpdate::Connected => self.clear_live_update_error(),
-            TuiLiveUpdate::Reconnecting(message) => self.set_live_update_error(message),
+            TuiLiveUpdate::Connected => {
+                self.live_event_diagnostics.record_connected();
+                self.clear_live_update_error()
+            }
+            TuiLiveUpdate::Reconnecting(message) => {
+                self.live_event_diagnostics.record_reconnecting(&message);
+                self.set_live_update_error(message)
+            }
             TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(view))
-            | TuiLiveUpdate::InitialSymbolView(view) => self.apply_symbol_view_update(&view),
+            | TuiLiveUpdate::InitialSymbolView(view) => {
+                self.live_event_diagnostics
+                    .record_symbol_view(&view, std::time::Instant::now());
+                self.apply_symbol_view_update(&view)
+            }
             TuiLiveUpdate::Event(_) => false,
             TuiLiveUpdate::Error(message) => self.set_live_update_error(message),
         }
