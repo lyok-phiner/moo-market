@@ -115,6 +115,7 @@ pub struct StatusSummary {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TuiSecondaryFeedDetail {
+    pub symbol: String,
     pub order_book_bids: usize,
     pub order_book_asks: usize,
     pub order_book_status: String,

@@ -186,6 +186,28 @@ impl App {
                 }
             })
     }
+
+    pub(super) fn selected_security_and_display(&self) -> Option<(crate::Security, String)> {
+        self.current_model()
+            .and_then(|model| model.details.get(self.selected))
+            .and_then(|detail| {
+                let parts: Vec<&str> = detail.symbol.splitn(2, '.').collect();
+                if parts.len() == 2 {
+                    let market = match parts[0] {
+                        "US" => crate::Market::Us,
+                        "HK" => crate::Market::Hk,
+                        "CN" => crate::Market::Cn,
+                        other => crate::Market::Unknown(other.to_string()),
+                    };
+                    Some((
+                        crate::Security::new(market, parts[1]),
+                        detail.symbol.clone(),
+                    ))
+                } else {
+                    None
+                }
+            })
+    }
 }
 
 #[cfg(test)]

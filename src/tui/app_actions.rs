@@ -18,6 +18,7 @@ impl App {
                     self.move_picker_up();
                 } else if self.selected > 0 {
                     self.selected -= 1;
+                    self.secondary_feeds = None;
                 }
                 false
             }
@@ -28,6 +29,7 @@ impl App {
                     let row_count = self.rows_len();
                     if self.selected + 1 < row_count {
                         self.selected += 1;
+                        self.secondary_feeds = None;
                     }
                 }
                 false
@@ -99,12 +101,13 @@ impl App {
     }
 
     pub(super) fn refresh_detail_feeds(&mut self) {
-        let security = match self.selected_security() {
-            Some(sec) => sec,
+        let (security, symbol) = match self.selected_security_and_display() {
+            Some(pair) => pair,
             None => return,
         };
         let result = self.client.load_detail_feeds(security);
         let details = crate::tui::model::TuiSecondaryFeedDetail {
+            symbol,
             order_book_bids: result
                 .order_book
                 .as_ref()

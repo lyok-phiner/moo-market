@@ -55,7 +55,8 @@ pub(super) fn render_detail_text(
 
     if let Some(feeds) = feeds {
         let secondary = format!(
-            "\nSecondary: ob={}x{} {} | ticker={} {} | timeline={} {}",
+            "\nSecondary: symbol={} ob={}x{} {} | ticker={} {} | timeline={} {}",
+            feeds.symbol,
             feeds.order_book_bids,
             feeds.order_book_asks,
             feeds.order_book_status,

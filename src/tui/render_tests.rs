@@ -90,6 +90,7 @@ fn detail_panel_renders_secondary_feed_summary() {
         errors: vec![],
     };
     let feeds = TuiSecondaryFeedDetail {
+        symbol: "US.AAPL".into(),
         order_book_bids: 25,
         order_book_asks: 32,
         order_book_status: "available".into(),
@@ -136,6 +137,7 @@ fn detail_panel_renders_partial_secondary_feed_errors() {
         errors: vec![],
     };
     let feeds = TuiSecondaryFeedDetail {
+        symbol: "US.AAPL".into(),
         order_book_bids: 0,
         order_book_asks: 0,
         order_book_status: "error: TEST".into(),
