@@ -1,4 +1,5 @@
 use std::io;
+use std::time::Duration;
 
 use crossterm::event::{self, Event};
 use ratatui::{backend::Backend, Terminal};
@@ -106,17 +107,21 @@ impl App {
         self.load_initial();
         loop {
             terminal.draw(|frame| render::draw(frame, self))?;
-            if let Event::Key(key) = event::read()? {
-                if let Some(action) = map_key_event(
-                    key,
-                    self.picker_open(),
-                    self.show_help,
-                    self.filter_input_open(),
-                ) {
-                    if self.apply(action) {
-                        return Ok(());
+            if event::poll(Duration::from_millis(1000))? {
+                if let Event::Key(key) = event::read()? {
+                    if let Some(action) = map_key_event(
+                        key,
+                        self.picker_open(),
+                        self.show_help,
+                        self.filter_input_open(),
+                    ) {
+                        if self.apply(action) {
+                            return Ok(());
+                        }
                     }
                 }
+            } else if self.secondary_feeds.is_some() {
+                self.refresh_detail_feeds();
             }
         }
     }
