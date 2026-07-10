@@ -18,14 +18,15 @@ pub use api::{
     MarketDataFeed, MarketDataQuoteDisplay, MarketDataQuoteSource, MarketDataView,
     MarketDataViewEntry, MarketDataViewError, MarketDataViewErrorScope, MarketSnapshotQuote,
     MarketState, MarketStateKind, MarketStateSource, MooClient, OrderBookLevelView,
-    OrderBookSnapshot, OrderBookView, QuoteView, Security, SecurityType, SubType, SymbolDisplay,
-    SymbolFeedStatus, SymbolView, SymbolViewWarning, TickDirection, TickerItemView, TickerView,
-    TimelinePointView, TimelineView, WatchlistGroup, WatchlistGroupSummary, WatchlistGroupType,
-    WatchlistGroupTypeFilter, WatchlistGroupView, WatchlistGroupsDiagnostics,
-    WatchlistGroupsSource, WatchlistGroupsView, WatchlistIgnoreReason, WatchlistItem,
-    WatchlistLoadStatus, WatchlistMarketDataView, WatchlistMarketDataViewDiagnostics,
-    WatchlistMarketDataViewSource, WatchlistModifyOp, WatchlistSecurityType, WatchlistSnapshot,
-    WatchlistSource, WatchlistSymbolView, WatchlistView, WatchlistWarning,
+    OrderBookSnapshot, OrderBookView, PeriodRankEntry, PeriodRankResult, QuoteView, Security,
+    SecurityType, SubType, SymbolDisplay, SymbolFeedStatus, SymbolView, SymbolViewWarning,
+    TickDirection, TickerItemView, TickerView, TimelinePointView, TimelineView, WatchlistGroup,
+    WatchlistGroupSummary, WatchlistGroupType, WatchlistGroupTypeFilter, WatchlistGroupView,
+    WatchlistGroupsDiagnostics, WatchlistGroupsSource, WatchlistGroupsView, WatchlistIgnoreReason,
+    WatchlistItem, WatchlistLoadStatus, WatchlistMarketDataView,
+    WatchlistMarketDataViewDiagnostics, WatchlistMarketDataViewSource, WatchlistModifyOp,
+    WatchlistSecurityType, WatchlistSnapshot, WatchlistSource, WatchlistSymbolView, WatchlistView,
+    WatchlistWarning,
 };
 pub use config::MooConfig;
 pub use daemon::{

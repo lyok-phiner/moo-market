@@ -186,6 +186,18 @@ impl DaemonQuoteClient for FakeClient {
     ) -> Pin<Box<dyn Future<Output = Result<Vec<moo::MarketState>, MooError>> + Send + 'a>> {
         Box::pin(async { Ok(Vec::new()) })
     }
+
+    fn get_us_five_minute_gainers<'a>(
+        &'a self,
+    ) -> Pin<Box<dyn Future<Output = Result<moo::PeriodRankResult, MooError>> + Send + 'a>> {
+        Box::pin(async move {
+            Ok(moo::PeriodRankResult {
+                all_count: 0,
+                entries: Vec::new(),
+            })
+        })
+    }
+
     fn get_timeline<'a>(
         &'a self,
         security: Security,

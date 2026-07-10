@@ -308,7 +308,6 @@ fn tui_ipc_surface_is_read_only() {
         "IpcRequest::AddToWatchlist",
         "IpcRequest::RemoveFromWatchlist",
         "IpcRequest::ListCustomGroups",
-        "IpcRequest::AddSymbolsToCustomGroup",
         "IpcRequest::RemoveSymbolsFromCustomGroup",
         "IpcRequest::GetCustomGroupSymbols",
         "IpcRequest::SetCustomGroupSymbols",

@@ -31,6 +31,8 @@ The former Header panel is not part of the default main screen. The Watchlist ti
 
 Diagnostics are hidden by default and reserve no layout height until explicitly toggled with `s`. Health, stall, reconnect, and market-data integrity calculations continue internally while the panel is hidden. Actionable transient states such as reload errors, reconnecting/stalled health, and integrity alarms may still appear as a one-line status message.
 
+Phase 297 adds a request-driven `US 5m Gainers Top 50` panel beside the Watchlist on wide terminals. It uses official `Qot_GetPeriodChangeRank` protocol `3416` from `moomoo-api@10.8.6808`, fixed to US / 5 minutes / descending / count 50 / offset 0. It refreshes every 5 seconds, does not subscribe rank-only symbols, and does not affect the Watchlist Live-First event stream. Use `w` to focus the Watchlist panel and `m` to focus the movers/rank panel; Watchlist detail remains Watchlist-owned.
+
 Small terminals use the same adaptive layout: Watchlist receives the flexible area and Selected Symbol Detail retains a compact fixed area; very small screens degrade by clipping content rather than panicking.
 
 ## Runtime diagnostics

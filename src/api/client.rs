@@ -20,8 +20,8 @@ pub struct RawOpendResponse {
 
 use super::{
     BasicQuote, GetBasicQuoteResult, GetCandlesResult, GetMarketSnapshotResult, GetOrderBookResult,
-    GetTickerResult, GetTimelineResult, KlinePeriod, MarketState, Security, SubType,
-    WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
+    GetTickerResult, GetTimelineResult, KlinePeriod, MarketState, PeriodRankResult, Security,
+    SubType, WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
 };
 
 pub struct MooClient {
@@ -51,6 +51,10 @@ impl MooClient {
         securities: Vec<Security>,
     ) -> Result<Vec<MarketState>, MooError> {
         opend::get_market_state(&self.requester, securities).await
+    }
+
+    pub async fn get_us_five_minute_gainers(&self) -> Result<PeriodRankResult, MooError> {
+        opend::get_us_five_minute_gainers(&self.requester).await
     }
 
     pub async fn get_basic_quote(

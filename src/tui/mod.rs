@@ -6,6 +6,7 @@ pub mod ipc_live;
 pub mod live_diagnostics;
 pub mod live_probe;
 pub mod model;
+pub mod period_rank;
 pub mod preferences;
 pub mod price_flash;
 pub mod render;

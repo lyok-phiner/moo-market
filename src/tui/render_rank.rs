@@ -1,0 +1,164 @@
+use ratatui::{
+    layout::Constraint,
+    style::{Color, Modifier, Style},
+    widgets::{Block, Borders, Cell, Row, Table},
+    Frame,
+};
+
+use crate::{
+    tui::{app::App, period_rank::PeriodRankPanelState},
+    PeriodRankResult,
+};
+
+const RANK_WIDTH: usize = 4;
+const LAST_WIDTH: usize = 10;
+const CHANGE_WIDTH: usize = 8;
+
+pub(super) fn render_rank_panel(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::Rect) {
+    let title = format!(
+        "US 5m Gainers Top 50 — {}",
+        app.period_rank().title_suffix()
+    );
+    match app.period_rank() {
+        PeriodRankPanelState::Ready { result, .. } | PeriodRankPanelState::Stale { result, .. } => {
+            render_rows(frame, app, area, &title, result)
+        }
+        PeriodRankPanelState::Loading | PeriodRankPanelState::Error(_) => {
+            let rows = std::iter::empty::<Row<'_>>();
+            let table = Table::new(rows, constraints())
+                .header(header())
+                .block(block(title));
+            frame.render_widget(table, area);
+        }
+    }
+}
+
+fn render_rows(
+    frame: &mut Frame<'_>,
+    app: &App,
+    area: ratatui::layout::Rect,
+    title: &str,
+    result: &PeriodRankResult,
+) {
+    let rows = result.entries.iter().enumerate().map(|(index, entry)| {
+        let selected = app.period_rank_selected() == index;
+        let color = change_color(entry.change_ratio);
+        let row_style = if selected {
+            Style::default().bg(Color::DarkGray)
+        } else {
+            Style::default()
+        };
+        Row::new(vec![
+            Cell::from(right(&entry.rank.to_string(), RANK_WIDTH)),
+            Cell::from(format_symbol(&entry.security)).style(symbol_style(selected)),
+            Cell::from(right(&format_price(entry.current_price), LAST_WIDTH))
+                .style(direction_style(color, selected)),
+            Cell::from(right(&format_percent(entry.change_ratio), CHANGE_WIDTH))
+                .style(direction_style(color, selected)),
+        ])
+        .style(row_style)
+    });
+    let table = Table::new(rows, constraints())
+        .header(header())
+        .block(block(title));
+    frame.render_widget(table, area);
+}
+
+fn header() -> Row<'static> {
+    Row::new(vec![
+        Cell::from(right("#", RANK_WIDTH)),
+        Cell::from("Symbol"),
+        Cell::from(right("Last", LAST_WIDTH)),
+        Cell::from(right("5m%", CHANGE_WIDTH)),
+    ])
+    .style(Style::default().add_modifier(Modifier::BOLD))
+}
+
+fn constraints() -> [Constraint; 4] {
+    [
+        Constraint::Length(RANK_WIDTH as u16),
+        Constraint::Min(10),
+        Constraint::Length(LAST_WIDTH as u16),
+        Constraint::Length(CHANGE_WIDTH as u16),
+    ]
+}
+
+fn block(title: impl Into<String>) -> Block<'static> {
+    Block::default().title(title.into()).borders(Borders::ALL)
+}
+
+fn symbol_style(selected: bool) -> Style {
+    let style = Style::default()
+        .fg(Color::White)
+        .add_modifier(Modifier::BOLD);
+    if selected {
+        style.bg(Color::DarkGray)
+    } else {
+        style
+    }
+}
+
+fn direction_style(color: Color, selected: bool) -> Style {
+    let style = Style::default().fg(color);
+    if selected {
+        style.bg(Color::DarkGray).add_modifier(Modifier::BOLD)
+    } else {
+        style
+    }
+}
+
+fn right(value: &str, width: usize) -> String {
+    format!("{value:>width$}")
+}
+
+fn format_symbol(security: &crate::Security) -> String {
+    let market = match &security.market {
+        crate::Market::Us => "US".to_string(),
+        crate::Market::Hk => "HK".to_string(),
+        crate::Market::Cn => "CN".to_string(),
+        crate::Market::Unknown(value) => value.clone(),
+    };
+    format!("{market}.{}", security.code)
+}
+
+fn format_price(value: f64) -> String {
+    if value.is_finite() {
+        format!("{value:.2}")
+    } else {
+        "-".into()
+    }
+}
+
+fn format_percent(value: f64) -> String {
+    if !value.is_finite() {
+        return "-".into();
+    }
+    if value > 0.0 {
+        format!("+{value:.2}%")
+    } else {
+        format!("{value:.2}%")
+    }
+}
+
+fn change_color(value: f64) -> Color {
+    if value > 0.0 {
+        Color::Green
+    } else if value < 0.0 {
+        Color::Red
+    } else {
+        Color::Gray
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rank_percent_uses_signed_fixed_width_format() {
+        assert_eq!(format_percent(1.234), "+1.23%");
+        assert_eq!(format_percent(-1.234), "-1.23%");
+        assert_eq!(format_percent(0.0), "0.00%");
+        assert_eq!(right("+1.23%", CHANGE_WIDTH), "  +1.23%");
+    }
+}

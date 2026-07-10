@@ -6,6 +6,7 @@ pub mod get_ticker;
 pub mod get_timeline;
 pub mod init_connect;
 pub mod market_state;
+pub mod period_rank;
 pub mod protocol_ids;
 pub mod rate_limit;
 mod rate_limit_policy;
@@ -26,6 +27,10 @@ pub use get_ticker::{get_ticker, TickerRequestResult, QOT_GET_TICKER_PROTO_ID};
 pub use get_timeline::{get_timeline, GetTimelineResult, QOT_GET_RT_PROTO_ID};
 pub use init_connect::{init_connect, InitConnectInfo, INIT_CONNECT_PROTO_ID};
 pub use market_state::{get_market_state, GET_MARKET_STATE_PROTO_ID};
+pub use period_rank::{
+    build_us_five_minute_gainers_request, get_us_five_minute_gainers,
+    QOT_GET_PERIOD_CHANGE_RANK_PROTO_ID, US_FIVE_MINUTE_GAINERS_COUNT,
+};
 pub use rate_limit::{
     is_opend_rate_limit_error, OpendRateLimitConfig, OpendRateLimitKey, OpendRateLimitManager,
     RateLimitBucketStats, RateLimitDecision, RateLimitManagerStats, RateLimitMode, RateLimitPolicy,

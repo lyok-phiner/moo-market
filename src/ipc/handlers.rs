@@ -1,7 +1,3 @@
-use std::{collections::HashSet, sync::Arc};
-
-use tokio::sync::{mpsc, Mutex};
-
 use crate::{
     daemon::{DaemonService, FeedLeaseOwner, SubscriberId, SubscriptionKey},
     ipc::{
@@ -11,6 +7,7 @@ use crate::{
             handle_remove_from_watchlist, handle_remove_symbols_from_custom_group,
             handle_set_custom_group_symbols,
         },
+        handlers_period_rank::handle_get_us_five_minute_gainers,
         handlers_status::handle_get_status,
         handlers_watchlist::{
             handle_get_symbol_view, handle_get_watchlist, handle_get_watchlist_groups,
@@ -20,7 +17,8 @@ use crate::{
     },
     MooError, SubType,
 };
-
+use std::{collections::HashSet, sync::Arc};
+use tokio::sync::{mpsc, Mutex};
 pub(crate) async fn handle_request(
     outbound: &mpsc::Sender<IpcMessage>,
     codec: &dyn IpcCodec,
@@ -361,9 +359,11 @@ pub(crate) async fn handle_request(
         IpcRequest::GetWatchlistGroups { request_id } => {
             handle_get_watchlist_groups(outbound, service, request_id).await
         }
+        IpcRequest::GetUsFiveMinuteGainers { request_id } => {
+            handle_get_us_five_minute_gainers(outbound, service, request_id).await
+        }
     }
 }
-
 async fn record_interests(
     interests: &Arc<Mutex<HashSet<SubscriptionKey>>>,
     securities: &[crate::Security],
@@ -376,7 +376,6 @@ async fn record_interests(
         }
     }
 }
-
 async fn unsubscribe_interests(
     service: &DaemonService,
     subscriber_id: SubscriberId,

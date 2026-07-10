@@ -4,18 +4,16 @@ use ratatui::{
     widgets::{Block, Borders, Cell, Paragraph, Row, Table, Wrap},
     Frame,
 };
-
 #[path = "render_detail.rs"]
 mod render_detail;
-
+#[path = "render_rank.rs"]
+mod render_rank;
 use super::{
     app::{App, ScreenState},
     price_flash::PriceFlashDirection,
 };
-
 const LAST_WIDTH: usize = 10;
 const CHANGE_RATE_WIDTH: usize = 10;
-
 pub fn draw(frame: &mut Frame<'_>, app: &App) {
     let mut constraints = Vec::new();
     if app.picker_open() {
@@ -32,12 +30,10 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
     if bottom_status.is_some() {
         constraints.push(Constraint::Length(1));
     }
-
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints(constraints)
         .split(frame.area());
-
     let mut index = 0;
     if app.picker_open() {
         let picker = Paragraph::new(render_picker_text(app))
@@ -72,13 +68,11 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
         frame.render_widget(status, chunks[index]);
         index += 1;
     }
-
     render_main_content(frame, app, chunks[index]);
     if let Some(status) = bottom_status {
         frame.render_widget(Paragraph::new(status), chunks[chunks.len() - 1]);
     }
 }
-
 fn render_main_content(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::Rect) {
     if app.show_help() {
         let help = Paragraph::new(render_help_text())
@@ -112,7 +106,6 @@ fn render_main_content(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::
         ScreenState::Loaded { model, .. } => render_loaded_content(frame, app, model, area),
     }
 }
-
 fn render_loaded_content(
     frame: &mut Frame<'_>,
     app: &App,
@@ -123,14 +116,24 @@ fn render_loaded_content(
         .direction(Direction::Vertical)
         .constraints([Constraint::Min(8), Constraint::Length(12)])
         .split(area);
-
+    let upper_chunks = if area.width >= 90 {
+        Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([Constraint::Percentage(60), Constraint::Percentage(40)])
+            .split(detail_chunks[0])
+    } else {
+        Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([Constraint::Percentage(60), Constraint::Percentage(40)])
+            .split(detail_chunks[0])
+    };
     if let Some(message) = &model.empty_message {
         let empty = Paragraph::new(message.as_str()).block(
             Block::default()
                 .title(format!("Watchlist ({})", app.current_group_label()))
                 .borders(Borders::ALL),
         );
-        frame.render_widget(empty, detail_chunks[0]);
+        frame.render_widget(empty, upper_chunks[0]);
     } else {
         let header = Row::new(vec![
             Cell::from("Symbol"),
@@ -187,9 +190,9 @@ fn render_loaded_content(
                 .title(format!("Watchlist ({})", app.current_group_label()))
                 .borders(Borders::ALL),
         );
-        frame.render_widget(table, detail_chunks[0]);
+        frame.render_widget(table, upper_chunks[0]);
     }
-
+    render_rank::render_rank_panel(frame, app, upper_chunks[1]);
     let detail_text = render_detail::render_detail_text(
         model.selected_detail(app.selected()),
         app.secondary_feeds(),
@@ -203,11 +206,9 @@ fn render_loaded_content(
         .wrap(Wrap { trim: true });
     frame.render_widget(detail, detail_chunks[1]);
 }
-
 fn right(value: &str, width: usize) -> String {
     format!("{value:>width$}")
 }
-
 fn format_change_percent(value: &str) -> String {
     if value == "-" || value == "--" {
         return value.to_string();
@@ -218,7 +219,6 @@ fn format_change_percent(value: &str) -> String {
         _ => value.to_string(),
     }
 }
-
 fn change_color(value: &str) -> Color {
     match value.trim_end_matches('%').parse::<f64>() {
         Ok(v) if v > 0.0 => Color::Green,
@@ -226,7 +226,6 @@ fn change_color(value: &str) -> Color {
         _ => Color::Gray,
     }
 }
-
 fn direction_style(color: Color, selected: bool) -> Style {
     let style = Style::default().fg(color);
     if selected {
@@ -235,7 +234,6 @@ fn direction_style(color: Color, selected: bool) -> Style {
         style
     }
 }
-
 fn price_style(color: Color, flash: Option<PriceFlashDirection>, selected: bool) -> Style {
     let mut style = direction_style(color, selected);
     style = match flash {
@@ -245,7 +243,6 @@ fn price_style(color: Color, flash: Option<PriceFlashDirection>, selected: bool)
     };
     style
 }
-
 fn render_picker_text(app: &App) -> String {
     let mut text = String::new();
     if let Some(picker) = app.picker_state() {
@@ -263,7 +260,6 @@ fn render_picker_text(app: &App) -> String {
     }
     text
 }
-
 fn render_bottom_status_bar(app: &App) -> Option<String> {
     match app.state() {
         ScreenState::Loaded { last_error, .. } => {
@@ -283,7 +279,6 @@ fn render_bottom_status_bar(app: &App) -> Option<String> {
         ScreenState::Error { message } => Some(format!("Disconnected | {message}")),
     }
 }
-
 fn render_expanded_diagnostics_text(app: &App, model: &super::model::LoadedViewModel) -> String {
     let live = app.live_event_diagnostics_snapshot();
     let last_event_age = live
@@ -346,7 +341,6 @@ fn render_expanded_diagnostics_text(app: &App, model: &super::model::LoadedViewM
     }
     text
 }
-
 fn render_help_text() -> String {
     vec![
         "===== moo-tui Help / Controls =====".to_string(),
@@ -362,17 +356,21 @@ fn render_help_text() -> String {
         "PgUp/PgDn page selection".to_string(),
         "Home/End first/last symbol".to_string(),
         "Tab    toggle active watchlist focus".to_string(),
+        "w/m    focus Watchlist / US 5m Gainers".to_string(),
+        "a      add selected rank symbol to active custom group".to_string(),
         "Enter  apply selected group / apply filter".to_string(),
         "Esc    cancel picker / close help / cancel filter".to_string(),
         "h/?    show/hide help".to_string(),
         String::new(),
-        "===== Read-only IPC =====".to_string(),
+        "===== IPC =====".to_string(),
         "GetStatus".to_string(),
         "GetWatchlistGroups".to_string(),
         "GetWatchlistView".to_string(),
+        "GetUsFiveMinuteGainers".to_string(),
+        "AddSymbolsToCustomGroup (rank panel only, explicit a key)".to_string(),
         String::new(),
         "===== Safety Boundary =====".to_string(),
-        "Read-only TUI client. No direct OpenD access.".to_string(),
+        "No direct OpenD access; only explicit rank add mutates Watchlist.".to_string(),
         "Live refresh uses daemon IPC events and daemon-owned BasicQuote leases.".to_string(),
         "No polling fallback. No trading.".to_string(),
         String::new(),
@@ -392,7 +390,6 @@ fn render_help_text() -> String {
     ]
     .join("\n")
 }
-
 #[cfg(test)]
 #[path = "render_tests.rs"]
 mod render_tests;

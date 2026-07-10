@@ -107,6 +107,13 @@ pub enum WatchlistFocus {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MainPanelFocus {
+    #[default]
+    Watchlist,
+    PeriodRank,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct WatchlistContext {
     active_focus: WatchlistFocus,
     primary_selection: WatchlistSelection,

@@ -10,9 +10,10 @@ use super::{
     ipc::{TuiIpcClient, TuiLiveUpdates},
     live_diagnostics::{LiveEventDiagnostics, LiveEventDiagnosticsSnapshot},
     model::{
-        GroupPickerState, LoadedViewModel, SelectedSymbolDetail, TuiSecondaryFeedDetail,
-        WatchlistContext, WatchlistFocus,
+        GroupPickerState, LoadedViewModel, MainPanelFocus, SelectedSymbolDetail,
+        TuiSecondaryFeedDetail, WatchlistContext, WatchlistFocus,
     },
+    period_rank::{PeriodRankPanelState, RANK_REFRESH_INTERVAL_MS},
     preferences::{TuiUiPreferences, CURRENT_TUI_PREFS_VERSION},
     price_flash::{PriceFlashDirection, PriceFlashState},
     render,
@@ -61,6 +62,10 @@ pub struct App {
     live_event_diagnostics: LiveEventDiagnostics,
     data_integrity: DataIntegrity,
     price_flash: PriceFlashState,
+    period_rank: PeriodRankPanelState,
+    period_rank_next_refresh_at: Option<Instant>,
+    period_rank_selection: usize,
+    main_panel_focus: MainPanelFocus,
 }
 
 impl App {
@@ -82,11 +87,27 @@ impl App {
             live_event_diagnostics: LiveEventDiagnostics::default(),
             data_integrity: DataIntegrity::default(),
             price_flash: PriceFlashState::default(),
+            period_rank: PeriodRankPanelState::default(),
+            period_rank_next_refresh_at: None,
+            period_rank_selection: 0,
+            main_panel_focus: MainPanelFocus::Watchlist,
         }
     }
 
     pub fn price_flash_direction(&self, symbol: &str, now: Instant) -> Option<PriceFlashDirection> {
         self.price_flash.direction_for(symbol, now)
+    }
+
+    pub fn period_rank(&self) -> &PeriodRankPanelState {
+        &self.period_rank
+    }
+
+    pub fn period_rank_selected(&self) -> usize {
+        self.period_rank_selection
+    }
+
+    pub fn main_panel_focus(&self) -> MainPanelFocus {
+        self.main_panel_focus
     }
 
     pub fn data_integrity_snapshot(&self) -> DataIntegritySnapshot {
@@ -133,6 +154,7 @@ impl App {
 
     pub fn load_initial(&mut self) {
         self.reload();
+        self.refresh_period_rank_now();
     }
 
     pub fn run<B: Backend>(&mut self, terminal: &mut Terminal<B>) -> io::Result<()> {
@@ -157,6 +179,7 @@ impl App {
             }
             self.drain_live_updates();
             self.auto_refresh_secondary_feeds_if_due();
+            self.refresh_period_rank_if_due();
         }
     }
 
@@ -262,6 +285,47 @@ impl App {
                 .saturating_duration_since(now)
                 .max(Duration::from_millis(1)),
             None => SECONDARY_FEED_REFRESH_INTERVAL,
+        }
+    }
+
+    pub(super) fn refresh_period_rank_now(&mut self) {
+        let now = Instant::now();
+        match self.client.load_us_five_minute_gainers() {
+            Ok(result) => {
+                self.period_rank_selection = self
+                    .period_rank_selection
+                    .min(result.entries.len().saturating_sub(1));
+                self.period_rank = PeriodRankPanelState::Ready {
+                    result,
+                    updated_at: now,
+                };
+            }
+            Err(error) => {
+                self.period_rank = match &self.period_rank {
+                    PeriodRankPanelState::Ready { result, updated_at }
+                    | PeriodRankPanelState::Stale {
+                        result, updated_at, ..
+                    } => PeriodRankPanelState::Stale {
+                        result: result.clone(),
+                        updated_at: *updated_at,
+                        error,
+                    },
+                    PeriodRankPanelState::Loading | PeriodRankPanelState::Error(_) => {
+                        PeriodRankPanelState::Error(error)
+                    }
+                };
+            }
+        }
+        self.period_rank_next_refresh_at =
+            Some(now + Duration::from_millis(RANK_REFRESH_INTERVAL_MS));
+    }
+
+    pub(super) fn refresh_period_rank_if_due(&mut self) {
+        if self
+            .period_rank_next_refresh_at
+            .is_none_or(|deadline| Instant::now() >= deadline)
+        {
+            self.refresh_period_rank_now();
         }
     }
 

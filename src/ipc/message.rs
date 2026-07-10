@@ -1,8 +1,8 @@
 use crate::{
     api::{
         BasicQuote, CandlesView, CustomGroupMutationResult, CustomGroupSetResult,
-        GetSnapshotResult, KlinePeriod, MarketDataFeed, OrderBookView, Security, SubType,
-        SymbolView, TickerView, TimelineView, WatchlistGroup, WatchlistGroupsView,
+        GetSnapshotResult, KlinePeriod, MarketDataFeed, OrderBookView, PeriodRankResult, Security,
+        SubType, SymbolView, TickerView, TimelineView, WatchlistGroup, WatchlistGroupsView,
         WatchlistModifyOp, WatchlistSnapshot, WatchlistView,
     },
     daemon::DaemonStatus,
@@ -117,6 +117,9 @@ pub enum IpcRequest {
         periods: Vec<KlinePeriod>,
     },
     GetWatchlistGroups {
+        request_id: Option<u64>,
+    },
+    GetUsFiveMinuteGainers {
         request_id: Option<u64>,
     },
 }
@@ -258,6 +261,10 @@ pub enum IpcResponse {
     WatchlistGroupsResult {
         request_id: Option<u64>,
         view: WatchlistGroupsView,
+    },
+    UsFiveMinuteGainersResult {
+        request_id: Option<u64>,
+        result: PeriodRankResult,
     },
 }
 

@@ -60,6 +60,21 @@ pub enum Market {
     Unknown(String),
 }
 
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct PeriodRankEntry {
+    pub rank: u32,
+    pub security: Security,
+    pub name: String,
+    pub current_price: f64,
+    pub change_ratio: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct PeriodRankResult {
+    pub all_count: u32,
+    pub entries: Vec<PeriodRankEntry>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MarketState {
     pub security: Security,

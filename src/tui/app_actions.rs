@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use super::App;
+use super::{App, MainPanelFocus};
 use crate::tui::input::Action;
 
 impl App {
@@ -18,6 +18,8 @@ impl App {
             Action::MoveUp => {
                 if self.picker_open() {
                     self.move_picker_up();
+                } else if self.main_panel_focus == MainPanelFocus::PeriodRank {
+                    self.move_rank_selection_previous();
                 } else if self.watchlist_context.move_active_previous(self.rows_len()) {
                     self.clear_secondary_feeds();
                 }
@@ -26,6 +28,8 @@ impl App {
             Action::MoveDown => {
                 if self.picker_open() {
                     self.move_picker_down();
+                } else if self.main_panel_focus == MainPanelFocus::PeriodRank {
+                    self.move_rank_selection_next();
                 } else if self.watchlist_context.move_active_next(self.rows_len()) {
                     self.clear_secondary_feeds();
                 }
@@ -49,6 +53,18 @@ impl App {
             }
             Action::ToggleWatchlistFocus => {
                 self.toggle_watchlist_focus();
+                false
+            }
+            Action::FocusWatchlistPanel => {
+                self.main_panel_focus = MainPanelFocus::Watchlist;
+                false
+            }
+            Action::FocusRankPanel => {
+                self.main_panel_focus = MainPanelFocus::PeriodRank;
+                false
+            }
+            Action::AddSelectedRankToWatchlist => {
+                self.add_selected_rank_to_watchlist();
                 false
             }
             Action::ToggleHelp => {
@@ -118,6 +134,12 @@ impl App {
     }
 
     pub(super) fn move_selection_page_up(&mut self) {
+        if self.main_panel_focus == MainPanelFocus::PeriodRank {
+            self.period_rank_selection = self
+                .period_rank_selection
+                .saturating_sub(self.selection_page_step());
+            return;
+        }
         if !self.picker_open()
             && self
                 .watchlist_context
@@ -128,6 +150,14 @@ impl App {
     }
 
     pub(super) fn move_selection_page_down(&mut self) {
+        if self.main_panel_focus == MainPanelFocus::PeriodRank {
+            let max = self.period_rank.rows_len().saturating_sub(1);
+            self.period_rank_selection = self
+                .period_rank_selection
+                .saturating_add(self.selection_page_step())
+                .min(max);
+            return;
+        }
         if !self.picker_open()
             && self
                 .watchlist_context
@@ -138,15 +168,62 @@ impl App {
     }
 
     pub(super) fn move_selection_first(&mut self) {
+        if self.main_panel_focus == MainPanelFocus::PeriodRank {
+            self.period_rank_selection = 0;
+            return;
+        }
         if !self.picker_open() && self.watchlist_context.move_active_first(self.rows_len()) {
             self.clear_secondary_feeds();
         }
     }
 
     pub(super) fn move_selection_last(&mut self) {
+        if self.main_panel_focus == MainPanelFocus::PeriodRank {
+            self.period_rank_selection = self.period_rank.rows_len().saturating_sub(1);
+            return;
+        }
         if !self.picker_open() && self.watchlist_context.move_active_last(self.rows_len()) {
             self.clear_secondary_feeds();
         }
+    }
+
+    pub(super) fn add_selected_rank_to_watchlist(&mut self) {
+        if self.main_panel_focus != MainPanelFocus::PeriodRank {
+            return;
+        }
+        let Some(group) = self.current_group.clone() else {
+            self.set_live_update_error("select a custom group before adding rank symbols".into());
+            return;
+        };
+        let security = match self.period_rank() {
+            crate::tui::period_rank::PeriodRankPanelState::Ready { result, .. }
+            | crate::tui::period_rank::PeriodRankPanelState::Stale { result, .. } => result
+                .entries
+                .get(self.period_rank_selection)
+                .map(|entry| entry.security.clone()),
+            _ => None,
+        };
+        let Some(security) = security else {
+            return;
+        };
+        match self
+            .client
+            .add_symbols_to_custom_group(&group, vec![security])
+        {
+            Ok(()) => self.reload_for_group(Some(group)),
+            Err(error) => {
+                self.set_live_update_error(format!("rank add failed: {error}"));
+            }
+        }
+    }
+
+    pub(super) fn move_rank_selection_previous(&mut self) {
+        self.period_rank_selection = self.period_rank_selection.saturating_sub(1);
+    }
+
+    pub(super) fn move_rank_selection_next(&mut self) {
+        let max = self.period_rank.rows_len().saturating_sub(1);
+        self.period_rank_selection = self.period_rank_selection.saturating_add(1).min(max);
     }
 
     pub(super) fn toggle_watchlist_focus(&mut self) {

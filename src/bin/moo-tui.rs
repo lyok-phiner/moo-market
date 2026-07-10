@@ -32,7 +32,7 @@ Launch options:
   --help         print this usage message
 
 Safety boundary:
-  Read-only IPC client. No direct OpenD access. No trading.
+  No direct OpenD access. No trading. Rank-panel add is explicit only.
 
 Examples:
   moo-tui

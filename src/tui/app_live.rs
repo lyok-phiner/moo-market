@@ -87,7 +87,7 @@ impl App {
         }
     }
 
-    fn set_live_update_error(&mut self, message: String) -> bool {
+    pub(super) fn set_live_update_error(&mut self, message: String) -> bool {
         match &mut self.state {
             ScreenState::Loaded { last_error, .. } => {
                 if last_error.as_deref() == Some(message.as_str()) {
