@@ -43,6 +43,63 @@ fn selected_detail_updates_when_selection_changes() {
 }
 
 #[test]
+fn page_and_boundary_navigation_update_selection() {
+    let client = TuiIpcClient::new("/tmp/test.sock");
+    let mut app = App::new(client);
+    app.apply_load_result(
+        Ok(load_result(
+            &[
+                "AAPL", "NVDA", "MSFT", "TSLA", "META", "AMD", "INTC", "ORCL", "CRM", "ADBE",
+                "AVGO", "QCOM",
+            ],
+            None,
+            true,
+        )),
+        None,
+    );
+
+    app.apply(Action::MovePageDown);
+    assert_eq!(app.selected(), 10);
+    app.apply(Action::MovePageDown);
+    assert_eq!(app.selected(), 11);
+    app.apply(Action::MoveFirst);
+    assert_eq!(app.selected(), 0);
+    app.apply(Action::MoveLast);
+    assert_eq!(app.selected(), 11);
+    app.apply(Action::MovePageUp);
+    assert_eq!(app.selected(), 1);
+    app.apply(Action::MovePageUp);
+    assert_eq!(app.selected(), 0);
+}
+
+#[test]
+fn page_navigation_clears_secondary_feed_context() {
+    let client = TuiIpcClient::new("/tmp/test.sock");
+    let mut app = App::new(client);
+    app.apply_load_result(
+        Ok(load_result(
+            &[
+                "AAPL", "NVDA", "MSFT", "TSLA", "META", "AMD", "INTC", "ORCL", "CRM", "ADBE",
+                "AVGO", "QCOM",
+            ],
+            None,
+            true,
+        )),
+        None,
+    );
+    app.secondary_feeds = Some(empty_secondary_feed("US.AAPL"));
+    app.secondary_feeds_security = Some(Security::new(Market::Us, "AAPL"));
+    app.schedule_next_secondary_feed_refresh_at(Instant::now());
+
+    app.apply(Action::MovePageDown);
+
+    assert_eq!(app.selected(), 10);
+    assert!(app.secondary_feeds().is_none());
+    assert!(app.secondary_feeds_security.is_none());
+    assert!(!app.secondary_feed_next_refresh_scheduled());
+}
+
+#[test]
 fn detail_panel_updates_after_group_reload() {
     let client = TuiIpcClient::new("/tmp/test.sock");
     let mut app = App::new(client);

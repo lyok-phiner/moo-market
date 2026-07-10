@@ -7,6 +7,10 @@ pub enum Action {
     ToggleStatus,
     MoveUp,
     MoveDown,
+    MovePageUp,
+    MovePageDown,
+    MoveFirst,
+    MoveLast,
     OpenPicker,
     PickerApply,
     PickerCancel,
@@ -76,6 +80,10 @@ pub fn map_key_event(
         KeyCode::Char('d') => Some(Action::RefreshDetailFeeds),
         KeyCode::Up => Some(Action::MoveUp),
         KeyCode::Down => Some(Action::MoveDown),
+        KeyCode::PageUp => Some(Action::MovePageUp),
+        KeyCode::PageDown => Some(Action::MovePageDown),
+        KeyCode::Home => Some(Action::MoveFirst),
+        KeyCode::End => Some(Action::MoveLast),
         _ => None,
     }
 }
@@ -130,6 +138,22 @@ mod tests {
         assert_eq!(
             map_key_event(press(KeyCode::Down), false, false, false),
             Some(Action::MoveDown)
+        );
+        assert_eq!(
+            map_key_event(press(KeyCode::PageUp), false, false, false),
+            Some(Action::MovePageUp)
+        );
+        assert_eq!(
+            map_key_event(press(KeyCode::PageDown), false, false, false),
+            Some(Action::MovePageDown)
+        );
+        assert_eq!(
+            map_key_event(press(KeyCode::Home), false, false, false),
+            Some(Action::MoveFirst)
+        );
+        assert_eq!(
+            map_key_event(press(KeyCode::End), false, false, false),
+            Some(Action::MoveLast)
         );
     }
 

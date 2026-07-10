@@ -36,6 +36,22 @@ impl App {
                 }
                 false
             }
+            Action::MovePageUp => {
+                self.move_selection_page_up();
+                false
+            }
+            Action::MovePageDown => {
+                self.move_selection_page_down();
+                false
+            }
+            Action::MoveFirst => {
+                self.move_selection_first();
+                false
+            }
+            Action::MoveLast => {
+                self.move_selection_last();
+                false
+            }
             Action::ToggleHelp => {
                 // Close picker if open, then toggle help
                 self.close_picker();
@@ -100,6 +116,46 @@ impl App {
                 false
             }
         }
+    }
+
+    pub(super) fn move_selection_page_up(&mut self) {
+        self.move_selection_to(self.selected.saturating_sub(self.selection_page_step()));
+    }
+
+    pub(super) fn move_selection_page_down(&mut self) {
+        let row_count = self.rows_len();
+        if row_count == 0 {
+            return;
+        }
+        let max = row_count.saturating_sub(1);
+        self.move_selection_to(
+            self.selected
+                .saturating_add(self.selection_page_step())
+                .min(max),
+        );
+    }
+
+    pub(super) fn move_selection_first(&mut self) {
+        self.move_selection_to(0);
+    }
+
+    pub(super) fn move_selection_last(&mut self) {
+        let row_count = self.rows_len();
+        if row_count > 0 {
+            self.move_selection_to(row_count - 1);
+        }
+    }
+
+    fn move_selection_to(&mut self, index: usize) {
+        if self.picker_open() || self.selected == index || index >= self.rows_len() {
+            return;
+        }
+        self.selected = index;
+        self.clear_secondary_feeds();
+    }
+
+    fn selection_page_step(&self) -> usize {
+        10
     }
 
     pub(super) fn refresh_detail_feeds(&mut self) {

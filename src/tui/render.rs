@@ -298,6 +298,8 @@ fn render_help_text() -> String {
         "/      filter symbols".to_string(),
         "c      clear filter".to_string(),
         "\u{2191}/\u{2193}    move selection".to_string(),
+        "PgUp/PgDn page selection".to_string(),
+        "Home/End first/last symbol".to_string(),
         "Enter  apply selected group / apply filter".to_string(),
         "Esc    cancel picker / close help / cancel filter".to_string(),
         "h/?    show/hide help".to_string(),
