@@ -181,6 +181,12 @@ impl DaemonStartup {
             }
         }
 
+        // Every startup subscription requires this readiness handle.
+        let push_routers = service
+            .start_push_routers()
+            .await
+            .ok_or_else(|| MooError::Internal("push routers already started".into()))?;
+
         match service
             .startup_feed_acquisition(&persisted_candidates)
             .await
@@ -223,13 +229,6 @@ impl DaemonStartup {
                     .await;
             }
         }
-
-        // Register the push receiver before requesting core subscriptions. OpenD's
-        // is_first_push response can arrive during each subscription request.
-        let push_routers = service
-            .start_push_routers()
-            .await
-            .ok_or_else(|| MooError::Internal("push routers already started".into()))?;
 
         let core_symbol_count = service.register_core_symbols(&core_symbols).await?;
         tracing::info!(

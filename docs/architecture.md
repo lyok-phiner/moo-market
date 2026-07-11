@@ -111,9 +111,9 @@ DaemonStartup::resolve
  -> defaults + TOML + environment -> AppConfig
  -> connect OpenD -> InitConnect
  -> configure/load Watchlist and persisted intent
- -> market-state-gated startup acquisition
  -> synchronously register all supported transport push receivers
  -> spawn routers and confirm PushRouters readiness
+ -> market-state-gated startup acquisition/restoration
  -> register one daemon-owned BasicQuote lease per core symbol
  -> start delayed-unsubscribe drain tasks
  -> bind IPC socket
