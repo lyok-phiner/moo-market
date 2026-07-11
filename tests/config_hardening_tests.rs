@@ -160,17 +160,19 @@ fn unknown_config_field_behavior_is_explicit() {
 fn app_config_is_only_production_config_loader() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let app = fs::read_to_string(root.join("src/config/app_config.rs")).unwrap();
-    let runtime = fs::read_to_string(root.join("src/daemon/lifecycle_config.rs")).unwrap();
     let daemon = fs::read_to_string(root.join("src/bin/moo-daemon.rs")).unwrap();
+    let runtime = fs::read_to_string(root.join("src/bin/moo-daemon/runtime.rs")).unwrap();
 
     assert_eq!(app.matches("toml::from_str").count(), 1);
     assert_eq!(
         app.matches("std::env::var(\"MOO_CORE_SYMBOLS\")").count(),
         1
     );
-    assert!(!runtime.contains("MOO_CORE_SYMBOLS"));
-    assert!(!runtime.contains("core_symbols:"));
-    assert!(daemon.contains("let app_config = load_app_config()?;"));
-    assert!(!daemon.contains("MooConfig::from_env()"));
-    assert!(daemon.contains("app_config.core_symbols_securities()"));
+    let lifecycle = fs::read_to_string(root.join("src/daemon/lifecycle_config.rs")).unwrap();
+    assert!(!lifecycle.contains("MOO_CORE_SYMBOLS"));
+    assert!(!lifecycle.contains("core_symbols:"));
+    assert!(daemon.contains("DaemonStartup::resolve()?"));
+    assert!(runtime.contains("let app_config = load_app_config()?;"));
+    assert!(!runtime.contains("MooConfig::from_env()"));
+    assert!(runtime.contains("app_config.core_symbols_securities()"));
 }

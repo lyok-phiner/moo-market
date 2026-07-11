@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Market, MooError, Security};
 
+pub const DEFAULT_CORE_SYMBOLS: &str = "US.SPY,US.QQQ,US.IWM,US.IWB";
+
 /// Root configuration model for the moo project.
 /// Loaded from TOML config file (optional) with environment variable overrides.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -73,7 +75,7 @@ impl Default for DaemonConfig {
 }
 
 fn default_core_symbols() -> Vec<String> {
-    crate::daemon::DEFAULT_CORE_SYMBOLS
+    DEFAULT_CORE_SYMBOLS
         .split(',')
         .map(|s| s.to_string())
         .collect()
@@ -238,31 +240,17 @@ fn apply_overrides(config: &mut AppConfig, values: AppConfigOverrides) -> Result
 
 impl AppConfig {
     pub fn validate(&self) -> Result<(), MooError> {
-        for entry in &self.market_data.core_symbols {
-            if entry.trim().is_empty() {
-                return Err(MooError::InvalidConfig(
-                    "core_symbols contains empty entry".into(),
-                ));
-            }
-            let Some((market, code)) = entry.split_once('.') else {
-                return Err(MooError::InvalidConfig(format!(
-                    "invalid core_symbols entry {entry:?}: expected market-qualified symbol"
-                )));
-            };
-            match market {
-                "US" | "HK" | "CN" => {}
-                _ => {
-                    return Err(MooError::InvalidConfig(format!(
-                        "invalid core_symbols market {market:?} in entry {entry:?}"
-                    )))
-                }
-            }
-            if code.is_empty() {
-                return Err(MooError::InvalidConfig(format!(
-                    "invalid core_symbols entry {entry:?}: empty code"
-                )));
-            }
+        if self
+            .market_data
+            .core_symbols
+            .iter()
+            .any(|entry| entry.trim().is_empty())
+        {
+            return Err(MooError::InvalidConfig(
+                "core_symbols contains empty entry".into(),
+            ));
         }
+        parse_core_symbols(self.market_data.core_symbols.iter().map(String::as_str))?;
         if self.daemon.opend_port == 0 {
             return Err(MooError::InvalidConfig(
                 "opend_port must be non-zero".into(),
@@ -295,24 +283,48 @@ impl AppConfig {
     }
 
     pub fn core_symbols_securities(&self) -> Vec<Security> {
-        let mut seen = std::collections::HashSet::new();
-        let mut result = Vec::new();
-        for entry in &self.market_data.core_symbols {
-            if let Some((market, code)) = entry.split_once('.') {
-                let m = match market {
-                    "US" => Market::Us,
-                    "HK" => Market::Hk,
-                    "CN" => Market::Cn,
-                    _ => continue,
-                };
-                let security = Security::new(m, code);
-                if seen.insert(security.clone()) {
-                    result.push(security);
-                }
-            }
-        }
-        result
+        parse_core_symbols(self.market_data.core_symbols.iter().map(String::as_str))
+            .expect("validated AppConfig contains valid core symbols")
     }
+}
+
+pub fn parse_core_symbols<'a>(
+    entries: impl IntoIterator<Item = &'a str>,
+) -> Result<Vec<Security>, MooError> {
+    let mut symbols = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for entry in entries {
+        let entry = entry.trim();
+        let Some((market, code)) = entry.split_once('.') else {
+            return Err(MooError::InvalidConfig(format!(
+                "invalid core_symbols entry {entry:?}: expected market-qualified symbol"
+            )));
+        };
+        let market = match market {
+            "US" => Market::Us,
+            "HK" => Market::Hk,
+            "CN" => Market::Cn,
+            _ => {
+                return Err(MooError::InvalidConfig(format!(
+                    "invalid core_symbols market in entry {entry:?}"
+                )))
+            }
+        };
+        if code.is_empty()
+            || !code
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_'))
+        {
+            return Err(MooError::InvalidConfig(format!(
+                "invalid core_symbols code in entry {entry:?}"
+            )));
+        }
+        let security = Security::new(market, code);
+        if seen.insert(security.clone()) {
+            symbols.push(security);
+        }
+    }
+    Ok(symbols)
 }
 
 #[cfg(test)]

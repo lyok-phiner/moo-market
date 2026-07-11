@@ -1,4 +1,3 @@
-mod core_symbols;
 mod fanout;
 pub mod feed_lease;
 pub mod lifecycle;
@@ -24,7 +23,6 @@ mod watchlist_selection;
 mod watchlist_validation;
 
 pub use crate::opend::is_opend_rate_limit_error;
-pub use core_symbols::{parse_core_symbols, CoreSymbolsConfig, DEFAULT_CORE_SYMBOLS};
 pub use feed_lease::{BasicQuoteFeedPolicyState, FeedLeaseOwner, FeedLeaseTable};
 pub use lifecycle::{
     load_persisted_subscriptions_for_startup, restore_persisted_subscriptions,

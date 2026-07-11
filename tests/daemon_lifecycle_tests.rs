@@ -1246,29 +1246,19 @@ fn startup_feed_force_fail_parses_from_env() {
 }
 
 #[test]
-fn core_symbols_defaults_to_spy_qqq_iwm_iwb() {
-    let config = moo::daemon::CoreSymbolsConfig::default();
-    let codes = config
-        .symbols
-        .iter()
-        .map(|s| s.code.as_str())
-        .collect::<Vec<_>>();
-    assert_eq!(codes, ["SPY", "QQQ", "IWM", "IWB"]);
-    assert!(config.symbols.iter().all(|s| s.market == Market::Us));
-}
-
-#[test]
 fn core_symbols_parse_trim_deduplicate_and_empty_override() {
-    let parsed = moo::daemon::parse_core_symbols(" US.SPY ,US.QQQ,US.SPY ").unwrap();
+    let parsed = moo::config::parse_core_symbols([" US.SPY ", "US.QQQ", "US.SPY"]).unwrap();
     assert_eq!(parsed.len(), 2);
     assert_eq!(parsed[0], Security::new(Market::Us, "SPY"));
-    assert!(moo::daemon::parse_core_symbols("").unwrap().is_empty());
+    assert!(moo::config::parse_core_symbols(std::iter::empty())
+        .unwrap()
+        .is_empty());
 }
 
 #[test]
 fn core_symbols_reject_invalid_entries() {
-    for value in ["SPY", "XX.SPY", "US.SPY,,US.QQQ", "US."] {
-        assert!(moo::daemon::parse_core_symbols(value).is_err(), "{value}");
+    for value in ["SPY", "XX.SPY", "US."] {
+        assert!(moo::config::parse_core_symbols([value]).is_err(), "{value}");
     }
 }
 

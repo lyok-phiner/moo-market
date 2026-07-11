@@ -581,7 +581,7 @@ fn refresh_core_quotes_uses_get_symbol_view_only() {
 
 #[test]
 fn core_symbols_do_not_create_fake_watchlist_rank_or_snapshot_coupling() {
-    let config = read(&repo_root().join("src/daemon/core_symbols.rs"));
+    let config = read(&repo_root().join("src/config/app_config.rs"));
     let feeds = read(&repo_root().join("src/daemon/service_feed_leases.rs"));
     let rank = read(&repo_root().join("src/tui/app_rank.rs"));
     assert_eq!(config.matches("US.SPY,US.QQQ,US.IWM,US.IWB").count(), 1);
