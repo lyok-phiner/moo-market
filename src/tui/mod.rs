@@ -1,4 +1,5 @@
 pub mod app;
+pub mod core_symbols;
 pub mod data_integrity;
 pub mod input;
 pub mod ipc;

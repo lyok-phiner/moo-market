@@ -100,6 +100,7 @@ impl Default for Inner {
             previous_refresh_universe: std::collections::HashSet::new(),
             diagnostics: crate::daemon::DaemonDiagnosticsStatus {
                 startup_feed_force_fail: false,
+                core_symbols: Vec::new(),
             },
             feed_owners: std::collections::HashMap::new(),
         }

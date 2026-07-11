@@ -346,6 +346,7 @@ fn ipc_message_variants_serialize() {
                 startup_feed: moo::daemon::service::StartupFeedStatus::NotRun,
                 diagnostics: moo::daemon::DaemonDiagnosticsStatus {
                     startup_feed_force_fail: false,
+                    core_symbols: Vec::new(),
                 },
                 last_refresh: moo::daemon::service::RefreshStatus::NotRun,
             },
@@ -574,6 +575,7 @@ fn ipc_event_json_roundtrip_status_changed() {
         startup_feed: moo::daemon::service::StartupFeedStatus::NotRun,
         diagnostics: moo::daemon::DaemonDiagnosticsStatus {
             startup_feed_force_fail: false,
+            core_symbols: Vec::new(),
         },
         last_refresh: moo::daemon::service::RefreshStatus::NotRun,
     };
@@ -693,6 +695,7 @@ fn existing_request_response_ipc_roundtrip_with_event_variant() {
         startup_feed: moo::daemon::service::StartupFeedStatus::NotRun,
         diagnostics: moo::daemon::DaemonDiagnosticsStatus {
             startup_feed_force_fail: false,
+            core_symbols: Vec::new(),
         },
         last_refresh: moo::daemon::service::RefreshStatus::NotRun,
     };
@@ -790,6 +793,7 @@ fn daemon_status_roundtrip_with_startup_feed_not_run() {
         startup_feed: moo::daemon::service::StartupFeedStatus::NotRun,
         diagnostics: moo::daemon::DaemonDiagnosticsStatus {
             startup_feed_force_fail: false,
+            core_symbols: Vec::new(),
         },
         last_refresh: moo::daemon::service::RefreshStatus::NotRun,
     };
@@ -822,6 +826,7 @@ fn startup_feed_failure_kind_serializes() {
 fn daemon_diagnostics_status_roundtrip() {
     let diagnostics = moo::daemon::DaemonDiagnosticsStatus {
         startup_feed_force_fail: true,
+        core_symbols: Vec::new(),
     };
     let json = serde_json::to_string(&diagnostics).unwrap();
     let decoded: moo::daemon::DaemonDiagnosticsStatus = serde_json::from_str(&json).unwrap();
@@ -843,6 +848,7 @@ fn daemon_status_roundtrip_with_diagnostics() {
         startup_feed: moo::daemon::service::StartupFeedStatus::NotRun,
         diagnostics: moo::daemon::DaemonDiagnosticsStatus {
             startup_feed_force_fail: true,
+            core_symbols: Vec::new(),
         },
         last_refresh: moo::daemon::service::RefreshStatus::NotRun,
     };
@@ -959,6 +965,7 @@ fn daemon_status_roundtrip_with_last_refresh() {
         startup_feed: moo::daemon::service::StartupFeedStatus::NotRun,
         diagnostics: moo::daemon::DaemonDiagnosticsStatus {
             startup_feed_force_fail: false,
+            core_symbols: Vec::new(),
         },
         last_refresh: moo::daemon::service::RefreshStatus::Success(
             moo::daemon::service::RefreshWatchlistResult {

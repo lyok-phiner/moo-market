@@ -1103,6 +1103,7 @@ fn ipc_status_request_response_serializes() {
             startup_feed: moo::daemon::service::StartupFeedStatus::NotRun,
             diagnostics: moo::daemon::DaemonDiagnosticsStatus {
                 startup_feed_force_fail: false,
+                core_symbols: Vec::new(),
             },
             last_refresh: moo::daemon::service::RefreshStatus::NotRun,
         },

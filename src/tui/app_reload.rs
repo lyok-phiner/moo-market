@@ -44,6 +44,8 @@ impl App {
                     last_error: None,
                 };
 
+                self.set_core_symbols(load.status.diagnostics.core_symbols.clone());
+
                 self.clamp_selection_to_filtered();
                 self.clear_secondary_feeds();
                 self.restart_live_updates_for_current_model();

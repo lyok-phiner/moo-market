@@ -313,6 +313,8 @@ pub struct DaemonStatus {
 pub struct DaemonDiagnosticsStatus {
     /// Whether MOO_STARTUP_FEED_FORCE_FAIL was enabled at startup.
     pub startup_feed_force_fail: bool,
+    /// Configured core symbols list (empty vector when disabled).
+    pub core_symbols: Vec<crate::Security>,
 }
 
 pub fn load_persisted_subscriptions_for_startup(

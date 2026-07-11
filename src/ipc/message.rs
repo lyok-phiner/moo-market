@@ -278,6 +278,7 @@ pub enum IpcResponse {
 /// - events are daemon-originated, not client-issued
 /// - payloads are GUI-facing view models only (no OpenD proto types)
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[allow(clippy::large_enum_variant)]
 pub enum IpcEvent {
     StatusChanged(DaemonStatus),
     SymbolViewUpdated(SymbolView),

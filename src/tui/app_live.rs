@@ -110,9 +110,33 @@ impl App {
         }
     }
 
-    fn apply_symbol_view_update(&mut self, view: &crate::SymbolView) -> bool {
-        let ScreenState::Loaded { model, .. } = &mut self.state else {
+    fn update_core_quote(&mut self, view: &crate::SymbolView) -> bool {
+        if self.core_symbols.is_empty() {
             return false;
+        }
+        let Some(current) = self.core_quotes.get_mut(&view.symbol) else {
+            return false;
+        };
+        let quote = match &view.quote {
+            Some(q) => q,
+            None => return false,
+        };
+        let new_price = quote.last_price.as_deref().map(format_display_price);
+        let new_pct = quote.change_rate.as_deref().map(format_percent);
+        let new_live = new_price.is_some();
+        let changed = current.last_price != new_price
+            || current.change_percent != new_pct
+            || current.live != new_live;
+        current.last_price = new_price;
+        current.change_percent = new_pct;
+        current.live = new_live;
+        changed
+    }
+
+    fn apply_symbol_view_update(&mut self, view: &crate::SymbolView) -> bool {
+        let changed = self.update_core_quote(view);
+        let ScreenState::Loaded { model, .. } = &mut self.state else {
+            return changed;
         };
         let symbol = format_symbol(&view.symbol);
         let Some(index) = model
@@ -120,7 +144,7 @@ impl App {
             .iter()
             .position(|detail| detail.symbol == symbol)
         else {
-            return false;
+            return changed;
         };
 
         let before_row = model.rows[index].clone();

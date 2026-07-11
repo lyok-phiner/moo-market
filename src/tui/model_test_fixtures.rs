@@ -32,6 +32,7 @@ pub(super) fn sample_status() -> DaemonStatus {
         }),
         diagnostics: DaemonDiagnosticsStatus {
             startup_feed_force_fail: false,
+            core_symbols: Vec::new(),
         },
         last_refresh: RefreshStatus::NotRun,
     }

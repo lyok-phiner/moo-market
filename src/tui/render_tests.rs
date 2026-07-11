@@ -1,5 +1,6 @@
 #[cfg(test)]
 use super::*;
+use crate::tui::price_flash::PriceFlashDirection;
 
 #[test]
 fn help_text_contains_controls() {
@@ -60,10 +61,15 @@ fn render_source_has_no_header_command_prompt_list() {
 
 #[test]
 fn render_source_hides_header_and_default_diagnostics() {
-    let source = std::fs::read_to_string(
+    let render = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tui/render.rs"),
     )
     .expect("render source");
+    let helpers = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tui/render_helpers.rs"),
+    )
+    .unwrap_or_default();
+    let source = format!("{render}\n{helpers}");
     assert!(!source.contains("title(\"Header\")"));
     assert!(source.contains("app.show_status()"));
     assert!(source.contains("title(\"Diagnostics\")"));

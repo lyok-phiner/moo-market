@@ -36,6 +36,7 @@ pub enum BasicQuoteFeedPolicyState {
 }
 
 /// Owner of a set of feed leases. System ownership is independent of IPC cleanup.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FeedLeaseOwner {
     Session(SubscriberId),

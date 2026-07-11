@@ -72,6 +72,9 @@ pub struct App {
     period_rank_selection_index: Option<usize>,
     period_rank_refresh_in_flight: bool,
     main_panel_focus: MainPanelFocus,
+    core_symbols: Vec<crate::Security>,
+    core_quotes:
+        std::collections::HashMap<crate::Security, crate::tui::core_symbols::CoreSymbolQuoteView>,
 }
 
 impl App {
@@ -99,6 +102,8 @@ impl App {
             period_rank_selection_index: None,
             period_rank_refresh_in_flight: false,
             main_panel_focus: MainPanelFocus::Watchlist,
+            core_symbols: Vec::new(),
+            core_quotes: std::collections::HashMap::new(),
         }
     }
 
@@ -108,6 +113,30 @@ impl App {
 
     pub fn main_panel_focus(&self) -> MainPanelFocus {
         self.main_panel_focus
+    }
+
+    pub fn core_symbols(&self) -> &[crate::Security] {
+        &self.core_symbols
+    }
+
+    pub fn core_quote(
+        &self,
+        security: &crate::Security,
+    ) -> Option<&crate::tui::core_symbols::CoreSymbolQuoteView> {
+        self.core_quotes.get(security)
+    }
+
+    /// Populate core symbol list from daemon diagnostics.
+    pub fn set_core_symbols(&mut self, symbols: Vec<crate::Security>) {
+        self.core_symbols = symbols;
+        // Reset quote views to pending for the new list.
+        self.core_quotes.clear();
+        for sym in &self.core_symbols {
+            self.core_quotes.insert(
+                sym.clone(),
+                crate::tui::core_symbols::CoreSymbolQuoteView::pending(sym),
+            );
+        }
     }
 
     pub fn data_integrity_snapshot(&self) -> DataIntegritySnapshot {

@@ -399,17 +399,19 @@ fn interactive_tui_live_reconnect_reuses_subscribe_and_ensure_without_snapshot()
 fn interactive_tui_exposes_bounded_live_event_diagnostics_without_schema_changes() {
     let diagnostics = read(&repo_root().join("src/tui/live_diagnostics.rs"));
     let render = read(&repo_root().join("src/tui/render.rs"));
+    let helpers = read(&repo_root().join("src/tui/render_helpers.rs"));
+    let source = format!("{render}\n{helpers}");
     assert!(diagnostics.contains("LiveEventDiagnostics"));
     assert!(diagnostics.contains("record_symbol_view"));
     assert!(diagnostics.contains("non_monotonic_updates"));
     assert!(diagnostics.contains("update_stall_state"));
     assert!(diagnostics.contains("is_stalled"));
     assert!(diagnostics.contains("stall_count"));
-    assert!(render.contains("live_events={}"));
-    assert!(render.contains("live_last_age_ms={}"));
-    assert!(render.contains("live_max_gap_ms={}"));
-    assert!(render.contains("LIVE_STALLED={}"));
-    assert!(render.contains("live_health={}"));
+    assert!(source.contains("live_events={}"));
+    assert!(source.contains("live_last_age_ms={}"));
+    assert!(source.contains("live_max_gap_ms={}"));
+    assert!(source.contains("LIVE_STALLED={}"));
+    assert!(source.contains("live_health={}"));
     assert!(!diagnostics.contains("IpcRequest"));
 }
 

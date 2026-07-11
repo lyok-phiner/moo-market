@@ -96,6 +96,7 @@ async fn run() -> Result<(), MooError> {
     service
         .set_diagnostics(moo::daemon::DaemonDiagnosticsStatus {
             startup_feed_force_fail: runtime_config.startup_feed_force_fail,
+            core_symbols: runtime_config.core_symbols.symbols.clone(),
         })
         .await;
 

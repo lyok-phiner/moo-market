@@ -435,18 +435,22 @@ fn tui_baseline_doc_contains_filter_controls() {
 
 #[test]
 fn help_text_contains_filter_controls() {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tui/render.rs");
-    if path.exists() {
-        let content = std::fs::read_to_string(&path).unwrap_or_default();
-        assert!(
-            content.contains("/      filter symbols"),
-            "Help text must contain / filter symbols"
-        );
-        assert!(
-            content.contains("c      clear filter"),
-            "Help text must contain c clear filter"
-        );
-    }
+    let render = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tui/render.rs");
+    let helpers =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tui/render_helpers.rs");
+    let content = format!(
+        "{}\n{}",
+        std::fs::read_to_string(&render).unwrap_or_default(),
+        std::fs::read_to_string(&helpers).unwrap_or_default()
+    );
+    assert!(
+        content.contains("/      filter symbols"),
+        "Help text must contain / filter symbols"
+    );
+    assert!(
+        content.contains("c      clear filter"),
+        "Help text must contain c clear filter"
+    );
 }
 
 #[test]

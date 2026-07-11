@@ -17,6 +17,7 @@ const REQUEST_ID_ENSURE_BASE: u64 = 4000;
 const LIVE_RECONNECT_DELAY: Duration = Duration::from_millis(250);
 const LIVE_RECONNECT_SLEEP_SLICE: Duration = Duration::from_millis(25);
 
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq)]
 pub enum TuiLiveUpdate {
     Connected,

@@ -6459,6 +6459,7 @@ async fn startup_feed_diagnostics_visible_in_status() {
     service
         .set_diagnostics(moo::daemon::DaemonDiagnosticsStatus {
             startup_feed_force_fail: true,
+            core_symbols: Vec::new(),
         })
         .await;
     let status_2 = service.status().await;
