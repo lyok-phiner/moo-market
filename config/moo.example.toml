@@ -1,0 +1,34 @@
+# moo configuration file
+# Default path: config/moo.toml
+# Override: MOO_CONFIG_PATH=/path/to/config.toml
+#
+# Environment variables override file values.
+# If no config file is found, built-in defaults are used.
+
+[daemon]
+# OpenD host and port
+opend_host = "127.0.0.1"
+opend_port = 11111
+
+# IPC socket path for daemon-TUI communication
+ipc_socket_path = "/tmp/moo.sock"
+
+# Subscription state persistence path
+subscription_state_path = "data/subscriptions.json"
+
+# Log level (info, debug, warn, error)
+log_level = "info"
+
+# OpenD connection timeout in milliseconds
+connect_timeout_ms = 5000
+
+# OpenD request timeout in milliseconds
+request_timeout_ms = 10000
+
+[market_data]
+# Core symbols that are always subscribed via Live-First BasicQuote,
+# independent of active Watchlist membership.
+# Format: market-qualified symbols, comma-separated in TOML array.
+# Environment override: MOO_CORE_SYMBOLS=US.SPY,US.QQQ,US.IWM,US.IWB
+# Set to empty array or empty env var to disable.
+core_symbols = ["US.SPY", "US.QQQ", "US.IWM", "US.IWB"]

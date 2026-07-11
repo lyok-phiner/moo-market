@@ -7,7 +7,8 @@ use moo::{
         run_order_book_unsub_drain_loop, run_ticker_unsub_drain_loop,
         run_timeline_unsub_drain_loop,
     },
-    DaemonRuntimeConfig, DaemonService, IpcServer, IpcServerConfig, MooClient, MooConfig, MooError,
+    load_app_config, DaemonRuntimeConfig, DaemonService, IpcServer, IpcServerConfig, MooClient,
+    MooConfig, MooError,
 };
 #[path = "moo-daemon/support.rs"]
 mod support;
@@ -24,12 +25,17 @@ async fn main() {
 async fn run() -> Result<(), MooError> {
     let opend_config = MooConfig::from_env()?;
     let runtime_config = DaemonRuntimeConfig::from_env()?;
-    init_logging(&runtime_config.log_level)?;
+    let app_config = load_app_config()?;
+    init_logging(&app_config.daemon.log_level)?;
+
+    let core_symbols = app_config.core_symbols_securities();
 
     tracing::info!("moo daemon starting");
     tracing::info!(
         opend_host = %opend_config.opend_host,
         opend_port = opend_config.opend_port,
+        ipc_socket_path = %runtime_config.ipc_socket_path.display(),
+        subscription_state_path = %runtime_config.subscription_state_path.display(),
         ipc_socket_path = %runtime_config.ipc_socket_path.display(),
         subscription_state_path = %runtime_config.subscription_state_path.display(),
         bootstrap_source = ?runtime_config.bootstrap_source,
@@ -48,8 +54,8 @@ async fn run() -> Result<(), MooError> {
         timeline_unsub_delay_ms = runtime_config.timeline_unsub_delay_ms,
         timeline_unsub_drain_interval_ms = runtime_config.timeline_unsub_drain_interval_ms,
         startup_feed_force_fail = runtime_config.startup_feed_force_fail,
-        core_symbol_count = runtime_config.core_symbols.symbols.len(),
-        core_symbols = ?runtime_config.core_symbols.symbols,
+        core_symbol_count = core_symbols.len(),
+        core_symbols = ?core_symbols,
         "daemon configuration loaded"
     );
 
@@ -96,7 +102,7 @@ async fn run() -> Result<(), MooError> {
     service
         .set_diagnostics(moo::daemon::DaemonDiagnosticsStatus {
             startup_feed_force_fail: runtime_config.startup_feed_force_fail,
-            core_symbols: runtime_config.core_symbols.symbols.clone(),
+            core_symbols: core_symbols.clone(),
         })
         .await;
 
@@ -200,9 +206,7 @@ async fn run() -> Result<(), MooError> {
         }
     }
 
-    let core_symbol_count = service
-        .register_core_symbols(&runtime_config.core_symbols.symbols)
-        .await?;
+    let core_symbol_count = service.register_core_symbols(&core_symbols).await?;
     tracing::info!(
         core_symbol_count,
         "core_symbols registered through Live-First BasicQuote path"

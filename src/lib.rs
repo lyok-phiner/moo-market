@@ -28,6 +28,8 @@ pub use api::{
     WatchlistSecurityType, WatchlistSnapshot, WatchlistSource, WatchlistSymbolView, WatchlistView,
     WatchlistWarning,
 };
+pub use config::load_app_config;
+pub use config::AppConfig;
 pub use config::MooConfig;
 pub use daemon::{
     cleanup_socket_path, is_opend_rate_limit_error, prepare_socket_path, BasicQuotePolicyStats,
