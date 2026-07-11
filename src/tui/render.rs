@@ -84,11 +84,23 @@ fn render_main_content(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::
         frame.render_widget(help, area);
         return;
     }
+
+    // Core symbols panel always renders above watchlist content when configured.
+    let core_panel_h = render_core_symbols::panel_height(!app.core_symbols().is_empty());
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Length(core_panel_h), Constraint::Min(1)])
+        .split(area);
+    if core_panel_h > 0 {
+        render_core_symbols::render_core_symbols_panel(frame, app, chunks[0]);
+    }
+    let content_area = chunks[1];
+
     match app.state() {
         ScreenState::Loading => {
             let loading = Paragraph::new("Loading watchlist data...")
                 .block(Block::default().title("Watchlist").borders(Borders::ALL));
-            frame.render_widget(loading, area);
+            frame.render_widget(loading, content_area);
         }
         ScreenState::Error { message } => {
             let error = Paragraph::new(format!(
@@ -100,9 +112,9 @@ fn render_main_content(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::
                     .borders(Borders::ALL),
             )
             .style(Style::default().fg(Color::Red));
-            frame.render_widget(error, area);
+            frame.render_widget(error, content_area);
         }
-        ScreenState::Loaded { model, .. } => render_loaded_content(frame, app, model, area),
+        ScreenState::Loaded { model, .. } => render_loaded_content(frame, app, model, content_area),
     }
 }
 fn render_loaded_content(
@@ -111,21 +123,11 @@ fn render_loaded_content(
     model: &super::model::LoadedViewModel,
     area: ratatui::layout::Rect,
 ) {
-    // Reserve strip line when core symbols are configured.
-    let has_core_strip = !app.core_symbols().is_empty();
-    let core_strip_height: u16 = if has_core_strip { 1 } else { 0 };
     let detail_chunks = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(core_strip_height),
-            Constraint::Min(8),
-            Constraint::Length(12),
-        ])
+        .constraints([Constraint::Min(8), Constraint::Length(12)])
         .split(area);
-    if has_core_strip {
-        render_core_symbols::render_core_symbols_strip(frame, app, detail_chunks[0]);
-    }
-    let upper_area = detail_chunks[1];
+    let upper_area = detail_chunks[0];
     let upper_chunks = if area.width >= 90 {
         Layout::default()
             .direction(Direction::Horizontal)
@@ -214,7 +216,7 @@ fn render_loaded_content(
                 .borders(Borders::ALL),
         )
         .wrap(Wrap { trim: true });
-    frame.render_widget(detail, detail_chunks[2]);
+    frame.render_widget(detail, detail_chunks[1]);
 }
 #[path = "render_helpers.rs"]
 mod render_helpers;

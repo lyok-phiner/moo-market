@@ -1,17 +1,37 @@
 use ratatui::{
     layout::Constraint,
     style::{Color, Style},
-    widgets::{Cell, Row, Table},
+    text::Line,
+    widgets::{Block, Borders, Cell, Row, Table},
     Frame,
 };
 
 use crate::tui::app::App;
 
-const CODE_WIDTH: usize = 5;
-const PRICE_WIDTH: usize = 8;
-const CHANGE_WIDTH: usize = 8;
+// Tier A cell width: code(5) + gap(1) + price(7) + gap(1) + change(7) = 21
+// Tier B: code(5) + gap(1) + price(7) + gap(1) + change(6) = 20
+// Tier C: code(5) + gap(1) + price(5) + gap(1) + change(6) = 18
+// Column spacing between cells: 1
+// 4 cells + 3 gaps = 4*cell + 3
+// Panel inner width needed: Tier A=87, Tier B=83, Tier C=75
+// Total terminal width needed = inner + 2 borders
 
-pub(super) fn render_core_symbols_strip(
+const MIN_SUPPORTED_WIDTH: u16 = 89;
+
+#[allow(dead_code)]
+pub(super) fn minimum_supported_width() -> u16 {
+    MIN_SUPPORTED_WIDTH
+}
+
+pub(super) fn panel_height(core_symbols_nonempty: bool) -> u16 {
+    if core_symbols_nonempty {
+        3
+    } else {
+        0
+    }
+}
+
+pub(super) fn render_core_symbols_panel(
     frame: &mut Frame<'_>,
     app: &App,
     area: ratatui::layout::Rect,
@@ -21,97 +41,135 @@ pub(super) fn render_core_symbols_strip(
         return;
     }
 
-    let width = area.width as usize;
-    let cell_width = CODE_WIDTH + 1 + PRICE_WIDTH + 1 + CHANGE_WIDTH;
-    let max_cells = if cell_width > 0 {
-        (width.saturating_sub(2)).saturating_div(cell_width)
+    let inner_width = area.width.saturating_sub(2) as usize;
+    let total_symbols = symbols.len();
+    let display_count = total_symbols.min(4);
+
+    let title = if total_symbols > 4 {
+        format!("Core Symbols {display_count}/{total_symbols}")
     } else {
-        0
+        "Core Symbols".to_string()
     };
-    let visible = symbols.len().min(max_cells.max(1));
 
-    let visible_symbols = &symbols[..visible];
+    let block = Block::default().title(title).borders(Borders::ALL);
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
 
+    if (area.width as usize) < MIN_SUPPORTED_WIDTH as usize {
+        let warning = Line::from("Terminal too narrow for 4 core symbols");
+        frame.render_widget(ratatui::widgets::Paragraph::new(warning), inner);
+        return;
+    }
+
+    // Determine format tier based on available per-cell width.
+    // cell_content_width = (inner_width - (display_count - 1)) / display_count
+    let gaps = display_count.saturating_sub(1);
+    let cell_width = inner_width.saturating_sub(gaps) / display_count;
+
+    let price_width: usize;
+    let change_width: usize;
+    if cell_width >= 21 {
+        // Tier A: full format
+        price_width = 7;
+        change_width = 7;
+    } else if cell_width >= 20 {
+        // Tier B: compact change
+        price_width = 7;
+        change_width = 6;
+    } else {
+        // Tier C: compact price and change
+        price_width = 5;
+        change_width = 6;
+    };
+
+    let visible = &symbols[..display_count];
     let mut row_cells = Vec::new();
-    let last_idx = visible.saturating_sub(1);
-    for (i, security) in visible_symbols.iter().enumerate() {
+
+    for security in visible {
         let view = app.core_quote(security);
         let (code, price, change, color) = match view {
             Some(v) => {
-                let price_str = v.last_price.as_deref().unwrap_or("--");
-                let change_str = v.change_percent.as_deref().unwrap_or("--%");
-                let color = if change_str.starts_with('+') {
+                let price_raw = v.last_price.as_deref().unwrap_or("--");
+                let change_raw = v.change_percent.as_deref().unwrap_or("--%");
+                let color = if change_raw.starts_with('+') {
                     Color::Green
-                } else if change_str.starts_with('-') {
+                } else if change_raw.starts_with('-') {
                     Color::Red
                 } else {
                     Color::Gray
                 };
-                let price_compact = compact_price(price_str, PRICE_WIDTH);
-                let change_compact = compact_change(change_str, CHANGE_WIDTH);
-                (v.code.clone(), price_compact, change_compact, color)
+                let formatted_price = format_field(price_raw, price_width);
+                let formatted_change = format_change_field(change_raw, change_width);
+                (v.code.clone(), formatted_price, formatted_change, color)
             }
             None => (
                 crate::tui::core_symbols::symbol_code(security),
-                "--".to_string(),
-                "--%".to_string(),
+                right("--", price_width),
+                right("--%", change_width),
                 Color::Gray,
             ),
         };
 
-        row_cells.push(
-            Cell::from(format!(
-                "{code} {price} {change}",
-                code = right(&code, CODE_WIDTH),
-                price = right(&price, PRICE_WIDTH),
-                change = right(&change, CHANGE_WIDTH),
-            ))
-            .style(Style::default().fg(color)),
+        let cell_text = format!(
+            "{code} {price} {change}",
+            code = right(&code, 5),
+            price = price,
+            change = change,
         );
-
-        if i < last_idx {
-            row_cells.push(Cell::from(" │ "));
-        }
+        row_cells.push(Cell::from(cell_text).style(Style::default().fg(color)));
     }
 
+    let constraints: Vec<Constraint> = (0..display_count)
+        .map(|_| Constraint::Length(cell_width as u16))
+        .collect();
     let row = Row::new(row_cells);
-    let table = Table::new(std::iter::once(row), [Constraint::Min(1)]).column_spacing(0);
-    frame.render_widget(table, area);
+    let table = Table::new(std::iter::once(row), constraints).column_spacing(1);
+    frame.render_widget(table, inner);
 }
 
 fn right(value: &str, width: usize) -> String {
     format!("{value:>width$}")
 }
 
-fn compact_price(value: &str, max_width: usize) -> String {
-    if value.len() <= max_width {
-        return right(value, max_width);
+/// Format a price field to fit the given width (7 for full, 5 for compact).
+fn format_field(value: &str, width: usize) -> String {
+    if value.len() <= width {
+        return right(value, width);
     }
-    if let Some(_dot) = value.find('.') {
-        if let Ok(v) = value.parse::<f64>() {
-            let reduced = format!("{v:.1}");
-            if reduced.len() <= max_width {
-                return right(&reduced, max_width);
+    // Compact: integer only
+    if width == 5 {
+        if let Some(dot) = value.find('.') {
+            let int_part = &value[..dot];
+            if int_part.len() <= width {
+                return right(int_part, width);
             }
         }
     }
-    value[..max_width.min(value.len())].to_string()
+    value[..width.min(value.len())].to_string()
 }
 
-fn compact_change(value: &str, max_width: usize) -> String {
-    if value.len() <= max_width {
-        return right(value, max_width);
+/// Format a change field to fit the given width (7 for full, 6 for compact).
+fn format_change_field(value: &str, width: usize) -> String {
+    if value.len() <= width {
+        return right(value, width);
     }
-    if let Some(pct) = value.strip_suffix('%') {
-        if let Ok(v) = pct.parse::<f64>() {
-            let reduced = format!("{v:.1}%");
-            if reduced.len() <= max_width {
-                return right(&reduced, max_width);
+    // Compact: one decimal
+    if width == 6 {
+        if let Some(pct) = value.strip_suffix('%') {
+            if let Ok(v) = pct.parse::<f64>() {
+                let reduced = format!("{v:.1}%");
+                if reduced.len() <= width {
+                    return right(&reduced, width);
+                }
             }
         }
     }
-    value[..max_width.min(value.len())].to_string()
+    value[..width.min(value.len())].to_string()
 }
+
+#[cfg(test)]
+#[path = "render_core_symbols_tests.rs"]
+mod render_core_symbols_tests;
 
 #[cfg(test)]
 mod tests {
@@ -123,12 +181,32 @@ mod tests {
     }
 
     #[test]
-    fn compact_price_keeps_exact_when_no_truncation_needed() {
-        assert_eq!(compact_price("624.31", 8), "  624.31");
+    fn minimum_supported_width_is_documented() {
+        assert_eq!(MIN_SUPPORTED_WIDTH, 89);
     }
 
     #[test]
-    fn compact_change_formats_signed_values() {
-        assert_eq!(right("+0.42%", 8), "  +0.42%");
+    fn format_field_full_and_compact() {
+        assert_eq!(format_field("624.31", 7), " 624.31");
+        assert_eq!(format_field("--", 7), "     --");
+        assert_eq!(format_field("624.31", 5), "  624");
+    }
+
+    #[test]
+    fn format_change_field_full_and_compact() {
+        assert_eq!(format_change_field("+0.42%", 7), " +0.42%");
+        // compact (6): one decimal
+        let r = format_change_field("+0.42%", 6);
+        assert!(r.trim().len() <= 6);
+    }
+
+    #[test]
+    fn panel_height_zero_when_empty() {
+        assert_eq!(panel_height(false), 0);
+    }
+
+    #[test]
+    fn panel_height_three_when_nonempty() {
+        assert_eq!(panel_height(true), 3);
     }
 }
