@@ -24,6 +24,9 @@ fn theme_names_and_registry_are_stable() {
     assert_eq!(theme_by_name(ThemeName::HighContrast), &HIGH_CONTRAST);
     assert_eq!(theme_by_name(ThemeName::Classic), &CLASSIC);
     assert_eq!(theme_by_name(ThemeName::ColorblindSafe), &COLORBLIND_SAFE);
+    assert_eq!(ThemeName::HighContrast.next(), ThemeName::Classic);
+    assert_eq!(ThemeName::Classic.next(), ThemeName::ColorblindSafe);
+    assert_eq!(ThemeName::ColorblindSafe.next(), ThemeName::HighContrast);
 }
 
 #[test]
@@ -101,6 +104,10 @@ fn render_modules_use_active_theme_without_concrete_colors_or_theme_variants() {
     }
     let render = fs::read_to_string(root().join("src/tui/render.rs")).unwrap();
     assert!(render.contains("app.theme()"));
+    let input = fs::read_to_string(root().join("src/tui/input.rs")).unwrap();
+    assert!(!input.contains("Color::"));
+    let app = fs::read_to_string(root().join("src/tui/app.rs")).unwrap();
+    assert!(!app.contains("std::fs::write"));
 }
 
 #[test]

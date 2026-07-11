@@ -87,6 +87,28 @@ pub static COLORBLIND_SAFE: TuiTheme = TuiTheme {
     new_item: Color::LightCyan,
 };
 
+#[derive(Debug, Clone, Copy)]
+pub struct ThemeState {
+    pub configured: ThemeName,
+    pub active: ThemeName,
+    pub theme: &'static TuiTheme,
+}
+
+impl ThemeState {
+    pub fn new(configured: ThemeName) -> Self {
+        Self {
+            configured,
+            active: configured,
+            theme: theme_by_name(configured),
+        }
+    }
+
+    pub fn cycle(&mut self) {
+        self.active = self.active.next();
+        self.theme = theme_by_name(self.active);
+    }
+}
+
 pub fn theme_by_name(name: ThemeName) -> &'static TuiTheme {
     match name {
         ThemeName::HighContrast => &HIGH_CONTRAST,

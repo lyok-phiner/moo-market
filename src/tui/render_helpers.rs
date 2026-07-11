@@ -60,7 +60,9 @@ pub(super) fn render_bottom_status_bar(app: &App) -> Option<String> {
         crate::tui::app::ScreenState::Loaded { last_error, .. } => {
             let live = app.live_event_diagnostics_snapshot();
             let integrity = app.data_integrity_snapshot();
-            if let Some(error) = last_error {
+            if let Some(feedback) = app.theme_feedback() {
+                Some(feedback.to_string())
+            } else if let Some(error) = last_error {
                 Some(format!("reload_error={error}"))
             } else if let Some(alarm) = integrity.integrity_alarm {
                 Some(format!("INTEGRITY_ALARM={alarm}"))
@@ -151,6 +153,7 @@ pub(super) fn render_help_text() -> String {
         "r      reload current group read-only".to_string(),
         "d      refresh selected symbol detail feeds".to_string(),
         "s      toggle diagnostics (hidden by default)".to_string(),
+        "t      cycle theme (session only)".to_string(),
         "g      open group picker".to_string(),
         "/      filter symbols".to_string(),
         "c      clear filter".to_string(),

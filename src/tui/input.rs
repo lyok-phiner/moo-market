@@ -5,6 +5,7 @@ pub enum Action {
     Quit,
     Reload,
     ToggleStatus,
+    CycleTheme,
     MoveUp,
     MoveDown,
     MovePageUp,
@@ -77,6 +78,7 @@ pub fn map_key_event(
         KeyCode::Char('q') => Some(Action::Quit),
         KeyCode::Char('r') => Some(Action::Reload),
         KeyCode::Char('s') => Some(Action::ToggleStatus),
+        KeyCode::Char('t') => Some(Action::CycleTheme),
         KeyCode::Char('g') => Some(Action::OpenPicker),
         KeyCode::Char('w') => Some(Action::FocusWatchlistPanel),
         KeyCode::Char('m') => Some(Action::FocusRankPanel),
@@ -118,6 +120,10 @@ mod tests {
         assert_eq!(
             map_key_event(press(KeyCode::Char('s')), false, false, false),
             Some(Action::ToggleStatus)
+        );
+        assert_eq!(
+            map_key_event(press(KeyCode::Char('t')), false, false, false),
+            Some(Action::CycleTheme)
         );
         assert_eq!(
             map_key_event(press(KeyCode::Char('g')), false, false, false),

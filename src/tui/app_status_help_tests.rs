@@ -1,5 +1,8 @@
 use super::{app_test_fixtures::*, *};
-use crate::tui::{input::Action, render};
+use crate::{
+    config::ThemeName,
+    tui::{input::Action, render},
+};
 
 fn rendered(app: &App, width: u16, height: u16) -> String {
     let backend = ratatui::backend::TestBackend::new(width, height);
@@ -14,6 +17,25 @@ fn rendered(app: &App, width: u16, height: u16) -> String {
         .iter()
         .map(|cell| cell.symbol())
         .collect::<String>()
+}
+
+#[test]
+fn cycle_theme_is_session_only_and_preserves_state() {
+    let client = TuiIpcClient::new("/tmp/test.sock");
+    let mut app = App::with_theme(client, ThemeName::HighContrast);
+    app.set_core_symbols(vec![crate::Security::new(crate::Market::Us, "SPY")]);
+    let configured = app.configured_theme_name();
+    let core_symbols = app.core_symbols().to_vec();
+
+    assert!(!app.apply(Action::CycleTheme));
+    assert_eq!(app.active_theme_name(), ThemeName::Classic);
+    assert_eq!(app.configured_theme_name(), configured);
+    assert_eq!(app.core_symbols(), core_symbols);
+    assert_eq!(app.theme_feedback(), Some("Theme: classic"));
+    app.apply(Action::CycleTheme);
+    assert_eq!(app.active_theme_name(), ThemeName::ColorblindSafe);
+    app.apply(Action::CycleTheme);
+    assert_eq!(app.active_theme_name(), ThemeName::HighContrast);
 }
 
 #[test]

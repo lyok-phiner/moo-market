@@ -25,6 +25,10 @@ impl App {
                 self.show_status = !self.show_status;
                 false
             }
+            Action::CycleTheme => {
+                self.cycle_theme();
+                false
+            }
             Action::MoveUp => {
                 if self.picker_open() {
                     self.move_picker_up();

@@ -13,7 +13,7 @@ use super::{
     preferences::{TuiUiPreferences, CURRENT_TUI_PREFS_VERSION},
     price_flash::{PriceFlashDirection, PriceFlashState},
     render,
-    theme::{theme_by_name, TuiTheme},
+    theme::{ThemeState, TuiTheme},
 };
 use crossterm::event::{self, Event};
 use ratatui::{backend::Backend, Terminal};
@@ -70,7 +70,8 @@ pub struct App {
     core_symbols: Vec<crate::Security>,
     core_quotes:
         std::collections::HashMap<crate::Security, crate::tui::core_symbols::CoreSymbolQuoteView>,
-    theme: &'static TuiTheme,
+    theme_state: ThemeState,
+    theme_feedback: Option<String>,
 }
 impl App {
     pub fn new(client: TuiIpcClient) -> Self {
@@ -102,11 +103,25 @@ impl App {
             main_panel_focus: MainPanelFocus::Watchlist,
             core_symbols: Vec::new(),
             core_quotes: std::collections::HashMap::new(),
-            theme: theme_by_name(theme_name),
+            theme_state: ThemeState::new(theme_name),
+            theme_feedback: None,
         }
     }
     pub fn theme(&self) -> &'static TuiTheme {
-        self.theme
+        self.theme_state.theme
+    }
+    pub fn configured_theme_name(&self) -> crate::config::ThemeName {
+        self.theme_state.configured
+    }
+    pub fn active_theme_name(&self) -> crate::config::ThemeName {
+        self.theme_state.active
+    }
+    pub fn cycle_theme(&mut self) {
+        self.theme_state.cycle();
+        self.theme_feedback = Some(format!("Theme: {}", self.theme_state.active.as_str()));
+    }
+    pub fn theme_feedback(&self) -> Option<&str> {
+        self.theme_feedback.as_deref()
     }
     pub fn price_flash_direction(&self, symbol: &str, now: Instant) -> Option<PriceFlashDirection> {
         self.price_flash.direction_for(symbol, now)
@@ -117,14 +132,12 @@ impl App {
     pub fn core_symbols(&self) -> &[crate::Security] {
         &self.core_symbols
     }
-
     pub fn core_quote(
         &self,
         security: &crate::Security,
     ) -> Option<&crate::tui::core_symbols::CoreSymbolQuoteView> {
         self.core_quotes.get(security)
     }
-
     /// Populate core symbol list from daemon diagnostics.
     /// Retains existing quote views for symbols that remain configured.
     pub fn set_core_symbols(&mut self, symbols: Vec<crate::Security>) {
@@ -137,7 +150,6 @@ impl App {
             self.core_quotes.insert(sym.clone(), view);
         }
     }
-
     /// Fetch cached daemon BasicQuote views for core symbols (one-shot).
     /// This populates the panel immediately so it does not wait for the next push event.
     pub fn refresh_core_quotes(&mut self) {
@@ -152,17 +164,14 @@ impl App {
             }
         }
     }
-
     pub fn data_integrity_snapshot(&self) -> DataIntegritySnapshot {
         self.data_integrity.snapshot()
     }
-
     /// Set the initial current group before the first load.
     /// Must be called before `run()` or `load_initial()`.
     pub fn set_initial_group(&mut self, group: Option<String>) {
         self.current_group = group;
     }
-
     /// Apply preferences to local TUI state before initial load.
     /// `cli_group_override` is `Some` when `--group` or `--all` was used;
     /// if `Some`, it takes precedence over the persisted `last_group`.
@@ -173,18 +182,15 @@ impl App {
     ) {
         // Diagnostics are hidden on startup; `s` toggles them on demand.
         self.show_status = false;
-
         // Group precedence: CLI > prefs > default (All = None)
         if let Some(cli_group) = cli_group_override {
             self.current_group = cli_group;
         } else {
             self.current_group = prefs.last_group.clone();
         }
-
         // Filter query is stored and applied after load via filter_query field
         self.filter_query = prefs.filter_query.clone();
     }
-
     /// Build a `TuiUiPreferences` from current app state.
     pub fn current_ui_preferences(&self) -> TuiUiPreferences {
         TuiUiPreferences {
@@ -194,12 +200,10 @@ impl App {
             filter_query: self.filter_query.clone(),
         }
     }
-
     pub fn load_initial(&mut self) {
         self.reload();
         self.refresh_period_rank_now();
     }
-
     pub fn run<B: Backend>(&mut self, terminal: &mut Terminal<B>) -> io::Result<()> {
         self.load_initial();
         loop {
@@ -225,19 +229,15 @@ impl App {
             self.refresh_period_rank_if_due();
         }
     }
-
     pub fn show_status(&self) -> bool {
         self.show_status
     }
-
     pub fn show_help(&self) -> bool {
         self.show_help
     }
-
     pub fn selected(&self) -> usize {
         self.watchlist_context.selected_index()
     }
-
     pub fn active_watchlist_focus(&self) -> WatchlistFocus {
         self.watchlist_context.active_focus()
     }

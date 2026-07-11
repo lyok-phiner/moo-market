@@ -18,7 +18,7 @@ AppConfig.tui.theme (ThemeName)
  -> semantic style methods used by renderers
 ```
 
-Renderers never select a concrete theme or contain concrete semantic colors. Theme switching takes effect on TUI restart; there is no runtime hotkey.
+Renderers never select a concrete theme or contain concrete semantic colors. The configured startup theme is resolved from config; the active session theme can be cycled at runtime with `t`.
 
 ## Configuration
 
@@ -26,6 +26,8 @@ Renderers never select a concrete theme or contain concrete semantic colors. The
 [tui]
 theme = "high_contrast"
 ```
+
+Runtime cycle order is `high_contrast -> classic -> colorblind_safe -> high_contrast`. The switch is immediate and session-only: no TOML file is rewritten, and restart returns to the configured startup theme.
 
 Environment override:
 

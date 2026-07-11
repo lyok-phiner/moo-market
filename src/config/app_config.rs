@@ -31,6 +31,22 @@ pub enum ThemeName {
 impl ThemeName {
     pub const SUPPORTED: &'static str = "high_contrast, classic, colorblind_safe";
 
+    pub fn next(self) -> Self {
+        match self {
+            Self::HighContrast => Self::Classic,
+            Self::Classic => Self::ColorblindSafe,
+            Self::ColorblindSafe => Self::HighContrast,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::HighContrast => "high_contrast",
+            Self::Classic => "classic",
+            Self::ColorblindSafe => "colorblind_safe",
+        }
+    }
+
     pub fn parse(value: &str) -> Result<Self, MooError> {
         match value.trim() {
             "high_contrast" => Ok(Self::HighContrast),
