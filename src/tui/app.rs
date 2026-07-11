@@ -72,6 +72,7 @@ pub struct App {
         std::collections::HashMap<crate::Security, crate::tui::core_symbols::CoreSymbolQuoteView>,
     theme_state: ThemeState,
     theme_feedback: Option<String>,
+    theme_feedback_at: Option<std::time::Instant>,
 }
 impl App {
     pub fn new(client: TuiIpcClient) -> Self {
@@ -105,6 +106,7 @@ impl App {
             core_quotes: std::collections::HashMap::new(),
             theme_state: ThemeState::new(theme_name),
             theme_feedback: None,
+            theme_feedback_at: None,
         }
     }
     pub fn theme(&self) -> &'static TuiTheme {
@@ -119,9 +121,16 @@ impl App {
     pub fn cycle_theme(&mut self) {
         self.theme_state.cycle();
         self.theme_feedback = Some(format!("Theme: {}", self.theme_state.active.as_str()));
+        self.theme_feedback_at = Some(Instant::now());
     }
     pub fn theme_feedback(&self) -> Option<&str> {
-        self.theme_feedback.as_deref()
+        self.theme_feedback
+            .as_ref()
+            .filter(|_| {
+                self.theme_feedback_at
+                    .is_none_or(|at| at.elapsed() < Duration::from_secs(2))
+            })
+            .map(|f| f.as_str())
     }
     pub fn price_flash_direction(&self, symbol: &str, now: Instant) -> Option<PriceFlashDirection> {
         self.price_flash.direction_for(symbol, now)
@@ -241,18 +250,15 @@ impl App {
     pub fn active_watchlist_focus(&self) -> WatchlistFocus {
         self.watchlist_context.active_focus()
     }
-
     pub fn state(&self) -> &ScreenState {
         &self.state
     }
-
     pub fn current_model(&self) -> Option<&LoadedViewModel> {
         match &self.state {
             ScreenState::Loaded { model, .. } => Some(model),
             ScreenState::Loading | ScreenState::Error { .. } => None,
         }
     }
-
     pub fn last_error(&self) -> Option<&str> {
         match &self.state {
             ScreenState::Loaded { last_error, .. } => last_error.as_deref(),
@@ -260,27 +266,21 @@ impl App {
             ScreenState::Error { message } => Some(message.as_str()),
         }
     }
-
     pub fn socket_path(&self) -> &str {
         self.client.socket_path()
     }
-
     pub fn live_event_diagnostics_snapshot(&self) -> LiveEventDiagnosticsSnapshot {
         self.live_event_diagnostics.snapshot_at(Instant::now())
     }
-
     pub fn live_session_health(&self) -> crate::tui::live_diagnostics::LiveSessionHealth {
         self.live_event_diagnostics_snapshot().health
     }
-
     pub fn drain_live_updates_for_probe(&mut self) -> bool {
         self.drain_live_updates()
     }
-
     pub fn current_group(&self) -> Option<&str> {
         self.current_group.as_deref()
     }
-
     pub fn current_group_label(&self) -> &str {
         self.current_group.as_deref().unwrap_or("All")
     }
