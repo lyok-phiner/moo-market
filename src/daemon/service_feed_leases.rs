@@ -14,10 +14,11 @@ use super::DaemonService;
 impl DaemonService {
     pub async fn register_core_symbols(&self, symbols: &[Security]) -> Result<usize, MooError> {
         for security in symbols {
-            self.ensure_symbol_feeds_for(
+            self.ensure_symbol_feeds_for_impl(
                 FeedLeaseOwner::CoreSymbols,
                 security.clone(),
                 vec![MarketDataFeed::BasicQuote],
+                false,
             )
             .await?;
         }
@@ -64,6 +65,17 @@ impl DaemonService {
         owner: FeedLeaseOwner,
         security: Security,
         feeds: Vec<MarketDataFeed>,
+    ) -> Result<SymbolView, MooError> {
+        self.ensure_symbol_feeds_for_impl(owner, security, feeds, true)
+            .await
+    }
+
+    async fn ensure_symbol_feeds_for_impl(
+        &self,
+        owner: FeedLeaseOwner,
+        security: Security,
+        feeds: Vec<MarketDataFeed>,
+        refresh_cache_if_missing: bool,
     ) -> Result<SymbolView, MooError> {
         Self::ensure_supported_watch_security(&security)?;
         let (
@@ -162,7 +174,7 @@ impl DaemonService {
         if should_prepare_basic_quote {
             self.ensure_basic_quote_opend_subscription(&security).await;
         }
-        if basic_quote_requested(&feeds) {
+        if refresh_cache_if_missing && basic_quote_requested(&feeds) {
             self.refresh_basic_quote_cache_if_missing(&security).await;
         }
         if order_book_requested(&feeds) {

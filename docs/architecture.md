@@ -104,9 +104,39 @@ Selection uses market-qualified `Security` identity. Rank refresh is single-flig
 
 The daemon loads persisted subscription intent during startup and persists current intent during orderly shutdown. Persistence does not own live feed state; effective subscriptions remain governed by feed leases and startup policy.
 
-## Startup and shutdown lifecycle
+## Runtime sequence
 
-`moo-daemon.rs` is the composition entry point. `DaemonStartup::resolve` resolves configuration and runtime projections. `DaemonStartup::run` connects OpenD, initializes services, restores intent, acquires startup/core feeds, starts push and delayed-unsubscribe tasks, then starts IPC. Shutdown signals tasks, persists subscriptions, removes the IPC socket, and completes cleanly.
+```text
+DaemonStartup::resolve
+ -> defaults + TOML + environment -> AppConfig
+ -> connect OpenD -> InitConnect
+ -> configure/load Watchlist and persisted intent
+ -> market-state-gated startup acquisition
+ -> register one daemon-owned BasicQuote lease per core symbol
+ -> start push router and delayed-unsubscribe drain tasks
+ -> bind IPC socket
+
+TUI startup/reconnect
+ -> load Watchlist membership and groups
+ -> register one event consumer for the live IPC session
+ -> EnsureSymbolFeeds(BasicQuote) for visible Watchlist rows
+ -> one cache-only GetSymbolView per configured core symbol
+ -> apply InitialSymbolView/SymbolViewUpdated pushes
+
+Session disconnect
+ -> abort the session-owned event forwarder
+ -> release only that session's feed leases
+ -> retain CoreSymbols ownership and effective upstream feeds
+
+SIGTERM/Ctrl-C
+ -> stop IPC acceptance
+ -> signal and join each drain task, aborting after the existing timeout
+ -> persist subscription intent
+ -> remove the IPC socket
+ -> exit cleanly
+```
+
+Core registration intentionally does not call `GetBasicQot`: the initial core display comes from the daemon push cache through `GetSymbolView`, and ongoing values remain push-driven. A session owns at most one event-forwarding task; broadcast lag resumes that same consumer instead of creating a replacement.
 
 ## Compatibility layers
 

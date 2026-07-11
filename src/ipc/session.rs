@@ -3,6 +3,7 @@ use std::{collections::HashSet, sync::Arc};
 use tokio::{
     io::{AsyncRead, AsyncWrite},
     sync::{mpsc, Mutex},
+    task::JoinHandle,
 };
 
 use crate::{
@@ -100,7 +101,7 @@ async fn read_loop<R>(
 where
     R: AsyncRead + Unpin,
 {
-    let mut event_subscribed = false;
+    let mut event_forwarder = EventForwarder::default();
     loop {
         let bytes = match read_framed_message_checked(reader, DEFAULT_MAX_FRAME_LEN).await {
             Ok(bytes) => bytes,
@@ -113,11 +114,10 @@ where
         match codec.decode(&bytes)? {
             IpcMessage::Request(request) => match request {
                 IpcRequest::SubscribeEvents { request_id } => {
-                    if !event_subscribed {
-                        event_subscribed = true;
+                    if event_forwarder.is_empty() {
                         let mut rx = service.subscribe_events().await;
                         let outbound = outbound.clone();
-                        tokio::spawn(async move {
+                        event_forwarder.start(tokio::spawn(async move {
                             loop {
                                 match rx.recv().await {
                                     Ok(event) => {
@@ -126,12 +126,12 @@ where
                                         }
                                     }
                                     Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
-                                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
-                                        continue
+                                    Err(tokio::sync::broadcast::error::RecvError::Lagged(skipped)) => {
+                                        tracing::warn!(skipped, "IPC event consumer lagged; resuming without creating a replacement consumer");
                                     }
                                 }
                             }
-                        });
+                        }));
                     }
                     let msg = IpcMessage::Response(IpcResponse::EventsSubscribed { request_id });
                     let _ = outbound.send(msg).await;
@@ -153,6 +153,30 @@ where
                 });
                 let _ = outbound.send(msg).await;
             }
+        }
+    }
+}
+
+#[derive(Default)]
+struct EventForwarder {
+    task: Option<JoinHandle<()>>,
+}
+
+impl EventForwarder {
+    fn is_empty(&self) -> bool {
+        self.task.is_none()
+    }
+
+    fn start(&mut self, task: JoinHandle<()>) {
+        debug_assert!(self.task.is_none());
+        self.task = Some(task);
+    }
+}
+
+impl Drop for EventForwarder {
+    fn drop(&mut self) {
+        if let Some(task) = self.task.take() {
+            task.abort();
         }
     }
 }
