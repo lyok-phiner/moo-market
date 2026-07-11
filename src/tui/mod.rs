@@ -11,3 +11,4 @@ pub mod period_rank;
 pub mod preferences;
 pub mod price_flash;
 pub mod render;
+pub mod theme;

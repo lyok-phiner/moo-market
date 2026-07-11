@@ -1,6 +1,6 @@
 use ratatui::style::{Color, Modifier, Style};
 
-use crate::tui::{app::App, price_flash::PriceFlashDirection};
+use crate::tui::{app::App, price_flash::PriceFlashDirection, theme};
 
 pub(super) fn right(value: &str, width: usize) -> String {
     format!("{value:>width$}")
@@ -16,19 +16,12 @@ pub(super) fn format_change_percent(value: &str) -> String {
     }
 }
 pub(super) fn change_color(value: &str) -> Color {
-    match value.trim_end_matches('%').parse::<f64>() {
-        Ok(v) if v > 0.0 => Color::Green,
-        Ok(v) if v < 0.0 => Color::Red,
-        _ => Color::Gray,
-    }
+    theme::change_style_from_text(value)
+        .fg
+        .unwrap_or(theme::PENDING)
 }
 pub(super) fn direction_style(color: Color, selected: bool) -> Style {
-    let style = Style::default().fg(color);
-    if selected {
-        style.bg(Color::DarkGray).add_modifier(Modifier::BOLD)
-    } else {
-        style
-    }
+    theme::selected(Style::default().fg(color), selected)
 }
 pub(super) fn price_style(
     color: Color,

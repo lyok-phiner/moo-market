@@ -1,12 +1,12 @@
 use ratatui::{
     layout::Constraint,
-    style::{Color, Style},
+    style::Style,
     text::Line,
     widgets::{Block, Borders, Cell, Row, Table},
     Frame,
 };
 
-use crate::tui::app::App;
+use crate::tui::{app::App, theme};
 
 // Tier A cell width: code(5) + gap(1) + price(7) + gap(1) + change(7) = 21
 // Tier B: code(5) + gap(1) + price(7) + gap(1) + change(6) = 20
@@ -51,12 +51,16 @@ pub(super) fn render_core_symbols_panel(
         "Core Symbols".to_string()
     };
 
-    let block = Block::default().title(title).borders(Borders::ALL);
+    let block = Block::default()
+        .title(Line::from(title).style(theme::title_style()))
+        .borders(Borders::ALL)
+        .border_style(theme::border_style());
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
     if (area.width as usize) < MIN_SUPPORTED_WIDTH as usize {
-        let warning = Line::from("Terminal too narrow for 4 core symbols");
+        let warning =
+            Line::from("Terminal too narrow for 4 core symbols").style(theme::warning_style());
         frame.render_widget(ratatui::widgets::Paragraph::new(warning), inner);
         return;
     }
@@ -87,36 +91,31 @@ pub(super) fn render_core_symbols_panel(
 
     for security in visible {
         let view = app.core_quote(security);
-        let (code, price, change, color) = match view {
+        let (code, price, change) = match view {
             Some(v) => {
                 let price_raw = v.last_price.as_deref().unwrap_or("--");
                 let change_raw = v.change_percent.as_deref().unwrap_or("--%");
-                let color = if change_raw.starts_with('+') {
-                    Color::Green
-                } else if change_raw.starts_with('-') {
-                    Color::Red
-                } else {
-                    Color::Gray
-                };
-                let formatted_price = format_field(price_raw, price_width);
-                let formatted_change = format_change_field(change_raw, change_width);
-                (v.code.clone(), formatted_price, formatted_change, color)
+                (
+                    v.code.clone(),
+                    format_field(price_raw, price_width),
+                    format_change_field(change_raw, change_width),
+                )
             }
             None => (
                 crate::tui::core_symbols::symbol_code(security),
                 right("--", price_width),
                 right("--%", change_width),
-                Color::Gray,
             ),
         };
-
-        let cell_text = format!(
-            "{code} {price} {change}",
-            code = right(&code, 5),
-            price = price,
-            change = change,
-        );
-        row_cells.push(Cell::from(cell_text).style(Style::default().fg(color)));
+        let change_style = theme::change_style_from_text(&change);
+        let cell = Line::from(vec![
+            ratatui::text::Span::styled(right(&code, 5), theme::symbol_style()),
+            ratatui::text::Span::raw(" "),
+            ratatui::text::Span::styled(price, theme::primary_text_style()),
+            ratatui::text::Span::raw(" "),
+            ratatui::text::Span::styled(change, change_style),
+        ]);
+        row_cells.push(Cell::from(cell).style(Style::default()));
     }
 
     let constraints: Vec<Constraint> = (0..display_count)

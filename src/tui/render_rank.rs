@@ -1,6 +1,6 @@
 use ratatui::{
     layout::Constraint,
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     widgets::{Block, Borders, Cell, Row, Table},
     Frame,
 };
@@ -9,6 +9,7 @@ use crate::{
     tui::{
         app::App,
         period_rank::{PeriodRankPanelState, RankMovement},
+        theme,
     },
     PeriodRankResult,
 };
@@ -49,9 +50,9 @@ fn render_rows(
 ) {
     let rows = result.entries.iter().enumerate().map(|(index, entry)| {
         let selected = app.period_rank_selected() == Some(index);
-        let color = change_color(entry.change_ratio);
+        let change_style = theme::change_style(Some(entry.change_ratio));
         let row_style = if selected {
-            Style::default().bg(Color::DarkGray)
+            theme::selection_style()
         } else {
             Style::default()
         };
@@ -60,23 +61,27 @@ fn render_rows(
                 "▶"
             } else {
                 ""
-            }),
+            })
+            .style(theme::detail_owner_style()),
             Cell::from(right(&entry.rank.to_string(), RANK_WIDTH)),
             Cell::from(if app.rank_symbol_is_watchlist_member(&entry.security) {
                 "W"
             } else {
                 ""
-            }),
+            })
+            .style(theme::membership_style()),
             Cell::from(if app.rank_symbol_is_live(&entry.security) {
                 "LIVE"
             } else {
                 ""
-            }),
-            Cell::from(format_symbol(&entry.security)).style(symbol_style(selected)),
+            })
+            .style(theme::live_style()),
+            Cell::from(format_symbol(&entry.security))
+                .style(theme::selected(theme::symbol_style(), selected)),
             Cell::from(right(&format_price(entry.current_price), LAST_WIDTH))
-                .style(direction_style(color, selected)),
+                .style(theme::selected(theme::primary_text_style(), selected)),
             Cell::from(right(&format_percent(entry.change_ratio), CHANGE_WIDTH))
-                .style(direction_style(color, selected)),
+                .style(theme::selected(change_style, selected)),
             Cell::from(right(
                 &format_movement(app.period_rank_movement(&entry.security)),
                 MOVE_WIDTH,
@@ -118,27 +123,10 @@ fn constraints() -> [Constraint; 8] {
 }
 
 fn block(title: impl Into<String>) -> Block<'static> {
-    Block::default().title(title.into()).borders(Borders::ALL)
-}
-
-fn symbol_style(selected: bool) -> Style {
-    let style = Style::default()
-        .fg(Color::White)
-        .add_modifier(Modifier::BOLD);
-    if selected {
-        style.bg(Color::DarkGray)
-    } else {
-        style
-    }
-}
-
-fn direction_style(color: Color, selected: bool) -> Style {
-    let style = Style::default().fg(color);
-    if selected {
-        style.bg(Color::DarkGray).add_modifier(Modifier::BOLD)
-    } else {
-        style
-    }
+    Block::default()
+        .title(ratatui::text::Line::from(title.into()).style(theme::title_style()))
+        .borders(Borders::ALL)
+        .border_style(theme::border_style())
 }
 
 fn right(value: &str, width: usize) -> String {
@@ -184,16 +172,6 @@ fn format_movement(movement: RankMovement) -> String {
             format!("{previous} → {current} ↓{}", current - previous)
         }
         RankMovement::Unchanged { rank } => format!("{rank} → {rank} -"),
-    }
-}
-
-fn change_color(value: f64) -> Color {
-    if value > 0.0 {
-        Color::Green
-    } else if value < 0.0 {
-        Color::Red
-    } else {
-        Color::Gray
     }
 }
 

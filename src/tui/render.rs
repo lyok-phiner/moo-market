@@ -1,6 +1,6 @@
 use ratatui::{
     layout::{Constraint, Direction, Layout},
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     widgets::{Block, Borders, Cell, Paragraph, Row, Table, Wrap},
     Frame,
 };
@@ -10,7 +10,10 @@ mod render_core_symbols;
 mod render_detail;
 #[path = "render_rank.rs"]
 mod render_rank;
-use super::app::{App, ScreenState};
+use super::{
+    app::{App, ScreenState},
+    theme,
+};
 const LAST_WIDTH: usize = 10;
 const CHANGE_RATE_WIDTH: usize = 10;
 pub fn draw(frame: &mut Frame<'_>, app: &App) {
@@ -111,7 +114,7 @@ fn render_main_content(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::
                     .title("Offline / Error")
                     .borders(Borders::ALL),
             )
-            .style(Style::default().fg(Color::Red));
+            .style(theme::error_style());
             frame.render_widget(error, content_area);
         }
         ScreenState::Loaded { model, .. } => render_loaded_content(frame, app, model, content_area),
@@ -159,20 +162,11 @@ fn render_loaded_content(
             let selected = index == app.selected();
             let color = change_color(&row.change_rate);
             let row_style = if selected {
-                Style::default().bg(Color::DarkGray)
+                theme::selection_style()
             } else {
                 Style::default()
             };
-            let symbol_style = if selected {
-                Style::default()
-                    .fg(Color::White)
-                    .bg(Color::DarkGray)
-                    .add_modifier(Modifier::BOLD)
-            } else {
-                Style::default()
-                    .fg(Color::White)
-                    .add_modifier(Modifier::BOLD)
-            };
+            let symbol_style = theme::selected(theme::symbol_style(), selected);
             Row::new(vec![
                 Cell::from(row.symbol.clone()).style(symbol_style),
                 Cell::from(right(&row.last, LAST_WIDTH)).style(price_style(

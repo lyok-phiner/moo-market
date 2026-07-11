@@ -1,6 +1,7 @@
 #[cfg(test)]
 use super::*;
-use crate::tui::price_flash::PriceFlashDirection;
+use crate::tui::{price_flash::PriceFlashDirection, theme};
+use ratatui::style::{Color, Modifier, Style};
 
 #[test]
 fn help_text_contains_controls() {
@@ -104,37 +105,37 @@ fn watchlist_source_uses_high_density_default_columns() {
 #[test]
 fn watchlist_scanner_uses_price_colors() {
     assert_eq!(change_color("+1.23%"), Color::Green);
-    assert_eq!(change_color("-1.23%"), Color::Red);
-    assert_eq!(change_color("0.00%"), Color::Gray);
+    assert_eq!(change_color("-1.23%"), theme::NEGATIVE);
+    assert_eq!(change_color("0.00%"), theme::NEUTRAL);
 }
 
 #[test]
 fn watchlist_symbol_is_visually_emphasized() {
     let style = Style::default()
-        .fg(Color::White)
+        .fg(theme::SYMBOL)
         .add_modifier(Modifier::BOLD);
-    assert_eq!(style.fg, Some(Color::White));
+    assert_eq!(style.fg, Some(theme::SYMBOL));
     assert!(style.add_modifier.contains(Modifier::BOLD));
 }
 
 #[test]
 fn selected_direction_styles_preserve_price_direction() {
     let positive = direction_style(Color::Green, true);
-    let negative = direction_style(Color::Red, true);
-    let neutral = direction_style(Color::Gray, false);
+    let negative = direction_style(theme::NEGATIVE, true);
+    let neutral = direction_style(theme::NEUTRAL, false);
     assert_eq!(positive.fg, Some(Color::Green));
-    assert_eq!(negative.fg, Some(Color::Red));
-    assert_eq!(neutral.fg, Some(Color::Gray));
-    assert_eq!(positive.bg, Some(Color::DarkGray));
+    assert_eq!(negative.fg, Some(theme::NEGATIVE));
+    assert_eq!(neutral.fg, Some(theme::NEUTRAL));
+    assert_eq!(positive.bg, Some(theme::SELECTED_BG));
     assert!(positive.add_modifier.contains(Modifier::BOLD));
 }
 
 #[test]
 fn price_flash_styles_add_bounded_accent_without_replacing_color() {
     let up = price_style(Color::Green, Some(PriceFlashDirection::Up), false);
-    let down = price_style(Color::Red, Some(PriceFlashDirection::Down), false);
+    let down = price_style(theme::NEGATIVE, Some(PriceFlashDirection::Down), false);
     assert_eq!(up.fg, Some(Color::Green));
-    assert_eq!(down.fg, Some(Color::Red));
+    assert_eq!(down.fg, Some(theme::NEGATIVE));
     assert!(up.add_modifier.contains(Modifier::UNDERLINED));
     assert!(down.add_modifier.contains(Modifier::ITALIC));
 }
