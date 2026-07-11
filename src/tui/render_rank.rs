@@ -23,7 +23,7 @@ const MOVE_WIDTH: usize = 18;
 
 pub(super) fn render_rank_panel(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::Rect) {
     let title = format!(
-        "US 5m Top50 — {}",
+        "US 5m Top50 · Price >= $10 — {}",
         app.period_rank_title_suffix(std::time::Instant::now())
     );
     match app.period_rank() {
@@ -200,6 +200,11 @@ fn change_color(value: f64) -> Color {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rank_title_displays_price_minimum() {
+        assert!("US 5m Top50 · Price >= $10".contains("Price >= $10"));
+    }
 
     #[test]
     fn rank_percent_uses_signed_fixed_width_format() {

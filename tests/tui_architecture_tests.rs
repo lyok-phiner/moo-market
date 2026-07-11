@@ -494,6 +494,20 @@ fn rank_refresh_hardening_adds_no_snapshot_or_new_ipc_surface() {
 }
 
 #[test]
+fn official_price_filtered_rank_has_no_local_post_filter_or_overfetch() {
+    let opend = read(&repo_root().join("src/opend/period_rank.rs"));
+    let daemon = read(&repo_root().join("src/daemon/service_period_rank.rs"));
+    let tui = read(&repo_root().join("src/tui/app_rank.rs"));
+    assert!(opend.contains("IndicatorType::Price"));
+    assert!(opend.contains("includes: true"));
+    assert!(!daemon.contains("current_price >="));
+    assert!(!tui.contains("current_price >="));
+    assert!(!opend.contains("US_FIVE_MINUTE_GAINERS_COUNT +"));
+    assert!(!opend.contains("get_snapshot"));
+    assert!(!opend.contains("get_basic_qot"));
+}
+
+#[test]
 fn rank_refresh_hardening_preserves_watchlist_detail_ownership() {
     let rank = read(&repo_root().join("src/tui/app_rank.rs"));
     let actions = read(&repo_root().join("src/tui/app_actions.rs"));

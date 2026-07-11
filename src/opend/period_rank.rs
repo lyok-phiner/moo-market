@@ -10,6 +10,7 @@ use super::{market_state::from_proto_security, OpendRequester};
 
 pub const QOT_GET_PERIOD_CHANGE_RANK_PROTO_ID: u32 = 3416;
 pub const US_FIVE_MINUTE_GAINERS_COUNT: i32 = 50;
+pub const US_FIVE_MINUTE_GAINERS_MIN_PRICE: f64 = 10.0;
 
 pub async fn get_us_five_minute_gainers(
     requester: &OpendRequester,
@@ -28,7 +29,8 @@ pub async fn get_us_five_minute_gainers(
 }
 
 pub fn build_us_five_minute_gainers_request() -> proto::qot_get_period_change_rank::Request {
-    use proto::qot_get_period_change_rank::{PeriodType, SortDir};
+    use proto::qot_get_period_change_rank::{Indicator, IndicatorType, PeriodType, SortDir};
+    use proto::qot_option_common::{Boundary, Interval};
     proto::qot_get_period_change_rank::Request {
         c2s: proto::qot_get_period_change_rank::C2s {
             market: proto::qot_common::QotMarket::UsSecurity as i32,
@@ -36,7 +38,16 @@ pub fn build_us_five_minute_gainers_request() -> proto::qot_get_period_change_ra
             sort_dir: Some(SortDir::Descending as i32),
             offset: Some(0),
             count: Some(US_FIVE_MINUTE_GAINERS_COUNT),
-            filter_list: Vec::new(),
+            filter_list: vec![Indicator {
+                indicator_type: IndicatorType::Price as i32,
+                indicator_value: Some(Interval {
+                    filter_min: Some(Boundary {
+                        value: US_FIVE_MINUTE_GAINERS_MIN_PRICE,
+                        includes: true,
+                    }),
+                    filter_max: None,
+                }),
+            }],
         },
     }
 }
@@ -81,7 +92,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn period_change_rank_builds_fixed_us_5m_top50_request() {
+    fn period_rank_request_keeps_us_five_minute_descending_top50() {
         let req = build_us_five_minute_gainers_request();
         assert_eq!(
             req.c2s.market,
@@ -97,6 +108,31 @@ mod tests {
         );
         assert_eq!(req.c2s.count, Some(50));
         assert_eq!(req.c2s.offset, Some(0));
-        assert!(req.c2s.filter_list.is_empty());
+        assert_eq!(req.c2s.filter_list.len(), 1);
+    }
+
+    #[test]
+    fn period_rank_request_uses_official_price_indicator_with_inclusive_ten_minimum() {
+        let request = build_us_five_minute_gainers_request();
+        let filter = &request.c2s.filter_list[0];
+        assert_eq!(
+            filter.indicator_type,
+            proto::qot_get_period_change_rank::IndicatorType::Price as i32
+        );
+        let interval = filter.indicator_value.as_ref().unwrap();
+        let minimum = interval.filter_min.as_ref().unwrap();
+        assert_eq!(minimum.value, 10.0);
+        assert!(minimum.includes);
+        assert!(interval.filter_max.is_none());
+    }
+
+    #[test]
+    fn period_rank_request_serialization_contains_exactly_one_official_filter() {
+        let encoded = build_us_five_minute_gainers_request().encode_to_vec();
+        let decoded = proto::qot_get_period_change_rank::Request::decode(encoded.as_slice())
+            .expect("decode rank request");
+        assert_eq!(decoded.c2s.filter_list.len(), 1);
+        assert_eq!(decoded.c2s.count, Some(50));
+        assert_eq!(decoded.c2s.offset, Some(0));
     }
 }
