@@ -35,11 +35,18 @@ pub enum BasicQuoteFeedPolicyState {
     AllOwnersReleasedIntentInactive { cache_present: bool },
 }
 
-/// Owner of a set of feed leases.
-///
-/// Created from `SubscriberId` when an IPC session is established.
+/// Owner of a set of feed leases. System ownership is independent of IPC cleanup.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct FeedLeaseOwner(pub SubscriberId);
+pub enum FeedLeaseOwner {
+    Session(SubscriberId),
+    CoreSymbols,
+}
+
+impl FeedLeaseOwner {
+    pub fn session(subscriber: SubscriberId) -> Self {
+        Self::Session(subscriber)
+    }
+}
 
 // ---------------------------------------------------------------------------
 // FeedLeaseTable

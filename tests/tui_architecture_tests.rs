@@ -508,6 +508,18 @@ fn official_price_filtered_rank_has_no_local_post_filter_or_overfetch() {
 }
 
 #[test]
+fn core_symbols_do_not_create_fake_watchlist_rank_or_snapshot_coupling() {
+    let config = read(&repo_root().join("src/daemon/core_symbols.rs"));
+    let feeds = read(&repo_root().join("src/daemon/service_feed_leases.rs"));
+    let rank = read(&repo_root().join("src/tui/app_rank.rs"));
+    assert_eq!(config.matches("US.SPY,US.QQQ,US.IWM,US.IWB").count(), 1);
+    assert!(feeds.contains("FeedLeaseOwner::CoreSymbols"));
+    assert!(!feeds.contains("GetSnapshot"));
+    assert!(!feeds.contains("WatchlistGroup"));
+    assert!(!rank.contains("core_symbols"));
+}
+
+#[test]
 fn rank_refresh_hardening_preserves_watchlist_detail_ownership() {
     let rank = read(&repo_root().join("src/tui/app_rank.rs"));
     let actions = read(&repo_root().join("src/tui/app_actions.rs"));

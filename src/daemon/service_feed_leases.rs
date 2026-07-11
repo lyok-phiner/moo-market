@@ -12,6 +12,18 @@ use crate::{
 use super::DaemonService;
 
 impl DaemonService {
+    pub async fn register_core_symbols(&self, symbols: &[Security]) -> Result<usize, MooError> {
+        for security in symbols {
+            self.ensure_symbol_feeds_for(
+                FeedLeaseOwner::CoreSymbols,
+                security.clone(),
+                vec![MarketDataFeed::BasicQuote],
+            )
+            .await?;
+        }
+        Ok(symbols.len())
+    }
+
     pub async fn symbol_view(&self, security: Security) -> SymbolView {
         let inner = self.inner.lock().await;
         let quote = inner.snapshots.get(&security).cloned();

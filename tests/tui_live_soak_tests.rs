@@ -308,7 +308,7 @@ async fn soak_10_ensure_release_cycles_lease_count_returns_to_zero() {
     use moo::daemon::feed_lease::FeedLeaseOwner;
 
     for i in 0..cycles {
-        let owner = FeedLeaseOwner(SubscriberId((i + 1) as u64));
+        let owner = FeedLeaseOwner::session(SubscriberId((i + 1) as u64));
         svc.ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::BasicQuote])
             .await
             .unwrap();

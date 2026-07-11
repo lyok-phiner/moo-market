@@ -9,7 +9,9 @@ use moo::{
     },
     DaemonRuntimeConfig, DaemonService, IpcServer, IpcServerConfig, MooClient, MooConfig, MooError,
 };
-use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
+#[path = "moo-daemon/support.rs"]
+mod support;
+use support::{init_logging, shutdown_signal};
 
 #[tokio::main]
 async fn main() {
@@ -46,6 +48,8 @@ async fn run() -> Result<(), MooError> {
         timeline_unsub_delay_ms = runtime_config.timeline_unsub_delay_ms,
         timeline_unsub_drain_interval_ms = runtime_config.timeline_unsub_drain_interval_ms,
         startup_feed_force_fail = runtime_config.startup_feed_force_fail,
+        core_symbol_count = runtime_config.core_symbols.symbols.len(),
+        core_symbols = ?runtime_config.core_symbols.symbols,
         "daemon configuration loaded"
     );
 
@@ -194,6 +198,14 @@ async fn run() -> Result<(), MooError> {
                 .await;
         }
     }
+
+    let core_symbol_count = service
+        .register_core_symbols(&runtime_config.core_symbols.symbols)
+        .await?;
+    tracing::info!(
+        core_symbol_count,
+        "core_symbols registered through Live-First BasicQuote path"
+    );
 
     service.start_push_router();
     tracing::info!("L4 push router started");
@@ -362,38 +374,5 @@ async fn run() -> Result<(), MooError> {
     tracing::info!(socket_path = %socket_path.display(), "IPC socket cleaned up");
     tokio::time::sleep(Duration::from_millis(50)).await;
     tracing::info!("shutdown complete");
-    Ok(())
-}
-
-fn init_logging(log_level: &str) -> Result<(), MooError> {
-    let filter = EnvFilter::try_new(log_level)
-        .map_err(|err| MooError::InvalidConfig(format!("invalid log filter {log_level}: {err}")))?;
-    tracing_subscriber::registry()
-        .with(filter)
-        .with(tracing_subscriber::fmt::layer())
-        .try_init()
-        .map_err(|err| MooError::Internal(format!("failed to initialize logging: {err}")))
-}
-
-async fn shutdown_signal() -> Result<(), MooError> {
-    #[cfg(unix)]
-    {
-        let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-            .map_err(|err| {
-                MooError::Internal(format!("failed to install SIGTERM handler: {err}"))
-            })?;
-        tokio::select! {
-            result = tokio::signal::ctrl_c() => {
-                result.map_err(|err| MooError::Internal(format!("failed to wait for ctrl-c: {err}")))?;
-            }
-            _ = term.recv() => {}
-        }
-    }
-    #[cfg(not(unix))]
-    {
-        tokio::signal::ctrl_c()
-            .await
-            .map_err(|err| MooError::Internal(format!("failed to wait for ctrl-c: {err}")))?;
-    }
     Ok(())
 }

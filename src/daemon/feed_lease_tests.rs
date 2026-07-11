@@ -3,7 +3,7 @@ use crate::api::KlinePeriod;
 use crate::Market;
 
 fn owner(id: u64) -> FeedLeaseOwner {
-    FeedLeaseOwner(SubscriberId(id))
+    FeedLeaseOwner::session(SubscriberId(id))
 }
 
 fn us_aapl() -> Security {

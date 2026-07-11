@@ -35,6 +35,24 @@ The request-driven `US 5m Top50 · Price >= $10` panel beside the Watchlist uses
 
 Small terminals use the same adaptive layout: Watchlist receives the flexible area and Selected Symbol Detail retains a compact fixed area; very small screens degrade by clipping content rather than panicking.
 
+## Configurable core symbols
+
+The daemon configuration field `core_symbols` uses `MOO_CORE_SYMBOLS`. Its centralized default is:
+
+```text
+US.SPY,US.QQQ,US.IWM,US.IWB
+```
+
+These are exchange-traded funds tracking broad US benchmarks. They receive always-on BasicQuote feeds through the existing Live-First lease path independently of active Watchlist membership. If a core symbol is also in Watchlist, owner aggregation creates one effective upstream feed; removing an IPC/Watchlist owner does not remove the core owner. Core membership does not fabricate `W`, `LIVE`, or `▶`, does not own Selected Symbol Detail, and is not coupled to rank.
+
+Values must be canonical market-qualified symbols; bare values such as `SPY`, invalid markets, malformed codes, and empty comma-separated items fail daemon startup. Whitespace is trimmed and duplicate full Security identities are deduplicated in deterministic input order. Set an explicitly empty value to disable core symbols:
+
+```bash
+MOO_CORE_SYMBOLS= ./target/debug/moo-daemon
+```
+
+Changing the value requires daemon restart. Configuration is the authority; core membership is not written as a runtime modification or fake Watchlist membership. The path has no Snapshot fallback.
+
 ## Runtime diagnostics
 
 Use the Phase 281 diagnostics helper to inspect local runtime health without starting or stopping services:

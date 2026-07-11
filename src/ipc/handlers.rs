@@ -109,7 +109,7 @@ pub(crate) async fn handle_request(
             );
             match service
                 .ensure_symbol_feeds_for(
-                    FeedLeaseOwner(subscriber_id),
+                    FeedLeaseOwner::session(subscriber_id),
                     symbol.clone(),
                     feeds.clone(),
                 )
@@ -146,7 +146,7 @@ pub(crate) async fn handle_request(
             );
             match service
                 .release_symbol_feeds_for(
-                    FeedLeaseOwner(subscriber_id),
+                    FeedLeaseOwner::session(subscriber_id),
                     symbol.clone(),
                     feeds.clone(),
                 )

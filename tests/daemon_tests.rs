@@ -1227,8 +1227,8 @@ async fn basic_quote_policy_stats_count_active_leases_and_symbols() {
     let fake = Arc::new(FakeQuoteClient::default());
     let service =
         DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
-    let owner1 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(1));
-    let owner2 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(2));
+    let owner1 = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(1));
+    let owner2 = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(2));
 
     service
         .ensure_symbol_feeds_for(owner1, us_aapl(), vec![MarketDataFeed::BasicQuote])
@@ -1370,8 +1370,8 @@ async fn duplicate_and_second_owner_basic_quote_ensure_do_not_duplicate_subscrib
         std::env::temp_dir(),
         Duration::from_secs(60),
     );
-    let owner1 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(1));
-    let owner2 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(2));
+    let owner1 = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(1));
+    let owner2 = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(2));
 
     service
         .ensure_symbol_feeds_for(owner1, us_aapl(), vec![MarketDataFeed::BasicQuote])
@@ -1397,8 +1397,8 @@ async fn one_owner_release_does_not_unsubscribe_while_other_remains() {
         std::env::temp_dir(),
         Duration::from_secs(60),
     );
-    let owner1 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(1));
-    let owner2 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(2));
+    let owner1 = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(1));
+    let owner2 = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(2));
 
     service
         .ensure_symbol_feeds_for(owner1, us_aapl(), vec![MarketDataFeed::BasicQuote])
@@ -1458,7 +1458,7 @@ async fn final_owner_disconnect_schedules_delayed_unsubscribe() {
 
     service
         .ensure_symbol_feeds_for(
-            moo::daemon::FeedLeaseOwner(subscriber),
+            moo::daemon::FeedLeaseOwner::session(subscriber),
             us_aapl(),
             vec![MarketDataFeed::BasicQuote],
         )
@@ -1491,7 +1491,7 @@ async fn ensure_before_delayed_unsubscribe_due_cancels_pending_unsubscribe() {
     assert_eq!(service.basic_quote_pending_unsubscribe_count().await, 1);
     service
         .ensure_symbol_feeds_for(
-            moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(2)),
+            moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(2)),
             us_aapl(),
             vec![MarketDataFeed::BasicQuote],
         )
@@ -1833,7 +1833,7 @@ async fn basic_quote_multi_owner_lease_preserves_live_status() {
     // Owner 1 ensures BasicQuote
     service
         .ensure_symbol_feeds_for(
-            moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(1)),
+            moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(1)),
             us_aapl(),
             vec![MarketDataFeed::BasicQuote],
         )
@@ -1843,7 +1843,7 @@ async fn basic_quote_multi_owner_lease_preserves_live_status() {
     // Owner 2 ensures BasicQuote
     service
         .ensure_symbol_feeds_for(
-            moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(2)),
+            moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(2)),
             us_aapl(),
             vec![MarketDataFeed::BasicQuote],
         )
@@ -1860,7 +1860,7 @@ async fn basic_quote_multi_owner_lease_preserves_live_status() {
     // Release owner 1 → still Live (owner 2 remains)
     service
         .release_symbol_feeds_for(
-            moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(1)),
+            moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(1)),
             us_aapl(),
             vec![MarketDataFeed::BasicQuote],
         )
@@ -1879,7 +1879,7 @@ async fn basic_quote_multi_owner_lease_preserves_live_status() {
     // Release owner 2 → NotRequested (no active leases)
     service
         .release_symbol_feeds_for(
-            moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(2)),
+            moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(2)),
             us_aapl(),
             vec![MarketDataFeed::BasicQuote],
         )
@@ -2037,7 +2037,7 @@ async fn order_book_duplicate_ensure_is_idempotent_for_owner() {
         std::env::temp_dir(),
         Duration::from_secs(60),
     );
-    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(41));
+    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(41));
 
     service
         .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::OrderBook])
@@ -2075,8 +2075,8 @@ async fn order_book_multi_owner_release_preserves_other_owner() {
         std::env::temp_dir(),
         Duration::from_secs(60),
     );
-    let owner1 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(1));
-    let owner2 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(2));
+    let owner1 = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(1));
+    let owner2 = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(2));
 
     service
         .ensure_symbol_feeds_for(owner1, us_aapl(), vec![MarketDataFeed::OrderBook])
@@ -2123,8 +2123,8 @@ async fn order_book_disconnect_cleanup_removes_only_that_owner() {
         std::env::temp_dir().join("moo-order-book-disconnect-cleanup-test.json"),
         Duration::from_secs(60),
     );
-    let owner1 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(11));
-    let owner2 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(12));
+    let owner1 = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(11));
+    let owner2 = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(12));
 
     service
         .ensure_symbol_feeds_for(owner1, us_aapl(), vec![MarketDataFeed::OrderBook])
@@ -2360,8 +2360,8 @@ async fn second_owner_order_book_ensure_does_not_duplicate_subscribe() {
         std::env::temp_dir(),
         Duration::from_secs(60),
     );
-    let owner1 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(1));
-    let owner2 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(2));
+    let owner1 = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(1));
+    let owner2 = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(2));
 
     service
         .ensure_symbol_feeds_for(owner1, us_aapl(), vec![MarketDataFeed::OrderBook])
@@ -2389,8 +2389,8 @@ async fn one_owner_order_book_release_does_not_unsubscribe() {
         std::env::temp_dir(),
         Duration::from_secs(60),
     );
-    let owner1 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(1));
-    let owner2 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(2));
+    let owner1 = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(1));
+    let owner2 = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(2));
 
     service
         .ensure_symbol_feeds_for(owner1, us_aapl(), vec![MarketDataFeed::OrderBook])
@@ -2426,7 +2426,7 @@ async fn final_order_book_release_schedules_delayed_unsubscribe() {
         std::env::temp_dir(),
         Duration::from_secs(60),
     );
-    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(41));
+    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(41));
 
     service
         .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::OrderBook])
@@ -2456,7 +2456,7 @@ async fn order_book_disconnect_schedules_delayed_unsubscribe() {
         std::env::temp_dir().join("moo-order-book-disconnect-delayed-test.json"),
         Duration::from_secs(60),
     );
-    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(51));
+    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(51));
 
     service
         .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::OrderBook])
@@ -2481,7 +2481,7 @@ async fn ensure_before_order_book_unsub_due_cancels_pending() {
         std::env::temp_dir(),
         Duration::from_secs(60),
     );
-    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(61));
+    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(61));
 
     service
         .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::OrderBook])
@@ -2513,7 +2513,7 @@ async fn draining_due_order_book_unsubscribe_calls_unsubscribe_once() {
         Duration::from_secs(60),
         Duration::from_millis(0),
     );
-    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(71));
+    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(71));
 
     service
         .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::OrderBook])
@@ -2544,7 +2544,7 @@ async fn not_due_order_book_unsubscribe_does_not_drain() {
         Duration::from_secs(60),
         Duration::from_secs(60),
     );
-    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(81));
+    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(81));
 
     service
         .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::OrderBook])
@@ -2603,7 +2603,7 @@ async fn order_book_unsubscribe_failure_keeps_pending_state_safe() {
         Duration::from_secs(60),
         Duration::from_millis(0),
     );
-    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(91));
+    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(91));
 
     service
         .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::OrderBook])
@@ -2670,8 +2670,8 @@ async fn second_owner_ticker_ensure_does_not_duplicate_subscribe() {
         std::env::temp_dir(),
         Duration::from_secs(60),
     );
-    let owner1 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(1));
-    let owner2 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(2));
+    let owner1 = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(1));
+    let owner2 = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(2));
 
     service
         .ensure_symbol_feeds_for(owner1, us_aapl(), vec![MarketDataFeed::Ticker])
@@ -2693,8 +2693,8 @@ async fn one_owner_ticker_release_does_not_unsubscribe() {
         std::env::temp_dir(),
         Duration::from_secs(60),
     );
-    let owner1 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(1));
-    let owner2 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(2));
+    let owner1 = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(1));
+    let owner2 = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(2));
 
     service
         .ensure_symbol_feeds_for(owner1, us_aapl(), vec![MarketDataFeed::Ticker])
@@ -2722,7 +2722,7 @@ async fn final_ticker_release_schedules_delayed_unsubscribe() {
         std::env::temp_dir(),
         Duration::from_secs(60),
     );
-    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(41));
+    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(41));
 
     service
         .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Ticker])
@@ -2747,7 +2747,7 @@ async fn ticker_disconnect_schedules_delayed_unsubscribe() {
         std::env::temp_dir().join("moo-ticker-disconnect-delayed-test.json"),
         Duration::from_secs(60),
     );
-    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(51));
+    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(51));
 
     service
         .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Ticker])
@@ -2772,7 +2772,7 @@ async fn ensure_before_ticker_unsub_due_cancels_pending() {
         std::env::temp_dir(),
         Duration::from_secs(60),
     );
-    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(61));
+    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(61));
 
     service
         .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Ticker])
@@ -2805,7 +2805,7 @@ async fn draining_due_ticker_unsubscribe_calls_unsubscribe_once() {
         Duration::from_secs(60),
         Duration::from_millis(0),
     );
-    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(71));
+    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(71));
 
     service
         .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Ticker])
@@ -2837,7 +2837,7 @@ async fn not_due_ticker_unsubscribe_does_not_drain() {
         Duration::from_secs(60),
         Duration::from_secs(60),
     );
-    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(81));
+    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(81));
 
     service
         .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Ticker])
@@ -2889,7 +2889,7 @@ async fn ticker_unsubscribe_failure_keeps_pending_state_safe() {
         Duration::from_secs(60),
         Duration::from_millis(0),
     );
-    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(91));
+    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(91));
 
     service
         .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Ticker])
@@ -2985,7 +2985,7 @@ async fn final_kline_release_schedules_delayed_unsubscribe() {
         Duration::from_secs(60),
         Duration::from_millis(0),
     );
-    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(41));
+    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(41));
 
     service
         .ensure_symbol_feeds_for(
@@ -3058,8 +3058,8 @@ async fn kline_second_owner_does_not_duplicate_subscribe() {
         std::env::temp_dir(),
         Duration::from_secs(60),
     );
-    let owner1 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(1));
-    let owner2 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(2));
+    let owner1 = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(1));
+    let owner2 = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(2));
 
     service
         .ensure_symbol_feeds_for(
@@ -3098,8 +3098,8 @@ async fn kline_one_owner_release_other_remains() {
         std::env::temp_dir(),
         Duration::from_secs(60),
     );
-    let owner1 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(1));
-    let owner2 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(2));
+    let owner1 = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(1));
+    let owner2 = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(2));
 
     service
         .ensure_symbol_feeds_for(
@@ -3149,7 +3149,7 @@ async fn kline_disconnect_schedules_delayed_unsubscribe() {
         std::env::temp_dir().join("moo-kline-disconnect-test.json"),
         Duration::from_secs(60),
     );
-    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(51));
+    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(51));
 
     service
         .ensure_symbol_feeds_for(
@@ -3187,7 +3187,7 @@ async fn kline_ensure_before_due_cancels_pending() {
         Duration::from_secs(60),
         Duration::from_millis(0),
     );
-    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(61));
+    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(61));
     let period = KlinePeriod::Min1;
 
     service
@@ -3227,7 +3227,7 @@ async fn kline_not_due_does_not_drain() {
         long_delay,
         long_delay,
     );
-    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(81));
+    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(81));
     let period = KlinePeriod::Min1;
 
     service
@@ -3261,7 +3261,7 @@ async fn kline_due_drains_once() {
         Duration::from_secs(60),
         Duration::from_millis(0),
     );
-    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(71));
+    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(71));
     let period = KlinePeriod::Min1;
 
     service
@@ -3324,7 +3324,7 @@ async fn kline_unsubscribe_failure_keeps_pending() {
         Duration::from_secs(60),
         Duration::from_millis(0),
     );
-    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(91));
+    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(91));
     let period = KlinePeriod::Min1;
 
     service
@@ -3399,7 +3399,7 @@ async fn timeline_final_release_schedules_delayed_unsubscribe() {
         Duration::from_secs(60),
         Duration::from_millis(0),
     );
-    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(41));
+    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(41));
 
     service
         .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Timeline])
@@ -3425,8 +3425,8 @@ async fn timeline_second_owner_does_not_duplicate_subscribe() {
         std::env::temp_dir(),
         Duration::from_secs(60),
     );
-    let owner1 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(1));
-    let owner2 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(2));
+    let owner1 = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(1));
+    let owner2 = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(2));
 
     service
         .ensure_symbol_feeds_for(owner1, us_aapl(), vec![MarketDataFeed::Timeline])
@@ -3448,8 +3448,8 @@ async fn timeline_one_owner_release_other_remains() {
         std::env::temp_dir(),
         Duration::from_secs(60),
     );
-    let owner1 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(1));
-    let owner2 = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(2));
+    let owner1 = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(1));
+    let owner2 = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(2));
 
     service
         .ensure_symbol_feeds_for(owner1, us_aapl(), vec![MarketDataFeed::Timeline])
@@ -3477,7 +3477,7 @@ async fn timeline_disconnect_schedules_delayed_unsubscribe() {
         std::env::temp_dir().join("moo-timeline-disconnect-test.json"),
         Duration::from_secs(60),
     );
-    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(51));
+    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(51));
 
     service
         .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Timeline])
@@ -3506,7 +3506,7 @@ async fn timeline_ensure_before_due_cancels_pending() {
         Duration::from_secs(60),
         Duration::from_millis(0),
     );
-    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(61));
+    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(61));
 
     service
         .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Timeline])
@@ -3545,7 +3545,7 @@ async fn timeline_not_due_does_not_drain() {
         long_delay,
         long_delay,
     );
-    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(81));
+    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(81));
 
     service
         .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Timeline])
@@ -3579,7 +3579,7 @@ async fn timeline_due_drains_once() {
         Duration::from_secs(60),
         Duration::from_millis(0),
     );
-    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(71));
+    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(71));
 
     service
         .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Timeline])
@@ -3632,7 +3632,7 @@ async fn timeline_unsubscribe_failure_keeps_pending() {
         Duration::from_secs(60),
         Duration::from_millis(0),
     );
-    let owner = moo::daemon::FeedLeaseOwner(moo::daemon::SubscriberId(91));
+    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(91));
 
     service
         .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Timeline])

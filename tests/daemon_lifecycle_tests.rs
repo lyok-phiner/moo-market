@@ -620,7 +620,7 @@ async fn basic_quote_unsub_drain_loop_drains_due_pending_unsubscribe() {
 
     service
         .ensure_symbol_feeds_for(
-            FeedLeaseOwner(SubscriberId(1)),
+            FeedLeaseOwner::session(SubscriberId(1)),
             us_aapl(),
             vec![MarketDataFeed::BasicQuote],
         )
@@ -628,7 +628,7 @@ async fn basic_quote_unsub_drain_loop_drains_due_pending_unsubscribe() {
         .unwrap();
     service
         .release_symbol_feeds_for(
-            FeedLeaseOwner(SubscriberId(1)),
+            FeedLeaseOwner::session(SubscriberId(1)),
             us_aapl(),
             vec![MarketDataFeed::BasicQuote],
         )
@@ -742,7 +742,7 @@ async fn ticker_unsub_drain_loop_drains_due_pending_unsubscribe() {
 
     service
         .ensure_symbol_feeds_for(
-            FeedLeaseOwner(SubscriberId(1)),
+            FeedLeaseOwner::session(SubscriberId(1)),
             us_aapl(),
             vec![MarketDataFeed::Ticker],
         )
@@ -750,7 +750,7 @@ async fn ticker_unsub_drain_loop_drains_due_pending_unsubscribe() {
         .unwrap();
     service
         .release_symbol_feeds_for(
-            FeedLeaseOwner(SubscriberId(1)),
+            FeedLeaseOwner::session(SubscriberId(1)),
             us_aapl(),
             vec![MarketDataFeed::Ticker],
         )
@@ -812,7 +812,7 @@ async fn order_book_unsub_drain_loop_drains_due_pending_unsubscribe() {
 
     service
         .ensure_symbol_feeds_for(
-            FeedLeaseOwner(SubscriberId(1)),
+            FeedLeaseOwner::session(SubscriberId(1)),
             us_aapl(),
             vec![MarketDataFeed::OrderBook],
         )
@@ -820,7 +820,7 @@ async fn order_book_unsub_drain_loop_drains_due_pending_unsubscribe() {
         .unwrap();
     service
         .release_symbol_feeds_for(
-            FeedLeaseOwner(SubscriberId(1)),
+            FeedLeaseOwner::session(SubscriberId(1)),
             us_aapl(),
             vec![MarketDataFeed::OrderBook],
         )
@@ -859,7 +859,7 @@ async fn kline_unsub_drain_loop_drains_due_pending_unsubscribe() {
 
     service
         .ensure_symbol_feeds_for(
-            FeedLeaseOwner(SubscriberId(1)),
+            FeedLeaseOwner::session(SubscriberId(1)),
             us_aapl(),
             vec![MarketDataFeed::Kline {
                 period: KlinePeriod::Min1,
@@ -869,7 +869,7 @@ async fn kline_unsub_drain_loop_drains_due_pending_unsubscribe() {
         .unwrap();
     service
         .release_symbol_feeds_for(
-            FeedLeaseOwner(SubscriberId(1)),
+            FeedLeaseOwner::session(SubscriberId(1)),
             us_aapl(),
             vec![MarketDataFeed::Kline {
                 period: KlinePeriod::Min1,
@@ -910,7 +910,7 @@ async fn timeline_unsub_drain_loop_drains_due_pending_unsubscribe() {
 
     service
         .ensure_symbol_feeds_for(
-            FeedLeaseOwner(SubscriberId(1)),
+            FeedLeaseOwner::session(SubscriberId(1)),
             us_aapl(),
             vec![MarketDataFeed::Timeline],
         )
@@ -918,7 +918,7 @@ async fn timeline_unsub_drain_loop_drains_due_pending_unsubscribe() {
         .unwrap();
     service
         .release_symbol_feeds_for(
-            FeedLeaseOwner(SubscriberId(1)),
+            FeedLeaseOwner::session(SubscriberId(1)),
             us_aapl(),
             vec![MarketDataFeed::Timeline],
         )
@@ -1242,4 +1242,75 @@ fn startup_feed_force_fail_parses_from_env() {
 
     // Clean up to avoid interfering with other tests
     std::env::remove_var("MOO_STARTUP_FEED_FORCE_FAIL");
+}
+
+#[test]
+fn core_symbols_defaults_to_spy_qqq_iwm_iwb() {
+    let config = moo::daemon::CoreSymbolsConfig::default();
+    let codes = config
+        .symbols
+        .iter()
+        .map(|s| s.code.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(codes, ["SPY", "QQQ", "IWM", "IWB"]);
+    assert!(config.symbols.iter().all(|s| s.market == Market::Us));
+}
+
+#[test]
+fn core_symbols_parse_trim_deduplicate_and_empty_override() {
+    let parsed = moo::daemon::parse_core_symbols(" US.SPY ,US.QQQ,US.SPY ").unwrap();
+    assert_eq!(parsed.len(), 2);
+    assert_eq!(parsed[0], Security::new(Market::Us, "SPY"));
+    assert!(moo::daemon::parse_core_symbols("").unwrap().is_empty());
+}
+
+#[test]
+fn core_symbols_reject_invalid_entries() {
+    for value in ["SPY", "XX.SPY", "US.SPY,,US.QQQ", "US."] {
+        assert!(moo::daemon::parse_core_symbols(value).is_err(), "{value}");
+    }
+}
+
+#[test]
+fn core_symbols_env_override_is_parsed() {
+    let _guard = env_lock();
+    std::env::set_var("MOO_CORE_SYMBOLS", "US.SPY, US.QQQ");
+    let config = DaemonRuntimeConfig::from_env().unwrap();
+    std::env::remove_var("MOO_CORE_SYMBOLS");
+    assert_eq!(config.core_symbols.symbols.len(), 2);
+}
+
+#[tokio::test]
+async fn core_and_session_ownership_share_one_effective_subscription() {
+    let client = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        client.clone(),
+        "/tmp/core-owner-test.json",
+        Duration::ZERO,
+    );
+    let spy = Security::new(Market::Us, "SPY");
+    service
+        .register_core_symbols(std::slice::from_ref(&spy))
+        .await
+        .unwrap();
+    service
+        .ensure_symbol_feeds_for(
+            FeedLeaseOwner::session(SubscriberId(42)),
+            spy.clone(),
+            vec![MarketDataFeed::BasicQuote],
+        )
+        .await
+        .unwrap();
+    assert_eq!(client.subscribe_call_count().await, 1);
+    service
+        .release_symbol_feeds_for(
+            FeedLeaseOwner::session(SubscriberId(42)),
+            spy.clone(),
+            vec![MarketDataFeed::BasicQuote],
+        )
+        .await
+        .unwrap();
+    assert!(
+        service.symbol_view(spy).await.feed_status.basic_quote != moo::FeedDataStatus::NotRequested
+    );
 }

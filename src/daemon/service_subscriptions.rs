@@ -120,7 +120,7 @@ impl DaemonService {
 
     /// Compatibility helper for tests.
     ///
-    /// Uses a synthetic `FeedLeaseOwner(SubscriberId(0))` as a placeholder
+    /// Uses a synthetic `FeedLeaseOwner::session(SubscriberId(0))` as a placeholder
     /// for single-owner test scenarios. Do not use in production IPC paths.
     #[doc(hidden)]
     pub async fn ensure_symbol_feeds(
@@ -128,13 +128,13 @@ impl DaemonService {
         security: Security,
         feeds: Vec<MarketDataFeed>,
     ) -> Result<SymbolView, MooError> {
-        self.ensure_symbol_feeds_for(FeedLeaseOwner(SubscriberId(0)), security, feeds)
+        self.ensure_symbol_feeds_for(FeedLeaseOwner::session(SubscriberId(0)), security, feeds)
             .await
     }
 
     /// Compatibility helper for tests.
     ///
-    /// Uses a synthetic `FeedLeaseOwner(SubscriberId(0))` as a placeholder
+    /// Uses a synthetic `FeedLeaseOwner::session(SubscriberId(0))` as a placeholder
     /// for single-owner test scenarios. Do not use in production IPC paths.
     #[doc(hidden)]
     pub async fn release_symbol_feeds(
@@ -142,7 +142,7 @@ impl DaemonService {
         security: Security,
         feeds: Vec<MarketDataFeed>,
     ) -> Result<SymbolView, MooError> {
-        self.release_symbol_feeds_for(FeedLeaseOwner(SubscriberId(0)), security, feeds)
+        self.release_symbol_feeds_for(FeedLeaseOwner::session(SubscriberId(0)), security, feeds)
             .await
     }
 
@@ -207,7 +207,7 @@ impl DaemonService {
             let mut inner = self.inner.lock().await;
             let released = inner
                 .feed_leases
-                .release_all_for_owner(FeedLeaseOwner(subscriber_id));
+                .release_all_for_owner(FeedLeaseOwner::session(subscriber_id));
             for (security, feed) in released {
                 if feed == MarketDataFeed::BasicQuote {
                     if inner
