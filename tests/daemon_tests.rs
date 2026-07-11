@@ -240,6 +240,10 @@ struct FakeQuoteClient {
     all_group_calls: AtomicUsize,
     security_reads: Mutex<Vec<String>>,
     push_stream_calls: AtomicUsize,
+    push_packets: std::sync::Mutex<
+        Option<tokio::sync::broadcast::Sender<moo::transport::codec::OpendPacket>>,
+    >,
+    immediate_push_on_subscribe: std::sync::Mutex<Option<BasicQuote>>,
     fail_request_history_kline: std::sync::atomic::AtomicBool,
     request_history_calls: Mutex<Vec<HistoryKlineCall>>,
     request_history_results: Mutex<Vec<moo::opend::request_history_kline::GetHistoryKlineResult>>,
@@ -358,6 +362,10 @@ impl FakeQuoteClient {
     async fn set_market_states(&self, states: Vec<moo::MarketState>) {
         *self.market_state_config.lock().await = Some(states);
     }
+
+    fn set_immediate_push_on_subscribe(&self, quote: BasicQuote) {
+        *self.immediate_push_on_subscribe.lock().unwrap() = Some(quote);
+    }
 }
 
 impl DaemonWatchlistClient for FakeQuoteClient {
@@ -431,7 +439,7 @@ impl DaemonQuoteClient for FakeQuoteClient {
     fn subscribe_push_stream(&self) -> BasicQuoteStream {
         self.push_stream_calls.fetch_add(1, Ordering::SeqCst);
         let (tx, rx) = tokio::sync::broadcast::channel(16);
-        std::mem::forget(tx);
+        *self.push_packets.lock().unwrap() = Some(tx);
         BasicQuoteStream::from_packet_receiver(rx)
     }
 
@@ -445,6 +453,66 @@ impl DaemonQuoteClient for FakeQuoteClient {
                 .lock()
                 .await
                 .push((securities, sub_types));
+            let immediate_quote = self.immediate_push_on_subscribe.lock().unwrap().take();
+            if let Some(quote) = immediate_quote {
+                use prost::Message;
+                let security = moo::proto::qot_common::Security {
+                    market: match quote.security.market {
+                        Market::Us => moo::proto::qot_common::QotMarket::UsSecurity as i32,
+                        Market::Hk => moo::proto::qot_common::QotMarket::HkSecurity as i32,
+                        Market::Cn => moo::proto::qot_common::QotMarket::CnszSecurity as i32,
+                        Market::Unknown(_) => moo::proto::qot_common::QotMarket::Unknown as i32,
+                    },
+                    code: quote.security.code.clone(),
+                };
+                let body = moo::proto::qot_update_basic_qot::Response {
+                    ret_type: moo::proto::common::RetType::Succeed as i32,
+                    ret_msg: None,
+                    err_code: None,
+                    s2c: Some(moo::proto::qot_update_basic_qot::S2c {
+                        basic_qot_list: vec![moo::proto::qot_common::BasicQot {
+                            security,
+                            name: quote.name,
+                            is_suspended: quote.is_suspended,
+                            list_time: String::new(),
+                            price_spread: 0.0,
+                            update_time: quote.update_time.unwrap_or_default(),
+                            high_price: quote.high_price,
+                            open_price: quote.open_price,
+                            low_price: quote.low_price,
+                            cur_price: quote.cur_price,
+                            last_close_price: quote.last_close_price,
+                            volume: quote.volume,
+                            turnover: quote.turnover,
+                            turnover_rate: quote.turnover_rate,
+                            amplitude: quote.amplitude,
+                            dark_status: None,
+                            option_ex_data: None,
+                            list_timestamp: None,
+                            update_timestamp: quote.update_timestamp,
+                            pre_market: None,
+                            after_market: None,
+                            sec_status: None,
+                            future_ex_data: None,
+                            warrant_ex_data: None,
+                            overnight: None,
+                            hp_volume: None,
+                        }],
+                    }),
+                }
+                .encode_to_vec();
+                self.push_packets
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .expect("push receiver registered before Sub")
+                    .send(moo::transport::codec::OpendPacket::protobuf(
+                        moo::opend::QOT_UPDATE_BASIC_QOT_PROTO_ID,
+                        1,
+                        body,
+                    ))
+                    .expect("immediate first push receiver");
+            }
             if let Some(message) = self.subscribe_error.lock().await.clone() {
                 return Err(MooError::OpendNotReady(message));
             }
@@ -4437,6 +4505,66 @@ async fn basic_quote_router_is_ready_before_core_subscription() {
 
     assert_eq!(fake.push_stream_call_count(), 1);
     assert_eq!(fake.subscribe_calls.lock().await.len(), 1);
+    routers.stop().await;
+}
+
+#[tokio::test]
+async fn immediate_first_push_during_sub_reaches_cache_and_get_symbol_view() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service =
+        DaemonService::with_quote_client(fake.clone(), e2e_path(), Duration::from_secs(60));
+    let spy = Security::new(Market::Us, "SPY");
+    fake.set_immediate_push_on_subscribe(quote_for(spy.clone(), 601.25));
+    let mut events = service.subscribe_events().await;
+    let routers = service
+        .start_push_routers()
+        .await
+        .expect("router readiness");
+
+    service
+        .register_core_symbols(std::slice::from_ref(&spy))
+        .await
+        .expect("core registration");
+
+    let event = tokio::time::timeout(Duration::from_secs(1), events.recv())
+        .await
+        .expect("immediate push event timeout")
+        .expect("immediate push event");
+    assert!(matches!(
+        event,
+        moo::IpcEvent::SymbolViewUpdated(ref view)
+            if view.symbol == spy && view.quote.is_some()
+    ));
+    let view = service.symbol_view(spy.clone()).await;
+    assert_eq!(view.symbol, spy);
+    assert_eq!(
+        view.quote.and_then(|quote| quote.last_price),
+        Some("601.250000".to_string())
+    );
+
+    let service = Arc::new(service);
+    let (client, server) = tokio::io::duplex(16_384);
+    let server_service = Arc::clone(&service);
+    tokio::spawn(async move {
+        moo::ipc::serve_connection(server_service, server)
+            .await
+            .expect("IPC GetSymbolView session");
+    });
+    let (mut reader, mut writer) = tokio::io::split(client);
+    let response = e2e_req(
+        &mut writer,
+        &mut reader,
+        moo::IpcRequest::GetSymbolView {
+            request_id: Some(1),
+            symbol: spy,
+        },
+    )
+    .await;
+    assert!(matches!(
+        response,
+        moo::IpcMessage::Response(moo::IpcResponse::SymbolView { view, .. })
+            if view.quote.as_ref().and_then(|quote| quote.last_price.as_deref()) == Some("601.250000")
+    ));
     routers.stop().await;
 }
 
