@@ -19,6 +19,48 @@ fn rendered(app: &App, width: u16, height: u16) -> String {
         .collect::<String>()
 }
 
+/// Collect every foreground Color that is not Reset from the rendered buffer.
+fn rendered_fg_colors(app: &App, width: u16, height: u16) -> Vec<ratatui::style::Color> {
+    let backend = ratatui::backend::TestBackend::new(width, height);
+    let mut terminal = ratatui::Terminal::new(backend).expect("terminal");
+    terminal
+        .draw(|frame| render::draw(frame, app))
+        .expect("draw");
+    terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|cell| cell.fg)
+        .filter(|c| *c != ratatui::style::Color::Reset)
+        .collect()
+}
+
+#[test]
+fn interactive_theme_cycle_changes_rendered_styles() {
+    let client = TuiIpcClient::new("/tmp/test.sock");
+    let mut app = App::with_theme(client, ThemeName::HighContrast);
+    app.set_core_symbols(vec![crate::Security::new(crate::Market::Us, "SPY")]);
+    app.apply_load_result(Ok(load_result(&["AAPL"], None, true)), None);
+
+    let colors_before = rendered_fg_colors(&app, 120, 36);
+    // Apply three theme cycles and check that rendered foregrounds change
+    app.apply(Action::CycleTheme);
+    let colors_after = rendered_fg_colors(&app, 120, 36);
+    // The set of foreground colors should differ between themes
+    let before_set: std::collections::HashSet<_> = colors_before.iter().collect();
+    let after_set: std::collections::HashSet<_> = colors_after.iter().collect();
+    assert_ne!(
+        before_set, after_set,
+        "rendered foreground colors must change when theme cycles"
+    );
+    // Classic theme uses DarkGray borders while high_contrast uses Gray
+    assert!(
+        after_set.contains(&ratatui::style::Color::DarkGray),
+        "classic theme must include DarkGray"
+    );
+}
+
 #[test]
 fn cycle_theme_is_session_only_and_preserves_state() {
     let client = TuiIpcClient::new("/tmp/test.sock");
