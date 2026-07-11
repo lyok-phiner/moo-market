@@ -499,8 +499,49 @@ fn core_quote_survives_membership_reload() {
     );
     app.set_core_symbols(vec![us_spy()]);
     let spy_quote = app.core_quote(&us_spy()).cloned().unwrap();
+    assert_eq!(
+        spy_quote.last_price.as_deref(),
+        Some("621.30"),
+        "reload preserves core quote values"
+    );
+}
+
+#[test]
+fn core_quote_removed_symbol_is_cleared() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.set_core_symbols(vec![us_spy(), Security::new(Market::Us, "QQQ")]);
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(spy_symbol_view(
+            "621.30",
+            "2026-07-10 12:00:00",
+        ))),
+    );
+    assert_eq!(
+        app.core_quote(&us_spy()).unwrap().last_price.as_deref(),
+        Some("621.30")
+    );
+    // Remove QQQ and spy
+    app.set_core_symbols(vec![]);
+    assert!(
+        app.core_quote(&us_spy()).is_none(),
+        "removed core symbol is cleared"
+    );
+    assert!(
+        app.core_quote(&Security::new(Market::Us, "QQQ")).is_none(),
+        "removed QQQ is cleared"
+    );
+}
+
+#[test]
+fn core_quote_new_symbol_starts_pending() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.set_core_symbols(vec![]);
+    // Add a new symbol
+    app.set_core_symbols(vec![us_spy()]);
+    let spy_quote = app.core_quote(&us_spy()).cloned().unwrap();
     assert!(
         spy_quote.last_price.is_none(),
-        "reload resets core quotes to pending"
+        "new core symbol starts pending"
     );
 }

@@ -127,15 +127,15 @@ impl App {
     }
 
     /// Populate core symbol list from daemon diagnostics.
+    /// Retains existing quote views for symbols that remain configured.
     pub fn set_core_symbols(&mut self, symbols: Vec<crate::Security>) {
+        let mut old_quotes = std::mem::take(&mut self.core_quotes);
         self.core_symbols = symbols;
-        // Reset quote views to pending for the new list.
-        self.core_quotes.clear();
         for sym in &self.core_symbols {
-            self.core_quotes.insert(
-                sym.clone(),
-                crate::tui::core_symbols::CoreSymbolQuoteView::pending(sym),
-            );
+            let view = old_quotes
+                .remove(sym)
+                .unwrap_or_else(|| crate::tui::core_symbols::CoreSymbolQuoteView::pending(sym));
+            self.core_quotes.insert(sym.clone(), view);
         }
     }
 

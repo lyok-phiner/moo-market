@@ -510,6 +510,76 @@ fn official_price_filtered_rank_has_no_local_post_filter_or_overfetch() {
 }
 
 #[test]
+fn core_data_path_has_no_snapshot_or_polling() {
+    for file in [
+        "src/tui/app.rs",
+        "src/tui/app_live.rs",
+        "src/tui/app_reload.rs",
+        "src/tui/core_symbols.rs",
+        "src/tui/render_core_symbols.rs",
+        "src/tui/ipc.rs",
+    ] {
+        let path = repo_root().join(file);
+        if path.exists() {
+            let source = read(&path);
+            assert!(
+                !source.contains("GetSnapshot"),
+                "{} must not contain GetSnapshot",
+                path.display()
+            );
+            assert!(
+                !source.contains("GetBasicQuote"),
+                "{} must not contain GetBasicQuote",
+                path.display()
+            );
+        }
+    }
+}
+
+#[test]
+fn core_panel_uses_official_change_rate_no_local_calculation() {
+    let core = read(&repo_root().join("src/tui/core_symbols.rs"));
+    let render = read(&repo_root().join("src/tui/render_core_symbols.rs"));
+    assert!(
+        core.contains("change_percent"),
+        "core must track change_percent"
+    );
+
+    assert!(
+        !render.contains("cur_price"),
+        "render must not use raw cur_price"
+    );
+    assert!(
+        !core.contains("previous_close"),
+        "no local previous_close calculation"
+    );
+}
+
+#[test]
+fn refresh_core_quotes_uses_get_symbol_view_only() {
+    let app = read(&repo_root().join("src/tui/app.rs"));
+    let ipc = read(&repo_root().join("src/tui/ipc.rs"));
+    assert!(
+        app.contains("refresh_core_quotes"),
+        "refresh_core_quotes must exist"
+    );
+    assert!(
+        app.contains("load_cached_symbol_view"),
+        "must call load_cached_symbol_view"
+    );
+    assert!(
+        ipc.contains("IpcRequest::GetSymbolView"),
+        "load_cached_symbol_view must use GetSymbolView"
+    );
+    assert!(!app.contains("spawn("), "refresh must not spawn a task");
+    assert!(
+        !app.contains("interval("),
+        "refresh must not be timer-based"
+    );
+    assert!(!app.contains("thread::sleep"), "refresh must not block");
+}
+
+#[test]
 fn core_symbols_do_not_create_fake_watchlist_rank_or_snapshot_coupling() {
     let config = read(&repo_root().join("src/daemon/core_symbols.rs"));
     let feeds = read(&repo_root().join("src/daemon/service_feed_leases.rs"));
