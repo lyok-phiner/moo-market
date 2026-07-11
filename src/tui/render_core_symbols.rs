@@ -107,13 +107,13 @@ pub(super) fn render_core_symbols_panel(
                 right("--%", change_width),
             ),
         };
-        let change_style = app.theme().change_style_from_text(&change);
+        let direction_style = app.theme().change_style_from_text(&change);
         let cell = Line::from(vec![
             ratatui::text::Span::styled(right(&code, 5), app.theme().symbol_style()),
             ratatui::text::Span::raw(" "),
-            ratatui::text::Span::styled(price, app.theme().primary_text_style()),
+            ratatui::text::Span::styled(price, direction_style),
             ratatui::text::Span::raw(" "),
-            ratatui::text::Span::styled(change, change_style),
+            ratatui::text::Span::styled(change, direction_style),
         ]);
         row_cells.push(Cell::from(cell).style(Style::default()));
     }

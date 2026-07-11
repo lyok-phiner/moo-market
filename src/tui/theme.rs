@@ -188,7 +188,7 @@ impl TuiTheme {
     }
 
     pub fn change_style_from_text(&self, value: &str) -> Style {
-        self.change_style(value.trim_end_matches('%').parse::<f64>().ok())
+        self.change_style(value.trim().trim_end_matches('%').parse::<f64>().ok())
     }
 
     pub fn selected(&self, style: Style, is_selected: bool) -> Style {

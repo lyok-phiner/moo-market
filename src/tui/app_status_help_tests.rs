@@ -1,7 +1,9 @@
 use super::{app_test_fixtures::*, *};
 use crate::{
     config::ThemeName,
-    tui::{input::Action, render},
+    tui::{input::Action, ipc_live::TuiLiveUpdate, render, theme},
+    FeedDataStatus, IpcEvent, Market, QuoteView, Security, SymbolDisplay, SymbolFeedStatus,
+    SymbolView,
 };
 
 fn rendered(app: &App, width: u16, height: u16) -> String {
@@ -59,6 +61,168 @@ fn interactive_theme_cycle_changes_rendered_styles() {
         after_set.contains(&ratatui::style::Color::DarkGray),
         "classic theme must include DarkGray"
     );
+}
+
+#[allow(dead_code)]
+fn render_core_fg_set(
+    app: &App,
+    width: u16,
+    height: u16,
+) -> std::collections::HashSet<ratatui::style::Color> {
+    use ratatui::{backend::TestBackend, Terminal};
+    let backend = TestBackend::new(width, height);
+    let mut terminal = Terminal::new(backend).expect("terminal");
+    terminal
+        .draw(|frame| render::draw(frame, app))
+        .expect("draw");
+    terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|cell| cell.fg)
+        .filter(|c| *c != ratatui::style::Color::Reset)
+        .collect()
+}
+
+fn app_with_core_quote(symbol: &str, price: &str, change: &str) -> App {
+    app_with_core_quote_theme(symbol, price, change, ThemeName::HighContrast)
+}
+
+fn app_with_core_quote_theme(
+    symbol: &str,
+    price: &str,
+    change: &str,
+    theme_name: ThemeName,
+) -> App {
+    let mut app = App::with_theme(TuiIpcClient::new("/tmp/test.sock"), theme_name);
+    let sec = Security::new(Market::Us, symbol);
+    app.set_core_symbols(vec![sec.clone()]);
+    let sv = SymbolView {
+        display: SymbolDisplay {
+            market: "US".to_string(),
+            code: symbol.to_string(),
+            name: Some(symbol.to_string()),
+            label: format!("US.{symbol}"),
+        },
+        symbol: sec,
+        quote: Some(QuoteView {
+            last_price: Some(price.to_string()),
+            open_price: None,
+            high_price: None,
+            low_price: None,
+            prev_close_price: None,
+            volume: None,
+            turnover: None,
+            change: None,
+            change_rate: Some(change.to_string()),
+            update_time: None,
+        }),
+        feed_status: SymbolFeedStatus {
+            basic_quote: FeedDataStatus::Live,
+            order_book: FeedDataStatus::NotRequested,
+            ticker: FeedDataStatus::NotRequested,
+            timeline: FeedDataStatus::NotRequested,
+            kline: Vec::new(),
+        },
+        freshness: None,
+        warnings: Vec::new(),
+    };
+    super::app_live::test_support::apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(sv)),
+    );
+    app
+}
+
+#[test]
+fn core_etf_positive_value_uses_active_theme_positive() {
+    let app = app_with_core_quote("SPY", "754.95", "0.43");
+    let t = theme::theme_by_name(ThemeName::HighContrast);
+    let fgs = render_core_fg_set(&app, 120, 36);
+    assert!(
+        fgs.contains(&t.positive),
+        "positive ETF must use positive color, got {:?}",
+        fgs
+    );
+}
+
+#[test]
+fn core_etf_negative_value_uses_active_theme_negative() {
+    let app = app_with_core_quote("IWM", "295.99", "-0.42");
+    let t = theme::theme_by_name(ThemeName::HighContrast);
+    let fgs = render_core_fg_set(&app, 120, 36);
+    assert!(
+        fgs.contains(&t.negative),
+        "negative ETF must use negative color, got {:?}",
+        fgs
+    );
+}
+
+#[test]
+fn core_etf_zero_value_uses_neutral() {
+    let app = app_with_core_quote("SPY", "100.00", "0.00");
+    let t = theme::theme_by_name(ThemeName::HighContrast);
+    let fgs = render_core_fg_set(&app, 120, 36);
+    assert!(
+        fgs.contains(&t.neutral),
+        "zero ETF must use neutral color, got {:?}",
+        fgs
+    );
+}
+
+#[test]
+fn core_etf_missing_value_uses_pending() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.set_core_symbols(vec![Security::new(Market::Us, "SPY")]);
+    let t = theme::theme_by_name(ThemeName::HighContrast);
+    let fgs = render_core_fg_set(&app, 120, 36);
+    assert!(
+        fgs.contains(&t.pending),
+        "pending ETF must use pending color, got {:?}",
+        fgs
+    );
+}
+
+#[test]
+fn core_etf_symbol_remains_symbol_color() {
+    let app = app_with_core_quote("SPY", "754.95", "0.43");
+    let t = theme::theme_by_name(ThemeName::HighContrast);
+    let fgs = render_core_fg_set(&app, 120, 36);
+    assert!(
+        fgs.contains(&t.symbol),
+        "symbol must remain yellow, got {:?}",
+        fgs
+    );
+}
+
+#[test]
+fn core_etf_gain_loss_uses_selected_theme() {
+    for name in [
+        ThemeName::HighContrast,
+        ThemeName::Classic,
+        ThemeName::ColorblindSafe,
+    ] {
+        let app_pos = app_with_core_quote_theme("SPY", "754.95", "0.43", name);
+        let app_neg = app_with_core_quote_theme("IWM", "295.99", "-0.42", name);
+        let t = theme::theme_by_name(name);
+        let fgs_pos = render_core_fg_set(&app_pos, 120, 36);
+        let fgs_neg = render_core_fg_set(&app_neg, 120, 36);
+        assert!(
+            fgs_pos.contains(&t.positive),
+            "{:?} positive must use {:?}, got {:?}",
+            name,
+            t.positive,
+            fgs_pos
+        );
+        assert!(
+            fgs_neg.contains(&t.negative),
+            "{:?} negative must use {:?}, got {:?}",
+            name,
+            t.negative,
+            fgs_neg
+        );
+    }
 }
 
 #[test]
