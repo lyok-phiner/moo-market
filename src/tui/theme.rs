@@ -14,8 +14,7 @@ pub struct TuiTheme {
     pub pending: Color,
     pub border: Color,
     pub title: Color,
-    pub selected_fg: Color,
-    pub selected_bg: Color,
+    pub selection_marker: Color,
     pub warning: Color,
     pub error: Color,
     pub live: Color,
@@ -35,8 +34,7 @@ pub static HIGH_CONTRAST: TuiTheme = TuiTheme {
     pending: Color::Gray,
     border: Color::Gray,
     title: Color::LightCyan,
-    selected_fg: Color::White,
-    selected_bg: Color::Blue,
+    selection_marker: Color::Cyan,
     warning: Color::Yellow,
     error: Color::LightRed,
     live: Color::Green,
@@ -56,8 +54,7 @@ pub static CLASSIC: TuiTheme = TuiTheme {
     pending: Color::DarkGray,
     border: Color::DarkGray,
     title: Color::Cyan,
-    selected_fg: Color::White,
-    selected_bg: Color::DarkGray,
+    selection_marker: Color::Cyan,
     warning: Color::Yellow,
     error: Color::LightRed,
     live: Color::Green,
@@ -77,8 +74,7 @@ pub static COLORBLIND_SAFE: TuiTheme = TuiTheme {
     pending: Color::Gray,
     border: Color::Gray,
     title: Color::Cyan,
-    selected_fg: Color::White,
-    selected_bg: Color::Blue,
+    selection_marker: Color::LightCyan,
     warning: Color::Yellow,
     error: Color::LightRed,
     live: Color::LightCyan,
@@ -144,8 +140,10 @@ impl TuiTheme {
         Style::default().fg(self.title).add_modifier(Modifier::BOLD)
     }
 
-    pub fn selection_style(&self) -> Style {
-        Style::default().fg(self.selected_fg).bg(self.selected_bg)
+    pub fn selection_marker_style(&self) -> Style {
+        Style::default()
+            .fg(self.selection_marker)
+            .add_modifier(Modifier::BOLD)
     }
 
     pub fn warning_style(&self) -> Style {
@@ -189,13 +187,5 @@ impl TuiTheme {
 
     pub fn change_style_from_text(&self, value: &str) -> Style {
         self.change_style(value.trim().trim_end_matches('%').parse::<f64>().ok())
-    }
-
-    pub fn selected(&self, style: Style, is_selected: bool) -> Style {
-        if is_selected {
-            style.bg(self.selected_bg).add_modifier(Modifier::BOLD)
-        } else {
-            style
-        }
     }
 }

@@ -13,6 +13,8 @@ use crate::{
     PeriodRankResult,
 };
 
+use super::render_helpers::{format_selection_marker, SELECTION_MARKER_WIDTH};
+
 const RANK_WIDTH: usize = 4;
 const DETAIL_WIDTH: usize = 2;
 const MEMBER_WIDTH: usize = 2;
@@ -50,12 +52,9 @@ fn render_rows(
     let rows = result.entries.iter().enumerate().map(|(index, entry)| {
         let selected = app.period_rank_selected() == Some(index);
         let change_style = app.theme().change_style(Some(entry.change_ratio));
-        let row_style = if selected {
-            app.theme().selection_style()
-        } else {
-            Style::default()
-        };
+        let marker_style = app.theme().selection_marker_style();
         Row::new(vec![
+            Cell::from(format_selection_marker(selected)).style(marker_style),
             Cell::from(if app.rank_symbol_is_current_detail(&entry.security) {
                 "▶"
             } else {
@@ -75,20 +74,16 @@ fn render_rows(
                 ""
             })
             .style(app.theme().live_style()),
-            Cell::from(format_symbol(&entry.security))
-                .style(app.theme().selected(app.theme().symbol_style(), selected)),
-            Cell::from(right(&format_price(entry.current_price), LAST_WIDTH)).style(
-                app.theme()
-                    .selected(app.theme().primary_text_style(), selected),
-            ),
+            Cell::from(format_symbol(&entry.security)).style(app.theme().symbol_style()),
+            Cell::from(right(&format_price(entry.current_price), LAST_WIDTH))
+                .style(app.theme().primary_text_style()),
             Cell::from(right(&format_percent(entry.change_ratio), CHANGE_WIDTH))
-                .style(app.theme().selected(change_style, selected)),
+                .style(change_style),
             Cell::from(right(
                 &format_movement(app.period_rank_movement(&entry.security)),
                 MOVE_WIDTH,
             )),
         ])
-        .style(row_style)
     });
     let table = Table::new(rows, constraints())
         .header(header())
@@ -98,6 +93,7 @@ fn render_rows(
 
 fn header() -> Row<'static> {
     Row::new(vec![
+        Cell::from(""),
         Cell::from("▶"),
         Cell::from(right("#", RANK_WIDTH)),
         Cell::from("W"),
@@ -110,8 +106,9 @@ fn header() -> Row<'static> {
     .style(Style::default().add_modifier(Modifier::BOLD))
 }
 
-fn constraints() -> [Constraint; 8] {
+fn constraints() -> [Constraint; 9] {
     [
+        Constraint::Length(SELECTION_MARKER_WIDTH as u16),
         Constraint::Length(DETAIL_WIDTH as u16),
         Constraint::Length(RANK_WIDTH as u16),
         Constraint::Length(MEMBER_WIDTH as u16),

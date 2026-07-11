@@ -58,8 +58,7 @@ Precedence is built-in default, TOML, then environment. The default is `high_con
 | pending | Gray | DarkGray | Gray |
 | border | Gray | DarkGray | Gray |
 | title | LightCyan | Cyan | Cyan |
-| selected_fg | White | White | White |
-| selected_bg | Blue | DarkGray | Blue |
+| selection_marker | Cyan | Cyan | LightCyan |
 | warning | Yellow | Yellow | Yellow |
 | error | LightRed | LightRed | LightRed |
 | live | Green | Green | LightCyan |
@@ -75,10 +74,10 @@ Precedence is built-in default, TOML, then environment. The default is `high_con
 Symbol code uses `symbol`; price uses `primary_text`; signed percent uses `change_style`; missing values use `pending`; border/title use their roles.
 
 ### Watchlist
-Symbol uses `symbol`; last price uses `primary_text`; signed fields use `change_style`; W uses `membership`; LIVE uses `live`; selected rows use selection roles.
+Symbol uses `symbol`; last price uses `primary_text`; signed fields use `change_style`; selected rows use a fixed-width `› ● ` marker prefix styled with `selection_marker`; W uses `membership`; LIVE uses `live`.
 
 ### Rank
-Symbol uses `symbol`; signed 5m value uses `change_style`; movement retains arrows; NEW uses `new_item`; stale/error use warning/error.
+Symbol uses `symbol`; signed 5m value uses `change_style`; selected rows use a fixed-width `› ● ` marker prefix styled with `selection_marker`; movement retains arrows; NEW uses `new_item`; ▶ (detail owner) uses `detail_owner`; stale/error use warning/error.
 
 ### Selected Symbol Detail
 Symbol heading uses `symbol`; values use `primary_text`; gain/loss uses `change_style`; labels use `secondary_text`.
@@ -93,7 +92,7 @@ All ticker/security code presentation uses `TuiTheme::symbol_style()` unless a d
 
 ## Selection rules
 
-Use `selection_style()` for selected containers and `selected(base, selected)` when semantic foregrounds must remain visible.
+Selection is indicated by a fixed-width `› ● ` marker prefix in the first column, styled with `selection_marker_style()`. Unselected rows use four spaces to preserve column alignment. No background color, reverse-video, or row-wide foreground override is applied for selection. Per-column semantic colors (symbol, positive, negative, neutral, pending, membership, live, detail_owner, new_item) remain visible on selected rows.
 
 ## Border/title rules
 
@@ -105,7 +104,7 @@ Warning, error, live, membership, detail owner, and new item roles are semantic,
 
 ## Accessibility and non-color cues
 
-Color is supplementary. Preserve `+`/`-`, `↑`/`↓`, LIVE, W, ▶, Stale, Error, and NEW.
+Color is supplementary. Preserve `+`/`-`, `↑`/`↓`, LIVE, W, ▶, Stale, Error, NEW, and `› ● ` (selection marker).
 
 ## Forbidden patterns
 
@@ -114,6 +113,8 @@ Color is supplementary. Preserve `+`/`-`, `↑`/`↓`, LIVE, W, ▶, Stale, Erro
 - Renderer-local `ThemeName` matching or theme construction.
 - Renderer-local gain/loss branches.
 - Reusing an unrelated semantic role.
+- Selection background color, reverse-video, or row-wide foreground override.
+- Selection marker literals outside the constants in `render_helpers.rs`.
 
 Exceptions are limited to theme definitions, tests, or documented local decoration without an existing role.
 

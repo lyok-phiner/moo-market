@@ -37,8 +37,10 @@ fn all_builtin_themes_define_every_semantic_role() {
         assert_eq!(theme.change_style(Some(-1.0)).fg, Some(theme.negative));
         assert_eq!(theme.change_style(Some(0.0)).fg, Some(theme.neutral));
         assert_eq!(theme.change_style(None).fg, Some(theme.pending));
-        assert_eq!(theme.selection_style().fg, Some(theme.selected_fg));
-        assert_eq!(theme.selection_style().bg, Some(theme.selected_bg));
+        assert_eq!(
+            theme.selection_marker_style().fg,
+            Some(theme.selection_marker)
+        );
     }
 }
 
@@ -58,8 +60,7 @@ fn tui_theme_document_lists_builtin_themes_and_roles() {
         "pending",
         "border",
         "title",
-        "selected_fg",
-        "selected_bg",
+        "selection_marker",
         "warning",
         "error",
         "live",

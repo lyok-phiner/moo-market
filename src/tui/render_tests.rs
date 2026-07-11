@@ -121,26 +121,19 @@ fn watchlist_symbol_is_visually_emphasized() {
 #[test]
 fn selected_direction_styles_preserve_price_direction() {
     let theme = theme::theme_by_name(crate::config::ThemeName::HighContrast);
-    let positive = direction_style(theme, theme.positive, true);
-    let negative = direction_style(theme, theme.negative, true);
-    let neutral = direction_style(theme, theme.neutral, false);
+    let positive = direction_style(theme, theme.positive);
+    let negative = direction_style(theme, theme.negative);
+    let neutral = direction_style(theme, theme.neutral);
     assert_eq!(positive.fg, Some(theme.positive));
     assert_eq!(negative.fg, Some(theme.negative));
     assert_eq!(neutral.fg, Some(theme.neutral));
-    assert_eq!(positive.bg, Some(theme.selected_bg));
-    assert!(positive.add_modifier.contains(Modifier::BOLD));
 }
 
 #[test]
 fn price_flash_styles_add_bounded_accent_without_replacing_color() {
     let theme = theme::theme_by_name(crate::config::ThemeName::HighContrast);
-    let up = price_style(theme, theme.positive, Some(PriceFlashDirection::Up), false);
-    let down = price_style(
-        theme,
-        theme.negative,
-        Some(PriceFlashDirection::Down),
-        false,
-    );
+    let up = price_style(theme, theme.positive, Some(PriceFlashDirection::Up));
+    let down = price_style(theme, theme.negative, Some(PriceFlashDirection::Down));
     assert_eq!(up.fg, Some(theme.positive));
     assert_eq!(down.fg, Some(theme.negative));
     assert!(up.add_modifier.contains(Modifier::UNDERLINED));

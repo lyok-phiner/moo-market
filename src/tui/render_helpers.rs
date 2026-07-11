@@ -2,8 +2,20 @@ use ratatui::style::{Color, Modifier, Style};
 
 use crate::tui::{app::App, price_flash::PriceFlashDirection, theme};
 
+pub(crate) const SELECTION_MARKER_WIDTH: usize = 4;
+pub(crate) const SELECTED_PREFIX: &str = "\u{203a} ● ";
+pub(crate) const UNSELECTED_PREFIX: &str = "    ";
+
 pub(super) fn right(value: &str, width: usize) -> String {
     format!("{value:>width$}")
+}
+
+pub(crate) fn format_selection_marker(selected: bool) -> &'static str {
+    if selected {
+        SELECTED_PREFIX
+    } else {
+        UNSELECTED_PREFIX
+    }
 }
 pub(super) fn format_change_percent(value: &str) -> String {
     if value == "-" || value == "--" {
@@ -21,16 +33,15 @@ pub(super) fn change_color(theme: &theme::TuiTheme, value: &str) -> Color {
         .fg
         .unwrap_or(theme.pending)
 }
-pub(super) fn direction_style(theme: &theme::TuiTheme, color: Color, selected: bool) -> Style {
-    theme.selected(Style::default().fg(color), selected)
+pub(super) fn direction_style(_theme: &theme::TuiTheme, color: Color) -> Style {
+    Style::default().fg(color)
 }
 pub(super) fn price_style(
     theme: &theme::TuiTheme,
     color: Color,
     flash: Option<PriceFlashDirection>,
-    selected: bool,
 ) -> Style {
-    let mut style = direction_style(theme, color, selected);
+    let mut style = direction_style(theme, color);
     style = match flash {
         Some(PriceFlashDirection::Up) => style.add_modifier(Modifier::UNDERLINED),
         Some(PriceFlashDirection::Down) => style.add_modifier(Modifier::ITALIC),

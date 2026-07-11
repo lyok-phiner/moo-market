@@ -148,6 +148,7 @@ fn render_loaded_content(
         frame.render_widget(empty, upper_chunks[0]);
     } else {
         let header = Row::new(vec![
+            Cell::from(""),
             Cell::from("Symbol"),
             Cell::from(right("Last", LAST_WIDTH)),
             Cell::from(right("Change%", CHANGE_RATE_WIDTH)),
@@ -158,31 +159,26 @@ fn render_loaded_content(
         let rows = visible_rows.iter().enumerate().map(|(index, row)| {
             let selected = index == app.selected();
             let color = change_color(app.theme(), &row.change_rate);
-            let row_style = if selected {
-                app.theme().selection_style()
-            } else {
-                Style::default()
-            };
-            let symbol_style = app.theme().selected(app.theme().symbol_style(), selected);
+            let marker_style = app.theme().selection_marker_style();
             Row::new(vec![
-                Cell::from(row.symbol.clone()).style(symbol_style),
+                Cell::from(format_selection_marker(selected)).style(marker_style),
+                Cell::from(row.symbol.clone()).style(app.theme().symbol_style()),
                 Cell::from(right(&row.last, LAST_WIDTH)).style(price_style(
                     app.theme(),
                     color,
                     app.price_flash_direction(&row.symbol, now),
-                    selected,
                 )),
                 Cell::from(right(
                     &format_change_percent(&row.change_rate),
                     CHANGE_RATE_WIDTH,
                 ))
-                .style(direction_style(app.theme(), color, selected)),
+                .style(direction_style(app.theme(), color)),
             ])
-            .style(row_style)
         });
         let table = Table::new(
             rows,
             [
+                Constraint::Length(SELECTION_MARKER_WIDTH as u16),
                 Constraint::Min(14),
                 Constraint::Length(LAST_WIDTH as u16),
                 Constraint::Length(CHANGE_RATE_WIDTH as u16),
