@@ -226,8 +226,10 @@ impl DaemonStartup {
 
         // Register the push receiver before requesting core subscriptions. OpenD's
         // is_first_push response can arrive during each subscription request.
-        service.start_push_router();
-        tracing::info!("L4 push router started");
+        let push_routers = service
+            .start_push_routers()
+            .await
+            .ok_or_else(|| MooError::Internal("push routers already started".into()))?;
 
         let core_symbol_count = service.register_core_symbols(&core_symbols).await?;
         tracing::info!(
@@ -320,6 +322,8 @@ impl DaemonStartup {
         }
 
         tracing::info!("shutdown started");
+        push_routers.stop().await;
+        tracing::info!("OpenD push routers stopped");
         stop_drain_task(
             "BasicQuote",
             basic_quote_unsub_shutdown_tx,

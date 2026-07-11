@@ -11,7 +11,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("init_connect={:?}", init);
 
     let service = DaemonService::new(Arc::clone(&client), "data/phase003-live-subscriptions.json");
-    service.start_push_router();
+    let _push_routers = service.start_push_routers().await.expect("push routers");
 
     let security = Security::new(Market::Hk, "00700");
 

@@ -223,6 +223,11 @@ pub struct BasicQuoteStream {
 }
 
 impl BasicQuoteStream {
+    #[doc(hidden)]
+    pub fn from_packet_receiver(inner: broadcast::Receiver<OpendPacket>) -> Self {
+        Self { inner }
+    }
+
     pub async fn recv(&mut self) -> Result<BasicQuote, MooError> {
         loop {
             let packet = self

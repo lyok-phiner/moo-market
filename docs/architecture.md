@@ -112,8 +112,10 @@ DaemonStartup::resolve
  -> connect OpenD -> InitConnect
  -> configure/load Watchlist and persisted intent
  -> market-state-gated startup acquisition
+ -> synchronously register all supported transport push receivers
+ -> spawn routers and confirm PushRouters readiness
  -> register one daemon-owned BasicQuote lease per core symbol
- -> start push router and delayed-unsubscribe drain tasks
+ -> start delayed-unsubscribe drain tasks
  -> bind IPC socket
 
 TUI startup/reconnect
@@ -135,6 +137,8 @@ SIGTERM/Ctrl-C
  -> remove the IPC socket
  -> exit cleanly
 ```
+
+Push consumers are established before subscriptions that may trigger first-push packets. `start_push_routers` creates the BasicQuote receiver and every supported packet receiver synchronously before spawning tasks and returning the lifecycle-owned `PushRouters` readiness handle. Core and later IPC/session subscriptions therefore cannot precede receiver readiness. The handle prevents duplicate startup and owns router shutdown; a future OpenD reconnect must establish or retain this readiness before resubscribing.
 
 Core registration intentionally does not call `GetBasicQot`: the initial core display comes from the daemon push cache through `GetSymbolView`, and ongoing values remain push-driven. A session owns at most one event-forwarding task; broadcast lag resumes that same consumer instead of creating a replacement.
 

@@ -20,7 +20,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "data/phase004-live-subscriptions.json",
         Duration::from_secs(60),
     ));
-    service.start_push_router();
+    let _push_routers = service.start_push_routers().await.expect("push routers");
 
     let socket_path = PathBuf::from("/tmp/moo-phase004-live.sock");
     let server = IpcServer::new(

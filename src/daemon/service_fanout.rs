@@ -18,33 +18,65 @@ use crate::opend::{
 
 use super::{DaemonEvent, DaemonService, Inner};
 
+pub struct PushRouters {
+    tasks: Vec<tokio::task::JoinHandle<()>>,
+}
+
+impl PushRouters {
+    pub async fn stop(mut self) {
+        for task in self.tasks.drain(..) {
+            task.abort();
+            let _ = task.await;
+        }
+    }
+}
+
+impl Drop for PushRouters {
+    fn drop(&mut self) {
+        for task in self.tasks.drain(..) {
+            task.abort();
+        }
+    }
+}
+
 impl DaemonService {
-    pub fn start_push_router(&self) {
-        let client = Arc::clone(&self.client);
-        let inner = Arc::clone(&self.inner);
-        tokio::spawn(async move {
-            {
-                let mut inner = inner.lock().await;
-                if inner.push_router_started {
-                    tracing::debug!("daemon push router already started");
-                    return;
-                }
-                inner.push_router_started = true;
+    /// Establish every supported push receiver before returning readiness.
+    /// OpenD subscriptions may trigger immediate first-push packets, so callers
+    /// must await this method before sending any subscription request.
+    pub async fn start_push_routers(&self) -> Option<PushRouters> {
+        {
+            let mut inner = self.inner.lock().await;
+            if inner.push_router_started {
+                tracing::debug!("daemon push routers already started");
+                return None;
             }
-            let stream = client.subscribe_push_stream();
-            // Spawn per-feed push listeners using the shared packet broadcast
-            for (name, proto_id) in &[
-                ("OrderBook", QOT_UPDATE_ORDER_BOOK_PROTO_ID),
-                ("Ticker", QOT_UPDATE_TICKER_PROTO_ID),
-                ("Kline", QOT_UPDATE_KL_PROTO_ID),
-                ("Timeline", QOT_UPDATE_RT_PROTO_ID),
-            ] {
-                let rx = stream.subscribe_packets();
-                let st = Arc::clone(&inner);
-                spawn_feed_listener(rx, st, name, *proto_id);
-            }
-            run_push_router(stream, inner).await;
-        });
+            inner.push_router_started = true;
+        }
+
+        // Receiver creation is synchronous. All receivers are registered on the
+        // transport broadcast before any router task is spawned or readiness is returned.
+        let stream = self.client.subscribe_push_stream();
+        let mut tasks = Vec::new();
+        for (name, proto_id) in &[
+            ("OrderBook", QOT_UPDATE_ORDER_BOOK_PROTO_ID),
+            ("Ticker", QOT_UPDATE_TICKER_PROTO_ID),
+            ("Kline", QOT_UPDATE_KL_PROTO_ID),
+            ("Timeline", QOT_UPDATE_RT_PROTO_ID),
+        ] {
+            let rx = stream.subscribe_packets();
+            tasks.push(spawn_feed_listener(
+                rx,
+                Arc::clone(&self.inner),
+                name,
+                *proto_id,
+            ));
+        }
+        tasks.push(tokio::spawn(run_push_router(
+            stream,
+            Arc::clone(&self.inner),
+        )));
+        tracing::info!(router_task_count = tasks.len(), "OpenD push routers ready");
+        Some(PushRouters { tasks })
     }
 }
 

@@ -430,7 +430,9 @@ impl DaemonWatchlistClient for FakeQuoteClient {
 impl DaemonQuoteClient for FakeQuoteClient {
     fn subscribe_push_stream(&self) -> BasicQuoteStream {
         self.push_stream_calls.fetch_add(1, Ordering::SeqCst);
-        panic!("fake push stream is not readable in unit tests")
+        let (tx, rx) = tokio::sync::broadcast::channel(16);
+        std::mem::forget(tx);
+        BasicQuoteStream::from_packet_receiver(rx)
     }
 
     fn subscribe<'a>(
@@ -4416,6 +4418,29 @@ fn make_item(security: Security, sec_type: WatchlistSecurityType, eligible: bool
 }
 
 #[tokio::test]
+async fn basic_quote_router_is_ready_before_core_subscription() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    let routers = service
+        .start_push_routers()
+        .await
+        .expect("router readiness");
+    service
+        .register_core_symbols(&[Security::new(Market::Us, "SPY")])
+        .await
+        .expect("core registration");
+
+    assert_eq!(fake.push_stream_call_count(), 1);
+    assert_eq!(fake.subscribe_calls.lock().await.len(), 1);
+    routers.stop().await;
+}
+
+#[tokio::test]
 async fn start_push_router_is_idempotent() {
     let fake = Arc::new(FakeQuoteClient::default());
     let service = DaemonService::with_quote_client(
@@ -4424,11 +4449,11 @@ async fn start_push_router_is_idempotent() {
         Duration::from_secs(60),
     );
 
-    service.start_push_router();
-    service.start_push_router();
-    tokio::task::yield_now().await;
+    let routers = service.start_push_routers().await.expect("first start");
+    assert!(service.start_push_routers().await.is_none());
 
     assert_eq!(fake.push_stream_call_count(), 1);
+    routers.stop().await;
 }
 
 #[tokio::test]
