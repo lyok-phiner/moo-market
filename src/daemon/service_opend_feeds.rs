@@ -48,9 +48,17 @@ impl DaemonService {
         {
             let inner = self.inner.lock().await;
             if inner.basic_quote_opend_subscribed.contains(security) {
+                tracing::debug!(
+                    symbol = %crate::api::helpers::format_symbol(security),
+                    "BasicQuote OpenD subscription already effective"
+                );
                 return;
             }
         }
+        tracing::debug!(
+            symbol = %crate::api::helpers::format_symbol(security),
+            "BasicQuote OpenD subscribe requested"
+        );
         match self
             .client
             .subscribe(vec![security.clone()], vec![SubType::Basic])
@@ -61,6 +69,10 @@ impl DaemonService {
                 inner.basic_quote_opend_subscribed.insert(security.clone());
                 inner.basic_quote_subscribe_failed.remove(security);
                 inner.stats.opend_subscribe_requests += 1;
+                tracing::debug!(
+                    symbol = %crate::api::helpers::format_symbol(security),
+                    "BasicQuote OpenD subscribe accepted"
+                );
             }
             Err(err) => {
                 self.inner

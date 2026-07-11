@@ -43,10 +43,16 @@ pub(super) async fn handle_get_symbol_view(
     symbol: Security,
 ) -> Result<(), MooError> {
     tracing::info!(?request_id, symbol = ?symbol, "IPC GetSymbolView request");
+    let view = service.symbol_view(symbol).await;
+    tracing::debug!(
+        symbol = %crate::api::helpers::format_symbol(&view.symbol),
+        cache_hit = view.quote.is_some(),
+        "IPC GetSymbolView cache result"
+    );
     outbound
         .send(IpcMessage::Response(IpcResponse::SymbolView {
             request_id,
-            view: service.symbol_view(symbol).await,
+            view,
         }))
         .await
         .map_err(|_| MooError::Internal("outbound channel closed".into()))

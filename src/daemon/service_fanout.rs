@@ -124,7 +124,16 @@ impl FanoutState for Inner {
 
     fn route_basic_quote(&mut self, quote: BasicQuote) -> Vec<mpsc::Sender<DaemonEvent>> {
         let security = quote.security.clone();
+        tracing::debug!(
+            symbol = %crate::api::helpers::format_symbol(&security),
+            "BasicQuote push received"
+        );
         self.snapshots.update(quote);
+        tracing::debug!(
+            symbol = %crate::api::helpers::format_symbol(&security),
+            cache_hit = self.snapshots.get(&security).is_some(),
+            "BasicQuote cache updated"
+        );
 
         // Emit IpcEvent::SymbolViewUpdated for symbols with active BasicQuote GUI lease
         if self
@@ -139,7 +148,12 @@ impl FanoutState for Inner {
                 self.timeline_cache.contains_key(&security),
                 |feed| self.feed_leases.has_active_lease(&security, feed),
             );
-            let _ = self.event_broadcast.send(IpcEvent::SymbolViewUpdated(view));
+            let receiver_count = self.event_broadcast.send(IpcEvent::SymbolViewUpdated(view));
+            tracing::debug!(
+                symbol = %crate::api::helpers::format_symbol(&security),
+                receiver_count = receiver_count.unwrap_or(0),
+                "SymbolViewUpdated emitted"
+            );
         }
 
         self.table

@@ -14,6 +14,11 @@ use super::DaemonService;
 impl DaemonService {
     pub async fn register_core_symbols(&self, symbols: &[Security]) -> Result<usize, MooError> {
         for security in symbols {
+            tracing::debug!(
+                symbol = %crate::api::helpers::format_symbol(security),
+                owner = "CoreSymbols",
+                "core BasicQuote lease acquisition requested"
+            );
             self.ensure_symbol_feeds_for_impl(
                 FeedLeaseOwner::CoreSymbols,
                 security.clone(),

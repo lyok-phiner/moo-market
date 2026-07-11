@@ -224,14 +224,16 @@ impl DaemonStartup {
             }
         }
 
+        // Register the push receiver before requesting core subscriptions. OpenD's
+        // is_first_push response can arrive during each subscription request.
+        service.start_push_router();
+        tracing::info!("L4 push router started");
+
         let core_symbol_count = service.register_core_symbols(&core_symbols).await?;
         tracing::info!(
             core_symbol_count,
             "core_symbols registered through Live-First BasicQuote path"
         );
-
-        service.start_push_router();
-        tracing::info!("L4 push router started");
 
         let (basic_quote_unsub_shutdown_tx, basic_quote_unsub_shutdown_rx) =
             tokio::sync::watch::channel(false);

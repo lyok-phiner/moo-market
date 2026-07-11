@@ -115,12 +115,26 @@ impl App {
             return false;
         }
         let Some(current) = self.core_quotes.get_mut(&view.symbol) else {
+            tracing::debug!(
+                symbol = %crate::api::helpers::format_symbol(&view.symbol),
+                "TUI core quote did not match configured full Security identity"
+            );
             return false;
         };
         let quote = match &view.quote {
             Some(q) => q,
-            None => return false,
+            None => {
+                tracing::debug!(
+                    symbol = %crate::api::helpers::format_symbol(&view.symbol),
+                    "TUI core quote matched but had no quote"
+                );
+                return false;
+            }
         };
+        tracing::debug!(
+            symbol = %crate::api::helpers::format_symbol(&view.symbol),
+            "TUI core quote matched configured full Security identity"
+        );
         let new_price = quote.last_price.as_deref().map(format_display_price);
         let new_pct = quote.change_rate.as_deref().map(format_percent);
         let new_live = new_price.is_some();
