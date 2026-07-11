@@ -430,3 +430,77 @@ fn sustained_reload_cycles_do_not_accumulate_stale_events() {
     assert_eq!(app.current_model().unwrap().rows[0].symbol, "US.NVDA");
     assert_eq!(app.current_model().unwrap().rows[0].last, "--");
 }
+
+fn us_spy() -> Security {
+    Security::new(Market::Us, "SPY")
+}
+
+fn spy_symbol_view(price: &str, update_time: &str) -> SymbolView {
+    SymbolView {
+        symbol: us_spy(),
+        display: SymbolDisplay {
+            market: "US".to_string(),
+            code: "SPY".to_string(),
+            name: Some("SPY".to_string()),
+            label: "US.SPY".to_string(),
+        },
+        quote: Some(QuoteView {
+            last_price: Some(price.to_string()),
+            open_price: Some("621.000000".to_string()),
+            high_price: Some("625.000000".to_string()),
+            low_price: Some("620.000000".to_string()),
+            prev_close_price: Some("620.000000".to_string()),
+            volume: Some(100000),
+            turnover: Some("62100000.000000".to_string()),
+            change: Some("1.300000".to_string()),
+            change_rate: Some("0.210000".to_string()),
+            update_time: Some(update_time.to_string()),
+        }),
+        feed_status: SymbolFeedStatus {
+            basic_quote: FeedDataStatus::Live,
+            order_book: FeedDataStatus::NotRequested,
+            ticker: FeedDataStatus::NotRequested,
+            timeline: FeedDataStatus::NotRequested,
+            kline: Vec::new(),
+        },
+        freshness: None,
+        warnings: Vec::new(),
+    }
+}
+
+#[test]
+fn live_symbol_view_updates_core_quote() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.set_core_symbols(vec![us_spy()]);
+    let spy_quote = app.core_quote(&us_spy()).cloned().unwrap();
+    assert!(spy_quote.last_price.is_none());
+
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(spy_symbol_view(
+            "621.30",
+            "2026-07-10 12:00:00",
+        ))),
+    );
+    let spy_quote = app.core_quote(&us_spy()).cloned().unwrap();
+    assert_eq!(spy_quote.last_price.as_deref(), Some("621.30"));
+}
+
+#[test]
+fn core_quote_survives_membership_reload() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.set_core_symbols(vec![us_spy()]);
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(spy_symbol_view(
+            "621.30",
+            "2026-07-10 12:00:00",
+        ))),
+    );
+    app.set_core_symbols(vec![us_spy()]);
+    let spy_quote = app.core_quote(&us_spy()).cloned().unwrap();
+    assert!(
+        spy_quote.last_price.is_none(),
+        "reload resets core quotes to pending"
+    );
+}

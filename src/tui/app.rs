@@ -139,6 +139,21 @@ impl App {
         }
     }
 
+    /// Fetch cached daemon BasicQuote views for core symbols (one-shot).
+    /// This populates the panel immediately so it does not wait for the next push event.
+    pub fn refresh_core_quotes(&mut self) {
+        for security in self.core_symbols.clone() {
+            match self.client.load_cached_symbol_view(security) {
+                Ok(view) => {
+                    self.update_core_quote(&view);
+                }
+                Err(err) => {
+                    tracing::warn!(?err, "failed to fetch cached core symbol view");
+                }
+            }
+        }
+    }
+
     pub fn data_integrity_snapshot(&self) -> DataIntegritySnapshot {
         self.data_integrity.snapshot()
     }

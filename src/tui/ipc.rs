@@ -144,6 +144,27 @@ impl TuiIpcClient {
     pub fn start_live_watchlist_updates(&self, securities: Vec<Security>) -> TuiLiveUpdates {
         ipc_live::start_live_watchlist_updates(self.socket_path.clone(), self.codec, securities)
     }
+    pub fn load_cached_symbol_view(&self, symbol: Security) -> Result<crate::SymbolView, String> {
+        let socket_path = self.socket_path.clone();
+        let codec = self.codec;
+        with_ipc_runtime(|rt| {
+            rt.block_on(async move {
+                match send_recv(
+                    &socket_path,
+                    &codec,
+                    IpcRequest::GetSymbolView {
+                        request_id: Some(9000),
+                        symbol,
+                    },
+                )
+                .await?
+                {
+                    IpcResponse::SymbolView { view, .. } => Ok(view),
+                    other => Err(format!("unexpected GetSymbolView response: {other:?}")),
+                }
+            })
+        })
+    }
     pub fn load_watchlist_membership(
         &self,
         group_name: Option<String>,

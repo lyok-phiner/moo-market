@@ -49,6 +49,9 @@ impl App {
                 self.clamp_selection_to_filtered();
                 self.clear_secondary_feeds();
                 self.restart_live_updates_for_current_model();
+                // Fetch cached BasicQuote views for core symbols so the panel
+                // populates immediately without waiting for the next market push.
+                self.refresh_core_quotes();
             }
             Err(message) => {
                 self.stop_live_updates();

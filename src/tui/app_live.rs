@@ -110,7 +110,7 @@ impl App {
         }
     }
 
-    fn update_core_quote(&mut self, view: &crate::SymbolView) -> bool {
+    pub(super) fn update_core_quote(&mut self, view: &crate::SymbolView) -> bool {
         if self.core_symbols.is_empty() {
             return false;
         }
