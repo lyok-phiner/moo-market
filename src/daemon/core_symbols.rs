@@ -1,7 +1,5 @@
 use crate::{Market, MooError, Security};
 
-use super::DaemonRuntimeConfig;
-
 pub const DEFAULT_CORE_SYMBOLS: &str = "US.SPY,US.QQQ,US.IWM,US.IWB";
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -26,10 +24,9 @@ pub fn parse_core_symbols(value: &str) -> Result<Vec<Security>, MooError> {
     for raw in value.split(',') {
         let entry = raw.trim();
         if entry.is_empty() {
-            return Err(MooError::InvalidConfig(format!(
-                "{} contains an empty entry",
-                DaemonRuntimeConfig::CORE_SYMBOLS_ENV
-            )));
+            return Err(MooError::InvalidConfig(
+                "MOO_CORE_SYMBOLS contains an empty entry".into(),
+            ));
         }
         let Some((market, code)) = entry.split_once('.') else {
             return Err(MooError::InvalidConfig(format!(

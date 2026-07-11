@@ -7,6 +7,7 @@ use crate::{Market, MooError, Security};
 /// Root configuration model for the moo project.
 /// Loaded from TOML config file (optional) with environment variable overrides.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
 pub struct AppConfig {
     #[serde(default)]
     pub daemon: DaemonConfig,
@@ -15,6 +16,7 @@ pub struct AppConfig {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct DaemonConfig {
     /// OpenD host (env: MOO_OPEND_HOST)
     #[serde(default = "default_opend_host")]
@@ -40,6 +42,7 @@ pub struct DaemonConfig {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct MarketDataConfig {
     /// Always-subscribed core symbols (env: MOO_CORE_SYMBOLS).
     /// Comma-separated market-qualified symbols: "US.SPY,US.QQQ,..."
@@ -124,67 +127,113 @@ pub fn resolve_config_path() -> Result<Option<PathBuf>, MooError> {
     }
 }
 
-/// Load AppConfig from file, merging environment overrides.
-pub fn load_app_config() -> Result<AppConfig, MooError> {
-    let mut config = AppConfig::default();
+#[derive(Debug, Default)]
+pub struct AppConfigOverrides {
+    pub opend_host: Option<String>,
+    pub opend_port: Option<String>,
+    pub ipc_socket_path: Option<String>,
+    pub subscription_state_path: Option<String>,
+    pub connect_timeout_ms: Option<String>,
+    pub request_timeout_ms: Option<String>,
+    pub log_level: Option<String>,
+    pub core_symbols: Option<String>,
+}
 
-    if let Some(path) = resolve_config_path()? {
-        let content = std::fs::read_to_string(&path).map_err(|e| {
-            MooError::InvalidConfig(format!(
-                "failed to read config file {}: {e}",
-                path.display()
-            ))
-        })?;
-        config = toml::from_str(&content).map_err(|e| {
-            MooError::InvalidConfig(format!(
-                "failed to parse config file {}: {e}",
-                path.display()
-            ))
-        })?;
-    }
-
-    // Environment overrides
-    if let Ok(val) = std::env::var("MOO_OPEND_HOST") {
-        config.daemon.opend_host = val;
-    }
-    if let Ok(val) = std::env::var("MOO_OPEND_PORT") {
-        config.daemon.opend_port = val
-            .parse::<u16>()
-            .map_err(|_| MooError::InvalidConfig("MOO_OPEND_PORT must be u16".into()))?;
-    }
-    if let Ok(val) = std::env::var("MOO_IPC_SOCKET_PATH") {
-        config.daemon.ipc_socket_path = PathBuf::from(val);
-    }
-    if let Ok(val) = std::env::var("MOO_SUBSCRIPTION_STATE_PATH") {
-        config.daemon.subscription_state_path = PathBuf::from(val);
-    }
-    if let Ok(val) = std::env::var("MOO_CONNECT_TIMEOUT_MS") {
-        config.daemon.connect_timeout_ms = val
-            .parse::<u64>()
-            .map_err(|_| MooError::InvalidConfig("MOO_CONNECT_TIMEOUT_MS must be u64".into()))?;
-    }
-    if let Ok(val) = std::env::var("MOO_REQUEST_TIMEOUT_MS") {
-        config.daemon.request_timeout_ms = val
-            .parse::<u64>()
-            .map_err(|_| MooError::InvalidConfig("MOO_REQUEST_TIMEOUT_MS must be u64".into()))?;
-    }
-    if let Ok(val) = std::env::var("MOO_LOG_LEVEL").or_else(|_| std::env::var("RUST_LOG")) {
-        config.daemon.log_level = val;
-    }
-    if let Ok(val) = std::env::var("MOO_CORE_SYMBOLS") {
-        if val.trim().is_empty() {
-            config.market_data.core_symbols = Vec::new();
-        } else {
-            config.market_data.core_symbols = val
-                .split(',')
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .collect();
+impl AppConfigOverrides {
+    fn from_env() -> Self {
+        Self {
+            opend_host: std::env::var("MOO_OPEND_HOST").ok(),
+            opend_port: std::env::var("MOO_OPEND_PORT").ok(),
+            ipc_socket_path: std::env::var("MOO_IPC_SOCKET_PATH").ok(),
+            subscription_state_path: std::env::var("MOO_SUBSCRIPTION_STATE_PATH").ok(),
+            connect_timeout_ms: std::env::var("MOO_CONNECT_TIMEOUT_MS").ok(),
+            request_timeout_ms: std::env::var("MOO_REQUEST_TIMEOUT_MS").ok(),
+            log_level: std::env::var("MOO_LOG_LEVEL")
+                .or_else(|_| std::env::var("RUST_LOG"))
+                .ok(),
+            core_symbols: std::env::var("MOO_CORE_SYMBOLS").ok(),
         }
     }
+}
 
+pub fn load_app_config() -> Result<AppConfig, MooError> {
+    let path = resolve_config_path()?;
+    load_app_config_from(
+        path.as_deref(),
+        path.is_some(),
+        AppConfigOverrides::from_env(),
+    )
+}
+
+pub fn load_app_config_from(
+    path: Option<&std::path::Path>,
+    required: bool,
+    overrides: AppConfigOverrides,
+) -> Result<AppConfig, MooError> {
+    let mut config = AppConfig::default();
+    if let Some(path) = path {
+        if path.exists() {
+            let content = std::fs::read_to_string(path).map_err(|e| {
+                MooError::InvalidConfig(format!(
+                    "failed to read config file {}: {e}",
+                    path.display()
+                ))
+            })?;
+            config = toml::from_str(&content).map_err(|e| {
+                MooError::InvalidConfig(format!(
+                    "failed to parse config file {}: {e}",
+                    path.display()
+                ))
+            })?;
+        } else if required {
+            return Err(MooError::InvalidConfig(format!(
+                "config file {} does not exist",
+                path.display()
+            )));
+        }
+    }
+    apply_overrides(&mut config, overrides)?;
     config.validate()?;
     Ok(config)
+}
+
+fn apply_overrides(config: &mut AppConfig, values: AppConfigOverrides) -> Result<(), MooError> {
+    if let Some(value) = values.opend_host {
+        config.daemon.opend_host = value;
+    }
+    if let Some(value) = values.opend_port {
+        config.daemon.opend_port = value
+            .parse()
+            .map_err(|_| MooError::InvalidConfig("MOO_OPEND_PORT must be u16".into()))?;
+    }
+    if let Some(value) = values.ipc_socket_path {
+        config.daemon.ipc_socket_path = value.into();
+    }
+    if let Some(value) = values.subscription_state_path {
+        config.daemon.subscription_state_path = value.into();
+    }
+    if let Some(value) = values.connect_timeout_ms {
+        config.daemon.connect_timeout_ms = value
+            .parse()
+            .map_err(|_| MooError::InvalidConfig("MOO_CONNECT_TIMEOUT_MS must be u64".into()))?;
+    }
+    if let Some(value) = values.request_timeout_ms {
+        config.daemon.request_timeout_ms = value
+            .parse()
+            .map_err(|_| MooError::InvalidConfig("MOO_REQUEST_TIMEOUT_MS must be u64".into()))?;
+    }
+    if let Some(value) = values.log_level {
+        config.daemon.log_level = value;
+    }
+    if let Some(value) = values.core_symbols {
+        config.market_data.core_symbols = value
+            .split(',')
+            .map(str::trim)
+            .filter(|symbol| !symbol.is_empty())
+            .map(ToOwned::to_owned)
+            .collect();
+    }
+    Ok(())
 }
 
 impl AppConfig {
@@ -221,6 +270,23 @@ impl AppConfig {
         }
         if self.daemon.opend_host.trim().is_empty() {
             return Err(MooError::InvalidConfig("opend_host is empty".into()));
+        }
+        if self.daemon.ipc_socket_path.as_os_str().is_empty() {
+            return Err(MooError::InvalidConfig("ipc_socket_path is empty".into()));
+        }
+        if self.daemon.subscription_state_path.as_os_str().is_empty() {
+            return Err(MooError::InvalidConfig(
+                "subscription_state_path is empty".into(),
+            ));
+        }
+        if !matches!(
+            self.daemon.log_level.trim().to_ascii_lowercase().as_str(),
+            "trace" | "debug" | "info" | "warn" | "error"
+        ) {
+            return Err(MooError::InvalidConfig(format!(
+                "invalid log_level {:?}: expected trace, debug, info, warn, or error",
+                self.daemon.log_level
+            )));
         }
         if self.daemon.connect_timeout_ms == 0 || self.daemon.request_timeout_ms == 0 {
             return Err(MooError::InvalidConfig("timeouts must be non-zero".into()));

@@ -23,10 +23,18 @@ async fn main() {
 }
 
 async fn run() -> Result<(), MooError> {
-    let opend_config = MooConfig::from_env()?;
-    let runtime_config = DaemonRuntimeConfig::from_env()?;
     let app_config = load_app_config()?;
-    init_logging(&app_config.daemon.log_level)?;
+    let opend_config = MooConfig {
+        opend_host: app_config.daemon.opend_host.clone(),
+        opend_port: app_config.daemon.opend_port,
+        connect_timeout_ms: app_config.daemon.connect_timeout_ms,
+        request_timeout_ms: app_config.daemon.request_timeout_ms,
+    };
+    let mut runtime_config = DaemonRuntimeConfig::from_env()?;
+    runtime_config.ipc_socket_path = app_config.daemon.ipc_socket_path.clone();
+    runtime_config.subscription_state_path = app_config.daemon.subscription_state_path.clone();
+    runtime_config.log_level = app_config.daemon.log_level.clone();
+    init_logging(&runtime_config.log_level)?;
 
     let core_symbols = app_config.core_symbols_securities();
 
@@ -34,8 +42,6 @@ async fn run() -> Result<(), MooError> {
     tracing::info!(
         opend_host = %opend_config.opend_host,
         opend_port = opend_config.opend_port,
-        ipc_socket_path = %runtime_config.ipc_socket_path.display(),
-        subscription_state_path = %runtime_config.subscription_state_path.display(),
         ipc_socket_path = %runtime_config.ipc_socket_path.display(),
         subscription_state_path = %runtime_config.subscription_state_path.display(),
         bootstrap_source = ?runtime_config.bootstrap_source,

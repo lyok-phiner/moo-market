@@ -2,8 +2,10 @@
 # Default path: config/moo.toml
 # Override: MOO_CONFIG_PATH=/path/to/config.toml
 #
-# Environment variables override file values.
+# Precedence: built-in defaults < this file < environment variables.
+# MOO_CONFIG_PATH selects a non-default file.
 # If no config file is found, built-in defaults are used.
+# Configuration changes require a daemon restart.
 
 [daemon]
 # OpenD host and port
@@ -30,5 +32,7 @@ request_timeout_ms = 10000
 # independent of active Watchlist membership.
 # Format: market-qualified symbols, comma-separated in TOML array.
 # Environment override: MOO_CORE_SYMBOLS=US.SPY,US.QQQ,US.IWM,US.IWB
-# Set to empty array or empty env var to disable.
+# MOO_CORE_SYMBOLS overrides this array.
+# Set to an empty array, or set MOO_CORE_SYMBOLS to an empty value, to disable.
+# Changes require a daemon restart.
 core_symbols = ["US.SPY", "US.QQQ", "US.IWM", "US.IWB"]

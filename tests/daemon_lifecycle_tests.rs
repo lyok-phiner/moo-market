@@ -1273,12 +1273,11 @@ fn core_symbols_reject_invalid_entries() {
 }
 
 #[test]
-fn core_symbols_env_override_is_parsed() {
+fn daemon_runtime_config_does_not_read_core_symbols_env() {
     let _guard = env_lock();
-    std::env::set_var("MOO_CORE_SYMBOLS", "US.SPY, US.QQQ");
-    let config = DaemonRuntimeConfig::from_env().unwrap();
+    std::env::set_var("MOO_CORE_SYMBOLS", "invalid-value-that-runtime-must-ignore");
+    assert!(DaemonRuntimeConfig::from_env().is_ok());
     std::env::remove_var("MOO_CORE_SYMBOLS");
-    assert_eq!(config.core_symbols.symbols.len(), 2);
 }
 
 #[tokio::test]
