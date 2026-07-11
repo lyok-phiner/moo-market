@@ -1,7 +1,7 @@
 #[cfg(test)]
 use super::*;
 use crate::tui::{price_flash::PriceFlashDirection, theme};
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::Modifier;
 
 #[test]
 fn help_text_contains_controls() {
@@ -104,38 +104,45 @@ fn watchlist_source_uses_high_density_default_columns() {
 
 #[test]
 fn watchlist_scanner_uses_price_colors() {
-    assert_eq!(change_color("+1.23%"), Color::Green);
-    assert_eq!(change_color("-1.23%"), theme::NEGATIVE);
-    assert_eq!(change_color("0.00%"), theme::NEUTRAL);
+    let theme = theme::theme_by_name(crate::config::ThemeName::HighContrast);
+    assert_eq!(change_color(theme, "+1.23%"), theme.positive);
+    assert_eq!(change_color(theme, "-1.23%"), theme.negative);
+    assert_eq!(change_color(theme, "0.00%"), theme.neutral);
 }
 
 #[test]
 fn watchlist_symbol_is_visually_emphasized() {
-    let style = Style::default()
-        .fg(theme::SYMBOL)
-        .add_modifier(Modifier::BOLD);
-    assert_eq!(style.fg, Some(theme::SYMBOL));
+    let theme = theme::theme_by_name(crate::config::ThemeName::HighContrast);
+    let style = theme.symbol_style();
+    assert_eq!(style.fg, Some(theme.symbol));
     assert!(style.add_modifier.contains(Modifier::BOLD));
 }
 
 #[test]
 fn selected_direction_styles_preserve_price_direction() {
-    let positive = direction_style(Color::Green, true);
-    let negative = direction_style(theme::NEGATIVE, true);
-    let neutral = direction_style(theme::NEUTRAL, false);
-    assert_eq!(positive.fg, Some(Color::Green));
-    assert_eq!(negative.fg, Some(theme::NEGATIVE));
-    assert_eq!(neutral.fg, Some(theme::NEUTRAL));
-    assert_eq!(positive.bg, Some(theme::SELECTED_BG));
+    let theme = theme::theme_by_name(crate::config::ThemeName::HighContrast);
+    let positive = direction_style(theme, theme.positive, true);
+    let negative = direction_style(theme, theme.negative, true);
+    let neutral = direction_style(theme, theme.neutral, false);
+    assert_eq!(positive.fg, Some(theme.positive));
+    assert_eq!(negative.fg, Some(theme.negative));
+    assert_eq!(neutral.fg, Some(theme.neutral));
+    assert_eq!(positive.bg, Some(theme.selected_bg));
     assert!(positive.add_modifier.contains(Modifier::BOLD));
 }
 
 #[test]
 fn price_flash_styles_add_bounded_accent_without_replacing_color() {
-    let up = price_style(Color::Green, Some(PriceFlashDirection::Up), false);
-    let down = price_style(theme::NEGATIVE, Some(PriceFlashDirection::Down), false);
-    assert_eq!(up.fg, Some(Color::Green));
-    assert_eq!(down.fg, Some(theme::NEGATIVE));
+    let theme = theme::theme_by_name(crate::config::ThemeName::HighContrast);
+    let up = price_style(theme, theme.positive, Some(PriceFlashDirection::Up), false);
+    let down = price_style(
+        theme,
+        theme.negative,
+        Some(PriceFlashDirection::Down),
+        false,
+    );
+    assert_eq!(up.fg, Some(theme.positive));
+    assert_eq!(down.fg, Some(theme.negative));
     assert!(up.add_modifier.contains(Modifier::UNDERLINED));
     assert!(down.add_modifier.contains(Modifier::ITALIC));
 }

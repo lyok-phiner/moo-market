@@ -9,7 +9,6 @@ use crate::{
     tui::{
         app::App,
         period_rank::{PeriodRankPanelState, RankMovement},
-        theme,
     },
     PeriodRankResult,
 };
@@ -35,7 +34,7 @@ pub(super) fn render_rank_panel(frame: &mut Frame<'_>, app: &App, area: ratatui:
             let rows = std::iter::empty::<Row<'_>>();
             let table = Table::new(rows, constraints())
                 .header(header())
-                .block(block(title));
+                .block(block(app, title));
             frame.render_widget(table, area);
         }
     }
@@ -50,9 +49,9 @@ fn render_rows(
 ) {
     let rows = result.entries.iter().enumerate().map(|(index, entry)| {
         let selected = app.period_rank_selected() == Some(index);
-        let change_style = theme::change_style(Some(entry.change_ratio));
+        let change_style = app.theme().change_style(Some(entry.change_ratio));
         let row_style = if selected {
-            theme::selection_style()
+            app.theme().selection_style()
         } else {
             Style::default()
         };
@@ -62,26 +61,28 @@ fn render_rows(
             } else {
                 ""
             })
-            .style(theme::detail_owner_style()),
+            .style(app.theme().detail_owner_style()),
             Cell::from(right(&entry.rank.to_string(), RANK_WIDTH)),
             Cell::from(if app.rank_symbol_is_watchlist_member(&entry.security) {
                 "W"
             } else {
                 ""
             })
-            .style(theme::membership_style()),
+            .style(app.theme().membership_style()),
             Cell::from(if app.rank_symbol_is_live(&entry.security) {
                 "LIVE"
             } else {
                 ""
             })
-            .style(theme::live_style()),
+            .style(app.theme().live_style()),
             Cell::from(format_symbol(&entry.security))
-                .style(theme::selected(theme::symbol_style(), selected)),
-            Cell::from(right(&format_price(entry.current_price), LAST_WIDTH))
-                .style(theme::selected(theme::primary_text_style(), selected)),
+                .style(app.theme().selected(app.theme().symbol_style(), selected)),
+            Cell::from(right(&format_price(entry.current_price), LAST_WIDTH)).style(
+                app.theme()
+                    .selected(app.theme().primary_text_style(), selected),
+            ),
             Cell::from(right(&format_percent(entry.change_ratio), CHANGE_WIDTH))
-                .style(theme::selected(change_style, selected)),
+                .style(app.theme().selected(change_style, selected)),
             Cell::from(right(
                 &format_movement(app.period_rank_movement(&entry.security)),
                 MOVE_WIDTH,
@@ -91,7 +92,7 @@ fn render_rows(
     });
     let table = Table::new(rows, constraints())
         .header(header())
-        .block(block(title));
+        .block(block(app, title));
     frame.render_widget(table, area);
 }
 
@@ -122,11 +123,11 @@ fn constraints() -> [Constraint; 8] {
     ]
 }
 
-fn block(title: impl Into<String>) -> Block<'static> {
+fn block(app: &App, title: impl Into<String>) -> Block<'static> {
     Block::default()
-        .title(ratatui::text::Line::from(title.into()).style(theme::title_style()))
+        .title(ratatui::text::Line::from(title.into()).style(app.theme().title_style()))
         .borders(Borders::ALL)
-        .border_style(theme::border_style())
+        .border_style(app.theme().border_style())
 }
 
 fn right(value: &str, width: usize) -> String {

@@ -46,7 +46,7 @@ MOO_CONFIG_PATH=/tmp/moo.toml cargo run --bin moo-daemon
 cargo run --bin moo-tui -- --socket /tmp/moo.sock
 ```
 
-Configuration changes require daemon restart. Phase completion and milestone reports are stored in the project-root `reports/` directory, not `code/reports/`.
+Daemon configuration changes require daemon restart. The TUI theme is selected from `[tui].theme` (`high_contrast`, `classic`, or `colorblind_safe`) and can be overridden with `MOO_TUI_THEME`; theme changes take effect when the TUI restarts. Phase completion and milestone reports are stored in the project-root `reports/` directory, not `code/reports/`.
 
 ## Configurable core symbols
 

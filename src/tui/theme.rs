@@ -1,94 +1,179 @@
 use ratatui::style::{Color, Modifier, Style};
 
-pub const SYMBOL: Color = Color::Yellow;
-pub const POSITIVE: Color = Color::Green;
-pub const NEGATIVE: Color = Color::LightRed;
-pub const NEUTRAL: Color = Color::White;
-pub const PRIMARY_TEXT: Color = Color::White;
-pub const SECONDARY_TEXT: Color = Color::Gray;
-pub const PENDING: Color = Color::Gray;
-pub const BORDER: Color = Color::Gray;
-pub const TITLE: Color = Color::LightCyan;
-pub const SELECTED_FG: Color = Color::White;
-pub const SELECTED_BG: Color = Color::Blue;
-pub const WARNING: Color = Color::Yellow;
-pub const ERROR: Color = Color::LightRed;
-pub const LIVE: Color = Color::Green;
-pub const MEMBERSHIP: Color = Color::Cyan;
-pub const DETAIL_OWNER: Color = Color::Cyan;
-pub const NEW_ITEM: Color = Color::Cyan;
+use crate::config::ThemeName;
 
-pub fn symbol_style() -> Style {
-    Style::default().fg(SYMBOL).add_modifier(Modifier::BOLD)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TuiTheme {
+    pub name: ThemeName,
+    pub symbol: Color,
+    pub positive: Color,
+    pub negative: Color,
+    pub neutral: Color,
+    pub primary_text: Color,
+    pub secondary_text: Color,
+    pub pending: Color,
+    pub border: Color,
+    pub title: Color,
+    pub selected_fg: Color,
+    pub selected_bg: Color,
+    pub warning: Color,
+    pub error: Color,
+    pub live: Color,
+    pub membership: Color,
+    pub detail_owner: Color,
+    pub new_item: Color,
 }
 
-pub fn primary_text_style() -> Style {
-    Style::default().fg(PRIMARY_TEXT)
-}
+pub static HIGH_CONTRAST: TuiTheme = TuiTheme {
+    name: ThemeName::HighContrast,
+    symbol: Color::Yellow,
+    positive: Color::Green,
+    negative: Color::LightRed,
+    neutral: Color::White,
+    primary_text: Color::White,
+    secondary_text: Color::Gray,
+    pending: Color::Gray,
+    border: Color::Gray,
+    title: Color::LightCyan,
+    selected_fg: Color::White,
+    selected_bg: Color::Blue,
+    warning: Color::Yellow,
+    error: Color::LightRed,
+    live: Color::Green,
+    membership: Color::Cyan,
+    detail_owner: Color::Cyan,
+    new_item: Color::Cyan,
+};
 
-pub fn secondary_text_style() -> Style {
-    Style::default().fg(SECONDARY_TEXT)
-}
+pub static CLASSIC: TuiTheme = TuiTheme {
+    name: ThemeName::Classic,
+    symbol: Color::Yellow,
+    positive: Color::Green,
+    negative: Color::LightRed,
+    neutral: Color::White,
+    primary_text: Color::White,
+    secondary_text: Color::DarkGray,
+    pending: Color::DarkGray,
+    border: Color::DarkGray,
+    title: Color::Cyan,
+    selected_fg: Color::White,
+    selected_bg: Color::DarkGray,
+    warning: Color::Yellow,
+    error: Color::LightRed,
+    live: Color::Green,
+    membership: Color::Cyan,
+    detail_owner: Color::Cyan,
+    new_item: Color::Cyan,
+};
 
-pub fn pending_style() -> Style {
-    Style::default().fg(PENDING)
-}
+pub static COLORBLIND_SAFE: TuiTheme = TuiTheme {
+    name: ThemeName::ColorblindSafe,
+    symbol: Color::Yellow,
+    positive: Color::LightCyan,
+    negative: Color::LightMagenta,
+    neutral: Color::White,
+    primary_text: Color::White,
+    secondary_text: Color::Gray,
+    pending: Color::Gray,
+    border: Color::Gray,
+    title: Color::Cyan,
+    selected_fg: Color::White,
+    selected_bg: Color::Blue,
+    warning: Color::Yellow,
+    error: Color::LightRed,
+    live: Color::LightCyan,
+    membership: Color::Yellow,
+    detail_owner: Color::Cyan,
+    new_item: Color::LightCyan,
+};
 
-pub fn border_style() -> Style {
-    Style::default().fg(BORDER)
-}
-
-pub fn title_style() -> Style {
-    Style::default().fg(TITLE).add_modifier(Modifier::BOLD)
-}
-
-pub fn selection_style() -> Style {
-    Style::default().fg(SELECTED_FG).bg(SELECTED_BG)
-}
-
-pub fn warning_style() -> Style {
-    Style::default().fg(WARNING)
-}
-
-pub fn error_style() -> Style {
-    Style::default().fg(ERROR).add_modifier(Modifier::BOLD)
-}
-
-pub fn live_style() -> Style {
-    Style::default().fg(LIVE).add_modifier(Modifier::BOLD)
-}
-
-pub fn membership_style() -> Style {
-    Style::default().fg(MEMBERSHIP).add_modifier(Modifier::BOLD)
-}
-
-pub fn detail_owner_style() -> Style {
-    Style::default()
-        .fg(DETAIL_OWNER)
-        .add_modifier(Modifier::BOLD)
-}
-
-pub fn new_item_style() -> Style {
-    Style::default().fg(NEW_ITEM).add_modifier(Modifier::BOLD)
-}
-
-pub fn change_style(value: Option<f64>) -> Style {
-    match value {
-        Some(value) if value.is_finite() && value > 0.0 => Style::default().fg(POSITIVE),
-        Some(value) if value.is_finite() && value < 0.0 => Style::default().fg(NEGATIVE),
-        Some(value) if value.is_finite() => Style::default().fg(NEUTRAL),
-        _ => pending_style(),
+pub fn theme_by_name(name: ThemeName) -> &'static TuiTheme {
+    match name {
+        ThemeName::HighContrast => &HIGH_CONTRAST,
+        ThemeName::Classic => &CLASSIC,
+        ThemeName::ColorblindSafe => &COLORBLIND_SAFE,
     }
 }
 
-pub fn change_style_from_text(value: &str) -> Style {
-    change_style(value.trim_end_matches('%').parse::<f64>().ok())
-}
+impl TuiTheme {
+    pub fn symbol_style(&self) -> Style {
+        Style::default()
+            .fg(self.symbol)
+            .add_modifier(Modifier::BOLD)
+    }
 
-pub fn selected(style: Style, is_selected: bool) -> Style {
-    if is_selected {
-        style.bg(SELECTED_BG).add_modifier(Modifier::BOLD)
-    } else {
-        style
+    pub fn primary_text_style(&self) -> Style {
+        Style::default().fg(self.primary_text)
+    }
+
+    pub fn secondary_text_style(&self) -> Style {
+        Style::default().fg(self.secondary_text)
+    }
+
+    pub fn pending_style(&self) -> Style {
+        Style::default().fg(self.pending)
+    }
+
+    pub fn border_style(&self) -> Style {
+        Style::default().fg(self.border)
+    }
+
+    pub fn title_style(&self) -> Style {
+        Style::default().fg(self.title).add_modifier(Modifier::BOLD)
+    }
+
+    pub fn selection_style(&self) -> Style {
+        Style::default().fg(self.selected_fg).bg(self.selected_bg)
+    }
+
+    pub fn warning_style(&self) -> Style {
+        Style::default().fg(self.warning)
+    }
+
+    pub fn error_style(&self) -> Style {
+        Style::default().fg(self.error).add_modifier(Modifier::BOLD)
+    }
+
+    pub fn live_style(&self) -> Style {
+        Style::default().fg(self.live).add_modifier(Modifier::BOLD)
+    }
+
+    pub fn membership_style(&self) -> Style {
+        Style::default()
+            .fg(self.membership)
+            .add_modifier(Modifier::BOLD)
+    }
+
+    pub fn detail_owner_style(&self) -> Style {
+        Style::default()
+            .fg(self.detail_owner)
+            .add_modifier(Modifier::BOLD)
+    }
+
+    pub fn new_item_style(&self) -> Style {
+        Style::default()
+            .fg(self.new_item)
+            .add_modifier(Modifier::BOLD)
+    }
+
+    pub fn change_style(&self, value: Option<f64>) -> Style {
+        match value {
+            Some(value) if value.is_finite() && value > 0.0 => Style::default().fg(self.positive),
+            Some(value) if value.is_finite() && value < 0.0 => Style::default().fg(self.negative),
+            Some(value) if value.is_finite() => Style::default().fg(self.neutral),
+            _ => self.pending_style(),
+        }
+    }
+
+    pub fn change_style_from_text(&self, value: &str) -> Style {
+        self.change_style(value.trim_end_matches('%').parse::<f64>().ok())
+    }
+
+    pub fn selected(&self, style: Style, is_selected: bool) -> Style {
+        if is_selected {
+            style.bg(self.selected_bg).add_modifier(Modifier::BOLD)
+        } else {
+            style
+        }
     }
 }

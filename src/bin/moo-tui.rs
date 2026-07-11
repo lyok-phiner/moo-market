@@ -153,6 +153,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     };
 
+    let app_config = moo::load_app_config()?;
+
     // Load preferences
     let prefs_path = resolve_prefs_path();
     let prefs_load_outcome = load_preferences(&prefs_path);
@@ -181,7 +183,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
 
-    let mut app = App::new(client);
+    let mut app = App::with_theme(client, app_config.tui.theme);
 
     // Determine CLI group override
     let cli_group_override: Option<Option<String>> =

@@ -1,9 +1,3 @@
-use std::io;
-use std::time::{Duration, Instant};
-
-use crossterm::event::{self, Event};
-use ratatui::{backend::Backend, Terminal};
-
 use super::{
     data_integrity::{DataIntegrity, DataIntegritySnapshot},
     input::map_key_event,
@@ -19,11 +13,14 @@ use super::{
     preferences::{TuiUiPreferences, CURRENT_TUI_PREFS_VERSION},
     price_flash::{PriceFlashDirection, PriceFlashState},
     render,
+    theme::{theme_by_name, TuiTheme},
 };
-
+use crossterm::event::{self, Event};
+use ratatui::{backend::Backend, Terminal};
+use std::io;
+use std::time::{Duration, Instant};
 const SECONDARY_FEED_REFRESH_INTERVAL: Duration = Duration::from_secs(1);
 const LIVE_UPDATE_POLL_INTERVAL: Duration = Duration::from_millis(100);
-
 #[path = "app_actions.rs"]
 mod app_actions;
 #[path = "app_filter.rs"]
@@ -36,7 +33,6 @@ mod app_live;
 mod app_rank;
 #[path = "app_reload.rs"]
 mod app_reload;
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ScreenState {
     Loading,
@@ -48,7 +44,6 @@ pub enum ScreenState {
         message: String,
     },
 }
-
 pub struct App {
     client: TuiIpcClient,
     show_status: bool,
@@ -75,10 +70,13 @@ pub struct App {
     core_symbols: Vec<crate::Security>,
     core_quotes:
         std::collections::HashMap<crate::Security, crate::tui::core_symbols::CoreSymbolQuoteView>,
+    theme: &'static TuiTheme,
 }
-
 impl App {
     pub fn new(client: TuiIpcClient) -> Self {
+        Self::with_theme(client, crate::config::ThemeName::HighContrast)
+    }
+    pub fn with_theme(client: TuiIpcClient, theme_name: crate::config::ThemeName) -> Self {
         Self {
             client,
             show_status: false,
@@ -104,17 +102,18 @@ impl App {
             main_panel_focus: MainPanelFocus::Watchlist,
             core_symbols: Vec::new(),
             core_quotes: std::collections::HashMap::new(),
+            theme: theme_by_name(theme_name),
         }
     }
-
+    pub fn theme(&self) -> &'static TuiTheme {
+        self.theme
+    }
     pub fn price_flash_direction(&self, symbol: &str, now: Instant) -> Option<PriceFlashDirection> {
         self.price_flash.direction_for(symbol, now)
     }
-
     pub fn main_panel_focus(&self) -> MainPanelFocus {
         self.main_panel_focus
     }
-
     pub fn core_symbols(&self) -> &[crate::Security] {
         &self.core_symbols
     }

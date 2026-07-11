@@ -15,20 +15,22 @@ pub(super) fn format_change_percent(value: &str) -> String {
         _ => value.to_string(),
     }
 }
-pub(super) fn change_color(value: &str) -> Color {
-    theme::change_style_from_text(value)
+pub(super) fn change_color(theme: &theme::TuiTheme, value: &str) -> Color {
+    theme
+        .change_style_from_text(value)
         .fg
-        .unwrap_or(theme::PENDING)
+        .unwrap_or(theme.pending)
 }
-pub(super) fn direction_style(color: Color, selected: bool) -> Style {
-    theme::selected(Style::default().fg(color), selected)
+pub(super) fn direction_style(theme: &theme::TuiTheme, color: Color, selected: bool) -> Style {
+    theme.selected(Style::default().fg(color), selected)
 }
 pub(super) fn price_style(
+    theme: &theme::TuiTheme,
     color: Color,
     flash: Option<PriceFlashDirection>,
     selected: bool,
 ) -> Style {
-    let mut style = direction_style(color, selected);
+    let mut style = direction_style(theme, color, selected);
     style = match flash {
         Some(PriceFlashDirection::Up) => style.add_modifier(Modifier::UNDERLINED),
         Some(PriceFlashDirection::Down) => style.add_modifier(Modifier::ITALIC),

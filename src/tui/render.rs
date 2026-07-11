@@ -10,10 +10,7 @@ mod render_core_symbols;
 mod render_detail;
 #[path = "render_rank.rs"]
 mod render_rank;
-use super::{
-    app::{App, ScreenState},
-    theme,
-};
+use super::app::{App, ScreenState};
 const LAST_WIDTH: usize = 10;
 const CHANGE_RATE_WIDTH: usize = 10;
 pub fn draw(frame: &mut Frame<'_>, app: &App) {
@@ -114,7 +111,7 @@ fn render_main_content(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::
                     .title("Offline / Error")
                     .borders(Borders::ALL),
             )
-            .style(theme::error_style());
+            .style(app.theme().error_style());
             frame.render_widget(error, content_area);
         }
         ScreenState::Loaded { model, .. } => render_loaded_content(frame, app, model, content_area),
@@ -160,16 +157,17 @@ fn render_loaded_content(
         let now = std::time::Instant::now();
         let rows = visible_rows.iter().enumerate().map(|(index, row)| {
             let selected = index == app.selected();
-            let color = change_color(&row.change_rate);
+            let color = change_color(app.theme(), &row.change_rate);
             let row_style = if selected {
-                theme::selection_style()
+                app.theme().selection_style()
             } else {
                 Style::default()
             };
-            let symbol_style = theme::selected(theme::symbol_style(), selected);
+            let symbol_style = app.theme().selected(app.theme().symbol_style(), selected);
             Row::new(vec![
                 Cell::from(row.symbol.clone()).style(symbol_style),
                 Cell::from(right(&row.last, LAST_WIDTH)).style(price_style(
+                    app.theme(),
                     color,
                     app.price_flash_direction(&row.symbol, now),
                     selected,
@@ -178,7 +176,7 @@ fn render_loaded_content(
                     &format_change_percent(&row.change_rate),
                     CHANGE_RATE_WIDTH,
                 ))
-                .style(direction_style(color, selected)),
+                .style(direction_style(app.theme(), color, selected)),
             ])
             .style(row_style)
         });

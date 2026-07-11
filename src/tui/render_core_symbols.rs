@@ -6,7 +6,7 @@ use ratatui::{
     Frame,
 };
 
-use crate::tui::{app::App, theme};
+use crate::tui::app::App;
 
 // Tier A cell width: code(5) + gap(1) + price(7) + gap(1) + change(7) = 21
 // Tier B: code(5) + gap(1) + price(7) + gap(1) + change(6) = 20
@@ -52,15 +52,15 @@ pub(super) fn render_core_symbols_panel(
     };
 
     let block = Block::default()
-        .title(Line::from(title).style(theme::title_style()))
+        .title(Line::from(title).style(app.theme().title_style()))
         .borders(Borders::ALL)
-        .border_style(theme::border_style());
+        .border_style(app.theme().border_style());
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
     if (area.width as usize) < MIN_SUPPORTED_WIDTH as usize {
         let warning =
-            Line::from("Terminal too narrow for 4 core symbols").style(theme::warning_style());
+            Line::from("Terminal too narrow for 4 core symbols").style(app.theme().warning_style());
         frame.render_widget(ratatui::widgets::Paragraph::new(warning), inner);
         return;
     }
@@ -107,11 +107,11 @@ pub(super) fn render_core_symbols_panel(
                 right("--%", change_width),
             ),
         };
-        let change_style = theme::change_style_from_text(&change);
+        let change_style = app.theme().change_style_from_text(&change);
         let cell = Line::from(vec![
-            ratatui::text::Span::styled(right(&code, 5), theme::symbol_style()),
+            ratatui::text::Span::styled(right(&code, 5), app.theme().symbol_style()),
             ratatui::text::Span::raw(" "),
-            ratatui::text::Span::styled(price, theme::primary_text_style()),
+            ratatui::text::Span::styled(price, app.theme().primary_text_style()),
             ratatui::text::Span::raw(" "),
             ratatui::text::Span::styled(change, change_style),
         ]);

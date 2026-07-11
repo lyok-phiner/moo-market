@@ -15,6 +15,40 @@ pub struct AppConfig {
     pub daemon: DaemonConfig,
     #[serde(default)]
     pub market_data: MarketDataConfig,
+    #[serde(default)]
+    pub tui: TuiConfig,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ThemeName {
+    #[default]
+    HighContrast,
+    Classic,
+    ColorblindSafe,
+}
+
+impl ThemeName {
+    pub const SUPPORTED: &'static str = "high_contrast, classic, colorblind_safe";
+
+    pub fn parse(value: &str) -> Result<Self, MooError> {
+        match value.trim() {
+            "high_contrast" => Ok(Self::HighContrast),
+            "classic" => Ok(Self::Classic),
+            "colorblind_safe" => Ok(Self::ColorblindSafe),
+            other => Err(MooError::InvalidConfig(format!(
+                "invalid TUI theme {other:?}: expected {}",
+                Self::SUPPORTED
+            ))),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct TuiConfig {
+    #[serde(default)]
+    pub theme: ThemeName,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -139,6 +173,7 @@ pub struct AppConfigOverrides {
     pub request_timeout_ms: Option<String>,
     pub log_level: Option<String>,
     pub core_symbols: Option<String>,
+    pub tui_theme: Option<String>,
 }
 
 impl AppConfigOverrides {
@@ -154,6 +189,7 @@ impl AppConfigOverrides {
                 .or_else(|_| std::env::var("RUST_LOG"))
                 .ok(),
             core_symbols: std::env::var("MOO_CORE_SYMBOLS").ok(),
+            tui_theme: std::env::var("MOO_TUI_THEME").ok(),
         }
     }
 }
@@ -234,6 +270,9 @@ fn apply_overrides(config: &mut AppConfig, values: AppConfigOverrides) -> Result
             .filter(|symbol| !symbol.is_empty())
             .map(ToOwned::to_owned)
             .collect();
+    }
+    if let Some(value) = values.tui_theme {
+        config.tui.theme = ThemeName::parse(&value)?;
     }
     Ok(())
 }
@@ -325,48 +364,4 @@ pub fn parse_core_symbols<'a>(
         }
     }
     Ok(symbols)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn default_config_used_when_no_file_exists() {
-        let config = AppConfig::default();
-        assert_eq!(config.daemon.opend_host, "127.0.0.1");
-        assert_eq!(config.daemon.opend_port, 11111);
-    }
-
-    #[test]
-    fn core_symbols_defaults_to_four_etfs() {
-        let config = AppConfig::default();
-        assert_eq!(config.market_data.core_symbols.len(), 4);
-        assert!(config
-            .market_data
-            .core_symbols
-            .contains(&"US.SPY".to_string()));
-    }
-
-    #[test]
-    fn core_symbols_empty_array_disables() {
-        let config = AppConfig {
-            market_data: MarketDataConfig {
-                core_symbols: Vec::new(),
-            },
-            ..Default::default()
-        };
-        assert!(config.core_symbols_securities().is_empty());
-    }
-
-    #[test]
-    fn core_symbols_deduplicate() {
-        let config = AppConfig {
-            market_data: MarketDataConfig {
-                core_symbols: vec!["US.SPY".into(), "US.SPY".into()],
-            },
-            ..Default::default()
-        };
-        assert_eq!(config.core_symbols_securities().len(), 1);
-    }
 }

@@ -1,148 +1,162 @@
-# TUI Theme
+# TUI Theme Framework
 
 ## Purpose
 
-This document is the project authority for TUI color usage. All new TUI components and all modifications to existing TUI components must use the semantic theme definitions from `src/tui/theme.rs`. Render modules must not introduce ad-hoc raw colors when an existing semantic role applies.
+This document is the project authority for TUI color usage. All new TUI components and modifications must use the semantic definitions from `src/tui/theme.rs`. Render modules must not introduce ad-hoc raw colors when an existing semantic role applies.
 
 ## Supported terminal background
 
-The default palette targets a black or very dark terminal background with standard ANSI color support.
+Built-in themes target black or dark terminal backgrounds with standard ANSI colors.
+
+## Framework architecture
+
+```text
+AppConfig.tui.theme (ThemeName)
+ -> theme_by_name registry
+ -> one immutable &'static TuiTheme resolved at TUI startup
+ -> App::theme()
+ -> semantic style methods used by renderers
+```
+
+Renderers never select a concrete theme or contain concrete semantic colors. Theme switching takes effect on TUI restart; there is no runtime hotkey.
+
+## Configuration
+
+```toml
+[tui]
+theme = "high_contrast"
+```
+
+Environment override:
+
+```bash
+MOO_TUI_THEME=colorblind_safe cargo run --bin moo-tui
+```
+
+Precedence is built-in default, TOML, then environment. The default is `high_contrast`. Supported stable names are `high_contrast`, `classic`, and `colorblind_safe`. Invalid explicit values fail and list supported names.
 
 ## Theme design principles
 
-- Name visual meaning, not a favorite color.
-- Keep the same meaning consistent across panels.
-- Preserve full readability without color.
-- Prefer high-contrast foregrounds on dark backgrounds.
-- Keep selection visible without destroying gain/loss meaning.
+- Separate semantic meaning from concrete palette.
+- Keep meaning consistent across panels.
+- Preserve readability without color.
+- Keep selection visible without erasing gain/loss meaning.
+- Resolve the active theme once; do not allocate or parse per frame.
 
-## Semantic color roles
+## Semantic color roles and built-in themes
 
-| Semantic role | Intended use | Default color |
-|---|---|---|
-| `symbol` | ticker/security code | Yellow |
-| `positive` | gains, positive change, upward movement | Green |
-| `negative` | losses, negative change, downward movement | LightRed |
-| `neutral` | zero change, neutral values | White |
-| `primary_text` | main values and labels | White |
-| `secondary_text` | metadata, timestamps, countdown | Gray |
-| `pending` | unavailable/pending values | Gray |
-| `border` | normal panel borders | Gray |
-| `title` | panel titles | LightCyan |
-| `selected_fg` | selected-row text | White |
-| `selected_bg` | selected-row background | Blue |
-| `warning` | stale, warning | Yellow |
-| `error` | errors/failures | LightRed |
-| `live` | LIVE marker | Green |
-| `membership` | W marker | Cyan |
-| `detail_owner` | ▶ marker | Cyan |
-| `new_item` | NEW movement state | Cyan |
+| Role | high_contrast | classic | colorblind_safe |
+|---|---|---|---|
+| symbol | Yellow | Yellow | Yellow |
+| positive | Green | Green | LightCyan |
+| negative | LightRed | LightRed | LightMagenta |
+| neutral | White | White | White |
+| primary_text | White | White | White |
+| secondary_text | Gray | DarkGray | Gray |
+| pending | Gray | DarkGray | Gray |
+| border | Gray | DarkGray | Gray |
+| title | LightCyan | Cyan | Cyan |
+| selected_fg | White | White | White |
+| selected_bg | Blue | DarkGray | Blue |
+| warning | Yellow | Yellow | Yellow |
+| error | LightRed | LightRed | LightRed |
+| live | Green | Green | LightCyan |
+| membership | Cyan | Cyan | Yellow |
+| detail_owner | Cyan | Cyan | Cyan |
+| new_item | Cyan | Cyan | LightCyan |
 
-The constants and semantic style functions in `src/tui/theme.rs` are the executable definition of this table.
+`high_contrast` preserves Phase 314 behavior. `classic` is restrained but readable on black. `colorblind_safe` is a colorblind-conscious palette using cyan/magenta separation; it is not a medical accessibility certification.
 
 ## Component usage rules
 
 ### Core Symbols
-
-- symbol code: `symbol`
-- price: `primary_text`
-- positive/negative/zero percent: shared `change_style`
-- missing value: `pending`
-- border: `border`
-- title: `title`
+Symbol code uses `symbol`; price uses `primary_text`; signed percent uses `change_style`; missing values use `pending`; border/title use their roles.
 
 ### Watchlist
-
-- symbol: `symbol`
-- last price: `primary_text`, with existing non-color flash cue
-- signed fields: shared `change_style`
-- W: `membership`
-- LIVE: `live`
-- selected row: selection semantic roles
+Symbol uses `symbol`; last price uses `primary_text`; signed fields use `change_style`; W uses `membership`; LIVE uses `live`; selected rows use selection roles.
 
 ### Rank
-
-- symbol: `symbol`
-- 5m positive/negative/zero: shared `change_style`
-- rank up/down/unchanged: positive/negative/neutral semantics
-- NEW: `new_item`
-- stale: `warning`
-- error: `error`
+Symbol uses `symbol`; signed 5m value uses `change_style`; movement retains arrows; NEW uses `new_item`; stale/error use warning/error.
 
 ### Selected Symbol Detail
-
-- symbol heading: `symbol`
-- primary values: `primary_text`
-- gain/loss: shared `change_style`
-- labels and metadata: `secondary_text`
+Symbol heading uses `symbol`; values use `primary_text`; gain/loss uses `change_style`; labels use `secondary_text`.
 
 ## Gain/loss rules
 
-All positive, negative, zero, and unavailable values use `theme::change_style` or `theme::change_style_from_text`. Renderers must not implement their own sign-to-color branches.
+All positive, negative, zero, and unavailable values use `TuiTheme::change_style` or `change_style_from_text`. Renderers must not implement sign-to-color branches.
 
 ## Symbol rules
 
-All ticker and market-qualified security codes use `theme::symbol_style()`. Future panels follow this rule unless an approved, documented exception exists.
+All ticker/security code presentation uses `TuiTheme::symbol_style()` unless a documented exception is approved.
 
 ## Selection rules
 
-Use `theme::selection_style()` for selected containers and `theme::selected(base, selected)` when semantic foreground meaning must remain visible. Do not replace positive/negative meaning with a generic selection foreground.
+Use `selection_style()` for selected containers and `selected(base, selected)` when semantic foregrounds must remain visible.
 
 ## Border/title rules
 
-Normal panel borders use `theme::border_style()`. Panel titles use `theme::title_style()`.
+Use `border_style()` and `title_style()`.
 
 ## Status rules
 
-Use `warning`, `error`, `live`, `membership`, `detail_owner`, and `new_item` only for their named meanings. Do not reuse them as decorative accents.
+Warning, error, live, membership, detail owner, and new item roles are semantic, not decorative.
 
 ## Accessibility and non-color cues
 
-Color is supplementary. Important states must retain textual or symbolic cues, including `+`/`-`, `↑`/`↓`, `LIVE`, `W`, `▶`, `Stale`, `Error`, and `NEW`.
+Color is supplementary. Preserve `+`/`-`, `↑`/`↓`, LIVE, W, ▶, Stale, Error, and NEW.
 
 ## Forbidden patterns
 
-- `Style::default().fg(Color::DarkRed)` for user-facing values on black.
-- Renderer-local gain/loss branches selecting raw `Color::Green`/`Color::Red`.
-- Raw semantic colors where a theme role exists.
-- Reusing an unrelated role for a new meaning.
+- User-facing `Color::DarkRed` on black.
+- Renderer-local raw semantic `Color` values.
+- Renderer-local `ThemeName` matching or theme construction.
+- Renderer-local gain/loss branches.
+- Reusing an unrelated semantic role.
 
-Allowed exceptions are test fixtures, `theme.rs`, or truly local decorative colors with no semantic equivalent. Exceptions must be documented.
+Exceptions are limited to theme definitions, tests, or documented local decoration without an existing role.
+
+## How to add a new theme
+
+1. Add a stable `ThemeName` variant and serialized name in config.
+2. Define every semantic field once in `theme.rs`.
+3. Register it in `theme_by_name`.
+4. Add it to this comparison table and example configuration documentation.
+5. Add config, registry, semantic, renderer, and governance tests.
+6. Validate it on a black-background terminal and explain it in the phase report.
 
 ## How to add a new semantic role
 
 1. Confirm no existing role fits.
-2. Add the role and semantic API to `theme.rs`.
-3. Add it to this document and table.
-4. Add behavioral and governance tests.
-5. Explain it in the phase report.
+2. Add the field to `TuiTheme` and every built-in theme.
+3. Add a semantic method when appropriate.
+4. Update this table and component rules.
+5. Add tests and phase-report rationale.
 
 ## Review checklist
 
-- [ ] Does the new component use existing semantic theme roles?
+- [ ] Does the component use the active `App::theme()`?
+- [ ] Does it use existing semantic roles?
 - [ ] Are symbols rendered with symbol style?
 - [ ] Are positive/negative/zero/None values handled by the shared helper?
-- [ ] Is the component readable on black background?
+- [ ] Is it readable on black?
 - [ ] Are non-color cues preserved?
-- [ ] Are selection and focus states readable?
-- [ ] Were theme tests updated?
-- [ ] Was `docs/tui-theme.md` updated if a new semantic role was added?
-- [ ] Does the phase report confirm theme compliance?
+- [ ] Are selection/focus states readable in all themes?
+- [ ] Were all three themes tested?
+- [ ] Was this document updated for new themes or roles?
+- [ ] Does the phase report confirm compliance?
 
 ## Testing requirements
 
-Governance tests must verify document existence, role consistency, no DarkRed in render modules, shared gain/loss helpers, and shared symbol styling. Behavioral render tests must validate positive, negative, neutral, pending, and selected output.
+Tests must cover stable names, registry lookup, every role in every theme, configuration precedence and invalid values, renderer independence from concrete colors/theme variants, text/layout stability, style differences, and code/document table consistency.
 
 ## Examples
 
 ```rust
-Cell::from(symbol).style(theme::symbol_style());
-Cell::from(change).style(theme::change_style(Some(change_value)));
-Block::default()
-    .border_style(theme::border_style())
-    .title(Line::from(title).style(theme::title_style()));
+let theme = app.theme();
+Cell::from(symbol).style(theme.symbol_style());
+Cell::from(change).style(theme.change_style(Some(value)));
 ```
 
-Future TUI task specifications must state:
+Future TUI tasks must state:
 
 > Theme compliance: Follow `/home/phiner/projects/moo/code/docs/tui-theme.md`. Do not add raw semantic colors in render modules. Any new semantic role must update `theme.rs`, `tui-theme.md`, and tests.

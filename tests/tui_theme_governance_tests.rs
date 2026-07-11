@@ -1,12 +1,50 @@
 use std::{fs, path::PathBuf};
 
+use moo::{
+    config::ThemeName,
+    tui::theme::{theme_by_name, CLASSIC, COLORBLIND_SAFE, HIGH_CONTRAST},
+};
+use ratatui::style::Color;
+
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
 #[test]
-fn tui_theme_document_exists_and_lists_all_semantic_roles() {
+fn theme_names_and_registry_are_stable() {
+    assert_eq!(
+        ThemeName::parse("high_contrast").unwrap(),
+        ThemeName::HighContrast
+    );
+    assert_eq!(ThemeName::parse("classic").unwrap(), ThemeName::Classic);
+    assert_eq!(
+        ThemeName::parse("colorblind_safe").unwrap(),
+        ThemeName::ColorblindSafe
+    );
+    assert_eq!(theme_by_name(ThemeName::HighContrast), &HIGH_CONTRAST);
+    assert_eq!(theme_by_name(ThemeName::Classic), &CLASSIC);
+    assert_eq!(theme_by_name(ThemeName::ColorblindSafe), &COLORBLIND_SAFE);
+}
+
+#[test]
+fn all_builtin_themes_define_every_semantic_role() {
+    for theme in [&HIGH_CONTRAST, &CLASSIC, &COLORBLIND_SAFE] {
+        assert_eq!(theme.symbol_style().fg, Some(theme.symbol));
+        assert_eq!(theme.change_style(Some(1.0)).fg, Some(theme.positive));
+        assert_eq!(theme.change_style(Some(-1.0)).fg, Some(theme.negative));
+        assert_eq!(theme.change_style(Some(0.0)).fg, Some(theme.neutral));
+        assert_eq!(theme.change_style(None).fg, Some(theme.pending));
+        assert_eq!(theme.selection_style().fg, Some(theme.selected_fg));
+        assert_eq!(theme.selection_style().bg, Some(theme.selected_bg));
+    }
+}
+
+#[test]
+fn tui_theme_document_lists_builtin_themes_and_roles() {
     let doc = fs::read_to_string(root().join("docs/tui-theme.md")).expect("theme document");
+    for name in ["high_contrast", "classic", "colorblind_safe"] {
+        assert!(doc.contains(name), "missing theme {name}");
+    }
     for role in [
         "symbol",
         "positive",
@@ -26,42 +64,19 @@ fn tui_theme_document_exists_and_lists_all_semantic_roles() {
         "detail_owner",
         "new_item",
     ] {
-        assert!(doc.contains(&format!("`{role}`")), "missing role {role}");
-    }
-    assert!(doc.contains("All new TUI components"));
-    assert!(doc.contains("src/tui/theme.rs"));
-}
-
-#[test]
-fn theme_code_and_document_roles_match() {
-    let theme = fs::read_to_string(root().join("src/tui/theme.rs")).expect("theme code");
-    let doc = fs::read_to_string(root().join("docs/tui-theme.md")).expect("theme document");
-    for constant in [
-        "SYMBOL",
-        "POSITIVE",
-        "NEGATIVE",
-        "NEUTRAL",
-        "PRIMARY_TEXT",
-        "SECONDARY_TEXT",
-        "PENDING",
-        "BORDER",
-        "TITLE",
-        "SELECTED_FG",
-        "SELECTED_BG",
-        "WARNING",
-        "ERROR",
-        "LIVE",
-        "MEMBERSHIP",
-        "DETAIL_OWNER",
-        "NEW_ITEM",
-    ] {
-        assert!(theme.contains(&format!("pub const {constant}:")));
-        assert!(doc.contains(&format!("`{}`", constant.to_lowercase())));
+        assert!(doc.contains(role), "missing role {role}");
     }
 }
 
 #[test]
-fn render_modules_do_not_use_dark_red_or_define_gain_loss_colors() {
+fn example_config_uses_valid_theme() {
+    let example = fs::read_to_string(root().join("config/moo.example.toml")).unwrap();
+    let config: moo::config::AppConfig = toml::from_str(&example).unwrap();
+    assert_eq!(config.tui.theme, ThemeName::HighContrast);
+}
+
+#[test]
+fn render_modules_use_active_theme_without_concrete_colors_or_theme_variants() {
     for entry in fs::read_dir(root().join("src/tui")).expect("tui directory") {
         let path = entry.expect("entry").path();
         let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
@@ -75,26 +90,22 @@ fn render_modules_do_not_use_dark_red_or_define_gain_loss_colors() {
             continue;
         }
         let source = fs::read_to_string(&path).expect("render source");
-        assert!(!source.contains("Color::DarkRed"), "{name} uses DarkRed");
         assert!(
-            !source.contains("Color::Red"),
-            "{name} defines raw negative color"
+            !source.contains("Color::"),
+            "{name} contains concrete Color"
         );
         assert!(
-            !source.contains("Color::Green"),
-            "{name} defines raw positive color"
+            !source.contains("ThemeName::"),
+            "{name} selects a concrete theme"
         );
     }
+    let render = fs::read_to_string(root().join("src/tui/render.rs")).unwrap();
+    assert!(render.contains("app.theme()"));
 }
 
 #[test]
-fn renderers_use_shared_change_and_symbol_styles() {
-    let core = fs::read_to_string(root().join("src/tui/render_core_symbols.rs")).unwrap();
-    let rank = fs::read_to_string(root().join("src/tui/render_rank.rs")).unwrap();
-    let watch = fs::read_to_string(root().join("src/tui/render.rs")).unwrap();
-    assert!(core.contains("theme::change_style_from_text"));
-    assert!(rank.contains("theme::change_style"));
-    assert!(core.contains("theme::symbol_style"));
-    assert!(rank.contains("theme::symbol_style"));
-    assert!(watch.contains("theme::symbol_style"));
+fn colorblind_safe_uses_non_red_green_gain_loss_pair() {
+    assert_eq!(COLORBLIND_SAFE.positive, Color::LightCyan);
+    assert_eq!(COLORBLIND_SAFE.negative, Color::LightMagenta);
+    assert_ne!(COLORBLIND_SAFE.positive, COLORBLIND_SAFE.negative);
 }

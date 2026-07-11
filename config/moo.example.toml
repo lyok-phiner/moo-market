@@ -37,3 +37,9 @@ request_timeout_ms = 10000
 # Set to an empty array, or set MOO_CORE_SYMBOLS to an empty value, to disable.
 # Changes require a daemon restart.
 core_symbols = ["US.SPY", "US.QQQ", "US.IWM", "US.IWB"]
+
+[tui]
+# Built-in theme: high_contrast, classic, or colorblind_safe.
+# Environment override: MOO_TUI_THEME
+# Changes take effect when moo-tui restarts.
+theme = "high_contrast"
