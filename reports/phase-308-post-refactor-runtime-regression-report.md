@@ -215,7 +215,7 @@ The line-count gate initially caught a temporary in-module test addition that pu
 
 ## Final commit hash
 
-`7e80511b857d62097b8d805becefcfe7be71ecec` (`phase-308 close runtime regressions`)
+Implementation/report commit before final report metadata update: `02ee0203738687e49dd8bd07921aa4fbf1047900` (`phase-308 close runtime regressions`). The repository HEAD after the metadata-only follow-up is reported in the completion response.
 
 ## Final git status
 
