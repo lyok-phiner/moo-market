@@ -20,10 +20,11 @@ Main quote values are separate from secondary feeds. The main table uses live Ba
 
 ## Compact default layout
 
-The default interactive screen is compact and shows only the primary trading information:
+The default interactive screen is compact and includes:
 
 ```text
-Watchlist
+Core Symbols
+Watchlist + US 5m Top50 rank
 Selected Symbol Detail
 ```
 
@@ -35,9 +36,21 @@ The request-driven `US 5m Top50 · Price >= $10` panel beside the Watchlist uses
 
 Small terminals use the same adaptive layout: Watchlist receives the flexible area and Selected Symbol Detail retains a compact fixed area; very small screens degrade by clipping content rather than panicking.
 
+## Configuration and startup
+
+The default configuration path is `config/moo.toml`; select another file with `MOO_CONFIG_PATH`. Resolution precedence is built-in defaults, then TOML, then environment overrides. Copy the checked example before local use:
+
+```bash
+cp config/moo.example.toml /tmp/moo.toml
+MOO_CONFIG_PATH=/tmp/moo.toml cargo run --bin moo-daemon
+cargo run --bin moo-tui -- --socket /tmp/moo.sock
+```
+
+Configuration changes require daemon restart. Phase completion and milestone reports are stored in the project-root `reports/` directory, not `code/reports/`.
+
 ## Configurable core symbols
 
-The daemon configuration field `core_symbols` uses `MOO_CORE_SYMBOLS`. Its centralized default is:
+The daemon configuration field `core_symbols` can be overridden with `MOO_CORE_SYMBOLS`. Its centralized default is:
 
 ```text
 US.SPY,US.QQQ,US.IWM,US.IWB
@@ -52,6 +65,23 @@ MOO_CORE_SYMBOLS= ./target/debug/moo-daemon
 ```
 
 Changing the value requires daemon restart. Configuration is the authority; core membership is not written as a runtime modification or fake Watchlist membership. The path has no Snapshot fallback.
+
+## Runtime validation commands
+
+With OpenD running locally:
+
+```bash
+cargo run --bin moo-daemon
+cargo run --bin moo-tui
+cargo run --bin moo-tui -- --live-probe
+cargo run --example phase003_live
+```
+
+Examples are diagnostics only and are not production dependencies.
+
+## Non-goals
+
+The TUI does not connect directly to OpenD, trade, calculate official quote/rank values locally, poll core quotes, or use Snapshot as a Live-First fallback.
 
 ## Runtime diagnostics
 

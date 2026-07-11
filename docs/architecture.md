@@ -1,5 +1,9 @@
 # moo Architecture
 
+## Project layout
+
+Production Rust code, Cargo metadata, examples, tests, configuration, and developer documentation live under `code/`. Phase reports live in the project-root `reports/` directory. Runtime probes under `examples/` are diagnostic clients and are not production dependencies.
+
 ## Module responsibilities
 
 ```text
@@ -132,6 +136,7 @@ Session disconnect
 
 SIGTERM/Ctrl-C
  -> stop IPC acceptance
+ -> stop lifecycle-owned OpenD push router tasks
  -> signal and join each drain task, aborting after the existing timeout
  -> persist subscription intent
  -> remove the IPC socket

@@ -30,7 +30,8 @@ request_timeout_ms = 10000
 [market_data]
 # Core symbols that are always subscribed via Live-First BasicQuote,
 # independent of active Watchlist membership.
-# Format: market-qualified symbols, comma-separated in TOML array.
+# Format: ordered TOML array of market-qualified symbols.
+# Input order is preserved; duplicates are removed by full Security identity.
 # Environment override: MOO_CORE_SYMBOLS=US.SPY,US.QQQ,US.IWM,US.IWB
 # MOO_CORE_SYMBOLS overrides this array.
 # Set to an empty array, or set MOO_CORE_SYMBOLS to an empty value, to disable.
