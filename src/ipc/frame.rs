@@ -90,22 +90,26 @@ pub async fn write_framed_message<W>(writer: &mut W, bytes: &[u8]) -> Result<(),
 where
     W: AsyncWrite + Unpin,
 {
-    if bytes.len() > u32::MAX as usize {
-        return Err(MooError::FrameEncode(format!(
-            "IPC frame length {} exceeds u32::MAX",
-            bytes.len()
-        )));
-    }
-    writer
-        .write_u32(bytes.len() as u32)
-        .await
-        .map_err(|err| MooError::FrameEncode(err.to_string()))?;
-    writer
-        .write_all(bytes)
-        .await
-        .map_err(|err| MooError::FrameEncode(err.to_string()))?;
-    writer
-        .flush()
+    write_framed_message_typed(writer, bytes)
         .await
         .map_err(|err| MooError::FrameEncode(err.to_string()))
+}
+
+/// Write a length-prefixed frame, preserving the original `io::Error`.
+pub async fn write_framed_message_typed<W>(
+    writer: &mut W,
+    bytes: &[u8],
+) -> Result<(), std::io::Error>
+where
+    W: AsyncWrite + Unpin,
+{
+    if bytes.len() > u32::MAX as usize {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!("IPC frame length {} exceeds u32::MAX", bytes.len()),
+        ));
+    }
+    writer.write_u32(bytes.len() as u32).await?;
+    writer.write_all(bytes).await?;
+    writer.flush().await
 }

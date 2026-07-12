@@ -667,3 +667,24 @@ fn watchlist_heat_renderer_uses_prepared_model_only() {
         );
     }
 }
+
+#[test]
+fn watchlist_mutation_worker_has_no_string_matching_error_classification() {
+    let source = read(&repo_root().join("src/tui/watchlist_mutation.rs"));
+    for pattern in [
+        ".contains(\"connection",
+        ".contains(\"refused",
+        ".contains(\"broken pipe",
+        ".contains(\"eof",
+        ".contains(\"timed out",
+        ".contains(\"timeout",
+        ".contains(\"reset",
+        ".contains(\"not connected",
+        "to_lowercase()",
+    ] {
+        assert!(
+            !source.contains(pattern),
+            "watchlist_mutation.rs contains forbidden string-matching pattern: {pattern}"
+        );
+    }
+}

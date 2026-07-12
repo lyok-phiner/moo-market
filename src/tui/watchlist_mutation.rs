@@ -4,7 +4,8 @@ use std::thread;
 use std::time::Duration;
 
 use crate::{
-    IpcRequest, IpcResponse, JsonIpcCodec, Security, WatchlistGroupName, WatchlistModifyOperation,
+    IpcRequest, IpcResponse, IpcStage, IpcTransportError, JsonIpcCodec, Security,
+    WatchlistGroupName, WatchlistModifyOperation,
 };
 
 // ── request-id allocator ─────────────────────────────────────────────
@@ -48,24 +49,28 @@ pub(super) enum WatchlistMutationOutcome {
         request_id: u64,
         symbol: Security,
         operation: WatchlistModifyOperation,
-        #[allow(dead_code)]
         group_name: WatchlistGroupName,
     },
     RemoteError {
         request_id: u64,
         symbol: Security,
+        #[allow(dead_code)]
         operation: WatchlistModifyOperation,
         message: String,
     },
     Timeout {
         request_id: u64,
         symbol: Security,
+        #[allow(dead_code)]
         operation: WatchlistModifyOperation,
     },
     ConnectionLost {
         request_id: u64,
         symbol: Security,
+        #[allow(dead_code)]
         operation: WatchlistModifyOperation,
+        #[allow(dead_code)]
+        stage: IpcStage,
     },
     ProtocolMismatch {
         request_id: u64,
@@ -84,59 +89,93 @@ impl WatchlistMutationOutcome {
             | Self::ProtocolMismatch { request_id, .. } => *request_id,
         }
     }
-    pub fn symbol(&self) -> &Security {
-        match self {
-            Self::Success { symbol, .. }
-            | Self::RemoteError { symbol, .. }
-            | Self::Timeout { symbol, .. }
-            | Self::ConnectionLost { symbol, .. } => symbol,
-            Self::ProtocolMismatch { .. } => panic!("no symbol"),
+}
+
+// ── typed error classification (no string matching) ──────────────────
+
+/// Failure classes for watchlist mutations, determined by typed error inspection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum WatchlistFailureClass {
+    #[allow(dead_code)]
+    Timeout,
+    ConnectionLost,
+    #[allow(dead_code)]
+    RemoteError,
+    ProtocolError,
+    #[allow(dead_code)]
+    LocalInfrastructureError,
+}
+
+/// Classify an [`IpcTransportError`] into a [`WatchlistFailureClass`]
+/// using only typed fields — never string content.
+pub(super) fn classify_transport_error(err: &IpcTransportError) -> WatchlistFailureClass {
+    match err {
+        IpcTransportError::UnexpectedEof { .. } => WatchlistFailureClass::ConnectionLost,
+        IpcTransportError::Io { stage, kind, .. } => {
+            if matches!(
+                kind,
+                std::io::ErrorKind::ConnectionRefused
+                    | std::io::ErrorKind::ConnectionReset
+                    | std::io::ErrorKind::ConnectionAborted
+                    | std::io::ErrorKind::BrokenPipe
+                    | std::io::ErrorKind::NotConnected
+            ) {
+                WatchlistFailureClass::ConnectionLost
+            } else if *stage == IpcStage::Connect {
+                // Any connect-stage I/O error (NotFound, PermissionDenied, etc.)
+                // means the daemon is unreachable.
+                WatchlistFailureClass::ConnectionLost
+            } else {
+                WatchlistFailureClass::ProtocolError
+            }
         }
-    }
-    pub fn operation(&self) -> WatchlistModifyOperation {
-        match self {
-            Self::Success { operation, .. }
-            | Self::RemoteError { operation, .. }
-            | Self::Timeout { operation, .. }
-            | Self::ConnectionLost { operation, .. } => *operation,
-            Self::ProtocolMismatch { .. } => panic!("no operation"),
-        }
+        IpcTransportError::Codec { .. } => WatchlistFailureClass::ProtocolError,
+        IpcTransportError::UnexpectedResponse { .. } => WatchlistFailureClass::ProtocolError,
     }
 }
 
-// ── error classification ─────────────────────────────────────────────
-
-fn classify_error(
-    err: String,
+/// Map an `IpcTransportError` to a `WatchlistMutationOutcome`.
+fn transport_error_to_outcome(
+    err: IpcTransportError,
     request_id: u64,
     symbol: Security,
     operation: WatchlistModifyOperation,
 ) -> WatchlistMutationOutcome {
-    let lower = err.to_lowercase();
-    if lower.contains("connect")
-        || lower.contains("refused")
-        || lower.contains("broken pipe")
-        || lower.contains("eof")
-        || lower.contains("connection reset")
-        || lower.contains("not connected")
-    {
-        WatchlistMutationOutcome::ConnectionLost {
-            request_id,
-            symbol,
-            operation,
+    let class = classify_transport_error(&err);
+    match class {
+        WatchlistFailureClass::ConnectionLost => {
+            let stage = match &err {
+                IpcTransportError::UnexpectedEof { stage } => *stage,
+                IpcTransportError::Io { stage, .. } => *stage,
+                _ => IpcStage::Connect,
+            };
+            WatchlistMutationOutcome::ConnectionLost {
+                request_id,
+                symbol,
+                operation,
+                stage,
+            }
         }
-    } else if lower.contains("timeout") {
-        WatchlistMutationOutcome::Timeout {
+        WatchlistFailureClass::ProtocolError => WatchlistMutationOutcome::ProtocolMismatch {
+            request_id,
+            detail: err.to_string(),
+        },
+        WatchlistFailureClass::Timeout => WatchlistMutationOutcome::Timeout {
             request_id,
             symbol,
             operation,
-        }
-    } else {
-        WatchlistMutationOutcome::RemoteError {
+        },
+        WatchlistFailureClass::RemoteError => WatchlistMutationOutcome::RemoteError {
             request_id,
             symbol,
             operation,
-            message: err,
+            message: err.to_string(),
+        },
+        WatchlistFailureClass::LocalInfrastructureError => {
+            WatchlistMutationOutcome::ProtocolMismatch {
+                request_id,
+                detail: err.to_string(),
+            }
         }
     }
 }
@@ -155,18 +194,19 @@ fn validate_success_response(
             group_name,
             operation,
             symbols,
-            ..
         } => {
             if *resp_id != Some(request_id) {
                 return Err(WatchlistMutationOutcome::ProtocolMismatch {
                     request_id,
-                    detail: "request_id mismatch".into(),
+                    detail: format!("request_id mismatch: expected {request_id}, got {resp_id:?}"),
                 });
             }
             if *operation != expected_op {
                 return Err(WatchlistMutationOutcome::ProtocolMismatch {
                     request_id,
-                    detail: "operation mismatch".into(),
+                    detail: format!(
+                        "operation mismatch: expected {expected_op:?}, got {operation:?}"
+                    ),
                 });
             }
             if symbols.len() != 1 {
@@ -178,7 +218,10 @@ fn validate_success_response(
             if symbols[0] != *expected_symbol {
                 return Err(WatchlistMutationOutcome::ProtocolMismatch {
                     request_id,
-                    detail: "symbol mismatch".into(),
+                    detail: format!(
+                        "symbol mismatch: expected {:?}, got {:?}",
+                        expected_symbol, symbols[0]
+                    ),
                 });
             }
             Ok(group_name.clone())
@@ -191,7 +234,7 @@ fn validate_success_response(
         }),
         other => Err(WatchlistMutationOutcome::ProtocolMismatch {
             request_id,
-            detail: format!("unexpected response: {other:?}"),
+            detail: format!("unexpected response variant: {other:?}"),
         }),
     }
 }
@@ -214,7 +257,7 @@ pub(super) fn start_mutation_worker(
         loop {
             let cmd = match cmd_rx.recv() {
                 Ok(cmd) => cmd,
-                Err(_) => return,
+                Err(_) => return, // TUI dropped — shut down
             };
             let codec = JsonIpcCodec;
             let request_id = cmd.request_id;
@@ -222,14 +265,14 @@ pub(super) fn start_mutation_worker(
             let path = cmd.socket_path;
             let sym_inner = cmd.symbol.clone();
             let sym_timeout = cmd.symbol;
-            let to = WatchlistMutationOutcome::Timeout {
+            let timeout_outcome = WatchlistMutationOutcome::Timeout {
                 request_id,
                 symbol: sym_timeout,
                 operation,
             };
             let outcome = rt.block_on(async {
                 let fut = async {
-                    let resp = crate::client::send_recv(
+                    let resp = crate::client::send_recv_typed(
                         &path,
                         &codec,
                         IpcRequest::ModifyConfiguredWatchlist {
@@ -240,25 +283,25 @@ pub(super) fn start_mutation_worker(
                     )
                     .await;
                     match resp {
-                        Ok(response) => {
-                            match validate_success_response(
-                                &response, request_id, &sym_inner, operation,
-                            ) {
-                                Ok(group_name) => WatchlistMutationOutcome::Success {
-                                    request_id,
-                                    symbol: sym_inner,
-                                    operation,
-                                    group_name,
-                                },
-                                Err(outcome) => outcome,
-                            }
+                        Ok(response) => match validate_success_response(
+                            &response, request_id, &sym_inner, operation,
+                        ) {
+                            Ok(group_name) => WatchlistMutationOutcome::Success {
+                                request_id,
+                                symbol: sym_inner,
+                                operation,
+                                group_name,
+                            },
+                            Err(outcome) => outcome,
+                        },
+                        Err(err) => {
+                            transport_error_to_outcome(err, request_id, sym_inner, operation)
                         }
-                        Err(err) => classify_error(err, request_id, sym_inner, operation),
                     }
                 };
                 tokio::time::timeout(request_timeout, fut)
                     .await
-                    .unwrap_or(to)
+                    .unwrap_or(timeout_outcome)
             });
             if outcome_tx.send(outcome).is_err() {
                 return;
@@ -274,3 +317,7 @@ pub(super) fn dispatch_mutation(
 ) -> bool {
     cmd_tx.send(cmd).is_ok()
 }
+
+#[cfg(test)]
+#[path = "watchlist_mutation_tests.rs"]
+mod tests;

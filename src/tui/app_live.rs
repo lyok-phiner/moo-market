@@ -131,7 +131,6 @@ impl App {
         &mut self,
         outcome: crate::tui::watchlist_mutation::WatchlistMutationOutcome,
     ) -> bool {
-        // Clear pending if the outcome matches
         if self
             .wl_pending
             .as_ref()
@@ -139,33 +138,41 @@ impl App {
         {
             self.wl_pending = None;
         }
-        let label = crate::api::helpers::format_symbol(outcome.symbol());
-        let operation = outcome.operation();
+        use crate::tui::watchlist_mutation::WatchlistMutationOutcome as WO;
         match outcome {
-            crate::tui::watchlist_mutation::WatchlistMutationOutcome::Success { .. } => {
+            WO::Success {
+                symbol,
+                operation,
+                group_name,
+                ..
+            } => {
+                let label = crate::api::helpers::format_symbol(&symbol);
+                let group = group_name.as_str();
                 let msg = match operation {
-                    crate::WatchlistModifyOperation::Add => {
-                        format!("Added {label} to watchlist")
-                    }
-                    _ => format!("Removed {label} from watchlist"),
+                    crate::WatchlistModifyOperation::Add => format!("Added {label} to {group}"),
+                    _ => format!("Removed {label} from {group}"),
                 };
                 self.set_live_update_error(msg)
             }
-            crate::tui::watchlist_mutation::WatchlistMutationOutcome::RemoteError {
-                message,
-                ..
-            } => self.set_live_update_error(format!("Watchlist {label}: {message}")),
-            crate::tui::watchlist_mutation::WatchlistMutationOutcome::Timeout { .. } => self
-                .set_live_update_error(format!(
+            WO::RemoteError {
+                symbol, message, ..
+            } => {
+                let label = crate::api::helpers::format_symbol(&symbol);
+                self.set_live_update_error(format!("Watchlist {label}: {message}"))
+            }
+            WO::Timeout { symbol, .. } => {
+                let label = crate::api::helpers::format_symbol(&symbol);
+                self.set_live_update_error(format!(
                     "Watchlist {label}: request timed out; final state is unknown"
-                )),
-            crate::tui::watchlist_mutation::WatchlistMutationOutcome::ConnectionLost { .. } => self
-                .set_live_update_error(format!(
+                ))
+            }
+            WO::ConnectionLost { symbol, .. } => {
+                let label = crate::api::helpers::format_symbol(&symbol);
+                self.set_live_update_error(format!(
                     "Watchlist {label}: request status unknown after connection loss"
-                )),
-            crate::tui::watchlist_mutation::WatchlistMutationOutcome::ProtocolMismatch {
-                ..
-            } => self.set_live_update_error(
+                ))
+            }
+            WO::ProtocolMismatch { .. } => self.set_live_update_error(
                 "Watchlist response did not match the pending request".to_string(),
             ),
         }

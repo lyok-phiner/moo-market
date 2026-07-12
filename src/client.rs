@@ -13,7 +13,8 @@
 use std::sync::OnceLock;
 
 use crate::ipc::{
-    read_framed_message, write_framed_message, IpcCodec, JsonIpcCodec, DEFAULT_MAX_FRAME_LEN,
+    read_framed_message, read_framed_message_checked, write_framed_message,
+    write_framed_message_typed, IpcCodec, JsonIpcCodec, DEFAULT_MAX_FRAME_LEN,
 };
 use crate::{
     DaemonStatus, IpcMessage, IpcRequest, IpcResponse, KlinePeriod, MarketDataFeed, Security,
@@ -69,6 +70,58 @@ pub async fn send_recv(
         send_recv_inner(socket_path, codec, request).await
     } else {
         ensure_ipc_runtime().block_on(send_recv_inner(socket_path, codec, request))
+    }
+}
+
+/// Typed variant of [`send_recv`] that preserves the IPC failure stage and
+/// `io::ErrorKind` instead of flattening errors to strings.
+pub async fn send_recv_typed(
+    socket_path: &str,
+    codec: &JsonIpcCodec,
+    request: IpcRequest,
+) -> Result<IpcResponse, crate::IpcTransportError> {
+    use crate::ipc::transport_error::{IpcStage, IpcTransportError};
+    use tokio::net::UnixStream;
+
+    let stream = UnixStream::connect(socket_path)
+        .await
+        .map_err(|e| IpcTransportError::from_io(IpcStage::Connect, e))?;
+    let (mut reader, mut writer) = stream.into_split();
+
+    let bytes =
+        codec
+            .encode(&IpcMessage::Request(request))
+            .map_err(|e| IpcTransportError::Codec {
+                stage: IpcStage::Encode,
+                message: e.to_string(),
+            })?;
+    write_framed_message_typed(&mut writer, &bytes)
+        .await
+        .map_err(|e| IpcTransportError::from_io(IpcStage::Write, e))?;
+
+    let bytes = read_framed_message_checked(&mut reader, DEFAULT_MAX_FRAME_LEN)
+        .await
+        .map_err(|e| match e {
+            crate::ipc::IpcFrameReadError::Disconnected(_) => IpcTransportError::UnexpectedEof {
+                stage: IpcStage::Read,
+            },
+            crate::ipc::IpcFrameReadError::Malformed(moo_err) => IpcTransportError::Codec {
+                stage: IpcStage::Read,
+                message: moo_err.to_string(),
+            },
+        })?;
+
+    match codec.decode(&bytes).map_err(|e| IpcTransportError::Codec {
+        stage: IpcStage::Decode,
+        message: e.to_string(),
+    })? {
+        IpcMessage::Response(response) => Ok(response),
+        IpcMessage::Request(req) => Err(IpcTransportError::UnexpectedResponse {
+            detail: format!("unexpected request: {req:?}"),
+        }),
+        IpcMessage::Event(_) => Err(IpcTransportError::UnexpectedResponse {
+            detail: "unexpected event message".into(),
+        }),
     }
 }
 
