@@ -25,6 +25,7 @@ pub enum TuiLiveUpdate {
     Event(IpcEvent),
     KlineHistory(Vec<crate::ipc::KlineHistoryResult>),
     InitialSymbolView(crate::SymbolView),
+
     Error(String),
 }
 

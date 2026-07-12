@@ -14,3 +14,4 @@ pub mod relative_strength;
 pub mod render;
 pub mod theme;
 mod theme_feedback;
+mod watchlist_mutation;

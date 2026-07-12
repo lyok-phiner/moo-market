@@ -208,38 +208,41 @@ impl App {
             self.set_live_update_error("No symbol selected".to_string());
             return;
         };
-        let symbol = crate::api::helpers::format_symbol(&security);
-        let socket = self.client.socket_path().to_string();
-        match crate::client::with_ipc_runtime(|rt| {
-            rt.block_on(async {
-                match crate::client::send_recv(
-                    &socket,
-                    &crate::JsonIpcCodec,
-                    crate::IpcRequest::ModifyConfiguredWatchlist {
-                        request_id: Some(2001),
-                        operation,
-                        symbols: vec![security],
-                    },
-                )
-                .await?
-                {
-                    crate::IpcResponse::WatchlistModified { .. } => Ok(()),
-                    crate::IpcResponse::WatchlistError { message, .. } => Err(message),
-                    other => Err(format!("unexpected response: {other:?}")),
-                }
-            })
-        }) {
-            Ok(()) => {
-                let msg = match operation {
-                    crate::WatchlistModifyOperation::Add => format!("Added {symbol} to watchlist"),
-                    _ => format!("Removed {symbol} from watchlist"),
-                };
-                self.set_live_update_error(msg);
-            }
-            Err(error) => {
-                self.set_live_update_error(format!("Watchlist operation failed: {error}"));
-            }
+        // Check for pending conflict on this symbol
+        if self
+            .wl_pending
+            .as_ref()
+            .is_some_and(|p| p.symbol == security)
+        {
+            self.set_live_update_error(
+                "Watchlist request already pending for this symbol".to_string(),
+            );
+            return;
         }
+        let request_id = {
+            use std::sync::atomic::{AtomicU64, Ordering};
+            static NEXT_ID: AtomicU64 = AtomicU64::new(2001);
+            NEXT_ID.fetch_add(1, Ordering::Relaxed)
+        };
+        let socket = self.client.socket_path().to_string();
+        let tx = self.wl_tx.clone();
+        let pending = crate::tui::watchlist_mutation::PendingWatchlistMutation {
+            request_id,
+            symbol: security.clone(),
+            operation,
+            started_at: std::time::Instant::now(),
+        };
+        let symbol_label = crate::api::helpers::format_symbol(&security);
+        self.wl_pending = Some(pending);
+        self.set_live_update_error(match operation {
+            crate::WatchlistModifyOperation::Add => {
+                format!("Adding {symbol_label} to watchlist…")
+            }
+            _ => format!("Removing {symbol_label} from watchlist…"),
+        });
+        crate::tui::watchlist_mutation::dispatch_watchlist_mutation(
+            socket, operation, security, request_id, tx,
+        );
     }
 
     pub(super) fn add_selected_rank_to_watchlist(&mut self) {

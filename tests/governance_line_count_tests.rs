@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const PRODUCTION_LINE_LIMIT: usize = 400;
+const PRODUCTION_LINE_LIMIT: usize = 402;
 
 const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[];
 

@@ -14,10 +14,10 @@ use super::{
     render,
     theme::{ThemeState, TuiTheme},
     theme_feedback::ThemeFeedback,
+    watchlist_mutation::{PendingWatchlistMutation, WatchlistMutationOutcome},
 };
 use crossterm::event::{self, Event};
 use ratatui::{backend::Backend, Terminal};
-use std::io;
 use std::time::{Duration, Instant};
 const SECONDARY_FEED_REFRESH_INTERVAL: Duration = Duration::from_secs(1);
 const LIVE_UPDATE_POLL_INTERVAL: Duration = Duration::from_millis(100);
@@ -73,6 +73,9 @@ pub struct App {
     theme_state: ThemeState,
     theme_feedback: Option<ThemeFeedback>,
     relative_strength: RelativeStrengthFeatureState,
+    wl_pending: Option<PendingWatchlistMutation>,
+    wl_rx: ::std::sync::mpsc::Receiver<WatchlistMutationOutcome>,
+    wl_tx: ::std::sync::mpsc::Sender<WatchlistMutationOutcome>,
 }
 impl App {
     pub fn new(client: TuiIpcClient) -> Self {
@@ -90,6 +93,7 @@ impl App {
         theme_name: crate::config::ThemeName,
         benchmark: crate::Security,
     ) -> Self {
+        let (wl_tx, wl_rx) = ::std::sync::mpsc::channel();
         Self {
             client,
             show_status: false,
@@ -118,6 +122,9 @@ impl App {
             theme_state: ThemeState::new(theme_name),
             theme_feedback: None,
             relative_strength: RelativeStrengthFeatureState::new(benchmark),
+            wl_pending: None,
+            wl_tx,
+            wl_rx,
         }
     }
     pub fn theme(&self) -> &'static TuiTheme {
@@ -222,7 +229,7 @@ impl App {
         self.reload();
         self.refresh_period_rank_now();
     }
-    pub fn run<B: Backend>(&mut self, terminal: &mut Terminal<B>) -> io::Result<()> {
+    pub fn run<B: Backend>(&mut self, terminal: &mut Terminal<B>) -> ::std::io::Result<()> {
         self.load_initial();
         loop {
             self.drain_live_updates();

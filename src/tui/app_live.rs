@@ -60,6 +60,24 @@ impl App {
                 }
             }
         }
+        // Check for watchlist mutation results (non-blocking)
+        loop {
+            match self.wl_rx.try_recv() {
+                Ok(outcome) => {
+                    changed |= self.apply_watchlist_mutation_outcome(outcome);
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    // Channel disconnected - clear any pending mutation
+                    if self.wl_pending.is_some() {
+                        self.set_live_update_error("Watchlist request status unknown".to_string());
+                        self.wl_pending = None;
+                        changed = true;
+                    }
+                    break;
+                }
+            }
+        }
         for update in updates {
             changed |= self.apply_live_update(update);
         }
@@ -106,6 +124,39 @@ impl App {
             }
             TuiLiveUpdate::Event(_) => false,
             TuiLiveUpdate::Error(message) => self.set_live_update_error(message),
+        }
+    }
+
+    fn apply_watchlist_mutation_outcome(
+        &mut self,
+        outcome: crate::tui::watchlist_mutation::WatchlistMutationOutcome,
+    ) -> bool {
+        // Clear pending if the outcome matches
+        if self
+            .wl_pending
+            .as_ref()
+            .is_some_and(|p| p.request_id == outcome.request_id())
+        {
+            self.wl_pending = None;
+        }
+        let label = crate::api::helpers::format_symbol(outcome.symbol());
+        let operation = outcome.operation();
+        match outcome {
+            crate::tui::watchlist_mutation::WatchlistMutationOutcome::Success { .. } => {
+                let msg = match operation {
+                    crate::WatchlistModifyOperation::Add => {
+                        format!("Added {label} to watchlist")
+                    }
+                    _ => format!("Removed {label} from watchlist"),
+                };
+                self.set_live_update_error(msg)
+            }
+            crate::tui::watchlist_mutation::WatchlistMutationOutcome::Error { message, .. } => {
+                self.set_live_update_error(format!("Watchlist {label}: {message}"))
+            }
+            crate::tui::watchlist_mutation::WatchlistMutationOutcome::Timeout { .. } => {
+                self.set_live_update_error(format!("Watchlist {label}: request timed out"))
+            }
         }
     }
 
