@@ -89,6 +89,9 @@ pub struct DaemonConfig {
     /// IPC socket path (env: MOO_IPC_SOCKET_PATH)
     #[serde(default = "default_ipc_socket_path")]
     pub ipc_socket_path: PathBuf,
+    /// Project-defined custom Watchlist group (env: MOO_WATCHLIST_GROUP).
+    #[serde(default)]
+    pub watchlist_group: Option<String>,
     /// Subscription state path (env: MOO_SUBSCRIPTION_STATE_PATH)
     #[serde(default = "default_subscription_state_path")]
     pub subscription_state_path: PathBuf,
@@ -123,6 +126,7 @@ impl Default for DaemonConfig {
             opend_host: default_opend_host(),
             opend_port: default_opend_port(),
             ipc_socket_path: default_ipc_socket_path(),
+            watchlist_group: None,
             subscription_state_path: default_subscription_state_path(),
             connect_timeout_ms: default_connect_timeout_ms(),
             request_timeout_ms: default_request_timeout_ms(),
@@ -189,6 +193,7 @@ pub struct AppConfigOverrides {
     pub opend_host: Option<String>,
     pub opend_port: Option<String>,
     pub ipc_socket_path: Option<String>,
+    pub watchlist_group: Option<String>,
     pub subscription_state_path: Option<String>,
     pub connect_timeout_ms: Option<String>,
     pub request_timeout_ms: Option<String>,
@@ -203,6 +208,7 @@ impl AppConfigOverrides {
             opend_host: std::env::var("MOO_OPEND_HOST").ok(),
             opend_port: std::env::var("MOO_OPEND_PORT").ok(),
             ipc_socket_path: std::env::var("MOO_IPC_SOCKET_PATH").ok(),
+            watchlist_group: std::env::var("MOO_WATCHLIST_GROUP").ok(),
             subscription_state_path: std::env::var("MOO_SUBSCRIPTION_STATE_PATH").ok(),
             connect_timeout_ms: std::env::var("MOO_CONNECT_TIMEOUT_MS").ok(),
             request_timeout_ms: std::env::var("MOO_REQUEST_TIMEOUT_MS").ok(),
@@ -265,6 +271,9 @@ fn apply_overrides(config: &mut AppConfig, values: AppConfigOverrides) -> Result
     }
     if let Some(value) = values.ipc_socket_path {
         config.daemon.ipc_socket_path = value.into();
+    }
+    if let Some(value) = values.watchlist_group {
+        config.daemon.watchlist_group = Some(value);
     }
     if let Some(value) = values.subscription_state_path {
         config.daemon.subscription_state_path = value.into();

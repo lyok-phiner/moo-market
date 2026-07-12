@@ -8,6 +8,8 @@ Use the Phase 280 developer launcher to validate the local environment, start a 
 
 From the project root, the convenience wrapper delegates to the committed script under `code/scripts/run-tui.sh`.
 
+Watchlist membership and mutations require one explicitly project-selected custom OpenD group, configured as `[daemon].watchlist_group = "MyGroup"` or `MOO_WATCHLIST_GROUP=MyGroup`. OpenD enumerates user groups but does not designate a unique project-default group; moo never guesses the first group.
+
 ## Interactive live-first behavior
 
 Interactive `moo-tui` is live-first. It loads watchlist membership first, displays rows as `Pending`, then starts a persistent daemon IPC live session using `SubscribeEvents` plus daemon-owned `EnsureSymbolFeeds(BasicQuote)` leases for visible rows. Quote values are populated only by `InitialSymbolView` / `SymbolViewUpdated` messages from the daemon event path.

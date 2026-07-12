@@ -29,6 +29,12 @@ impl DaemonStartup {
             request_timeout_ms: app_config.daemon.request_timeout_ms,
         };
         let mut runtime_config = DaemonRuntimeConfig::from_env()?;
+        if let Some(group) = app_config.daemon.watchlist_group.as_deref() {
+            runtime_config.watchlist_group =
+                Some(moo::WatchlistGroupName::new(group).map_err(|_| {
+                    MooError::InvalidConfig("daemon.watchlist_group is not valid".into())
+                })?);
+        }
         runtime_config.ipc_socket_path = app_config.daemon.ipc_socket_path.clone();
         runtime_config.subscription_state_path = app_config.daemon.subscription_state_path.clone();
         runtime_config.log_level = app_config.daemon.log_level.clone();
@@ -50,7 +56,12 @@ impl DaemonStartup {
             core_symbols,
         } = self;
 
-        tracing::info!("moo daemon starting");
+        tracing::info!(
+            process_id = std::process::id(),
+            build_commit = option_env!("MOO_BUILD_COMMIT").unwrap_or("unknown"),
+            build_timestamp = option_env!("MOO_BUILD_TIMESTAMP").unwrap_or("unknown"),
+            "moo daemon starting"
+        );
         tracing::info!(
             opend_host = %opend_config.opend_host,
             opend_port = opend_config.opend_port,
@@ -61,6 +72,7 @@ impl DaemonStartup {
             watchlist_groups = ?runtime_config.watchlist_groups,
             watchlist_max_groups = runtime_config.watchlist_max_groups,
             enable_watchlist_write = runtime_config.enable_watchlist_write,
+            configured_watchlist_group = ?runtime_config.watchlist_group,
             basic_quote_unsub_delay_ms = runtime_config.basic_quote_unsub_delay_ms,
             basic_quote_unsub_drain_interval_ms = runtime_config.basic_quote_unsub_drain_interval_ms,
             order_book_unsub_delay_ms = runtime_config.order_book_unsub_delay_ms,

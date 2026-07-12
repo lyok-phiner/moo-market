@@ -49,7 +49,15 @@ impl App {
             }
             changed = true;
             match response.result {
-                Ok(None) => self.membership = WatchlistMembershipState::Unconfigured,
+                Ok(None) => {
+                    tracing::info!(
+                        configured_group_request_id = response.request_id,
+                        configured_group_response_kind = "not_configured",
+                        membership_generation = self.membership_generation,
+                        "Watchlist membership state transition to Unconfigured"
+                    );
+                    self.membership = WatchlistMembershipState::Unconfigured;
+                }
                 Ok(Some((group, symbols))) => {
                     match build_snapshot(
                         group.clone(),
@@ -59,6 +67,13 @@ impl App {
                     ) {
                         Ok(snapshot) => {
                             self.membership_generation = snapshot.generation;
+                            tracing::info!(
+                                configured_group_request_id = response.request_id,
+                                configured_group_response_kind = "configured",
+                                configured_group_name = group.as_str(),
+                                membership_generation = self.membership_generation,
+                                "Watchlist membership state transition to Ready"
+                            );
                             let count = snapshot.symbols.len();
                             self.membership = WatchlistMembershipState::Ready(snapshot);
                             if matches!(pending.reason, MembershipRefreshReason::Mutation) {

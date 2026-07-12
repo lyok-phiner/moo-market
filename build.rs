@@ -1,6 +1,7 @@
 use std::{env, fs, path::PathBuf};
 
 fn main() {
+    emit_build_metadata();
     let proto_dir = PathBuf::from("proto");
     let wanted = [
         "Common.proto",
@@ -81,4 +82,23 @@ fn main() {
     prost_build::Config::new()
         .compile_protos(&protos, &[proto_dir])
         .expect("compile OpenD protos");
+}
+
+fn emit_build_metadata() {
+    let commit = std::process::Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .and_then(|output| String::from_utf8(output.stdout).ok())
+        .map(|value| value.trim().to_string())
+        .unwrap_or_else(|| "unknown".into());
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|value| value.as_secs().to_string())
+        .unwrap_or_else(|_| "unknown".into());
+    println!("cargo:rustc-env=MOO_BUILD_COMMIT={commit}");
+    println!("cargo:rustc-env=MOO_BUILD_TIMESTAMP={timestamp}");
+    println!("cargo:rerun-if-changed=.git/HEAD");
+    println!("cargo:rerun-if-changed=.git/refs/heads/master");
 }

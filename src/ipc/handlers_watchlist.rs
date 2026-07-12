@@ -88,6 +88,16 @@ pub(super) async fn handle_get_configured_watchlist_group(
     request_id: Option<u64>,
 ) -> Result<(), MooError> {
     let group = service.configured_watchlist_group().await;
+    tracing::info!(
+        ?request_id,
+        configured_group_response = if group.is_some() {
+            "configured"
+        } else {
+            "not_configured"
+        },
+        configured_group_name = group.as_ref().map(|value| value.as_str()),
+        "IPC configured Watchlist group discovery"
+    );
     outbound
         .send(IpcMessage::Response(
             IpcResponse::ConfiguredWatchlistGroup {
