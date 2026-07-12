@@ -5,8 +5,10 @@ use crate::{daemon::kline_cache::KlineCandle, MarketStateKind, Security};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RsCacheSession {
     Active { trading_date: String },
+    HaltedDuringActiveSession { trading_date: String },
     Inactive,
-    Unknown,
+    UnknownPotentiallyActive { eastern_date: String },
+    UnknownSafelyInactive,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,16 +22,62 @@ pub enum K1mCacheReadiness {
     Invalid,
 }
 
-pub fn session_from_market_state(state: &MarketStateKind, trading_date: &str) -> RsCacheSession {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EasternSessionContext {
+    pub date: String,
+    pub time: String,
+    pub potentially_active: bool,
+}
+
+pub fn eastern_session_context(now_secs: u64) -> EasternSessionContext {
+    let et = crate::daemon::runtime_policy::utc_to_et_timestamp(now_secs);
+    let date = crate::daemon::runtime_policy::unix_to_ymd(et);
+    let days = et / 86_400;
+    let weekday = (days + 4) % 7;
+    let seconds = et % 86_400;
+    let potentially_active =
+        (1..=5).contains(&weekday) && (9 * 3_600 + 30 * 60..16 * 3_600).contains(&seconds);
+    EasternSessionContext {
+        date,
+        time: format!(
+            "{:02}:{:02}:{:02}",
+            seconds / 3_600,
+            seconds % 3_600 / 60,
+            seconds % 60
+        ),
+        potentially_active,
+    }
+}
+
+pub fn session_from_market_state(
+    state: Option<&MarketStateKind>,
+    context: &EasternSessionContext,
+) -> RsCacheSession {
     match state {
-        MarketStateKind::Regular | MarketStateKind::Auction => RsCacheSession::Active {
-            trading_date: trading_date.to_string(),
+        Some(MarketStateKind::Regular | MarketStateKind::Auction) => RsCacheSession::Active {
+            trading_date: context.date.clone(),
         },
-        MarketStateKind::PreMarket
-        | MarketStateKind::AfterHours
-        | MarketStateKind::Closed
-        | MarketStateKind::Halted => RsCacheSession::Inactive,
-        MarketStateKind::Unknown(_) | MarketStateKind::Unavailable => RsCacheSession::Unknown,
+        Some(MarketStateKind::Halted) if context.potentially_active => {
+            RsCacheSession::HaltedDuringActiveSession {
+                trading_date: context.date.clone(),
+            }
+        }
+        Some(
+            MarketStateKind::PreMarket
+            | MarketStateKind::AfterHours
+            | MarketStateKind::Closed
+            | MarketStateKind::Halted,
+        ) => RsCacheSession::Inactive,
+        Some(MarketStateKind::Unknown(_) | MarketStateKind::Unavailable) | None
+            if context.potentially_active =>
+        {
+            RsCacheSession::UnknownPotentiallyActive {
+                eastern_date: context.date.clone(),
+            }
+        }
+        Some(MarketStateKind::Unknown(_) | MarketStateKind::Unavailable) | None => {
+            RsCacheSession::UnknownSafelyInactive
+        }
     }
 }
 
@@ -65,15 +113,6 @@ pub fn assess_k1m_cache(
         .iter()
         .filter(|c| date_part(&c.time_key) == Some(latest_date.as_str()))
         .collect();
-    if latest.is_empty() {
-        return K1mCacheReadiness::Empty;
-    }
-    if latest
-        .iter()
-        .any(|c| date_part(&c.time_key) != Some(latest_date.as_str()))
-    {
-        return K1mCacheReadiness::DateMisaligned;
-    }
     let Some(open) = latest.iter().find(|c| is_open_boundary(&c.time_key)) else {
         return K1mCacheReadiness::MissingOpen;
     };
@@ -81,13 +120,23 @@ pub fn assess_k1m_cache(
         return K1mCacheReadiness::MissingOpen;
     }
     match session {
-        RsCacheSession::Active { trading_date } if latest_date != trading_date => {
+        RsCacheSession::Active { trading_date }
+        | RsCacheSession::HaltedDuringActiveSession { trading_date }
+            if latest_date != trading_date =>
+        {
             K1mCacheReadiness::StaleForActiveSession
         }
-        RsCacheSession::Active { .. } => K1mCacheReadiness::Ready {
+        RsCacheSession::UnknownPotentiallyActive { eastern_date }
+            if latest_date != eastern_date =>
+        {
+            K1mCacheReadiness::StaleForActiveSession
+        }
+        RsCacheSession::Active { .. }
+        | RsCacheSession::HaltedDuringActiveSession { .. }
+        | RsCacheSession::UnknownPotentiallyActive { .. } => K1mCacheReadiness::Ready {
             trading_date: latest_date,
         },
-        RsCacheSession::Inactive | RsCacheSession::Unknown => {
+        RsCacheSession::Inactive | RsCacheSession::UnknownSafelyInactive => {
             if latest.iter().any(|c| is_session_end(&c.time_key)) {
                 K1mCacheReadiness::Ready {
                     trading_date: latest_date,

@@ -144,7 +144,11 @@ fn readiness_does_not_use_calendar_today_only() {
         candle("2026-07-10", "16:00:00", 500.0),
     ]);
     assert!(matches!(
-        assess_k1m_cache(&security(), Some(&candles), RsCacheSession::Unknown),
+        assess_k1m_cache(
+            &security(),
+            Some(&candles),
+            RsCacheSession::UnknownSafelyInactive
+        ),
         K1mCacheReadiness::Ready { .. }
     ));
 }

@@ -188,33 +188,48 @@ impl DaemonService {
         {
             return RelativeStrengthKlineInitStatus::SubscriptionFailed;
         }
-        let trading_date = crate::daemon::runtime_policy::current_us_trading_date_string();
+        let now_secs = std::time::SystemTime::now()
+            .duration_since(std::time::SystemTime::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        let context = crate::daemon::rs_cache_readiness::eastern_session_context(now_secs);
         let market_state = self
             .client
             .get_market_state(vec![security.clone()])
             .await
             .ok()
             .and_then(|states| states.into_iter().find(|state| state.security == *security));
-        let session = market_state
-            .as_ref()
-            .map(|state| {
-                crate::daemon::rs_cache_readiness::session_from_market_state(
-                    &state.state,
-                    &trading_date,
-                )
-            })
-            .unwrap_or(crate::daemon::rs_cache_readiness::RsCacheSession::Unknown);
-        let readiness = {
+        let session = crate::daemon::rs_cache_readiness::session_from_market_state(
+            market_state.as_ref().map(|state| &state.state),
+            &context,
+        );
+        let (readiness, cached_latest_date) = {
             let inner = self.inner.lock().await;
-            crate::daemon::rs_cache_readiness::assess_k1m_cache(
-                security,
-                inner.kline_cache.get(security, KlinePeriod::Min1),
-                session,
+            let candles = inner.kline_cache.get(security, KlinePeriod::Min1);
+            let latest_date = candles.and_then(|items| items.back()).and_then(|candle| {
+                candle
+                    .time_key
+                    .split_once(' ')
+                    .map(|(date, _)| date.to_string())
+            });
+            (
+                crate::daemon::rs_cache_readiness::assess_k1m_cache(
+                    security,
+                    candles,
+                    session.clone(),
+                ),
+                latest_date,
             )
         };
         tracing::debug!(
             security = %crate::api::helpers::format_symbol(security),
+            opend_market_state = ?market_state.as_ref().map(|state| &state.state),
+            eastern_date = %context.date,
+            eastern_time = %context.time,
+            ?session,
+            cached_latest_date = ?cached_latest_date,
             ?readiness,
+            reason = readiness_reason(&readiness),
             "RS K_1M cache readiness assessed"
         );
         if matches!(
@@ -277,6 +292,23 @@ impl DaemonService {
             .candles_cache
             .insert((security.clone(), KlinePeriod::Min1), result);
         RelativeStrengthKlineInitStatus::SubscribedAndSeeded
+    }
+}
+
+fn readiness_reason(
+    readiness: &crate::daemon::rs_cache_readiness::K1mCacheReadiness,
+) -> &'static str {
+    use crate::daemon::rs_cache_readiness::K1mCacheReadiness;
+    match readiness {
+        K1mCacheReadiness::Ready { .. } => "cache is structurally valid and session-fresh",
+        K1mCacheReadiness::Empty => "cache is empty",
+        K1mCacheReadiness::Incomplete => "cache is incomplete or unordered",
+        K1mCacheReadiness::MissingOpen => "official-open boundary is missing or invalid",
+        K1mCacheReadiness::StaleForActiveSession => {
+            "cached date is stale while session may be active"
+        }
+        K1mCacheReadiness::DateMisaligned => "cached dates are misaligned",
+        K1mCacheReadiness::Invalid => "cache contains invalid identity or OHLC",
     }
 }
 
