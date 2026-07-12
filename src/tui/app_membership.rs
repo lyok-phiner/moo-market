@@ -61,6 +61,9 @@ impl App {
                             self.membership_generation = snapshot.generation;
                             let count = snapshot.symbols.len();
                             self.membership = WatchlistMembershipState::Ready(snapshot);
+                            if matches!(pending.reason, MembershipRefreshReason::Mutation) {
+                                self.reload_for_group(self.current_group.clone());
+                            }
                             self.sync_rs_universe_from_membership();
                             if pending.reason != MembershipRefreshReason::Startup {
                                 self.publish_status(

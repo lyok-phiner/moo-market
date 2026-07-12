@@ -1,31 +1,5 @@
 use crate::WatchlistGroupsView;
 
-/// Apply a case-insensitive substring filter to loaded watchlist rows and details.
-/// Returns filtered vectors preserving original order.
-pub fn apply_filter(
-    rows: &[WatchlistTableRow],
-    details: &[SelectedSymbolDetail],
-    query: &str,
-) -> (Vec<WatchlistTableRow>, Vec<SelectedSymbolDetail>) {
-    if query.is_empty() {
-        return (rows.to_vec(), details.to_vec());
-    }
-    let lower = query.to_lowercase();
-    let filtered: Vec<_> = rows
-        .iter()
-        .zip(details.iter())
-        .filter(|(row, detail)| {
-            let symbol_match = row.symbol.to_lowercase().contains(&lower);
-            let name_match = detail.name.to_lowercase().contains(&lower);
-            symbol_match || name_match
-        })
-        .map(|(row, detail)| (row.clone(), detail.clone()))
-        .collect();
-    let filtered_rows = filtered.iter().map(|(r, _)| r.clone()).collect();
-    let filtered_details = filtered.iter().map(|(_, d)| d.clone()).collect();
-    (filtered_rows, filtered_details)
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct WatchlistSelection {
     index: usize,

@@ -396,61 +396,19 @@ fn tui_baseline_doc_launch_options_are_read_only() {
 }
 
 #[test]
-fn tui_acceptance_checklist_references_phase204() {
-    let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/tui_acceptance_checklist.md");
-    if path.exists() {
-        let content = std::fs::read_to_string(&path).unwrap_or_default();
-        assert!(
-            content.contains("phase204_tui_symbol_filter_acceptance.sh"),
-            "TUI acceptance checklist must reference phase204"
-        );
-    }
-}
-
-#[test]
-fn tui_baseline_doc_contains_filter_controls() {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("docs/tui_read_only_client_baseline.md");
-    if path.exists() {
-        let content = std::fs::read_to_string(&path).unwrap_or_default();
-        assert!(
-            content.contains("/") && content.contains("filter"),
-            "TUI baseline doc must contain filter key /"
-        );
-        assert!(
-            content.contains("Clear active filter") || content.contains("c      clear filter"),
-            "TUI baseline doc must contain 'c' clear filter"
-        );
-        assert!(
-            content.contains("no IPC"),
-            "TUI baseline doc must state filter does not emit IPC"
-        );
-        assert!(
-            content.contains("does not compute market analytics"),
-            "TUI baseline doc must state filter does not compute market data"
-        );
-    }
-}
-
-#[test]
-fn help_text_contains_filter_controls() {
-    let render = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tui/render.rs");
-    let helpers =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tui/render_helpers.rs");
-    let content = format!(
-        "{}\n{}",
-        std::fs::read_to_string(&render).unwrap_or_default(),
-        std::fs::read_to_string(&helpers).unwrap_or_default()
-    );
-    assert!(
-        content.contains("/      filter symbols"),
-        "Help text must contain / filter symbols"
-    );
-    assert!(
-        content.contains("c      clear filter"),
-        "Help text must contain c clear filter"
-    );
+fn tui_baseline_and_help_document_manual_symbol_add() {
+    let baseline = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("docs/tui_read_only_client_baseline.md"),
+    )
+    .unwrap_or_default();
+    let help = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tui/render_helpers.rs"),
+    )
+    .unwrap_or_default();
+    assert!(baseline.contains("manual Add Symbol"));
+    assert!(help.contains("/      add symbol manually"));
+    assert!(!help.contains("clear filter"));
 }
 
 #[test]
@@ -571,9 +529,7 @@ fn tui_baseline_doc_contains_preferences_section() {
             "TUI baseline doc must contain Local UI Preferences section"
         );
         assert!(
-            content.contains("show_status")
-                && content.contains("last_group")
-                && content.contains("filter_query"),
+            content.contains("show_status") && content.contains("last_group"),
             "TUI baseline doc must contain persisted field names"
         );
         assert!(

@@ -31,15 +31,14 @@ fn app_defaults_to_primary_watchlist_focus() {
 }
 
 #[test]
-fn tab_toggles_active_watchlist_focus() {
+fn tab_toggles_main_panel_focus() {
     let client = TuiIpcClient::new("/tmp/test.sock");
     let mut app = App::new(client);
-
-    app.apply(Action::ToggleWatchlistFocus);
-    assert_eq!(app.active_watchlist_focus(), WatchlistFocus::Secondary);
-
-    app.apply(Action::ToggleWatchlistFocus);
-    assert_eq!(app.active_watchlist_focus(), WatchlistFocus::Primary);
+    assert_eq!(app.main_panel_focus(), MainPanelFocus::Watchlist);
+    app.apply(Action::TogglePanelFocus);
+    assert_eq!(app.main_panel_focus(), MainPanelFocus::PeriodRank);
+    app.apply(Action::TogglePanelFocus);
+    assert_eq!(app.main_panel_focus(), MainPanelFocus::Watchlist);
 }
 
 #[test]

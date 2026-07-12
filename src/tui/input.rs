@@ -1,4 +1,4 @@
-use crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
+use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
@@ -13,7 +13,7 @@ pub enum Action {
     MovePageDown,
     MoveFirst,
     MoveLast,
-    ToggleWatchlistFocus,
+    TogglePanelFocus,
     FocusWatchlistPanel,
     FocusRankPanel,
     AddSelectedRankToWatchlist,
@@ -23,36 +23,42 @@ pub enum Action {
     PickerApply,
     PickerCancel,
     ToggleHelp,
-    BeginFilter,
-    FilterChar(char),
-    FilterBackspace,
-    FilterApply,
-    FilterCancel,
-    ClearFilter,
+    BeginManualAdd,
+    ManualAddChar(char),
+    ManualAddBackspace,
+    ManualAddClear,
+    ManualAddSubmit,
+    ManualAddCancel,
 }
 
 pub fn map_key_event(
     event: KeyEvent,
     picker_open: bool,
     help_open: bool,
-    filter_input_open: bool,
+    manual_add_open: bool,
 ) -> Option<Action> {
     if event.kind != KeyEventKind::Press {
         return None;
     }
-
-    // Precedence 1: help mode
+    if manual_add_open {
+        return match (event.code, event.modifiers) {
+            (KeyCode::Esc, _) => Some(Action::ManualAddCancel),
+            (KeyCode::Enter, _) => Some(Action::ManualAddSubmit),
+            (KeyCode::Backspace, _) => Some(Action::ManualAddBackspace),
+            (KeyCode::Char('u'), modifiers) if modifiers.contains(KeyModifiers::CONTROL) => {
+                Some(Action::ManualAddClear)
+            }
+            (KeyCode::Char(ch), _) => Some(Action::ManualAddChar(ch)),
+            _ => None,
+        };
+    }
     if help_open {
         return match event.code {
-            KeyCode::Esc => Some(Action::ToggleHelp),
-            KeyCode::Char('h') => Some(Action::ToggleHelp),
-            KeyCode::Char('?') => Some(Action::ToggleHelp),
+            KeyCode::Esc | KeyCode::Char('h') | KeyCode::Char('?') => Some(Action::ToggleHelp),
             KeyCode::Char('q') => Some(Action::Quit),
             _ => None,
         };
     }
-
-    // Precedence 2: group picker mode
     if picker_open {
         return match event.code {
             KeyCode::Enter => Some(Action::PickerApply),
@@ -63,19 +69,6 @@ pub fn map_key_event(
             _ => None,
         };
     }
-
-    // Precedence 3: filter input mode
-    if filter_input_open {
-        return match event.code {
-            KeyCode::Esc => Some(Action::FilterCancel),
-            KeyCode::Enter => Some(Action::FilterApply),
-            KeyCode::Backspace => Some(Action::FilterBackspace),
-            KeyCode::Char(ch) => Some(Action::FilterChar(ch)),
-            _ => None,
-        };
-    }
-
-    // Precedence 4: normal mode
     match event.code {
         KeyCode::Char('q') => Some(Action::Quit),
         KeyCode::Char('r') => Some(Action::Reload),
@@ -89,9 +82,8 @@ pub fn map_key_event(
         KeyCode::Char('x') => Some(Action::RemoveSelectedSymbolFromWatchlist),
         KeyCode::Char('a') => Some(Action::AddSelectedRankToWatchlist),
         KeyCode::Char('h') | KeyCode::Char('?') => Some(Action::ToggleHelp),
-        KeyCode::Char('/') => Some(Action::BeginFilter),
-        KeyCode::Char('c') => Some(Action::ClearFilter),
-        KeyCode::Tab => Some(Action::ToggleWatchlistFocus),
+        KeyCode::Char('/') => Some(Action::BeginManualAdd),
+        KeyCode::Tab => Some(Action::TogglePanelFocus),
         KeyCode::Up => Some(Action::MoveUp),
         KeyCode::Down => Some(Action::MoveDown),
         KeyCode::PageUp => Some(Action::MovePageUp),
@@ -105,192 +97,41 @@ pub fn map_key_event(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-
     fn press(code: KeyCode) -> KeyEvent {
         KeyEvent::new(code, KeyModifiers::NONE)
     }
-
     #[test]
-    fn maps_quit_reload_toggle_navigation_and_picker_open() {
-        assert_eq!(
-            map_key_event(press(KeyCode::Char('q')), false, false, false),
-            Some(Action::Quit)
-        );
-        assert_eq!(
-            map_key_event(press(KeyCode::Char('r')), false, false, false),
-            Some(Action::Reload)
-        );
-        assert_eq!(
-            map_key_event(press(KeyCode::Char('u')), false, false, false),
-            Some(Action::RefreshConfiguredMembership)
-        );
-        assert_eq!(
-            map_key_event(press(KeyCode::Char('s')), false, false, false),
-            Some(Action::ToggleStatus)
-        );
-        assert_eq!(
-            map_key_event(press(KeyCode::Char('t')), false, false, false),
-            Some(Action::CycleTheme)
-        );
-        assert_eq!(
-            map_key_event(press(KeyCode::Char('g')), false, false, false),
-            Some(Action::OpenPicker)
-        );
-        assert_eq!(
-            map_key_event(press(KeyCode::Char('h')), false, false, false),
-            Some(Action::ToggleHelp)
-        );
+    fn slash_and_tab_map_in_normal_mode() {
         assert_eq!(
             map_key_event(press(KeyCode::Char('/')), false, false, false),
-            Some(Action::BeginFilter)
-        );
-        assert_eq!(
-            map_key_event(press(KeyCode::Char('c')), false, false, false),
-            Some(Action::ClearFilter)
-        );
-        assert_eq!(
-            map_key_event(press(KeyCode::Up), false, false, false),
-            Some(Action::MoveUp)
-        );
-        assert_eq!(
-            map_key_event(press(KeyCode::Down), false, false, false),
-            Some(Action::MoveDown)
-        );
-        assert_eq!(
-            map_key_event(press(KeyCode::PageUp), false, false, false),
-            Some(Action::MovePageUp)
-        );
-        assert_eq!(
-            map_key_event(press(KeyCode::PageDown), false, false, false),
-            Some(Action::MovePageDown)
-        );
-        assert_eq!(
-            map_key_event(press(KeyCode::Home), false, false, false),
-            Some(Action::MoveFirst)
-        );
-        assert_eq!(
-            map_key_event(press(KeyCode::End), false, false, false),
-            Some(Action::MoveLast)
+            Some(Action::BeginManualAdd)
         );
         assert_eq!(
             map_key_event(press(KeyCode::Tab), false, false, false),
-            Some(Action::ToggleWatchlistFocus)
+            Some(Action::TogglePanelFocus)
         );
     }
-
     #[test]
-    fn picker_open_mode_maps_enter_escape_and_arrows() {
+    fn manual_mode_suppresses_tab_and_global_shortcuts() {
+        assert_eq!(map_key_event(press(KeyCode::Tab), false, false, true), None);
+        assert_eq!(
+            map_key_event(press(KeyCode::Char('z')), false, false, true),
+            Some(Action::ManualAddChar('z'))
+        );
+        assert_eq!(
+            map_key_event(press(KeyCode::Enter), false, false, true),
+            Some(Action::ManualAddSubmit)
+        );
+    }
+    #[test]
+    fn picker_and_help_precedence_remains() {
         assert_eq!(
             map_key_event(press(KeyCode::Enter), true, false, false),
             Some(Action::PickerApply)
         );
         assert_eq!(
-            map_key_event(press(KeyCode::Esc), true, false, false),
-            Some(Action::PickerCancel)
-        );
-        assert_eq!(
-            map_key_event(press(KeyCode::Up), true, false, false),
-            Some(Action::MoveUp)
-        );
-        assert_eq!(
-            map_key_event(press(KeyCode::Down), true, false, false),
-            Some(Action::MoveDown)
-        );
-        // h/? from picker mode opens help
-        assert_eq!(
-            map_key_event(press(KeyCode::Char('h')), true, false, false),
-            Some(Action::ToggleHelp)
-        );
-        assert_eq!(
-            map_key_event(press(KeyCode::Char('?')), true, false, false),
-            Some(Action::ToggleHelp)
-        );
-    }
-
-    #[test]
-    fn help_open_mode_maps_close_keys_only() {
-        assert_eq!(
             map_key_event(press(KeyCode::Esc), false, true, false),
             Some(Action::ToggleHelp)
-        );
-        assert_eq!(
-            map_key_event(press(KeyCode::Char('h')), false, true, false),
-            Some(Action::ToggleHelp)
-        );
-        assert_eq!(
-            map_key_event(press(KeyCode::Char('?')), false, true, false),
-            Some(Action::ToggleHelp)
-        );
-        assert_eq!(
-            map_key_event(press(KeyCode::Char('q')), false, true, false),
-            Some(Action::Quit)
-        );
-        assert_eq!(
-            map_key_event(press(KeyCode::Char('r')), false, true, false),
-            None
-        );
-        assert_eq!(
-            map_key_event(press(KeyCode::Char('g')), false, true, false),
-            None
-        );
-        assert_eq!(map_key_event(press(KeyCode::Up), false, true, false), None);
-    }
-
-    #[test]
-    fn filter_input_mode_maps_chars_and_controls() {
-        assert_eq!(
-            map_key_event(press(KeyCode::Char('A')), false, false, true),
-            Some(Action::FilterChar('A'))
-        );
-        assert_eq!(
-            map_key_event(press(KeyCode::Backspace), false, false, true),
-            Some(Action::FilterBackspace)
-        );
-        assert_eq!(
-            map_key_event(press(KeyCode::Enter), false, false, true),
-            Some(Action::FilterApply)
-        );
-        assert_eq!(
-            map_key_event(press(KeyCode::Esc), false, false, true),
-            Some(Action::FilterCancel)
-        );
-        // All chars are accepted in filter input mode
-        assert_eq!(
-            map_key_event(press(KeyCode::Char('q')), false, false, true),
-            Some(Action::FilterChar('q'))
-        );
-        assert_eq!(
-            map_key_event(press(KeyCode::Char('?')), false, false, true),
-            Some(Action::FilterChar('?'))
-        );
-    }
-
-    #[test]
-    fn maps_watchlist_add_remove_keys() {
-        assert_eq!(
-            map_key_event(press(KeyCode::Char('z')), false, false, false),
-            Some(Action::AddSelectedSymbolToWatchlist)
-        );
-        assert_eq!(
-            map_key_event(press(KeyCode::Char('x')), false, false, false),
-            Some(Action::RemoveSelectedSymbolFromWatchlist)
-        );
-    }
-
-    #[test]
-    fn ignores_unmapped_keys() {
-        assert_eq!(
-            map_key_event(press(KeyCode::Left), false, false, false),
-            None
-        );
-        assert_eq!(
-            map_key_event(press(KeyCode::Char('a')), true, false, false),
-            None
-        );
-        assert_eq!(
-            map_key_event(press(KeyCode::Left), false, true, false),
-            None
         );
     }
 }

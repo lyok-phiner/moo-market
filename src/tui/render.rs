@@ -11,6 +11,7 @@ mod render_rank;
 #[path = "render_rs_windows.rs"]
 mod render_rs_windows;
 use super::app::{App, ScreenState};
+use super::model::MainPanelFocus;
 use render_rs_windows::{format_rs_window, watchlist_rs_columns};
 const LAST_WIDTH: usize = 10;
 const CHANGE_RATE_WIDTH: usize = 10;
@@ -26,7 +27,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
     if app.picker_open() {
         constraints.push(Constraint::Length(5));
     }
-    if app.filter_input_open() {
+    if app.manual_add_open() {
         constraints.push(Constraint::Length(3));
     }
     if app.show_status() {
@@ -49,13 +50,13 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
         frame.render_widget(picker, chunks[index]);
         index += 1;
     }
-    if app.filter_input_open() {
-        let filter = Paragraph::new(format!(
-            "Filter input: {}",
-            app.filter_input_value().unwrap_or("")
+    if app.manual_add_open() {
+        let input = Paragraph::new(format!(
+            "Add Symbol: {}   Enter: Add   Esc: Cancel   Ctrl+U: Clear",
+            app.manual_add_value().unwrap_or("")
         ))
-        .block(Block::default().title("Filter").borders(Borders::ALL));
-        frame.render_widget(filter, chunks[index]);
+        .block(Block::default().title("Add Symbol").borders(Borders::ALL));
+        frame.render_widget(input, chunks[index]);
         index += 1;
     }
     if app.show_status() {
@@ -147,7 +148,8 @@ fn render_loaded_content(
         let empty = Paragraph::new(message.as_str()).block(
             Block::default()
                 .title(format!("Watchlist ({})", app.current_group_label()))
-                .borders(Borders::ALL),
+                .borders(Borders::ALL)
+                .border_style(panel_border_style(app, MainPanelFocus::Watchlist)),
         );
         frame.render_widget(empty, upper_chunks[0]);
     } else {
@@ -167,7 +169,8 @@ fn render_loaded_content(
         let visible_rows = app.visible_rows();
         let now = std::time::Instant::now();
         let rows = visible_rows.iter().enumerate().map(|(index, row)| {
-            let selected = index == app.selected();
+            let selected =
+                app.main_panel_focus() == MainPanelFocus::Watchlist && index == app.selected();
             let color = change_color(app.theme(), &row.change_rate);
             let marker_style = app.theme().selection_marker_style();
             let membership = security_from_render_symbol(&row.symbol).is_some_and(|security| {
@@ -215,11 +218,20 @@ fn render_loaded_content(
         let table = Table::new(rows, constraints).header(header).block(
             Block::default()
                 .title(format!("Watchlist ({})", app.current_group_label()))
-                .borders(Borders::ALL),
+                .borders(Borders::ALL)
+                .border_style(panel_border_style(app, MainPanelFocus::Watchlist)),
         );
         frame.render_widget(table, upper_chunks[0]);
     }
     render_rank::render_rank_panel(frame, app, upper_chunks[1]);
+}
+
+fn panel_border_style(app: &App, focus: MainPanelFocus) -> Style {
+    if app.main_panel_focus() == focus {
+        app.theme().selection_marker_style()
+    } else {
+        app.theme().border_style()
+    }
 }
 
 fn security_from_render_symbol(symbol: &str) -> Option<crate::Security> {

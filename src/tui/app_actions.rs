@@ -73,8 +73,8 @@ impl App {
                 self.move_selection_last();
                 false
             }
-            Action::ToggleWatchlistFocus => {
-                self.toggle_watchlist_focus();
+            Action::TogglePanelFocus => {
+                self.toggle_panel_focus();
                 false
             }
             Action::FocusWatchlistPanel => {
@@ -111,45 +111,28 @@ impl App {
                 self.apply_selected_picker_group();
                 false
             }
-            Action::BeginFilter => {
-                if !self.filter_input_open() {
-                    // Seed input with current filter query
-                    self.filter_input = Some(self.filter_query.clone().unwrap_or_default());
-                }
+            Action::BeginManualAdd => {
+                self.begin_manual_add();
                 false
             }
-            Action::FilterChar(ch) => {
-                if let Some(buffer) = &mut self.filter_input {
-                    buffer.push(ch);
-                }
+            Action::ManualAddChar(ch) => {
+                self.manual_add_char(ch);
                 false
             }
-            Action::FilterBackspace => {
-                if let Some(buffer) = &mut self.filter_input {
-                    buffer.pop();
-                }
+            Action::ManualAddBackspace => {
+                self.manual_add_backspace();
                 false
             }
-            Action::FilterApply => {
-                if let Some(buffer) = self.filter_input.take() {
-                    let trimmed = buffer.trim().to_string();
-                    if trimmed.is_empty() {
-                        self.filter_query = None;
-                    } else {
-                        self.filter_query = Some(trimmed);
-                    }
-                    self.clamp_selection_to_filtered();
-                }
+            Action::ManualAddClear => {
+                self.manual_add_clear();
                 false
             }
-            Action::FilterCancel => {
-                self.filter_input = None;
+            Action::ManualAddSubmit => {
+                self.manual_add_submit();
                 false
             }
-            Action::ClearFilter => {
-                self.filter_query = None;
-                self.filter_input = None;
-                self.clamp_selection_to_filtered();
+            Action::ManualAddCancel => {
+                self.manual_add_cancel();
                 false
             }
             Action::PickerCancel => {
@@ -208,6 +191,14 @@ impl App {
             );
             return;
         };
+        self.watchlist_mutation_for(security, operation);
+    }
+
+    pub(super) fn watchlist_mutation_for(
+        &mut self,
+        security: crate::Security,
+        operation: crate::WatchlistModifyOperation,
+    ) {
         if self.wl_pending.is_some() {
             self.publish_status(
                 UiMessageSeverity::Warning,
@@ -341,11 +332,11 @@ impl App {
         self.period_rank_selection_index = self.period_rank_selection.as_ref().map(|_| resolved);
     }
 
-    pub(super) fn toggle_watchlist_focus(&mut self) {
-        if self.picker_open() {
-            return;
-        }
-        if self.watchlist_context.toggle_active_focus() {}
+    pub(super) fn toggle_panel_focus(&mut self) {
+        self.main_panel_focus = match self.main_panel_focus {
+            MainPanelFocus::Watchlist => MainPanelFocus::PeriodRank,
+            MainPanelFocus::PeriodRank => MainPanelFocus::Watchlist,
+        };
     }
 
     fn selection_page_step(&self) -> usize {

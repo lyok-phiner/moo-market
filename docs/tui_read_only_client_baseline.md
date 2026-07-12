@@ -37,23 +37,21 @@ No other IPC requests are used or allowed.
 | `g` | Normal | Open group picker |
 | `↑` / `↓` | Normal/Picker | Move selection |
 | `Enter` | Picker | Apply selected group |
-| `Esc` | Picker/Help/Filter | Cancel picker / Close help / Cancel filter input |
+| `Esc` | Picker/Help/Add Symbol | Cancel picker / Close help / Cancel symbol input |
 | `h` / `?` | Normal/Picker | Open help |
 | `h` / `?` / `Esc` | Help | Close help |
-| `/` | Normal | Open filter input |
-| `c` | Normal | Clear active filter |
-| typing | Filter input | Edit filter text |
-| `Backspace` | Filter input | Remove last character |
-| `Enter` | Filter input | Apply filter |
+| `/` | Normal | Open manual Add Symbol input |
+| typing | Add Symbol input | Edit symbol text |
+| `Backspace` | Add Symbol input | Remove last character |
+| `Enter` | Add Symbol input | Validate and submit Add |
 
 ## Accepted Visible Sections
 
-1. **Header** — concise watch-oriented summary (`moo-tui`, current group, filter, visible rows, data state). It does **not** show socket path or command prompts.
+1. **Header** — concise watch-oriented summary (`moo-tui`, current group, visible rows, data state). It does **not** show socket path or command prompts.
 2. **Watchlist table** — `Symbol`, `Last`, `Change`, `Change%`, `Source`, `3m`, `15m`, `1h`, `Errors`.
 3. **Selected-symbol detail panel** — full quote/candle detail and raw per-symbol diagnostics.
 4. **Bottom status bar** — compact runtime/config diagnostics: connection, socket, group, `subs`, `clients`, startup, refresh, rows, data state.
 5. **Expanded diagnostics panel** (optional, toggled by `s`) — detailed diagnostics. It is not shown by default and is not a permanent top block.
-6. **Symbol filter** (opened by `/`) — local symbol/name substring filter on loaded rows.
 7. **Group picker** (opened by `g`) — `All` + daemon groups with symbol counts.
 8. **Help overlay** (opened by `h` / `?`) — controls, read-only IPC list, safety boundary, and status-label explanations.
 
@@ -141,7 +139,6 @@ Located in `scripts/` at project root:
 - `scripts/phase196_tui_group_picker_acceptance.sh` — group picker (g, All + daemon groups, Enter apply, Esc cancel)
 - `scripts/phase198_tui_help_overlay_acceptance.sh` — help overlay (h/? open/close, controls, IPC list, safety boundary)
 - `scripts/phase202_tui_launch_options_acceptance.sh` — launch options (--help, --socket, --group, --all)
-- `scripts/phase204_tui_symbol_filter_acceptance.sh` — symbol quick filter
 - `scripts/phase206_tui_preferences_acceptance.sh` — UI preferences persistence
 - `scripts/phase207_tui_layout_status_bar_acceptance.sh` — layout cleanup, bottom status bar, empty-data diagnostics
 
@@ -187,16 +184,9 @@ If `--group` is supplied with a whitespace-only value (e.g. `--group "   "`), it
 
 ## Accepted Filter Behavior
 
-1. `/` opens filter input (local client-side buffer, no IPC).
-2. Typing edits the filter input buffer.
 3. `Backspace` removes a character.
-4. `Enter` applies the filter to currently loaded rows.
-5. `Esc` cancels filter input and preserves prior filter.
-6. `c` in normal mode clears the active filter.
 7. Filter is case-insensitive substring match on symbol/code and name display strings.
 8. Filter preserves original row order.
-9. Filter clamps row selection and selected-symbol detail follows filtered selection.
-10. No-match filter shows clean empty filtered state.
 11. Filter is preserved across reload (`r`) and group changes.
 12. Filter does not emit daemon IPC.
 13. Filter does not compute market analytics, rankings, or indicators.
@@ -206,7 +196,7 @@ If `--group` is supplied with a whitespace-only value (e.g. `--group "   "`), it
 ```text
 1. Help mode (h/?/Esc)
 2. Group picker mode (arrows/Enter/Esc)
-3. Filter input mode (typing/Enter/Esc/Backspace)
+3. Add Symbol input mode (typing/Enter/Esc/Backspace)
 4. Normal mode (all other keys)
 ```
 
@@ -218,7 +208,6 @@ If `--group` is supplied with a whitespace-only value (e.g. `--group "   "`), it
 
 - `show_status` — status panel visibility
 - `last_group` — last active watchlist group (`null` = All)
-- `filter_query` — active symbol filter (`null` = no filter)
 
 ### NOT Persisted
 
@@ -243,7 +232,6 @@ Env override: `MOO_TUI_PREFS_PATH`
 ```text
 CLI --group/--all  >  persisted last_group  >  hardcoded All
 persisted show_status  >  hardcoded false
-persisted filter_query  >  no filter
 ```
 
 ### `--help` Behavior
@@ -276,7 +264,6 @@ persisted filter_query  >  no filter
 The always-visible header is concise and watch-oriented:
 
 ```text
-moo-tui  group=All  filter=-  rows=2  data=empty
 ```
 
 The header must not contain:

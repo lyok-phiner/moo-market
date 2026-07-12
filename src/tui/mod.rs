@@ -6,6 +6,7 @@ pub mod ipc;
 pub mod ipc_live;
 pub mod live_diagnostics;
 pub mod live_probe;
+pub mod manual_symbol;
 mod membership_refresh;
 pub mod model;
 pub mod period_rank;

@@ -282,7 +282,7 @@ fn removed_symbol_event_is_ignored_after_reload() {
 fn selection_or_focus_change_does_not_stop_global_quote_updates() {
     let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
     app.apply_membership_result(Ok(membership_result(&["AAPL", "NVDA"], None)), None);
-    app.apply(Action::ToggleWatchlistFocus);
+    app.apply(Action::TogglePanelFocus);
     assert!(apply_live_update_for_test(
         &mut app,
         TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("105.000000", "t5")))
@@ -314,25 +314,6 @@ fn reconnect_status_is_visible_and_clears_after_live_session_recovers() {
         TuiLiveUpdate::Connected
     ));
     assert_eq!(app.last_error(), None);
-}
-
-#[test]
-fn filter_change_preserves_global_quote_updates_for_hidden_rows() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_membership_result(Ok(membership_result(&["AAPL", "NVDA"], None)), None);
-    app.apply(Action::BeginFilter);
-    app.apply(Action::FilterChar('N'));
-    app.apply(Action::FilterChar('V'));
-    app.apply(Action::FilterApply);
-    assert_eq!(app.visible_rows_len(), 1);
-
-    assert!(apply_live_update_for_test(
-        &mut app,
-        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("106.000000", "t6")))
-    ));
-    let model = app.current_model().unwrap();
-    assert_eq!(model.rows[0].symbol, "US.AAPL");
-    assert_eq!(model.rows[0].last, "106.00");
 }
 
 #[test]

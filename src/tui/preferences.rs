@@ -29,7 +29,6 @@ pub struct TuiUiPreferences {
     pub version: u32,
     pub show_status: bool,
     pub last_group: Option<String>,
-    pub filter_query: Option<String>,
 }
 
 impl Default for TuiUiPreferences {
@@ -38,7 +37,6 @@ impl Default for TuiUiPreferences {
             version: CURRENT_TUI_PREFS_VERSION,
             show_status: false,
             last_group: None,
-            filter_query: None,
         }
     }
 }
@@ -153,36 +151,11 @@ pub fn save_preferences(path: &PathBuf, prefs: &TuiUiPreferences) -> TuiPreferen
     TuiPreferencesSaveOutcome::Saved
 }
 
-/// Normalize a value for use as a filter query.
-/// Returns `None` for empty/whitespace-only values.
-pub fn normalize_filter_query(query: Option<String>) -> Option<String> {
-    match query {
-        Some(q) => {
-            let trimmed = q.trim().to_string();
-            if trimmed.is_empty() {
-                None
-            } else {
-                Some(trimmed)
-            }
-        }
-        None => None,
-    }
-}
-
-/// Normalize a value for use as a group name.
-/// Returns `None` for empty/whitespace-only values (same as All).
 pub fn normalize_last_group(group: Option<String>) -> Option<String> {
-    match group {
-        Some(g) => {
-            let trimmed = g.trim().to_string();
-            if trimmed.is_empty() {
-                None
-            } else {
-                Some(trimmed)
-            }
-        }
-        None => None,
-    }
+    group.and_then(|value| {
+        let trimmed = value.trim();
+        (!trimmed.is_empty()).then(|| trimmed.to_string())
+    })
 }
 
 #[cfg(test)]
@@ -195,7 +168,6 @@ mod tests {
         assert_eq!(prefs.version, CURRENT_TUI_PREFS_VERSION);
         assert!(!prefs.show_status);
         assert_eq!(prefs.last_group, None);
-        assert_eq!(prefs.filter_query, None);
     }
 
     #[test]
@@ -204,7 +176,6 @@ mod tests {
             version: 1,
             show_status: false,
             last_group: Some("Tech".to_string()),
-            filter_query: Some("nv".to_string()),
         };
         let json = serde_json::to_string(&prefs).unwrap();
         let decoded: TuiUiPreferences = serde_json::from_str(&json).unwrap();
@@ -217,7 +188,6 @@ mod tests {
             version: 1,
             show_status: true,
             last_group: None,
-            filter_query: None,
         };
         let json = serde_json::to_string(&prefs).unwrap();
         let decoded: TuiUiPreferences = serde_json::from_str(&json).unwrap();
@@ -226,7 +196,8 @@ mod tests {
 
     #[test]
     fn serde_unknown_fields_ignored() {
-        let json = r#"{"version":1,"show_status":true,"last_group":null,"filter_query":null,"unknown_field":"ignored"}"#;
+        let json =
+            r#"{"version":1,"show_status":true,"last_group":null,"unknown_field":"ignored"}"#;
         let decoded: TuiUiPreferences = serde_json::from_str(json).unwrap();
         assert!(decoded.show_status);
         assert_eq!(decoded.last_group, None);
@@ -235,7 +206,7 @@ mod tests {
     #[test]
     fn serde_missing_version_defaults_to_zero() {
         // version defaults to 0 in serde when missing (u32 default)
-        let json = r#"{"show_status":true,"last_group":null,"filter_query":null}"#;
+        let json = r#"{"show_status":true,"last_group":null}"#;
         let decoded: TuiUiPreferences = serde_json::from_str(json).unwrap();
         assert_eq!(decoded.version, 0); // serde default for u32
     }
@@ -243,7 +214,7 @@ mod tests {
     #[test]
     fn load_missing_version_triggers_version_check() {
         let path = PathBuf::from("/tmp/moo-test-missing-version.json");
-        let json = r#"{"show_status":true,"last_group":null,"filter_query":null}"#;
+        let json = r#"{"show_status":true,"last_group":null}"#;
         std::fs::write(&path, json).unwrap();
         let outcome = load_preferences(&path);
         match outcome {
@@ -315,7 +286,6 @@ mod tests {
             version: 1,
             show_status: false,
             last_group: Some("Growth".to_string()),
-            filter_query: Some("aapl".to_string()),
         };
         let save_result = save_preferences(&path, &prefs);
         match save_result {
@@ -339,7 +309,6 @@ mod tests {
             version: 999,
             show_status: true,
             last_group: None,
-            filter_query: None,
         };
         save_preferences(&path, &prefs);
         let outcome = load_preferences(&path);
@@ -350,17 +319,6 @@ mod tests {
             other => panic!("expected DefaultsWithWarning, got {other:?}"),
         }
         let _ = std::fs::remove_file(&path);
-    }
-
-    #[test]
-    fn normalize_filter_query_empty_returns_none() {
-        assert_eq!(normalize_filter_query(Some("".to_string())), None);
-        assert_eq!(normalize_filter_query(Some("   ".to_string())), None);
-        assert_eq!(normalize_filter_query(None), None);
-        assert_eq!(
-            normalize_filter_query(Some("nvda".to_string())),
-            Some("nvda".to_string())
-        );
     }
 
     #[test]

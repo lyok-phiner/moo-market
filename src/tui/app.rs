@@ -27,20 +27,22 @@ use std::time::{Duration, Instant};
 const LIVE_UPDATE_POLL_INTERVAL: Duration = Duration::from_millis(100);
 #[path = "app_actions.rs"]
 mod app_actions;
-#[path = "app_filter.rs"]
-mod app_filter;
 #[path = "app_group_picker.rs"]
 mod app_group_picker;
 #[path = "app_init.rs"]
 mod app_init;
 #[path = "app_live.rs"]
 mod app_live;
+#[path = "app_manual_add.rs"]
+mod app_manual_add;
 #[path = "app_membership.rs"]
 mod app_membership;
 #[path = "app_rank.rs"]
 mod app_rank;
 #[path = "app_reload.rs"]
 mod app_reload;
+#[path = "app_rows.rs"]
+mod app_rows;
 #[path = "app_status.rs"]
 mod app_status;
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,8 +64,8 @@ pub struct App {
     current_group: Option<String>,
     group_picker: Option<GroupPickerState>,
     state: ScreenState,
-    filter_query: Option<String>,
-    filter_input: Option<String>,
+    manual_add_input: Option<String>,
+    manual_add_restore_focus: Option<MainPanelFocus>,
     live_updates: Option<TuiLiveUpdates>,
     live_event_diagnostics: LiveEventDiagnostics,
     data_integrity: DataIntegrity,
@@ -178,8 +180,6 @@ impl App {
         } else {
             self.current_group = prefs.last_group.clone();
         }
-        // Filter query is stored and applied after load via filter_query field
-        self.filter_query = prefs.filter_query.clone();
     }
     /// Build a `TuiUiPreferences` from current app state.
     pub fn current_ui_preferences(&self) -> TuiUiPreferences {
@@ -187,7 +187,6 @@ impl App {
             version: CURRENT_TUI_PREFS_VERSION,
             show_status: self.show_status,
             last_group: self.current_group.clone(),
-            filter_query: self.filter_query.clone(),
         }
     }
     pub fn load_initial(&mut self) {
@@ -209,7 +208,7 @@ impl App {
                         key,
                         self.picker_open(),
                         self.show_help,
-                        self.filter_input_open(),
+                        self.manual_add_open(),
                     ) {
                         if self.apply(action) {
                             return Ok(());
@@ -271,6 +270,9 @@ impl App {
         LIVE_UPDATE_POLL_INTERVAL
     }
     pub(super) fn selected_security(&self) -> Option<crate::Security> {
+        if self.main_panel_focus == MainPanelFocus::PeriodRank {
+            return self.selected_rank_security();
+        }
         let rows = self.visible_rows();
         let row = rows.get(self.selected())?;
         Self::security_from_display(&row.symbol)

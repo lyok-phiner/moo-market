@@ -25,7 +25,6 @@ The following scripts are located under `scripts/` at the project root. Each per
 | `scripts/phase196_tui_group_picker_acceptance.sh` | 196 | Group picker (g, All + daemon groups, Enter apply, Esc cancel) |
 | `scripts/phase198_tui_help_overlay_acceptance.sh` | 198 | Help overlay (h/? open/close, controls, IPC list, safety boundary) |
 | `scripts/phase202_tui_launch_options_acceptance.sh` | 202 | Launch options (--help, --socket, --group, --all, invalid combos) |
-| `scripts/phase204_tui_symbol_filter_acceptance.sh` | 204 | Symbol quick filter (/, typing, Enter, Esc, c) |
 | `scripts/phase206_tui_preferences_acceptance.sh` | 206 | UI preferences persistence (load/save, --help, CLI overrides) |
 | `scripts/phase207_tui_layout_status_bar_acceptance.sh` | 207 | Layout cleanup, help-only command guide, bottom status bar, empty-data diagnostics |
 | `scripts/phase208_closed_market_previous_day_fallback_acceptance.sh` | 208 | Closed-market previous trading day fallback display and read-only guards |
@@ -43,7 +42,6 @@ for script in scripts/phase187_tui_runtime_acceptance.sh \
               scripts/phase196_tui_group_picker_acceptance.sh \
               scripts/phase198_tui_help_overlay_acceptance.sh \
               scripts/phase202_tui_launch_options_acceptance.sh \
-              scripts/phase204_tui_symbol_filter_acceptance.sh \
               scripts/phase206_tui_preferences_acceptance.sh \
               scripts/phase207_tui_layout_status_bar_acceptance.sh \
               scripts/phase208_closed_market_previous_day_fallback_acceptance.sh \

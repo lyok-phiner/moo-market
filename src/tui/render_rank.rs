@@ -49,7 +49,8 @@ fn render_rows(
     result: &PeriodRankResult,
 ) {
     let rows = result.entries.iter().enumerate().map(|(index, entry)| {
-        let selected = app.period_rank_selected() == Some(index);
+        let selected = app.main_panel_focus() == crate::tui::model::MainPanelFocus::PeriodRank
+            && app.period_rank_selected() == Some(index);
         let change_style = app.theme().change_style(Some(entry.change_ratio));
         let marker_style = app.theme().selection_marker_style();
         Row::new(vec![
@@ -113,10 +114,15 @@ fn constraints() -> [Constraint; 8] {
 }
 
 fn block(app: &App, title: impl Into<String>) -> Block<'static> {
+    let border = if app.main_panel_focus() == crate::tui::model::MainPanelFocus::PeriodRank {
+        app.theme().selection_marker_style()
+    } else {
+        app.theme().border_style()
+    };
     Block::default()
         .title(ratatui::text::Line::from(title.into()).style(app.theme().title_style()))
         .borders(Borders::ALL)
-        .border_style(app.theme().border_style())
+        .border_style(border)
 }
 
 fn right(value: &str, width: usize) -> String {
