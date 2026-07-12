@@ -173,6 +173,8 @@ pub(super) fn render_help_text() -> String {
         "Home/End first/last symbol".to_string(),
         "Tab    toggle active watchlist focus".to_string(),
         "w/m    focus Watchlist / US 5m Gainers".to_string(),
+        "z      add selected symbol to configured watchlist".to_string(),
+        "x      remove selected symbol from configured watchlist".to_string(),
         "a      add selected rank symbol to active custom group".to_string(),
         "Enter  apply selected group / apply filter".to_string(),
         "Esc    cancel picker / close help / cancel filter".to_string(),

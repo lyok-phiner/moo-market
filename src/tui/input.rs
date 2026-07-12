@@ -16,6 +16,8 @@ pub enum Action {
     FocusWatchlistPanel,
     FocusRankPanel,
     AddSelectedRankToWatchlist,
+    AddSelectedSymbolToWatchlist,
+    RemoveSelectedSymbolFromWatchlist,
     OpenPicker,
     PickerApply,
     PickerCancel,
@@ -82,6 +84,8 @@ pub fn map_key_event(
         KeyCode::Char('g') => Some(Action::OpenPicker),
         KeyCode::Char('w') => Some(Action::FocusWatchlistPanel),
         KeyCode::Char('m') => Some(Action::FocusRankPanel),
+        KeyCode::Char('z') => Some(Action::AddSelectedSymbolToWatchlist),
+        KeyCode::Char('x') => Some(Action::RemoveSelectedSymbolFromWatchlist),
         KeyCode::Char('a') => Some(Action::AddSelectedRankToWatchlist),
         KeyCode::Char('h') | KeyCode::Char('?') => Some(Action::ToggleHelp),
         KeyCode::Char('/') => Some(Action::BeginFilter),
@@ -263,13 +267,21 @@ mod tests {
     }
 
     #[test]
-    fn ignores_unmapped_keys() {
+    fn maps_watchlist_add_remove_keys() {
         assert_eq!(
-            map_key_event(press(KeyCode::Left), false, false, false),
-            None
+            map_key_event(press(KeyCode::Char('z')), false, false, false),
+            Some(Action::AddSelectedSymbolToWatchlist)
         );
         assert_eq!(
             map_key_event(press(KeyCode::Char('x')), false, false, false),
+            Some(Action::RemoveSelectedSymbolFromWatchlist)
+        );
+    }
+
+    #[test]
+    fn ignores_unmapped_keys() {
+        assert_eq!(
+            map_key_event(press(KeyCode::Left), false, false, false),
             None
         );
         assert_eq!(

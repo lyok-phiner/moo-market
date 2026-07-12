@@ -77,6 +77,14 @@ impl App {
                 self.main_panel_focus = MainPanelFocus::PeriodRank;
                 false
             }
+            Action::AddSelectedSymbolToWatchlist => {
+                self.watchlist_mutation(crate::WatchlistModifyOperation::Add);
+                false
+            }
+            Action::RemoveSelectedSymbolFromWatchlist => {
+                self.watchlist_mutation(crate::WatchlistModifyOperation::MoveOut);
+                false
+            }
             Action::AddSelectedRankToWatchlist => {
                 self.add_selected_rank_to_watchlist();
                 false
@@ -192,6 +200,45 @@ impl App {
         }
         if !self.picker_open() && self.watchlist_context.move_active_last(self.rows_len()) {
             self.clear_secondary_feeds();
+        }
+    }
+
+    fn watchlist_mutation(&mut self, operation: crate::WatchlistModifyOperation) {
+        let Some(security) = self.selected_security() else {
+            self.set_live_update_error("No symbol selected".to_string());
+            return;
+        };
+        let symbol = crate::api::helpers::format_symbol(&security);
+        let socket = self.client.socket_path().to_string();
+        match crate::client::with_ipc_runtime(|rt| {
+            rt.block_on(async {
+                match crate::client::send_recv(
+                    &socket,
+                    &crate::JsonIpcCodec,
+                    crate::IpcRequest::ModifyConfiguredWatchlist {
+                        request_id: Some(2001),
+                        operation,
+                        symbols: vec![security],
+                    },
+                )
+                .await?
+                {
+                    crate::IpcResponse::WatchlistModified { .. } => Ok(()),
+                    crate::IpcResponse::WatchlistError { message, .. } => Err(message),
+                    other => Err(format!("unexpected response: {other:?}")),
+                }
+            })
+        }) {
+            Ok(()) => {
+                let msg = match operation {
+                    crate::WatchlistModifyOperation::Add => format!("Added {symbol} to watchlist"),
+                    _ => format!("Removed {symbol} from watchlist"),
+                };
+                self.set_live_update_error(msg);
+            }
+            Err(error) => {
+                self.set_live_update_error(format!("Watchlist operation failed: {error}"));
+            }
         }
     }
 
