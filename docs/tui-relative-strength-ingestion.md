@@ -4,7 +4,7 @@ The TUI owns one persistent `RelativeStrengthFeatureState`, containing the Phase
 
 ## Startup and reconnect
 
-After watchlist membership is loaded, the live IPC session requests the resolved benchmark (`US.QQQ` by default) plus all current Watchlist securities through `EnsureRelativeStrengthK1m`. Full `Security` identity is deduplicated and the benchmark does not depend on Watchlist membership. Reconnect marks existing engine data stale/loading and reissues the request on the new subscriber session; fresh snapshots merge idempotently.
+After watchlist membership is loaded, the live IPC session requests the resolved benchmark (`US.QQQ` by default) plus all current Watchlist securities through `EnsureRelativeStrengthK1m`. Full `Security` identity is deduplicated and the benchmark does not depend on Watchlist membership. Reconnect marks existing engine data stale/loading and reissues the request on the new subscriber session; fresh snapshots merge idempotently. The daemon answers `AlreadyReady` only when its normalized K_1M cache passes explicit readiness checks: requested full-Security identity, chronological order, valid positive official-open boundary, known latest date, and session freshness. Closed/weekend/after-hours reuse requires a completed 16:00 session or supported 13:00 half-day; during an active new session, prior-session-only cache is rejected and reinitialized. A current-session partial series is reusable once the official-open boundary exists.
 
 ## Conversion and RTH filtering
 

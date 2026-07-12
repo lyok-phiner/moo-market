@@ -57,7 +57,16 @@ pub fn history_kline_date_range(now_ymd: &str, lookback_days: i64) -> (String, S
     (begin_str, end_str)
 }
 
-/// Current date as "YYYY-MM-DD" string from system time.
+/// Current US Eastern date as "YYYY-MM-DD" for session freshness decisions.
+pub fn current_us_trading_date_string() -> String {
+    let now = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap_or_default();
+    let et = utc_to_et_timestamp(now.as_secs());
+    unix_to_ymd(et)
+}
+
+/// Current UTC date as "YYYY-MM-DD" string from system time.
 pub fn today_date_string() -> String {
     let now = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)

@@ -6,6 +6,7 @@ pub mod lifecycle;
 mod lifecycle_config;
 mod lifecycle_socket;
 pub mod persistence;
+pub mod rs_cache_readiness;
 pub mod runtime_policy;
 mod runtime_policy_time;
 pub mod service;

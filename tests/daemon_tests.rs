@@ -8919,10 +8919,14 @@ async fn watchlist_market_data_view_preserves_kline_requests() {
 }
 
 fn getkl_result(security: Security, time: &str) -> GetCandlesResult {
+    let date = time.split_once(' ').map(|(date, _)| date).unwrap_or(time);
     GetCandlesResult {
         security,
         period: KlinePeriod::Min1,
-        candles: vec![candle(time, "100.0")],
+        candles: vec![
+            candle(time, "100.0"),
+            candle(&format!("{date} 16:00:00"), "100.0"),
+        ],
         update_time: Some(time.to_string()),
         freshness: None,
     }

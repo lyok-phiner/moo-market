@@ -8,6 +8,8 @@ Production Rust code, Cargo metadata, examples, tests, configuration, and develo
 
 Relative strength is measured from the official regular-session open: symbol return minus benchmark return, with RS equal to zero at the opening baseline. The default benchmark is the full security `US.QQQ`, configurable through `[indicators.relative_strength].benchmark` or `MOO_RS_BENCHMARK`. Missing benchmark open or price data yields pending/None; the runtime never silently falls back to SPY.
 
+Daemon K_1M cache readiness is explicit rather than non-empty-based. A reusable series must be normalized, ordered, keyed to the requested full Security, contain a positive finite opening boundary (09:30 or OpenD end-labeled 09:31), and be fresh for an active US session. Inactive-session reuse additionally requires a recognized full-day 16:00 or half-day 13:00 completion boundary. Prior-session-only data is rejected during an active new session; valid current-session partial history is reusable after its opening boundary exists.
+
 ## Module responsibilities
 
 ```text

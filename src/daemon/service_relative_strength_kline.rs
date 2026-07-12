@@ -188,14 +188,39 @@ impl DaemonService {
         {
             return RelativeStrengthKlineInitStatus::SubscriptionFailed;
         }
-        if self
-            .inner
-            .lock()
+        let trading_date = crate::daemon::runtime_policy::current_us_trading_date_string();
+        let market_state = self
+            .client
+            .get_market_state(vec![security.clone()])
             .await
-            .kline_cache
-            .get(security, KlinePeriod::Min1)
-            .is_some_and(|candles| !candles.is_empty())
-        {
+            .ok()
+            .and_then(|states| states.into_iter().find(|state| state.security == *security));
+        let session = market_state
+            .as_ref()
+            .map(|state| {
+                crate::daemon::rs_cache_readiness::session_from_market_state(
+                    &state.state,
+                    &trading_date,
+                )
+            })
+            .unwrap_or(crate::daemon::rs_cache_readiness::RsCacheSession::Unknown);
+        let readiness = {
+            let inner = self.inner.lock().await;
+            crate::daemon::rs_cache_readiness::assess_k1m_cache(
+                security,
+                inner.kline_cache.get(security, KlinePeriod::Min1),
+                session,
+            )
+        };
+        tracing::debug!(
+            security = %crate::api::helpers::format_symbol(security),
+            ?readiness,
+            "RS K_1M cache readiness assessed"
+        );
+        if matches!(
+            readiness,
+            crate::daemon::rs_cache_readiness::K1mCacheReadiness::Ready { .. }
+        ) {
             return RelativeStrengthKlineInitStatus::AlreadyReady;
         }
         match self
