@@ -82,6 +82,26 @@ async fn write_message(stream: &mut UnixStream, message: IpcMessage) {
     write_framed_message(stream, &bytes).await.expect("write");
 }
 
+async fn reply_to_relative_strength_request(stream: &mut UnixStream, expected: &[Security]) {
+    let request = read_request(stream).await;
+    let IpcRequest::EnsureRelativeStrengthK1m {
+        request_id,
+        securities,
+    } = request
+    else {
+        panic!("expected EnsureRelativeStrengthK1m, got {request:?}");
+    };
+    assert_eq!(securities, expected);
+    write_message(
+        stream,
+        IpcMessage::Response(IpcResponse::KlineHistory {
+            request_id,
+            results: Vec::new(),
+        }),
+    )
+    .await;
+}
+
 async fn expect_live_update(updates: &moo::tui::ipc::TuiLiveUpdates) -> TuiLiveUpdate {
     tokio::time::timeout(Duration::from_secs(2), async {
         loop {
@@ -139,6 +159,12 @@ async fn live_session_reconnects_and_reensures_visible_basic_quote_leases() {
         expect_live_update(&updates).await,
         TuiLiveUpdate::InitialSymbolView(_)
     ));
+    reply_to_relative_strength_request(&mut first, &[Security::new(Market::Us, "SPY"), us_aapl()])
+        .await;
+    assert!(matches!(
+        expect_live_update(&updates).await,
+        TuiLiveUpdate::KlineHistory(results) if results.is_empty()
+    ));
     assert!(matches!(
         expect_live_update(&updates).await,
         TuiLiveUpdate::Connected
@@ -178,6 +204,12 @@ async fn live_session_reconnects_and_reensures_visible_basic_quote_leases() {
         expect_live_update(&updates).await,
         TuiLiveUpdate::InitialSymbolView(view)
             if view.quote.as_ref().unwrap().last_price.as_deref() == Some("102.000000")
+    ));
+    reply_to_relative_strength_request(&mut second, &[Security::new(Market::Us, "SPY"), us_aapl()])
+        .await;
+    assert!(matches!(
+        expect_live_update(&updates).await,
+        TuiLiveUpdate::KlineHistory(results) if results.is_empty()
     ));
     assert!(matches!(
         expect_live_update(&updates).await,
@@ -242,6 +274,11 @@ async fn live_session_ensures_each_visible_symbol_once_per_connection() {
         })
         .collect::<Vec<_>>();
     assert_eq!(ensured, vec![us_aapl(), us_nvda()]);
+    reply_to_relative_strength_request(
+        &mut stream,
+        &[Security::new(Market::Us, "SPY"), us_aapl(), us_nvda()],
+    )
+    .await;
 
     assert!(matches!(
         expect_live_update(&updates).await,
