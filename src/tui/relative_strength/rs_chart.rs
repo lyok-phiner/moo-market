@@ -1,21 +1,24 @@
 use super::{rs_braille::BrailleCell, CellQuality, RelativeStrengthCell};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RsChartRole {
+pub enum RsAreaSemanticRole {
     Positive,
     Negative,
-    Axis,
+    AxisOnly,
+    Empty,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RsBrailleRenderCell {
-    pub ch: char,
-    pub role: RsChartRole,
+pub struct RsMinuteRenderCell {
+    pub minute_index: u16,
+    pub braille: char,
+    pub role: RsAreaSemanticRole,
+    pub has_zero_axis: bool,
 }
 
 #[derive(Debug, Clone)]
 pub struct RsAreaChartModel {
-    pub rows: Vec<Vec<RsBrailleRenderCell>>,
+    pub rows: Vec<Vec<RsMinuteRenderCell>>,
     pub scale_pp: f64,
     pub zero_axis_row: usize,
     pub latest_value_pp: Option<f64>,
@@ -31,21 +34,16 @@ pub fn build_chart(
     height_chars: usize,
     scale_pp: f64,
 ) -> RsAreaChartModel {
-    let dot_columns = width_chars.saturating_mul(2);
-    let highest = cells
-        .iter()
-        .enumerate()
-        .rev()
-        .find_map(|(i, c)| c.as_ref().map(|_| i));
+    let visible_capacity = width_chars;
+    let highest = cells.iter().rposition(Option::is_some);
     let end = highest.unwrap_or(0);
-    let start = end.saturating_add(1).saturating_sub(dot_columns);
+    let start = end.saturating_add(1).saturating_sub(visible_capacity);
     let total_dot_rows = height_chars.saturating_mul(4).max(8);
     let half = total_dot_rows / 2;
     let zero_dot = half;
-    let mut roles = vec![vec![None; dot_columns]; total_dot_rows];
-    #[allow(clippy::needless_range_loop)]
-    for column in 0..dot_columns {
-        roles[zero_dot][column] = Some(RsChartRole::Axis);
+    let mut columns = vec![vec![RsAreaSemanticRole::Empty; total_dot_rows]; visible_capacity];
+    for (column, roles) in columns.iter_mut().enumerate() {
+        roles[zero_dot] = RsAreaSemanticRole::AxisOnly;
         let minute = start + column;
         let Some(cell) = cells.get(minute).and_then(Option::as_ref) else {
             continue;
@@ -53,29 +51,44 @@ pub fn build_chart(
         if cell.quality != CellQuality::Complete {
             continue;
         }
-        let Some(value) = cell.value_pp.filter(|v| v.is_finite()) else {
+        let Some(value) = cell.value_pp.filter(|value| value.is_finite()) else {
             continue;
         };
         let dots = ((value.abs().min(scale_pp) / scale_pp) * (half.saturating_sub(1)) as f64)
             .round() as usize;
+        let role = if value > 0.0 {
+            RsAreaSemanticRole::Positive
+        } else if value < 0.0 {
+            RsAreaSemanticRole::Negative
+        } else {
+            RsAreaSemanticRole::AxisOnly
+        };
         if value > 0.0 {
             for offset in 1..=dots {
-                roles[zero_dot - offset][column] = Some(RsChartRole::Positive);
+                roles[zero_dot - offset] = role;
             }
-        } else if value < 0.0 {
+        }
+        if value < 0.0 {
             for offset in 1..=dots {
-                roles[zero_dot + offset][column] = Some(RsChartRole::Negative);
+                roles[zero_dot + offset] = role;
             }
+        }
+        if value != 0.0 {
+            roles[zero_dot] = role;
         }
     }
     let rows = (0..height_chars)
         .map(|char_row| {
-            (0..width_chars)
-                .map(|char_col| encode_cell(&roles, char_row, char_col))
+            columns
+                .iter()
+                .enumerate()
+                .map(|(column, roles)| {
+                    encode_minute_cell((start + column) as u16, roles, char_row, zero_dot)
+                })
                 .collect()
         })
         .collect();
-    let latest_value_pp = highest.and_then(|i| cells[i].as_ref()?.value_pp);
+    let latest_value_pp = highest.and_then(|index| cells[index].as_ref()?.value_pp);
     RsAreaChartModel {
         rows,
         scale_pp,
@@ -83,33 +96,36 @@ pub fn build_chart(
         latest_value_pp,
         visible_start_minute: highest.map(|_| start as u16),
         visible_end_minute: highest.map(|_| end as u16),
-        overflow_positive: latest_value_pp.is_some_and(|v| v > scale_pp),
-        overflow_negative: latest_value_pp.is_some_and(|v| v < -scale_pp),
+        overflow_positive: latest_value_pp.is_some_and(|value| value > scale_pp),
+        overflow_negative: latest_value_pp.is_some_and(|value| value < -scale_pp),
     }
 }
 
-fn encode_cell(
-    roles: &[Vec<Option<RsChartRole>>],
+fn encode_minute_cell(
+    minute_index: u16,
+    roles: &[RsAreaSemanticRole],
     char_row: usize,
-    char_col: usize,
-) -> RsBrailleRenderCell {
-    let mut cell = BrailleCell::default();
-    let mut role = RsChartRole::Axis;
+    zero_dot: usize,
+) -> RsMinuteRenderCell {
+    let mut braille = BrailleCell::default();
+    let mut role = RsAreaSemanticRole::Empty;
     for dot_row in 0..4 {
-        for right in [false, true] {
-            let row = char_row * 4 + dot_row;
-            let col = char_col * 2 + usize::from(right);
-            if let Some(value) = roles[row][col] {
-                cell.set(right, dot_row);
-                if value != RsChartRole::Axis {
-                    role = value;
-                }
+        let absolute_row = char_row * 4 + dot_row;
+        let dot_role = roles[absolute_row];
+        if dot_role != RsAreaSemanticRole::Empty {
+            braille.set_minute_dot(dot_row);
+            if dot_role != RsAreaSemanticRole::AxisOnly {
+                role = dot_role;
+            } else if role == RsAreaSemanticRole::Empty {
+                role = RsAreaSemanticRole::AxisOnly;
             }
         }
     }
-    RsBrailleRenderCell {
-        ch: cell.to_char(),
+    RsMinuteRenderCell {
+        minute_index,
+        braille: braille.to_char(),
         role,
+        has_zero_axis: zero_dot / 4 == char_row,
     }
 }
 

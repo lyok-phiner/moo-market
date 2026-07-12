@@ -32,4 +32,4 @@ History conversion is linear in returned candles. Symbol updates are engine O(1)
 
 ## Phase 328 read-only renderer boundary
 
-`App::relative_strength_cells` exposes the immutable minute-cell array to the pure Braille chart model. The chart builder selects the visible minute window and maps raw cumulative RS values to Braille dot rows; rendering only applies semantic styles. It does not parse candles, select dates, calculate returns, or mutate the engine.
+`App::relative_strength_cells` exposes the immutable minute-cell array to the pure Braille chart model. The chart builder selects the visible minute window and maps each minute to one Braille character using a single vertical dot column. This preserves an independent positive or negative semantic style for every minute. Rendering only applies the model-provided role; it does not parse candles, select dates, calculate returns, or mutate the engine.

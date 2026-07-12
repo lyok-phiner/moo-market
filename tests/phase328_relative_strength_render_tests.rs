@@ -9,8 +9,8 @@ use moo::{
 #[test]
 fn braille_glyphs_are_single_width_codepoints() {
     let mut cell = BrailleCell::default();
-    cell.set(false, 0);
-    cell.set(true, 3);
+    cell.set_minute_dot(0);
+    cell.set_minute_dot(3);
     assert_eq!(cell.to_char().to_string().chars().count(), 1);
 }
 

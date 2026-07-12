@@ -4,7 +4,7 @@ The TUI visualizes the existing cumulative intraday relative-strength series wit
 
 `RS = symbol return from the regular-session open - benchmark return from the regular-session open`, in percentage points.
 
-The chart uses Unicode Braille. Each Braille character contains two horizontal dot columns, and each dot column represents exactly one regular-session minute. Narrow terminals show the newest minutes without aggregation or interpolation. Missing minutes remain empty columns.
+The chart uses Unicode Braille with one character position per regular-session minute. Each minute uses only the left vertical dot column (dots 1, 2, 3, and 7), allowing every minute to carry an independent positive or negative semantic foreground style. Narrow terminals show the newest minutes without aggregation or interpolation. Missing minutes retain a complete character position and the zero-axis geometry.
 
 The zero axis is fixed at the vertical center. Positive values fill upward using the theme positive semantic color; negative values fill downward using the theme negative semantic color. The axis uses secondary text styling, so direction remains visible without color.
 

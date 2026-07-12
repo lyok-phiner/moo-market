@@ -2,16 +2,12 @@
 pub struct BrailleCell(u8);
 
 impl BrailleCell {
-    pub fn set(&mut self, right: bool, row: usize) {
-        let bit = match (right, row) {
-            (false, 0) => 0,
-            (false, 1) => 1,
-            (false, 2) => 2,
-            (false, 3) => 6,
-            (true, 0) => 3,
-            (true, 1) => 4,
-            (true, 2) => 5,
-            (true, 3) => 7,
+    pub fn set_minute_dot(&mut self, row: usize) {
+        let bit = match row {
+            0 => 0,
+            1 => 1,
+            2 => 2,
+            3 => 6,
             _ => return,
         };
         self.0 |= 1 << bit;
@@ -27,23 +23,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn columns_map_to_unicode_braille_bits() {
-        let mut left_top = BrailleCell::default();
-        left_top.set(false, 0);
-        let mut left_bottom = BrailleCell::default();
-        left_bottom.set(false, 3);
-        let mut right_top = BrailleCell::default();
-        right_top.set(true, 0);
-        let mut right_bottom = BrailleCell::default();
-        right_bottom.set(true, 3);
-        assert_eq!(left_top.to_char(), '⠁');
-        assert_eq!(left_bottom.to_char(), '⡀');
-        assert_eq!(right_top.to_char(), '⠈');
-        assert_eq!(right_bottom.to_char(), '⢀');
-        let mut both = BrailleCell::default();
-        both.set(false, 0);
-        both.set(true, 0);
-        assert_eq!(both.to_char(), '⠉');
+    fn minute_column_uses_left_braille_dots() {
+        let mut top = BrailleCell::default();
+        top.set_minute_dot(0);
+        let mut bottom = BrailleCell::default();
+        bottom.set_minute_dot(3);
+        assert_eq!(top.to_char(), '⠁');
+        assert_eq!(bottom.to_char(), '⡀');
         assert_eq!(BrailleCell::default().to_char(), '⠀');
     }
 }

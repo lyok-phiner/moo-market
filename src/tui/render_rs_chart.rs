@@ -5,7 +5,7 @@ use ratatui::{
 
 use crate::tui::{
     app::App,
-    relative_strength::rs_chart::{build_chart, RsChartRole},
+    relative_strength::rs_chart::{build_chart, RsAreaSemanticRole},
 };
 
 pub(super) fn render_rs_chart(
@@ -38,11 +38,13 @@ pub(super) fn render_rs_chart(
         let mut spans = vec![Span::styled(label, app.theme().secondary_text_style())];
         spans.extend(row.into_iter().map(|cell| {
             Span::styled(
-                cell.ch.to_string(),
+                cell.braille.to_string(),
                 match cell.role {
-                    RsChartRole::Positive => app.theme().positive_style(),
-                    RsChartRole::Negative => app.theme().negative_style(),
-                    RsChartRole::Axis => app.theme().secondary_text_style(),
+                    RsAreaSemanticRole::Positive => app.theme().positive_style(),
+                    RsAreaSemanticRole::Negative => app.theme().negative_style(),
+                    RsAreaSemanticRole::AxisOnly | RsAreaSemanticRole::Empty => {
+                        app.theme().secondary_text_style()
+                    }
                 },
             )
         }));
