@@ -4,26 +4,12 @@ use crate::{
         OrderBookPolicyStats, TickerPolicyStats, TimelinePolicyStats,
     },
     BasicQuote, CandlesView, DaemonStatus, FeedDataStatus, GetSnapshotSource, Market,
-    MarketDataQuoteDisplay, MarketDataView, MarketDataViewEntry, MarketDataViewError,
-    MarketDataViewErrorScope, RefreshStatus, Security, StartupFeedAcquisitionResult,
-    StartupFeedStatus, SymbolDisplay, WatchlistGroupSummary, WatchlistGroupView,
-    WatchlistGroupsDiagnostics, WatchlistGroupsSource, WatchlistGroupsView, WatchlistLoadStatus,
-    WatchlistMarketDataView, WatchlistMarketDataViewDiagnostics, WatchlistMarketDataViewSource,
-    WatchlistSource, WatchlistSymbolView, WatchlistView,
+    MarketDataQuoteDisplay, MarketDataView, MarketDataViewEntry, RefreshStatus, Security,
+    StartupFeedAcquisitionResult, StartupFeedStatus, SymbolDisplay, WatchlistGroupSummary,
+    WatchlistGroupView, WatchlistGroupsDiagnostics, WatchlistGroupsSource, WatchlistGroupsView,
+    WatchlistLoadStatus, WatchlistMarketDataView, WatchlistMarketDataViewDiagnostics,
+    WatchlistMarketDataViewSource, WatchlistSource, WatchlistSymbolView, WatchlistView,
 };
-
-pub(super) fn empty_secondary_feed(symbol: &str) -> super::super::model::TuiSecondaryFeedDetail {
-    super::super::model::TuiSecondaryFeedDetail {
-        symbol: symbol.to_string(),
-        order_book_bids: 0,
-        order_book_asks: 0,
-        order_book_status: "available".to_string(),
-        ticker_items: 0,
-        ticker_status: "available".to_string(),
-        timeline_items: 0,
-        timeline_status: "available".to_string(),
-    }
-}
 
 pub(super) fn sample_status(subscription_count: usize, subscriber_count: usize) -> DaemonStatus {
     DaemonStatus {
@@ -155,64 +141,6 @@ pub(super) fn sample_watchlist(
             group_found,
             total_candidates: symbols.len(),
             deduped_symbols: symbols.len(),
-        },
-    }
-}
-
-pub(super) fn sample_watchlist_with_candle_error() -> WatchlistMarketDataView {
-    let security = Security::new(Market::Us, "AAPL");
-    WatchlistMarketDataView {
-        symbol_count: 1,
-        view: MarketDataView {
-            results: vec![MarketDataViewEntry {
-                security: security.clone(),
-                snapshot: Some(BasicQuote {
-                    security: security.clone(),
-                    name: Some("AAPL".to_string()),
-                    is_suspended: false,
-                    cur_price: 100.0,
-                    last_close_price: 99.0,
-                    open_price: 99.5,
-                    high_price: 100.5,
-                    low_price: 98.5,
-                    volume: 10,
-                    turnover: 1000.0,
-                    turnover_rate: 0.1,
-                    amplitude: 0.2,
-                    update_time: Some("2026-06-27 12:00:00".to_string()),
-                    update_timestamp: Some(1.0),
-                }),
-                snapshot_source: Some(GetSnapshotSource::OpenD),
-                quote_display: Some(MarketDataQuoteDisplay {
-                    last: Some("100.000000".to_string()),
-                    change: Some("1.000000".to_string()),
-                    change_rate: Some("1.010101".to_string()),
-                }),
-                quote_source: None,
-                quote_time: None,
-                market_snapshot: None,
-                fallback_source: None,
-                fallback_reason: None,
-                fallback_time: None,
-                candles: vec![CandlesView {
-                    symbol: security,
-                    period: crate::KlinePeriod::Min15,
-                    items: Vec::new(),
-                    freshness: None,
-                    status: FeedDataStatus::Failed,
-                }],
-                errors: vec![MarketDataViewError {
-                    scope: MarketDataViewErrorScope::Candle(crate::KlinePeriod::Min15),
-                    message: "kline failed".to_string(),
-                }],
-            }],
-        },
-        diagnostics: WatchlistMarketDataViewDiagnostics {
-            watchlist_source: WatchlistMarketDataViewSource::CurrentDaemonWatchlistSnapshot,
-            group_name: None,
-            group_found: true,
-            total_candidates: 1,
-            deduped_symbols: 1,
         },
     }
 }

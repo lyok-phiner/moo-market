@@ -1,5 +1,3 @@
-use std::time::Instant;
-
 use super::{App, MainPanelFocus, UiMessageSeverity, UiMessageSource};
 use crate::tui::input::Action;
 
@@ -47,7 +45,6 @@ impl App {
                 } else if self.main_panel_focus == MainPanelFocus::PeriodRank {
                     self.move_rank_selection_previous();
                 } else if self.watchlist_context.move_active_previous(self.rows_len()) {
-                    self.clear_secondary_feeds();
                 }
                 false
             }
@@ -57,7 +54,6 @@ impl App {
                 } else if self.main_panel_focus == MainPanelFocus::PeriodRank {
                     self.move_rank_selection_next();
                 } else if self.watchlist_context.move_active_next(self.rows_len()) {
-                    self.clear_secondary_feeds();
                 }
                 false
             }
@@ -160,10 +156,6 @@ impl App {
                 self.close_picker();
                 false
             }
-            Action::RefreshDetailFeeds => {
-                self.refresh_detail_feeds();
-                false
-            }
         }
     }
 
@@ -176,9 +168,7 @@ impl App {
             && self
                 .watchlist_context
                 .move_active_page_up(self.selection_page_step(), self.rows_len())
-        {
-            self.clear_secondary_feeds();
-        }
+        {}
     }
 
     pub(super) fn move_selection_page_down(&mut self) {
@@ -190,9 +180,7 @@ impl App {
             && self
                 .watchlist_context
                 .move_active_page_down(self.selection_page_step(), self.rows_len())
-        {
-            self.clear_secondary_feeds();
-        }
+        {}
     }
 
     pub(super) fn move_selection_first(&mut self) {
@@ -200,9 +188,7 @@ impl App {
             self.set_rank_selection_index(0);
             return;
         }
-        if !self.picker_open() && self.watchlist_context.move_active_first(self.rows_len()) {
-            self.clear_secondary_feeds();
-        }
+        if !self.picker_open() && self.watchlist_context.move_active_first(self.rows_len()) {}
     }
 
     pub(super) fn move_selection_last(&mut self) {
@@ -210,9 +196,7 @@ impl App {
             self.set_rank_selection_index(self.period_rank.rows_len().saturating_sub(1));
             return;
         }
-        if !self.picker_open() && self.watchlist_context.move_active_last(self.rows_len()) {
-            self.clear_secondary_feeds();
-        }
+        if !self.picker_open() && self.watchlist_context.move_active_last(self.rows_len()) {}
     }
 
     fn watchlist_mutation(&mut self, operation: crate::WatchlistModifyOperation) {
@@ -361,55 +345,10 @@ impl App {
         if self.picker_open() {
             return;
         }
-        if self.watchlist_context.toggle_active_focus() {
-            self.clear_secondary_feeds();
-        }
+        if self.watchlist_context.toggle_active_focus() {}
     }
 
     fn selection_page_step(&self) -> usize {
         10
-    }
-
-    pub(super) fn refresh_detail_feeds(&mut self) {
-        self.refresh_detail_feeds_at(Instant::now());
-    }
-
-    pub(super) fn refresh_detail_feeds_at(&mut self, now: Instant) {
-        let (security, symbol) = match self.selected_security_and_display() {
-            Some(pair) => pair,
-            None => return,
-        };
-        let loaded_security = security.clone();
-        let result = self.client.load_detail_feeds(security);
-        let details = crate::tui::model::TuiSecondaryFeedDetail {
-            symbol,
-            order_book_bids: result
-                .order_book
-                .as_ref()
-                .map(|v| v.bids.len())
-                .unwrap_or(0),
-            order_book_asks: result
-                .order_book
-                .as_ref()
-                .map(|v| v.asks.len())
-                .unwrap_or(0),
-            order_book_status: match &result.order_book {
-                Ok(_) => "available".into(),
-                Err(e) => format!("error: {e}"),
-            },
-            ticker_items: result.ticker.as_ref().map(|v| v.items.len()).unwrap_or(0),
-            ticker_status: match &result.ticker {
-                Ok(_) => "available".into(),
-                Err(e) => format!("error: {e}"),
-            },
-            timeline_items: result.timeline.as_ref().map(|v| v.items.len()).unwrap_or(0),
-            timeline_status: match &result.timeline {
-                Ok(_) => "available".into(),
-                Err(e) => format!("error: {e}"),
-            },
-        };
-        self.secondary_feeds = Some(details);
-        self.secondary_feeds_security = Some(loaded_security);
-        self.schedule_next_secondary_feed_refresh_at(now);
     }
 }

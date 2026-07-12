@@ -61,6 +61,7 @@ impl App {
                             self.membership_generation = snapshot.generation;
                             let count = snapshot.symbols.len();
                             self.membership = WatchlistMembershipState::Ready(snapshot);
+                            self.sync_rs_universe_from_membership();
                             if pending.reason != MembershipRefreshReason::Startup {
                                 self.publish_status(
                                     UiMessageSeverity::Success,
@@ -100,6 +101,36 @@ impl App {
     ) -> bool {
         self.membership.mark_stale();
         self.refresh_membership(reason)
+    }
+
+    fn sync_rs_universe_from_membership(&mut self) {
+        let Some(symbols) = self.membership.ready_symbols() else {
+            return;
+        };
+        let desired: std::collections::HashSet<_> = symbols.iter().cloned().collect();
+        let benchmark = self.relative_strength.engine.benchmark.clone();
+        let tracked: Vec<_> = self
+            .relative_strength
+            .engine
+            .symbols
+            .keys()
+            .cloned()
+            .collect();
+        for symbol in tracked {
+            if symbol != benchmark && !desired.contains(&symbol) {
+                self.relative_strength.engine.untrack_symbol(&symbol);
+                self.relative_strength.requested.remove(&symbol);
+                self.relative_strength.states.remove(&symbol);
+                self.relative_strength.last_error.remove(&symbol);
+            }
+        }
+        if symbols
+            .iter()
+            .any(|symbol| !self.relative_strength.requested.contains(symbol))
+        {
+            self.relative_strength.request_universe(symbols);
+            self.restart_live_updates_for_current_model();
+        }
     }
 
     pub(super) fn membership_reconnect(&mut self) -> bool {

@@ -1,13 +1,14 @@
-# Relative Strength Text Display
+# Watchlist Rolling Relative Strength
 
-The TUI retains the cumulative intraday relative-strength calculation but no longer provides an RS graph, heatmap, Braille area chart, scale, zero axis, overflow marker, or time axis.
+The TUI displays rolling RS only in Watchlist rows. No RS graph or Selected Symbol Detail panel exists.
 
-The selected-symbol detail displays only the latest value:
+For window `N` in 1, 5, or 15 minutes:
 
 ```text
-RS vs QQQ: -3.87pp
+RS_N(t) = (symbol_close(t) / symbol_close(t-N) - 1) * 100
+        - (QQQ_close(t) / QQQ_close(t-N) - 1) * 100
 ```
 
-RS remains defined as the symbol return from the regular-session open minus the configured benchmark return from the same session open, in percentage points. Positive and negative text use the existing semantic theme colors. Missing data displays a pending placeholder.
+Both target endpoints and both exact start endpoints must exist in the same regular trading session. Missing endpoints yield `--`; intermediate missing minutes do not matter. Returns are calculated from endpoint price ratios rather than sums of one-minute percentages.
 
-The existing one-minute RS ingestion and session history remain because the engine uses session-open candles and minute updates to maintain the latest value and because calculation regression tests exercise correction, gap, and session-reset behavior. The history is not rendered graphically.
+Only the configured benchmark and authoritative Ready watchlist membership are tracked. Top50-only symbols do not enter the RS universe and Top50 rows never display RS. Wide Watchlist panels show RS1m, RS5m, and RS15m; narrower panels progressively retain RS5m/RS15m, RS5m only, then no RS columns while preserving membership, symbol, last, and change percentage.

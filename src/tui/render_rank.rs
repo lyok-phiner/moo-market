@@ -16,7 +16,6 @@ use crate::{
 use super::render_helpers::{format_selection_marker, SELECTION_MARKER_WIDTH};
 
 const RANK_WIDTH: usize = 4;
-const DETAIL_WIDTH: usize = 2;
 const MEMBER_WIDTH: usize = 2;
 const LIVE_WIDTH: usize = 5;
 const LAST_WIDTH: usize = 10;
@@ -55,12 +54,6 @@ fn render_rows(
         let marker_style = app.theme().selection_marker_style();
         Row::new(vec![
             Cell::from(format_selection_marker(selected)).style(marker_style),
-            Cell::from(if app.rank_symbol_is_current_detail(&entry.security) {
-                "▶"
-            } else {
-                ""
-            })
-            .style(app.theme().detail_owner_style()),
             Cell::from(right(&entry.rank.to_string(), RANK_WIDTH)),
             Cell::from(if app.rank_symbol_is_watchlist_member(&entry.security) {
                 "★"
@@ -95,7 +88,6 @@ fn render_rows(
 fn header() -> Row<'static> {
     Row::new(vec![
         Cell::from(""),
-        Cell::from("▶"),
         Cell::from(right("#", RANK_WIDTH)),
         Cell::from("W"),
         Cell::from("LIVE"),
@@ -107,10 +99,9 @@ fn header() -> Row<'static> {
     .style(Style::default().add_modifier(Modifier::BOLD))
 }
 
-fn constraints() -> [Constraint; 9] {
+fn constraints() -> [Constraint; 8] {
     [
         Constraint::Length(SELECTION_MARKER_WIDTH as u16),
-        Constraint::Length(DETAIL_WIDTH as u16),
         Constraint::Length(RANK_WIDTH as u16),
         Constraint::Length(MEMBER_WIDTH as u16),
         Constraint::Length(LIVE_WIDTH as u16),

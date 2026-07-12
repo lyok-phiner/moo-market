@@ -18,15 +18,28 @@ impl App {
         &self.relative_strength.engine.benchmark
     }
 
+    pub fn relative_strength_windows(
+        &self,
+        security: &Security,
+    ) -> crate::tui::relative_strength::RelativeStrengthWindows {
+        self.relative_strength.engine.rolling_windows(security)
+    }
+
     pub(super) fn restart_live_updates_for_current_model(&mut self) {
         self.live_updates = None;
-        let securities = self
+        let quote_securities = self
             .current_model()
             .map(|model| securities_from_details(&model.details))
             .unwrap_or_default();
-        self.relative_strength.request_universe(securities.clone());
+        let rs_securities = self
+            .membership
+            .ready_symbols()
+            .unwrap_or_else(|| quote_securities.clone());
+        self.relative_strength
+            .request_universe(rs_securities.clone());
         self.live_updates = Some(self.client.start_live_watchlist_updates(
-            securities,
+            quote_securities,
+            rs_securities,
             self.relative_strength.engine.benchmark.clone(),
         ));
     }

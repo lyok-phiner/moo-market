@@ -1,7 +1,10 @@
-use moo::{config::ThemeName, tui::theme};
+use moo::{
+    config::ThemeName,
+    tui::{relative_strength::RelativeStrengthWindows, theme},
+};
 
 #[test]
-fn rs_text_uses_semantic_positive_negative_and_missing_styles() {
+fn rs_window_text_uses_semantic_positive_negative_and_missing_styles() {
     for name in [
         ThemeName::HighContrast,
         ThemeName::Classic,
@@ -12,21 +15,23 @@ fn rs_text_uses_semantic_positive_negative_and_missing_styles() {
         assert_eq!(theme.change_style(Some(-1.0)).fg, Some(theme.negative));
         assert_eq!(theme.change_style(None).fg, Some(theme.pending));
     }
+    let windows = RelativeStrengthWindows::default();
+    assert_eq!(windows.rs_1m_pp, None);
+    assert_eq!(windows.rs_5m_pp, None);
+    assert_eq!(windows.rs_15m_pp, None);
 }
 
 #[test]
-fn selected_detail_keeps_rs_text_without_chart_renderer() {
-    let detail = std::fs::read_to_string("src/tui/render_detail.rs").unwrap();
+fn selected_detail_and_rs_graph_remain_absent() {
     let renderer = std::fs::read_to_string("src/tui/render.rs").unwrap();
-    assert!(detail.contains("RS vs {benchmark_code}"));
-    assert!(detail.contains("{value:+.2}pp"));
+    assert!(!renderer.contains("Selected Symbol Detail"));
+    assert!(!renderer.contains("render_detail"));
     assert!(!renderer.contains("render_rs_chart"));
-    assert!(!renderer.contains("RS_Y_SCALE_LEVELS_PP"));
 }
 
 #[test]
-fn selected_detail_uses_reclaimed_full_width() {
+fn full_height_two_panel_layout_is_present() {
     let renderer = std::fs::read_to_string("src/tui/render.rs").unwrap();
-    assert!(renderer.contains("frame.render_widget(detail, detail_chunks[1])"));
-    assert!(!renderer.contains("Constraint::Percentage(45)"));
+    assert!(renderer.contains("render_rank::render_rank_panel"));
+    assert!(!renderer.contains("detail_chunks"));
 }

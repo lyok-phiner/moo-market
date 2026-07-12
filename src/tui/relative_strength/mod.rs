@@ -12,5 +12,6 @@ pub use ingestion::{
 };
 pub use model::{
     CellQuality, MinuteCandle, RelativeStrengthCell, RelativeStrengthEngine,
-    RelativeStrengthSeries, RsSeriesPoint, SessionMinute, SymbolRelativeStrengthState, TradingDate,
+    RelativeStrengthSeries, RelativeStrengthWindows, RsSeriesPoint, SessionMinute,
+    SymbolRelativeStrengthState, TradingDate,
 };

@@ -3,7 +3,8 @@ use crate::Security;
 use super::calculator;
 use super::model::{
     CellQuality, MinuteCandle, RelativeStrengthCell, RelativeStrengthEngine,
-    RelativeStrengthSeries, RsSeriesPoint, SessionMinute, SymbolRelativeStrengthState, TradingDate,
+    RelativeStrengthSeries, RelativeStrengthWindows, RsSeriesPoint, SessionMinute,
+    SymbolRelativeStrengthState, TradingDate,
 };
 use super::time;
 
@@ -287,6 +288,58 @@ impl RelativeStrengthEngine {
             visible_cells,
             latest_value_pp: state.cells[highest].as_ref().and_then(|cell| cell.value_pp),
         }
+    }
+
+    pub fn rolling_windows(&self, security: &Security) -> RelativeStrengthWindows {
+        let Some(state) = self.symbols.get(security) else {
+            return RelativeStrengthWindows::default();
+        };
+        let latest = (0..390).rev().find(|index| {
+            state.candles[*index]
+                .as_ref()
+                .is_some_and(|candle| !candle.is_blank)
+                && self.benchmark_candles[*index]
+                    .as_ref()
+                    .is_some_and(|candle| !candle.is_blank)
+        });
+        let Some(latest) = latest else {
+            return RelativeStrengthWindows::default();
+        };
+        RelativeStrengthWindows {
+            rs_1m_pp: self.rolling_window_at(state, latest, 1),
+            rs_5m_pp: self.rolling_window_at(state, latest, 5),
+            rs_15m_pp: self.rolling_window_at(state, latest, 15),
+        }
+    }
+
+    fn rolling_window_at(
+        &self,
+        state: &SymbolRelativeStrengthState,
+        latest: usize,
+        window: usize,
+    ) -> Option<f64> {
+        let start = latest.checked_sub(window)?;
+        let symbol_current = state.candles[latest].as_ref()?;
+        let symbol_start = state.candles[start].as_ref()?;
+        let benchmark_current = self.benchmark_candles[latest].as_ref()?;
+        let benchmark_start = self.benchmark_candles[start].as_ref()?;
+        if [
+            symbol_current,
+            symbol_start,
+            benchmark_current,
+            benchmark_start,
+        ]
+        .iter()
+        .any(|candle| candle.is_blank)
+        {
+            return None;
+        }
+        calculator::rolling_relative_strength(
+            symbol_current.close,
+            symbol_start.close,
+            benchmark_current.close,
+            benchmark_start.close,
+        )
     }
 
     pub fn latest_value(&self, security: &Security) -> Option<f64> {

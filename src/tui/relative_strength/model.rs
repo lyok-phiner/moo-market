@@ -56,6 +56,13 @@ pub struct SymbolRelativeStrengthState {
     pub cells: [Option<RelativeStrengthCell>; 390],
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct RelativeStrengthWindows {
+    pub rs_1m_pp: Option<f64>,
+    pub rs_5m_pp: Option<f64>,
+    pub rs_15m_pp: Option<f64>,
+}
+
 /// The pure domain engine — no App, IPC, daemon, or rendering dependencies.
 #[derive(Debug, Clone)]
 pub struct RelativeStrengthEngine {

@@ -6,14 +6,19 @@ use ratatui::{
 };
 #[path = "render_core_symbols.rs"]
 mod render_core_symbols;
-#[path = "render_detail.rs"]
-mod render_detail;
 #[path = "render_rank.rs"]
 mod render_rank;
+#[path = "render_rs_windows.rs"]
+mod render_rs_windows;
 use super::app::{App, ScreenState};
+use render_rs_windows::{format_rs_window, watchlist_rs_columns};
 const LAST_WIDTH: usize = 10;
 const CHANGE_RATE_WIDTH: usize = 10;
 const SYMBOL_MIN_WIDTH: u16 = 14;
+const RS_COLUMN_WIDTH: u16 = 7;
+const RS_SHOW_5M_MIN_WIDTH: u16 = 55;
+const RS_SHOW_5M_15M_MIN_WIDTH: u16 = 68;
+const RS_SHOW_ALL_MIN_WIDTH: u16 = 80;
 pub fn draw(frame: &mut Frame<'_>, app: &App) {
     let mut constraints = Vec::new();
     if app.picker_open() {
@@ -124,22 +129,18 @@ fn render_loaded_content(
     model: &super::model::LoadedViewModel,
     area: ratatui::layout::Rect,
 ) {
-    let detail_chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([Constraint::Min(8), Constraint::Length(12)])
-        .split(area);
-    let upper_area = detail_chunks[0];
     let upper_chunks = if area.width >= 90 {
         Layout::default()
             .direction(Direction::Horizontal)
             .constraints([Constraint::Percentage(60), Constraint::Percentage(40)])
-            .split(upper_area)
+            .split(area)
     } else {
         Layout::default()
             .direction(Direction::Vertical)
             .constraints([Constraint::Percentage(60), Constraint::Percentage(40)])
-            .split(upper_area)
+            .split(area)
     };
+    let rs_columns = watchlist_rs_columns(upper_chunks[0].width);
     if let Some(message) = &model.empty_message {
         let empty = Paragraph::new(message.as_str()).block(
             Block::default()
@@ -148,14 +149,19 @@ fn render_loaded_content(
         );
         frame.render_widget(empty, upper_chunks[0]);
     } else {
-        let header = Row::new(vec![
+        let mut header_cells = vec![
             Cell::from(""),
             Cell::from("W"),
             Cell::from("Symbol"),
             Cell::from(right("Last", LAST_WIDTH)),
             Cell::from(right("Change%", CHANGE_RATE_WIDTH)),
-        ])
-        .style(Style::default().add_modifier(Modifier::BOLD));
+        ];
+        header_cells.extend(
+            rs_columns
+                .iter()
+                .map(|window| Cell::from(right(window.header(), RS_COLUMN_WIDTH as usize))),
+        );
+        let header = Row::new(header_cells).style(Style::default().add_modifier(Modifier::BOLD));
         let visible_rows = app.visible_rows();
         let now = std::time::Instant::now();
         let rows = visible_rows.iter().enumerate().map(|(index, row)| {
@@ -166,7 +172,12 @@ fn render_loaded_content(
                 app.membership_view(&security)
                     == crate::tui::watchlist_membership::MembershipView::Member
             });
-            Row::new(vec![
+            let security = security_from_render_symbol(&row.symbol);
+            let windows = security
+                .as_ref()
+                .map(|security| app.relative_strength_windows(security))
+                .unwrap_or_default();
+            let mut cells = vec![
                 Cell::from(format_selection_marker(selected)).style(marker_style),
                 Cell::from(if membership { "★" } else { "" }).style(app.theme().membership_style()),
                 Cell::from(row.symbol.clone()).style(app.theme().symbol_style()),
@@ -180,20 +191,26 @@ fn render_loaded_content(
                     CHANGE_RATE_WIDTH,
                 ))
                 .style(direction_style(app.theme(), color)),
-            ])
+            ];
+            cells.extend(rs_columns.iter().map(|window| {
+                let value = window.value(windows);
+                Cell::from(format_rs_window(value)).style(app.theme().change_style(value))
+            }));
+            Row::new(cells)
         });
-        let table = Table::new(
-            rows,
-            [
-                Constraint::Length(SELECTION_MARKER_WIDTH as u16),
-                Constraint::Length(2),
-                Constraint::Min(SYMBOL_MIN_WIDTH),
-                Constraint::Length(LAST_WIDTH as u16),
-                Constraint::Length(CHANGE_RATE_WIDTH as u16),
-            ],
-        )
-        .header(header)
-        .block(
+        let mut constraints = vec![
+            Constraint::Length(SELECTION_MARKER_WIDTH as u16),
+            Constraint::Length(2),
+            Constraint::Min(SYMBOL_MIN_WIDTH),
+            Constraint::Length(LAST_WIDTH as u16),
+            Constraint::Length(CHANGE_RATE_WIDTH as u16),
+        ];
+        constraints.extend(
+            rs_columns
+                .iter()
+                .map(|_| Constraint::Length(RS_COLUMN_WIDTH)),
+        );
+        let table = Table::new(rows, constraints).header(header).block(
             Block::default()
                 .title(format!("Watchlist ({})", app.current_group_label()))
                 .borders(Borders::ALL),
@@ -201,26 +218,6 @@ fn render_loaded_content(
         frame.render_widget(table, upper_chunks[0]);
     }
     render_rank::render_rank_panel(frame, app, upper_chunks[1]);
-    let selected_security = model
-        .selected_detail(app.selected())
-        .and_then(|detail| security_from_render_symbol(&detail.symbol));
-    let detail_text = render_detail::render_detail_text(
-        model.selected_detail(app.selected()),
-        app.secondary_feeds(),
-        selected_security
-            .as_ref()
-            .and_then(|security| app.relative_strength_latest(security)),
-        &app.relative_strength_benchmark().code,
-        app.theme(),
-    );
-    let detail = Paragraph::new(detail_text)
-        .block(
-            Block::default()
-                .title("Selected Symbol Detail")
-                .borders(Borders::ALL),
-        )
-        .wrap(Wrap { trim: true });
-    frame.render_widget(detail, detail_chunks[1]);
 }
 
 fn security_from_render_symbol(symbol: &str) -> Option<crate::Security> {

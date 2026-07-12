@@ -16,7 +16,7 @@ Interactive mode does not use `GetSnapshot` or snapshot-backed `GetWatchlistMark
 
 Non-interactive probe mode remains a separate compatibility path for connection/status checks and may use one-shot watchlist market-data IPC.
 
-Main quote values are separate from secondary feeds. The main table uses live BasicQuote events; `d` still performs on-demand read-only OrderBook/Ticker/Timeline detail requests for the selected symbol.
+The main Watchlist table uses live BasicQuote events. The removed detail panel and its on-demand OrderBook/Ticker/Timeline refresh key are no longer part of the TUI.
 
 ## Compact default layout
 
@@ -25,16 +25,15 @@ The default interactive screen is compact and includes:
 ```text
 Core Symbols
 Watchlist + US 5m Top50 rank
-Selected Symbol Detail
 ```
 
-The former Header panel is not part of the default main screen. The Watchlist title already carries the current group, while active filter entry and group picking appear only as transient panels when those modes are open. The default Watchlist is a high-density scanner with only `Symbol`, right-aligned `Last`, and right-aligned signed `Change%`; positive percentages show a `+` prefix, negative percentages keep `-`, and unchanged values render consistently as `0.00%`. Symbol cells are bold as the primary visual anchor. Positive values are green, negative values are red, and neutral/pending values are gray. Selected rows keep a distinct background while preserving price direction colors. A short-lived local Last-price flash/accent indicates recent upticks or downticks; it is visual-only, bounded, and does not change market-data semantics. Full quote, OHLC, activity, live status, candles, secondary feeds, and errors remain grouped in Selected Symbol Detail and optional diagnostics.
+The main content is a full-height Watchlist/Top50 two-panel layout. Watchlist rows retain membership, symbol, Last, and Change%, and add rolling RS1m/RS5m/RS15m versus QQQ when width permits. Top50 remains unchanged and never renders RS. The Selected Symbol Detail panel has been removed.
 
 Diagnostics are hidden by default and reserve no layout height until explicitly toggled with `s`. Health, stall, reconnect, and market-data integrity calculations continue internally while the panel is hidden. Actionable transient states such as reload errors, reconnecting/stalled health, and integrity alarms may still appear as a one-line status message.
 
 The request-driven `US 5m Top50 · Price >= $10` panel beside the Watchlist uses official `Qot_GetPeriodChangeRank` protocol `3416`, fixed to US / 5 minutes / descending / count 50 / offset 0. OpenD applies exactly one server-side Price indicator whose interval has an inclusive USD 10.00 lower boundary and no upper boundary; there is no client-side price filter, overfetch/refill, Snapshot, or BasicQuote filtering request. `Showing: 50 / <all_count>` uses the official filtered response count. The minimum addresses misleading percentage spikes caused by tiny moves in very low-priced stocks; it is not a complete quality, liquidity, or tradability screen. The panel refreshes every 5 seconds and reports `Updated: HH:MM:SS`. Movement shows previous and current positions with delta, for example `5 → 2 ↑3`; only the previous successful filtered response is retained. Rank selection follows the full market-qualified Security across reorder, clamps deterministically if it disappears, and clears for a successful empty response. Refresh is single-flight, so an overlapping tick cannot issue a second request or regress accepted state. Transient failure preserves rows, count, timestamp, movement baseline, and selection. `W` means active-Watchlist membership, `LIVE` means that Watchlist row has received Live-First quote data, and `▶` means the symbol is the current Watchlist detail selection. Rank-only symbols remain unsubscribed. Use `w` to focus Watchlist, `m` to focus rank, and `a` to explicitly add the currently resolved selected rank symbol to the active custom group. Add success, duplicate, invalid-selection, and failure feedback is shown clearly; successful reload updates membership immediately and starts the normal Watchlist Live-First flow. Watchlist detail remains Watchlist-owned.
 
-Small terminals use the same adaptive layout: Watchlist receives the flexible area and Selected Symbol Detail retains a compact fixed area; very small screens degrade by clipping content rather than panicking.
+Small terminals use the same adaptive layout: Watchlist receives the flexible area; very small screens degrade by clipping content rather than panicking.
 
 ## Configuration and startup
 
@@ -56,7 +55,7 @@ The daemon configuration field `core_symbols` can be overridden with `MOO_CORE_S
 US.SPY,US.QQQ,US.IWM,US.IWB
 ```
 
-These are exchange-traded funds tracking broad US benchmarks. They receive always-on BasicQuote feeds through the existing Live-First lease path independently of active Watchlist membership. If a core symbol is also in Watchlist, owner aggregation creates one effective upstream feed; removing an IPC/Watchlist owner does not remove the core owner. Core membership does not fabricate `W`, `LIVE`, or `▶`, does not own Selected Symbol Detail, and is not coupled to rank.
+These are exchange-traded funds tracking broad US benchmarks. They receive always-on BasicQuote feeds through the existing Live-First lease path independently of active Watchlist membership. If a core symbol is also in Watchlist, owner aggregation creates one effective upstream feed; removing an IPC/Watchlist owner does not remove the core owner. Core membership does not fabricate Watchlist membership or rank state and is not coupled to rank.
 
 Values must be canonical market-qualified symbols; bare values such as `SPY`, invalid markets, malformed codes, and empty comma-separated items fail daemon startup. Whitespace is trimmed and duplicate full Security identities are deduplicated in deterministic input order. Set an explicitly empty value to disable core symbols:
 
@@ -189,7 +188,7 @@ MOO_DEV_KEEP_DAEMON=1 ./scripts/run-tui.sh
 The script prints a short reminder before launch:
 
 ```text
-q quit | s diagnostics | t cycle theme | d refresh detail feeds | Tab toggle logical watchlist focus | h/? help
+q quit | s diagnostics | t cycle theme | Tab toggle logical watchlist focus | h/? help
 ```
 
 ## Troubleshooting OpenD connectivity

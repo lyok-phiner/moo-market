@@ -25,7 +25,6 @@ fn tui_runtime_module_paths() -> Vec<std::path::PathBuf> {
         root.join("src/tui/model_format.rs"),
         root.join("src/tui/model_types.rs"),
         root.join("src/tui/render.rs"),
-        root.join("src/tui/render_detail.rs"),
         root.join("src/tui/preferences.rs"),
     ]
 }
@@ -592,12 +591,12 @@ fn core_symbols_do_not_create_fake_watchlist_rank_or_snapshot_coupling() {
 }
 
 #[test]
-fn rank_refresh_hardening_preserves_watchlist_detail_ownership() {
+fn rank_refresh_hardening_has_no_removed_detail_ownership() {
     let rank = read(&repo_root().join("src/tui/app_rank.rs"));
     let actions = read(&repo_root().join("src/tui/app_actions.rs"));
-    assert!(rank.contains("self.selected_security()"));
-    assert!(!rank.contains("secondary_feeds ="));
-    assert!(!actions.contains("rank_selected_detail"));
+    assert!(!rank.contains("rank_symbol_is_current_detail"));
+    assert!(!rank.contains("secondary_feeds"));
+    assert!(!actions.contains("RefreshDetailFeeds"));
 }
 
 #[test]

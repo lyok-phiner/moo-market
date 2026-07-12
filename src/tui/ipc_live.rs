@@ -54,7 +54,8 @@ impl Drop for TuiLiveUpdates {
 pub fn start_live_watchlist_updates(
     socket_path: String,
     codec: JsonIpcCodec,
-    securities: Vec<Security>,
+    quote_securities: Vec<Security>,
+    rs_securities: Vec<Security>,
     benchmark: Security,
 ) -> TuiLiveUpdates {
     let (tx, rx) = mpsc::channel();
@@ -77,7 +78,8 @@ pub fn start_live_watchlist_updates(
             live_watchlist_reconnect_loop(
                 socket_path,
                 codec,
-                securities,
+                quote_securities,
+                rs_securities,
                 benchmark,
                 tx,
                 thread_stop,
@@ -95,12 +97,13 @@ pub fn start_live_watchlist_updates(
 async fn live_watchlist_reconnect_loop(
     socket_path: String,
     codec: JsonIpcCodec,
-    securities: Vec<Security>,
+    quote_securities: Vec<Security>,
+    rs_securities: Vec<Security>,
     benchmark: Security,
     tx: mpsc::Sender<TuiLiveUpdate>,
     stop: Arc<AtomicBool>,
 ) {
-    if securities.is_empty() {
+    if quote_securities.is_empty() {
         return;
     }
 
@@ -108,7 +111,8 @@ async fn live_watchlist_reconnect_loop(
         match live_watchlist_update_loop(
             socket_path.clone(),
             codec,
-            securities.clone(),
+            quote_securities.clone(),
+            rs_securities.clone(),
             benchmark.clone(),
             tx.clone(),
             Arc::clone(&stop),
@@ -150,7 +154,8 @@ async fn wait_before_reconnect(stop: &AtomicBool) {
 async fn live_watchlist_update_loop(
     socket_path: String,
     codec: JsonIpcCodec,
-    securities: Vec<Security>,
+    quote_securities: Vec<Security>,
+    rs_securities: Vec<Security>,
     benchmark: Security,
     tx: mpsc::Sender<TuiLiveUpdate>,
     stop: Arc<AtomicBool>,
@@ -165,8 +170,7 @@ async fn live_watchlist_update_loop(
     write_request(&mut writer, &codec, build_subscribe_events_request()).await?;
     expect_events_subscribed(&mut reader, &codec).await?;
 
-    let kline_securities = securities.clone();
-    for (index, security) in securities.into_iter().enumerate() {
+    for (index, security) in quote_securities.into_iter().enumerate() {
         if stop.load(Ordering::Relaxed) {
             return Ok(());
         }
@@ -184,7 +188,7 @@ async fn live_watchlist_update_loop(
     write_request(
         &mut writer,
         &codec,
-        build_relative_strength_request(kline_securities, benchmark),
+        build_relative_strength_request(rs_securities, benchmark),
     )
     .await?;
     if let Some(history) = expect_kline_history(&mut reader, &codec, &tx).await? {

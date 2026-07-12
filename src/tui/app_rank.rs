@@ -31,9 +31,6 @@ impl App {
             })
         })
     }
-    pub fn rank_symbol_is_current_detail(&self, security: &Security) -> bool {
-        self.selected_security().as_ref() == Some(security)
-    }
     pub(super) fn selected_rank_security(&self) -> Option<Security> {
         let selected = self.period_rank_selection.as_ref()?;
         self.period_rank

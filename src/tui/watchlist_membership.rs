@@ -72,6 +72,13 @@ impl WatchlistMembershipState {
         }
     }
 
+    pub fn ready_symbols(&self) -> Option<Vec<Security>> {
+        match self {
+            Self::Ready(snapshot) => Some(snapshot.symbols.iter().cloned().collect()),
+            _ => None,
+        }
+    }
+
     pub fn snapshot(&self) -> Option<&WatchlistMembershipSnapshot> {
         match self {
             Self::Ready(s) | Self::Stale(s) => Some(s),

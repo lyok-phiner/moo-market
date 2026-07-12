@@ -128,6 +128,7 @@ async fn live_session_reconnects_and_reensures_visible_basic_quote_leases() {
         socket.to_string_lossy().to_string(),
         JsonIpcCodec,
         vec![us_aapl()],
+        vec![us_aapl()],
         Security::new(Market::Us, "QQQ"),
     );
 
@@ -228,6 +229,7 @@ async fn live_session_ensures_each_visible_symbol_once_per_connection() {
     let updates = moo::tui::ipc_live::start_live_watchlist_updates(
         socket.to_string_lossy().to_string(),
         JsonIpcCodec,
+        vec![us_aapl(), us_nvda()],
         vec![us_aapl(), us_nvda()],
         Security::new(Market::Us, "QQQ"),
     );

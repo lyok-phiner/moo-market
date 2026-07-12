@@ -7,6 +7,25 @@ pub fn cumulative_return_from_open(price: f64, open: f64) -> Option<f64> {
     Some((price / open - 1.0) * 100.0)
 }
 
+pub fn endpoint_return(current: f64, start: f64) -> Option<f64> {
+    if start <= 0.0 || !start.is_finite() || !current.is_finite() {
+        return None;
+    }
+    Some((current / start - 1.0) * 100.0)
+}
+
+pub fn rolling_relative_strength(
+    symbol_current: f64,
+    symbol_start: f64,
+    benchmark_current: f64,
+    benchmark_start: f64,
+) -> Option<f64> {
+    Some(
+        endpoint_return(symbol_current, symbol_start)?
+            - endpoint_return(benchmark_current, benchmark_start)?,
+    )
+}
+
 /// Relative strength: symbol return minus benchmark return.
 pub fn relative_strength(
     symbol_price: f64,
@@ -85,5 +104,18 @@ mod tests {
     #[test]
     fn relative_strength_missing_benchmark_open() {
         assert!(relative_strength(110.0, 100.0, 105.0, 0.0).is_none());
+    }
+
+    #[test]
+    fn rolling_rs_uses_endpoint_price_ratio() {
+        let rs = rolling_relative_strength(102.0, 100.0, 404.0, 400.0).unwrap();
+        assert!((rs - 1.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn endpoint_ratio_is_not_sum_of_minute_percentages() {
+        let compounded = endpoint_return(102.01, 100.0).unwrap();
+        assert!((compounded - 2.01).abs() < 0.001);
+        assert_ne!(compounded, 2.0);
     }
 }

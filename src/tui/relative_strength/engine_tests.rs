@@ -57,6 +57,49 @@ fn test_engine() -> RelativeStrengthEngine {
     RelativeStrengthEngine::new(Default::default())
 }
 
+#[test]
+fn rolling_windows_use_exact_aligned_endpoints() {
+    let mut engine = test_engine();
+    let symbol = Security::new(Market::Us, "AAPL");
+    engine.track_symbol(symbol.clone());
+    let symbol_candles =
+        (0..=15).map(|minute| sym_candle("AAPL", minute, 100.0, 100.0 + f64::from(minute)));
+    let benchmark_candles =
+        (0..=15).map(|minute| bench_candle(minute, 400.0, 400.0 + f64::from(minute)));
+    engine.ingest_history(symbol.clone(), symbol_candles);
+    engine.ingest_history(Security::new(Market::Us, "QQQ"), benchmark_candles);
+    let windows = engine.rolling_windows(&symbol);
+    let expected_5 = ((115.0 / 110.0 - 1.0) - (415.0 / 410.0 - 1.0)) * 100.0;
+    assert!((windows.rs_5m_pp.unwrap() - expected_5).abs() < 1e-9);
+    assert!(windows.rs_1m_pp.is_some());
+    assert!(windows.rs_15m_pp.is_some());
+}
+
+#[test]
+fn rolling_window_requires_exact_start_endpoint() {
+    let mut engine = test_engine();
+    let symbol = Security::new(Market::Us, "AAPL");
+    engine.track_symbol(symbol.clone());
+    engine.ingest_history(
+        symbol.clone(),
+        [
+            sym_candle("AAPL", 10, 100.0, 101.0),
+            sym_candle("AAPL", 15, 100.0, 102.0),
+        ],
+    );
+    engine.ingest_history(
+        Security::new(Market::Us, "QQQ"),
+        [
+            bench_candle(10, 400.0, 401.0),
+            bench_candle(15, 400.0, 402.0),
+        ],
+    );
+    let windows = engine.rolling_windows(&symbol);
+    assert!(windows.rs_5m_pp.is_some());
+    assert_eq!(windows.rs_1m_pp, None);
+    assert_eq!(windows.rs_15m_pp, None);
+}
+
 fn setup_symbol(engine: &mut RelativeStrengthEngine, symbol: &str, open: f64) {
     let sec = Security::new(Market::Us, symbol);
     engine.track_symbol(sec.clone());

@@ -4,10 +4,7 @@ use super::{
     ipc::{TuiIpcClient, TuiLiveUpdates},
     live_diagnostics::{LiveEventDiagnostics, LiveEventDiagnosticsSnapshot},
     membership_refresh::MembershipRefreshWorker,
-    model::{
-        GroupPickerState, LoadedViewModel, MainPanelFocus, SelectedSymbolDetail,
-        TuiSecondaryFeedDetail, WatchlistContext, WatchlistFocus,
-    },
+    model::{GroupPickerState, LoadedViewModel, MainPanelFocus, WatchlistContext, WatchlistFocus},
     period_rank::{PeriodRankPanelState, PeriodRankWorkflow, RankMovement, RANK_REFRESH_INTERVAL},
     preferences::{TuiUiPreferences, CURRENT_TUI_PREFS_VERSION},
     price_flash::{PriceFlashDirection, PriceFlashState},
@@ -27,7 +24,6 @@ use super::{
 use crossterm::event::{self, Event};
 use ratatui::{backend::Backend, Terminal};
 use std::time::{Duration, Instant};
-const SECONDARY_FEED_REFRESH_INTERVAL: Duration = Duration::from_secs(1);
 const LIVE_UPDATE_POLL_INTERVAL: Duration = Duration::from_millis(100);
 #[path = "app_actions.rs"]
 mod app_actions;
@@ -68,9 +64,6 @@ pub struct App {
     state: ScreenState,
     filter_query: Option<String>,
     filter_input: Option<String>,
-    secondary_feeds: Option<TuiSecondaryFeedDetail>,
-    secondary_feeds_security: Option<crate::Security>,
-    secondary_feed_next_refresh_at: Option<Instant>,
     live_updates: Option<TuiLiveUpdates>,
     live_event_diagnostics: LiveEventDiagnostics,
     data_integrity: DataIntegrity,
@@ -225,7 +218,6 @@ impl App {
                 }
             }
             self.drain_live_updates();
-            self.auto_refresh_secondary_feeds_if_due();
             self.refresh_period_rank_if_due();
         }
     }
@@ -275,75 +267,16 @@ impl App {
     pub fn current_group_label(&self) -> &str {
         self.current_group.as_deref().unwrap_or("All")
     }
-    pub fn secondary_feeds(&self) -> Option<&TuiSecondaryFeedDetail> {
-        self.secondary_feeds.as_ref()
-    }
-    pub(super) fn clear_secondary_feeds(&mut self) {
-        self.secondary_feeds = None;
-        self.secondary_feeds_security = None;
-        self.secondary_feed_next_refresh_at = None;
-    }
-    pub(super) fn schedule_next_secondary_feed_refresh_at(&mut self, now: Instant) {
-        self.secondary_feed_next_refresh_at = Some(now + SECONDARY_FEED_REFRESH_INTERVAL);
-    }
-    pub(super) fn secondary_feeds_visible_for_refresh(&self) -> bool {
-        self.secondary_feeds.is_some()
-            && self.secondary_feeds_current_for_selection()
-            && !self.show_help
-            && !self.picker_open()
-            && !self.filter_input_open()
-    }
-    pub(super) fn secondary_feeds_due_at(&self, now: Instant) -> bool {
-        self.secondary_feeds_visible_for_refresh()
-            && self
-                .secondary_feed_next_refresh_at
-                .is_some_and(|next| now >= next)
-    }
-    pub(super) fn main_poll_timeout_at(&self, now: Instant) -> Duration {
-        self.secondary_feed_poll_timeout_at(now)
-            .min(LIVE_UPDATE_POLL_INTERVAL)
-    }
-    pub(super) fn secondary_feed_poll_timeout_at(&self, now: Instant) -> Duration {
-        if !self.secondary_feeds_visible_for_refresh() {
-            return SECONDARY_FEED_REFRESH_INTERVAL;
-        }
-        match self.secondary_feed_next_refresh_at {
-            Some(next) => next
-                .saturating_duration_since(now)
-                .max(Duration::from_millis(1)),
-            None => SECONDARY_FEED_REFRESH_INTERVAL,
-        }
-    }
-    pub(super) fn auto_refresh_secondary_feeds_if_due(&mut self) {
-        let now = Instant::now();
-        if self.secondary_feeds_due_at(now) {
-            self.refresh_detail_feeds_at(now);
-        }
-    }
-    #[cfg(test)]
-    pub(super) fn secondary_feed_next_refresh_scheduled(&self) -> bool {
-        self.secondary_feed_next_refresh_at.is_some()
-    }
-    pub(super) fn secondary_feeds_current_for_selection(&self) -> bool {
-        match (
-            &self.secondary_feeds,
-            &self.secondary_feeds_security,
-            self.selected_security(),
-        ) {
-            (Some(_), Some(loaded), Some(selected)) => loaded == &selected,
-            _ => false,
-        }
+    pub(super) fn main_poll_timeout_at(&self, _now: Instant) -> Duration {
+        LIVE_UPDATE_POLL_INTERVAL
     }
     pub(super) fn selected_security(&self) -> Option<crate::Security> {
-        self.current_detail().and_then(Self::security_from_detail)
+        let rows = self.visible_rows();
+        let row = rows.get(self.selected())?;
+        Self::security_from_display(&row.symbol)
     }
-    pub(super) fn selected_security_and_display(&self) -> Option<(crate::Security, String)> {
-        self.current_detail().and_then(|detail| {
-            Self::security_from_detail(detail).map(|security| (security, detail.symbol.clone()))
-        })
-    }
-    fn security_from_detail(detail: &SelectedSymbolDetail) -> Option<crate::Security> {
-        let (market, code) = detail.symbol.split_once('.')?;
+    fn security_from_display(symbol: &str) -> Option<crate::Security> {
+        let (market, code) = symbol.split_once('.')?;
         let market = match market {
             "US" => crate::Market::Us,
             "HK" => crate::Market::Hk,

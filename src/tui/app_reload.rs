@@ -47,7 +47,6 @@ impl App {
                 self.set_core_symbols(load.status.diagnostics.core_symbols.clone());
 
                 self.clamp_selection_to_filtered();
-                self.clear_secondary_feeds();
                 self.restart_live_updates_for_current_model();
                 // Fetch cached BasicQuote views for core symbols so the panel
                 // populates immediately without waiting for the next market push.
@@ -62,9 +61,6 @@ impl App {
                         model,
                         last_error: Some(message),
                     };
-                    if !self.secondary_feeds_current_for_selection() {
-                        self.clear_secondary_feeds();
-                    }
                 } else {
                     self.watchlist_context.reset_active_selection();
                     self.state = ScreenState::Error { message };
@@ -96,9 +92,6 @@ impl App {
                 };
 
                 self.clamp_selection_to_filtered();
-                if !self.secondary_feeds_current_for_selection() {
-                    self.clear_secondary_feeds();
-                }
             }
             Err(message) => {
                 if let Some(model) = previous_loaded {
@@ -108,9 +101,6 @@ impl App {
                         model,
                         last_error: Some(message),
                     };
-                    if !self.secondary_feeds_current_for_selection() {
-                        self.clear_secondary_feeds();
-                    }
                 } else {
                     self.watchlist_context.reset_active_selection();
                     self.stop_live_updates();

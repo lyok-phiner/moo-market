@@ -65,8 +65,6 @@ impl App {
         let previous = self.selected();
         self.watchlist_context
             .clamp_active_selection_to_len(self.visible_rows_len());
-        if self.selected() != previous {
-            self.clear_secondary_feeds();
-        }
+        let _ = previous;
     }
 }

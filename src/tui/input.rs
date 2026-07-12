@@ -29,7 +29,6 @@ pub enum Action {
     FilterApply,
     FilterCancel,
     ClearFilter,
-    RefreshDetailFeeds,
 }
 
 pub fn map_key_event(
@@ -92,7 +91,6 @@ pub fn map_key_event(
         KeyCode::Char('h') | KeyCode::Char('?') => Some(Action::ToggleHelp),
         KeyCode::Char('/') => Some(Action::BeginFilter),
         KeyCode::Char('c') => Some(Action::ClearFilter),
-        KeyCode::Char('d') => Some(Action::RefreshDetailFeeds),
         KeyCode::Tab => Some(Action::ToggleWatchlistFocus),
         KeyCode::Up => Some(Action::MoveUp),
         KeyCode::Down => Some(Action::MoveDown),
@@ -150,10 +148,6 @@ mod tests {
         assert_eq!(
             map_key_event(press(KeyCode::Char('c')), false, false, false),
             Some(Action::ClearFilter)
-        );
-        assert_eq!(
-            map_key_event(press(KeyCode::Char('d')), false, false, false),
-            Some(Action::RefreshDetailFeeds)
         );
         assert_eq!(
             map_key_event(press(KeyCode::Up), false, false, false),

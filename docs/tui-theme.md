@@ -63,7 +63,6 @@ Precedence is built-in default, TOML, then environment. The default is `high_con
 | error | LightRed | LightRed | LightRed |
 | live | Green | Green | LightCyan |
 | membership | Cyan | Cyan | Yellow |
-| detail_owner | Cyan | Cyan | Cyan |
 | new_item | Cyan | Cyan | LightCyan |
 
 `high_contrast` preserves Phase 314 behavior. `classic` is restrained but readable on black. `colorblind_safe` is a colorblind-conscious palette using cyan/magenta separation; it is not a medical accessibility certification.
@@ -77,9 +76,9 @@ Symbol code uses `symbol`; price uses `primary_text`; signed percent uses `chang
 Symbol uses `symbol`; last price uses `primary_text`; signed fields use `change_style`; selected rows use a fixed-width `› ● ` marker prefix styled with `selection_marker`; W uses `membership`; LIVE uses `live`.
 
 ### Rank
-Symbol uses `symbol`; signed 5m value uses `change_style`; selected rows use a fixed-width `› ● ` marker prefix styled with `selection_marker`; movement retains arrows; NEW uses `new_item`; ▶ (detail owner) uses `detail_owner`; stale/error use warning/error.
+Symbol uses `symbol`; signed 5m value uses `change_style`; selected rows use a fixed-width `› ● ` marker prefix styled with `selection_marker`; movement retains arrows; NEW uses `new_item`; stale/error use warning/error.
 
-### Selected Symbol Detail
+### Watchlist rolling RS
 Symbol heading uses `symbol`; values use `primary_text`; gain/loss uses `change_style`; labels use `secondary_text`.
 
 ## Gain/loss rules
@@ -92,7 +91,7 @@ All ticker/security code presentation uses `TuiTheme::symbol_style()` unless a d
 
 ## Selection rules
 
-Selection is indicated by a fixed-width `› ● ` marker prefix in the first column, styled with `selection_marker_style()`. Unselected rows use four spaces to preserve column alignment. No background color, reverse-video, or row-wide foreground override is applied for selection. Per-column semantic colors (symbol, positive, negative, neutral, pending, membership, live, detail_owner, new_item) remain visible on selected rows.
+Selection is indicated by a fixed-width `› ● ` marker prefix in the first column, styled with `selection_marker_style()`. Unselected rows use four spaces to preserve column alignment. No background color, reverse-video, or row-wide foreground override is applied for selection. Per-column semantic colors (symbol, positive, negative, neutral, pending, membership, live, new_item) remain visible on selected rows.
 
 ## Border/title rules
 
@@ -166,4 +165,4 @@ Future TUI tasks must state:
 
 ## Relative-strength text
 
-RS is displayed only as signed percentage-point text in Selected Symbol Detail. It uses the existing positive, negative, neutral, and pending semantic styles; no RS graph-specific theme tokens exist. Runtime `t` switching restyles the text without mutating engine data.
+Watchlist RS1m/RS5m/RS15m cells use existing positive, negative, neutral, and pending semantic styles. Top50 has no RS cells. Runtime `t` switching restyles the Watchlist values without mutating engine data.

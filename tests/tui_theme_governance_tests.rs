@@ -65,7 +65,6 @@ fn tui_theme_document_lists_builtin_themes_and_roles() {
         "error",
         "live",
         "membership",
-        "detail_owner",
         "new_item",
     ] {
         assert!(doc.contains(role), "missing role {role}");

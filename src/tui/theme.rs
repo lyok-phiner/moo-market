@@ -19,7 +19,6 @@ pub struct TuiTheme {
     pub error: Color,
     pub live: Color,
     pub membership: Color,
-    pub detail_owner: Color,
     pub new_item: Color,
 }
 
@@ -39,7 +38,6 @@ pub static HIGH_CONTRAST: TuiTheme = TuiTheme {
     error: Color::LightRed,
     live: Color::Green,
     membership: Color::Cyan,
-    detail_owner: Color::Cyan,
     new_item: Color::Cyan,
 };
 
@@ -59,7 +57,6 @@ pub static CLASSIC: TuiTheme = TuiTheme {
     error: Color::LightRed,
     live: Color::Green,
     membership: Color::Cyan,
-    detail_owner: Color::Cyan,
     new_item: Color::Cyan,
 };
 
@@ -79,7 +76,6 @@ pub static COLORBLIND_SAFE: TuiTheme = TuiTheme {
     error: Color::LightRed,
     live: Color::LightCyan,
     membership: Color::Yellow,
-    detail_owner: Color::Cyan,
     new_item: Color::LightCyan,
 };
 
@@ -169,12 +165,6 @@ impl TuiTheme {
     pub fn membership_style(&self) -> Style {
         Style::default()
             .fg(self.membership)
-            .add_modifier(Modifier::BOLD)
-    }
-
-    pub fn detail_owner_style(&self) -> Style {
-        Style::default()
-            .fg(self.detail_owner)
             .add_modifier(Modifier::BOLD)
     }
 

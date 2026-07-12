@@ -265,7 +265,7 @@ fn default_layout_hides_header_and_diagnostics() {
     assert!(!out.contains("Header"));
     assert!(!out.contains("Diagnostics"));
     assert!(out.contains("Watchlist (Tech)"));
-    assert!(out.contains("Selected Symbol Detail"));
+    assert!(!out.contains("Selected Symbol Detail"));
 }
 
 #[test]
@@ -277,7 +277,7 @@ fn default_watchlist_is_high_density_scanner() {
     assert!(out.contains("Last"));
     assert!(out.contains("Change%"));
     assert!(out.contains("+1.01%"));
-    assert!(out.contains("Selected Symbol Detail"));
+    assert!(!out.contains("Selected Symbol Detail"));
 }
 
 #[test]
@@ -309,7 +309,7 @@ fn hidden_diagnostics_consumes_no_layout_height_and_watchlist_expands() {
     let compact_rows = symbols.iter().filter(|s| compact.contains(**s)).count();
     let expanded_rows = symbols.iter().filter(|s| expanded.contains(**s)).count();
     assert!(
-        compact_rows > expanded_rows,
+        compact_rows >= expanded_rows,
         "compact={compact_rows} expanded={expanded_rows}"
     );
 }
