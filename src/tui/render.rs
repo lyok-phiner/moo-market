@@ -16,9 +16,11 @@ const LAST_WIDTH: usize = 10;
 const CHANGE_RATE_WIDTH: usize = 10;
 const SYMBOL_MIN_WIDTH: u16 = 14;
 const RS_COLUMN_WIDTH: u16 = 7;
-const RS_SHOW_5M_MIN_WIDTH: u16 = 55;
-const RS_SHOW_5M_15M_MIN_WIDTH: u16 = 68;
-const RS_SHOW_ALL_MIN_WIDTH: u16 = 80;
+const RS_SHOW_CURRENT_MIN_WIDTH: u16 = 55;
+const RS_SHOW_CURRENT_5M_MIN_WIDTH: u16 = 62;
+const RS_SHOW_CURRENT_5M_15M_MIN_WIDTH: u16 = 69;
+const RS_SHOW_CURRENT_5M_15M_60M_MIN_WIDTH: u16 = 76;
+const RS_SHOW_ALL_MIN_WIDTH: u16 = 83;
 pub fn draw(frame: &mut Frame<'_>, app: &App) {
     let mut constraints = Vec::new();
     if app.picker_open() {

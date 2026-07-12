@@ -32,4 +32,4 @@ History conversion is linear in returned candles. Symbol updates are engine O(1)
 
 ## Phase 328 read-only renderer boundary
 
-`App::relative_strength_windows` exposes precomputed rolling 1m/5m/15m return differences to Watchlist rows only. Each window uses exact symbol and benchmark endpoint close ratios at `t` and `t-N`; missing endpoints yield no value. Top50 rendering does not access the RS engine. Rendering formats signed percentage-point values but does not calculate returns or mutate the engine.
+`App::relative_strength_windows` exposes the existing open-to-current RS plus rolling 1m/5m/15m/60m return differences to Watchlist rows only. Rolling windows use exact symbol and benchmark endpoint close ratios at `t` and `t-N`; missing endpoints yield no value. Top50 rendering does not access the RS engine. Rendering formats signed percentage-point values but does not calculate returns or mutate the engine.

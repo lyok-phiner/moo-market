@@ -76,6 +76,58 @@ fn rolling_windows_use_exact_aligned_endpoints() {
 }
 
 #[test]
+fn current_and_sixty_minute_rs_are_independent() {
+    let mut engine = test_engine();
+    let symbol = Security::new(Market::Us, "AAPL");
+    engine.track_symbol(symbol.clone());
+    let symbol_candles = (0..=60).map(|minute| {
+        let close = if minute == 0 {
+            100.0
+        } else {
+            100.0 + f64::from(minute) * 0.2
+        };
+        sym_candle("AAPL", minute, 100.0, close)
+    });
+    let benchmark_candles = (0..=60).map(|minute| {
+        let close = if minute == 0 {
+            400.0
+        } else {
+            400.0 + f64::from(minute) * 0.1
+        };
+        bench_candle(minute, 400.0, close)
+    });
+    engine.ingest_history(symbol.clone(), symbol_candles);
+    engine.ingest_history(Security::new(Market::Us, "QQQ"), benchmark_candles);
+    let values = engine.rolling_windows(&symbol);
+    assert!(values.current_pp.is_some());
+    assert!(values.rs_60m_pp.is_some());
+    assert!((values.current_pp.unwrap() - values.rs_60m_pp.unwrap()).abs() < 1e-9);
+    assert_ne!(values.current_pp, values.rs_5m_pp);
+}
+
+#[test]
+fn sixty_minute_rs_requires_exact_endpoint() {
+    let mut engine = test_engine();
+    let symbol = Security::new(Market::Us, "AAPL");
+    engine.track_symbol(symbol.clone());
+    engine.ingest_history(
+        symbol.clone(),
+        [
+            sym_candle("AAPL", 0, 100.0, 100.0),
+            sym_candle("AAPL", 59, 100.0, 102.0),
+        ],
+    );
+    engine.ingest_history(
+        Security::new(Market::Us, "QQQ"),
+        [
+            bench_candle(0, 400.0, 400.0),
+            bench_candle(59, 400.0, 402.0),
+        ],
+    );
+    assert_eq!(engine.rolling_windows(&symbol).rs_60m_pp, None);
+}
+
+#[test]
 fn rolling_window_requires_exact_start_endpoint() {
     let mut engine = test_engine();
     let symbol = Security::new(Market::Us, "AAPL");

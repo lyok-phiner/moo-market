@@ -306,9 +306,11 @@ impl RelativeStrengthEngine {
             return RelativeStrengthWindows::default();
         };
         RelativeStrengthWindows {
+            current_pp: state.cells[latest].as_ref().and_then(|cell| cell.value_pp),
             rs_1m_pp: self.rolling_window_at(state, latest, 1),
             rs_5m_pp: self.rolling_window_at(state, latest, 5),
             rs_15m_pp: self.rolling_window_at(state, latest, 15),
+            rs_60m_pp: self.rolling_window_at(state, latest, 60),
         }
     }
 
