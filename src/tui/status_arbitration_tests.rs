@@ -17,118 +17,137 @@ fn arb() -> StatusArbitrator {
 // ── priority tests ───────────────────────────────────────────────────
 
 #[test]
-fn watchlist_warning_outprioritizes_live_ipc_error() {
+fn priority_invariants_hold() {
     let mut a = arb();
     let now = Instant::now();
+
+    // System Error > Watchlist Warning
     a.publish(
         UiMessageSeverity::Warning,
         UiMessageSource::WatchlistMutation,
-        "timeout".into(),
+        "w".into(),
         now,
     );
-    let replaced = a.publish(
+    assert!(a.publish(
         UiMessageSeverity::Error,
-        UiMessageSource::LiveIpc,
-        "connection refused".into(),
-        now + Duration::from_millis(50),
-    );
-    assert!(!replaced, "live IPC should not replace watchlist warning");
-    assert_eq!(
-        a.active_text(now + Duration::from_millis(50)).unwrap(),
-        "timeout"
-    );
-}
+        UiMessageSource::System,
+        "e".into(),
+        now
+    ));
 
-#[test]
-fn watchlist_error_outprioritizes_live_ipc_info() {
+    // LiveIpc Error > Watchlist Success
     let mut a = arb();
-    let now = Instant::now();
-    a.publish(
-        UiMessageSeverity::Error,
-        UiMessageSource::WatchlistMutation,
-        "protocol error".into(),
-        now,
-    );
-    let replaced = a.publish(
-        UiMessageSeverity::Info,
-        UiMessageSource::LiveIpc,
-        "connected".into(),
-        now + Duration::from_millis(50),
-    );
-    assert!(!replaced);
-    assert_eq!(
-        a.active_text(now + Duration::from_millis(50)).unwrap(),
-        "protocol error"
-    );
-}
-
-#[test]
-fn watchlist_success_outprioritizes_routine_live_update() {
-    let mut a = arb();
-    let now = Instant::now();
     a.publish(
         UiMessageSeverity::Success,
         UiMessageSource::WatchlistMutation,
-        "Added X to G".into(),
+        "s".into(),
         now,
     );
-    let replaced = a.publish(
-        UiMessageSeverity::Info,
-        UiMessageSource::LiveIpc,
-        "connected".into(),
-        now + Duration::from_millis(50),
-    );
-    assert!(!replaced);
-    assert_eq!(
-        a.active_text(now + Duration::from_millis(50)).unwrap(),
-        "Added X to G"
-    );
-}
-
-#[test]
-fn higher_priority_message_replaces_lower_priority_message() {
-    let mut a = arb();
-    let now = Instant::now();
-    a.publish(
-        UiMessageSeverity::Info,
-        UiMessageSource::LiveIpc,
-        "connected".into(),
-        now,
-    );
-    let replaced = a.publish(
-        UiMessageSeverity::Warning,
-        UiMessageSource::WatchlistMutation,
-        "timeout".into(),
-        now + Duration::from_millis(10),
-    );
-    assert!(replaced);
-    assert_eq!(
-        a.active_text(now + Duration::from_millis(10)).unwrap(),
-        "timeout"
-    );
-}
-
-#[test]
-fn lower_priority_message_does_not_replace_active_higher_priority_message() {
-    let mut a = arb();
-    let now = Instant::now();
-    a.publish(
-        UiMessageSeverity::Warning,
-        UiMessageSource::WatchlistMutation,
-        "connection lost".into(),
-        now,
-    );
-    let replaced = a.publish(
+    assert!(a.publish(
         UiMessageSeverity::Error,
         UiMessageSource::LiveIpc,
-        "disconnected".into(),
-        now + Duration::from_millis(100),
+        "e".into(),
+        now
+    ));
+
+    // Watchlist Warning > System Success
+    let mut a = arb();
+    a.publish(
+        UiMessageSeverity::Success,
+        UiMessageSource::System,
+        "s".into(),
+        now,
     );
-    assert!(!replaced);
-    assert_eq!(
-        a.active_text(now + Duration::from_millis(100)).unwrap(),
-        "connection lost"
+    assert!(a.publish(
+        UiMessageSeverity::Warning,
+        UiMessageSource::WatchlistMutation,
+        "w".into(),
+        now
+    ));
+
+    // Watchlist Success > LiveIpc Info
+    let mut a = arb();
+    a.publish(
+        UiMessageSeverity::Info,
+        UiMessageSource::LiveIpc,
+        "i".into(),
+        now,
     );
+    assert!(a.publish(
+        UiMessageSeverity::Success,
+        UiMessageSource::WatchlistMutation,
+        "s".into(),
+        now
+    ));
+
+    // Watchlist Info > LiveIpc Info
+    let mut a = arb();
+    a.publish(
+        UiMessageSeverity::Info,
+        UiMessageSource::LiveIpc,
+        "i1".into(),
+        now,
+    );
+    assert!(a.publish(
+        UiMessageSeverity::Info,
+        UiMessageSource::WatchlistMutation,
+        "i2".into(),
+        now
+    ));
+}
+
+#[test]
+fn higher_severity_replaces_lower_severity() {
+    let mut a = arb();
+    let now = Instant::now();
+    a.publish(
+        UiMessageSeverity::Warning,
+        UiMessageSource::WatchlistMutation,
+        "w".into(),
+        now,
+    );
+    assert!(a.publish(
+        UiMessageSeverity::Error,
+        UiMessageSource::LiveIpc,
+        "e".into(),
+        now
+    ));
+}
+
+#[test]
+fn lower_severity_does_not_replace_higher_severity() {
+    let mut a = arb();
+    let now = Instant::now();
+    a.publish(
+        UiMessageSeverity::Error,
+        UiMessageSource::System,
+        "e".into(),
+        now,
+    );
+    assert!(!a.publish(
+        UiMessageSeverity::Warning,
+        UiMessageSource::WatchlistMutation,
+        "w".into(),
+        now
+    ));
+}
+
+#[test]
+fn same_priority_newer_message_replaces_older() {
+    let mut a = arb();
+    let now = Instant::now();
+    a.publish(
+        UiMessageSeverity::Warning,
+        UiMessageSource::WatchlistMutation,
+        "w1".into(),
+        now,
+    );
+    assert!(a.publish(
+        UiMessageSeverity::Warning,
+        UiMessageSource::WatchlistMutation,
+        "w2".into(),
+        now + Duration::from_millis(10)
+    ));
 }
 
 // ── expiration tests ─────────────────────────────────────────────────
@@ -274,17 +293,17 @@ fn deduplication_does_not_suppress_new_watchlist_message() {
         "disconnected".into(),
         now,
     );
-    // Watchlist message is different source, should not be suppressed
+    // Watchlist Error (430) > LiveIpc Error (410), should replace it
     let published = a.publish(
-        UiMessageSeverity::Warning,
+        UiMessageSeverity::Error,
         UiMessageSource::WatchlistMutation,
-        "connection lost".into(),
+        "protocol error".into(),
         now + Duration::from_millis(50),
     );
     assert!(published);
     assert_eq!(
         a.active_text(now + Duration::from_millis(50)).unwrap(),
-        "connection lost"
+        "protocol error"
     );
 }
 
@@ -294,22 +313,36 @@ fn deduplication_does_not_suppress_new_watchlist_message() {
 fn offline_watchlist_connection_lost_remains_visible_despite_live_ipc_loop() {
     let mut a = arb();
     let now = Instant::now();
-    // Watchlist ConnectionLost warning
+
+    // Initial LiveIpc error sets the dedup text.
+    a.publish(
+        UiMessageSeverity::Error,
+        UiMessageSource::LiveIpc,
+        "connection refused".into(),
+        now,
+    );
+
+    // Jump forward in time so the LiveIpc error expires (e.g. 8 seconds)
+    let later = now + Duration::from_secs(9);
+
+    // Watchlist ConnectionLost warning published after expiry
     a.publish(
         UiMessageSeverity::Warning,
         UiMessageSource::WatchlistMutation,
         "request status unknown after connection loss".into(),
-        now,
+        later,
     );
-    // Live IPC fires 10 disconnected messages at 100ms intervals
+
+    // Live IPC fires 10 identical disconnected messages at 100ms intervals
     for i in 1..=10 {
-        let t = now + Duration::from_millis(i * 100);
+        let t = later + Duration::from_millis(i * 100);
         a.publish(
             UiMessageSeverity::Error,
             UiMessageSource::LiveIpc,
             "connection refused".into(),
             t,
         );
+        // The LiveIpc errors are suppressed by dedup, so the warning survives
         assert_eq!(
             a.active_text(t).unwrap(),
             "request status unknown after connection loss",

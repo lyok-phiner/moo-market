@@ -1,0 +1,80 @@
+use crate::tui::app::{App, ScreenState};
+use crate::tui::data_integrity::DataIntegrity;
+use crate::tui::ipc::TuiIpcClient;
+use crate::tui::live_diagnostics::LiveEventDiagnostics;
+use crate::tui::model::{MainPanelFocus, WatchlistContext};
+use crate::tui::period_rank::PeriodRankWorkflow;
+use crate::tui::price_flash::PriceFlashState;
+use crate::tui::relative_strength::RelativeStrengthFeatureState;
+use crate::tui::status_arbitration::{StatusArbitrator, UiStatusDurations};
+use crate::tui::theme::ThemeState;
+use crate::tui::watchlist_mutation::RequestIdAllocator;
+
+impl App {
+    pub fn new(client: TuiIpcClient) -> Self {
+        Self::with_theme(client, crate::config::ThemeName::HighContrast)
+    }
+    pub fn with_theme(client: TuiIpcClient, theme_name: crate::config::ThemeName) -> Self {
+        Self::with_theme_and_rs_benchmark(
+            client,
+            theme_name,
+            crate::tui::relative_strength::RelativeStrengthConfig::default().benchmark,
+        )
+    }
+    pub fn with_theme_and_rs_benchmark(
+        client: TuiIpcClient,
+        theme_name: crate::config::ThemeName,
+        benchmark: crate::Security,
+    ) -> Self {
+        Self::with_theme_benchmark_timeout(
+            client,
+            theme_name,
+            benchmark,
+            std::time::Duration::from_millis(10_000),
+        )
+    }
+    pub fn with_theme_benchmark_timeout(
+        client: TuiIpcClient,
+        theme_name: crate::config::ThemeName,
+        benchmark: crate::Security,
+        request_timeout: std::time::Duration,
+    ) -> Self {
+        let (wl_tx, wl_rx) = ::std::sync::mpsc::channel();
+        let wl_cmd_tx =
+            crate::tui::watchlist_mutation::start_mutation_worker(wl_tx, request_timeout);
+        Self {
+            client,
+            show_status: false,
+            show_help: false,
+            watchlist_context: WatchlistContext::default(),
+            current_group: None,
+            group_picker: None,
+            state: ScreenState::Loading,
+            filter_query: None,
+            filter_input: None,
+            secondary_feeds: None,
+            secondary_feeds_security: None,
+            secondary_feed_next_refresh_at: None,
+            live_updates: None,
+            live_event_diagnostics: LiveEventDiagnostics::default(),
+            data_integrity: DataIntegrity::default(),
+            price_flash: PriceFlashState::default(),
+            period_rank: PeriodRankWorkflow::default(),
+            period_rank_next_refresh_at: None,
+            period_rank_selection: None,
+            period_rank_selection_index: None,
+            period_rank_refresh_in_flight: false,
+            main_panel_focus: MainPanelFocus::Watchlist,
+            core_symbols: Vec::new(),
+            core_quotes: std::collections::HashMap::new(),
+            theme_state: ThemeState::new(theme_name),
+            theme_feedback: None,
+            relative_strength: RelativeStrengthFeatureState::new(benchmark),
+            wl_pending: None,
+            wl_cmd_tx,
+            wl_rx,
+            wl_allocator: RequestIdAllocator::new(2001),
+            status_arb: StatusArbitrator::new(UiStatusDurations::default()),
+        }
+    }
+}

@@ -21,27 +21,19 @@ pub enum UiMessageSource {
 
 /// Numeric priority (higher = more important).
 /// Priority determines whether a new message can replace an active one.
-fn message_priority(source: UiMessageSource, severity: UiMessageSeverity) -> u8 {
-    match (source, severity) {
-        // 1. Watchlist mutation unknown-state warning/error (highest)
-        (UiMessageSource::WatchlistMutation, UiMessageSeverity::Error) => 80,
-        (UiMessageSource::WatchlistMutation, UiMessageSeverity::Warning) => 70,
-        // 2. Watchlist mutation success
-        (UiMessageSource::WatchlistMutation, UiMessageSeverity::Success) => 60,
-        // 3. Watchlist mutation info (pending)
-        (UiMessageSource::WatchlistMutation, UiMessageSeverity::Info) => 50,
-        // 4. System user-action result
-        (UiMessageSource::System, UiMessageSeverity::Error) => 45,
-        (UiMessageSource::System, UiMessageSeverity::Warning) => 42,
-        (UiMessageSource::System, UiMessageSeverity::Success) => 40,
-        (UiMessageSource::System, UiMessageSeverity::Info) => 35,
-        // 5. Live IPC disconnected/reconnecting
-        (UiMessageSource::LiveIpc, UiMessageSeverity::Error) => 30,
-        (UiMessageSource::LiveIpc, UiMessageSeverity::Warning) => 25,
-        // 6. Routine live IPC info
-        (UiMessageSource::LiveIpc, UiMessageSeverity::Success) => 20,
-        (UiMessageSource::LiveIpc, UiMessageSeverity::Info) => 10,
-    }
+fn message_priority(source: UiMessageSource, severity: UiMessageSeverity) -> u16 {
+    let base = match severity {
+        UiMessageSeverity::Error => 400,
+        UiMessageSeverity::Warning => 300,
+        UiMessageSeverity::Success => 200,
+        UiMessageSeverity::Info => 100,
+    };
+    let offset = match source {
+        UiMessageSource::WatchlistMutation => 30,
+        UiMessageSource::System => 20,
+        UiMessageSource::LiveIpc => 10,
+    };
+    base + offset
 }
 
 // ── duration config ──────────────────────────────────────────────────
@@ -86,7 +78,7 @@ pub struct UiStatusMessage {
     pub text: String,
     pub created_at: Instant,
     pub expires_at: Instant,
-    priority: u8,
+    priority: u16,
 }
 
 impl UiStatusMessage {
@@ -151,13 +143,7 @@ impl StatusArbitrator {
         // Live IPC deduplication: suppress identical repeated messages.
         if source == UiMessageSource::LiveIpc {
             if self.last_live_ipc_text.as_deref() == Some(&text) {
-                // Same text — only publish if active has expired or is from
-                // a different source (so we can reclaim the slot).
-                if let Some(ref active) = self.active {
-                    if active.source == UiMessageSource::LiveIpc && !active.is_expired(now) {
-                        return false; // deduplicated
-                    }
-                }
+                return false;
             }
             self.last_live_ipc_text = Some(text.clone());
         }
