@@ -10,8 +10,6 @@ mod render_core_symbols;
 mod render_detail;
 #[path = "render_rank.rs"]
 mod render_rank;
-#[path = "render_rs_chart.rs"]
-mod render_rs_chart;
 use super::app::{App, ScreenState};
 const LAST_WIDTH: usize = 10;
 const CHANGE_RATE_WIDTH: usize = 10;
@@ -128,7 +126,7 @@ fn render_loaded_content(
 ) {
     let detail_chunks = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Min(8), Constraint::Length(16)])
+        .constraints([Constraint::Min(8), Constraint::Length(12)])
         .split(area);
     let upper_area = detail_chunks[0];
     let upper_chunks = if area.width >= 90 {
@@ -215,10 +213,6 @@ fn render_loaded_content(
         &app.relative_strength_benchmark().code,
         app.theme(),
     );
-    let lower = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage(45), Constraint::Percentage(55)])
-        .split(detail_chunks[1]);
     let detail = Paragraph::new(detail_text)
         .block(
             Block::default()
@@ -226,10 +220,7 @@ fn render_loaded_content(
                 .borders(Borders::ALL),
         )
         .wrap(Wrap { trim: true });
-    frame.render_widget(detail, lower[0]);
-    if let Some(security) = selected_security.as_ref() {
-        render_rs_chart::render_rs_chart(frame, app, security, lower[1]);
-    }
+    frame.render_widget(detail, detail_chunks[1]);
 }
 
 fn security_from_render_symbol(symbol: &str) -> Option<crate::Security> {

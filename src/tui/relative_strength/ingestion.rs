@@ -45,8 +45,6 @@ pub struct RelativeStrengthFeatureState {
     pub states: HashMap<Security, RelativeStrengthSecurityState>,
     pub last_error: HashMap<Security, String>,
     pub load_state: RelativeStrengthLoadState,
-    pub chart_scales: HashMap<Security, f64>,
-    chart_scale_date: Option<TradingDate>,
     live_overrides: HashMap<(Security, String), MinuteCandle>,
 }
 
@@ -58,8 +56,6 @@ impl Default for RelativeStrengthFeatureState {
             states: HashMap::new(),
             last_error: HashMap::new(),
             load_state: RelativeStrengthLoadState::NotRequested,
-            chart_scales: HashMap::new(),
-            chart_scale_date: None,
             live_overrides: HashMap::new(),
         }
     }
@@ -77,8 +73,6 @@ impl RelativeStrengthFeatureState {
             states: HashMap::new(),
             last_error: HashMap::new(),
             load_state: RelativeStrengthLoadState::NotRequested,
-            chart_scales: HashMap::new(),
-            chart_scale_date: None,
             live_overrides: HashMap::new(),
         }
     }
@@ -117,26 +111,6 @@ impl RelativeStrengthFeatureState {
 
     pub fn mark_reconnecting(&mut self) {
         self.load_state = RelativeStrengthLoadState::StaleLoading;
-    }
-
-    pub fn update_chart_scales(&mut self) {
-        if self.chart_scale_date != self.engine.trading_date {
-            self.chart_scales.clear();
-            self.chart_scale_date = self.engine.trading_date;
-        }
-        for security in &self.requested {
-            let Some(cells) = self.engine.cells_for(security) else {
-                continue;
-            };
-            let values = cells.iter().filter_map(|cell| cell.as_ref()?.value_pp);
-            let current = self
-                .chart_scales
-                .entry(security.clone())
-                .or_insert_with(|| super::rs_scale::initial_scale(values.clone()));
-            for value in values {
-                *current = super::rs_scale::expand_scale(*current, value);
-            }
-        }
     }
 
     pub fn ingest_results(&mut self, results: Vec<KlineHistoryResult>) -> bool {
@@ -250,7 +224,6 @@ impl RelativeStrengthFeatureState {
         } else {
             RelativeStrengthLoadState::Failed
         };
-        self.update_chart_scales();
         changed
     }
 
@@ -268,7 +241,6 @@ impl RelativeStrengthFeatureState {
         self.engine.ingest_update(candle);
         self.states
             .insert(view.security.clone(), RelativeStrengthSecurityState::Ready);
-        self.update_chart_scales();
         true
     }
 }

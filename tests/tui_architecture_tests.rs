@@ -651,20 +651,28 @@ fn tui_relative_strength_ingestion_has_no_opend_dependency() {
 }
 
 #[test]
-fn rs_braille_renderer_uses_prepared_model_only() {
-    let source = read(&repo_root().join("src/tui/render_rs_chart.rs"));
-    assert!(source.contains("build_chart"));
-    for forbidden in [
-        "ingest_history",
-        "ingest_update",
-        "quantizer",
-        "calculator",
-        "KlineCandleView",
-    ] {
+fn rs_graph_visualization_is_absent() {
+    let forbidden = [
+        "src/tui/render_rs_chart.rs",
+        "src/tui/relative_strength/rs_braille.rs",
+        "src/tui/relative_strength/rs_chart.rs",
+        "src/tui/relative_strength/rs_scale.rs",
+        "src/tui/relative_strength/rs_time_axis.rs",
+    ];
+    for path in forbidden {
         assert!(
-            !source.contains(forbidden),
-            "render.rs contains {forbidden}"
+            !repo_root().join(path).exists(),
+            "{path} must remain removed"
         );
+    }
+    let source = read(&repo_root().join("src/tui/render.rs"));
+    for token in [
+        "render_rs_chart",
+        "RsAreaChartModel",
+        "BrailleCell",
+        "RS_Y_SCALE_LEVELS_PP",
+    ] {
+        assert!(!source.contains(token), "render.rs contains {token}");
     }
 }
 

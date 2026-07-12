@@ -164,6 +164,6 @@ Future TUI tasks must state:
 
 > Theme compliance: Follow `/home/phiner/projects/moo/code/docs/tui-theme.md`. Do not add raw semantic colors in render modules. Any new semantic role must update `theme.rs`, `tui-theme.md`, and tests.
 
-## Relative-strength Braille chart
+## Relative-strength text
 
-The RS Braille area chart uses the existing positive, negative, and secondary-text semantic styles; renderers contain no concrete colors. Positive area fills above the fixed zero axis and negative area fills below it, so sign is not color-only. Runtime `t` switching restyles the chart without mutating engine data.
+RS is displayed only as signed percentage-point text in Selected Symbol Detail. It uses the existing positive, negative, neutral, and pending semantic styles; no RS graph-specific theme tokens exist. Runtime `t` switching restyles the text without mutating engine data.

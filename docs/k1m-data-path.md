@@ -2,7 +2,7 @@
 
 ## Status
 
-This document describes the daemon/OpenD K_1M data path for the relative-strength Braille area chart.
+This document describes the daemon/OpenD K_1M data path used to calculate the relative-strength text value.
 
 ## Official protocol IDs
 

@@ -68,13 +68,13 @@ pub struct RelativeStrengthEngine {
 }
 
 #[derive(Debug, Clone)]
-pub struct RelativeStrengthStrip {
-    pub visible_cells: Vec<RsRenderPoint>,
+pub struct RelativeStrengthSeries {
+    pub visible_cells: Vec<RsSeriesPoint>,
     pub latest_value_pp: Option<f64>,
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct RsRenderPoint {
+pub struct RsSeriesPoint {
     pub value_pp: Option<f64>,
     pub quality: CellQuality,
     pub is_gap: bool,

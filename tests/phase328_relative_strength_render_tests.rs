@@ -1,41 +1,32 @@
-use moo::{
-    config::ThemeName,
-    tui::{
-        relative_strength::{rs_braille::BrailleCell, rs_scale::RS_Y_SCALE_LEVELS_PP},
-        theme,
-    },
-};
+use moo::{config::ThemeName, tui::theme};
 
 #[test]
-fn braille_glyphs_are_single_width_codepoints() {
-    let mut cell = BrailleCell::default();
-    cell.set_minute_dot(0);
-    cell.set_minute_dot(3);
-    assert_eq!(cell.to_char().to_string().chars().count(), 1);
-}
-
-#[test]
-fn themes_supply_distinct_semantic_chart_colors() {
+fn rs_text_uses_semantic_positive_negative_and_missing_styles() {
     for name in [
         ThemeName::HighContrast,
         ThemeName::Classic,
         ThemeName::ColorblindSafe,
     ] {
         let theme = theme::theme_by_name(name);
-        assert_ne!(theme.positive_style().fg, theme.negative_style().fg);
-        assert!(theme.secondary_text_style().fg.is_some());
+        assert_eq!(theme.change_style(Some(1.0)).fg, Some(theme.positive));
+        assert_eq!(theme.change_style(Some(-1.0)).fg, Some(theme.negative));
+        assert_eq!(theme.change_style(None).fg, Some(theme.pending));
     }
 }
 
 #[test]
-fn chart_uses_fixed_symmetric_scale_levels() {
-    assert_eq!(RS_Y_SCALE_LEVELS_PP, &[0.5, 1.0, 2.0, 3.0, 5.0, 8.0, 12.0]);
+fn selected_detail_keeps_rs_text_without_chart_renderer() {
+    let detail = std::fs::read_to_string("src/tui/render_detail.rs").unwrap();
+    let renderer = std::fs::read_to_string("src/tui/render.rs").unwrap();
+    assert!(detail.contains("RS vs {benchmark_code}"));
+    assert!(detail.contains("{value:+.2}pp"));
+    assert!(!renderer.contains("render_rs_chart"));
+    assert!(!renderer.contains("RS_Y_SCALE_LEVELS_PP"));
 }
 
 #[test]
-fn renderer_uses_precomputed_chart_model() {
-    let source = std::fs::read_to_string("src/tui/render_rs_chart.rs").unwrap();
-    assert!(source.contains("build_chart"));
-    assert!(!source.contains("0x2800"));
-    assert!(!source.contains("RS_Y_SCALE_LEVELS_PP"));
+fn selected_detail_uses_reclaimed_full_width() {
+    let renderer = std::fs::read_to_string("src/tui/render.rs").unwrap();
+    assert!(renderer.contains("frame.render_widget(detail, detail_chunks[1])"));
+    assert!(!renderer.contains("Constraint::Percentage(45)"));
 }

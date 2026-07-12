@@ -2,8 +2,8 @@ use crate::Security;
 
 use super::calculator;
 use super::model::{
-    CellQuality, MinuteCandle, RelativeStrengthCell, RelativeStrengthEngine, RelativeStrengthStrip,
-    RsRenderPoint, SessionMinute, SymbolRelativeStrengthState, TradingDate,
+    CellQuality, MinuteCandle, RelativeStrengthCell, RelativeStrengthEngine,
+    RelativeStrengthSeries, RsSeriesPoint, SessionMinute, SymbolRelativeStrengthState, TradingDate,
 };
 use super::time;
 
@@ -255,15 +255,15 @@ impl RelativeStrengthEngine {
         }
     }
 
-    pub fn strip_for(&self, security: &Security, visible_count: usize) -> RelativeStrengthStrip {
+    pub fn strip_for(&self, security: &Security, visible_count: usize) -> RelativeStrengthSeries {
         let Some(state) = self.symbols.get(security) else {
-            return RelativeStrengthStrip {
+            return RelativeStrengthSeries {
                 visible_cells: Vec::new(),
                 latest_value_pp: None,
             };
         };
         let Some(highest) = state.cells.iter().rposition(Option::is_some) else {
-            return RelativeStrengthStrip {
+            return RelativeStrengthSeries {
                 visible_cells: Vec::new(),
                 latest_value_pp: None,
             };
@@ -271,26 +271,22 @@ impl RelativeStrengthEngine {
         let start = (highest + 1).saturating_sub(visible_count);
         let visible_cells = (start..=highest)
             .map(|index| match state.cells[index].as_ref() {
-                Some(cell) => RsRenderPoint {
+                Some(cell) => RsSeriesPoint {
                     value_pp: cell.value_pp,
                     quality: cell.quality,
                     is_gap: cell.quality != CellQuality::Complete,
                 },
-                None => RsRenderPoint {
+                None => RsSeriesPoint {
                     value_pp: None,
                     quality: CellQuality::MissingBoth,
                     is_gap: true,
                 },
             })
             .collect();
-        RelativeStrengthStrip {
+        RelativeStrengthSeries {
             visible_cells,
             latest_value_pp: state.cells[highest].as_ref().and_then(|cell| cell.value_pp),
         }
-    }
-
-    pub fn cells_for(&self, security: &Security) -> Option<&[Option<RelativeStrengthCell>; 390]> {
-        self.symbols.get(security).map(|state| &state.cells)
     }
 
     pub fn latest_value(&self, security: &Security) -> Option<f64> {
