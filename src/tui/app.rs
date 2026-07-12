@@ -12,7 +12,7 @@ use super::{
     price_flash::{PriceFlashDirection, PriceFlashState},
     relative_strength::RelativeStrengthFeatureState,
     render,
-    status_arbitration::{StatusArbitrator, UiMessageSeverity, UiMessageSource, UiStatusDurations},
+    status_arbitration::{StatusArbitrator, UiMessageSeverity, UiMessageSource},
     theme::{ThemeState, TuiTheme},
     theme_feedback::ThemeFeedback,
     watchlist_mutation::{

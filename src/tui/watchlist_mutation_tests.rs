@@ -331,11 +331,12 @@ fn worker_decode_failure_emits_protocol_mismatch() {
             let listener = tokio::net::UnixListener::bind(&sock_str2).unwrap();
             let (stream, _) = listener.accept().await.unwrap();
             let (mut rd, mut wr) = stream.into_split();
-            // Read the incoming frame
-            let mut buf = [0u8; 8192];
-            let _ = tokio::io::AsyncReadExt::read(&mut rd, &mut buf).await;
+            // Read one complete incoming frame before replying.
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            let frame_len = rd.read_u32().await.unwrap() as usize;
+            let mut frame = vec![0u8; frame_len];
+            rd.read_exact(&mut frame).await.unwrap();
             // Write garbage frame: length 5, then "hello"
-            use tokio::io::AsyncWriteExt;
             wr.write_u32(5).await.unwrap();
             wr.write_all(b"hello").await.unwrap();
             wr.flush().await.unwrap();

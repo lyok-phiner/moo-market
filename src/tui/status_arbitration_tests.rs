@@ -97,6 +97,57 @@ fn priority_invariants_hold() {
 }
 
 #[test]
+fn all_error_priorities_exceed_all_warning_priorities() {
+    assert_all_sources_outrank(UiMessageSeverity::Error, UiMessageSeverity::Warning);
+}
+
+#[test]
+fn all_warning_priorities_exceed_all_success_priorities() {
+    assert_all_sources_outrank(UiMessageSeverity::Warning, UiMessageSeverity::Success);
+}
+
+#[test]
+fn all_success_priorities_exceed_all_info_priorities() {
+    assert_all_sources_outrank(UiMessageSeverity::Success, UiMessageSeverity::Info);
+}
+
+fn assert_all_sources_outrank(higher: UiMessageSeverity, lower: UiMessageSeverity) {
+    let sources = [
+        UiMessageSource::WatchlistMutation,
+        UiMessageSource::System,
+        UiMessageSource::LiveIpc,
+    ];
+    for higher_source in sources {
+        for lower_source in sources {
+            assert!(
+                message_priority(higher_source, higher) > message_priority(lower_source, lower),
+                "{higher_source:?} {higher:?} must outrank {lower_source:?} {lower:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn source_modifier_never_crosses_severity_boundary() {
+    let severities = [
+        UiMessageSeverity::Error,
+        UiMessageSeverity::Warning,
+        UiMessageSeverity::Success,
+        UiMessageSeverity::Info,
+    ];
+    let sources = [
+        UiMessageSource::WatchlistMutation,
+        UiMessageSource::System,
+        UiMessageSource::LiveIpc,
+    ];
+    for severity in severities {
+        let priorities = sources.map(|source| message_priority(source, severity));
+        let spread = priorities.iter().max().unwrap() - priorities.iter().min().unwrap();
+        assert!(spread < 100, "source spread crossed a severity boundary");
+    }
+}
+
+#[test]
 fn higher_severity_replaces_lower_severity() {
     let mut a = arb();
     let now = Instant::now();
@@ -185,7 +236,7 @@ fn watchlist_warning_remains_visible_until_expiry() {
 }
 
 #[test]
-fn expired_message_allows_lower_priority_status() {
+fn expired_warning_allows_lower_priority_message() {
     let mut a = arb();
     let now = Instant::now();
     a.publish(
@@ -194,17 +245,16 @@ fn expired_message_allows_lower_priority_status() {
         "timeout".into(),
         now,
     );
-    // After warning expires (2000ms), live IPC can take over
     let replaced = a.publish(
-        UiMessageSeverity::Error,
+        UiMessageSeverity::Info,
         UiMessageSource::LiveIpc,
-        "disconnected".into(),
+        "connected".into(),
         now + Duration::from_millis(2001),
     );
     assert!(replaced);
     assert_eq!(
         a.active_text(now + Duration::from_millis(2001)).unwrap(),
-        "disconnected"
+        "connected"
     );
 }
 
@@ -232,6 +282,34 @@ fn new_user_action_replaces_expired_message() {
 }
 
 // ── deduplication tests ──────────────────────────────────────────────
+
+#[test]
+fn live_ipc_duplicate_is_suppressed_before_priority_evaluation() {
+    let mut a = arb();
+    let now = Instant::now();
+    assert!(a.publish(
+        UiMessageSeverity::Error,
+        UiMessageSource::LiveIpc,
+        "connection refused".into(),
+        now,
+    ));
+    assert!(a.publish(
+        UiMessageSeverity::Error,
+        UiMessageSource::WatchlistMutation,
+        "protocol error".into(),
+        now + Duration::from_millis(10),
+    ));
+    assert!(!a.publish(
+        UiMessageSeverity::Error,
+        UiMessageSource::LiveIpc,
+        "connection refused".into(),
+        now + Duration::from_millis(20),
+    ));
+    assert_eq!(
+        a.active_text(now + Duration::from_millis(20)),
+        Some("protocol error")
+    );
+}
 
 #[test]
 fn repeated_live_disconnect_message_is_deduplicated() {
