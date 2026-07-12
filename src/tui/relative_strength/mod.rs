@@ -6,6 +6,7 @@ pub mod model;
 pub mod rs_braille;
 pub mod rs_chart;
 pub mod rs_scale;
+pub mod rs_time_axis;
 pub mod time;
 
 pub use config::RelativeStrengthConfig;
