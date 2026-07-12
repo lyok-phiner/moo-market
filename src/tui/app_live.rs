@@ -151,9 +151,10 @@ impl App {
                 };
                 self.set_live_update_error(msg)
             }
-            crate::tui::watchlist_mutation::WatchlistMutationOutcome::Error { message, .. } => {
-                self.set_live_update_error(format!("Watchlist {label}: {message}"))
-            }
+            crate::tui::watchlist_mutation::WatchlistMutationOutcome::RemoteError {
+                message,
+                ..
+            } => self.set_live_update_error(format!("Watchlist {label}: {message}")),
             crate::tui::watchlist_mutation::WatchlistMutationOutcome::Timeout { .. } => self
                 .set_live_update_error(format!(
                     "Watchlist {label}: request timed out; final state is unknown"
@@ -162,9 +163,11 @@ impl App {
                 .set_live_update_error(format!(
                     "Watchlist {label}: request status unknown after connection loss"
                 )),
-            crate::tui::watchlist_mutation::WatchlistMutationOutcome::StaleLateResponse {
+            crate::tui::watchlist_mutation::WatchlistMutationOutcome::ProtocolMismatch {
                 ..
-            } => false,
+            } => self.set_live_update_error(
+                "Watchlist response did not match the pending request".to_string(),
+            ),
         }
     }
 

@@ -208,22 +208,11 @@ impl App {
             self.set_live_update_error("No symbol selected".to_string());
             return;
         };
-        // Check for pending conflict on this symbol
-        if self
-            .wl_pending
-            .as_ref()
-            .is_some_and(|p| p.symbol == security)
-        {
-            self.set_live_update_error(
-                "Watchlist request already pending for this symbol".to_string(),
-            );
+        if self.wl_pending.is_some() {
+            self.set_live_update_error("A watchlist request is already pending".to_string());
             return;
         }
-        let request_id = {
-            use std::sync::atomic::{AtomicU64, Ordering};
-            static NEXT_ID: AtomicU64 = AtomicU64::new(2001);
-            NEXT_ID.fetch_add(1, Ordering::Relaxed)
-        };
+        let request_id = self.wl_allocator.next_id();
         let socket = self.client.socket_path().to_string();
         let symbol_label = crate::api::helpers::format_symbol(&security);
         let cmd = crate::tui::watchlist_mutation::WatchlistMutationCommand {

@@ -183,10 +183,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
 
-    let mut app = App::with_theme_and_rs_benchmark(
+    let mut app = App::with_theme_benchmark_timeout(
         client,
         app_config.tui.theme,
         app_config.rs_benchmark_security(),
+        std::time::Duration::from_millis(app_config.daemon.request_timeout_ms),
     );
 
     // Determine CLI group override

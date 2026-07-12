@@ -15,7 +15,8 @@ use super::{
     theme::{ThemeState, TuiTheme},
     theme_feedback::ThemeFeedback,
     watchlist_mutation::{
-        PendingWatchlistMutation, WatchlistMutationCommand, WatchlistMutationOutcome,
+        PendingWatchlistMutation, RequestIdAllocator, WatchlistMutationCommand,
+        WatchlistMutationOutcome,
     },
 };
 use crossterm::event::{self, Event};
@@ -78,6 +79,7 @@ pub struct App {
     wl_pending: Option<PendingWatchlistMutation>,
     wl_rx: ::std::sync::mpsc::Receiver<WatchlistMutationOutcome>,
     wl_cmd_tx: ::std::sync::mpsc::Sender<WatchlistMutationCommand>,
+    wl_allocator: RequestIdAllocator,
 }
 impl App {
     pub fn new(client: TuiIpcClient) -> Self {
@@ -95,8 +97,22 @@ impl App {
         theme_name: crate::config::ThemeName,
         benchmark: crate::Security,
     ) -> Self {
+        Self::with_theme_benchmark_timeout(
+            client,
+            theme_name,
+            benchmark,
+            std::time::Duration::from_millis(10_000),
+        )
+    }
+    pub fn with_theme_benchmark_timeout(
+        client: TuiIpcClient,
+        theme_name: crate::config::ThemeName,
+        benchmark: crate::Security,
+        request_timeout: std::time::Duration,
+    ) -> Self {
         let (wl_tx, wl_rx) = ::std::sync::mpsc::channel();
-        let wl_cmd_tx = crate::tui::watchlist_mutation::start_mutation_worker(wl_tx);
+        let wl_cmd_tx =
+            crate::tui::watchlist_mutation::start_mutation_worker(wl_tx, request_timeout);
         Self {
             client,
             show_status: false,
@@ -128,6 +144,7 @@ impl App {
             wl_pending: None,
             wl_cmd_tx,
             wl_rx,
+            wl_allocator: RequestIdAllocator::new(2001),
         }
     }
     pub fn theme(&self) -> &'static TuiTheme {
