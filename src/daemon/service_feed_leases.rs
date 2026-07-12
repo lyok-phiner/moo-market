@@ -30,6 +30,28 @@ impl DaemonService {
         Ok(symbols.len())
     }
 
+    /// Ensure K_1M feed leases for relative-strength benchmark tracking.
+    /// Uses `FeedLeaseOwner::RelativeStrength` to distinguish from IPC-backed
+    /// candle leases. Returns the number of new leases acquired.
+    pub async fn register_relative_strength_kline_feeds(
+        &self,
+        symbols: &[Security],
+    ) -> Result<usize, MooError> {
+        let feed = MarketDataFeed::Kline {
+            period: KlinePeriod::Min1,
+        };
+        for security in symbols {
+            self.ensure_symbol_feeds_for_impl(
+                FeedLeaseOwner::RelativeStrength,
+                security.clone(),
+                vec![feed.clone()],
+                true,
+            )
+            .await?;
+        }
+        Ok(symbols.len())
+    }
+
     pub async fn symbol_view(&self, security: Security) -> SymbolView {
         let inner = self.inner.lock().await;
         let quote = inner.snapshots.get(&security).cloned();

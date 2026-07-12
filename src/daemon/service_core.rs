@@ -18,6 +18,7 @@ use crate::{
     },
     daemon::{
         feed_lease::FeedLeaseTable,
+        kline_cache::KlineCache,
         lifecycle_config::{WatchlistBootstrapMode, WatchlistGroupSelection},
         snapshot_cache::SnapshotCache,
         stats::DaemonStats,
@@ -66,6 +67,7 @@ impl Default for Inner {
             order_books: HashMap::new(),
             ticker_cache: HashMap::new(),
             candles_cache: HashMap::new(),
+            kline_cache: KlineCache::new(),
             timeline_cache: HashMap::new(),
             basic_quote_refresh_attempted: HashSet::new(),
             basic_quote_refresh_failed: HashSet::new(),
@@ -129,6 +131,7 @@ pub(crate) struct Inner {
     pub(super) order_books: HashMap<Security, OrderBookSnapshot>,
     pub(super) ticker_cache: HashMap<Security, GetTickerResult>,
     pub(super) candles_cache: HashMap<(Security, KlinePeriod), GetCandlesResult>,
+    pub(super) kline_cache: KlineCache,
     pub(super) timeline_cache: HashMap<Security, GetTimelineResult>,
     pub(super) basic_quote_refresh_attempted: HashSet<Security>,
     pub(super) basic_quote_refresh_failed: HashSet<Security>,

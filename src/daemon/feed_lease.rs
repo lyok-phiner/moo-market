@@ -41,6 +41,7 @@ pub enum BasicQuoteFeedPolicyState {
 pub enum FeedLeaseOwner {
     Session(SubscriberId),
     CoreSymbols,
+    RelativeStrength,
 }
 
 impl FeedLeaseOwner {

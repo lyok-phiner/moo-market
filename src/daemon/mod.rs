@@ -1,5 +1,6 @@
 mod fanout;
 pub mod feed_lease;
+pub mod kline_cache;
 pub mod lifecycle;
 mod lifecycle_config;
 mod lifecycle_socket;
