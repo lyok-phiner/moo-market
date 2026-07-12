@@ -8,7 +8,7 @@ use crate::{
     IpcEvent, Market, Security,
 };
 
-use super::{App, ScreenState};
+use super::{App, ScreenState, UiMessageSeverity, UiMessageSource};
 impl App {
     pub fn relative_strength_latest(&self, security: &Security) -> Option<f64> {
         self.relative_strength.engine.latest_value(security)
@@ -70,7 +70,11 @@ impl App {
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                     // Channel disconnected - clear any pending mutation
                     if self.wl_pending.is_some() {
-                        self.set_live_update_error("Watchlist request status unknown".to_string());
+                        self.publish_status(
+                            UiMessageSeverity::Warning,
+                            UiMessageSource::WatchlistMutation,
+                            "Watchlist request status unknown".to_string(),
+                        );
                         self.wl_pending = None;
                         changed = true;
                     }
@@ -124,80 +128,6 @@ impl App {
             }
             TuiLiveUpdate::Event(_) => false,
             TuiLiveUpdate::Error(message) => self.set_live_update_error(message),
-        }
-    }
-
-    fn apply_watchlist_mutation_outcome(
-        &mut self,
-        outcome: crate::tui::watchlist_mutation::WatchlistMutationOutcome,
-    ) -> bool {
-        if self
-            .wl_pending
-            .as_ref()
-            .is_some_and(|p| p.request_id == outcome.request_id())
-        {
-            self.wl_pending = None;
-        }
-        use crate::tui::watchlist_mutation::WatchlistMutationOutcome as WO;
-        match outcome {
-            WO::Success {
-                symbol,
-                operation,
-                group_name,
-                ..
-            } => {
-                let label = crate::api::helpers::format_symbol(&symbol);
-                let group = group_name.as_str();
-                let msg = match operation {
-                    crate::WatchlistModifyOperation::Add => format!("Added {label} to {group}"),
-                    _ => format!("Removed {label} from {group}"),
-                };
-                self.set_live_update_error(msg)
-            }
-            WO::RemoteError {
-                symbol, message, ..
-            } => {
-                let label = crate::api::helpers::format_symbol(&symbol);
-                self.set_live_update_error(format!("Watchlist {label}: {message}"))
-            }
-            WO::Timeout { symbol, .. } => {
-                let label = crate::api::helpers::format_symbol(&symbol);
-                self.set_live_update_error(format!(
-                    "Watchlist {label}: request timed out; final state is unknown"
-                ))
-            }
-            WO::ConnectionLost { symbol, .. } => {
-                let label = crate::api::helpers::format_symbol(&symbol);
-                self.set_live_update_error(format!(
-                    "Watchlist {label}: request status unknown after connection loss"
-                ))
-            }
-            WO::ProtocolMismatch { .. } => self.set_live_update_error(
-                "Watchlist response did not match the pending request".to_string(),
-            ),
-        }
-    }
-
-    pub(super) fn set_live_update_error(&mut self, message: String) -> bool {
-        match &mut self.state {
-            ScreenState::Loaded { last_error, .. } => {
-                if last_error.as_deref() == Some(message.as_str()) {
-                    return false;
-                }
-                *last_error = Some(message);
-                true
-            }
-            ScreenState::Loading | ScreenState::Error { .. } => false,
-        }
-    }
-
-    fn clear_live_update_error(&mut self) -> bool {
-        match &mut self.state {
-            ScreenState::Loaded { last_error, .. } if last_error.is_some() => {
-                *last_error = None;
-                true
-            }
-            ScreenState::Loaded { .. } | ScreenState::Loading | ScreenState::Error { .. } => false,
         }
     }
 

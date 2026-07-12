@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use super::{App, MainPanelFocus};
+use super::{App, MainPanelFocus, UiMessageSeverity, UiMessageSource};
 use crate::tui::input::Action;
 
 fn format_security(security: &crate::Security) -> String {
@@ -205,11 +205,19 @@ impl App {
 
     fn watchlist_mutation(&mut self, operation: crate::WatchlistModifyOperation) {
         let Some(security) = self.selected_security() else {
-            self.set_live_update_error("No symbol selected".to_string());
+            self.publish_status(
+                UiMessageSeverity::Warning,
+                UiMessageSource::System,
+                "No symbol selected".to_string(),
+            );
             return;
         };
         if self.wl_pending.is_some() {
-            self.set_live_update_error("A watchlist request is already pending".to_string());
+            self.publish_status(
+                UiMessageSeverity::Warning,
+                UiMessageSource::WatchlistMutation,
+                "A watchlist request is already pending".to_string(),
+            );
             return;
         }
         let request_id = self.wl_allocator.next_id();
@@ -227,14 +235,22 @@ impl App {
                 symbol: security.clone(),
                 operation,
             });
-            self.set_live_update_error(match operation {
-                crate::WatchlistModifyOperation::Add => {
-                    format!("Adding {symbol_label} to watchlist…")
-                }
-                _ => format!("Removing {symbol_label} from watchlist…"),
-            });
+            self.publish_status(
+                UiMessageSeverity::Info,
+                UiMessageSource::WatchlistMutation,
+                match operation {
+                    crate::WatchlistModifyOperation::Add => {
+                        format!("Adding {symbol_label} to watchlist…")
+                    }
+                    _ => format!("Removing {symbol_label} from watchlist…"),
+                },
+            );
         } else {
-            self.set_live_update_error("Watchlist worker is not available".to_string());
+            self.publish_status(
+                UiMessageSeverity::Error,
+                UiMessageSource::WatchlistMutation,
+                "Watchlist worker is not available".to_string(),
+            );
         }
     }
 
@@ -243,16 +259,28 @@ impl App {
             return;
         }
         let Some(group) = self.current_group.clone() else {
-            self.set_live_update_error("select a custom group before adding rank symbols".into());
+            self.publish_status(
+                UiMessageSeverity::Warning,
+                UiMessageSource::System,
+                "select a custom group before adding rank symbols".into(),
+            );
             return;
         };
         let Some(security) = self.selected_rank_security() else {
-            self.set_live_update_error("No selected rank symbol to add".into());
+            self.publish_status(
+                UiMessageSeverity::Warning,
+                UiMessageSource::System,
+                "No selected rank symbol to add".into(),
+            );
             return;
         };
         let symbol = format_security(&security);
         if self.rank_symbol_is_watchlist_member(&security) {
-            self.set_live_update_error(format!("Already in Watchlist: {symbol}"));
+            self.publish_status(
+                UiMessageSeverity::Info,
+                UiMessageSource::System,
+                format!("Already in Watchlist: {symbol}"),
+            );
             return;
         }
         match self
@@ -261,10 +289,18 @@ impl App {
         {
             Ok(()) => {
                 self.reload_for_group(Some(group));
-                self.set_live_update_error(format!("Added {symbol} to Watchlist"));
+                self.publish_status(
+                    UiMessageSeverity::Success,
+                    UiMessageSource::System,
+                    format!("Added {symbol} to Watchlist"),
+                );
             }
             Err(error) => {
-                self.set_live_update_error(format!("Add failed: {error}"));
+                self.publish_status(
+                    UiMessageSeverity::Error,
+                    UiMessageSource::System,
+                    format!("Add failed: {error}"),
+                );
             }
         }
     }

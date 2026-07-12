@@ -1,0 +1,112 @@
+use std::time::Instant;
+
+use super::{App, ScreenState, UiMessageSeverity, UiMessageSource};
+
+impl App {
+    /// Publish a status message through the arbitrator and sync to `last_error`.
+    pub(super) fn publish_status(
+        &mut self,
+        severity: UiMessageSeverity,
+        source: UiMessageSource,
+        text: String,
+    ) -> bool {
+        let now = Instant::now();
+        let changed = self.status_arb.publish(severity, source, text, now);
+        if changed {
+            self.sync_status_to_last_error(now);
+        }
+        changed
+    }
+
+    /// Sync the arbitrator's active message to the `last_error` field for rendering.
+    pub(super) fn sync_status_to_last_error(&mut self, now: Instant) -> bool {
+        let text = self.status_arb.active_text(now).map(|s| s.to_string());
+        match &mut self.state {
+            ScreenState::Loaded { last_error, .. } => {
+                if *last_error != text {
+                    *last_error = text;
+                    return true;
+                }
+                false
+            }
+            ScreenState::Loading | ScreenState::Error { .. } => false,
+        }
+    }
+
+    /// Legacy compatibility: publish as LiveIpc Error.
+    pub(super) fn set_live_update_error(&mut self, message: String) -> bool {
+        self.publish_status(UiMessageSeverity::Error, UiMessageSource::LiveIpc, message)
+    }
+
+    pub(super) fn clear_live_update_error(&mut self) -> bool {
+        let now = Instant::now();
+        self.status_arb.clear_live_ipc_dedup();
+        self.status_arb.clear_source(UiMessageSource::LiveIpc, now);
+        self.sync_status_to_last_error(now)
+    }
+
+    pub(super) fn apply_watchlist_mutation_outcome(
+        &mut self,
+        outcome: crate::tui::watchlist_mutation::WatchlistMutationOutcome,
+    ) -> bool {
+        if self
+            .wl_pending
+            .as_ref()
+            .is_some_and(|p| p.request_id == outcome.request_id())
+        {
+            self.wl_pending = None;
+        }
+        use crate::tui::watchlist_mutation::WatchlistMutationOutcome as WO;
+        match outcome {
+            WO::Success {
+                symbol,
+                operation,
+                group_name,
+                ..
+            } => {
+                let label = crate::api::helpers::format_symbol(&symbol);
+                let group = group_name.as_str();
+                let msg = match operation {
+                    crate::WatchlistModifyOperation::Add => format!("Added {label} to {group}"),
+                    _ => format!("Removed {label} from {group}"),
+                };
+                self.publish_status(
+                    UiMessageSeverity::Success,
+                    UiMessageSource::WatchlistMutation,
+                    msg,
+                )
+            }
+            WO::RemoteError {
+                symbol, message, ..
+            } => {
+                let label = crate::api::helpers::format_symbol(&symbol);
+                self.publish_status(
+                    UiMessageSeverity::Error,
+                    UiMessageSource::WatchlistMutation,
+                    format!("Watchlist {label}: {message}"),
+                )
+            }
+            WO::Timeout { symbol, .. } => {
+                let label = crate::api::helpers::format_symbol(&symbol);
+                self.publish_status(
+                    UiMessageSeverity::Warning,
+                    UiMessageSource::WatchlistMutation,
+                    format!("Watchlist {label}: request timed out; final state is unknown"),
+                )
+            }
+            WO::ConnectionLost { symbol, .. } => {
+                let label = crate::api::helpers::format_symbol(&symbol);
+                self.publish_status(
+                    UiMessageSeverity::Warning,
+                    UiMessageSource::WatchlistMutation,
+                    format!("Watchlist {label}: request status unknown after connection loss"),
+                )
+            }
+            WO::ProtocolMismatch { .. } => self.publish_status(
+                UiMessageSeverity::Error,
+                UiMessageSource::WatchlistMutation,
+                "Watchlist response did not match the pending request".to_string(),
+            ),
+        }
+    }
+}

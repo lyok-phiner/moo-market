@@ -12,6 +12,7 @@ use super::{
     price_flash::{PriceFlashDirection, PriceFlashState},
     relative_strength::RelativeStrengthFeatureState,
     render,
+    status_arbitration::{StatusArbitrator, UiMessageSeverity, UiMessageSource, UiStatusDurations},
     theme::{ThemeState, TuiTheme},
     theme_feedback::ThemeFeedback,
     watchlist_mutation::{
@@ -36,6 +37,8 @@ mod app_live;
 mod app_rank;
 #[path = "app_reload.rs"]
 mod app_reload;
+#[path = "app_status.rs"]
+mod app_status;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ScreenState {
     Loading,
@@ -80,6 +83,7 @@ pub struct App {
     wl_rx: ::std::sync::mpsc::Receiver<WatchlistMutationOutcome>,
     wl_cmd_tx: ::std::sync::mpsc::Sender<WatchlistMutationCommand>,
     wl_allocator: RequestIdAllocator,
+    status_arb: StatusArbitrator,
 }
 impl App {
     pub fn new(client: TuiIpcClient) -> Self {
@@ -145,6 +149,7 @@ impl App {
             wl_cmd_tx,
             wl_rx,
             wl_allocator: RequestIdAllocator::new(2001),
+            status_arb: StatusArbitrator::new(UiStatusDurations::default()),
         }
     }
     pub fn theme(&self) -> &'static TuiTheme {
@@ -252,6 +257,7 @@ impl App {
     pub fn run<B: Backend>(&mut self, terminal: &mut Terminal<B>) -> ::std::io::Result<()> {
         self.load_initial();
         loop {
+            self.sync_status_to_last_error(Instant::now());
             self.drain_live_updates();
             terminal.draw(|frame| render::draw(frame, self))?;
             let poll_timeout = self.main_poll_timeout_at(Instant::now());

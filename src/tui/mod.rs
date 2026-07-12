@@ -12,6 +12,7 @@ pub mod preferences;
 pub mod price_flash;
 pub mod relative_strength;
 pub mod render;
+pub mod status_arbitration;
 pub mod theme;
 mod theme_feedback;
 mod watchlist_mutation;
