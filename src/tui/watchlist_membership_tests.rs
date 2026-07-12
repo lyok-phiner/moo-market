@@ -1,0 +1,104 @@
+use super::*;
+use crate::Market;
+
+fn security(code: &str) -> Security {
+    Security {
+        market: Market::Us,
+        code: code.into(),
+        security_type: crate::SecurityType::Unknown,
+    }
+}
+fn group() -> WatchlistGroupName {
+    WatchlistGroupName::new("RustTest").unwrap()
+}
+
+#[test]
+fn ready_member_shows_marker_and_non_member_does_not() {
+    let snapshot = build_snapshot(group(), vec![security("NOW")], Instant::now(), 1).unwrap();
+    let state = WatchlistMembershipState::Ready(snapshot);
+    assert_eq!(state.view(&security("NOW")), MembershipView::Member);
+    assert_eq!(state.view(&security("GTLB")), MembershipView::NotMember);
+}
+
+#[test]
+fn non_ready_states_hide_markers() {
+    let now = Instant::now();
+    let snapshot = build_snapshot(group(), vec![security("NOW")], now, 1).unwrap();
+    let states = [
+        WatchlistMembershipState::Unconfigured,
+        WatchlistMembershipState::Loading {
+            last_snapshot: Some(snapshot.clone()),
+        },
+        WatchlistMembershipState::Stale(snapshot.clone()),
+        WatchlistMembershipState::Error {
+            last_snapshot: Some(snapshot),
+            message: "x".into(),
+        },
+    ];
+    for state in states {
+        assert_eq!(state.view(&security("NOW")), MembershipView::Unknown);
+    }
+}
+
+#[test]
+fn ttl_expiry_marks_ready_snapshot_stale() {
+    let now = Instant::now();
+    let snapshot = build_snapshot(group(), vec![security("NOW")], now, 1).unwrap();
+    let mut state = WatchlistMembershipState::Ready(snapshot);
+    assert!(!state.expire_at(now + Duration::from_secs(29), Duration::from_secs(30)));
+    assert!(state.expire_at(now + Duration::from_secs(30), Duration::from_secs(30)));
+    assert!(matches!(state, WatchlistMembershipState::Stale(_)));
+}
+
+#[test]
+fn duplicate_symbols_fail_closed() {
+    let result = build_snapshot(
+        group(),
+        vec![security("NOW"), security("NOW")],
+        Instant::now(),
+        1,
+    );
+    assert!(result.is_err());
+}
+
+#[test]
+fn mutation_updates_snapshot_but_marks_it_stale() {
+    let now = Instant::now();
+    let snapshot = build_snapshot(group(), vec![security("NOW")], now, 1).unwrap();
+    let mut state = WatchlistMembershipState::Ready(snapshot);
+    assert!(state.apply_confirmed_mutation(
+        &group(),
+        &security("GTLB"),
+        WatchlistModifyOperation::Add
+    ));
+    assert!(
+        matches!(&state, WatchlistMembershipState::Stale(s) if s.symbols.contains(&security("GTLB")))
+    );
+    assert_eq!(state.view(&security("GTLB")), MembershipView::Unknown);
+}
+
+#[test]
+fn mutation_group_mismatch_does_not_modify_snapshot() {
+    let snapshot = build_snapshot(group(), vec![security("NOW")], Instant::now(), 1).unwrap();
+    let mut state = WatchlistMembershipState::Ready(snapshot);
+    let other = WatchlistGroupName::new("Other").unwrap();
+    assert!(!state.apply_confirmed_mutation(
+        &other,
+        &security("GTLB"),
+        WatchlistModifyOperation::Add
+    ));
+    assert!(matches!(state, WatchlistMembershipState::Ready(_)));
+}
+
+#[test]
+fn thousand_symbol_lookup_is_constant_set_lookup() {
+    let symbols = (0..1000).map(|i| security(&format!("S{i}"))).collect();
+    let snapshot = build_snapshot(group(), symbols, Instant::now(), 1).unwrap();
+    let state = WatchlistMembershipState::Ready(snapshot);
+    for i in 0..1000 {
+        assert_eq!(
+            state.view(&security(&format!("S{i}"))),
+            MembershipView::Member
+        );
+    }
+}

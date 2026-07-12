@@ -63,7 +63,7 @@ fn render_rows(
             .style(app.theme().detail_owner_style()),
             Cell::from(right(&entry.rank.to_string(), RANK_WIDTH)),
             Cell::from(if app.rank_symbol_is_watchlist_member(&entry.security) {
-                "W"
+                "★"
             } else {
                 ""
             })

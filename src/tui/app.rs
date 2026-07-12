@@ -3,6 +3,7 @@ use super::{
     input::map_key_event,
     ipc::{TuiIpcClient, TuiLiveUpdates},
     live_diagnostics::{LiveEventDiagnostics, LiveEventDiagnosticsSnapshot},
+    membership_refresh::MembershipRefreshWorker,
     model::{
         GroupPickerState, LoadedViewModel, MainPanelFocus, SelectedSymbolDetail,
         TuiSecondaryFeedDetail, WatchlistContext, WatchlistFocus,
@@ -15,6 +16,9 @@ use super::{
     status_arbitration::{StatusArbitrator, UiMessageSeverity, UiMessageSource},
     theme::{ThemeState, TuiTheme},
     theme_feedback::ThemeFeedback,
+    watchlist_membership::{
+        MembershipView, PendingWatchlistMembershipRequest, WatchlistMembershipState,
+    },
     watchlist_mutation::{
         PendingWatchlistMutation, RequestIdAllocator, WatchlistMutationCommand,
         WatchlistMutationOutcome,
@@ -35,6 +39,8 @@ mod app_group_picker;
 mod app_init;
 #[path = "app_live.rs"]
 mod app_live;
+#[path = "app_membership.rs"]
+mod app_membership;
 #[path = "app_rank.rs"]
 mod app_rank;
 #[path = "app_reload.rs"]
@@ -86,6 +92,11 @@ pub struct App {
     wl_cmd_tx: ::std::sync::mpsc::Sender<WatchlistMutationCommand>,
     wl_allocator: RequestIdAllocator,
     status_arb: StatusArbitrator,
+    membership: WatchlistMembershipState,
+    membership_pending: Option<PendingWatchlistMembershipRequest>,
+    membership_worker: MembershipRefreshWorker,
+    membership_generation: u64,
+    membership_ttl: Duration,
 }
 impl App {
     pub fn theme(&self) -> &'static TuiTheme {
@@ -189,11 +200,13 @@ impl App {
     pub fn load_initial(&mut self) {
         self.reload();
         self.refresh_period_rank_now();
+        self.refresh_membership(crate::tui::watchlist_membership::MembershipRefreshReason::Startup);
     }
     pub fn run<B: Backend>(&mut self, terminal: &mut Terminal<B>) -> ::std::io::Result<()> {
         self.load_initial();
         loop {
             self.sync_status_to_last_error(Instant::now());
+            self.drain_membership_refresh();
             self.drain_live_updates();
             terminal.draw(|frame| render::draw(frame, self))?;
             let poll_timeout = self.main_poll_timeout_at(Instant::now());

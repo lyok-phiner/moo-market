@@ -2,12 +2,14 @@ use crate::tui::app::{App, ScreenState};
 use crate::tui::data_integrity::DataIntegrity;
 use crate::tui::ipc::TuiIpcClient;
 use crate::tui::live_diagnostics::LiveEventDiagnostics;
+use crate::tui::membership_refresh::MembershipRefreshWorker;
 use crate::tui::model::{MainPanelFocus, WatchlistContext};
 use crate::tui::period_rank::PeriodRankWorkflow;
 use crate::tui::price_flash::PriceFlashState;
 use crate::tui::relative_strength::RelativeStrengthFeatureState;
 use crate::tui::status_arbitration::{StatusArbitrator, UiStatusDurations};
 use crate::tui::theme::ThemeState;
+use crate::tui::watchlist_membership::{WatchlistMembershipState, DEFAULT_MEMBERSHIP_TTL};
 use crate::tui::watchlist_mutation::RequestIdAllocator;
 
 impl App {
@@ -75,6 +77,11 @@ impl App {
             wl_rx,
             wl_allocator: RequestIdAllocator::new(2001),
             status_arb: StatusArbitrator::new(UiStatusDurations::default()),
+            membership: WatchlistMembershipState::Unconfigured,
+            membership_pending: None,
+            membership_worker: MembershipRefreshWorker::start(request_timeout),
+            membership_generation: 0,
+            membership_ttl: DEFAULT_MEMBERSHIP_TTL,
         }
     }
 }

@@ -70,6 +70,11 @@ impl App {
                     crate::WatchlistModifyOperation::Add => format!("Added {label} to {group}"),
                     _ => format!("Removed {label} from {group}"),
                 };
+                self.membership
+                    .apply_confirmed_mutation(&group_name, &symbol, operation);
+                self.mark_membership_stale_and_refresh(
+                    crate::tui::watchlist_membership::MembershipRefreshReason::Mutation,
+                );
                 self.publish_status(
                     UiMessageSeverity::Success,
                     UiMessageSource::WatchlistMutation,

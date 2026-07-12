@@ -162,6 +162,7 @@ pub(super) fn render_help_text() -> String {
         String::new(),
         "q      quit".to_string(),
         "r      reload current group read-only".to_string(),
+        "u      refresh configured watchlist membership".to_string(),
         "d      refresh selected symbol detail feeds".to_string(),
         "s      toggle diagnostics (hidden by default)".to_string(),
         "t      cycle theme (session only)".to_string(),

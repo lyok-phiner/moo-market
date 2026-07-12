@@ -60,6 +60,7 @@ impl App {
                 }
             }
         }
+        changed |= self.drain_membership_refresh();
         // Check for watchlist mutation results (non-blocking)
         loop {
             match self.wl_rx.try_recv() {
@@ -108,7 +109,8 @@ impl App {
         match update {
             TuiLiveUpdate::Connected => {
                 self.live_event_diagnostics.record_connected();
-                self.clear_live_update_error()
+                let changed = self.clear_live_update_error();
+                changed | self.membership_reconnect()
             }
             TuiLiveUpdate::Reconnecting(message) => {
                 self.relative_strength.mark_reconnecting();

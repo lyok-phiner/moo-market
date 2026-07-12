@@ -4,6 +4,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
 pub enum Action {
     Quit,
     Reload,
+    RefreshConfiguredMembership,
     ToggleStatus,
     CycleTheme,
     MoveUp,
@@ -79,6 +80,7 @@ pub fn map_key_event(
     match event.code {
         KeyCode::Char('q') => Some(Action::Quit),
         KeyCode::Char('r') => Some(Action::Reload),
+        KeyCode::Char('u') => Some(Action::RefreshConfiguredMembership),
         KeyCode::Char('s') => Some(Action::ToggleStatus),
         KeyCode::Char('t') => Some(Action::CycleTheme),
         KeyCode::Char('g') => Some(Action::OpenPicker),
@@ -120,6 +122,10 @@ mod tests {
         assert_eq!(
             map_key_event(press(KeyCode::Char('r')), false, false, false),
             Some(Action::Reload)
+        );
+        assert_eq!(
+            map_key_event(press(KeyCode::Char('u')), false, false, false),
+            Some(Action::RefreshConfiguredMembership)
         );
         assert_eq!(
             map_key_event(press(KeyCode::Char('s')), false, false, false),

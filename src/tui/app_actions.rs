@@ -21,6 +21,18 @@ impl App {
                 self.reload();
                 false
             }
+            Action::RefreshConfiguredMembership => {
+                if !self.refresh_membership(
+                    crate::tui::watchlist_membership::MembershipRefreshReason::Manual,
+                ) {
+                    self.publish_status(
+                        UiMessageSeverity::Info,
+                        UiMessageSource::System,
+                        "Watchlist membership refresh already pending".into(),
+                    );
+                }
+                false
+            }
             Action::ToggleStatus => {
                 self.show_status = !self.show_status;
                 false

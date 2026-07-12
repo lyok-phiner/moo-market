@@ -160,6 +160,7 @@ fn render_loaded_content(
     } else {
         let header = Row::new(vec![
             Cell::from(""),
+            Cell::from("W"),
             Cell::from("Symbol"),
             Cell::from(right("Last", LAST_WIDTH)),
             Cell::from(right("Change%", CHANGE_RATE_WIDTH)),
@@ -173,8 +174,13 @@ fn render_loaded_content(
             let selected = index == app.selected();
             let color = change_color(app.theme(), &row.change_rate);
             let marker_style = app.theme().selection_marker_style();
+            let membership = security_from_render_symbol(&row.symbol).is_some_and(|security| {
+                app.membership_view(&security)
+                    == crate::tui::watchlist_membership::MembershipView::Member
+            });
             Row::new(vec![
                 Cell::from(format_selection_marker(selected)).style(marker_style),
+                Cell::from(if membership { "★" } else { "" }).style(app.theme().membership_style()),
                 Cell::from(row.symbol.clone()).style(app.theme().symbol_style()),
                 Cell::from(right(&row.last, LAST_WIDTH)).style(price_style(
                     app.theme(),
@@ -193,6 +199,7 @@ fn render_loaded_content(
             rows,
             [
                 Constraint::Length(SELECTION_MARKER_WIDTH as u16),
+                Constraint::Length(2),
                 Constraint::Min(SYMBOL_MIN_WIDTH),
                 Constraint::Length(LAST_WIDTH as u16),
                 Constraint::Length(CHANGE_RATE_WIDTH as u16),
