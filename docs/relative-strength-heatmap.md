@@ -4,7 +4,8 @@
 
 This document is the authoritative design for the TUI relative-strength heatmap.
 
-Implementation agents must follow this design unless a later approved phase explicitly changes it.
+K_1M is the authoritative time-series source. Sub + GetKL + UpdateKL is the future integration path.
+BasicQuote sampling is rejected.
 
 ## 2. User-visible objective
 
@@ -12,121 +13,108 @@ Append a compact one-minute relative-strength heat strip at the right end of eac
 
 ## 3. Official moomoo data sources
 
-### 3.1 BasicQuote is the v1 source
+### 3.1 K_1M is the v1 source
 
-The official `BasicQot` provides: `Security`, `updateTime`, `openPrice`, `curPrice`. The project already subscribes to BasicQuote and routes it through `SymbolViewUpdated`.
+Moomoo supports real-time one-minute candlestick subscription (`SubType::K_1M`). Official references:
 
-v1 reuses the existing BasicQuote path: OpenD → daemon cache → `SymbolViewUpdated` → TUI `RelativeStrengthEngine`.
+- https://openapi.moomoo.com/moomoo-api-doc/en/quote/get-kl.html
+- https://openapi.moomoo.com/moomoo-api-doc/en/quote/update-kl.html
+- https://openapi.moomoo.com/moomoo-api-doc/en/quote/quote.html
 
-### 3.2 Real-time K_1M is deferred
+The engine does not import OpenD/protobuf types. It consumes project-owned `MinuteCandle`.
 
-Moomoo supports real-time one-minute candlestick subscription (`SubType_KL_1Min`). It is deferred to avoid additional subscription overhead.
+### 3.2 Market state
 
-### 3.3 Market state
-
-U.S. regular trading is the `AFTERNOON` market state. The relative-strength engine only advances regular-session minute cells while U.S. market state is regular trading.
+Moomoo `GetGlobalState` returns `marketUS`. U.S. regular trading state is `AFTERNOON`. The engine targets RTH only.
 
 ## 4. Indicator definition
 
 ```
-symbol_return(m)     = (symbol_price(m) / symbol_open - 1) × 100
-benchmark_return(m)  = (benchmark_price(m) / benchmark_open - 1) × 100
+symbol_return(m)     = (symbol_close(m) / symbol_0930_open - 1) × 100
+benchmark_return(m)  = (benchmark_close(m) / benchmark_0930_open - 1) × 100
 relative_strength(m) = symbol_return(m) - benchmark_return(m)
 ```
 
-Units are percentage points. Baseline is today's regular-session open. Not previous close, not minute-over-minute.
+Baseline is today's 09:30 candle open. Not previous close. Not minute-over-minute.
+Not first-available-candle open.
 
 ## 5. Benchmark policy
 
-Default: `US.SPY`. Typed config with `RelativeStrengthConfig { benchmark, level_step_pp: 0.20, stale_after: 90s, max_completed_minutes: 390 }`.
+Default: `US.SPY`. Typed config: `RelativeStrengthConfig { benchmark, step_pp: 0.20 }`.
+SPY self-relative = 0.0 (Neutral).
 
-Feed ownership: reuse existing SPY BasicQuote lease if present, otherwise acquire through `EnsureSymbolFeeds`/`FeedLease` path. FeedLeaseTable deduplication ensures one effective subscription.
+## 6. Session scope
 
-If SPY appears in Watchlist: SPY return - SPY return = 0, heat strip is neutral.
+RTH only: 09:30–15:59 America/New_York. Minute indices 0–389. Max 390 candles per session.
 
-## 6. Why v1 samples BasicQuote instead of building minute bars
+## 7. Normalized candle type
 
-Reuses existing live feed, no new daemon feed type, no duplicate subscriptions, O(1) quote updates. Limitation: v1 begins collecting when TUI starts, does not reconstruct earlier session minutes.
+`MinuteCandle { security, trading_date, minute_index: 0..=389, open, high, low, close, volume, is_blank }`.
+Blank candles preserved explicitly. Invalid OHLC rejected.
 
-## 7. Time model
+## 8. Engine API
 
-Typed `SessionMinute { trading_date: TradingDate, minute_index: u16 }`. Valid indices: 0 (09:30) through 389 (15:59). Timezone authority: `America/New_York` (UTC-5/-4).
+`ingest_history(security, candles)` — initial K_1M history, sorted/deduped.
+`ingest_update(candle)` — incremental UpdateKL.
+`strip_for(security, visible_count)` — trailing heat strip.
+`latest_value(security)` → `Option<f64>`.
+`trading_date()` → `Option<TradingDate>`.
 
-Quote `updateTime` assigns quote events to a trading date/minute. TUI tick finalizes elapsed minutes and inserts gap cells. Missing `updateTime` quotes are not used as heatmap samples.
+## 9. State model
 
-## 8. Raw-state model
+Per-symbol candles stored at minute-indexed positions `[Option<MinuteCandle>; 390]`.
+Per-symbol RS cells stored at `[Option<RelativeStrengthCell>; 390]`.
+Benchmark has separate `benchmark_candles` array. `benchmark_open` from minute 0.
 
-```rust
-RelativeStrengthEngine { config, session, benchmark_latest, symbols: HashMap<Security, SymbolRSState> }
-QuoteSample { trading_date, session_minute, received_at, exchange_time, open_price, last_price }
-SymbolRSState { latest, completed: VecDeque<RelativeStrengthCell>, provisional }
-RelativeStrengthCell { minute, value_pp, level, quality }
-CellQuality { Complete, StaleSymbol, StaleBenchmark, MissingSymbol, MissingBenchmark }
-```
+## 10. Event handling
 
-## 9. Event handling
+History: filter valid RTH candles, sort by minute_index, deduplicate (latest wins).
+Insert candles. Recompute RS for all affected minutes.
+Update: insert single candle. Recompute that minute for symbol (and all symbols if benchmark).
+Order independence: symbol-first vs benchmark-first produces same results.
 
-Quote events: parse `open_price`/`last_price`/`update_time`, update latest sample, recompute provisional cell. Provisional is recomputed when either side changes → event order cannot affect result.
+No carry-forward. No tick finalization. No mutable "latest quote" state.
 
-Minute tick: finalize newly elapsed minutes. Require samples ≤ 90s old. Late events update only current provisional minute.
+## 11. Missing/blank candle semantics
 
-## 10. Session lifecycle
-
-Before open: no cells. During session: completed + one provisional. At/after 16:00: freeze. New trading date: clear state, retain config. TUI restart: empty strip.
-
-## 11. Freshness
-
-At minute finalization, carry forward latest sample only if `boundary_time - sample.exchange_time ≤ 90s`. Otherwise gap.
+Both valid → Compute RS.
+Missing symbol → MissingSymbol gap.
+Missing benchmark → MissingBenchmark gap.
+Both missing → MissingBoth gap.
+Blank → treated as missing.
 
 ## 12. 11-level quantizer
 
-`HeatLevel { Neg5..Neg1, Neutral, Pos1..Pos5 }`. Formula: `clamp(round(value_pp / 0.20), -5, +5)`. Boundaries: Neg5 < -0.90, Pos5 ≥ +0.90, step 0.20.
+`HeatLevel { Neg5..Pos5 }`. Uses `f64::round()` (IEC 60559 roundTiesToEven) on `value_pp / step_pp`.
+Clamps to [-5, +5]. Default step = 0.20.
 
-## 13. Heat glyph and sign design
+## 13. Heat glyph
 
-Block density glyphs: 1=`░`, 2=`▒`, 3=`▓`, 4=`█`, 5=`█`+BOLD. Sign indicated by theme color (negative red, positive green, neutral gray) plus glyph density.
+Block density: ░(1), ▒(2), ▓(3), █(4), █+BOLD(5). ASCII fallback available.
 
 ## 14. Theme integration
 
-`HeatPalette { negative, negative_strong, neutral, positive, positive_strong, gap }` in each `TuiTheme`.
+`HeatPalette { negative, negative_strong, neutral, positive, positive_strong, gap }` per theme.
+Deferred to Phase 325 (rendering).
 
 ## 15. Row layout
 
-Watchlist columns: `[marker][symbol][last][change%][heat strip]`. Heat column gets remaining width. Trailing window. Min width 5 to show strip.
+Watchlist: [marker][symbol][last][change%][heat strip]. Trailing window, right-aligned.
+Deferred to Phase 325.
 
-## 16. Prepared render model
+## 16. Module boundaries
 
-`RelativeStrengthHeatStrip { visible_cells, latest_value_pp, latest_quality }`. `HeatRenderCell { level, quality, provisional }`. Renderer only chooses trailing slice and creates spans.
+`src/tui/relative_strength/` — mod, config, time, model, calculator, quantizer, engine, view.
+Watchlist rendering outside, depends only on `view.rs`.
 
-## 17. Detail-panel integration
-
-Add `RS vs SPY: +0.42 pp` to Selected Symbol Detail. Deferred to integration phase.
-
-## 18. Module boundaries
-
-```
-src/tui/relative_strength/
-    mod.rs, config.rs, time.rs, model.rs, calculator.rs, quantizer.rs, engine.rs, view.rs
-```
-
-Watchlist rendering remains outside and depends only on `view.rs`.
-
-## 19. No new data path in v1
+## 17. No new data path
 
 Only inputs: existing `SymbolViewUpdated`, initial cached data, TUI tick, market state.
+No direct OpenD, no Snapshot fallback, no per-symbol background task.
 
-## 20. Implementation phases
+## 18. Implementation phases
 
-- Phase 323 — Pure domain engine (this phase)
-- Phase 324 — TUI data integration and benchmark lease
+- Phase 323 — Pure domain engine (BasicQuote) ← superseded
+- Phase 324 — K_1M domain engine rebuild ← current
 - Phase 325 — Theme and Watchlist row-tail rendering
-- Phase 326 — Real market validation and calibration
-
-## 21. Official documentation references
-
-- Moomoo API Doc v10.8 — Quotation Definitions / BasicQot
-- Moomoo API Doc v10.8 — Subscribe and Unsubscribe
-- Moomoo API Doc v10.8 — Real-time Candlestick Callback (K_1M deferred)
-- Moomoo API Doc v10.8 — Get global market status
-- Moomoo API Doc v10.8 — Market State (U.S. regular = AFTERNOON)
-- Moomoo API Doc v10.8 — Authorities and Quota
+- Phase 326 — Real market validation

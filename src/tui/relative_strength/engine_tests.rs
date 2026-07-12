@@ -1,252 +1,445 @@
 use super::*;
 use crate::Market;
 
-fn default_config() -> RelativeStrengthConfig {
-    RelativeStrengthConfig::default()
+fn td() -> TradingDate {
+    TradingDate {
+        year: 2026,
+        month: 7,
+        day: 10,
+    }
+}
+
+fn candle(symbol: &str, minute: u16, open: f64, close: f64, is_blank: bool) -> MinuteCandle {
+    MinuteCandle {
+        security: Security::new(Market::Us, symbol),
+        trading_date: td(),
+        minute_index: minute,
+        open,
+        high: open.max(close),
+        low: open.min(close),
+        close,
+        volume: None,
+        is_blank,
+    }
+}
+
+fn sym_candle(symbol: &str, minute: u16, open: f64, close: f64) -> MinuteCandle {
+    candle(symbol, minute, open, close, false)
+}
+
+fn bench_candle(minute: u16, open: f64, close: f64) -> MinuteCandle {
+    candle("SPY", minute, open, close, false)
 }
 
 fn test_engine() -> RelativeStrengthEngine {
-    RelativeStrengthEngine::new(default_config())
+    RelativeStrengthEngine::new(Default::default())
 }
 
-fn bench_ingest(engine: &mut RelativeStrengthEngine, time: &str, open: &str, price: &str) {
-    let bench = engine.benchmark.clone();
-    engine.ingest_quote(&bench, time, open, price);
+fn setup_symbol(engine: &mut RelativeStrengthEngine, symbol: &str, open: f64) {
+    let sec = Security::new(Market::Us, symbol);
+    engine.track_symbol(sec.clone());
+    let candles: Vec<MinuteCandle> = (0..10)
+        .map(|i| sym_candle(symbol, i, open, open + 1.0))
+        .collect();
+    engine.ingest_history(sec, candles);
 }
 
-fn tick(engine: &mut RelativeStrengthEngine, minute_index: u16) {
-    let session = SessionMinute {
-        trading_date: TradingDate {
-            year: 2026,
-            month: 7,
-            day: 10,
-        },
-        minute_index,
-    };
-    engine.on_tick(session);
+fn setup_benchmark(engine: &mut RelativeStrengthEngine, open: f64) {
+    let sec = Security::new(Market::Us, "SPY");
+    let candles: Vec<MinuteCandle> = (0..10).map(|i| bench_candle(i, open, open + 1.0)).collect();
+    engine.ingest_history(sec, candles);
 }
 
 #[test]
-fn track_and_untrack_isolated() {
+fn minute_index_0_is_0930() {
+    let c = candle("AAPL", 0, 100.0, 101.0, false);
+    assert_eq!(c.minute_index, 0);
+}
+
+#[test]
+fn minute_index_389_is_1559() {
+    let c = candle("AAPL", 389, 100.0, 101.0, false);
+    assert_eq!(c.minute_index, 389);
+}
+
+#[test]
+fn minute_index_390_is_rejected() {
+    let mut engine = test_engine();
+    engine.track_symbol(Security::new(Market::Us, "AAPL"));
+    let c = candle("AAPL", 390, 100.0, 101.0, false);
+    engine.ingest_history(Security::new(Market::Us, "AAPL"), std::iter::once(c));
+    let strip = engine.strip_for(&Security::new(Market::Us, "AAPL"), 10);
+    assert!(strip.visible_cells.is_empty());
+}
+
+#[test]
+fn blank_candle_is_not_calculated() {
     let mut engine = test_engine();
     let sec = Security::new(Market::Us, "AAPL");
     engine.track_symbol(sec.clone());
-    assert!(engine.symbols.contains_key(&sec));
-    engine.untrack_symbol(&sec);
-    assert!(!engine.symbols.contains_key(&sec));
+    setup_benchmark(&mut engine, 500.0);
+    engine.ingest_history(
+        sec.clone(),
+        vec![
+            candle("AAPL", 0, 100.0, 101.0, false),
+            candle("AAPL", 1, 101.0, 102.0, true),
+        ],
+    );
+    let strip = engine.strip_for(&sec, 10);
+    assert_eq!(strip.visible_cells[0].quality, CellQuality::Complete);
+    assert_eq!(strip.visible_cells[1].quality, CellQuality::Blank);
 }
 
 #[test]
-fn benchmark_row_is_neutral() {
+fn invalid_ohlc_is_rejected() {
+    let mut engine = test_engine();
+    let sec = Security::new(Market::Us, "AAPL");
+    engine.track_symbol(sec.clone());
+    let c = MinuteCandle {
+        security: sec,
+        trading_date: td(),
+        minute_index: 0,
+        open: 0.0,
+        high: 1.0,
+        low: 0.0,
+        close: 0.5,
+        volume: None,
+        is_blank: false,
+    };
+    engine.ingest_history(Security::new(Market::Us, "AAPL"), std::iter::once(c));
+    let strip = engine.strip_for(&Security::new(Market::Us, "AAPL"), 10);
+    assert!(strip.visible_cells.is_empty());
+}
+
+#[test]
+fn symbol_history_before_benchmark_matches_reverse_order() {
+    let case1 = {
+        let mut e = test_engine();
+        let sec = Security::new(Market::Us, "AAPL");
+        e.track_symbol(sec.clone());
+        setup_symbol(&mut e, "AAPL", 100.0);
+        setup_benchmark(&mut e, 500.0);
+        e.strip_for(&sec, 10)
+    };
+    let case2 = {
+        let mut e = test_engine();
+        let sec = Security::new(Market::Us, "AAPL");
+        e.track_symbol(sec.clone());
+        setup_benchmark(&mut e, 500.0);
+        setup_symbol(&mut e, "AAPL", 100.0);
+        e.strip_for(&sec, 10)
+    };
+    assert_eq!(case1.visible_cells.len(), case2.visible_cells.len());
+    for (a, b) in case1.visible_cells.iter().zip(case2.visible_cells.iter()) {
+        assert_eq!(a.quality, b.quality);
+        assert_eq!(a.level, b.level);
+    }
+}
+
+#[test]
+fn duplicate_minute_keeps_latest_candle() {
+    let mut engine = test_engine();
+    let sec = Security::new(Market::Us, "AAPL");
+    engine.track_symbol(sec.clone());
+    setup_benchmark(&mut engine, 500.0);
+    engine.ingest_history(
+        sec.clone(),
+        vec![
+            candle("AAPL", 0, 100.0, 101.0, false),
+            candle("AAPL", 0, 100.0, 105.0, false),
+        ],
+    );
+    let strip = engine.strip_for(&sec, 10);
+    assert_eq!(strip.visible_cells[0].quality, CellQuality::Complete);
+    assert!(strip.latest_value_pp.is_some());
+}
+
+#[test]
+fn out_of_session_history_is_rejected() {
+    let mut engine = test_engine();
+    let sec = Security::new(Market::Us, "AAPL");
+    engine.track_symbol(sec.clone());
+    engine.ingest_history(sec, vec![candle("AAPL", 400, 100.0, 101.0, false)]);
+    let strip = engine.strip_for(&Security::new(Market::Us, "AAPL"), 10);
+    assert!(strip.visible_cells.is_empty());
+}
+
+#[test]
+fn uses_0930_open_as_baseline() {
+    let mut engine = test_engine();
+    let sec = Security::new(Market::Us, "AAPL");
+    engine.track_symbol(sec.clone());
+    setup_benchmark(&mut engine, 500.0);
+    engine.ingest_history(
+        sec,
+        vec![
+            candle("AAPL", 0, 100.0, 100.5, false), // +0.5% from open
+            candle("AAPL", 1, 101.0, 102.0, false), // +2.0% from open (using minute 0 open)
+        ],
+    );
+    let strip = engine.strip_for(&Security::new(Market::Us, "AAPL"), 10);
+    assert!(strip.visible_cells[0].level.is_some());
+    assert!(strip.visible_cells[1].level.is_some());
+    assert!(
+        strip.visible_cells[1].level.unwrap().to_i8()
+            > strip.visible_cells[0].level.unwrap().to_i8()
+    );
+}
+
+#[test]
+fn same_minute_update_replaces_existing_cell() {
+    let mut engine = test_engine();
+    let sec = Security::new(Market::Us, "AAPL");
+    engine.track_symbol(sec.clone());
+    setup_benchmark(&mut engine, 500.0);
+    engine.ingest_history(sec, vec![candle("AAPL", 0, 100.0, 101.0, false)]);
+    let before = engine.strip_for(&Security::new(Market::Us, "AAPL"), 10);
+    engine.ingest_update(candle("AAPL", 0, 100.0, 110.0, false));
+    let after = engine.strip_for(&Security::new(Market::Us, "AAPL"), 10);
+    assert!(before.visible_cells[0].level != after.visible_cells[0].level);
+}
+
+#[test]
+fn benchmark_update_recomputes_same_minute_for_all_symbols() {
+    let mut engine = test_engine();
+    let sec = Security::new(Market::Us, "AAPL");
+    engine.track_symbol(sec.clone());
+    setup_benchmark(&mut engine, 500.0);
+    setup_symbol(&mut engine, "AAPL", 100.0);
+    let before = engine.strip_for(&sec, 10);
+    engine.ingest_update(bench_candle(0, 500.0, 510.0));
+    let after = engine.strip_for(&sec, 10);
+    assert!(before.visible_cells[0].level != after.visible_cells[0].level);
+}
+
+#[test]
+fn symbol_update_recomputes_only_that_symbol() {
+    let mut engine = test_engine();
+    let aapl = Security::new(Market::Us, "AAPL");
+    let msft = Security::new(Market::Us, "MSFT");
+    engine.track_symbol(aapl.clone());
+    engine.track_symbol(msft.clone());
+    setup_benchmark(&mut engine, 500.0);
+    setup_symbol(&mut engine, "AAPL", 100.0);
+    setup_symbol(&mut engine, "MSFT", 300.0);
+    let msft_before = engine.strip_for(&msft, 10);
+    engine.ingest_update(candle("AAPL", 0, 100.0, 110.0, false));
+    let msft_after = engine.strip_for(&msft, 10);
+    assert_eq!(
+        msft_before.visible_cells[0].level,
+        msft_after.visible_cells[0].level
+    );
+}
+
+#[test]
+fn later_minute_does_not_fill_missing_prior_minutes() {
+    let mut engine = test_engine();
+    let sec = Security::new(Market::Us, "AAPL");
+    engine.track_symbol(sec.clone());
+    setup_benchmark(&mut engine, 500.0);
+    engine.ingest_history(sec, vec![candle("AAPL", 5, 100.0, 101.0, false)]);
+    let strip = engine.strip_for(&Security::new(Market::Us, "AAPL"), 10);
+    assert_eq!(strip.visible_cells.len(), 1);
+}
+
+#[test]
+fn historical_correction_updates_same_minute() {
+    let mut engine = test_engine();
+    let sec = Security::new(Market::Us, "AAPL");
+    engine.track_symbol(sec.clone());
+    setup_benchmark(&mut engine, 500.0);
+    engine.ingest_history(sec, vec![candle("AAPL", 0, 100.0, 101.0, false)]);
+    let v1 = engine
+        .strip_for(&Security::new(Market::Us, "AAPL"), 10)
+        .visible_cells[0]
+        .level;
+    engine.ingest_update(candle("AAPL", 0, 100.0, 110.0, false));
+    let v2 = engine
+        .strip_for(&Security::new(Market::Us, "AAPL"), 10)
+        .visible_cells[0]
+        .level;
+    assert!(v1 != v2);
+}
+
+#[test]
+fn missing_symbol_candle_creates_gap() {
+    let mut engine = test_engine();
+    let sec = Security::new(Market::Us, "AAPL");
+    engine.track_symbol(sec.clone());
+    setup_benchmark(&mut engine, 500.0);
+    let strip = engine.strip_for(&sec, 10);
+    assert!(strip.visible_cells.is_empty());
+}
+
+#[test]
+fn missing_benchmark_candle_creates_gap() {
+    let mut engine = test_engine();
+    let sec = Security::new(Market::Us, "AAPL");
+    engine.track_symbol(sec.clone());
+    engine.ingest_history(sec, vec![candle("AAPL", 0, 100.0, 101.0, false)]);
+    let strip = engine.strip_for(&Security::new(Market::Us, "AAPL"), 10);
+    assert_eq!(
+        strip.visible_cells[0].quality,
+        CellQuality::MissingBenchmark
+    );
+}
+
+#[test]
+fn missing_both_creates_gap() {
+    let mut engine = test_engine();
+    let sec = Security::new(Market::Us, "AAPL");
+    engine.track_symbol(sec.clone());
+    let strip = engine.strip_for(&sec, 10);
+    assert!(strip.visible_cells.is_empty());
+}
+
+#[test]
+fn blank_symbol_candle_creates_gap() {
+    let mut engine = test_engine();
+    let sec = Security::new(Market::Us, "AAPL");
+    engine.track_symbol(sec.clone());
+    setup_benchmark(&mut engine, 500.0);
+    engine.ingest_history(sec, vec![candle("AAPL", 0, 100.0, 101.0, true)]);
+    let strip = engine.strip_for(&Security::new(Market::Us, "AAPL"), 10);
+    assert_eq!(strip.visible_cells[0].quality, CellQuality::Blank);
+}
+
+#[test]
+fn blank_benchmark_candle_creates_gap() {
+    let mut engine = test_engine();
+    let sec = Security::new(Market::Us, "AAPL");
+    engine.track_symbol(sec.clone());
+    let bench = Security::new(Market::Us, "SPY");
+    engine.ingest_history(bench, vec![candle("SPY", 0, 500.0, 501.0, true)]);
+    engine.ingest_history(sec, vec![candle("AAPL", 0, 100.0, 101.0, false)]);
+    let strip = engine.strip_for(&Security::new(Market::Us, "AAPL"), 10);
+    assert_eq!(strip.visible_cells[0].quality, CellQuality::Blank);
+}
+
+#[test]
+fn benchmark_against_itself_is_neutral() {
     let mut engine = test_engine();
     let spy = Security::new(Market::Us, "SPY");
     engine.track_symbol(spy.clone());
-    engine.ingest_quote(&spy, "2026-07-10 09:35:00", "500.00", "505.00");
+    setup_benchmark(&mut engine, 500.0);
     let strip = engine.strip_for(&spy, 10);
+    assert_eq!(strip.visible_cells[0].quality, CellQuality::Complete);
+    assert_eq!(strip.visible_cells[0].level, Some(HeatLevel::Neutral));
     assert!(strip.latest_value_pp.is_some());
     assert!((strip.latest_value_pp.unwrap() - 0.0).abs() < 0.001);
 }
 
 #[test]
-fn full_security_identity_is_used() {
-    let mut engine = test_engine();
-    let us_aapl = Security::new(Market::Us, "AAPL");
-    let hk_aapl = Security::new(Market::Hk, "AAPL");
-    engine.track_symbol(us_aapl.clone());
-    engine.track_symbol(hk_aapl.clone());
-    assert_eq!(engine.symbols.len(), 2);
-}
-
-#[test]
-fn history_is_bounded_to_390() {
+fn trailing_window_keeps_latest_cells() {
     let mut engine = test_engine();
     let sec = Security::new(Market::Us, "AAPL");
     engine.track_symbol(sec.clone());
-    engine.ingest_quote(&sec, "2026-07-10 09:35:00", "200.00", "210.00");
-    bench_ingest(&mut engine, "2026-07-10 09:35:00", "500.00", "505.00");
-    tick(&mut engine, 389);
-    assert!(engine.symbols.get(&sec).unwrap().completed.len() <= 390);
+    setup_benchmark(&mut engine, 500.0);
+    engine.ingest_history(sec, (0..20).map(|i| candle("AAPL", i, 100.0, 101.0, false)));
+    let strip = engine.strip_for(&Security::new(Market::Us, "AAPL"), 5);
+    assert_eq!(strip.visible_cells.len(), 5);
 }
 
 #[test]
-fn new_trading_date_resets_state() {
+fn visible_count_zero_returns_empty() {
     let mut engine = test_engine();
     let sec = Security::new(Market::Us, "AAPL");
     engine.track_symbol(sec.clone());
-    engine.ingest_quote(&sec, "2026-07-10 09:35:00", "200.00", "210.00");
-    bench_ingest(&mut engine, "2026-07-10 09:35:00", "500.00", "505.00");
-    tick(&mut engine, 10);
-    assert!(!engine.symbols.get(&sec).unwrap().completed.is_empty());
-    engine.ingest_quote(&sec, "2026-07-11 09:35:00", "210.00", "215.00");
-    bench_ingest(&mut engine, "2026-07-11 09:35:00", "505.00", "510.00");
-    assert!(engine.symbols.get(&sec).unwrap().completed.is_empty());
-}
-
-#[test]
-fn symbol_before_benchmark_recomputes_provisional() {
-    let mut engine = test_engine();
-    let sec = Security::new(Market::Us, "AAPL");
-    engine.track_symbol(sec.clone());
-    engine.ingest_quote(&sec, "2026-07-10 09:35:00", "200.00", "210.00");
-    assert!(engine.symbols.get(&sec).unwrap().provisional_cell.is_none());
-    bench_ingest(&mut engine, "2026-07-10 09:35:00", "500.00", "505.00");
-    assert!(engine.symbols.get(&sec).unwrap().provisional_cell.is_some());
-}
-
-#[test]
-fn benchmark_before_symbol_recomputes_provisional() {
-    let mut engine = test_engine();
-    let sec = Security::new(Market::Us, "AAPL");
-    engine.track_symbol(sec.clone());
-    bench_ingest(&mut engine, "2026-07-10 09:35:00", "500.00", "505.00");
-    assert!(engine.symbols.get(&sec).unwrap().provisional_cell.is_none());
-    engine.ingest_quote(&sec, "2026-07-10 09:35:00", "200.00", "210.00");
-    assert!(engine.symbols.get(&sec).unwrap().provisional_cell.is_some());
-}
-
-#[test]
-fn benchmark_update_recomputes_provisional() {
-    let mut engine = test_engine();
-    let sec = Security::new(Market::Us, "AAPL");
-    engine.track_symbol(sec.clone());
-    bench_ingest(&mut engine, "2026-07-10 09:35:00", "500.00", "505.00");
-    engine.ingest_quote(&sec, "2026-07-10 09:35:00", "200.00", "210.00");
-    let first = engine.symbols.get(&sec).unwrap().provisional_cell.clone();
-    bench_ingest(&mut engine, "2026-07-10 09:35:00", "500.00", "510.00");
-    let second = engine.symbols.get(&sec).unwrap().provisional_cell.clone();
-    assert!(first != second);
-}
-
-#[test]
-fn completed_cell_does_not_change_after_late_event() {
-    let mut engine = test_engine();
-    let sec = Security::new(Market::Us, "AAPL");
-    engine.track_symbol(sec.clone());
-    bench_ingest(&mut engine, "2026-07-10 09:35:00", "500.00", "505.00");
-    engine.ingest_quote(&sec, "2026-07-10 09:35:00", "200.00", "210.00");
-    tick(&mut engine, 10);
-    let cell_before = engine
-        .symbols
-        .get(&sec)
-        .unwrap()
-        .completed
-        .iter()
-        .next()
-        .cloned();
-    engine.ingest_quote(&sec, "2026-07-10 09:30:01", "200.00", "220.00");
-    let cell_after = engine
-        .symbols
-        .get(&sec)
-        .unwrap()
-        .completed
-        .iter()
-        .next()
-        .cloned();
-    assert_eq!(
-        cell_before.and_then(|c| c.value_pp),
-        cell_after.and_then(|c| c.value_pp)
-    );
-}
-
-#[test]
-fn tick_is_only_completion_authority() {
-    let mut engine = test_engine();
-    let sec = Security::new(Market::Us, "AAPL");
-    engine.track_symbol(sec.clone());
-    bench_ingest(&mut engine, "2026-07-10 09:35:00", "500.00", "505.00");
-    engine.ingest_quote(&sec, "2026-07-10 09:35:00", "200.00", "210.00");
-    assert!(engine.symbols.get(&sec).unwrap().completed.is_empty());
-    tick(&mut engine, 10);
-    assert!(!engine.symbols.get(&sec).unwrap().completed.is_empty());
-}
-
-#[test]
-fn tick_finalizes_multiple_elapsed_minutes() {
-    let mut engine = test_engine();
-    let sec = Security::new(Market::Us, "AAPL");
-    engine.track_symbol(sec.clone());
-    bench_ingest(&mut engine, "2026-07-10 09:35:00", "500.00", "505.00");
-    engine.ingest_quote(&sec, "2026-07-10 09:35:00", "200.00", "210.00");
-    tick(&mut engine, 15);
-    assert_eq!(engine.symbols.get(&sec).unwrap().completed.len(), 15);
-}
-
-#[test]
-fn future_minutes_not_created() {
-    let mut engine = test_engine();
-    let sec = Security::new(Market::Us, "AAPL");
-    engine.track_symbol(sec.clone());
-    bench_ingest(&mut engine, "2026-07-10 09:35:00", "500.00", "505.00");
-    engine.ingest_quote(&sec, "2026-07-10 09:35:00", "200.00", "210.00");
-    tick(&mut engine, 5);
-    assert_eq!(engine.symbols.get(&sec).unwrap().completed.len(), 5);
-}
-
-#[test]
-fn missing_benchmark_creates_gap_cell() {
-    let mut engine = test_engine();
-    let sec = Security::new(Market::Us, "AAPL");
-    engine.track_symbol(sec.clone());
-    engine.ingest_quote(&sec, "2026-07-10 09:35:00", "200.00", "210.00");
-    tick(&mut engine, 10);
-    let state = engine.symbols.get(&sec).unwrap();
-    assert!(state
-        .completed
-        .iter()
-        .all(|c| c.quality != CellQuality::Complete));
-}
-
-#[test]
-fn missing_symbol_creates_gap_cell() {
-    let mut engine = test_engine();
-    let sec = Security::new(Market::Us, "AAPL");
-    engine.track_symbol(sec.clone());
-    bench_ingest(&mut engine, "2026-07-10 09:35:00", "500.00", "505.00");
-    tick(&mut engine, 10);
-    let state = engine.symbols.get(&sec).unwrap();
-    assert!(state
-        .completed
-        .iter()
-        .all(|c| c.quality == CellQuality::MissingSymbol));
-}
-
-#[test]
-fn strip_returns_trailing_window() {
-    let mut engine = test_engine();
-    let sec = Security::new(Market::Us, "AAPL");
-    engine.track_symbol(sec.clone());
-    bench_ingest(&mut engine, "2026-07-10 09:35:00", "500.00", "505.00");
-    engine.ingest_quote(&sec, "2026-07-10 09:35:00", "200.00", "210.00");
-    tick(&mut engine, 20);
-    let strip = engine.strip_for(&sec, 5);
-    assert!(strip.visible_cells.len() <= 5);
-}
-
-#[test]
-fn strip_returns_empty_for_new_symbol() {
-    let engine = test_engine();
-    let strip = engine.strip_for(&Security::new(Market::Us, "NEW"), 10);
+    setup_benchmark(&mut engine, 500.0);
+    engine.ingest_history(sec, vec![candle("AAPL", 0, 100.0, 101.0, false)]);
+    let strip = engine.strip_for(&Security::new(Market::Us, "AAPL"), 0);
     assert!(strip.visible_cells.is_empty());
 }
 
 #[test]
-fn frozen_after_last_minute() {
+fn visible_count_larger_than_history_returns_all() {
     let mut engine = test_engine();
     let sec = Security::new(Market::Us, "AAPL");
     engine.track_symbol(sec.clone());
-    bench_ingest(&mut engine, "2026-07-10 09:35:00", "500.00", "505.00");
-    engine.ingest_quote(&sec, "2026-07-10 09:35:00", "200.00", "210.00");
-    tick(&mut engine, 389);
-    assert!(engine.frozen);
+    setup_benchmark(&mut engine, 500.0);
+    engine.ingest_history(sec, (0..5).map(|i| candle("AAPL", i, 100.0, 101.0, false)));
+    let strip = engine.strip_for(&Security::new(Market::Us, "AAPL"), 100);
+    assert_eq!(strip.visible_cells.len(), 5);
 }
 
 #[test]
-fn parse_price_valid() {
-    assert_eq!(parse_price("100.50"), Some(100.50));
-    assert_eq!(parse_price("  100.50  "), Some(100.50));
-    assert_eq!(parse_price("0.00"), Some(0.0));
-    assert_eq!(parse_price("-"), None);
-    assert_eq!(parse_price("--"), None);
-    assert_eq!(parse_price(""), None);
-    assert_eq!(parse_price("abc"), None);
+fn new_trading_date_clears_previous_session() {
+    let mut engine = test_engine();
+    let sec = Security::new(Market::Us, "AAPL");
+    engine.track_symbol(sec.clone());
+    setup_benchmark(&mut engine, 500.0);
+    engine.ingest_history(sec, vec![candle("AAPL", 0, 100.0, 101.0, false)]);
+    assert_eq!(
+        engine
+            .strip_for(&Security::new(Market::Us, "AAPL"), 10)
+            .visible_cells
+            .len(),
+        1
+    );
+
+    let next_day = MinuteCandle {
+        security: Security::new(Market::Us, "AAPL"),
+        trading_date: TradingDate {
+            year: 2026,
+            month: 7,
+            day: 11,
+        },
+        minute_index: 0,
+        open: 110.0,
+        high: 112.0,
+        low: 109.0,
+        close: 111.0,
+        volume: None,
+        is_blank: false,
+    };
+    engine.ingest_update(next_day);
+    let strip = engine.strip_for(&Security::new(Market::Us, "AAPL"), 10);
+    assert_eq!(strip.visible_cells.len(), 1);
+    assert_eq!(
+        strip.visible_cells[0].quality,
+        CellQuality::MissingBenchmark
+    );
+}
+
+#[test]
+fn mixed_date_history_does_not_merge_sessions() {
+    let mut engine = test_engine();
+    let sec = Security::new(Market::Us, "AAPL");
+    engine.track_symbol(sec.clone());
+    setup_benchmark(&mut engine, 500.0);
+    engine.ingest_history(
+        sec,
+        vec![
+            candle("AAPL", 0, 100.0, 101.0, false),
+            MinuteCandle {
+                security: Security::new(Market::Us, "AAPL"),
+                trading_date: TradingDate {
+                    year: 2026,
+                    month: 7,
+                    day: 11,
+                },
+                minute_index: 0,
+                open: 110.0,
+                high: 112.0,
+                low: 109.0,
+                close: 111.0,
+                volume: None,
+                is_blank: false,
+            },
+        ],
+    );
+    let strip = engine.strip_for(&Security::new(Market::Us, "AAPL"), 10);
+    assert_eq!(strip.visible_cells.len(), 1);
+}
+
+#[test]
+fn does_not_use_previous_close() {
+    let mut engine = test_engine();
+    let sec = Security::new(Market::Us, "AAPL");
+    engine.track_symbol(sec.clone());
+    setup_benchmark(&mut engine, 500.0);
+    engine.ingest_history(sec, vec![candle("AAPL", 0, 100.0, 110.0, false)]);
+    let v = engine.latest_value(&Security::new(Market::Us, "AAPL"));
+    assert!(v.is_some());
+    assert!(v.unwrap().abs() > 1.0);
 }

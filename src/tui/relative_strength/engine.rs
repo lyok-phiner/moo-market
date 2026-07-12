@@ -1,285 +1,254 @@
-use std::collections::VecDeque;
-
 use crate::Security;
 
-use super::{
-    calculator,
-    config::RelativeStrengthConfig,
-    model::{
-        CellQuality, HeatLevel, HeatRenderCell, QuoteSample, RelativeStrengthCell,
-        RelativeStrengthEngine, RelativeStrengthHeatStrip, SessionMinute,
-        SymbolRelativeStrengthState, TradingDate, TradingSessionState,
-    },
-    quantizer, time,
+use super::calculator;
+use super::model::{
+    CellQuality, HeatLevel, HeatRenderCell, MinuteCandle, RelativeStrengthCell,
+    RelativeStrengthEngine, RelativeStrengthHeatStrip, SessionMinute, SymbolRelativeStrengthState,
+    TradingDate,
 };
+use super::quantizer;
+use super::time;
 
-/// Parse a price string into f64, handling formatting and whitespace.
-pub fn parse_price(s: &str) -> Option<f64> {
-    let trimmed = s.trim();
-    if trimmed.is_empty() || trimmed == "-" || trimmed == "--" {
-        return None;
+fn empty_candles() -> [Option<MinuteCandle>; 390] {
+    const NONE: Option<MinuteCandle> = None;
+    [NONE; 390]
+}
+
+fn empty_cells() -> [Option<RelativeStrengthCell>; 390] {
+    const NONE: Option<RelativeStrengthCell> = None;
+    [NONE; 390]
+}
+
+fn empty_state() -> SymbolRelativeStrengthState {
+    SymbolRelativeStrengthState {
+        candles: empty_candles(),
+        cells: empty_cells(),
     }
-    trimmed.parse::<f64>().ok().filter(|v| v.is_finite())
 }
 
 impl RelativeStrengthEngine {
-    pub fn new(config: RelativeStrengthConfig) -> Self {
+    pub fn new(config: super::config::RelativeStrengthConfig) -> Self {
         Self {
             benchmark: config.benchmark.clone(),
             config,
+            trading_date: None,
             benchmark_open: None,
-            benchmark_latest_sample: None,
+            benchmark_candles: empty_candles(),
             symbols: std::collections::HashMap::new(),
-            session: None,
-            frozen: false,
         }
     }
 
     pub fn track_symbol(&mut self, security: Security) {
-        self.symbols
-            .entry(security.clone())
-            .or_insert_with(|| SymbolRelativeStrengthState {
-                symbol: security,
-                latest_sample: None,
-                completed: VecDeque::new(),
-                provisional_cell: None,
-            });
+        self.symbols.entry(security).or_insert_with(empty_state);
     }
 
     pub fn untrack_symbol(&mut self, security: &Security) {
         self.symbols.remove(security);
     }
 
-    pub fn ingest_quote(
+    /// Ingest initial K_1M history for a security.
+    /// Sorted, deduplicated by minute_index (latest wins for duplicates).
+    /// Recomputes affected RS points after insertion.
+    pub fn ingest_history(
         &mut self,
-        security: &Security,
-        update_time: &str,
-        open_price_str: &str,
-        last_price_str: &str,
+        security: Security,
+        candles: impl IntoIterator<Item = MinuteCandle>,
     ) {
-        let open_price = match parse_price(open_price_str) {
-            Some(v) if v > 0.0 => v,
-            _ => return,
-        };
-        let last_price = match parse_price(last_price_str) {
-            Some(v) => v,
-            _ => return,
-        };
-        let (trading_date, session_minute) = match time::parse_update_time(update_time) {
-            Some(v) => v,
-            None => return,
-        };
+        let mut sorted: Vec<MinuteCandle> = candles
+            .into_iter()
+            .filter(|c| {
+                c.security == security
+                    && c.minute_index < 390
+                    && c.open > 0.0
+                    && c.open.is_finite()
+                    && c.high.is_finite()
+                    && c.low.is_finite()
+                    && c.close.is_finite()
+            })
+            .collect();
 
-        if let Some(ref session) = self.session {
-            if time::date_key(session.trading_date) != time::date_key(trading_date) {
-                self.reset_for_new_session(trading_date);
+        sorted.sort_by_key(|c| c.minute_index);
+        sorted.dedup_by(|a, b| {
+            if a.minute_index == b.minute_index {
+                a.clone_from(b);
+                true
+            } else {
+                false
+            }
+        });
+
+        for candle in sorted {
+            self.handle_trading_date(candle.trading_date);
+            self.insert_candle(security.clone(), candle);
+        }
+
+        if security == self.benchmark {
+            for sym in self.symbols.keys().cloned().collect::<Vec<_>>() {
+                self.recompute_all_for(sym);
             }
         } else {
-            self.session = Some(TradingSessionState {
-                trading_date,
-                latest_completed_index: None,
+            self.recompute_all_for(security);
+        }
+    }
+
+    /// Ingest a single incremental K_1M update.
+    pub fn ingest_update(&mut self, candle: MinuteCandle) {
+        if candle.minute_index >= 390
+            || candle.open <= 0.0
+            || !candle.open.is_finite()
+            || !candle.high.is_finite()
+            || !candle.low.is_finite()
+            || !candle.close.is_finite()
+        {
+            return;
+        }
+
+        self.handle_trading_date(candle.trading_date);
+        let security = candle.security.clone();
+        let minute_index = candle.minute_index;
+        self.insert_candle(security.clone(), candle);
+
+        let is_bench = security == self.benchmark;
+        if is_bench {
+            for sym in self.symbols.keys().cloned().collect::<Vec<_>>() {
+                self.recompute_cell(&sym, minute_index);
+            }
+        } else {
+            self.recompute_cell(&security, minute_index);
+        }
+    }
+
+    fn handle_trading_date(&mut self, date: TradingDate) {
+        match self.trading_date {
+            Some(current) if time::date_key(current) != time::date_key(date) => {
+                self.reset_for_date(date);
+            }
+            None => {
+                self.trading_date = Some(date);
+            }
+            _ => {}
+        }
+    }
+
+    fn insert_candle(&mut self, security: Security, candle: MinuteCandle) {
+        let idx = candle.minute_index as usize;
+        if security == self.benchmark {
+            self.benchmark_candles[idx] = Some(candle);
+            if idx == 0 {
+                if let Some(ref c) = self.benchmark_candles[0] {
+                    if !c.is_blank {
+                        self.benchmark_open = Some(c.open);
+                    }
+                }
+            }
+        } else {
+            let state = self.symbols.entry(security).or_insert_with(empty_state);
+            state.candles[idx] = Some(candle);
+        }
+    }
+
+    fn recompute_all_for(&mut self, security: Security) {
+        if security == self.benchmark {
+            for idx in 0..390 {
+                if self.benchmark_candles[idx].is_some() {
+                    for sym in self.symbols.keys().cloned().collect::<Vec<_>>() {
+                        self.recompute_cell(&sym, idx as u16);
+                    }
+                }
+            }
+            return;
+        }
+        let copy = self.symbols.get(&security).cloned();
+        if let Some(state) = copy {
+            for idx in 0..390 {
+                if state.candles[idx].is_some() {
+                    self.recompute_cell(&security, idx as u16);
+                }
+            }
+        }
+    }
+
+    fn recompute_cell(&mut self, security: &Security, minute_index: u16) {
+        let idx = minute_index as usize;
+        if idx >= 390 {
+            return;
+        }
+
+        let is_bench = *security == self.benchmark;
+        let state = self.symbols.get_mut(security);
+        if state.is_none() && !is_bench {
+            return;
+        }
+
+        let sym_candle = if is_bench {
+            self.benchmark_candles[idx].as_ref()
+        } else {
+            state.as_ref().and_then(|s| s.candles[idx].as_ref())
+        };
+        let bench_candle = self.benchmark_candles[idx].as_ref();
+
+        let quality = match (sym_candle, bench_candle) {
+            (None, None) => CellQuality::MissingBoth,
+            (None, Some(_)) => CellQuality::MissingSymbol,
+            (Some(_), None) => CellQuality::MissingBenchmark,
+            (Some(s), Some(b)) => {
+                if s.is_blank || b.is_blank {
+                    CellQuality::Blank
+                } else {
+                    CellQuality::Complete
+                }
+            }
+        };
+
+        let (value_pp, level) = if quality == CellQuality::Complete {
+            let (sc, bc) = (sym_candle.unwrap(), bench_candle.unwrap());
+            let sym_open = if is_bench {
+                self.benchmark_candles[0]
+                    .as_ref()
+                    .filter(|c| !c.is_blank)
+                    .map(|c| c.open)
+            } else {
+                state
+                    .as_ref()
+                    .and_then(|s| s.candles[0].as_ref())
+                    .filter(|c| !c.is_blank)
+                    .map(|c| c.open)
+            };
+            let bench_open = self.benchmark_open;
+            let c = sym_open.and_then(|so| {
+                bench_open.and_then(|bo| calculator::relative_strength(sc.close, so, bc.close, bo))
             });
-        }
-
-        if self.frozen {
-            if *security == self.benchmark {
-                self.benchmark_latest_sample = Some(QuoteSample {
-                    trading_date,
-                    session_minute,
-                    exchange_time_secs: 0,
-                    open_price,
-                    last_price,
-                });
+            match c {
+                Some(v) => (Some(v), Some(quantizer::quantize(v, self.config.step_pp))),
+                None => (None, None),
             }
-            return;
-        }
-
-        let sample = QuoteSample {
-            trading_date,
-            session_minute,
-            exchange_time_secs: 0,
-            open_price,
-            last_price,
+        } else if is_bench && sym_candle.is_some() {
+            (Some(0.0), Some(HeatLevel::Neutral))
+        } else {
+            (None, None)
         };
 
-        if *security == self.benchmark {
-            if self.benchmark_open.is_none() {
-                self.benchmark_open = Some(open_price);
-            }
-            self.benchmark_latest_sample = Some(sample);
-        } else if let Some(state) = self.symbols.get_mut(security) {
-            state.latest_sample = Some(sample);
-        }
-
-        self.recompute_provisional();
-    }
-
-    pub fn on_tick(&mut self, current_session_minute: SessionMinute) {
-        if self.frozen {
-            return;
-        }
-
-        let (trading_date, start_index, end_index) = match &self.session {
-            Some(s) => {
-                if time::date_key(current_session_minute.trading_date)
-                    != time::date_key(s.trading_date)
-                {
-                    return;
-                }
-                let start = s.latest_completed_index.map_or(0, |i| i + 1);
-                let end = current_session_minute
-                    .minute_index
-                    .saturating_sub(1)
-                    .min(time::LAST_SESSION_MINUTE_INDEX);
-                (s.trading_date, start, end)
-            }
-            None => return,
-        };
-
-        for idx in start_index..=end_index {
-            self.finalize_minute(trading_date, idx);
-            if let Some(ref mut s) = self.session {
-                s.latest_completed_index = Some(idx);
-            }
-        }
-
-        if current_session_minute.minute_index >= time::LAST_SESSION_MINUTE_INDEX {
-            self.frozen = true;
-        }
-
-        self.recompute_provisional();
-    }
-
-    fn finalize_minute(&mut self, trading_date: TradingDate, minute_index: u16) {
-        let minute = SessionMinute {
-            trading_date,
-            minute_index,
-        };
-
-        let bench_sample = self.benchmark_latest_sample.clone();
-        let step = self.config.level_step_pp;
-        let max_cells = self.config.max_completed_minutes;
-
-        for state in self.symbols.values_mut() {
-            if state
-                .completed
-                .back()
-                .is_some_and(|c| c.minute.minute_index == minute_index)
-            {
-                continue;
-            }
-
-            let cell = Self::build_cell_for_symbol_state(state, &bench_sample, step, &minute);
-            state.completed.push_back(cell);
-            while state.completed.len() > max_cells {
-                state.completed.pop_front();
-            }
-        }
-    }
-
-    fn build_cell_for_symbol_state(
-        state: &SymbolRelativeStrengthState,
-        bench_sample: &Option<QuoteSample>,
-        step: f64,
-        minute: &SessionMinute,
-    ) -> RelativeStrengthCell {
-        let sym_sample = state.latest_sample.as_ref();
-
-        let (sym_price, sym_open) = match sym_sample {
-            Some(s) => (Some(s.last_price), Some(s.open_price)),
-            None => (None, None),
-        };
-        let (bench_price, bench_open) = match bench_sample {
-            Some(s) => (Some(s.last_price), Some(s.open_price)),
-            None => (None, None),
-        };
-
-        let quality = match (sym_price, bench_price) {
-            (None, _) => CellQuality::MissingSymbol,
-            (_, None) => CellQuality::MissingBenchmark,
-            (Some(_), Some(_)) => CellQuality::Complete,
-        };
-
-        let (value_pp, level) = match quality {
-            CellQuality::Complete => {
-                let rs = calculator::relative_strength(
-                    sym_price.unwrap(),
-                    sym_open.unwrap_or(0.0),
-                    bench_price.unwrap(),
-                    bench_open.unwrap_or(0.0),
-                );
-                match rs {
-                    Some(v) => (Some(v), Some(quantizer::quantize(v, step))),
-                    None => (None, None),
-                }
-            }
-            _ => (None, None),
-        };
-
-        RelativeStrengthCell {
-            minute: *minute,
+        let date = self.trading_date.unwrap_or(TradingDate {
+            year: 0,
+            month: 0,
+            day: 0,
+        });
+        let cell = RelativeStrengthCell {
+            minute: SessionMinute {
+                trading_date: date,
+                minute_index,
+            },
             value_pp,
             level,
             quality,
+        };
+
+        if let Some(s) = self.symbols.get_mut(security) {
+            s.cells[idx] = Some(cell);
         }
     }
 
-    fn recompute_provisional(&mut self) {
-        let bench_sample = self.benchmark_latest_sample.clone();
-        let step = self.config.level_step_pp;
-        for state in self.symbols.values_mut() {
-            if state.symbol == self.benchmark {
-                state.provisional_cell = Some(RelativeStrengthCell {
-                    minute: SessionMinute {
-                        trading_date: TradingDate {
-                            year: 0,
-                            month: 0,
-                            day: 0,
-                        },
-                        minute_index: 0,
-                    },
-                    value_pp: Some(0.0),
-                    level: Some(HeatLevel::Neutral),
-                    quality: CellQuality::Complete,
-                });
-                continue;
-            }
-            state.provisional_cell = Self::build_provisional_for(state, &bench_sample, step);
-        }
-    }
-
-    fn build_provisional_for(
-        state: &SymbolRelativeStrengthState,
-        bench_sample: &Option<QuoteSample>,
-        step: f64,
-    ) -> Option<RelativeStrengthCell> {
-        let sym_sample = state.latest_sample.as_ref()?;
-        let bench_sample = bench_sample.as_ref()?;
-
-        let rs = calculator::relative_strength(
-            sym_sample.last_price,
-            sym_sample.open_price,
-            bench_sample.last_price,
-            bench_sample.open_price,
-        )?;
-
-        let level = quantizer::quantize(rs, step);
-
-        Some(RelativeStrengthCell {
-            minute: SessionMinute {
-                trading_date: TradingDate {
-                    year: 0,
-                    month: 0,
-                    day: 0,
-                },
-                minute_index: 0,
-            },
-            value_pp: Some(rs),
-            level: Some(level),
-            quality: CellQuality::Complete,
-        })
-    }
-
+    /// Produce the trailing heat strip for a symbol.
     pub fn strip_for(
         &self,
         security: &Security,
@@ -296,76 +265,46 @@ impl RelativeStrengthEngine {
             }
         };
 
-        let total_completed = state.completed.len();
-        let has_provisional = state.provisional_cell.is_some();
+        let present_cells: Vec<&RelativeStrengthCell> =
+            state.cells.iter().filter_map(|c| c.as_ref()).collect();
 
-        let start = if total_completed > visible_count {
-            if has_provisional {
-                total_completed.saturating_sub(visible_count.saturating_sub(1))
-            } else {
-                total_completed.saturating_sub(visible_count)
-            }
-        } else {
-            0
-        };
+        let start = present_cells.len().saturating_sub(visible_count);
 
-        let mut cells: Vec<HeatRenderCell> = state
-            .completed
+        let visible: Vec<HeatRenderCell> = present_cells
             .iter()
             .skip(start)
             .map(|c| HeatRenderCell {
                 level: c.level,
                 quality: c.quality,
-                provisional: false,
                 is_gap: c.quality != CellQuality::Complete,
             })
             .collect();
 
-        if has_provisional {
-            if cells.len() >= visible_count && !cells.is_empty() {
-                cells.remove(0);
-            }
-            if let Some(ref prov) = state.provisional_cell {
-                cells.push(HeatRenderCell {
-                    level: prov.level,
-                    quality: prov.quality,
-                    provisional: true,
-                    is_gap: false,
-                });
-            }
-        }
-
-        let latest_value_pp = state.provisional_cell.as_ref().and_then(|c| c.value_pp);
-        let latest_quality = state.provisional_cell.as_ref().map(|c| c.quality);
-
+        let latest = present_cells.last();
         RelativeStrengthHeatStrip {
-            visible_cells: cells,
-            latest_value_pp,
-            latest_quality,
+            visible_cells: visible,
+            latest_value_pp: latest.and_then(|c| c.value_pp),
+            latest_quality: latest.map(|c| c.quality),
         }
     }
 
-    fn reset_for_new_session(&mut self, trading_date: TradingDate) {
-        self.session = Some(TradingSessionState {
-            trading_date,
-            latest_completed_index: None,
-        });
+    pub fn latest_value(&self, security: &Security) -> Option<f64> {
+        let state = self.symbols.get(security)?;
+        state.cells.iter().rev().find_map(|c| c.as_ref()?.value_pp)
+    }
+
+    pub fn trading_date(&self) -> Option<TradingDate> {
+        self.trading_date
+    }
+
+    fn reset_for_date(&mut self, date: TradingDate) {
+        self.trading_date = Some(date);
         self.benchmark_open = None;
-        self.benchmark_latest_sample = None;
-        self.frozen = false;
+        self.benchmark_candles = empty_candles();
         for state in self.symbols.values_mut() {
-            state.completed.clear();
-            state.latest_sample = None;
-            state.provisional_cell = None;
+            state.candles = empty_candles();
+            state.cells = empty_cells();
         }
-    }
-
-    pub fn is_frozen(&self) -> bool {
-        self.frozen
-    }
-
-    pub fn benchmark_open(&self) -> Option<f64> {
-        self.benchmark_open
     }
 }
 

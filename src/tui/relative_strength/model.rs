@@ -1,5 +1,4 @@
 use crate::Security;
-use std::collections::VecDeque;
 
 use super::config::RelativeStrengthConfig;
 
@@ -52,17 +51,17 @@ impl HeatLevel {
     }
 }
 
-/// Quality classification for a completed cell.
+/// Quality classification for a cell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CellQuality {
     Complete,
-    StaleSymbol,
-    StaleBenchmark,
     MissingSymbol,
     MissingBenchmark,
+    MissingBoth,
+    Blank,
 }
 
-/// A single immutable completed minute cell.
+/// A single immutable minute cell.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RelativeStrengthCell {
     pub minute: SessionMinute,
@@ -71,41 +70,36 @@ pub struct RelativeStrengthCell {
     pub quality: CellQuality,
 }
 
-/// A parsed quote sample from live data.
-#[derive(Debug, Clone)]
-pub struct QuoteSample {
+/// A normalized minute candle from K_1M data.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MinuteCandle {
+    pub security: Security,
     pub trading_date: TradingDate,
-    pub session_minute: Option<SessionMinute>,
-    pub exchange_time_secs: u64,
-    pub open_price: f64,
-    pub last_price: f64,
+    pub minute_index: u16,
+    pub open: f64,
+    pub high: f64,
+    pub low: f64,
+    pub close: f64,
+    pub volume: Option<u64>,
+    pub is_blank: bool,
 }
 
 /// Per-symbol state tracked by the engine.
 #[derive(Debug, Clone)]
 pub struct SymbolRelativeStrengthState {
-    pub symbol: Security,
-    pub latest_sample: Option<QuoteSample>,
-    pub completed: VecDeque<RelativeStrengthCell>,
-    pub provisional_cell: Option<RelativeStrengthCell>,
+    pub candles: [Option<MinuteCandle>; 390],
+    pub cells: [Option<RelativeStrengthCell>; 390],
 }
 
 /// The pure domain engine — no App, IPC, daemon, or rendering dependencies.
 #[derive(Debug, Clone)]
 pub struct RelativeStrengthEngine {
     pub config: RelativeStrengthConfig,
+    pub trading_date: Option<TradingDate>,
     pub benchmark: Security,
     pub benchmark_open: Option<f64>,
-    pub benchmark_latest_sample: Option<QuoteSample>,
+    pub benchmark_candles: [Option<MinuteCandle>; 390],
     pub symbols: std::collections::HashMap<Security, SymbolRelativeStrengthState>,
-    pub session: Option<TradingSessionState>,
-    pub frozen: bool,
-}
-
-#[derive(Debug, Clone)]
-pub struct TradingSessionState {
-    pub trading_date: TradingDate,
-    pub latest_completed_index: Option<u16>,
 }
 
 /// Prepared render model — calculation-free.
@@ -121,6 +115,5 @@ pub struct RelativeStrengthHeatStrip {
 pub struct HeatRenderCell {
     pub level: Option<HeatLevel>,
     pub quality: CellQuality,
-    pub provisional: bool,
     pub is_gap: bool,
 }

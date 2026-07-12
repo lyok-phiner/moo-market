@@ -8,7 +8,7 @@ pub mod view;
 
 pub use config::RelativeStrengthConfig;
 pub use model::{
-    CellQuality, HeatLevel, HeatRenderCell, RelativeStrengthCell, RelativeStrengthEngine,
-    RelativeStrengthHeatStrip, SessionMinute, SymbolRelativeStrengthState, TradingDate,
-    TradingSessionState,
+    CellQuality, HeatLevel, HeatRenderCell, MinuteCandle, RelativeStrengthCell,
+    RelativeStrengthEngine, RelativeStrengthHeatStrip, SessionMinute, SymbolRelativeStrengthState,
+    TradingDate,
 };
