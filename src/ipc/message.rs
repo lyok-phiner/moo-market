@@ -138,6 +138,17 @@ pub enum IpcRequest {
         operation: WatchlistModifyOperation,
         symbols: Vec<Security>,
     },
+    GetConfiguredWatchlistGroup {
+        request_id: Option<u64>,
+    },
+    GetConfiguredWatchlistSecurities {
+        request_id: Option<u64>,
+    },
+    ModifyConfiguredWatchlist {
+        request_id: Option<u64>,
+        operation: WatchlistModifyOperation,
+        symbols: Vec<Security>,
+    },
     GetUsFiveMinuteGainers {
         request_id: Option<u64>,
     },
@@ -304,6 +315,10 @@ pub enum IpcResponse {
         group_name: WatchlistGroupName,
         operation: WatchlistModifyOperation,
         symbols: Vec<Security>,
+    },
+    ConfiguredWatchlistGroup {
+        request_id: Option<u64>,
+        group_name: Option<WatchlistGroupName>,
     },
     UsFiveMinuteGainersResult {
         request_id: Option<u64>,

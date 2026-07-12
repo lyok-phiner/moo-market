@@ -116,11 +116,15 @@ impl DaemonStartup {
             )
             .await;
 
+        service
+            .set_watchlist_group(runtime_config.watchlist_group.clone())
+            .await;
         // Set diagnostic override flags from daemon config for status visibility.
         service
             .set_diagnostics(moo::daemon::DaemonDiagnosticsStatus {
                 startup_feed_force_fail: runtime_config.startup_feed_force_fail,
                 core_symbols: core_symbols.clone(),
+                watchlist_group_configured: runtime_config.watchlist_group.is_some(),
             })
             .await;
 

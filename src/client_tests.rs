@@ -39,6 +39,7 @@ fn spawn_fake_ipc_server(socket_path: &str, ready: Arc<AtomicBool>) -> thread::J
                     diagnostics: crate::daemon::DaemonDiagnosticsStatus {
                         startup_feed_force_fail: false,
                         core_symbols: Vec::new(),
+                        watchlist_group_configured: false,
                     },
                     last_refresh: crate::daemon::service::RefreshStatus::NotRun,
                 },

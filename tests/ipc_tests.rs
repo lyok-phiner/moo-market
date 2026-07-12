@@ -347,6 +347,7 @@ fn ipc_message_variants_serialize() {
                 diagnostics: moo::daemon::DaemonDiagnosticsStatus {
                     startup_feed_force_fail: false,
                     core_symbols: Vec::new(),
+                    watchlist_group_configured: false,
                 },
                 last_refresh: moo::daemon::service::RefreshStatus::NotRun,
             },
@@ -576,6 +577,7 @@ fn ipc_event_json_roundtrip_status_changed() {
         diagnostics: moo::daemon::DaemonDiagnosticsStatus {
             startup_feed_force_fail: false,
             core_symbols: Vec::new(),
+            watchlist_group_configured: false,
         },
         last_refresh: moo::daemon::service::RefreshStatus::NotRun,
     };
@@ -696,6 +698,7 @@ fn existing_request_response_ipc_roundtrip_with_event_variant() {
         diagnostics: moo::daemon::DaemonDiagnosticsStatus {
             startup_feed_force_fail: false,
             core_symbols: Vec::new(),
+            watchlist_group_configured: false,
         },
         last_refresh: moo::daemon::service::RefreshStatus::NotRun,
     };
@@ -794,6 +797,7 @@ fn daemon_status_roundtrip_with_startup_feed_not_run() {
         diagnostics: moo::daemon::DaemonDiagnosticsStatus {
             startup_feed_force_fail: false,
             core_symbols: Vec::new(),
+            watchlist_group_configured: false,
         },
         last_refresh: moo::daemon::service::RefreshStatus::NotRun,
     };
@@ -827,6 +831,7 @@ fn daemon_diagnostics_status_roundtrip() {
     let diagnostics = moo::daemon::DaemonDiagnosticsStatus {
         startup_feed_force_fail: true,
         core_symbols: Vec::new(),
+        watchlist_group_configured: false,
     };
     let json = serde_json::to_string(&diagnostics).unwrap();
     let decoded: moo::daemon::DaemonDiagnosticsStatus = serde_json::from_str(&json).unwrap();
@@ -849,6 +854,7 @@ fn daemon_status_roundtrip_with_diagnostics() {
         diagnostics: moo::daemon::DaemonDiagnosticsStatus {
             startup_feed_force_fail: true,
             core_symbols: Vec::new(),
+            watchlist_group_configured: false,
         },
         last_refresh: moo::daemon::service::RefreshStatus::NotRun,
     };
@@ -966,6 +972,7 @@ fn daemon_status_roundtrip_with_last_refresh() {
         diagnostics: moo::daemon::DaemonDiagnosticsStatus {
             startup_feed_force_fail: false,
             core_symbols: Vec::new(),
+            ..Default::default()
         },
         last_refresh: moo::daemon::service::RefreshStatus::Success(
             moo::daemon::service::RefreshWatchlistResult {

@@ -11,9 +11,11 @@ use crate::{
         handlers_period_rank::handle_get_us_five_minute_gainers,
         handlers_status::handle_get_status,
         handlers_watchlist::{
+            handle_get_configured_watchlist_group, handle_get_configured_watchlist_securities,
             handle_get_symbol_view, handle_get_watchlist, handle_get_watchlist_groups,
             handle_get_watchlist_groups_from_opend, handle_get_watchlist_market_data_view,
-            handle_get_watchlist_securities, handle_get_watchlist_view, handle_modify_watchlist,
+            handle_get_watchlist_securities, handle_get_watchlist_view,
+            handle_modify_configured_watchlist, handle_modify_watchlist,
         },
         interest_helpers::{record_interests, unsubscribe_interests},
         IpcCodec, IpcMessage, IpcRequest, IpcResponse,
@@ -86,16 +88,13 @@ pub(crate) async fn handle_request(
             )
             .await
         }
-        IpcRequest::GetTimelineView { request_id, symbol } => {
-            tracing::info!(?request_id, symbol = ?symbol, "IPC GetTimelineView request");
-            outbound
-                .send(IpcMessage::Response(IpcResponse::TimelineView {
-                    request_id,
-                    view: service.timeline_view(symbol).await,
-                }))
-                .await
-                .map_err(|_| MooError::Internal("outbound channel closed".into()))
-        }
+        IpcRequest::GetTimelineView { request_id, symbol } => outbound
+            .send(IpcMessage::Response(IpcResponse::TimelineView {
+                request_id,
+                view: service.timeline_view(symbol).await,
+            }))
+            .await
+            .map_err(|_| MooError::Internal("outbound channel closed".into())),
         IpcRequest::EnsureSymbolFeeds {
             request_id,
             symbol,
@@ -328,12 +327,6 @@ pub(crate) async fn handle_request(
             symbols,
             periods,
         } => {
-            tracing::info!(
-                ?request_id,
-                symbols = symbols.len(),
-                periods = ?periods,
-                "IPC GetMarketDataView request"
-            );
             let view = service.get_market_data_view(symbols, periods).await;
             outbound
                 .send(IpcMessage::Response(IpcResponse::MarketDataViewResult {
@@ -380,6 +373,20 @@ pub(crate) async fn handle_request(
                 },
             )
             .await
+        }
+        IpcRequest::GetConfiguredWatchlistGroup { request_id } => {
+            handle_get_configured_watchlist_group(outbound, service, request_id).await
+        }
+        IpcRequest::GetConfiguredWatchlistSecurities { request_id } => {
+            handle_get_configured_watchlist_securities(outbound, service, request_id).await
+        }
+        IpcRequest::ModifyConfiguredWatchlist {
+            request_id,
+            operation,
+            symbols,
+        } => {
+            handle_modify_configured_watchlist(outbound, service, request_id, operation, symbols)
+                .await
         }
         IpcRequest::GetUsFiveMinuteGainers { request_id } => {
             handle_get_us_five_minute_gainers(outbound, service, request_id).await

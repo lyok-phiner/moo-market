@@ -200,6 +200,10 @@ impl DaemonService {
         self.inner.lock().await.diagnostics = diagnostics;
     }
 
+    pub async fn set_watchlist_group(&self, group: Option<crate::WatchlistGroupName>) {
+        self.inner.lock().await.watchlist_group = group;
+    }
+
     pub async fn set_startup_feed_failed(
         &self,
         kind: crate::daemon::service::StartupFeedFailureKind,

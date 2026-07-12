@@ -309,12 +309,14 @@ pub struct DaemonStatus {
     pub last_refresh: crate::daemon::service::RefreshStatus,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub struct DaemonDiagnosticsStatus {
     /// Whether MOO_STARTUP_FEED_FORCE_FAIL was enabled at startup.
     pub startup_feed_force_fail: bool,
     /// Configured core symbols list (empty vector when disabled).
     pub core_symbols: Vec<crate::Security>,
+    /// Whether MOO_WATCHLIST_GROUP was configured at startup.
+    pub watchlist_group_configured: bool,
 }
 
 pub fn load_persisted_subscriptions_for_startup(

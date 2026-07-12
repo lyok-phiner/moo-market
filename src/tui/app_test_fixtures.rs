@@ -51,6 +51,7 @@ pub(super) fn sample_status(subscription_count: usize, subscriber_count: usize) 
         diagnostics: DaemonDiagnosticsStatus {
             startup_feed_force_fail: false,
             core_symbols: Vec::new(),
+            watchlist_group_configured: false,
         },
         last_refresh: RefreshStatus::NotRun,
     }

@@ -116,6 +116,10 @@ impl DaemonService {
         self.client.get_watchlist_securities(group_name).await
     }
 
+    pub async fn configured_watchlist_group(&self) -> Option<crate::WatchlistGroupName> {
+        self.inner.lock().await.watchlist_group.clone()
+    }
+
     pub async fn modify_watchlist_foundation(
         &self,
         request: crate::ModifyWatchlistRequest,

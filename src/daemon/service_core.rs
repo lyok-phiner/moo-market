@@ -58,6 +58,7 @@ impl Default for Inner {
             next_subscriber_id: 0,
             stats: DaemonStats::default(),
             watchlist_snapshot: WatchlistSnapshot::default(),
+            watchlist_group: None,
             enable_watchlist_write: false,
             watchlist_groups: WatchlistGroupSelection::All,
             watchlist_max_groups: 10,
@@ -105,6 +106,7 @@ impl Default for Inner {
             diagnostics: crate::daemon::DaemonDiagnosticsStatus {
                 startup_feed_force_fail: false,
                 core_symbols: Vec::new(),
+                watchlist_group_configured: false,
             },
             feed_owners: std::collections::HashMap::new(),
         }
@@ -124,6 +126,7 @@ pub(crate) struct Inner {
     pub(super) stats: DaemonStats,
     pub(super) watchlist_snapshot: WatchlistSnapshot,
     pub(super) enable_watchlist_write: bool,
+    pub(super) watchlist_group: Option<crate::WatchlistGroupName>,
     pub(super) watchlist_groups: WatchlistGroupSelection,
     pub(super) watchlist_max_groups: usize,
     pub(super) watchlist_bootstrap_mode: WatchlistBootstrapMode,

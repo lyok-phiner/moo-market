@@ -65,6 +65,9 @@ pub enum MooError {
 
     #[error("invalid watchlist group type: {0}")]
     WatchlistInvalidGroupType(i32),
+
+    #[error("watchlist group is not configured")]
+    WatchlistGroupNotConfigured,
 }
 
 impl From<prost::DecodeError> for MooError {

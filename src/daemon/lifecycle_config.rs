@@ -45,6 +45,7 @@ pub struct DaemonRuntimeConfig {
     pub watchlist_max_groups: usize,
     pub enable_watchlist_write: bool,
     pub watchlist_bootstrap_mode: WatchlistBootstrapMode,
+    pub watchlist_group: Option<crate::WatchlistGroupName>,
     pub custom_group_cache_ttl_ms: u64,
     pub basic_quote_unsub_delay_ms: u64,
     pub basic_quote_unsub_drain_interval_ms: u64,
@@ -72,6 +73,7 @@ impl Default for DaemonRuntimeConfig {
             watchlist_max_groups: 10,
             enable_watchlist_write: false,
             watchlist_bootstrap_mode: WatchlistBootstrapMode::CustomGroupsOnly,
+            watchlist_group: None,
             custom_group_cache_ttl_ms: 30_000,
             basic_quote_unsub_delay_ms: Self::DEFAULT_BASIC_QUOTE_UNSUB_DELAY_MS,
             basic_quote_unsub_drain_interval_ms: Self::DEFAULT_BASIC_QUOTE_UNSUB_DRAIN_INTERVAL_MS,
@@ -131,8 +133,7 @@ impl DaemonRuntimeConfig {
     pub const TIMELINE_UNSUB_DRAIN_INTERVAL_ENV: &'static str =
         "MOO_TIMELINE_UNSUB_DRAIN_INTERVAL_MS";
     pub const DEFAULT_TIMELINE_UNSUB_DRAIN_INTERVAL_MS: u64 = 1_000;
-    /// Diagnostic-only: force startup feed acquisition to show Failed status.
-    /// Set to "1" or "true" to enable. Default disabled.
+    /// Diagnostic-only: force startup feed to show Failed (set to "true").
     pub const STARTUP_FEED_FORCE_FAIL_ENV: &'static str = "MOO_STARTUP_FEED_FORCE_FAIL";
 
     pub fn from_env() -> Result<Self, MooError> {
@@ -199,6 +200,19 @@ impl DaemonRuntimeConfig {
                     Self::CUSTOM_GROUP_CACHE_TTL_ENV
                 ))
             })?;
+        }
+        if let Ok(value) = std::env::var("MOO_WATCHLIST_GROUP") {
+            let trimmed = value.trim().to_string();
+            if trimmed.is_empty() {
+                return Err(MooError::InvalidConfig(format!(
+                    "{} is empty",
+                    "MOO_WATCHLIST_GROUP"
+                )));
+            }
+            config.watchlist_group =
+                Some(crate::WatchlistGroupName::new(trimmed).map_err(|_| {
+                    MooError::InvalidConfig(format!("{} not valid", "MOO_WATCHLIST_GROUP"))
+                })?);
         }
         if let Ok(delay_str) = std::env::var(Self::BASIC_QUOTE_UNSUB_DELAY_ENV) {
             config.basic_quote_unsub_delay_ms = delay_str.parse::<u64>().map_err(|err| {

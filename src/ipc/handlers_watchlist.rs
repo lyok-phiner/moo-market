@@ -82,6 +82,79 @@ pub(super) async fn handle_get_watchlist_market_data_view(
         .map_err(|_| MooError::Internal("outbound channel closed".into()))
 }
 
+pub(super) async fn handle_get_configured_watchlist_group(
+    outbound: &mpsc::Sender<IpcMessage>,
+    service: &DaemonService,
+    request_id: Option<u64>,
+) -> Result<(), MooError> {
+    let group = service.configured_watchlist_group().await;
+    outbound
+        .send(IpcMessage::Response(
+            IpcResponse::ConfiguredWatchlistGroup {
+                request_id,
+                group_name: group,
+            },
+        ))
+        .await
+        .map_err(|_| MooError::Internal("outbound channel closed".into()))
+}
+
+pub(super) async fn handle_get_configured_watchlist_securities(
+    outbound: &mpsc::Sender<IpcMessage>,
+    service: &DaemonService,
+    request_id: Option<u64>,
+) -> Result<(), MooError> {
+    let group = service.configured_watchlist_group().await;
+    let Some(group) = group else {
+        return send_watchlist_error(outbound, request_id, MooError::WatchlistGroupNotConfigured)
+            .await;
+    };
+    match service.get_watchlist_securities_from_opend(group).await {
+        Ok(result) => outbound
+            .send(IpcMessage::Response(IpcResponse::WatchlistSecurities {
+                request_id,
+                group_name: result.group_name,
+                securities: result.securities,
+            }))
+            .await
+            .map_err(|_| MooError::Internal("outbound channel closed".into())),
+        Err(error) => send_watchlist_error(outbound, request_id, error).await,
+    }
+}
+
+pub(super) async fn handle_modify_configured_watchlist(
+    outbound: &mpsc::Sender<IpcMessage>,
+    service: &DaemonService,
+    request_id: Option<u64>,
+    operation: crate::WatchlistModifyOperation,
+    symbols: Vec<Security>,
+) -> Result<(), MooError> {
+    let group = service.configured_watchlist_group().await;
+    let Some(group) = group else {
+        return send_watchlist_error(outbound, request_id, MooError::WatchlistGroupNotConfigured)
+            .await;
+    };
+    match service
+        .modify_watchlist_foundation(crate::ModifyWatchlistRequest {
+            group_name: group,
+            operation,
+            symbols,
+        })
+        .await
+    {
+        Ok(result) => outbound
+            .send(IpcMessage::Response(IpcResponse::WatchlistModified {
+                request_id,
+                group_name: result.group_name,
+                operation: result.operation,
+                symbols: result.symbols,
+            }))
+            .await
+            .map_err(|_| MooError::Internal("outbound channel closed".into())),
+        Err(error) => send_watchlist_error(outbound, request_id, error).await,
+    }
+}
+
 pub(super) async fn handle_get_watchlist_groups_from_opend(
     outbound: &mpsc::Sender<IpcMessage>,
     service: &DaemonService,
