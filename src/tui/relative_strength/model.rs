@@ -49,6 +49,23 @@ impl HeatLevel {
             Self::Pos5 => 5,
         }
     }
+
+    pub fn from_i8(level: i8) -> Self {
+        match level {
+            -5 => Self::Neg5,
+            -4 => Self::Neg4,
+            -3 => Self::Neg3,
+            -2 => Self::Neg2,
+            -1 => Self::Neg1,
+            0 => Self::Neutral,
+            1 => Self::Pos1,
+            2 => Self::Pos2,
+            3 => Self::Pos3,
+            4 => Self::Pos4,
+            5 => Self::Pos5,
+            _ => Self::Neutral,
+        }
+    }
 }
 
 /// Quality classification for a cell.

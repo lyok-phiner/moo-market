@@ -9,10 +9,32 @@ fn td() -> TradingDate {
     }
 }
 
+fn td2() -> TradingDate {
+    TradingDate {
+        year: 2026,
+        month: 7,
+        day: 11,
+    }
+}
+
 fn candle(symbol: &str, minute: u16, open: f64, close: f64, is_blank: bool) -> MinuteCandle {
     MinuteCandle {
         security: Security::new(Market::Us, symbol),
         trading_date: td(),
+        minute_index: minute,
+        open,
+        high: open.max(close),
+        low: open.min(close),
+        close,
+        volume: None,
+        is_blank,
+    }
+}
+
+fn candle_d2(symbol: &str, minute: u16, open: f64, close: f64, is_blank: bool) -> MinuteCandle {
+    MinuteCandle {
+        security: Security::new(Market::Us, symbol),
+        trading_date: td2(),
         minute_index: minute,
         open,
         high: open.max(close),
@@ -49,6 +71,8 @@ fn setup_benchmark(engine: &mut RelativeStrengthEngine, open: f64) {
     let candles: Vec<MinuteCandle> = (0..10).map(|i| bench_candle(i, open, open + 1.0)).collect();
     engine.ingest_history(sec, candles);
 }
+
+// ── candle validation ───────────────────────────────────────────────
 
 #[test]
 fn minute_index_0_is_0930() {
@@ -111,6 +135,8 @@ fn invalid_ohlc_is_rejected() {
     assert!(strip.visible_cells.is_empty());
 }
 
+// ── history ordering ────────────────────────────────────────────────
+
 #[test]
 fn symbol_history_before_benchmark_matches_reverse_order() {
     let case1 = {
@@ -164,6 +190,8 @@ fn out_of_session_history_is_rejected() {
     assert!(strip.visible_cells.is_empty());
 }
 
+// ── formula ─────────────────────────────────────────────────────────
+
 #[test]
 fn uses_0930_open_as_baseline() {
     let mut engine = test_engine();
@@ -173,8 +201,8 @@ fn uses_0930_open_as_baseline() {
     engine.ingest_history(
         sec,
         vec![
-            candle("AAPL", 0, 100.0, 100.5, false), // +0.5% from open
-            candle("AAPL", 1, 101.0, 102.0, false), // +2.0% from open (using minute 0 open)
+            candle("AAPL", 0, 100.0, 100.5, false),
+            candle("AAPL", 1, 101.0, 102.0, false),
         ],
     );
     let strip = engine.strip_for(&Security::new(Market::Us, "AAPL"), 10);
@@ -185,6 +213,20 @@ fn uses_0930_open_as_baseline() {
             > strip.visible_cells[0].level.unwrap().to_i8()
     );
 }
+
+#[test]
+fn does_not_use_previous_close() {
+    let mut engine = test_engine();
+    let sec = Security::new(Market::Us, "AAPL");
+    engine.track_symbol(sec.clone());
+    setup_benchmark(&mut engine, 500.0);
+    engine.ingest_history(sec, vec![candle("AAPL", 0, 100.0, 110.0, false)]);
+    let v = engine.latest_value(&Security::new(Market::Us, "AAPL"));
+    assert!(v.is_some());
+    assert!(v.unwrap().abs() > 1.0);
+}
+
+// ── update behavior ─────────────────────────────────────────────────
 
 #[test]
 fn same_minute_update_replaces_existing_cell() {
@@ -232,17 +274,6 @@ fn symbol_update_recomputes_only_that_symbol() {
 }
 
 #[test]
-fn later_minute_does_not_fill_missing_prior_minutes() {
-    let mut engine = test_engine();
-    let sec = Security::new(Market::Us, "AAPL");
-    engine.track_symbol(sec.clone());
-    setup_benchmark(&mut engine, 500.0);
-    engine.ingest_history(sec, vec![candle("AAPL", 5, 100.0, 101.0, false)]);
-    let strip = engine.strip_for(&Security::new(Market::Us, "AAPL"), 10);
-    assert_eq!(strip.visible_cells.len(), 1);
-}
-
-#[test]
 fn historical_correction_updates_same_minute() {
     let mut engine = test_engine();
     let sec = Security::new(Market::Us, "AAPL");
@@ -261,12 +292,15 @@ fn historical_correction_updates_same_minute() {
     assert!(v1 != v2);
 }
 
+// ── missing data ────────────────────────────────────────────────────
+
 #[test]
 fn missing_symbol_candle_creates_gap() {
     let mut engine = test_engine();
     let sec = Security::new(Market::Us, "AAPL");
     engine.track_symbol(sec.clone());
     setup_benchmark(&mut engine, 500.0);
+    // Only benchmark data exists — symbol has no candles
     let strip = engine.strip_for(&sec, 10);
     assert!(strip.visible_cells.is_empty());
 }
@@ -316,6 +350,8 @@ fn blank_benchmark_candle_creates_gap() {
     assert_eq!(strip.visible_cells[0].quality, CellQuality::Blank);
 }
 
+// ── benchmark self-row ──────────────────────────────────────────────
+
 #[test]
 fn benchmark_against_itself_is_neutral() {
     let mut engine = test_engine();
@@ -328,6 +364,8 @@ fn benchmark_against_itself_is_neutral() {
     assert!(strip.latest_value_pp.is_some());
     assert!((strip.latest_value_pp.unwrap() - 0.0).abs() < 0.001);
 }
+
+// ── strip rendering ─────────────────────────────────────────────────
 
 #[test]
 fn trailing_window_keeps_latest_cells() {
@@ -363,6 +401,50 @@ fn visible_count_larger_than_history_returns_all() {
 }
 
 #[test]
+fn future_minutes_are_not_rendered() {
+    let mut engine = test_engine();
+    let sec = Security::new(Market::Us, "AAPL");
+    engine.track_symbol(sec.clone());
+    setup_benchmark(&mut engine, 500.0);
+    engine.ingest_history(sec, vec![candle("AAPL", 5, 100.0, 101.0, false)]);
+    let strip = engine.strip_for(&Security::new(Market::Us, "AAPL"), 10);
+    // Only minutes 0..=5 rendered (6 cells), not 0..389
+    assert_eq!(strip.visible_cells.len(), 6);
+}
+
+#[test]
+fn gaps_remain_in_position() {
+    let mut engine = test_engine();
+    let sec = Security::new(Market::Us, "AAPL");
+    engine.track_symbol(sec.clone());
+    setup_benchmark(&mut engine, 500.0);
+    engine.ingest_history(sec, vec![candle("AAPL", 3, 100.0, 101.0, false)]);
+    let strip = engine.strip_for(&Security::new(Market::Us, "AAPL"), 10);
+    // Minutes 0-2 should be gaps, minute 3 should be present
+    assert_eq!(strip.visible_cells.len(), 4);
+    assert!(strip.visible_cells[0].is_gap);
+    assert!(strip.visible_cells[1].is_gap);
+    assert!(strip.visible_cells[2].is_gap);
+    assert!(!strip.visible_cells[3].is_gap);
+}
+
+#[test]
+fn later_minute_does_not_fill_missing_prior_minutes() {
+    let mut engine = test_engine();
+    let sec = Security::new(Market::Us, "AAPL");
+    engine.track_symbol(sec.clone());
+    setup_benchmark(&mut engine, 500.0);
+    engine.ingest_history(sec, vec![candle("AAPL", 5, 100.0, 101.0, false)]);
+    // Prior minutes 0..=4 are gap cells
+    let strip = engine.strip_for(&Security::new(Market::Us, "AAPL"), 10);
+    assert_eq!(strip.visible_cells.len(), 6);
+    assert!(strip.visible_cells[0].is_gap);
+    assert!(!strip.visible_cells[5].is_gap);
+}
+
+// ── session reset ───────────────────────────────────────────────────
+
+#[test]
 fn new_trading_date_clears_previous_session() {
     let mut engine = test_engine();
     let sec = Security::new(Market::Us, "AAPL");
@@ -377,22 +459,7 @@ fn new_trading_date_clears_previous_session() {
         1
     );
 
-    let next_day = MinuteCandle {
-        security: Security::new(Market::Us, "AAPL"),
-        trading_date: TradingDate {
-            year: 2026,
-            month: 7,
-            day: 11,
-        },
-        minute_index: 0,
-        open: 110.0,
-        high: 112.0,
-        low: 109.0,
-        close: 111.0,
-        volume: None,
-        is_blank: false,
-    };
-    engine.ingest_update(next_day);
+    engine.ingest_update(candle_d2("AAPL", 0, 110.0, 111.0, false));
     let strip = engine.strip_for(&Security::new(Market::Us, "AAPL"), 10);
     assert_eq!(strip.visible_cells.len(), 1);
     assert_eq!(
@@ -402,7 +469,7 @@ fn new_trading_date_clears_previous_session() {
 }
 
 #[test]
-fn mixed_date_history_does_not_merge_sessions() {
+fn mixed_date_history_is_rejected() {
     let mut engine = test_engine();
     let sec = Security::new(Market::Us, "AAPL");
     engine.track_symbol(sec.clone());
@@ -411,35 +478,26 @@ fn mixed_date_history_does_not_merge_sessions() {
         sec,
         vec![
             candle("AAPL", 0, 100.0, 101.0, false),
-            MinuteCandle {
-                security: Security::new(Market::Us, "AAPL"),
-                trading_date: TradingDate {
-                    year: 2026,
-                    month: 7,
-                    day: 11,
-                },
-                minute_index: 0,
-                open: 110.0,
-                high: 112.0,
-                low: 109.0,
-                close: 111.0,
-                volume: None,
-                is_blank: false,
-            },
+            candle_d2("AAPL", 0, 110.0, 111.0, false),
         ],
     );
+    // Mixed dates rejected — no state changed
     let strip = engine.strip_for(&Security::new(Market::Us, "AAPL"), 10);
-    assert_eq!(strip.visible_cells.len(), 1);
+    assert!(strip.visible_cells.is_empty());
 }
 
+// ── missing 0930 open ───────────────────────────────────────────────
+
 #[test]
-fn does_not_use_previous_close() {
+fn missing_minute_0_open_means_no_rs() {
     let mut engine = test_engine();
     let sec = Security::new(Market::Us, "AAPL");
     engine.track_symbol(sec.clone());
     setup_benchmark(&mut engine, 500.0);
-    engine.ingest_history(sec, vec![candle("AAPL", 0, 100.0, 110.0, false)]);
-    let v = engine.latest_value(&Security::new(Market::Us, "AAPL"));
-    assert!(v.is_some());
-    assert!(v.unwrap().abs() > 1.0);
+    // No minute 0 candle — all RS should be incomplete
+    engine.ingest_history(sec, vec![candle("AAPL", 1, 100.0, 101.0, false)]);
+    let strip = engine.strip_for(&Security::new(Market::Us, "AAPL"), 10);
+    for cell in &strip.visible_cells {
+        assert!(cell.level.is_none(), "should have no level without open");
+    }
 }

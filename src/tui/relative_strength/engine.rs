@@ -47,6 +47,7 @@ impl RelativeStrengthEngine {
     }
 
     /// Ingest initial K_1M history for a security.
+    /// All candles must share the same trading_date. Mixed dates are rejected.
     /// Sorted, deduplicated by minute_index (latest wins for duplicates).
     /// Recomputes affected RS points after insertion.
     pub fn ingest_history(
@@ -67,6 +68,19 @@ impl RelativeStrengthEngine {
             })
             .collect();
 
+        if sorted.is_empty() {
+            return;
+        }
+
+        // Reject mixed trading dates
+        let first_date = sorted[0].trading_date;
+        if !sorted
+            .iter()
+            .all(|c| time::date_key(c.trading_date) == time::date_key(first_date))
+        {
+            return;
+        }
+
         sorted.sort_by_key(|c| c.minute_index);
         sorted.dedup_by(|a, b| {
             if a.minute_index == b.minute_index {
@@ -77,8 +91,8 @@ impl RelativeStrengthEngine {
             }
         });
 
+        self.handle_trading_date(first_date);
         for candle in sorted {
-            self.handle_trading_date(candle.trading_date);
             self.insert_candle(security.clone(), candle);
         }
 
@@ -249,6 +263,9 @@ impl RelativeStrengthEngine {
     }
 
     /// Produce the trailing heat strip for a symbol.
+    /// Spans minute 0 through the highest observed minute index.
+    /// Missing/blank/incomplete minutes are represented by gap-quality cells.
+    /// Future minutes after the highest observed minute are omitted.
     pub fn strip_for(
         &self,
         security: &Security,
@@ -265,22 +282,45 @@ impl RelativeStrengthEngine {
             }
         };
 
-        let present_cells: Vec<&RelativeStrengthCell> =
-            state.cells.iter().filter_map(|c| c.as_ref()).collect();
-
-        let start = present_cells.len().saturating_sub(visible_count);
-
-        let visible: Vec<HeatRenderCell> = present_cells
+        let highest = state
+            .cells
             .iter()
-            .skip(start)
-            .map(|c| HeatRenderCell {
-                level: c.level,
-                quality: c.quality,
-                is_gap: c.quality != CellQuality::Complete,
+            .enumerate()
+            .rev()
+            .find_map(|(i, c)| c.as_ref().map(|_| i))
+            .unwrap_or(0);
+
+        if highest == 0 && state.cells[0].is_none() {
+            return RelativeStrengthHeatStrip {
+                visible_cells: Vec::new(),
+                latest_value_pp: None,
+                latest_quality: None,
+            };
+        }
+
+        let full_range: Vec<HeatRenderCell> = (0..=highest)
+            .map(|i| {
+                if let Some(cell) = state.cells[i].as_ref() {
+                    HeatRenderCell {
+                        level: cell.level,
+                        quality: cell.quality,
+                        is_gap: cell.quality != CellQuality::Complete,
+                    }
+                } else {
+                    HeatRenderCell {
+                        level: None,
+                        quality: CellQuality::MissingBoth,
+                        is_gap: true,
+                    }
+                }
             })
             .collect();
 
-        let latest = present_cells.last();
+        let start = full_range.len().saturating_sub(visible_count);
+        let visible: Vec<HeatRenderCell> = full_range.into_iter().skip(start).collect();
+
+        let latest = state.cells[highest].as_ref();
+
         RelativeStrengthHeatStrip {
             visible_cells: visible,
             latest_value_pp: latest.and_then(|c| c.value_pp),
