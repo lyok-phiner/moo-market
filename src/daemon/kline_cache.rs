@@ -41,9 +41,16 @@ impl KlineCache {
             series: HashMap::new(),
         }
     }
+}
 
-    /// Insert or update a candle. If a candle with the same `time_key` already
-    /// exists it is replaced in place; otherwise it is appended.
+impl Default for KlineCache {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl KlineCache {
+    /// Insert or update a candle.
     /// Returns the number of entries after insertion.
     pub fn upsert(&mut self, security: Security, interval: KlinePeriod, candle: KlineCandle) {
         let key = (security, interval);

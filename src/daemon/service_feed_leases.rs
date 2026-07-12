@@ -14,11 +14,6 @@ use super::DaemonService;
 impl DaemonService {
     pub async fn register_core_symbols(&self, symbols: &[Security]) -> Result<usize, MooError> {
         for security in symbols {
-            tracing::debug!(
-                symbol = %crate::api::helpers::format_symbol(security),
-                owner = "CoreSymbols",
-                "core BasicQuote lease acquisition requested"
-            );
             self.ensure_symbol_feeds_for_impl(
                 FeedLeaseOwner::CoreSymbols,
                 security.clone(),
@@ -30,9 +25,7 @@ impl DaemonService {
         Ok(symbols.len())
     }
 
-    /// Ensure K_1M feed leases for relative-strength benchmark tracking.
-    /// Uses `FeedLeaseOwner::RelativeStrength` to distinguish from IPC-backed
-    /// candle leases. Returns the number of new leases acquired.
+    /// Ensure K_1M RelativeStrength leases via Qot_GetKL(390).
     pub async fn register_relative_strength_kline_feeds(
         &self,
         symbols: &[Security],
@@ -45,9 +38,24 @@ impl DaemonService {
                 FeedLeaseOwner::RelativeStrength,
                 security.clone(),
                 vec![feed.clone()],
-                true,
+                false,
             )
             .await?;
+            let key = (security.clone(), KlinePeriod::Min1);
+            if !self.inner.lock().await.candles_cache.contains_key(&key) {
+                match self
+                    .client
+                    .get_candles(security.clone(), KlinePeriod::Min1, 390)
+                    .await
+                {
+                    Ok(r) => {
+                        self.inner.lock().await.candles_cache.insert(key, r);
+                    }
+                    Err(err) => {
+                        tracing::warn!(%err, sym=%crate::api::helpers::format_symbol(security), "K_1M GetKL failed")
+                    }
+                }
+            }
         }
         Ok(symbols.len())
     }

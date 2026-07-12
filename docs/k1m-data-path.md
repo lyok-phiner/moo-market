@@ -4,14 +4,15 @@
 
 This document describes the daemon/OpenD K_1M data path for the relative-strength heatmap.
 
-## Official API mapping
+## Official protocol IDs
 
 | Operation | Protocol ID | Description |
 |---|---|---|
 | Qot_Sub | 3001 | Subscribe to `SubType_KL_1Min` |
-| Qot_GetKL | 3110 | Initial history retrieval (requires prior subscription) |
-| Qot_UpdateKL | 3111 | Real-time push updates |
-| Qot_GetSubInfo | 3004 | Subscription reconciliation (diagnostic) |
+| Qot_GetSubInfo | 3003 | Subscription reconciliation (diagnostic) |
+| Qot_GetKL | 3110 | Subscribed real-time K-line history (requires prior subscription, max 1000) |
+| Qot_UpdateKL | 3111 | Real-time K-line push updates |
+| Qot_RequestHistoryKL | 3103 | Historical K-line API (different quota, not used for RS initialization) |
 
 ## Subscription-before-GetKL
 
@@ -21,13 +22,22 @@ OpenD requires an active K_1M subscription before calling `Qot_GetKL`. The daemo
 
 `FeedLeaseOwner::RelativeStrength` is a dedicated owner for K_1M leases. It coexists with `Session(SubscriberId)` and `CoreSymbols` in the `FeedLeaseTable`. Multiple owners sharing the same `(Security, KlinePeriod::Min1)` deduplicate to one upstream subscription.
 
-## GetKL
+## Initialization workflow
 
-Maximum 1000 candles per request. For relative strength, 390 is the default (one full RTH session). The `Qot_GetKL` protocol (3110) is used. The existing `get_kline()` function in `src/opend/get_kline.rs` handles the request/response cycle.
+```text
+1. Push routers started (start_push_routers)
+2. register_relative_strength_kline_feeds called
+3. ensure_symbol_feeds_for_impl → lease + OpenD subscribe
+4. Qot_GetKL(390) → subscribed real-time history
+5. Seed candles_cache + kline_cache
+6. Qot_UpdateKL pushes incrementally update both caches
+```
+
+Steps 1-3 ensure the subscription exists. Step 4 uses the **subscribed real-time GetKL path** (protocol 3110), NOT the historical `RequestHistoryKL` path (3103). GetKL returns subscribed real-time candlesticks; it requires a prior subscription.
 
 ## UpdateKL push
 
-Protocol 3007 (Qot_UpdateKL). Decoded in `src/opend/subscribe.rs` via `decode_kline_push()`. Routed through `run_kline_push_listener` in `fanout.rs` to `Inner::route_kline()` in `service_fanout.rs`. For K_1M, results are stored in both `candles_cache` (formatted `CandleView`) and `kline_cache` (normalized `KlineCandle`).
+Protocol 3111. Routed through `run_kline_push_listener` in `fanout.rs` to `Inner::route_kline()` in `service_fanout.rs`. For K_1M, results are stored in both `candles_cache` (formatted `CandleView`) and `kline_cache` (normalized `KlineCandle`).
 
 ## Cache semantics
 
@@ -37,17 +47,9 @@ Protocol 3007 (Qot_UpdateKL). Decoded in `src/opend/subscribe.rs` via `decode_kl
 - Same-minute pushes replace existing entries
 - Seeds from GetKL and UpdateKL
 
-## Initialization workflow
-
-1. Push routers started (`start_push_routers`)
-2. Relative strength K_1M leases acquired via `register_relative_strength_kline_feeds`
-3. `ensure_kline_opend_subscription` handles OpenD subscribe
-4. `refresh_candles_cache_if_missing` calls `request_history_kline` (3103) for history
-5. UpdateKL pushes incrementally update cache
-
 ## Restart behavior
 
-K_1M leases are NOT persisted to disk in Phase 325. On daemon restart, the relative-strength feature must re-acquire leases and re-fetch history. The `kline_cache` is in-memory only.
+K_1M leases are NOT persisted in Phase 325. On daemon restart, the relative-strength feature must re-acquire leases and re-fetch history via `register_relative_strength_kline_feeds`. The `kline_cache` is in-memory only.
 
 ## RTH boundary
 
@@ -55,4 +57,4 @@ The daemon remains a generic K_1M transport/cache. The TUI relative-strength lay
 
 ## Future IPC integration
 
-A future phase will expose K_1M data through a new `IpcRequest::GetKlineCandles` or similar IPC message, returning normalized `KlineCandle` entries to the TUI for relative-strength calculation.
+A future phase will expose K_1M data through a new IPC message, returning normalized `KlineCandle` entries to the TUI for relative-strength calculation.
