@@ -91,6 +91,49 @@ fn mutation_group_mismatch_does_not_modify_snapshot() {
 }
 
 #[test]
+fn mutation_group_resolution_distinguishes_state() {
+    let snapshot = build_snapshot(group(), vec![security("NOW")], Instant::now(), 1).unwrap();
+    assert_eq!(
+        WatchlistMembershipState::Ready(snapshot.clone())
+            .mutation_group()
+            .unwrap(),
+        &group()
+    );
+    assert_eq!(
+        WatchlistMembershipState::Loading {
+            last_snapshot: None
+        }
+        .mutation_group()
+        .unwrap_err(),
+        WatchlistMutationPreconditionError::Loading
+    );
+    assert_eq!(
+        WatchlistMembershipState::Unconfigured
+            .mutation_group()
+            .unwrap_err(),
+        WatchlistMutationPreconditionError::Unconfigured
+    );
+    assert_eq!(
+        WatchlistMembershipState::Error {
+            last_snapshot: None,
+            message: "offline".into(),
+        }
+        .mutation_group()
+        .unwrap_err(),
+        WatchlistMutationPreconditionError::RefreshFailed
+    );
+    assert_eq!(
+        WatchlistMembershipState::Error {
+            last_snapshot: Some(snapshot),
+            message: "offline".into(),
+        }
+        .mutation_group()
+        .unwrap(),
+        &group()
+    );
+}
+
+#[test]
 fn thousand_symbol_lookup_is_constant_set_lookup() {
     let symbols = (0..1000).map(|i| security(&format!("S{i}"))).collect();
     let snapshot = build_snapshot(group(), symbols, Instant::now(), 1).unwrap();

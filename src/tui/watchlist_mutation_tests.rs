@@ -4,6 +4,10 @@ fn test_symbol() -> Security {
     Security::new(crate::Market::Us, "TEST")
 }
 
+fn group(name: &str) -> WatchlistGroupName {
+    WatchlistGroupName::new(name).unwrap()
+}
+
 // ── classify_transport_error ──────────────────────────────────────
 
 #[test]
@@ -143,7 +147,13 @@ fn valid_response_returns_group_name() {
         operation: WatchlistModifyOperation::Add,
         symbols: vec![sym.clone()],
     };
-    let result = validate_success_response(&resp, 100, &sym, WatchlistModifyOperation::Add);
+    let result = validate_success_response(
+        &resp,
+        100,
+        &sym,
+        &group("TestGroup"),
+        WatchlistModifyOperation::Add,
+    );
     assert_eq!(result.unwrap().as_str(), "TestGroup");
 }
 
@@ -157,7 +167,13 @@ fn request_id_mismatch_returns_protocol_mismatch() {
         operation: WatchlistModifyOperation::Add,
         symbols: vec![sym.clone()],
     };
-    let result = validate_success_response(&resp, 100, &sym, WatchlistModifyOperation::Add);
+    let result = validate_success_response(
+        &resp,
+        100,
+        &sym,
+        &group("RustTest"),
+        WatchlistModifyOperation::Add,
+    );
     assert!(matches!(
         result,
         Err(WatchlistMutationOutcome::ProtocolMismatch { .. })
@@ -174,7 +190,13 @@ fn operation_mismatch_returns_protocol_mismatch() {
         operation: WatchlistModifyOperation::MoveOut,
         symbols: vec![sym.clone()],
     };
-    let result = validate_success_response(&resp, 100, &sym, WatchlistModifyOperation::Add);
+    let result = validate_success_response(
+        &resp,
+        100,
+        &sym,
+        &group("RustTest"),
+        WatchlistModifyOperation::Add,
+    );
     assert!(matches!(
         result,
         Err(WatchlistMutationOutcome::ProtocolMismatch { .. })
@@ -192,7 +214,13 @@ fn symbol_mismatch_returns_protocol_mismatch() {
         operation: WatchlistModifyOperation::Add,
         symbols: vec![other_sym],
     };
-    let result = validate_success_response(&resp, 100, &sym, WatchlistModifyOperation::Add);
+    let result = validate_success_response(
+        &resp,
+        100,
+        &sym,
+        &group("RustTest"),
+        WatchlistModifyOperation::Add,
+    );
     assert!(matches!(
         result,
         Err(WatchlistMutationOutcome::ProtocolMismatch { .. })
@@ -206,7 +234,13 @@ fn watchlist_error_response_returns_remote_error() {
         request_id: Some(100),
         message: "group not found".into(),
     };
-    let result = validate_success_response(&resp, 100, &sym, WatchlistModifyOperation::Add);
+    let result = validate_success_response(
+        &resp,
+        100,
+        &sym,
+        &group("RustTest"),
+        WatchlistModifyOperation::Add,
+    );
     assert!(matches!(
         result,
         Err(WatchlistMutationOutcome::RemoteError { .. })
@@ -259,6 +293,7 @@ fn worker_connect_failure_emits_connection_lost() {
     let cmd = WatchlistMutationCommand {
         request_id: 1,
         symbol: test_symbol(),
+        group_name: group("RustTest"),
         operation: WatchlistModifyOperation::Add,
         socket_path: "/tmp/moo-nonexistent-socket-335".into(),
     };
@@ -302,6 +337,7 @@ fn worker_read_eof_emits_connection_lost() {
     let cmd = WatchlistMutationCommand {
         request_id: 2,
         symbol: test_symbol(),
+        group_name: group("RustTest"),
         operation: WatchlistModifyOperation::Add,
         socket_path: sock_str,
     };
@@ -350,6 +386,7 @@ fn worker_decode_failure_emits_protocol_mismatch() {
     let cmd = WatchlistMutationCommand {
         request_id: 3,
         symbol: test_symbol(),
+        group_name: group("RustTest"),
         operation: WatchlistModifyOperation::Add,
         socket_path: sock_str,
     };
@@ -403,6 +440,7 @@ fn worker_remote_error_emits_remote_error() {
     let cmd = WatchlistMutationCommand {
         request_id: 4,
         symbol: test_symbol(),
+        group_name: group("RustTest"),
         operation: WatchlistModifyOperation::Add,
         socket_path: sock_str,
     };
@@ -458,6 +496,7 @@ fn worker_success_emits_success_with_group_name() {
     let cmd = WatchlistMutationCommand {
         request_id: 5,
         symbol: sym,
+        group_name: group("MyGroup"),
         operation: WatchlistModifyOperation::Add,
         socket_path: sock_str,
     };

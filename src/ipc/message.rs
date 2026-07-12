@@ -146,6 +146,7 @@ pub enum IpcRequest {
     },
     ModifyConfiguredWatchlist {
         request_id: Option<u64>,
+        group_name: WatchlistGroupName,
         operation: WatchlistModifyOperation,
         symbols: Vec<Security>,
     },

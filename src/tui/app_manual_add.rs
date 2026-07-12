@@ -75,7 +75,7 @@ impl App {
             return;
         }
         self.close_manual_add();
-        self.watchlist_mutation_for(security, crate::WatchlistModifyOperation::Add);
+        self.watchlist_mutation_for(security, crate::WatchlistModifyOperation::Add, "manual");
     }
 
     fn close_manual_add(&mut self) {

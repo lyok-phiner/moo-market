@@ -24,6 +24,7 @@ fn configured_watchlist_sec_request_round_trip() {
 fn modify_configured_watchlist_request_round_trip() {
     let req = moo::IpcMessage::Request(moo::IpcRequest::ModifyConfiguredWatchlist {
         request_id: Some(3),
+        group_name: moo::WatchlistGroupName::new("RustTest").unwrap(),
         operation: moo::WatchlistModifyOperation::Add,
         symbols: vec![moo::Security::new(moo::Market::Us, "AAPL")],
     });

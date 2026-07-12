@@ -126,17 +126,13 @@ pub(super) async fn handle_modify_configured_watchlist(
     outbound: &mpsc::Sender<IpcMessage>,
     service: &DaemonService,
     request_id: Option<u64>,
+    group_name: crate::WatchlistGroupName,
     operation: crate::WatchlistModifyOperation,
     symbols: Vec<Security>,
 ) -> Result<(), MooError> {
-    let group = service.configured_watchlist_group().await;
-    let Some(group) = group else {
-        return send_watchlist_error(outbound, request_id, MooError::WatchlistGroupNotConfigured)
-            .await;
-    };
     match service
         .modify_watchlist_foundation(crate::ModifyWatchlistRequest {
-            group_name: group,
+            group_name,
             operation,
             symbols,
         })

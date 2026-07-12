@@ -382,11 +382,14 @@ pub(crate) async fn handle_request(
         }
         IpcRequest::ModifyConfiguredWatchlist {
             request_id,
+            group_name,
             operation,
             symbols,
         } => {
-            handle_modify_configured_watchlist(outbound, service, request_id, operation, symbols)
-                .await
+            handle_modify_configured_watchlist(
+                outbound, service, request_id, group_name, operation, symbols,
+            )
+            .await
         }
         IpcRequest::GetUsFiveMinuteGainers { request_id } => {
             handle_get_us_five_minute_gainers(outbound, service, request_id).await

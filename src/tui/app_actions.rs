@@ -191,14 +191,26 @@ impl App {
             );
             return;
         };
-        self.watchlist_mutation_for(security, operation);
+        self.watchlist_mutation_for(security, operation, "selected");
     }
 
     pub(super) fn watchlist_mutation_for(
         &mut self,
         security: crate::Security,
         operation: crate::WatchlistModifyOperation,
+        mutation_source: &'static str,
     ) {
+        let group_name = match self.membership.mutation_group() {
+            Ok(group) => group.clone(),
+            Err(error) => {
+                self.publish_status(
+                    UiMessageSeverity::Warning,
+                    UiMessageSource::WatchlistMutation,
+                    error.to_string(),
+                );
+                return;
+            }
+        };
         if self.wl_pending.is_some() {
             self.publish_status(
                 UiMessageSeverity::Warning,
@@ -209,10 +221,20 @@ impl App {
         }
         let request_id = self.wl_allocator.next_id();
         let socket = self.client.socket_path().to_string();
+        tracing::info!(
+            watchlist_group_state = ?self.membership,
+            watchlist_group_name = group_name.as_str(),
+            mutation_source,
+            mutation_symbol = %crate::api::helpers::format_symbol(&security),
+            mutation_request_group = group_name.as_str(),
+            membership_generation = self.membership_generation,
+            "dispatching watchlist mutation"
+        );
         let symbol_label = crate::api::helpers::format_symbol(&security);
         let cmd = crate::tui::watchlist_mutation::WatchlistMutationCommand {
             request_id,
             symbol: security.clone(),
+            group_name: group_name.clone(),
             operation,
             socket_path: socket,
         };
@@ -220,6 +242,7 @@ impl App {
             self.wl_pending = Some(crate::tui::watchlist_mutation::PendingWatchlistMutation {
                 request_id,
                 symbol: security.clone(),
+                group_name: group_name.clone(),
                 operation,
             });
             self.publish_status(
@@ -227,9 +250,9 @@ impl App {
                 UiMessageSource::WatchlistMutation,
                 match operation {
                     crate::WatchlistModifyOperation::Add => {
-                        format!("Adding {symbol_label} to watchlist…")
+                        format!("Adding {symbol_label} to {}…", group_name.as_str())
                     }
-                    _ => format!("Removing {symbol_label} from watchlist…"),
+                    _ => format!("Removing {symbol_label} from {}…", group_name.as_str()),
                 },
             );
         } else {

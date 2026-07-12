@@ -31,6 +31,7 @@ impl RequestIdAllocator {
 pub(super) struct WatchlistMutationCommand {
     pub request_id: u64,
     pub symbol: Security,
+    pub group_name: WatchlistGroupName,
     pub operation: WatchlistModifyOperation,
     pub socket_path: String,
 }
@@ -40,6 +41,7 @@ pub(super) struct WatchlistMutationCommand {
 pub(super) struct PendingWatchlistMutation {
     pub request_id: u64,
     pub symbol: Security,
+    pub group_name: WatchlistGroupName,
     pub operation: WatchlistModifyOperation,
 }
 
@@ -186,6 +188,7 @@ fn validate_success_response(
     response: &IpcResponse,
     request_id: u64,
     expected_symbol: &Security,
+    expected_group: &WatchlistGroupName,
     expected_op: WatchlistModifyOperation,
 ) -> Result<WatchlistGroupName, WatchlistMutationOutcome> {
     match response {
@@ -199,6 +202,16 @@ fn validate_success_response(
                 return Err(WatchlistMutationOutcome::ProtocolMismatch {
                     request_id,
                     detail: format!("request_id mismatch: expected {request_id}, got {resp_id:?}"),
+                });
+            }
+            if group_name != expected_group {
+                return Err(WatchlistMutationOutcome::ProtocolMismatch {
+                    request_id,
+                    detail: format!(
+                        "group mismatch: expected {}, got {}",
+                        expected_group.as_str(),
+                        group_name.as_str()
+                    ),
                 });
             }
             if *operation != expected_op {
@@ -262,6 +275,7 @@ pub(super) fn start_mutation_worker(
             let codec = JsonIpcCodec;
             let request_id = cmd.request_id;
             let operation = cmd.operation;
+            let group_name = cmd.group_name;
             let path = cmd.socket_path;
             let sym_inner = cmd.symbol.clone();
             let sym_timeout = cmd.symbol;
@@ -277,6 +291,7 @@ pub(super) fn start_mutation_worker(
                         &codec,
                         IpcRequest::ModifyConfiguredWatchlist {
                             request_id: Some(request_id),
+                            group_name: group_name.clone(),
                             operation,
                             symbols: vec![sym_inner.clone()],
                         },
@@ -284,7 +299,11 @@ pub(super) fn start_mutation_worker(
                     .await;
                     match resp {
                         Ok(response) => match validate_success_response(
-                            &response, request_id, &sym_inner, operation,
+                            &response,
+                            request_id,
+                            &sym_inner,
+                            &group_name,
+                            operation,
                         ) {
                             Ok(group_name) => WatchlistMutationOutcome::Success {
                                 request_id,

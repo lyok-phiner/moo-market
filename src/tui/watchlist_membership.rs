@@ -30,6 +30,23 @@ pub struct WatchlistMembershipSnapshot {
     pub generation: u64,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WatchlistMutationPreconditionError {
+    Loading,
+    Unconfigured,
+    RefreshFailed,
+}
+
+impl std::fmt::Display for WatchlistMutationPreconditionError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Loading => "Watchlist group is still loading",
+            Self::Unconfigured => "No configured Watchlist group was found",
+            Self::RefreshFailed => "Watchlist group refresh failed; retry with u",
+        })
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum WatchlistMembershipState {
     Unconfigured,
@@ -69,6 +86,29 @@ impl WatchlistMembershipState {
                 }
             }
             _ => MembershipView::Unknown,
+        }
+    }
+
+    pub fn mutation_group(
+        &self,
+    ) -> Result<&WatchlistGroupName, WatchlistMutationPreconditionError> {
+        match self {
+            Self::Ready(snapshot) | Self::Stale(snapshot) => Ok(&snapshot.group_name),
+            Self::Loading {
+                last_snapshot: Some(snapshot),
+            }
+            | Self::Error {
+                last_snapshot: Some(snapshot),
+                ..
+            } => Ok(&snapshot.group_name),
+            Self::Loading {
+                last_snapshot: None,
+            } => Err(WatchlistMutationPreconditionError::Loading),
+            Self::Unconfigured => Err(WatchlistMutationPreconditionError::Unconfigured),
+            Self::Error {
+                last_snapshot: None,
+                ..
+            } => Err(WatchlistMutationPreconditionError::RefreshFailed),
         }
     }
 
