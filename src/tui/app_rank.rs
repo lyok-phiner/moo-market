@@ -1,6 +1,6 @@
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use super::{App, PeriodRankPanelState, RankMovement, RANK_REFRESH_INTERVAL_MS};
+use super::{App, PeriodRankPanelState, RankMovement, RANK_REFRESH_INTERVAL};
 use crate::{PeriodRankResult, Security};
 
 impl App {
@@ -21,12 +21,12 @@ impl App {
         )
     }
     pub fn rank_symbol_is_watchlist_member(&self, security: &Security) -> bool {
-        let label = format_security(security);
+        let label = crate::api::helpers::format_symbol(security);
         self.current_model()
             .is_some_and(|model| model.rows.iter().any(|row| row.symbol == label))
     }
     pub fn rank_symbol_is_live(&self, security: &Security) -> bool {
-        let label = format_security(security);
+        let label = crate::api::helpers::format_symbol(security);
         self.current_model().is_some_and(|model| {
             model.rows.iter().any(|row| {
                 row.symbol == label && row.live_state == crate::tui::model::LiveRowState::Live
@@ -83,8 +83,7 @@ impl App {
             Ok(result) => self.commit_period_rank_success(result, now),
             Err(error) => self.period_rank.record_error(error),
         }
-        self.period_rank_next_refresh_at =
-            Some(now + Duration::from_millis(RANK_REFRESH_INTERVAL_MS));
+        self.period_rank_next_refresh_at = Some(now + RANK_REFRESH_INTERVAL);
     }
     pub(super) fn refresh_period_rank_if_due(&mut self) {
         if !self.period_rank_refresh_in_flight
@@ -95,14 +94,4 @@ impl App {
             self.refresh_period_rank_now();
         }
     }
-}
-
-fn format_security(security: &Security) -> String {
-    let market = match &security.market {
-        crate::Market::Us => "US",
-        crate::Market::Hk => "HK",
-        crate::Market::Cn => "CN",
-        crate::Market::Unknown(value) => value,
-    };
-    format!("{market}.{}", security.code)
 }

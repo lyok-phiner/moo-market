@@ -138,9 +138,42 @@ fn renderers_use_shared_security_formatter() {
         "src/tui/render_rank.rs",
         "src/tui/app_live.rs",
         "src/tui/app_reload.rs",
+        "src/tui/app_rank.rs",
         "src/tui/data_integrity.rs",
         "src/tui/live_diagnostics.rs",
     ] {
         assert!(!read(path).contains("fn format_symbol("), "{path}");
+        assert!(!read(path).contains("fn format_security("), "{path}");
     }
+}
+
+#[test]
+fn rs_session_times_have_single_production_authority() {
+    let policy = read("src/daemon/rs_cache_readiness.rs");
+    for authority in [
+        "OPENING_AUCTION_START_SECONDS",
+        "REGULAR_OPEN_SECONDS",
+        "REGULAR_CLOSE_SECONDS",
+        "CLOSING_GRACE_END_SECONDS",
+        "OFFICIAL_OPEN_TIME",
+        "OPEND_END_LABELED_OPEN_TIME",
+        "HALF_DAY_COMPLETION_TIME",
+        "FULL_DAY_COMPLETION_TIME",
+        "EASTERN_SESSION_WINDOWS",
+    ] {
+        assert!(policy.contains(authority), "{authority}");
+    }
+    assert!(!policy.contains("9 * 3_600"));
+    assert!(!policy.contains("16 * 3_600"));
+}
+
+#[test]
+fn rank_refresh_and_theme_feedback_durations_have_single_authorities() {
+    let rank = read("src/tui/period_rank.rs");
+    let rank_app = read("src/tui/app_rank.rs");
+    let app = read("src/tui/app.rs");
+    assert!(rank.contains("pub const RANK_REFRESH_INTERVAL: Duration"));
+    assert!(!rank_app.contains("Duration::from_secs(5)"));
+    assert!(app.contains("const THEME_FEEDBACK_TTL: Duration"));
+    assert_eq!(app.matches("Duration::from_secs(2)").count(), 1);
 }

@@ -470,7 +470,7 @@ fn workflow_preserves_live_first_boundary_and_no_auto_subscription_from_rank() {
     assert!(!workflow.contains("IpcRequest"));
     assert!(!rank_render.contains("load_us_five_minute_gainers"));
     assert!(!rank_render.contains("EnsureSymbolFeeds"));
-    assert!(app_rank.contains("RANK_REFRESH_INTERVAL_MS"));
+    assert!(app_rank.contains("RANK_REFRESH_INTERVAL"));
     assert!(!app_rank.contains("GetSnapshot"));
     assert!(!live.contains("PeriodRank"));
     assert!(!app_rank.contains("start_live_watchlist_updates"));

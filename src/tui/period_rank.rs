@@ -5,7 +5,7 @@ use std::{
 
 use crate::{PeriodRankResult, Security};
 
-pub const RANK_REFRESH_INTERVAL_MS: u64 = 5_000;
+pub const RANK_REFRESH_INTERVAL: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RankMovement {
@@ -165,7 +165,7 @@ fn countdown(deadline: Option<Instant>, now: Instant) -> u64 {
     deadline.map_or(0, |d| {
         d.saturating_duration_since(now)
             .as_secs()
-            .min(Duration::from_millis(RANK_REFRESH_INTERVAL_MS).as_secs())
+            .min(RANK_REFRESH_INTERVAL.as_secs())
     })
 }
 fn hhmmss(secs: u64) -> String {
@@ -252,6 +252,6 @@ mod tests {
 
     #[test]
     fn rank_refresh_still_5_seconds() {
-        assert_eq!(RANK_REFRESH_INTERVAL_MS, 5_000);
+        assert_eq!(RANK_REFRESH_INTERVAL, Duration::from_secs(5));
     }
 }

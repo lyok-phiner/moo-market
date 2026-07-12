@@ -2,6 +2,33 @@ use std::collections::VecDeque;
 
 use crate::{daemon::kline_cache::KlineCandle, MarketStateKind, Security};
 
+const SECONDS_PER_MINUTE: u64 = 60;
+const SECONDS_PER_HOUR: u64 = 3_600;
+const SECONDS_PER_DAY: u64 = 86_400;
+const OPENING_AUCTION_START_SECONDS: u64 = 9 * SECONDS_PER_HOUR + 25 * SECONDS_PER_MINUTE;
+const REGULAR_OPEN_SECONDS: u64 = 9 * SECONDS_PER_HOUR + 30 * SECONDS_PER_MINUTE;
+const REGULAR_CLOSE_SECONDS: u64 = 16 * SECONDS_PER_HOUR;
+const CLOSING_GRACE_END_SECONDS: u64 = REGULAR_CLOSE_SECONDS + 5 * SECONDS_PER_MINUTE;
+const OFFICIAL_OPEN_TIME: &str = " 09:30:00";
+const OPEND_END_LABELED_OPEN_TIME: &str = " 09:31:00";
+const HALF_DAY_COMPLETION_TIME: &str = " 13:00:00";
+const FULL_DAY_COMPLETION_TIME: &str = " 16:00:00";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EasternSessionWindows {
+    pub opening_auction_start_seconds: u64,
+    pub regular_open_seconds: u64,
+    pub regular_close_seconds: u64,
+    pub closing_grace_end_seconds: u64,
+}
+
+pub const EASTERN_SESSION_WINDOWS: EasternSessionWindows = EasternSessionWindows {
+    opening_auction_start_seconds: OPENING_AUCTION_START_SECONDS,
+    regular_open_seconds: REGULAR_OPEN_SECONDS,
+    regular_close_seconds: REGULAR_CLOSE_SECONDS,
+    closing_grace_end_seconds: CLOSING_GRACE_END_SECONDS,
+};
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RsCacheSession {
     Active { trading_date: String },
@@ -46,16 +73,20 @@ impl EasternSessionContext {
 pub fn eastern_session_context(now_secs: u64) -> EasternSessionContext {
     let et = crate::daemon::runtime_policy::utc_to_et_timestamp(now_secs);
     let date = crate::daemon::runtime_policy::unix_to_ymd(et);
-    let days = et / 86_400;
+    let days = et / SECONDS_PER_DAY;
     let weekday = (days + 4) % 7;
-    let seconds = et % 86_400;
+    let seconds = et % SECONDS_PER_DAY;
+    let windows = EASTERN_SESSION_WINDOWS;
     let boundary = if !(1..=5).contains(&weekday) {
         EasternSessionBoundary::SafelyInactive
-    } else if (9 * 3_600 + 25 * 60..9 * 3_600 + 30 * 60).contains(&seconds) {
+    } else if (windows.opening_auction_start_seconds..windows.regular_open_seconds)
+        .contains(&seconds)
+    {
         EasternSessionBoundary::PotentialOpeningAuction
-    } else if (9 * 3_600 + 30 * 60..16 * 3_600).contains(&seconds) {
+    } else if (windows.regular_open_seconds..windows.regular_close_seconds).contains(&seconds) {
         EasternSessionBoundary::RegularSession
-    } else if (16 * 3_600..=16 * 3_600 + 5 * 60).contains(&seconds) {
+    } else if (windows.regular_close_seconds..=windows.closing_grace_end_seconds).contains(&seconds)
+    {
         EasternSessionBoundary::PotentialClosingAuction
     } else {
         EasternSessionBoundary::SafelyInactive
@@ -64,9 +95,9 @@ pub fn eastern_session_context(now_secs: u64) -> EasternSessionContext {
         date,
         time: format!(
             "{:02}:{:02}:{:02}",
-            seconds / 3_600,
-            seconds % 3_600 / 60,
-            seconds % 60
+            seconds / SECONDS_PER_HOUR,
+            seconds % SECONDS_PER_HOUR / SECONDS_PER_MINUTE,
+            seconds % SECONDS_PER_MINUTE
         ),
         boundary,
     }
@@ -183,9 +214,9 @@ fn date_part(time_key: &str) -> Option<&str> {
 }
 
 fn is_open_boundary(time_key: &str) -> bool {
-    time_key.ends_with(" 09:30:00") || time_key.ends_with(" 09:31:00")
+    time_key.ends_with(OFFICIAL_OPEN_TIME) || time_key.ends_with(OPEND_END_LABELED_OPEN_TIME)
 }
 
 fn is_session_end(time_key: &str) -> bool {
-    time_key.ends_with(" 13:00:00") || time_key.ends_with(" 16:00:00")
+    time_key.ends_with(HALF_DAY_COMPLETION_TIME) || time_key.ends_with(FULL_DAY_COMPLETION_TIME)
 }

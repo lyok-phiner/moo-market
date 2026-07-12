@@ -7,9 +7,7 @@ use super::{
         GroupPickerState, LoadedViewModel, MainPanelFocus, SelectedSymbolDetail,
         TuiSecondaryFeedDetail, WatchlistContext, WatchlistFocus,
     },
-    period_rank::{
-        PeriodRankPanelState, PeriodRankWorkflow, RankMovement, RANK_REFRESH_INTERVAL_MS,
-    },
+    period_rank::{PeriodRankPanelState, PeriodRankWorkflow, RankMovement, RANK_REFRESH_INTERVAL},
     preferences::{TuiUiPreferences, CURRENT_TUI_PREFS_VERSION},
     price_flash::{PriceFlashDirection, PriceFlashState},
     relative_strength::RelativeStrengthFeatureState,
@@ -22,6 +20,7 @@ use std::io;
 use std::time::{Duration, Instant};
 const SECONDARY_FEED_REFRESH_INTERVAL: Duration = Duration::from_secs(1);
 const LIVE_UPDATE_POLL_INTERVAL: Duration = Duration::from_millis(100);
+const THEME_FEEDBACK_TTL: Duration = Duration::from_secs(2);
 #[path = "app_actions.rs"]
 mod app_actions;
 #[path = "app_filter.rs"]
@@ -142,7 +141,7 @@ impl App {
             .as_ref()
             .filter(|_| {
                 self.theme_feedback_at
-                    .is_none_or(|at| at.elapsed() < Duration::from_secs(2))
+                    .is_none_or(|at| at.elapsed() < THEME_FEEDBACK_TTL)
             })
             .map(|f| f.as_str())
     }
