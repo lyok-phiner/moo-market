@@ -165,6 +165,12 @@ impl RelativeStrengthFeatureState {
                 }
             }
             if conversion_failed {
+                tracing::warn!(
+                    security = %crate::api::helpers::format_symbol(&result.security),
+                    ipc_candle_count = result.candles.len(),
+                    accepted_count = candles.len(),
+                    "TUI K_1M conversion failed"
+                );
                 self.states.insert(
                     result.security.clone(),
                     RelativeStrengthSecurityState::ConversionFailed,
@@ -191,6 +197,7 @@ impl RelativeStrengthFeatureState {
                 );
                 continue;
             }
+            let accepted_rth_count = candles.len();
             let mut selected: Vec<MinuteCandle> = candles
                 .into_iter()
                 .filter(|(_, c)| c.trading_date == latest_date)
@@ -202,8 +209,21 @@ impl RelativeStrengthFeatureState {
                 })
                 .collect();
             selected.sort_by_key(|c| c.minute_index);
+            let selected_count = selected.len();
+            let minute_zero = selected.iter().any(|c| c.minute_index == 0);
             self.engine
                 .ingest_history(result.security.clone(), selected);
+            let latest_value = self.engine.latest_value(&result.security);
+            tracing::info!(
+                security = %crate::api::helpers::format_symbol(&result.security),
+                ipc_candle_count = result.candles.len(),
+                accepted_rth_count,
+                selected_count,
+                selected_date = ?latest_date,
+                minute_zero,
+                latest_value,
+                "TUI relative-strength history ingestion summary"
+            );
             self.states
                 .insert(result.security, RelativeStrengthSecurityState::Ready);
             changed = true;
@@ -319,13 +339,18 @@ pub fn kline_view_to_minute_candle(
         return Err(KlineConversionError::MalformedTimeKey);
     }
     let total = hour * 60 + minute;
-    if !(570..960).contains(&total) {
-        return Ok(None);
-    }
+    // OpenD GetKL labels US one-minute bars by bar-end time (09:31..16:00).
+    // Retain 09:30 compatibility for synthetic/older inputs, but production
+    // snapshots map 09:31 to index 0 and 16:00 to index 389.
+    let minute_index = match total {
+        570 => 0,
+        571..=960 => total - 571,
+        _ => return Ok(None),
+    };
     Ok(Some(MinuteCandle {
         security: view.security.clone(),
         trading_date: TradingDate { year, month, day },
-        minute_index: total - 570,
+        minute_index,
         open: view.open,
         high: view.high,
         low: view.low,

@@ -28,7 +28,7 @@ OpenD requires an active K_1M subscription before calling `Qot_GetKL`. The daemo
 1. Push routers started (start_push_routers)
 2. register_relative_strength_kline_feeds called
 3. ensure_symbol_feeds_for_impl → lease + OpenD subscribe
-4. Qot_GetKL(390) → subscribed real-time history
+4. Qot_GetKL(391) → subscribed real-time history
 5. Seed candles_cache + kline_cache
 6. Qot_UpdateKL pushes incrementally update both caches
 ```
@@ -57,4 +57,4 @@ The daemon remains a generic K_1M transport/cache. The TUI relative-strength lay
 
 ## IPC integration
 
-Phase 326 exposes cache-first snapshots and subscriber-scoped updates through the feature-specific `EnsureRelativeStrengthK1m` boundary documented in [`ipc-k1m-stream.md`](ipc-k1m-stream.md). The request always initializes Min1 with GetKL(390), returns at most trailing 390 raw candles, and uses subscriber-owned temporary leases released on disconnect. IPC carries normalized raw candles only; TUI conversion and relative-strength calculation remain future work.
+Phase 326 exposes cache-first snapshots and subscriber-scoped updates through the feature-specific `EnsureRelativeStrengthK1m` boundary documented in [`ipc-k1m-stream.md`](ipc-k1m-stream.md). The request always initializes Min1 with GetKL(391), returns at most trailing 391 raw candles, and uses subscriber-owned temporary leases released on disconnect. IPC carries normalized raw candles only; TUI conversion and relative-strength calculation remain future work.

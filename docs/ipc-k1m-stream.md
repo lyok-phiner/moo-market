@@ -2,13 +2,13 @@
 
 ## Feature-specific request contract
 
-Clients request relative-strength initialization with `EnsureRelativeStrengthK1m { request_id, securities }`. The period is always `KlinePeriod::Min1`, the initializer always requests exactly 390 candles from GetKL when refresh is required, and no caller count is exposed. Requested securities are deduplicated by full `Security` identity while preserving first occurrence order.
+Clients request relative-strength initialization with `EnsureRelativeStrengthK1m { request_id, securities }`. The period is always `KlinePeriod::Min1`, the initializer always requests exactly 391 raw boundary candles from GetKL when refresh is required, and no caller count is exposed. Requested securities are deduplicated by full `Security` identity while preserving first occurrence order.
 
 The response is `KlineHistory { results }`. Each result contains a typed status and chronological raw normalized `KlineCandleView` values. A response returns at most the trailing 390 cached candles. The daemon stores raw session data; a later consumer applies RTH filtering.
 
 ## Cache-first initialization
 
-The IPC path reuses the Phase 325 initializer. Current-date cache is reused; empty or prior-date-only cache triggers subscription followed by `Qot_GetKL(390)`. `Qot_RequestHistoryKL` is not a fallback. Per-security failures remain partial results.
+The IPC path reuses the Phase 325 initializer. Current-date cache is reused; empty or prior-date-only cache triggers subscription followed by `Qot_GetKL(391)`. `Qot_RequestHistoryKL` is not a fallback. Per-security failures remain partial results.
 
 ## Temporary ownership and failure rollback
 

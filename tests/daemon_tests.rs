@@ -8929,7 +8929,7 @@ fn getkl_result(security: Security, time: &str) -> GetCandlesResult {
 }
 
 #[tokio::test]
-async fn relative_strength_init_subscribes_before_getkl_and_uses_390() {
+async fn relative_strength_init_subscribes_before_getkl_and_uses_391() {
     let fake = Arc::new(FakeQuoteClient::default());
     fake.set_get_candles_results(vec![getkl_result(
         us_aapl(),
@@ -8949,7 +8949,7 @@ async fn relative_strength_init_subscribes_before_getkl_and_uses_390() {
         moo::daemon::service::RelativeStrengthKlineInitStatus::SubscribedAndSeeded
     ));
     assert_eq!(*fake.call_order.lock().await, vec!["subscribe", "getkl"]);
-    assert_eq!(fake.get_candles_calls.lock().await[0].2, 390);
+    assert_eq!(fake.get_candles_calls.lock().await[0].2, 391);
     assert!(fake.request_history_calls().await.is_empty());
 }
 

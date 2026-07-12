@@ -45,15 +45,19 @@ fn exact_rth_conversion_boundaries() {
         .unwrap()
         .unwrap()
         .minute_index,
+        388
+    );
+    assert_eq!(
+        kline_view_to_minute_candle(&view(
+            Security::new(Market::Us, "SPY"),
+            "2026-07-11 16:00:00",
+            100.0
+        ))
+        .unwrap()
+        .unwrap()
+        .minute_index,
         389
     );
-    assert!(kline_view_to_minute_candle(&view(
-        Security::new(Market::Us, "SPY"),
-        "2026-07-11 16:00:00",
-        100.0
-    ))
-    .unwrap()
-    .is_none());
     assert!(kline_view_to_minute_candle(&view(
         Security::new(Market::Us, "SPY"),
         "2026-07-11 09:29:00",
@@ -61,6 +65,17 @@ fn exact_rth_conversion_boundaries() {
     ))
     .unwrap()
     .is_none());
+    assert_eq!(
+        kline_view_to_minute_candle(&view(
+            Security::new(Market::Us, "SPY"),
+            "2026-07-11 09:31:00",
+            100.0
+        ))
+        .unwrap()
+        .unwrap()
+        .minute_index,
+        0
+    );
 }
 
 #[test]

@@ -66,7 +66,17 @@ impl DaemonService {
                     )
                     .await;
             }
-            results.push(self.kline_history_result(security, status).await);
+            let result = self.kline_history_result(security, status).await;
+            tracing::info!(
+                subscriber = ?subscriber,
+                security = %crate::api::helpers::format_symbol(&result.security),
+                status = ?result.status,
+                candle_count = result.candles.len(),
+                earliest = result.candles.first().map(|c| c.time_key.as_str()),
+                latest = result.candles.last().map(|c| c.time_key.as_str()),
+                "K_1M IPC initialization result"
+            );
+            results.push(result);
         }
         results
     }
@@ -87,7 +97,7 @@ impl DaemonService {
             .map(|items| {
                 items
                     .iter()
-                    .skip(items.len().saturating_sub(390))
+                    .skip(items.len().saturating_sub(391))
                     .map(KlineCandleView::from)
                     .collect()
             })
@@ -137,7 +147,7 @@ impl DaemonService {
             .count())
     }
 
-    /// Acquire each RelativeStrength lease, subscribe K_1M, then seed via GetKL(390).
+    /// Acquire each RelativeStrength lease, subscribe K_1M, then seed via GetKL(391).
     pub async fn ensure_relative_strength_k1m(
         &self,
         symbols: &[Security],
@@ -190,10 +200,20 @@ impl DaemonService {
         }
         match self
             .client
-            .get_candles(security.clone(), KlinePeriod::Min1, 390)
+            .get_candles(security.clone(), KlinePeriod::Min1, 391)
             .await
         {
-            Ok(result) => self.seed_relative_strength_k1m(security, result).await,
+            Ok(result) => {
+                tracing::info!(
+                    security = %crate::api::helpers::format_symbol(security),
+                    requested_count = 391,
+                    returned_count = result.candles.len(),
+                    earliest = result.candles.first().map(|c| c.time.as_str()),
+                    latest = result.candles.last().map(|c| c.time.as_str()),
+                    "Qot_GetKL K_1M response received"
+                );
+                self.seed_relative_strength_k1m(security, result).await
+            }
             Err(err) => RelativeStrengthKlineInitStatus::GetKlFailed(err.to_string()),
         }
     }
