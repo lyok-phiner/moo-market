@@ -23,6 +23,7 @@ pub enum TuiLiveUpdate {
     Connected,
     Reconnecting(String),
     Event(IpcEvent),
+    KlineHistory(Vec<crate::ipc::KlineHistoryResult>),
     InitialSymbolView(crate::SymbolView),
     Error(String),
 }
@@ -151,6 +152,7 @@ async fn live_watchlist_update_loop(
     write_request(&mut writer, &codec, build_subscribe_events_request()).await?;
     expect_events_subscribed(&mut reader, &codec).await?;
 
+    let kline_securities = securities.clone();
     for (index, security) in securities.into_iter().enumerate() {
         if stop.load(Ordering::Relaxed) {
             return Ok(());
@@ -164,6 +166,16 @@ async fn live_watchlist_update_loop(
         if let Some(view) = expect_symbol_feeds_ack(&mut reader, &codec).await? {
             let _ = tx.send(TuiLiveUpdate::InitialSymbolView(view));
         }
+    }
+
+    write_request(
+        &mut writer,
+        &codec,
+        build_relative_strength_request(kline_securities),
+    )
+    .await?;
+    if let Some(history) = expect_kline_history(&mut reader, &codec, &tx).await? {
+        let _ = tx.send(TuiLiveUpdate::KlineHistory(history));
     }
 
     let _ = tx.send(TuiLiveUpdate::Connected);
@@ -277,6 +289,45 @@ where
                 ));
             }
         }
+    }
+}
+
+async fn expect_kline_history<R>(
+    reader: &mut R,
+    codec: &JsonIpcCodec,
+    tx: &mpsc::Sender<TuiLiveUpdate>,
+) -> Result<Option<Vec<crate::ipc::KlineHistoryResult>>, String>
+where
+    R: tokio::io::AsyncRead + Unpin,
+{
+    loop {
+        match read_live_message(reader, codec).await? {
+            IpcMessage::Response(IpcResponse::KlineHistory { results, .. }) => {
+                return Ok(Some(results))
+            }
+            IpcMessage::Response(IpcResponse::ConnectionError { message }) => return Err(message),
+            IpcMessage::Event(event) => {
+                let _ = tx.send(TuiLiveUpdate::Event(event));
+            }
+            IpcMessage::Response(_) => continue,
+            IpcMessage::Request(request) => {
+                return Err(format!(
+                    "unexpected request while awaiting KlineHistory: {request:?}"
+                ))
+            }
+        }
+    }
+}
+
+pub fn build_relative_strength_request(mut securities: Vec<Security>) -> IpcRequest {
+    let benchmark = Security::new(crate::Market::Us, "SPY");
+    if !securities.contains(&benchmark) {
+        securities.insert(0, benchmark);
+    }
+    securities.dedup();
+    IpcRequest::EnsureRelativeStrengthK1m {
+        request_id: Some(5000),
+        securities,
     }
 }
 

@@ -1,0 +1,31 @@
+# TUI Relative-Strength K_1M Ingestion
+
+The TUI owns one persistent `RelativeStrengthFeatureState`, containing the Phase 324 engine, requested full-security set, per-security readiness/error state, and live same-time overrides. Renderers do not mutate or calculate relative strength.
+
+## Startup and reconnect
+
+After watchlist membership is loaded, the live IPC session requests `US.SPY` plus all current Watchlist securities through `EnsureRelativeStrengthK1m`. Full `Security` identity is deduplicated and SPY does not depend on Core Symbols. Reconnect marks existing engine data stale/loading and reissues the request on the new subscriber session; fresh snapshots merge idempotently.
+
+## Conversion and RTH filtering
+
+`kline_view_to_minute_candle` is the single pure path used by history and events. It requires Min1, a US security, finite positive OHLC, and an exact OpenD `YYYY-MM-DD HH:MM:SS` time key interpreted directly as New York market wall time. It never uses local timezone, system clock, or update-time fallback. 09:30 maps to index 0, 15:59 to 389, and all premarket/16:00+/after-hours values are filtered. Blank state and full Security are preserved.
+
+## Date selection and alignment
+
+History is grouped implicitly by typed `TradingDate`; only the latest date per security is ingested. A non-benchmark symbol whose latest date differs from SPY is marked `DateMisaligned` and is not merged. Later matching history/update converges through normal engine date handling.
+
+## Snapshot/event race
+
+Interest may deliver an event before the snapshot response. Live updates are retained by `(Security, time_key)` and overlaid while snapshot history is ingested, so an older snapshot cannot replace a newer same-minute event. Snapshot then event also converges through engine replacement. Duplicate updates are idempotent.
+
+## Watchlist membership
+
+Reload reconstructs the requested universe from current Watchlist membership plus SPY. Newly present securities enter Loading and are included in the next live-session request. Removed securities are untracked and ignored locally. Phase 326 has no explicit unensure request; removed-symbol session leases remain until reconnect/disconnect, which is an acknowledged protocol limitation.
+
+## State and retry
+
+Feature state distinguishes NotRequested, Loading, Ready, Partial, Failed, and StaleLoading. Per-security state distinguishes Loading, Ready, subscription/GetKL/response failures, conversion failure, and date misalignment. Reconnect retries all current securities without an automatic request storm.
+
+## Performance and future rendering
+
+History conversion is linear in returned candles. Symbol updates are engine O(1); SPY updates may recompute one minute across tracked symbols. No per-frame history conversion occurs. Future renderers should use read-only prepared engine access such as `App::relative_strength_latest` and must not import conversion or engine mutation APIs.

@@ -29,17 +29,16 @@ fn ipc_uses_phase325_service_initializer_without_request_history() {
 }
 
 #[test]
-fn tui_does_not_consume_kline_history_yet() {
-    let source = fs::read_to_string(root().join("src/tui")).err();
-    assert!(source.is_some());
-    let output = std::process::Command::new("rg")
-        .args([
-            "-l",
-            "EnsureRelativeStrengthK1m|KlineUpdated|KlineCandleView",
-            "src/tui",
-        ])
-        .current_dir(root())
-        .output()
-        .unwrap();
-    assert!(output.stdout.is_empty());
+fn tui_kline_consumption_stays_outside_renderers() {
+    for path in [
+        "src/tui/render.rs",
+        "src/tui/render_helpers.rs",
+        "src/tui/render_core_symbols.rs",
+        "src/tui/render_rank.rs",
+    ] {
+        let source = fs::read_to_string(root().join(path)).unwrap();
+        assert!(!source.contains("EnsureRelativeStrengthK1m"));
+        assert!(!source.contains("KlineUpdated"));
+        assert!(!source.contains("KlineCandleView"));
+    }
 }

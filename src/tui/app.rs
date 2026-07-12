@@ -12,6 +12,7 @@ use super::{
     },
     preferences::{TuiUiPreferences, CURRENT_TUI_PREFS_VERSION},
     price_flash::{PriceFlashDirection, PriceFlashState},
+    relative_strength::RelativeStrengthFeatureState,
     render,
     theme::{ThemeState, TuiTheme},
 };
@@ -73,6 +74,7 @@ pub struct App {
     theme_state: ThemeState,
     theme_feedback: Option<String>,
     theme_feedback_at: Option<std::time::Instant>,
+    relative_strength: RelativeStrengthFeatureState,
 }
 impl App {
     pub fn new(client: TuiIpcClient) -> Self {
@@ -107,6 +109,7 @@ impl App {
             theme_state: ThemeState::new(theme_name),
             theme_feedback: None,
             theme_feedback_at: None,
+            relative_strength: RelativeStrengthFeatureState::default(),
         }
     }
     pub fn theme(&self) -> &'static TuiTheme {
@@ -131,6 +134,9 @@ impl App {
                     .is_none_or(|at| at.elapsed() < Duration::from_secs(2))
             })
             .map(|f| f.as_str())
+    }
+    pub fn relative_strength_latest(&self, security: &crate::Security) -> Option<f64> {
+        self.relative_strength.engine.latest_value(security)
     }
     pub fn price_flash_direction(&self, symbol: &str, now: Instant) -> Option<PriceFlashDirection> {
         self.price_flash.direction_for(symbol, now)
@@ -284,21 +290,17 @@ impl App {
     pub fn current_group_label(&self) -> &str {
         self.current_group.as_deref().unwrap_or("All")
     }
-
     pub fn secondary_feeds(&self) -> Option<&TuiSecondaryFeedDetail> {
         self.secondary_feeds.as_ref()
     }
-
     pub(super) fn clear_secondary_feeds(&mut self) {
         self.secondary_feeds = None;
         self.secondary_feeds_security = None;
         self.secondary_feed_next_refresh_at = None;
     }
-
     pub(super) fn schedule_next_secondary_feed_refresh_at(&mut self, now: Instant) {
         self.secondary_feed_next_refresh_at = Some(now + SECONDARY_FEED_REFRESH_INTERVAL);
     }
-
     pub(super) fn secondary_feeds_visible_for_refresh(&self) -> bool {
         self.secondary_feeds.is_some()
             && self.secondary_feeds_current_for_selection()
@@ -306,14 +308,12 @@ impl App {
             && !self.picker_open()
             && !self.filter_input_open()
     }
-
     pub(super) fn secondary_feeds_due_at(&self, now: Instant) -> bool {
         self.secondary_feeds_visible_for_refresh()
             && self
                 .secondary_feed_next_refresh_at
                 .is_some_and(|next| now >= next)
     }
-
     pub(super) fn main_poll_timeout_at(&self, now: Instant) -> Duration {
         self.secondary_feed_poll_timeout_at(now)
             .min(LIVE_UPDATE_POLL_INTERVAL)

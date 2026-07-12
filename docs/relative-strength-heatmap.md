@@ -117,4 +117,6 @@ No direct OpenD, no Snapshot fallback, no per-symbol background task.
 - Phase 323 — Pure domain engine (BasicQuote) ← superseded
 - Phase 324 — K_1M domain engine rebuild ← current
 - Phase 325 — Theme and Watchlist row-tail rendering
-- Phase 326 — Real market validation
+- Phase 326 — Typed IPC K_1M snapshot/update stream
+- Phase 327 — TUI K_1M ingestion (see `tui-relative-strength-ingestion.md`)
+- Future phase — heat-strip rendering and theme roles

@@ -609,7 +609,6 @@ fn tui_does_not_compute_local_indicators_or_rankings() {
         "top movers",
         "ranking",
         "rankings",
-        "relative_strength",
         "signal_generator",
         "rsi(",
         "ema(",
@@ -626,4 +625,27 @@ fn tui_does_not_compute_local_indicators_or_rankings() {
             );
         }
     }
+}
+
+#[test]
+fn renderer_does_not_mutate_relative_strength_engine() {
+    let render_sources = [
+        "src/tui/render.rs",
+        "src/tui/render_helpers.rs",
+        "src/tui/render_core_symbols.rs",
+        "src/tui/render_rank.rs",
+    ];
+    for source in render_sources {
+        let text = std::fs::read_to_string(source).unwrap();
+        assert!(!text.contains("ingest_history"), "{source}");
+        assert!(!text.contains("ingest_update"), "{source}");
+        assert!(!text.contains("kline_view_to_minute_candle"), "{source}");
+    }
+}
+
+#[test]
+fn tui_relative_strength_ingestion_has_no_opend_dependency() {
+    let text = std::fs::read_to_string("src/tui/relative_strength/ingestion.rs").unwrap();
+    assert!(!text.contains("crate::opend"));
+    assert!(text.contains("kline_view_to_minute_candle"));
 }

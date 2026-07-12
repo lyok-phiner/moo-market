@@ -16,9 +16,7 @@ impl App {
             .current_model()
             .map(|model| securities_from_details(&model.details))
             .unwrap_or_default();
-        if securities.is_empty() {
-            return;
-        }
+        self.relative_strength.request_universe(securities.clone());
         self.live_updates = Some(self.client.start_live_watchlist_updates(securities));
     }
 
@@ -72,6 +70,7 @@ impl App {
                 self.clear_live_update_error()
             }
             TuiLiveUpdate::Reconnecting(message) => {
+                self.relative_strength.mark_reconnecting();
                 self.live_event_diagnostics.record_reconnecting(&message);
                 self.set_live_update_error(message)
             }
@@ -81,6 +80,10 @@ impl App {
                     .record_symbol_view(&view, Instant::now());
                 self.data_integrity.check(&view, Instant::now());
                 self.apply_symbol_view_update(&view)
+            }
+            TuiLiveUpdate::KlineHistory(results) => self.relative_strength.ingest_results(results),
+            TuiLiveUpdate::Event(IpcEvent::KlineUpdated { candle }) => {
+                self.relative_strength.ingest_update(&candle)
             }
             TuiLiveUpdate::Event(_) => false,
             TuiLiveUpdate::Error(message) => self.set_live_update_error(message),

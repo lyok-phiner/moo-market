@@ -26,6 +26,6 @@ After updating `KlineCache`, the daemon emits `IpcEvent::KlineUpdated { candle }
 
 The daemon subscriber event queue and IPC outbound queue each have capacity 256. K_1M event fanout uses `try_send`; a full subscriber queue drops the newest KlineUpdated event and logs a structured warning. Snapshot responses use the awaited request-response send path rather than the best-effort event fanout path, so event backpressure does not silently drop responses. Slow subscribers cannot block OpenD routing, and healthy subscribers continue independently.
 
-## Future TUI boundary
+## TUI ingestion boundary
 
-IPC contains no protobuf, heat levels, minute indices, or RTH conversion. A later phase may convert `KlineCandleView` into TUI `MinuteCandle`; Phase 326 performs no TUI integration, relative-strength calculation, rendering, or theme work.
+IPC contains no protobuf, heat levels, minute indices, or RTH conversion. Phase 327 consumes this boundary through the conversion and lifecycle documented in [`tui-relative-strength-ingestion.md`](tui-relative-strength-ingestion.md). Rendering and theme work remain deferred.
