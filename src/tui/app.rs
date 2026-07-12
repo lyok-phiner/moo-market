@@ -14,7 +14,9 @@ use super::{
     render,
     theme::{ThemeState, TuiTheme},
     theme_feedback::ThemeFeedback,
-    watchlist_mutation::{PendingWatchlistMutation, WatchlistMutationOutcome},
+    watchlist_mutation::{
+        PendingWatchlistMutation, WatchlistMutationCommand, WatchlistMutationOutcome,
+    },
 };
 use crossterm::event::{self, Event};
 use ratatui::{backend::Backend, Terminal};
@@ -75,7 +77,7 @@ pub struct App {
     relative_strength: RelativeStrengthFeatureState,
     wl_pending: Option<PendingWatchlistMutation>,
     wl_rx: ::std::sync::mpsc::Receiver<WatchlistMutationOutcome>,
-    wl_tx: ::std::sync::mpsc::Sender<WatchlistMutationOutcome>,
+    wl_cmd_tx: ::std::sync::mpsc::Sender<WatchlistMutationCommand>,
 }
 impl App {
     pub fn new(client: TuiIpcClient) -> Self {
@@ -94,6 +96,7 @@ impl App {
         benchmark: crate::Security,
     ) -> Self {
         let (wl_tx, wl_rx) = ::std::sync::mpsc::channel();
+        let wl_cmd_tx = crate::tui::watchlist_mutation::start_mutation_worker(wl_tx);
         Self {
             client,
             show_status: false,
@@ -123,7 +126,7 @@ impl App {
             theme_feedback: None,
             relative_strength: RelativeStrengthFeatureState::new(benchmark),
             wl_pending: None,
-            wl_tx,
+            wl_cmd_tx,
             wl_rx,
         }
     }

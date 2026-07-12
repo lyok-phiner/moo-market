@@ -154,9 +154,17 @@ impl App {
             crate::tui::watchlist_mutation::WatchlistMutationOutcome::Error { message, .. } => {
                 self.set_live_update_error(format!("Watchlist {label}: {message}"))
             }
-            crate::tui::watchlist_mutation::WatchlistMutationOutcome::Timeout { .. } => {
-                self.set_live_update_error(format!("Watchlist {label}: request timed out"))
-            }
+            crate::tui::watchlist_mutation::WatchlistMutationOutcome::Timeout { .. } => self
+                .set_live_update_error(format!(
+                    "Watchlist {label}: request timed out; final state is unknown"
+                )),
+            crate::tui::watchlist_mutation::WatchlistMutationOutcome::ConnectionLost { .. } => self
+                .set_live_update_error(format!(
+                    "Watchlist {label}: request status unknown after connection loss"
+                )),
+            crate::tui::watchlist_mutation::WatchlistMutationOutcome::StaleLateResponse {
+                ..
+            } => false,
         }
     }
 

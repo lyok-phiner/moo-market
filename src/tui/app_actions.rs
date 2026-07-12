@@ -225,24 +225,28 @@ impl App {
             NEXT_ID.fetch_add(1, Ordering::Relaxed)
         };
         let socket = self.client.socket_path().to_string();
-        let tx = self.wl_tx.clone();
-        let pending = crate::tui::watchlist_mutation::PendingWatchlistMutation {
+        let symbol_label = crate::api::helpers::format_symbol(&security);
+        let cmd = crate::tui::watchlist_mutation::WatchlistMutationCommand {
             request_id,
             symbol: security.clone(),
             operation,
-            started_at: std::time::Instant::now(),
+            socket_path: socket,
         };
-        let symbol_label = crate::api::helpers::format_symbol(&security);
-        self.wl_pending = Some(pending);
-        self.set_live_update_error(match operation {
-            crate::WatchlistModifyOperation::Add => {
-                format!("Adding {symbol_label} to watchlist…")
-            }
-            _ => format!("Removing {symbol_label} from watchlist…"),
-        });
-        crate::tui::watchlist_mutation::dispatch_watchlist_mutation(
-            socket, operation, security, request_id, tx,
-        );
+        if crate::tui::watchlist_mutation::dispatch_mutation(&self.wl_cmd_tx, cmd) {
+            self.wl_pending = Some(crate::tui::watchlist_mutation::PendingWatchlistMutation {
+                request_id,
+                symbol: security.clone(),
+                operation,
+            });
+            self.set_live_update_error(match operation {
+                crate::WatchlistModifyOperation::Add => {
+                    format!("Adding {symbol_label} to watchlist…")
+                }
+                _ => format!("Removing {symbol_label} from watchlist…"),
+            });
+        } else {
+            self.set_live_update_error("Watchlist worker is not available".to_string());
+        }
     }
 
     pub(super) fn add_selected_rank_to_watchlist(&mut self) {
