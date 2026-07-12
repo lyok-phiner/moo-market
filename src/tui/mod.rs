@@ -10,5 +10,6 @@ pub mod model;
 pub mod period_rank;
 pub mod preferences;
 pub mod price_flash;
+pub mod relative_strength;
 pub mod render;
 pub mod theme;
