@@ -106,7 +106,7 @@ fn kline_sub_type_to_i32(period: KlinePeriod) -> i32 {
 
 pub const QOT_UPDATE_ORDER_BOOK_PROTO_ID: u32 = 3013;
 pub const QOT_UPDATE_TICKER_PROTO_ID: u32 = 3011;
-pub const QOT_UPDATE_KL_PROTO_ID: u32 = 3111;
+pub const QOT_UPDATE_KL_PROTO_ID: u32 = super::protocol_ids::QOT_UPDATE_KL;
 
 pub fn decode_ticker_push(
     packet: &crate::transport::codec::OpendPacket,

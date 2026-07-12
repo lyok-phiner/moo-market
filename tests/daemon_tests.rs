@@ -214,6 +214,7 @@ fn order_book_snapshot(security: Security) -> OrderBookSnapshot {
 }
 
 type HistoryKlineCall = (Security, KlinePeriod, String, String, i32);
+type GetKlineCall = (Security, KlinePeriod, i32);
 
 #[derive(Default)]
 struct FakeQuoteClient {
@@ -229,6 +230,10 @@ struct FakeQuoteClient {
     get_ticker_calls: Mutex<Vec<Security>>,
     get_ticker_results: Mutex<Vec<GetTickerResult>>,
     get_ticker_error: Mutex<Option<String>>,
+    get_candles_calls: Mutex<Vec<GetKlineCall>>,
+    get_candles_results: Mutex<Vec<GetCandlesResult>>,
+    get_candles_errors: Mutex<Vec<String>>,
+    call_order: Mutex<Vec<&'static str>>,
     subscribe_error: Mutex<Option<String>>,
     unsubscribe_error: Mutex<Option<String>>,
     subscribe_calls: Mutex<Vec<(Vec<Security>, Vec<SubType>)>>,
@@ -298,6 +303,14 @@ impl FakeQuoteClient {
 
     async fn get_ticker_call_count(&self) -> usize {
         self.get_ticker_calls.lock().await.len()
+    }
+
+    async fn set_get_candles_results(&self, results: Vec<GetCandlesResult>) {
+        *self.get_candles_results.lock().await = results;
+    }
+
+    async fn set_get_candles_errors(&self, errors: Vec<String>) {
+        *self.get_candles_errors.lock().await = errors;
     }
 
     async fn set_subscribe_error(&self, message: impl Into<String>) {
@@ -449,6 +462,7 @@ impl DaemonQuoteClient for FakeQuoteClient {
         sub_types: Vec<SubType>,
     ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>> {
         Box::pin(async move {
+            self.call_order.lock().await.push("subscribe");
             self.subscribe_calls
                 .lock()
                 .await
@@ -605,16 +619,31 @@ impl DaemonQuoteClient for FakeQuoteClient {
         &'a self,
         security: Security,
         period: KlinePeriod,
-        _limit: i32,
+        limit: i32,
     ) -> Pin<Box<dyn Future<Output = Result<GetCandlesResult, MooError>> + Send + 'a>> {
         Box::pin(async move {
-            Ok(GetCandlesResult {
-                security,
-                period,
-                candles: Vec::new(),
-                update_time: None,
-                freshness: None,
-            })
+            self.call_order.lock().await.push("getkl");
+            self.get_candles_calls
+                .lock()
+                .await
+                .push((security.clone(), period, limit));
+            let mut errors = self.get_candles_errors.lock().await;
+            if !errors.is_empty() {
+                return Err(MooError::OpendNotReady(errors.remove(0)));
+            }
+            Ok(self
+                .get_candles_results
+                .lock()
+                .await
+                .first()
+                .cloned()
+                .unwrap_or(GetCandlesResult {
+                    security,
+                    period,
+                    candles: Vec::new(),
+                    update_time: None,
+                    freshness: None,
+                }))
         })
     }
 
@@ -8887,4 +8916,84 @@ async fn watchlist_market_data_view_preserves_kline_requests() {
         .candles
         .iter()
         .all(|view| matches!(view.status, moo::FeedDataStatus::Live)));
+}
+
+fn getkl_result(security: Security, time: &str) -> GetCandlesResult {
+    GetCandlesResult {
+        security,
+        period: KlinePeriod::Min1,
+        candles: vec![candle(time, "100.0")],
+        update_time: Some(time.to_string()),
+        freshness: None,
+    }
+}
+
+#[tokio::test]
+async fn relative_strength_init_subscribes_before_getkl_and_uses_390() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_get_candles_results(vec![getkl_result(
+        us_aapl(),
+        &format!(
+            "{} 09:30:00",
+            moo::daemon::runtime_policy::today_date_string()
+        ),
+    )])
+    .await;
+    let service =
+        DaemonService::with_quote_client(fake.clone(), "/tmp/rs-k1m.json", Duration::ZERO);
+
+    let result = service.ensure_relative_strength_k1m(&[us_aapl()]).await;
+
+    assert!(matches!(
+        result[0].status,
+        moo::daemon::service::RelativeStrengthKlineInitStatus::SubscribedAndSeeded
+    ));
+    assert_eq!(*fake.call_order.lock().await, vec!["subscribe", "getkl"]);
+    assert_eq!(fake.get_candles_calls.lock().await[0].2, 390);
+    assert!(fake.request_history_calls().await.is_empty());
+}
+
+#[tokio::test]
+async fn getkl_failure_retains_lease_and_retry_succeeds() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_get_candles_errors(vec!["first failure".into()])
+        .await;
+    fake.set_get_candles_results(vec![getkl_result(
+        us_aapl(),
+        &format!(
+            "{} 09:30:00",
+            moo::daemon::runtime_policy::today_date_string()
+        ),
+    )])
+    .await;
+    let service =
+        DaemonService::with_quote_client(fake.clone(), "/tmp/rs-k1m-retry.json", Duration::ZERO);
+
+    let first = service.ensure_relative_strength_k1m(&[us_aapl()]).await;
+    let second = service.ensure_relative_strength_k1m(&[us_aapl()]).await;
+
+    assert!(matches!(
+        first[0].status,
+        moo::daemon::service::RelativeStrengthKlineInitStatus::GetKlFailed(_)
+    ));
+    assert!(matches!(
+        second[0].status,
+        moo::daemon::service::RelativeStrengthKlineInitStatus::SubscribedAndSeeded
+    ));
+    assert_eq!(fake.subscribe_call_count().await, 1);
+    assert_eq!(fake.get_candles_calls.lock().await.len(), 2);
+}
+
+#[tokio::test]
+async fn getkl_security_and_interval_mismatch_are_rejected() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_get_candles_results(vec![getkl_result(us_nvda(), "2026-07-11 09:30:00")])
+        .await;
+    let service =
+        DaemonService::with_quote_client(fake, "/tmp/rs-k1m-mismatch.json", Duration::ZERO);
+    let result = service.ensure_relative_strength_k1m(&[us_aapl()]).await;
+    assert!(matches!(
+        result[0].status,
+        moo::daemon::service::RelativeStrengthKlineInitStatus::SecurityMismatch
+    ));
 }

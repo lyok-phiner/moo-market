@@ -18,7 +18,7 @@ Repository proto/source evidence used by the implementation:
 | Latest market snapshot | `get_market_snapshot` / `Qot_GetSecuritySnapshot` | `3203` | `src/opend/get_security_snapshot.rs`, `proto/Qot_GetSecuritySnapshot.proto` | Primary read-only latest quote source for market-data view. |
 | Subscribed real-time quote | `get_stock_quote` / `Qot_GetBasicQot` | `3004` | `src/opend/get_basic_quote.rs`, `proto/Qot_GetBasicQot.proto` | Requires prior Basic quote subscription; current project exposes explicit subscription ownership outside TUI. |
 | Historical K-line | `request_history_kline` / `Qot_RequestHistoryKL` | `3103` | `src/opend/request_history_kline.rs`, `proto/Qot_RequestHistoryKL.proto` | Explicit historical/candle data only. Not a latest quote fallback. |
-| Legacy/current K-line | `Qot_GetKL` | `3110` | `src/opend/get_kline.rs` | Legacy/non-primary for daemon fetch-on-miss and remains prohibited for hidden fallback. |
+| Subscribed real-time K-line | `Qot_GetKL` | `3006` | `src/opend/get_kline.rs` | Legacy/non-primary for daemon fetch-on-miss and remains prohibited for hidden fallback. |
 
 ## Market-state mapping
 

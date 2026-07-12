@@ -178,7 +178,7 @@ Both commands:
 - `Qot_GetBasicQot = 3004` — subscribed BasicQuote path, confirmed in `src/opend/get_basic_quote.rs`; official API requires prior subscription for real-time quote data.
 - `Qot_GetSecuritySnapshot = 3203` — latest market snapshot quote path, confirmed in `src/opend/get_security_snapshot.rs` and `proto/Qot_GetSecuritySnapshot.proto`.
 - `Qot_RequestHistoryKL = 3103` — explicit historical K-line/candle path, confirmed in `src/opend/request_history_kline.rs`; it must not be used as hidden latest quote fallback.
-- `Qot_GetKL = 3110` remains legacy/non-primary and is not used by daemon fetch-on-miss or hidden fallback.
+- `Qot_GetKL = 3006` remains subscription-required/non-primary for historical fetch-on-miss and is not used by daemon fetch-on-miss or hidden fallback.
 
 ## Full `Security` identity
 

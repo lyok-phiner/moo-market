@@ -99,7 +99,7 @@ pub struct DaemonDiagnosticsStatus {
 
 - `GetCandlesView` returns cached data on cache hit.
 - On cache miss, fetches via `Qot_RequestHistoryKL = 3103`.
-- `Qot_GetKL = 3110` is legacy/non-primary and must never be used by daemon fetch-on-miss.
+- `Qot_GetKL = 3006` is subscription-required/non-primary for historical fetch-on-miss and must never be used by daemon fetch-on-miss.
 - Works without prior `EnsureSymbolFeeds`.
 - OpenD fetch error → `FeedDataStatus::Failed` (never `Ok + empty bars`).
 
@@ -176,7 +176,7 @@ Future phases must not break:
 3. No polling/retry loops.
 4. `Qot_GetMarketState = 3223` is startup market-state authority.
 5. `Qot_RequestHistoryKL = 3103` is historical K-line path.
-6. `Qot_GetKL = 3110` must not be used by daemon fetch-on-miss.
+6. `Qot_GetKL = 3006` must not be used by daemon fetch-on-miss.
 7. Persisted subscriptions are candidate intent only — never directly subscribed before gating.
 8. Dedup uses full `Security` identity (market + code + security_type).
 9. OpenD errors must not become `Ok + empty bars`.

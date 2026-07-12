@@ -48,7 +48,7 @@ fn canonical_protocol_ids_match_official_mapping() {
     assert_eq!(canonical::QOT_GET_RT, 3008);
     assert_eq!(canonical::QOT_GET_TICKER, 3010);
     assert_eq!(canonical::QOT_GET_ORDER_BOOK, 3012);
-    assert_eq!(canonical::QOT_GET_KL, 3110);
+    assert_eq!(canonical::QOT_GET_KL, 3006);
     assert_eq!(canonical::QOT_REQUEST_HISTORY_KL, 3103);
     assert_eq!(canonical::QOT_GET_SECURITY_SNAPSHOT, 3203);
     assert_eq!(canonical::QOT_GET_USER_SECURITY, 3213);
@@ -62,7 +62,7 @@ fn canonical_protocol_ids_match_official_mapping() {
     assert_eq!(canonical::QOT_UPDATE_RT, 3009);
     assert_eq!(canonical::QOT_UPDATE_TICKER, 3011);
     assert_eq!(canonical::QOT_UPDATE_ORDER_BOOK, 3013);
-    assert_eq!(canonical::QOT_UPDATE_KL, 3111);
+    assert_eq!(canonical::QOT_UPDATE_KL, 3007);
 }
 
 /// Site-local constants still match canonical mapping.

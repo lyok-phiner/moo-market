@@ -32,8 +32,11 @@ pub const QOT_GET_TICKER: u32 = 3010;
 /// Get order book depth data.
 pub const QOT_GET_ORDER_BOOK: u32 = 3012;
 
-/// Request current K-line data (real-time K-line).
-pub const QOT_GET_KL: u32 = 3110;
+/// Request current subscribed real-time K-line data.
+pub const QOT_GET_KL: u32 = 3006;
+
+/// Query current subscription information.
+pub const QOT_GET_SUB_INFO: u32 = 3003;
 
 /// Request historical K-line data.
 pub const QOT_REQUEST_HISTORY_KL: u32 = 3103;
@@ -73,7 +76,7 @@ pub const QOT_UPDATE_TICKER: u32 = 3011;
 pub const QOT_UPDATE_ORDER_BOOK: u32 = 3013;
 
 /// Update K-line push.
-pub const QOT_UPDATE_KL: u32 = 3111;
+pub const QOT_UPDATE_KL: u32 = 3007;
 
 /// Unsubscribe.
 // Note: current codebase does not define a separate unsubscribe constant;

@@ -25,41 +25,6 @@ impl DaemonService {
         Ok(symbols.len())
     }
 
-    /// Ensure K_1M RelativeStrength leases via Qot_GetKL(390).
-    pub async fn register_relative_strength_kline_feeds(
-        &self,
-        symbols: &[Security],
-    ) -> Result<usize, MooError> {
-        let feed = MarketDataFeed::Kline {
-            period: KlinePeriod::Min1,
-        };
-        for security in symbols {
-            self.ensure_symbol_feeds_for_impl(
-                FeedLeaseOwner::RelativeStrength,
-                security.clone(),
-                vec![feed.clone()],
-                false,
-            )
-            .await?;
-            let key = (security.clone(), KlinePeriod::Min1);
-            if !self.inner.lock().await.candles_cache.contains_key(&key) {
-                match self
-                    .client
-                    .get_candles(security.clone(), KlinePeriod::Min1, 390)
-                    .await
-                {
-                    Ok(r) => {
-                        self.inner.lock().await.candles_cache.insert(key, r);
-                    }
-                    Err(err) => {
-                        tracing::warn!(%err, sym=%crate::api::helpers::format_symbol(security), "K_1M GetKL failed")
-                    }
-                }
-            }
-        }
-        Ok(symbols.len())
-    }
-
     pub async fn symbol_view(&self, security: Security) -> SymbolView {
         let inner = self.inner.lock().await;
         let quote = inner.snapshots.get(&security).cloned();

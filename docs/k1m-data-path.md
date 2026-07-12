@@ -10,8 +10,8 @@ This document describes the daemon/OpenD K_1M data path for the relative-strengt
 |---|---|---|
 | Qot_Sub | 3001 | Subscribe to `SubType_KL_1Min` |
 | Qot_GetSubInfo | 3003 | Subscription reconciliation (diagnostic) |
-| Qot_GetKL | 3110 | Subscribed real-time K-line history (requires prior subscription, max 1000) |
-| Qot_UpdateKL | 3111 | Real-time K-line push updates |
+| Qot_GetKL | 3006 | Subscribed real-time K-line history (requires prior subscription, max 1000) |
+| Qot_UpdateKL | 3007 | Real-time K-line push updates |
 | Qot_RequestHistoryKL | 3103 | Historical K-line API (different quota, not used for RS initialization) |
 
 ## Subscription-before-GetKL
@@ -33,11 +33,11 @@ OpenD requires an active K_1M subscription before calling `Qot_GetKL`. The daemo
 6. Qot_UpdateKL pushes incrementally update both caches
 ```
 
-Steps 1-3 ensure the subscription exists. Step 4 uses the **subscribed real-time GetKL path** (protocol 3110), NOT the historical `RequestHistoryKL` path (3103). GetKL returns subscribed real-time candlesticks; it requires a prior subscription.
+Steps 1-3 ensure the subscription exists. Step 4 uses the **subscribed real-time GetKL path** (protocol 3006), NOT the historical `RequestHistoryKL` path (3103). GetKL returns subscribed real-time candlesticks; it requires a prior subscription.
 
 ## UpdateKL push
 
-Protocol 3111. Routed through `run_kline_push_listener` in `fanout.rs` to `Inner::route_kline()` in `service_fanout.rs`. For K_1M, results are stored in both `candles_cache` (formatted `CandleView`) and `kline_cache` (normalized `KlineCandle`).
+Protocol 3007. Routed through `run_kline_push_listener` in `fanout.rs` to `Inner::route_kline()` in `service_fanout.rs`. For K_1M, results are stored in both `candles_cache` (formatted `CandleView`) and `kline_cache` (normalized `KlineCandle`).
 
 ## Cache semantics
 

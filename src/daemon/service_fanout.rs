@@ -103,34 +103,17 @@ impl FanoutState for Inner {
         let key = (result.security.clone(), result.period);
         self.candles_cache.insert(key.clone(), result.clone());
 
-        // Also seed the normalized K_1M cache for relative-strength use
+        // Also seed the normalized K_1M cache for relative-strength use.
         if result.period == KlinePeriod::Min1 {
-            let sec = result.security.clone();
-            for cv in &result.candles {
-                let open = cv.open.parse::<f64>().ok();
-                let high = cv.high.parse::<f64>().ok();
-                let low = cv.low.parse::<f64>().ok();
-                let close = cv.close.parse::<f64>().ok();
-                if let (Some(o), Some(h), Some(l), Some(c)) = (open, high, low, close) {
-                    if o.is_finite() && h.is_finite() && l.is_finite() && c.is_finite() {
-                        self.kline_cache.upsert(
-                            sec.clone(),
-                            KlinePeriod::Min1,
-                            crate::daemon::kline_cache::KlineCandle {
-                                security: sec.clone(),
-                                interval: KlinePeriod::Min1,
-                                time_key: cv.time.clone(),
-                                open: o,
-                                high: h,
-                                low: l,
-                                close: c,
-                                volume: Some(cv.volume as u64),
-                                turnover: cv.turnover.clone().and_then(|t| t.parse::<f64>().ok()),
-                                is_blank: false,
-                                update_time: result.update_time.clone(),
-                            },
-                        );
-                    }
+            for candle in &result.candles {
+                if let Some(normalized) = crate::daemon::kline_cache::normalize_candle(
+                    &result.security,
+                    KlinePeriod::Min1,
+                    candle,
+                    result.update_time.clone(),
+                ) {
+                    self.kline_cache
+                        .upsert(result.security.clone(), KlinePeriod::Min1, normalized);
                 }
             }
         }

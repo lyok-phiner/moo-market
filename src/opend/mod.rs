@@ -18,9 +18,7 @@ pub mod watchlist;
 mod watchlist_utf8;
 
 pub use get_basic_quote::{get_basic_quote, QOT_GET_BASIC_QOT_PROTO_ID};
-pub use get_kline::{
-    get_kline, kline_period_to_kl_type, qot_get_kl_proto_id, GetCandlesResult, QOT_GET_KL_PROTO_ID,
-};
+pub use get_kline::{get_kline, kline_period_to_kl_type, GetCandlesResult, QOT_GET_KL_PROTO_ID};
 pub use get_order_book::{get_order_book, QOT_GET_ORDER_BOOK_PROTO_ID};
 pub use get_security_snapshot::{get_security_snapshot, QOT_GET_SECURITY_SNAPSHOT_PROTO_ID};
 pub use get_ticker::{get_ticker, TickerRequestResult, QOT_GET_TICKER_PROTO_ID};

@@ -35,7 +35,7 @@ impl OpendRateLimitKey {
             Self::QuoteGetMarketState => Some(3223),
             Self::QuoteSub => Some(3001),
             Self::QuoteGetBasicQot => Some(3004),
-            Self::QuoteGetCandles => Some(3110),
+            Self::QuoteGetCandles => Some(3006),
             Self::QuoteGetTimeline => Some(3008),
             Self::QuoteGetOrderBook => Some(3012),
             Self::QuoteGetTicker => Some(3010),

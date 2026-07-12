@@ -60,7 +60,7 @@ Limitations: US-only, no holidays, no DST, fixed hours.
 | Aspect | Behavior |
 |---|---|
 | Fetch protocol | Qot_RequestHistoryKL (3103) |
-| Fallback | Qot_GetKL (3110) -- legacy |
+| Fallback | Qot_GetKL (3006) -- legacy |
 | Cache | Cache-first; miss fetches from OpenD |
 | Date window | Dynamic from current date + per-period lookback |
 | Lookback | 3m:30d, 15m:60d, 1h:90d, Day:365d |
@@ -86,7 +86,7 @@ Limitations: US-only, no holidays, no DST, fixed hours.
 | Default historical lookback | Policy | No | Per-period constant | default_lookback_days_for_period() |
 | Default candle limit | Client | Passthrough | No | IPC client supplies, clamped to 1000 |
 | Qot_RequestHistoryKL ID | Protocol | Override via env | Constant | 3103 in request_history_kline.rs |
-| Qot_GetKL ID (legacy) | Protocol | No | Constant | 3110 in get_kline.rs |
+| Qot_GetKL ID | Protocol | No | Constant | 3006 in get_kline.rs |
 | Symbols / stock codes | Client | Passthrough | No | IPC client supplies |
 
 ## 9. Client Passthrough Values

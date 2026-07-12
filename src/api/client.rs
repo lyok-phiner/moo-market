@@ -102,11 +102,10 @@ impl MooClient {
         })
     }
 
-    /// Fetch K-line data using legacy Qot_GetKL (protocol 3110).
+    /// Fetch subscribed real-time K-line data using Qot_GetKL (protocol 3006).
     ///
-    /// NOTE: This uses the legacy `Qot_GetKL` path which returns `Unknown protocol ID`
-    /// on OpenD v10.7. Prefer `request_history_kline()` for historical K-line data.
-    /// The daemon `GetCandlesView` uses `Qot_RequestHistoryKL` (3103), not this method.
+    /// This requires a prior K-line subscription. Explicit historical candle requests
+    /// continue to use `Qot_RequestHistoryKL` (3103).
     pub async fn get_candles(
         &self,
         security: Security,

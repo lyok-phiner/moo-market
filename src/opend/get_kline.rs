@@ -9,24 +9,7 @@ use crate::{
 use super::{market_state::to_proto_security, OpendRequester};
 
 /// Official Futu OpenD protocol ID for Qot_GetKL.
-/// This may differ on some server versions. Override with MOO_OVERRIDE_KL_PROTO_ID env var.
-pub fn qot_get_kl_proto_id() -> u32 {
-    if let Ok(val) = std::env::var("MOO_OVERRIDE_KL_PROTO_ID") {
-        if let Ok(id) = val.parse::<u32>() {
-            tracing::info!("Using custom KL protocol ID: {}", id);
-            return id;
-        }
-    }
-    3110
-}
-
-/// Legacy protocol ID for Qot_GetKL (one-shot K-line request).
-///
-/// This protocol ID (3110) is **not** the daemon primary history K-line path.
-/// Daemon `GetCandlesView` uses Qot_RequestHistoryKL (3103) instead.
-/// Qot_GetKL returned `Unknown protocol ID` on local OpenD v10.7.
-/// Retained only for diagnostic/compatibility use.
-pub const QOT_GET_KL_PROTO_ID: u32 = 3110;
+pub const QOT_GET_KL_PROTO_ID: u32 = super::protocol_ids::QOT_GET_KL;
 pub const DEFAULT_REHAB_TYPE: i32 = proto::qot_common::RehabType::None as i32;
 pub const KL_TYPE_1MIN: i32 = proto::qot_common::KlType::KlType1min as i32;
 pub const KL_TYPE_3MIN: i32 = proto::qot_common::KlType::KlType3min as i32;
@@ -56,31 +39,25 @@ pub async fn get_kline(
     let packet = requester
         .request(
             OpendRateLimitKey::QuoteGetCandles,
-            qot_get_kl_proto_id(),
+            QOT_GET_KL_PROTO_ID,
             request.encode_to_vec(),
         )
         .await?;
     let response = proto::qot_get_kl::Response::decode(packet.body)
         .map_err(|err| MooError::ProtobufDecode(err.to_string()))?;
     if response.ret_type != proto::common::RetType::Succeed as i32 {
-        let message = response
-            .ret_msg
-            .unwrap_or_else(|| format!("Qot_GetKL retType={}", response.ret_type));
-        if message.contains("Before calling") {
-            return Ok(GetCandlesResult {
-                security,
-                period,
-                candles: Vec::new(),
-                update_time: None,
-                freshness: None,
-            });
-        }
-        return Err(MooError::UnexpectedResponse(message));
+        return Err(MooError::UnexpectedResponse(format!(
+            "Qot_GetKL retType={} errCode={:?} retMsg={}",
+            response.ret_type,
+            response.err_code,
+            response.ret_msg.unwrap_or_default()
+        )));
     }
-    response
+    let s2c = response
         .s2c
-        .map(|s2c| candles_result_from_proto(s2c, security, period))
-        .ok_or_else(|| MooError::UnexpectedResponse("Qot_GetKL missing s2c".into()))
+        .ok_or_else(|| MooError::UnexpectedResponse("Qot_GetKL missing s2c".into()))?;
+    validate_get_kl_security(&s2c.security, &security)?;
+    candles_result_from_proto(s2c, security, period)
 }
 
 pub struct GetCandlesResult {
@@ -127,23 +104,40 @@ pub fn kline_period_to_kl_type(period: KlinePeriod) -> Result<i32, MooError> {
     }
 }
 
+fn validate_get_kl_security(
+    actual: &proto::qot_common::Security,
+    expected: &Security,
+) -> Result<(), MooError> {
+    let actual = crate::opend::market_state::from_proto_security(actual.clone());
+    if &actual != expected {
+        return Err(MooError::UnexpectedResponse(format!(
+            "Qot_GetKL security mismatch: expected {:?}, got {:?}",
+            expected, actual
+        )));
+    }
+    Ok(())
+}
+
 fn candles_result_from_proto(
     s2c: proto::qot_get_kl::S2c,
     security: Security,
     period: KlinePeriod,
-) -> GetCandlesResult {
-    let candles: Vec<CandleView> = s2c
+) -> Result<GetCandlesResult, MooError> {
+    let candles = s2c
         .kl_list
         .into_iter()
-        .filter_map(candle_view_from_proto)
-        .collect();
-    GetCandlesResult {
+        .map(|candle| {
+            candle_view_from_proto(candle)
+                .ok_or_else(|| MooError::UnexpectedResponse("Qot_GetKL malformed candle".into()))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(GetCandlesResult {
         security,
         period,
         candles,
         update_time: s2c.name.filter(|n| !n.is_empty()),
         freshness: None,
-    }
+    })
 }
 
 pub(crate) fn candle_view_from_proto(kl: proto::qot_common::KLine) -> Option<CandleView> {

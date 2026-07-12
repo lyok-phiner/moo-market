@@ -347,7 +347,7 @@ TUI behavior:
 - does not add IPC for display-only latest quote rendering
 - does not call OpenD, subscribe, refresh, or ensure feeds
 
-Daemon latest quote policy is: usable already-available/subscribed BasicQuote → usable Market Snapshot → explicit no-data/error diagnostics. BasicQuote comes from `Qot_GetBasicQot = 3004`, which requires prior subscription for real-time quote data. Market snapshot comes from `Qot_GetSecuritySnapshot = 3203`. Historical K-line uses `Qot_RequestHistoryKL = 3103` only for explicit candle/history requests; it is not latest quote fallback. `Qot_GetKL = 3110` remains prohibited for daemon fetch-on-miss/hidden fallback.
+Daemon latest quote policy is: usable already-available/subscribed BasicQuote → usable Market Snapshot → explicit no-data/error diagnostics. BasicQuote comes from `Qot_GetBasicQot = 3004`, which requires prior subscription for real-time quote data. Market snapshot comes from `Qot_GetSecuritySnapshot = 3203`. Historical K-line uses `Qot_RequestHistoryKL = 3103` only for explicit candle/history requests; it is not latest quote fallback. `Qot_GetKL = 3006` remains prohibited for daemon fetch-on-miss/hidden fallback.
 
 ### Hidden History Quote Fallback Prohibited
 

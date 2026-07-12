@@ -30,6 +30,8 @@ mod service_period_rank;
 mod service_persistence;
 #[path = "service_refresh.rs"]
 mod service_refresh;
+#[path = "service_relative_strength_kline.rs"]
+mod service_relative_strength_kline;
 #[path = "service_snapshot.rs"]
 mod service_snapshot;
 #[path = "service_startup.rs"]
@@ -43,6 +45,9 @@ mod service_watchlist;
 
 pub use service_core::DaemonService;
 pub(crate) use service_core::Inner;
+pub use service_relative_strength_kline::{
+    RelativeStrengthKlineInitResult, RelativeStrengthKlineInitStatus,
+};
 
 pub use super::service_client::{DaemonQuoteClient, DaemonWatchlistClient};
 pub use super::service_types::{

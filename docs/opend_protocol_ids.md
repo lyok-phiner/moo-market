@@ -26,7 +26,7 @@ Phase 297 first installed the minimal protocol-3416 dependency closure. Phase 29
 | Qot_GetTicker | 3010 | existing official baseline |
 | Qot_GetOrderBook | 3012 | existing official baseline |
 | Qot_RequestHistoryKL | 3103 | existing official baseline |
-| Qot_GetKL | 3110 | existing official baseline |
+| Qot_GetKL | 3006 | existing official baseline |
 | Qot_GetSecuritySnapshot | 3203 | existing official baseline |
 | Qot_GetUserSecurity | 3213 | existing official baseline |
 | Qot_ModifyUserSecurity | 3214 | existing official baseline |

@@ -17,7 +17,7 @@ A change is baseline-sensitive if it affects any of these accepted invariants:
 5. Market-state gating authority (`Qot_GetMarketState = 3223`).
 6. Startup auto-subscribe logic (Open only; SkipAutoSubscribe for Closed/Unknown).
 7. `GetCandlesView` fetch-on-miss path (`Qot_RequestHistoryKL = 3103`).
-8. `Qot_GetKL = 3110` prohibition in daemon fetch-on-miss.
+8. `Qot_GetKL = 3006` prohibition in daemon fetch-on-miss.
 9. `GetStatus` observability fields and shapes.
 10. `StartupFeedStatus` and `StartupFeedFailureKind` semantics.
 11. Diagnostics visibility (`DaemonDiagnosticsStatus`).

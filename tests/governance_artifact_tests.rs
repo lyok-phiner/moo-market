@@ -162,7 +162,7 @@ fn market_data_view_doc_contains_phase211_hidden_fallback_prohibition() {
     assert!(content.contains("Hidden market-data fallback prohibition"));
     assert!(content
         .contains("Historical K-line remains available only for explicit candle/history requests"));
-    assert!(content.contains("Qot_GetKL = 3110"));
+    assert!(content.contains("Qot_GetKL = 3006"));
     assert!(content.contains("latest_quote_unavailable"));
 }
 

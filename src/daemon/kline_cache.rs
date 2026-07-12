@@ -6,7 +6,7 @@
 
 use std::collections::{HashMap, VecDeque};
 
-use crate::api::{KlinePeriod, Security};
+use crate::api::{CandleView, KlinePeriod, Security};
 
 /// A normalized K-line candle from OpenD data, before conversion to the TUI
 /// relative-strength domain model.
@@ -28,6 +28,40 @@ pub struct KlineCandle {
 
 /// Maximum entries per `(Security, KlinePeriod)` cache key.
 pub const MAX_CACHE_ENTRIES: usize = 1000;
+
+pub fn normalize_candle(
+    security: &Security,
+    interval: KlinePeriod,
+    candle: &CandleView,
+    update_time: Option<String>,
+) -> Option<KlineCandle> {
+    let open = candle.open.parse::<f64>().ok()?;
+    let high = candle.high.parse::<f64>().ok()?;
+    let low = candle.low.parse::<f64>().ok()?;
+    let close = candle.close.parse::<f64>().ok()?;
+    if ![open, high, low, close]
+        .iter()
+        .all(|value| value.is_finite())
+    {
+        return None;
+    }
+    Some(KlineCandle {
+        security: security.clone(),
+        interval,
+        time_key: candle.time.clone(),
+        open,
+        high,
+        low,
+        close,
+        volume: u64::try_from(candle.volume).ok(),
+        turnover: candle
+            .turnover
+            .as_deref()
+            .and_then(|value| value.parse().ok()),
+        is_blank: false,
+        update_time,
+    })
+}
 
 /// Bounded in-memory K-line candle cache, keyed by `(Security, KlinePeriod)`.
 #[derive(Debug, Clone)]
@@ -97,6 +131,15 @@ impl KlineCache {
 
     pub fn is_empty(&self) -> bool {
         self.series.is_empty()
+    }
+
+    /// Current-date data can be reused; empty or prior-date-only data must be refreshed.
+    pub fn has_date(&self, security: &Security, interval: KlinePeriod, date: &str) -> bool {
+        self.get(security, interval).is_some_and(|series| {
+            series
+                .iter()
+                .any(|candle| candle.time_key.starts_with(date))
+        })
     }
 }
 
