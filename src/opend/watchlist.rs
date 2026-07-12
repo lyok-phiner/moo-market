@@ -3,8 +3,9 @@ use prost::Message;
 
 use crate::{
     api::{
-        Market, Security, WatchlistGroup, WatchlistGroupType, WatchlistItem, WatchlistModifyOp,
-        WatchlistSecurityType,
+        Market, ModifyWatchlistRequest, ModifyWatchlistResult, Security, WatchlistGroup,
+        WatchlistGroupFilter, WatchlistGroupType, WatchlistItem, WatchlistModifyOp,
+        WatchlistModifyOperation, WatchlistSecurityType,
     },
     opend::OpendRateLimitKey,
     proto, MooError,
@@ -157,6 +158,77 @@ pub fn group_type_from_i32(raw: i32) -> WatchlistGroupType {
         x if x == GroupType::All as i32 => WatchlistGroupType::All,
         other => WatchlistGroupType::Unknown(other),
     }
+}
+
+pub fn strict_group_type_from_i32(raw: i32) -> Result<WatchlistGroupType, MooError> {
+    match group_type_from_i32(raw) {
+        WatchlistGroupType::Unknown(raw) => Err(MooError::WatchlistInvalidGroupType(raw)),
+        group_type => Ok(group_type),
+    }
+}
+
+pub fn group_filter_to_i32(filter: WatchlistGroupFilter) -> i32 {
+    use proto::qot_get_user_security_group::GroupType;
+    match filter {
+        WatchlistGroupFilter::Custom => GroupType::Custom as i32,
+        WatchlistGroupFilter::System => GroupType::System as i32,
+        WatchlistGroupFilter::All => GroupType::All as i32,
+    }
+}
+
+pub async fn get_watchlist_groups(
+    requester: &OpendRequester,
+    filter: WatchlistGroupFilter,
+) -> Result<Vec<WatchlistGroup>, MooError> {
+    let groups = get_user_security_groups_by_type(requester, group_filter_to_i32(filter)).await?;
+    for group in &groups {
+        if group.name.trim().is_empty() {
+            return Err(MooError::WatchlistInvalidGroupName);
+        }
+        if let WatchlistGroupType::Unknown(raw) = group.group_type {
+            return Err(MooError::WatchlistInvalidGroupType(raw));
+        }
+    }
+    Ok(groups)
+}
+
+pub async fn modify_watchlist_request(
+    requester: &OpendRequester,
+    request: ModifyWatchlistRequest,
+) -> Result<ModifyWatchlistResult, MooError> {
+    validate_modify_request(&request)?;
+    let op = match request.operation {
+        WatchlistModifyOperation::Add => WatchlistModifyOp::Add,
+        WatchlistModifyOperation::Delete => WatchlistModifyOp::Remove,
+        WatchlistModifyOperation::MoveOut => WatchlistModifyOp::MoveOut,
+    };
+    modify_user_security(
+        requester,
+        request.group_name.as_str(),
+        op,
+        request.symbols.clone(),
+    )
+    .await?;
+    Ok(ModifyWatchlistResult {
+        group_name: request.group_name,
+        operation: request.operation,
+        symbols: request.symbols,
+    })
+}
+
+pub fn validate_modify_request(request: &ModifyWatchlistRequest) -> Result<(), MooError> {
+    if request.symbols.is_empty() {
+        return Err(MooError::WatchlistEmptySecurityList);
+    }
+    let mut seen = std::collections::HashSet::new();
+    for symbol in &request.symbols {
+        if !seen.insert(symbol.clone()) {
+            return Err(MooError::WatchlistDuplicateSecurity(
+                crate::api::helpers::format_symbol(symbol),
+            ));
+        }
+    }
+    Ok(())
 }
 
 pub fn watchlist_item_from_proto(

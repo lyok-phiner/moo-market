@@ -82,6 +82,80 @@ pub(super) async fn handle_get_watchlist_market_data_view(
         .map_err(|_| MooError::Internal("outbound channel closed".into()))
 }
 
+pub(super) async fn handle_get_watchlist_groups_from_opend(
+    outbound: &mpsc::Sender<IpcMessage>,
+    service: &DaemonService,
+    request_id: Option<u64>,
+    filter: crate::WatchlistGroupFilter,
+) -> Result<(), MooError> {
+    match service.fetch_watchlist_groups_from_opend(filter).await {
+        Ok(result) => outbound
+            .send(IpcMessage::Response(IpcResponse::WatchlistGroups {
+                request_id,
+                groups: result.groups,
+            }))
+            .await
+            .map_err(|_| MooError::Internal("outbound channel closed".into())),
+        Err(error) => send_watchlist_error(outbound, request_id, error).await,
+    }
+}
+
+pub(super) async fn handle_get_watchlist_securities(
+    outbound: &mpsc::Sender<IpcMessage>,
+    service: &DaemonService,
+    request_id: Option<u64>,
+    group_name: crate::WatchlistGroupName,
+) -> Result<(), MooError> {
+    match service
+        .get_watchlist_securities_from_opend(group_name)
+        .await
+    {
+        Ok(result) => outbound
+            .send(IpcMessage::Response(IpcResponse::WatchlistSecurities {
+                request_id,
+                group_name: result.group_name,
+                securities: result.securities,
+            }))
+            .await
+            .map_err(|_| MooError::Internal("outbound channel closed".into())),
+        Err(error) => send_watchlist_error(outbound, request_id, error).await,
+    }
+}
+
+pub(super) async fn handle_modify_watchlist(
+    outbound: &mpsc::Sender<IpcMessage>,
+    service: &DaemonService,
+    request_id: Option<u64>,
+    request: crate::ModifyWatchlistRequest,
+) -> Result<(), MooError> {
+    match service.modify_watchlist_foundation(request).await {
+        Ok(result) => outbound
+            .send(IpcMessage::Response(IpcResponse::WatchlistModified {
+                request_id,
+                group_name: result.group_name,
+                operation: result.operation,
+                symbols: result.symbols,
+            }))
+            .await
+            .map_err(|_| MooError::Internal("outbound channel closed".into())),
+        Err(error) => send_watchlist_error(outbound, request_id, error).await,
+    }
+}
+
+async fn send_watchlist_error(
+    outbound: &mpsc::Sender<IpcMessage>,
+    request_id: Option<u64>,
+    error: MooError,
+) -> Result<(), MooError> {
+    outbound
+        .send(IpcMessage::Response(IpcResponse::WatchlistError {
+            request_id,
+            message: error.to_string(),
+        }))
+        .await
+        .map_err(|_| MooError::Internal("outbound channel closed".into()))
+}
+
 pub(super) async fn handle_get_watchlist_groups(
     outbound: &mpsc::Sender<IpcMessage>,
     service: &DaemonService,

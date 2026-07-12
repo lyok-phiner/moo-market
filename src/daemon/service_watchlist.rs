@@ -102,6 +102,55 @@ impl DaemonService {
         )
     }
 
+    pub async fn fetch_watchlist_groups_from_opend(
+        &self,
+        filter: crate::WatchlistGroupFilter,
+    ) -> Result<crate::GetWatchlistGroupsResult, MooError> {
+        self.client.get_watchlist_groups(filter).await
+    }
+
+    pub async fn get_watchlist_securities_from_opend(
+        &self,
+        group_name: crate::WatchlistGroupName,
+    ) -> Result<crate::GetWatchlistSecuritiesResult, MooError> {
+        self.client.get_watchlist_securities(group_name).await
+    }
+
+    pub async fn modify_watchlist_foundation(
+        &self,
+        request: crate::ModifyWatchlistRequest,
+    ) -> Result<crate::ModifyWatchlistResult, MooError> {
+        crate::opend::watchlist::validate_modify_request(&request)?;
+        let groups = self
+            .client
+            .get_watchlist_groups(crate::WatchlistGroupFilter::All)
+            .await?;
+        let matches: Vec<_> = groups
+            .groups
+            .iter()
+            .filter(|group| group.name == request.group_name.as_str())
+            .collect();
+        let target = match matches.as_slice() {
+            [] => {
+                return Err(MooError::WatchlistGroupNotFound(
+                    request.group_name.as_str().to_string(),
+                ))
+            }
+            [group] => *group,
+            _ => {
+                return Err(MooError::WatchlistGroupAmbiguous(
+                    request.group_name.as_str().to_string(),
+                ))
+            }
+        };
+        if target.group_type != crate::WatchlistGroupType::Custom {
+            return Err(MooError::WatchlistSystemGroupReadOnly(
+                request.group_name.as_str().to_string(),
+            ));
+        }
+        self.client.modify_watchlist(request).await
+    }
+
     pub async fn modify_configured_watchlist(
         &self,
         group_name: &str,

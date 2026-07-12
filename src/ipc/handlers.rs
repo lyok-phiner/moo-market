@@ -12,7 +12,8 @@ use crate::{
         handlers_status::handle_get_status,
         handlers_watchlist::{
             handle_get_symbol_view, handle_get_watchlist, handle_get_watchlist_groups,
-            handle_get_watchlist_market_data_view, handle_get_watchlist_view,
+            handle_get_watchlist_groups_from_opend, handle_get_watchlist_market_data_view,
+            handle_get_watchlist_securities, handle_get_watchlist_view, handle_modify_watchlist,
         },
         interest_helpers::{record_interests, unsubscribe_interests},
         IpcCodec, IpcMessage, IpcRequest, IpcResponse,
@@ -23,13 +24,12 @@ use std::{collections::HashSet, sync::Arc};
 use tokio::sync::{mpsc, Mutex};
 pub(crate) async fn handle_request(
     outbound: &mpsc::Sender<IpcMessage>,
-    codec: &dyn IpcCodec,
+    _codec: &dyn IpcCodec,
     service: &DaemonService,
     subscriber_id: SubscriberId,
     interests: &Arc<Mutex<HashSet<SubscriptionKey>>>,
     request: IpcRequest,
 ) -> Result<(), MooError> {
-    let _ = codec; // still passed for API compatibility
     match request {
         IpcRequest::GetStatus { request_id } => {
             handle_get_status(outbound, service, request_id).await
@@ -43,51 +43,36 @@ pub(crate) async fn handle_request(
         IpcRequest::GetSymbolView { request_id, symbol } => {
             handle_get_symbol_view(outbound, service, request_id, symbol).await
         }
-        IpcRequest::GetOrderBookView { request_id, symbol } => {
-            tracing::info!(?request_id, symbol = ?symbol, "IPC GetOrderBookView request");
-            outbound
-                .send(IpcMessage::Response(IpcResponse::OrderBookView {
-                    request_id,
-                    view: service.order_book_view(symbol).await,
-                }))
-                .await
-                .map_err(|_| MooError::Internal("outbound channel closed".into()))
-        }
+        IpcRequest::GetOrderBookView { request_id, symbol } => outbound
+            .send(IpcMessage::Response(IpcResponse::OrderBookView {
+                request_id,
+                view: service.order_book_view(symbol).await,
+            }))
+            .await
+            .map_err(|_| MooError::Internal("outbound channel closed".into())),
         IpcRequest::GetTickerView {
             request_id,
             symbol,
             limit,
-        } => {
-            tracing::info!(?request_id, symbol = ?symbol, limit, "IPC GetTickerView request");
-            outbound
-                .send(IpcMessage::Response(IpcResponse::TickerView {
-                    request_id,
-                    view: service.ticker_view(symbol, limit).await,
-                }))
-                .await
-                .map_err(|_| MooError::Internal("outbound channel closed".into()))
-        }
+        } => outbound
+            .send(IpcMessage::Response(IpcResponse::TickerView {
+                request_id,
+                view: service.ticker_view(symbol, limit).await,
+            }))
+            .await
+            .map_err(|_| MooError::Internal("outbound channel closed".into())),
         IpcRequest::GetCandlesView {
             request_id,
             symbol,
             period,
             limit,
-        } => {
-            tracing::info!(
-                ?request_id,
-                symbol = ?symbol,
-                ?period,
-                limit,
-                "IPC GetCandlesView request"
-            );
-            outbound
-                .send(IpcMessage::Response(IpcResponse::CandlesView {
-                    request_id,
-                    view: service.candles_view(symbol, period, limit).await,
-                }))
-                .await
-                .map_err(|_| MooError::Internal("outbound channel closed".into()))
-        }
+        } => outbound
+            .send(IpcMessage::Response(IpcResponse::CandlesView {
+                request_id,
+                view: service.candles_view(symbol, period, limit).await,
+            }))
+            .await
+            .map_err(|_| MooError::Internal("outbound channel closed".into())),
         IpcRequest::EnsureRelativeStrengthK1m {
             request_id,
             securities,
@@ -332,15 +317,12 @@ pub(crate) async fn handle_request(
             handle_set_custom_group_symbols(outbound, service, request_id, group_name, securities)
                 .await
         }
-        IpcRequest::SubscribeEvents { request_id } => {
-            // SubscribeEvents is handled in session.rs read_loop.
-            outbound
-                .send(IpcMessage::Response(IpcResponse::EventsSubscribed {
-                    request_id,
-                }))
-                .await
-                .map_err(|_| MooError::Internal("outbound channel closed".into()))
-        }
+        IpcRequest::SubscribeEvents { request_id } => outbound
+            .send(IpcMessage::Response(IpcResponse::EventsSubscribed {
+                request_id,
+            }))
+            .await
+            .map_err(|_| MooError::Internal("outbound channel closed".into())),
         IpcRequest::GetMarketDataView {
             request_id,
             symbols,
@@ -373,6 +355,31 @@ pub(crate) async fn handle_request(
         }
         IpcRequest::GetWatchlistGroups { request_id } => {
             handle_get_watchlist_groups(outbound, service, request_id).await
+        }
+        IpcRequest::GetWatchlistGroupsFromOpend { request_id, filter } => {
+            handle_get_watchlist_groups_from_opend(outbound, service, request_id, filter).await
+        }
+        IpcRequest::GetWatchlistSecurities {
+            request_id,
+            group_name,
+        } => handle_get_watchlist_securities(outbound, service, request_id, group_name).await,
+        IpcRequest::ModifyWatchlist {
+            request_id,
+            group_name,
+            operation,
+            symbols,
+        } => {
+            handle_modify_watchlist(
+                outbound,
+                service,
+                request_id,
+                crate::ModifyWatchlistRequest {
+                    group_name,
+                    operation,
+                    symbols,
+                },
+            )
+            .await
         }
         IpcRequest::GetUsFiveMinuteGainers { request_id } => {
             handle_get_us_five_minute_gainers(outbound, service, request_id).await

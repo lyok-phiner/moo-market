@@ -3,9 +3,10 @@ use std::{future::Future, pin::Pin};
 use crate::{
     api::{
         BasicQuoteStream, GetBasicQuoteResult, GetCandlesResult, GetMarketSnapshotResult,
-        GetOrderBookResult, GetTickerResult, GetTimelineResult, KlinePeriod, MooClient,
-        PeriodRankResult, Security, SubType, WatchlistGroup, WatchlistGroupTypeFilter,
-        WatchlistItem, WatchlistModifyOp,
+        GetOrderBookResult, GetTickerResult, GetTimelineResult, GetWatchlistGroupsResult,
+        GetWatchlistSecuritiesResult, KlinePeriod, ModifyWatchlistRequest, ModifyWatchlistResult,
+        MooClient, PeriodRankResult, Security, SubType, WatchlistGroup, WatchlistGroupFilter,
+        WatchlistGroupName, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
     },
     MooError,
 };
@@ -31,6 +32,57 @@ pub trait DaemonWatchlistClient: Send + Sync {
         op: WatchlistModifyOp,
         securities: Vec<Security>,
     ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>>;
+
+    fn get_watchlist_groups<'a>(
+        &'a self,
+        filter: WatchlistGroupFilter,
+    ) -> Pin<Box<dyn Future<Output = Result<GetWatchlistGroupsResult, MooError>> + Send + 'a>> {
+        Box::pin(async move {
+            let legacy = match filter {
+                WatchlistGroupFilter::Custom => WatchlistGroupTypeFilter::Custom,
+                WatchlistGroupFilter::System => WatchlistGroupTypeFilter::System,
+                WatchlistGroupFilter::All => WatchlistGroupTypeFilter::All,
+            };
+            Ok(GetWatchlistGroupsResult {
+                groups: self.get_user_security_groups_by_type(legacy).await?,
+            })
+        })
+    }
+
+    fn get_watchlist_securities<'a>(
+        &'a self,
+        group_name: WatchlistGroupName,
+    ) -> Pin<Box<dyn Future<Output = Result<GetWatchlistSecuritiesResult, MooError>> + Send + 'a>>
+    {
+        Box::pin(async move {
+            let securities = self.get_user_securities(group_name.as_str()).await?;
+            Ok(GetWatchlistSecuritiesResult {
+                group_name,
+                securities,
+            })
+        })
+    }
+
+    fn modify_watchlist<'a>(
+        &'a self,
+        request: ModifyWatchlistRequest,
+    ) -> Pin<Box<dyn Future<Output = Result<ModifyWatchlistResult, MooError>> + Send + 'a>> {
+        Box::pin(async move {
+            crate::opend::watchlist::validate_modify_request(&request)?;
+            let op = match request.operation {
+                crate::WatchlistModifyOperation::Add => WatchlistModifyOp::Add,
+                crate::WatchlistModifyOperation::Delete => WatchlistModifyOp::Remove,
+                crate::WatchlistModifyOperation::MoveOut => WatchlistModifyOp::MoveOut,
+            };
+            self.modify_user_security(request.group_name.as_str(), op, request.symbols.clone())
+                .await?;
+            Ok(ModifyWatchlistResult {
+                group_name: request.group_name,
+                operation: request.operation,
+                symbols: request.symbols,
+            })
+        })
+    }
 }
 
 pub trait DaemonQuoteClient: DaemonWatchlistClient + Send + Sync {
@@ -142,6 +194,28 @@ impl DaemonWatchlistClient for MooClient {
         Box::pin(MooClient::modify_user_security(
             self, group_name, op, securities,
         ))
+    }
+
+    fn get_watchlist_groups<'a>(
+        &'a self,
+        filter: WatchlistGroupFilter,
+    ) -> Pin<Box<dyn Future<Output = Result<GetWatchlistGroupsResult, MooError>> + Send + 'a>> {
+        Box::pin(MooClient::get_watchlist_groups(self, filter))
+    }
+
+    fn get_watchlist_securities<'a>(
+        &'a self,
+        group_name: WatchlistGroupName,
+    ) -> Pin<Box<dyn Future<Output = Result<GetWatchlistSecuritiesResult, MooError>> + Send + 'a>>
+    {
+        Box::pin(MooClient::get_watchlist_securities(self, group_name))
+    }
+
+    fn modify_watchlist<'a>(
+        &'a self,
+        request: ModifyWatchlistRequest,
+    ) -> Pin<Box<dyn Future<Output = Result<ModifyWatchlistResult, MooError>> + Send + 'a>> {
+        Box::pin(MooClient::modify_watchlist(self, request))
     }
 }
 

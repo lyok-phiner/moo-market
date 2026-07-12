@@ -145,6 +145,33 @@ impl MooClient {
         opend::get_user_security_groups(&self.requester).await
     }
 
+    pub async fn get_watchlist_groups(
+        &self,
+        filter: crate::WatchlistGroupFilter,
+    ) -> Result<crate::GetWatchlistGroupsResult, MooError> {
+        Ok(crate::GetWatchlistGroupsResult {
+            groups: opend::watchlist::get_watchlist_groups(&self.requester, filter).await?,
+        })
+    }
+
+    pub async fn get_watchlist_securities(
+        &self,
+        group_name: crate::WatchlistGroupName,
+    ) -> Result<crate::GetWatchlistSecuritiesResult, MooError> {
+        let securities = opend::get_user_securities(&self.requester, group_name.as_str()).await?;
+        Ok(crate::GetWatchlistSecuritiesResult {
+            group_name,
+            securities,
+        })
+    }
+
+    pub async fn modify_watchlist(
+        &self,
+        request: crate::ModifyWatchlistRequest,
+    ) -> Result<crate::ModifyWatchlistResult, MooError> {
+        opend::watchlist::modify_watchlist_request(&self.requester, request).await
+    }
+
     pub async fn get_user_security_groups_by_type(
         &self,
         group_type: WatchlistGroupTypeFilter,

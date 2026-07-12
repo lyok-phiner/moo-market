@@ -44,6 +44,27 @@ pub enum MooError {
 
     #[error("service not provided: {0}")]
     ServiceNotProvided(String),
+
+    #[error("watchlist group name must not be empty")]
+    WatchlistInvalidGroupName,
+
+    #[error("watchlist group not found: {0}")]
+    WatchlistGroupNotFound(String),
+
+    #[error("watchlist group is ambiguous: {0}")]
+    WatchlistGroupAmbiguous(String),
+
+    #[error("watchlist system group is read-only: {0}")]
+    WatchlistSystemGroupReadOnly(String),
+
+    #[error("watchlist security list must not be empty")]
+    WatchlistEmptySecurityList,
+
+    #[error("watchlist request contains duplicate security: {0}")]
+    WatchlistDuplicateSecurity(String),
+
+    #[error("invalid watchlist group type: {0}")]
+    WatchlistInvalidGroupType(i32),
 }
 
 impl From<prost::DecodeError> for MooError {

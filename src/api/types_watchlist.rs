@@ -170,6 +170,79 @@ pub enum WatchlistModifyOp {
     MoveOut,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct WatchlistGroupName(String);
+
+impl WatchlistGroupName {
+    pub fn new(value: impl Into<String>) -> Result<Self, crate::MooError> {
+        let value = value.into();
+        if value.trim().is_empty() {
+            return Err(crate::MooError::WatchlistInvalidGroupName);
+        }
+        Ok(Self(value))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for WatchlistGroupName {
+    type Error = crate::MooError;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        Self::new(value)
+    }
+}
+
+impl From<WatchlistGroupName> for String {
+    fn from(value: WatchlistGroupName) -> Self {
+        value.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WatchlistGroupFilter {
+    Custom,
+    System,
+    All,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WatchlistModifyOperation {
+    Add,
+    Delete,
+    MoveOut,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct GetWatchlistGroupsResult {
+    pub groups: Vec<WatchlistGroup>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct GetWatchlistSecuritiesResult {
+    pub group_name: WatchlistGroupName,
+    pub securities: Vec<WatchlistItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ModifyWatchlistRequest {
+    pub group_name: WatchlistGroupName,
+    pub operation: WatchlistModifyOperation,
+    pub symbols: Vec<Security>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ModifyWatchlistResult {
+    pub group_name: WatchlistGroupName,
+    pub operation: WatchlistModifyOperation,
+    pub symbols: Vec<Security>,
+}
+
 // ── WatchlistMarketDataView types ─────────────────────────────────────
 
 /// Source of the watchlist snapshot used for a market-data view.

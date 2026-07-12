@@ -2,8 +2,9 @@ use crate::{
     api::{
         BasicQuote, CandlesView, CustomGroupMutationResult, CustomGroupSetResult,
         GetSnapshotResult, KlinePeriod, MarketDataFeed, OrderBookView, PeriodRankResult, Security,
-        SubType, SymbolView, TickerView, TimelineView, WatchlistGroup, WatchlistGroupsView,
-        WatchlistModifyOp, WatchlistSnapshot, WatchlistView,
+        SubType, SymbolView, TickerView, TimelineView, WatchlistGroup, WatchlistGroupFilter,
+        WatchlistGroupName, WatchlistGroupsView, WatchlistModifyOp, WatchlistModifyOperation,
+        WatchlistSnapshot, WatchlistView,
     },
     daemon::DaemonStatus,
 };
@@ -122,6 +123,20 @@ pub enum IpcRequest {
     },
     GetWatchlistGroups {
         request_id: Option<u64>,
+    },
+    GetWatchlistGroupsFromOpend {
+        request_id: Option<u64>,
+        filter: WatchlistGroupFilter,
+    },
+    GetWatchlistSecurities {
+        request_id: Option<u64>,
+        group_name: WatchlistGroupName,
+    },
+    ModifyWatchlist {
+        request_id: Option<u64>,
+        group_name: WatchlistGroupName,
+        operation: WatchlistModifyOperation,
+        symbols: Vec<Security>,
     },
     GetUsFiveMinuteGainers {
         request_id: Option<u64>,
@@ -274,6 +289,21 @@ pub enum IpcResponse {
     WatchlistGroupsResult {
         request_id: Option<u64>,
         view: WatchlistGroupsView,
+    },
+    WatchlistGroups {
+        request_id: Option<u64>,
+        groups: Vec<WatchlistGroup>,
+    },
+    WatchlistSecurities {
+        request_id: Option<u64>,
+        group_name: WatchlistGroupName,
+        securities: Vec<crate::WatchlistItem>,
+    },
+    WatchlistModified {
+        request_id: Option<u64>,
+        group_name: WatchlistGroupName,
+        operation: WatchlistModifyOperation,
+        symbols: Vec<Security>,
     },
     UsFiveMinuteGainersResult {
         request_id: Option<u64>,
