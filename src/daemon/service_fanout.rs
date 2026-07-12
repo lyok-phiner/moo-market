@@ -112,8 +112,33 @@ impl FanoutState for Inner {
                     candle,
                     result.update_time.clone(),
                 ) {
-                    self.kline_cache
-                        .upsert(result.security.clone(), KlinePeriod::Min1, normalized);
+                    self.kline_cache.upsert(
+                        result.security.clone(),
+                        KlinePeriod::Min1,
+                        normalized.clone(),
+                    );
+                    let subscribers = self
+                        .kline_interests
+                        .subscribers_for_key(&result.security, KlinePeriod::Min1);
+                    let event = IpcEvent::KlineUpdated {
+                        candle: crate::ipc::KlineCandleView::from(&normalized),
+                    };
+                    for subscriber in subscribers {
+                        if let Some(sender) = self.subscriber_senders.get(&subscriber) {
+                            match sender
+                                .try_send(crate::daemon::DaemonEvent::Ipc(Box::new(event.clone())))
+                            {
+                                Ok(()) => {}
+                                Err(tokio::sync::mpsc::error::TrySendError::Full(_)) => {
+                                    tracing::warn!(
+                                        ?subscriber,
+                                        "dropping K_1M update for slow IPC subscriber"
+                                    )
+                                }
+                                Err(tokio::sync::mpsc::error::TrySendError::Closed(_)) => {}
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -7,15 +7,17 @@ use crate::{
             handle_remove_from_watchlist, handle_remove_symbols_from_custom_group,
             handle_set_custom_group_symbols,
         },
+        handlers_kline::handle_ensure_kline_history,
         handlers_period_rank::handle_get_us_five_minute_gainers,
         handlers_status::handle_get_status,
         handlers_watchlist::{
             handle_get_symbol_view, handle_get_watchlist, handle_get_watchlist_groups,
             handle_get_watchlist_market_data_view, handle_get_watchlist_view,
         },
+        interest_helpers::{record_interests, unsubscribe_interests},
         IpcCodec, IpcMessage, IpcRequest, IpcResponse,
     },
-    MooError, SubType,
+    MooError,
 };
 use std::{collections::HashSet, sync::Arc};
 use tokio::sync::{mpsc, Mutex};
@@ -85,6 +87,23 @@ pub(crate) async fn handle_request(
                 }))
                 .await
                 .map_err(|_| MooError::Internal("outbound channel closed".into()))
+        }
+        IpcRequest::EnsureKlineHistory {
+            request_id,
+            securities,
+            period,
+            max_count,
+        } => {
+            handle_ensure_kline_history(
+                outbound,
+                service,
+                subscriber_id,
+                request_id,
+                securities,
+                period,
+                max_count,
+            )
+            .await
         }
         IpcRequest::GetTimelineView { request_id, symbol } => {
             tracing::info!(?request_id, symbol = ?symbol, "IPC GetTimelineView request");
@@ -363,36 +382,4 @@ pub(crate) async fn handle_request(
             handle_get_us_five_minute_gainers(outbound, service, request_id).await
         }
     }
-}
-async fn record_interests(
-    interests: &Arc<Mutex<HashSet<SubscriptionKey>>>,
-    securities: &[crate::Security],
-    sub_types: &[SubType],
-) {
-    let mut interests = interests.lock().await;
-    for security in securities {
-        for sub_type in sub_types {
-            interests.insert(SubscriptionKey::new(security.clone(), *sub_type));
-        }
-    }
-}
-async fn unsubscribe_interests(
-    service: &DaemonService,
-    subscriber_id: SubscriberId,
-    interests: &Arc<Mutex<HashSet<SubscriptionKey>>>,
-    securities: &[crate::Security],
-    sub_types: &[SubType],
-) -> Result<(), MooError> {
-    for security in securities {
-        for sub_type in sub_types {
-            service
-                .unsubscribe(subscriber_id, security, *sub_type)
-                .await?;
-            interests
-                .lock()
-                .await
-                .remove(&SubscriptionKey::new(security.clone(), *sub_type));
-        }
-    }
-    Ok(())
 }

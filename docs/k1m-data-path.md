@@ -55,6 +55,6 @@ K_1M leases are NOT persisted in Phase 325. On daemon restart, the relative-stre
 
 The daemon remains a generic K_1M transport/cache. The TUI relative-strength layer applies RTH 09:30–15:59 filtering using `TradingDate` and `minute_index` types.
 
-## Future IPC integration
+## IPC integration
 
-A future phase will expose K_1M data through a new IPC message, returning normalized `KlineCandle` entries to the TUI for relative-strength calculation.
+Phase 326 exposes cache-first snapshots and subscriber-scoped updates through the typed boundary documented in [`ipc-k1m-stream.md`](ipc-k1m-stream.md). IPC carries normalized raw candles only; TUI conversion and relative-strength calculation remain future work.

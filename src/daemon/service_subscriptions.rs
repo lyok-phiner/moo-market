@@ -202,6 +202,8 @@ impl DaemonService {
     }
 
     pub async fn remove_subscriber(&self, subscriber_id: SubscriberId) -> Result<(), MooError> {
+        self.remove_kline_interests_for_subscriber(subscriber_id)
+            .await;
         // Clean up feed leases owned by this subscriber
         {
             let mut inner = self.inner.lock().await;

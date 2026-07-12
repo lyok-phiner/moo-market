@@ -53,6 +53,12 @@ pub enum IpcRequest {
         period: KlinePeriod,
         limit: usize,
     },
+    EnsureKlineHistory {
+        request_id: Option<u64>,
+        securities: Vec<Security>,
+        period: KlinePeriod,
+        max_count: u32,
+    },
     GetTimelineView {
         request_id: Option<u64>,
         symbol: Security,
@@ -191,6 +197,15 @@ pub enum IpcResponse {
         request_id: Option<u64>,
         view: CandlesView,
     },
+    KlineHistory {
+        request_id: Option<u64>,
+        results: Vec<KlineHistoryResult>,
+    },
+    KlineHistoryError {
+        request_id: Option<u64>,
+        status: KlineHistoryStatus,
+        message: String,
+    },
     TimelineView {
         request_id: Option<u64>,
         view: TimelineView,
@@ -279,12 +294,52 @@ pub enum IpcResponse {
 /// - payloads are GUI-facing view models only (no OpenD proto types)
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[allow(clippy::large_enum_variant)]
+pub struct KlineCandleView {
+    pub security: Security,
+    pub period: KlinePeriod,
+    pub time_key: String,
+    pub open: f64,
+    pub high: f64,
+    pub low: f64,
+    pub close: f64,
+    pub volume: Option<u64>,
+    pub turnover: Option<f64>,
+    pub is_blank: bool,
+    pub update_time: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum KlineHistoryStatus {
+    Ready,
+    AlreadyReady,
+    InvalidPeriod,
+    InvalidCount,
+    SubscriptionFailed,
+    GetKlFailed,
+    MalformedResponse,
+    SecurityMismatch,
+    IntervalMismatch,
+    Internal,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct KlineHistoryResult {
+    pub security: Security,
+    pub period: KlinePeriod,
+    pub status: KlineHistoryStatus,
+    pub candles: Vec<KlineCandleView>,
+    pub message: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[allow(clippy::large_enum_variant)]
 pub enum IpcEvent {
     StatusChanged(DaemonStatus),
     SymbolViewUpdated(SymbolView),
     OrderBookViewUpdated(OrderBookView),
     TickerViewUpdated(TickerView),
     CandlesViewUpdated(CandlesView),
+    KlineUpdated { candle: KlineCandleView },
     TimelineViewUpdated(TimelineView),
     Heartbeat { unix_ms: i64 },
 }

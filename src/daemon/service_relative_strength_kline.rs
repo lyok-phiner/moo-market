@@ -1,6 +1,7 @@
 use crate::{
     api::{GetCandlesResult, KlinePeriod, MarketDataFeed, Security},
-    daemon::feed_lease::FeedLeaseOwner,
+    daemon::{feed_lease::FeedLeaseOwner, SubscriberId},
+    ipc::{KlineCandleView, KlineHistoryResult, KlineHistoryStatus},
 };
 
 use super::DaemonService;
@@ -23,6 +24,72 @@ pub struct RelativeStrengthKlineInitResult {
 }
 
 impl DaemonService {
+    pub async fn ensure_kline_history_for_subscriber(
+        &self,
+        subscriber: SubscriberId,
+        securities: &[Security],
+        period: KlinePeriod,
+        max_count: u32,
+    ) -> Result<Vec<KlineHistoryResult>, KlineHistoryStatus> {
+        if period != KlinePeriod::Min1 {
+            return Err(KlineHistoryStatus::InvalidPeriod);
+        }
+        if !(1..=1000).contains(&max_count) {
+            return Err(KlineHistoryStatus::InvalidCount);
+        }
+        let mut unique = Vec::new();
+        for security in securities {
+            if !unique.contains(security) {
+                unique.push(security.clone());
+                self.inner.lock().await.kline_interests.register(
+                    subscriber,
+                    security.clone(),
+                    period,
+                );
+            }
+        }
+        tracing::info!(
+            ?subscriber,
+            securities = unique.len(),
+            ?period,
+            max_count,
+            "IPC K_1M interests registered before initialization"
+        );
+        let initialized = self.ensure_relative_strength_k1m(&unique).await;
+        let inner = self.inner.lock().await;
+        Ok(initialized
+            .into_iter()
+            .map(|result| {
+                let status = map_init_status(&result.status);
+                let message = match &result.status {
+                    RelativeStrengthKlineInitStatus::GetKlFailed(message) => Some(message.clone()),
+                    _ => None,
+                };
+                let candles = inner
+                    .kline_cache
+                    .get(&result.security, period)
+                    .map(|items| items.iter().map(KlineCandleView::from).collect())
+                    .unwrap_or_default();
+                KlineHistoryResult {
+                    security: result.security,
+                    period,
+                    status,
+                    candles,
+                    message,
+                }
+            })
+            .collect())
+    }
+
+    pub async fn remove_kline_interests_for_subscriber(&self, subscriber: SubscriberId) {
+        self.inner
+            .lock()
+            .await
+            .kline_interests
+            .remove_all_for_subscriber(subscriber);
+        tracing::debug!(?subscriber, "removed all IPC K_1M interests");
+    }
+
     pub async fn register_relative_strength_kline_feeds(
         &self,
         symbols: &[Security],
@@ -132,5 +199,37 @@ impl DaemonService {
             .candles_cache
             .insert((security.clone(), KlinePeriod::Min1), result);
         RelativeStrengthKlineInitStatus::SubscribedAndSeeded
+    }
+}
+
+fn map_init_status(status: &RelativeStrengthKlineInitStatus) -> KlineHistoryStatus {
+    match status {
+        RelativeStrengthKlineInitStatus::SubscribedAndSeeded => KlineHistoryStatus::Ready,
+        RelativeStrengthKlineInitStatus::AlreadyReady => KlineHistoryStatus::AlreadyReady,
+        RelativeStrengthKlineInitStatus::SubscriptionFailed => {
+            KlineHistoryStatus::SubscriptionFailed
+        }
+        RelativeStrengthKlineInitStatus::GetKlFailed(_) => KlineHistoryStatus::GetKlFailed,
+        RelativeStrengthKlineInitStatus::MalformedResponse => KlineHistoryStatus::MalformedResponse,
+        RelativeStrengthKlineInitStatus::SecurityMismatch => KlineHistoryStatus::SecurityMismatch,
+        RelativeStrengthKlineInitStatus::IntervalMismatch => KlineHistoryStatus::IntervalMismatch,
+    }
+}
+
+impl From<&crate::daemon::kline_cache::KlineCandle> for KlineCandleView {
+    fn from(candle: &crate::daemon::kline_cache::KlineCandle) -> Self {
+        Self {
+            security: candle.security.clone(),
+            period: candle.interval,
+            time_key: candle.time_key.clone(),
+            open: candle.open,
+            high: candle.high,
+            low: candle.low,
+            close: candle.close,
+            volume: candle.volume,
+            turnover: candle.turnover,
+            is_blank: candle.is_blank,
+            update_time: candle.update_time.clone(),
+        }
     }
 }

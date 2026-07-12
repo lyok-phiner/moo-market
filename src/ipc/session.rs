@@ -7,7 +7,7 @@ use tokio::{
 };
 
 use crate::{
-    daemon::{DaemonService, SubscriberId, SubscriptionKey},
+    daemon::{DaemonEvent, DaemonService, SubscriberId, SubscriptionKey},
     ipc::{
         handlers::handle_request, read_framed_message_checked, write_framed_message, IpcCodec,
         IpcFrameReadError, IpcMessage, IpcRequest, IpcResponse, JsonIpcCodec,
@@ -40,6 +40,22 @@ where
     // Single outbound channel: requests and events share one writer.
     let (outbound_tx, mut outbound_rx) = mpsc::channel::<IpcMessage>(256);
     let writer = Arc::new(Mutex::new(writer));
+
+    // Subscriber-scoped K_1M events use the bounded daemon session queue.
+    let mut daemon_events = lease.receiver;
+    let event_outbound = outbound_tx.clone();
+    let scoped_event_task = tokio::spawn(async move {
+        while let Some(event) = daemon_events.recv().await {
+            if let DaemonEvent::Ipc(event) = event {
+                if event_outbound.try_send(IpcMessage::Event(*event)).is_err() {
+                    tracing::warn!(
+                        ?subscriber_id,
+                        "dropping scoped IPC event due to outbound backpressure"
+                    );
+                }
+            }
+        }
+    });
 
     // Writer task: drains outbound channel, writes framed messages.
     let writer_task = {
@@ -82,6 +98,7 @@ where
     .await;
 
     writer_task.abort();
+    scoped_event_task.abort();
     let cleanup_result = service.remove_subscriber(subscriber_id).await;
     tracing::info!(
         ?subscriber_id,

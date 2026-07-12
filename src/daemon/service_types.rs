@@ -14,6 +14,7 @@ use crate::{
 #[derive(Debug, Clone)]
 pub enum DaemonEvent {
     BasicQuote(BasicQuote),
+    Ipc(Box<crate::IpcEvent>),
 }
 
 pub struct SubscriptionLease {
