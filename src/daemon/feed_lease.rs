@@ -59,6 +59,24 @@ impl FeedLeaseOwner {
 // FeedLeaseTable
 // ---------------------------------------------------------------------------
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct FeedKey {
+    pub security: Security,
+    pub feed: MarketDataFeed,
+}
+
+impl FeedKey {
+    pub fn new(security: Security, feed: MarketDataFeed) -> Self {
+        Self { security, feed }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct OwnedFeedKey {
+    owner: FeedLeaseOwner,
+    feed_key: FeedKey,
+}
+
 /// A table of per-owner feed leases with aggregate status queries.
 ///
 /// Each lease is a triple `(owner, symbol, feed)` stored in a set.
@@ -66,9 +84,9 @@ impl FeedLeaseOwner {
 #[derive(Debug, Clone)]
 pub struct FeedLeaseTable {
     /// Set of all active leases.
-    leases: HashSet<(FeedLeaseOwner, Security, MarketDataFeed)>,
-    /// Per-(symbol, feed) count of distinct owners for fast aggregate lookup.
-    aggregate_counts: HashMap<(Security, MarketDataFeed), usize>,
+    leases: HashSet<OwnedFeedKey>,
+    /// Per-feed-key count of distinct owners for fast aggregate lookup.
+    aggregate_counts: HashMap<FeedKey, usize>,
 }
 
 impl FeedLeaseTable {
@@ -92,13 +110,15 @@ impl FeedLeaseTable {
         security: Security,
         feed: MarketDataFeed,
     ) -> bool {
-        let key = (owner, security, feed);
-        if self.leases.contains(&key) {
+        let feed_key = FeedKey::new(security, feed);
+        let owned_key = OwnedFeedKey {
+            owner,
+            feed_key: feed_key.clone(),
+        };
+        if !self.leases.insert(owned_key) {
             return false;
         }
-        let agg_key = (key.1.clone(), key.2.clone());
-        self.leases.insert(key);
-        *self.aggregate_counts.entry(agg_key).or_insert(0) += 1;
+        *self.aggregate_counts.entry(feed_key).or_insert(0) += 1;
         true
     }
 
@@ -114,15 +134,18 @@ impl FeedLeaseTable {
         security: &Security,
         feed: &MarketDataFeed,
     ) -> bool {
-        let key = (owner, security.clone(), feed.clone());
-        if !self.leases.remove(&key) {
+        let feed_key = FeedKey::new(security.clone(), feed.clone());
+        let owned_key = OwnedFeedKey {
+            owner,
+            feed_key: feed_key.clone(),
+        };
+        if !self.leases.remove(&owned_key) {
             return false;
         }
-        let agg_key = (security.clone(), feed.clone());
-        if let Some(count) = self.aggregate_counts.get_mut(&agg_key) {
+        if let Some(count) = self.aggregate_counts.get_mut(&feed_key) {
             *count -= 1;
             if *count == 0 {
-                self.aggregate_counts.remove(&agg_key);
+                self.aggregate_counts.remove(&feed_key);
             }
         }
         true
@@ -136,35 +159,36 @@ impl FeedLeaseTable {
         &mut self,
         owner: FeedLeaseOwner,
     ) -> Vec<(Security, MarketDataFeed)> {
-        let to_remove: Vec<(FeedLeaseOwner, Security, MarketDataFeed)> = self
+        let to_remove: Vec<OwnedFeedKey> = self
             .leases
             .iter()
-            .filter(|(o, _, _)| *o == owner)
+            .filter(|key| key.owner == owner)
             .cloned()
             .collect();
 
         let released: Vec<(Security, MarketDataFeed)> = to_remove
             .iter()
-            .map(|(_, security, feed)| (security.clone(), feed.clone()))
+            .map(|key| (key.feed_key.security.clone(), key.feed_key.feed.clone()))
             .collect();
 
         // Deduplicate aggregate counts for each unique (symbol, feed) that was removed
-        let mut seen: HashSet<(Security, MarketDataFeed)> = HashSet::new();
+        let mut seen: HashSet<FeedKey> = HashSet::new();
         for (security, feed) in &released {
-            if seen.insert((security.clone(), feed.clone())) {
-                if let Some(count) = self
-                    .aggregate_counts
-                    .get_mut(&(security.clone(), feed.clone()))
-                {
+            let feed_key = FeedKey::new(security.clone(), feed.clone());
+            if seen.insert(feed_key.clone()) {
+                if let Some(count) = self.aggregate_counts.get_mut(&feed_key) {
                     // Count how many of this (security, feed) are owned by this owner
                     let owned_by_owner = to_remove
                         .iter()
-                        .filter(|(o, s, f)| *o == owner && s == security && f == feed)
+                        .filter(|key| {
+                            key.owner == owner
+                                && &key.feed_key.security == security
+                                && &key.feed_key.feed == feed
+                        })
                         .count();
                     *count -= owned_by_owner;
                     if *count == 0 {
-                        self.aggregate_counts
-                            .remove(&(security.clone(), feed.clone()));
+                        self.aggregate_counts.remove(&feed_key);
                     }
                 }
             }
@@ -180,28 +204,31 @@ impl FeedLeaseTable {
     /// Returns `true` if any owner has an active lease for this `(symbol, feed)`.
     pub fn has_active_lease(&self, security: &Security, feed: &MarketDataFeed) -> bool {
         self.aggregate_counts
-            .contains_key(&(security.clone(), feed.clone()))
+            .contains_key(&FeedKey::new(security.clone(), feed.clone()))
     }
 
     /// Returns the number of distinct owners with an active lease for `(symbol, feed)`.
     pub fn owner_count(&self, security: &Security, feed: &MarketDataFeed) -> usize {
         self.aggregate_counts
-            .get(&(security.clone(), feed.clone()))
+            .get(&FeedKey::new(security.clone(), feed.clone()))
             .copied()
             .unwrap_or(0)
     }
 
     /// Returns the total number of leases across all owners for a feed.
     pub fn lease_count_for_feed(&self, feed: &MarketDataFeed) -> usize {
-        self.leases.iter().filter(|(_, _, f)| f == feed).count()
+        self.leases
+            .iter()
+            .filter(|key| &key.feed_key.feed == feed)
+            .count()
     }
 
     /// Returns the number of distinct symbols with an active lease for a feed.
     pub fn active_symbol_count_for_feed(&self, feed: &MarketDataFeed) -> usize {
         self.aggregate_counts
             .keys()
-            .filter(|(_, f)| f == feed)
-            .map(|(security, _)| security)
+            .filter(|key| &key.feed == feed)
+            .map(|key| &key.security)
             .collect::<HashSet<_>>()
             .len()
     }
@@ -215,7 +242,7 @@ impl FeedLeaseTable {
     pub fn kline_lease_count(&self) -> usize {
         self.leases
             .iter()
-            .filter(|(_, _, feed)| matches!(feed, MarketDataFeed::Kline { .. }))
+            .filter(|key| matches!(key.feed_key.feed, MarketDataFeed::Kline { .. }))
             .count()
     }
 
@@ -223,8 +250,8 @@ impl FeedLeaseTable {
     pub fn kline_active_symbols(&self) -> std::collections::HashSet<Security> {
         self.leases
             .iter()
-            .filter(|(_, _, feed)| matches!(feed, MarketDataFeed::Kline { .. }))
-            .map(|(_, security, _)| security.clone())
+            .filter(|key| matches!(key.feed_key.feed, MarketDataFeed::Kline { .. }))
+            .map(|key| key.feed_key.security.clone())
             .collect()
     }
 }

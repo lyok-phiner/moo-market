@@ -13,3 +13,4 @@ pub mod price_flash;
 pub mod relative_strength;
 pub mod render;
 pub mod theme;
+mod theme_feedback;

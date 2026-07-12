@@ -13,6 +13,7 @@ use super::{
     relative_strength::RelativeStrengthFeatureState,
     render,
     theme::{ThemeState, TuiTheme},
+    theme_feedback::ThemeFeedback,
 };
 use crossterm::event::{self, Event};
 use ratatui::{backend::Backend, Terminal};
@@ -20,7 +21,6 @@ use std::io;
 use std::time::{Duration, Instant};
 const SECONDARY_FEED_REFRESH_INTERVAL: Duration = Duration::from_secs(1);
 const LIVE_UPDATE_POLL_INTERVAL: Duration = Duration::from_millis(100);
-const THEME_FEEDBACK_TTL: Duration = Duration::from_secs(2);
 #[path = "app_actions.rs"]
 mod app_actions;
 #[path = "app_filter.rs"]
@@ -71,8 +71,7 @@ pub struct App {
     core_quotes:
         std::collections::HashMap<crate::Security, crate::tui::core_symbols::CoreSymbolQuoteView>,
     theme_state: ThemeState,
-    theme_feedback: Option<String>,
-    theme_feedback_at: Option<std::time::Instant>,
+    theme_feedback: Option<ThemeFeedback>,
     relative_strength: RelativeStrengthFeatureState,
 }
 impl App {
@@ -118,7 +117,6 @@ impl App {
             core_quotes: std::collections::HashMap::new(),
             theme_state: ThemeState::new(theme_name),
             theme_feedback: None,
-            theme_feedback_at: None,
             relative_strength: RelativeStrengthFeatureState::new(benchmark),
         }
     }
@@ -133,17 +131,15 @@ impl App {
     }
     pub fn cycle_theme(&mut self) {
         self.theme_state.cycle();
-        self.theme_feedback = Some(format!("Theme: {}", self.theme_state.active.as_str()));
-        self.theme_feedback_at = Some(Instant::now());
+        self.theme_feedback = Some(ThemeFeedback::new(format!(
+            "Theme: {}",
+            self.theme_state.active.as_str()
+        )));
     }
     pub fn theme_feedback(&self) -> Option<&str> {
         self.theme_feedback
             .as_ref()
-            .filter(|_| {
-                self.theme_feedback_at
-                    .is_none_or(|at| at.elapsed() < THEME_FEEDBACK_TTL)
-            })
-            .map(|f| f.as_str())
+            .and_then(ThemeFeedback::visible_message)
     }
     pub fn price_flash_direction(&self, symbol: &str, now: Instant) -> Option<PriceFlashDirection> {
         self.price_flash.direction_for(symbol, now)
