@@ -188,13 +188,13 @@ impl DaemonService {
         {
             return RelativeStrengthKlineInitStatus::SubscriptionFailed;
         }
-        let today = crate::daemon::runtime_policy::today_date_string();
         if self
             .inner
             .lock()
             .await
             .kline_cache
-            .has_date(security, KlinePeriod::Min1, &today)
+            .get(security, KlinePeriod::Min1)
+            .is_some_and(|candles| !candles.is_empty())
         {
             return RelativeStrengthKlineInitStatus::AlreadyReady;
         }

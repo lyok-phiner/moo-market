@@ -8954,6 +8954,29 @@ async fn relative_strength_init_subscribes_before_getkl_and_uses_391() {
 }
 
 #[tokio::test]
+async fn relative_strength_reconnect_reuses_prior_session_cache_without_duplicate_getkl() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_get_candles_results(vec![getkl_result(us_aapl(), "2026-07-10 09:31:00")])
+        .await;
+    let service =
+        DaemonService::with_quote_client(fake.clone(), "/tmp/rs-reconnect.json", Duration::ZERO);
+
+    let first = service.ensure_relative_strength_k1m(&[us_aapl()]).await;
+    let second = service.ensure_relative_strength_k1m(&[us_aapl()]).await;
+
+    assert!(matches!(
+        first[0].status,
+        moo::daemon::service::RelativeStrengthKlineInitStatus::SubscribedAndSeeded
+    ));
+    assert!(matches!(
+        second[0].status,
+        moo::daemon::service::RelativeStrengthKlineInitStatus::AlreadyReady
+    ));
+    assert_eq!(fake.subscribe_call_count().await, 1);
+    assert_eq!(fake.get_candles_calls.lock().await.len(), 1);
+}
+
+#[tokio::test]
 async fn getkl_failure_retains_lease_and_retry_succeeds() {
     let fake = Arc::new(FakeQuoteClient::default());
     fake.set_get_candles_errors(vec!["first failure".into()])
