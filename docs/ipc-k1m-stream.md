@@ -1,27 +1,31 @@
 # IPC K_1M Snapshot and Update Stream
 
-## Schema
+## Feature-specific request contract
 
-Clients request normalized one-minute history with `EnsureKlineHistory { securities, period, max_count }`. Phase 326 accepts only `KlinePeriod::Min1`; `max_count` must be 1 through 1000 and the relative-strength initialization path uses 390.
+Clients request relative-strength initialization with `EnsureRelativeStrengthK1m { request_id, securities }`. The period is always `KlinePeriod::Min1`, the initializer always requests exactly 390 candles from GetKL when refresh is required, and no caller count is exposed. Requested securities are deduplicated by full `Security` identity while preserving first occurrence order.
 
-The daemon returns `KlineHistory { results }`, preserving requested order after full-`Security` deduplication. Each result has a typed status and raw normalized `KlineCandleView` values. Protobuf types, heat levels, minute indices, and RTH filtering are not exposed.
+The response is `KlineHistory { results }`. Each result contains a typed status and chronological raw normalized `KlineCandleView` values. A response returns at most the trailing 390 cached candles. The daemon stores raw session data; a later consumer applies RTH filtering.
 
 ## Cache-first initialization
 
-The IPC handler calls the Phase 325 service workflow rather than implementing another fetch path. Current-date cache is reused; empty or prior-date-only cache triggers subscription followed by `Qot_GetKL(390)`. `Qot_RequestHistoryKL` is not a fallback. Per-security failures remain partial results.
+The IPC path reuses the Phase 325 initializer. Current-date cache is reused; empty or prior-date-only cache triggers subscription followed by `Qot_GetKL(390)`. `Qot_RequestHistoryKL` is not a fallback. Per-security failures remain partial results.
 
-## Interest ownership
+## Temporary ownership and failure rollback
 
-Interest is keyed by `(SubscriberId, Security, KlinePeriod)`. Interest is registered before initialization, so UpdateKL may race with the snapshot response. The feature-level `RelativeStrength` lease keeps upstream data alive; session interest controls only IPC fanout. Disconnect removes every interest for that subscriber without releasing the feature-level lease.
+IPC demand uses `FeedLeaseOwner::RelativeStrengthSession(SubscriberId)`, not the permanent feature owner. Repeated requests by one subscriber are idempotent. Multiple subscribers share one upstream subscription through aggregate lease ownership.
+
+For each new key the daemon registers interest, acquires the session lease, and initializes the snapshot. If subscription, GetKL, or validation fails, only that security's newly registered interest and session lease are rolled back. Other successful securities remain active.
+
+Disconnect removes interests first, then releases matching session-owned leases. If another owner remains, upstream subscription remains. Releasing the final owner invokes the existing delayed K-line unsubscribe policy. Arbitrary IPC requests therefore cannot create indefinite permanent RelativeStrength leases.
 
 ## Update events and race
 
-After the daemon updates `KlineCache`, it emits `IpcEvent::KlineUpdated { candle }` only to interested sessions. Corrections with the same `time_key` are emitted. Consumers must upsert by `(Security, period, time_key)`; an event may arrive before or after the snapshot response, and either order converges.
+After updating `KlineCache`, the daemon emits `IpcEvent::KlineUpdated { candle }` only to interested sessions. Corrections with the same time key are emitted. An event may arrive before or after its snapshot response; consumers converge by upserting `(Security, period, time_key)`.
 
-## Backpressure
+## Backpressure and response priority
 
-Both the daemon subscriber queue and IPC outbound queue are bounded at 256 entries. Routing uses `try_send`; a full queue drops the newest K_1M update and emits a structured warning. A slow subscriber therefore cannot block the OpenD router, while healthy subscribers continue independently.
+The daemon subscriber event queue and IPC outbound queue each have capacity 256. K_1M event fanout uses `try_send`; a full subscriber queue drops the newest KlineUpdated event and logs a structured warning. Snapshot responses use the awaited request-response send path rather than the best-effort event fanout path, so event backpressure does not silently drop responses. Slow subscribers cannot block OpenD routing, and healthy subscribers continue independently.
 
 ## Future TUI boundary
 
-A later phase may convert `KlineCandleView` into the TUI `MinuteCandle` model and apply RTH/session indexing. Phase 326 performs no TUI ingestion, relative-strength calculation, quantization, rendering, or theme work.
+IPC contains no protobuf, heat levels, minute indices, or RTH conversion. A later phase may convert `KlineCandleView` into TUI `MinuteCandle`; Phase 326 performs no TUI integration, relative-strength calculation, rendering, or theme work.

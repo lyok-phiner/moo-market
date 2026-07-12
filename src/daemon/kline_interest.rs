@@ -18,7 +18,12 @@ pub struct KlineInterestTable {
 }
 
 impl KlineInterestTable {
-    pub fn register(&mut self, subscriber: SubscriberId, security: Security, period: KlinePeriod) {
+    pub fn register(
+        &mut self,
+        subscriber: SubscriberId,
+        security: Security,
+        period: KlinePeriod,
+    ) -> bool {
         let key = KlineInterestKey { security, period };
         self.by_key
             .entry(key.clone())
@@ -27,7 +32,7 @@ impl KlineInterestTable {
         self.by_subscriber
             .entry(subscriber)
             .or_default()
-            .insert(key);
+            .insert(key)
     }
 
     pub fn remove(&mut self, subscriber: SubscriberId, security: &Security, period: KlinePeriod) {
@@ -63,10 +68,11 @@ impl KlineInterestTable {
         })
     }
 
-    pub fn remove_all_for_subscriber(&mut self, subscriber: SubscriberId) {
+    pub fn remove_all_for_subscriber(&mut self, subscriber: SubscriberId) -> Vec<KlineInterestKey> {
         let Some(keys) = self.by_subscriber.remove(&subscriber) else {
-            return;
+            return Vec::new();
         };
+        let removed = keys.iter().cloned().collect();
         for key in keys {
             if let Some(subscribers) = self.by_key.get_mut(&key) {
                 subscribers.remove(&subscriber);
@@ -75,6 +81,7 @@ impl KlineInterestTable {
                 }
             }
         }
+        removed
     }
 
     pub fn subscribers_for_key(

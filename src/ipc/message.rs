@@ -53,11 +53,9 @@ pub enum IpcRequest {
         period: KlinePeriod,
         limit: usize,
     },
-    EnsureKlineHistory {
+    EnsureRelativeStrengthK1m {
         request_id: Option<u64>,
         securities: Vec<Security>,
-        period: KlinePeriod,
-        max_count: u32,
     },
     GetTimelineView {
         request_id: Option<u64>,
@@ -312,8 +310,6 @@ pub struct KlineCandleView {
 pub enum KlineHistoryStatus {
     Ready,
     AlreadyReady,
-    InvalidPeriod,
-    InvalidCount,
     SubscriptionFailed,
     GetKlFailed,
     MalformedResponse,

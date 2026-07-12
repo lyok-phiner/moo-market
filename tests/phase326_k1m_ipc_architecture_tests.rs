@@ -24,7 +24,7 @@ fn ipc_uses_phase325_service_initializer_without_request_history() {
     let source =
         fs::read_to_string(root().join("src/daemon/service_relative_strength_kline.rs")).unwrap();
     assert!(source.contains("ensure_relative_strength_k1m"));
-    assert!(source.contains("ensure_kline_history_for_subscriber"));
+    assert!(source.contains("ensure_relative_strength_k1m_for_subscriber"));
     assert!(!source.contains("request_history_kline"));
 }
 
@@ -35,7 +35,7 @@ fn tui_does_not_consume_kline_history_yet() {
     let output = std::process::Command::new("rg")
         .args([
             "-l",
-            "EnsureKlineHistory|KlineUpdated|KlineCandleView",
+            "EnsureRelativeStrengthK1m|KlineUpdated|KlineCandleView",
             "src/tui",
         ])
         .current_dir(root())

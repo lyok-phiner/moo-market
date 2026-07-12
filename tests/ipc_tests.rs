@@ -1228,11 +1228,9 @@ fn watchlist_groups_response_serde() {
 
 #[test]
 fn ensure_kline_history_round_trip() {
-    let request = moo::IpcRequest::EnsureKlineHistory {
+    let request = moo::IpcRequest::EnsureRelativeStrengthK1m {
         request_id: Some(326),
         securities: vec![moo::Security::new(moo::Market::Us, "SPY")],
-        period: moo::KlinePeriod::Min1,
-        max_count: 390,
     };
     let json = serde_json::to_string(&request).unwrap();
     assert_eq!(
@@ -1291,8 +1289,6 @@ fn all_kline_history_status_variants_round_trip() {
     for status in [
         Ready,
         AlreadyReady,
-        InvalidPeriod,
-        InvalidCount,
         SubscriptionFailed,
         GetKlFailed,
         MalformedResponse,

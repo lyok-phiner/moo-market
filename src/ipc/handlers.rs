@@ -7,7 +7,7 @@ use crate::{
             handle_remove_from_watchlist, handle_remove_symbols_from_custom_group,
             handle_set_custom_group_symbols,
         },
-        handlers_kline::handle_ensure_kline_history,
+        handlers_kline::handle_ensure_relative_strength_k1m,
         handlers_period_rank::handle_get_us_five_minute_gainers,
         handlers_status::handle_get_status,
         handlers_watchlist::{
@@ -88,20 +88,16 @@ pub(crate) async fn handle_request(
                 .await
                 .map_err(|_| MooError::Internal("outbound channel closed".into()))
         }
-        IpcRequest::EnsureKlineHistory {
+        IpcRequest::EnsureRelativeStrengthK1m {
             request_id,
             securities,
-            period,
-            max_count,
         } => {
-            handle_ensure_kline_history(
+            handle_ensure_relative_strength_k1m(
                 outbound,
                 service,
                 subscriber_id,
                 request_id,
                 securities,
-                period,
-                max_count,
             )
             .await
         }

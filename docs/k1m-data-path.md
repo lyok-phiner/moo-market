@@ -57,4 +57,4 @@ The daemon remains a generic K_1M transport/cache. The TUI relative-strength lay
 
 ## IPC integration
 
-Phase 326 exposes cache-first snapshots and subscriber-scoped updates through the typed boundary documented in [`ipc-k1m-stream.md`](ipc-k1m-stream.md). IPC carries normalized raw candles only; TUI conversion and relative-strength calculation remain future work.
+Phase 326 exposes cache-first snapshots and subscriber-scoped updates through the feature-specific `EnsureRelativeStrengthK1m` boundary documented in [`ipc-k1m-stream.md`](ipc-k1m-stream.md). The request always initializes Min1 with GetKL(390), returns at most trailing 390 raw candles, and uses subscriber-owned temporary leases released on disconnect. IPC carries normalized raw candles only; TUI conversion and relative-strength calculation remain future work.

@@ -8997,3 +8997,112 @@ async fn getkl_security_and_interval_mismatch_are_rejected() {
         moo::daemon::service::RelativeStrengthKlineInitStatus::SecurityMismatch
     ));
 }
+
+#[tokio::test]
+async fn relative_strength_session_request_is_idempotent_and_disconnect_releases() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_get_candles_results(vec![getkl_result(
+        us_aapl(),
+        &format!(
+            "{} 09:30:00",
+            moo::daemon::runtime_policy::today_date_string()
+        ),
+    )])
+    .await;
+    let service = DaemonService::with_quote_client_and_kline_unsub_delay(
+        fake.clone(),
+        "/tmp/rs-session.json",
+        Duration::ZERO,
+        Duration::ZERO,
+        Duration::ZERO,
+        Duration::ZERO,
+        Duration::ZERO,
+    );
+    let lease = service.subscribe(Vec::new()).await.unwrap();
+    let subscriber = lease.subscriber_id;
+
+    let first = service
+        .ensure_relative_strength_k1m_for_subscriber(subscriber, &[us_aapl()])
+        .await;
+    let second = service
+        .ensure_relative_strength_k1m_for_subscriber(subscriber, &[us_aapl()])
+        .await;
+    assert!(matches!(
+        first[0].status,
+        moo::ipc::KlineHistoryStatus::Ready
+    ));
+    assert!(matches!(
+        second[0].status,
+        moo::ipc::KlineHistoryStatus::AlreadyReady
+    ));
+    assert_eq!(fake.subscribe_call_count().await, 1);
+    assert_eq!(fake.get_candles_calls.lock().await.len(), 1);
+
+    service.remove_subscriber(subscriber).await.unwrap();
+    service.drain_due_kline_unsubscribes().await;
+    assert_eq!(fake.unsubscribe_call_count().await, 1);
+}
+
+#[tokio::test]
+async fn two_relative_strength_sessions_share_upstream_until_last_disconnect() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_get_candles_results(vec![getkl_result(
+        us_aapl(),
+        &format!(
+            "{} 09:30:00",
+            moo::daemon::runtime_policy::today_date_string()
+        ),
+    )])
+    .await;
+    let service = DaemonService::with_quote_client_and_kline_unsub_delay(
+        fake.clone(),
+        "/tmp/rs-two.json",
+        Duration::ZERO,
+        Duration::ZERO,
+        Duration::ZERO,
+        Duration::ZERO,
+        Duration::ZERO,
+    );
+    let a = service.subscribe(Vec::new()).await.unwrap().subscriber_id;
+    let b = service.subscribe(Vec::new()).await.unwrap().subscriber_id;
+    service
+        .ensure_relative_strength_k1m_for_subscriber(a, &[us_aapl()])
+        .await;
+    service
+        .ensure_relative_strength_k1m_for_subscriber(b, &[us_aapl()])
+        .await;
+    assert_eq!(fake.subscribe_call_count().await, 1);
+
+    service.remove_subscriber(a).await.unwrap();
+    service.drain_due_kline_unsubscribes().await;
+    assert_eq!(fake.unsubscribe_call_count().await, 0);
+    service.remove_subscriber(b).await.unwrap();
+    service.drain_due_kline_unsubscribes().await;
+    assert_eq!(fake.unsubscribe_call_count().await, 1);
+}
+
+#[tokio::test]
+async fn failed_relative_strength_session_init_rolls_back_lease_and_interest() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_get_candles_errors(vec!["failure".into()]).await;
+    let service = DaemonService::with_quote_client_and_kline_unsub_delay(
+        fake.clone(),
+        "/tmp/rs-rollback.json",
+        Duration::ZERO,
+        Duration::ZERO,
+        Duration::ZERO,
+        Duration::ZERO,
+        Duration::ZERO,
+    );
+    let subscriber = service.subscribe(Vec::new()).await.unwrap().subscriber_id;
+    let result = service
+        .ensure_relative_strength_k1m_for_subscriber(subscriber, &[us_aapl()])
+        .await;
+    assert!(matches!(
+        result[0].status,
+        moo::ipc::KlineHistoryStatus::GetKlFailed
+    ));
+    service.remove_subscriber(subscriber).await.unwrap();
+    service.drain_due_kline_unsubscribes().await;
+    assert_eq!(fake.unsubscribe_call_count().await, 1);
+}

@@ -24,70 +24,100 @@ pub struct RelativeStrengthKlineInitResult {
 }
 
 impl DaemonService {
-    pub async fn ensure_kline_history_for_subscriber(
+    pub async fn ensure_relative_strength_k1m_for_subscriber(
         &self,
         subscriber: SubscriberId,
         securities: &[Security],
-        period: KlinePeriod,
-        max_count: u32,
-    ) -> Result<Vec<KlineHistoryResult>, KlineHistoryStatus> {
-        if period != KlinePeriod::Min1 {
-            return Err(KlineHistoryStatus::InvalidPeriod);
-        }
-        if !(1..=1000).contains(&max_count) {
-            return Err(KlineHistoryStatus::InvalidCount);
-        }
+    ) -> Vec<KlineHistoryResult> {
         let mut unique = Vec::new();
         for security in securities {
             if !unique.contains(security) {
                 unique.push(security.clone());
-                self.inner.lock().await.kline_interests.register(
-                    subscriber,
-                    security.clone(),
-                    period,
-                );
             }
         }
-        tracing::info!(
-            ?subscriber,
-            securities = unique.len(),
-            ?period,
-            max_count,
-            "IPC K_1M interests registered before initialization"
-        );
-        let initialized = self.ensure_relative_strength_k1m(&unique).await;
-        let inner = self.inner.lock().await;
-        Ok(initialized
-            .into_iter()
-            .map(|result| {
-                let status = map_init_status(&result.status);
-                let message = match &result.status {
-                    RelativeStrengthKlineInitStatus::GetKlFailed(message) => Some(message.clone()),
-                    _ => None,
-                };
-                let candles = inner
-                    .kline_cache
-                    .get(&result.security, period)
-                    .map(|items| items.iter().map(KlineCandleView::from).collect())
-                    .unwrap_or_default();
-                KlineHistoryResult {
-                    security: result.security,
-                    period,
-                    status,
-                    candles,
-                    message,
+        let mut results = Vec::with_capacity(unique.len());
+        for security in unique {
+            let newly_registered = self.inner.lock().await.kline_interests.register(
+                subscriber,
+                security.clone(),
+                KlinePeriod::Min1,
+            );
+            let status = self
+                .ensure_relative_strength_security(
+                    FeedLeaseOwner::relative_strength_session(subscriber),
+                    &security,
+                )
+                .await;
+            if !is_ready(&status) {
+                if newly_registered {
+                    self.inner.lock().await.kline_interests.remove(
+                        subscriber,
+                        &security,
+                        KlinePeriod::Min1,
+                    );
                 }
+                let _ = self
+                    .release_symbol_feeds_for(
+                        FeedLeaseOwner::relative_strength_session(subscriber),
+                        security.clone(),
+                        vec![MarketDataFeed::Kline {
+                            period: KlinePeriod::Min1,
+                        }],
+                    )
+                    .await;
+            }
+            results.push(self.kline_history_result(security, status).await);
+        }
+        results
+    }
+
+    async fn kline_history_result(
+        &self,
+        security: Security,
+        status: RelativeStrengthKlineInitStatus,
+    ) -> KlineHistoryResult {
+        let message = match &status {
+            RelativeStrengthKlineInitStatus::GetKlFailed(message) => Some(message.clone()),
+            _ => None,
+        };
+        let inner = self.inner.lock().await;
+        let candles = inner
+            .kline_cache
+            .get(&security, KlinePeriod::Min1)
+            .map(|items| {
+                items
+                    .iter()
+                    .skip(items.len().saturating_sub(390))
+                    .map(KlineCandleView::from)
+                    .collect()
             })
-            .collect())
+            .unwrap_or_default();
+        KlineHistoryResult {
+            security,
+            period: KlinePeriod::Min1,
+            status: map_init_status(&status),
+            candles,
+            message,
+        }
     }
 
     pub async fn remove_kline_interests_for_subscriber(&self, subscriber: SubscriberId) {
-        self.inner
+        let removed = self
+            .inner
             .lock()
             .await
             .kline_interests
             .remove_all_for_subscriber(subscriber);
-        tracing::debug!(?subscriber, "removed all IPC K_1M interests");
+        for key in removed {
+            let _ = self
+                .release_symbol_feeds_for(
+                    FeedLeaseOwner::relative_strength_session(subscriber),
+                    key.security,
+                    vec![MarketDataFeed::Kline { period: key.period }],
+                )
+                .await;
+        }
+        tracing::debug!(?subscriber, "removed IPC K_1M interests and session leases");
     }
 
     pub async fn register_relative_strength_kline_feeds(
@@ -116,7 +146,9 @@ impl DaemonService {
         for security in symbols {
             results.push(RelativeStrengthKlineInitResult {
                 security: security.clone(),
-                status: self.ensure_relative_strength_security(security).await,
+                status: self
+                    .ensure_relative_strength_security(FeedLeaseOwner::RelativeStrength, security)
+                    .await,
             });
         }
         results
@@ -124,16 +156,17 @@ impl DaemonService {
 
     async fn ensure_relative_strength_security(
         &self,
+        owner: FeedLeaseOwner,
         security: &Security,
     ) -> RelativeStrengthKlineInitStatus {
         let feed = MarketDataFeed::Kline {
             period: KlinePeriod::Min1,
         };
-        self.inner.lock().await.feed_leases.ensure(
-            FeedLeaseOwner::RelativeStrength,
-            security.clone(),
-            feed,
-        );
+        self.inner
+            .lock()
+            .await
+            .feed_leases
+            .ensure(owner, security.clone(), feed);
         self.ensure_kline_opend_subscription(security, KlinePeriod::Min1)
             .await;
         if !self
@@ -232,4 +265,12 @@ impl From<&crate::daemon::kline_cache::KlineCandle> for KlineCandleView {
             update_time: candle.update_time.clone(),
         }
     }
+}
+
+fn is_ready(status: &RelativeStrengthKlineInitStatus) -> bool {
+    matches!(
+        status,
+        RelativeStrengthKlineInitStatus::SubscribedAndSeeded
+            | RelativeStrengthKlineInitStatus::AlreadyReady
+    )
 }
