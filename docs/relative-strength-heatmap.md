@@ -120,3 +120,7 @@ No direct OpenD, no Snapshot fallback, no per-symbol background task.
 - Phase 326 — Typed IPC K_1M snapshot/update stream
 - Phase 327 — TUI K_1M ingestion (see `tui-relative-strength-ingestion.md`)
 - Future phase — heat-strip rendering and theme roles
+
+## Phase 328 Watchlist rendering
+
+The heat strip is the final Watchlist table column. The renderer asks the prepared feature state for only the trailing cells that fit, preserving chronological left-to-right order, internal gaps, and omission of future minutes. Width is computed from the bordered Watchlist area after the fixed selection (4), symbol minimum (14), Last (10), Change% (10), and four table spacing columns. Widths below 8 omit the heat column rather than corrupting core fields. The detail panel shows `RS vs SPY: +N.NNpp` or `pending`.

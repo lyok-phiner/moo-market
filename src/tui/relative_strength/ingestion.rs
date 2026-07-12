@@ -5,7 +5,10 @@ use crate::{
     KlinePeriod, Market, Security,
 };
 
-use super::{MinuteCandle, RelativeStrengthConfig, RelativeStrengthEngine, TradingDate};
+use super::{
+    CellQuality, HeatRenderCell, MinuteCandle, RelativeStrengthConfig, RelativeStrengthEngine,
+    TradingDate,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KlineConversionError {
@@ -36,6 +39,13 @@ pub enum RelativeStrengthSecurityState {
     IntervalMismatch,
     ConversionFailed,
     DateMisaligned,
+}
+
+#[derive(Debug, Clone)]
+pub struct RelativeStrengthHeatStripView {
+    pub cells: Vec<HeatRenderCell>,
+    pub latest_value_pp: Option<f64>,
+    pub state: RelativeStrengthLoadState,
 }
 
 #[derive(Debug, Clone)]
@@ -96,6 +106,27 @@ impl RelativeStrengthFeatureState {
 
     pub fn mark_reconnecting(&mut self) {
         self.load_state = RelativeStrengthLoadState::StaleLoading;
+    }
+
+    pub fn strip(
+        &self,
+        security: &Security,
+        visible_count: usize,
+    ) -> RelativeStrengthHeatStripView {
+        let strip = self.engine.strip_for(security, visible_count);
+        RelativeStrengthHeatStripView {
+            cells: strip.visible_cells,
+            latest_value_pp: strip.latest_value_pp,
+            state: self.load_state,
+        }
+    }
+
+    pub fn pending_cell() -> HeatRenderCell {
+        HeatRenderCell {
+            level: None,
+            quality: CellQuality::MissingBoth,
+            is_gap: true,
+        }
     }
 
     pub fn ingest_results(&mut self, results: Vec<KlineHistoryResult>) -> bool {

@@ -1,12 +1,18 @@
-use crate::tui::model::{SelectedSymbolDetail, TuiSecondaryFeedDetail};
+use ratatui::text::{Line, Span, Text};
+
+use crate::tui::{
+    model::{SelectedSymbolDetail, TuiSecondaryFeedDetail},
+    theme::TuiTheme,
+};
 
 pub(super) fn render_detail_text(
     detail: Option<&SelectedSymbolDetail>,
     feeds: Option<&TuiSecondaryFeedDetail>,
-) -> String {
+    relative_strength: Option<f64>,
+    theme: &TuiTheme,
+) -> Text<'static> {
     let Some(detail) = detail else {
-        return "Quote:      No symbol selected\nOHLC:       -\nActivity:   -\nLive:       -\nSecondary:  -\nErrors:     -"
-            .to_string();
+        return Text::from("Quote:      No symbol selected\nOHLC:       -\nActivity:   -\nLive:       -\nRS vs SPY:  pending\nSecondary:  -\nErrors:     -");
     };
 
     let candles = if detail.candles.is_empty() {
@@ -47,8 +53,8 @@ pub(super) fn render_detail_text(
         })
         .unwrap_or_else(|| "-".to_string());
 
-    format!(
-        "Quote:      {} ({}) | Last {} | Change {} | Change% {}\nOHLC:       Open {} | High {} | Low {} | Prev Close {}\nActivity:   Volume {} | Turnover {} | Turnover Rate {} | Amplitude {}\nLive:       State {} | Source {} | Updated {}\nSecondary:  {}\nCandles:    {}\nErrors:     {}",
+    let body = format!(
+        "Quote:      {} ({}) | Last {} | Change {} | Change% {}\nOHLC:       Open {} | High {} | Low {} | Prev Close {}\nActivity:   Volume {} | Turnover {} | Turnover Rate {} | Amplitude {}\nLive:       State {} | Source {} | Updated {}",
         detail.symbol,
         detail.name,
         detail.last,
@@ -65,8 +71,19 @@ pub(super) fn render_detail_text(
         detail.snapshot,
         detail.snapshot_source,
         detail.updated_at,
-        secondary,
-        candles,
-        errors,
-    )
+    );
+    let rs_text = relative_strength
+        .map(|value| format!("{value:+.2}pp"))
+        .unwrap_or_else(|| "pending".to_string());
+    let rs_style = theme.change_style(relative_strength);
+    Text::from(vec![
+        Line::from(body),
+        Line::from(vec![
+            Span::raw("RS vs SPY:  "),
+            Span::styled(rs_text, rs_style),
+        ]),
+        Line::from(format!("Secondary:  {secondary}")),
+        Line::from(format!("Candles:    {candles}")),
+        Line::from(format!("Errors:     {errors}")),
+    ])
 }

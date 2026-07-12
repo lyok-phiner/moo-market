@@ -1,6 +1,7 @@
 use ratatui::{
     layout::{Constraint, Direction, Layout},
     style::{Modifier, Style},
+    text::{Line, Span},
     widgets::{Block, Borders, Cell, Paragraph, Row, Table, Wrap},
     Frame,
 };
@@ -13,6 +14,16 @@ mod render_rank;
 use super::app::{App, ScreenState};
 const LAST_WIDTH: usize = 10;
 const CHANGE_RATE_WIDTH: usize = 10;
+const SYMBOL_MIN_WIDTH: u16 = 14;
+const HEAT_MIN_WIDTH: u16 = 8;
+fn watchlist_heat_width(area_width: u16) -> u16 {
+    let available = area_width.saturating_sub(2 + 4 + SYMBOL_MIN_WIDTH + 10 + 10 + 4);
+    if available < HEAT_MIN_WIDTH {
+        0
+    } else {
+        available
+    }
+}
 pub fn draw(frame: &mut Frame<'_>, app: &App) {
     let mut constraints = Vec::new();
     if app.picker_open() {
@@ -152,10 +163,12 @@ fn render_loaded_content(
             Cell::from("Symbol"),
             Cell::from(right("Last", LAST_WIDTH)),
             Cell::from(right("Change%", CHANGE_RATE_WIDTH)),
+            Cell::from("RS"),
         ])
         .style(Style::default().add_modifier(Modifier::BOLD));
         let visible_rows = app.visible_rows();
         let now = std::time::Instant::now();
+        let heat_width = watchlist_heat_width(upper_chunks[0].width);
         let rows = visible_rows.iter().enumerate().map(|(index, row)| {
             let selected = index == app.selected();
             let color = change_color(app.theme(), &row.change_rate);
@@ -173,15 +186,17 @@ fn render_loaded_content(
                     CHANGE_RATE_WIDTH,
                 ))
                 .style(direction_style(app.theme(), color)),
+                render_heat_cell(app, &row.symbol, heat_width),
             ])
         });
         let table = Table::new(
             rows,
             [
                 Constraint::Length(SELECTION_MARKER_WIDTH as u16),
-                Constraint::Min(14),
+                Constraint::Min(SYMBOL_MIN_WIDTH),
                 Constraint::Length(LAST_WIDTH as u16),
                 Constraint::Length(CHANGE_RATE_WIDTH as u16),
+                Constraint::Length(heat_width),
             ],
         )
         .header(header)
@@ -193,9 +208,16 @@ fn render_loaded_content(
         frame.render_widget(table, upper_chunks[0]);
     }
     render_rank::render_rank_panel(frame, app, upper_chunks[1]);
+    let selected_security = model
+        .selected_detail(app.selected())
+        .and_then(|detail| security_from_render_symbol(&detail.symbol));
     let detail_text = render_detail::render_detail_text(
         model.selected_detail(app.selected()),
         app.secondary_feeds(),
+        selected_security
+            .as_ref()
+            .and_then(|security| app.relative_strength_latest(security)),
+        app.theme(),
     );
     let detail = Paragraph::new(detail_text)
         .block(
@@ -206,6 +228,48 @@ fn render_loaded_content(
         .wrap(Wrap { trim: true });
     frame.render_widget(detail, detail_chunks[1]);
 }
+fn render_heat_cell(app: &App, symbol: &str, width: u16) -> Cell<'static> {
+    if width == 0 {
+        return Cell::from("");
+    }
+    let Some(security) = security_from_render_symbol(symbol) else {
+        return Cell::from("");
+    };
+    let strip = app.relative_strength_strip(&security, width as usize);
+    use crate::tui::relative_strength::RelativeStrengthLoadState;
+    if strip.cells.is_empty() {
+        let marker = match strip.state {
+            RelativeStrengthLoadState::Loading | RelativeStrengthLoadState::StaleLoading => "·",
+            RelativeStrengthLoadState::Failed => "!",
+            _ => "",
+        };
+        return Cell::from(marker).style(app.theme().pending_style());
+    }
+    let spans = strip
+        .cells
+        .into_iter()
+        .map(|cell| {
+            Span::styled(
+                crate::tui::relative_strength::view::heat_glyph(cell.level),
+                app.theme()
+                    .relative_strength_heat_style(cell.level, cell.quality),
+            )
+        })
+        .collect::<Vec<_>>();
+    Cell::from(Line::from(spans))
+}
+
+fn security_from_render_symbol(symbol: &str) -> Option<crate::Security> {
+    let (market, code) = symbol.split_once('.')?;
+    let market = match market {
+        "US" => crate::Market::Us,
+        "HK" => crate::Market::Hk,
+        "CN" => crate::Market::Cn,
+        other => crate::Market::Unknown(other.to_string()),
+    };
+    Some(crate::Security::new(market, code))
+}
+
 #[path = "render_helpers.rs"]
 mod render_helpers;
 use render_helpers::*;

@@ -163,3 +163,7 @@ Cell::from(change).style(theme.change_style(Some(value)));
 Future TUI tasks must state:
 
 > Theme compliance: Follow `/home/phiner/projects/moo/code/docs/tui-theme.md`. Do not add raw semantic colors in render modules. Any new semantic role must update `theme.rs`, `tui-theme.md`, and tests.
+
+## Relative-strength heat palette
+
+Watchlist heat cells use `TuiTheme::relative_strength_heat_style`; renderers contain no concrete colors. High contrast/classic use red-to-light-red for negative and green-to-light-green for positive. Colorblind-safe uses magenta/light-magenta versus cyan/light-cyan. Neutral uses the theme neutral role and gap/pending uses the heat-gap role. Density glyphs provide a non-color intensity cue; sign remains color-driven in v1 and the selected detail supplies an explicit signed numeric value. Runtime `t` switching restyles cells without mutating engine data.

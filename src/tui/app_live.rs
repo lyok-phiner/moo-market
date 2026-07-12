@@ -10,6 +10,18 @@ use crate::{
 
 use super::{App, ScreenState};
 impl App {
+    pub fn relative_strength_latest(&self, security: &Security) -> Option<f64> {
+        self.relative_strength.engine.latest_value(security)
+    }
+
+    pub fn relative_strength_strip(
+        &self,
+        security: &Security,
+        visible_count: usize,
+    ) -> crate::tui::relative_strength::RelativeStrengthHeatStripView {
+        self.relative_strength.strip(security, visible_count)
+    }
+
     pub(super) fn restart_live_updates_for_current_model(&mut self) {
         self.live_updates = None;
         let securities = self

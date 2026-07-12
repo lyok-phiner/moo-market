@@ -135,9 +135,6 @@ impl App {
             })
             .map(|f| f.as_str())
     }
-    pub fn relative_strength_latest(&self, security: &crate::Security) -> Option<f64> {
-        self.relative_strength.engine.latest_value(security)
-    }
     pub fn price_flash_direction(&self, symbol: &str, now: Instant) -> Option<PriceFlashDirection> {
         self.price_flash.direction_for(symbol, now)
     }

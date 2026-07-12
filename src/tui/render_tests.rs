@@ -173,7 +173,13 @@ fn detail_panel_renders_secondary_feed_summary() {
         timeline_items: 0,
         timeline_status: "available".into(),
     };
-    let text = render_detail::render_detail_text(Some(&detail), Some(&feeds));
+    let text = render_detail::render_detail_text(
+        Some(&detail),
+        Some(&feeds),
+        None,
+        crate::tui::theme::theme_by_name(crate::config::ThemeName::HighContrast),
+    );
+    let text = text.to_string();
     assert!(text.contains("ob=25x32 available"));
     assert!(text.contains("ticker=1 available"));
     assert!(text.contains("timeline=0 available"));
@@ -181,7 +187,13 @@ fn detail_panel_renders_secondary_feed_summary() {
 
 #[test]
 fn detail_panel_omits_secondary_feed_line_when_unloaded() {
-    let text = render_detail::render_detail_text(None, None);
+    let text = render_detail::render_detail_text(
+        None,
+        None,
+        None,
+        crate::tui::theme::theme_by_name(crate::config::ThemeName::HighContrast),
+    );
+    let text = text.to_string();
     assert!(!text.contains("ob="));
     assert!(!text.contains("ticker="));
     assert!(!text.contains("timeline="));
@@ -220,7 +232,13 @@ fn detail_panel_renders_partial_secondary_feed_errors() {
         timeline_items: 0,
         timeline_status: "available".into(),
     };
-    let text = render_detail::render_detail_text(Some(&detail), Some(&feeds));
+    let text = render_detail::render_detail_text(
+        Some(&detail),
+        Some(&feeds),
+        None,
+        crate::tui::theme::theme_by_name(crate::config::ThemeName::HighContrast),
+    );
+    let text = text.to_string();
     assert!(text.contains("ob=0x0 error: TEST"));
     assert!(text.contains("ticker=1 available"));
     assert!(text.contains("timeline=0 available"));
@@ -230,4 +248,59 @@ fn detail_panel_renders_partial_secondary_feed_errors() {
 fn help_text_documents_detail_feed_refresh_key() {
     let text = render_help_text();
     assert!(text.contains("d      refresh selected symbol detail feeds"));
+}
+
+#[test]
+fn detail_shows_signed_rs_and_spy_benchmark() {
+    use crate::tui::model::SelectedSymbolDetail;
+    let detail = SelectedSymbolDetail {
+        symbol: "US.AAPL".into(),
+        name: "Apple".into(),
+        snapshot: "live".into(),
+        snapshot_source: "live".into(),
+        last: "100".into(),
+        change: "1".into(),
+        change_rate: "1%".into(),
+        open: "99".into(),
+        high: "101".into(),
+        low: "98".into(),
+        prev_close: "99".into(),
+        volume: "1".into(),
+        turnover: "1".into(),
+        turnover_rate: "1".into(),
+        amplitude: "1".into(),
+        updated_at: "now".into(),
+        candles: vec![],
+        errors: vec![],
+    };
+    let text = render_detail::render_detail_text(
+        Some(&detail),
+        None,
+        Some(1.23),
+        crate::tui::theme::theme_by_name(crate::config::ThemeName::HighContrast),
+    )
+    .to_string();
+    assert!(text.contains("RS vs SPY"));
+    assert!(text.contains("+1.23pp"));
+}
+
+#[test]
+fn detail_shows_pending_rs_when_unavailable() {
+    let text = render_detail::render_detail_text(
+        None,
+        None,
+        None,
+        crate::tui::theme::theme_by_name(crate::config::ThemeName::HighContrast),
+    )
+    .to_string();
+    assert!(text.contains("RS vs SPY:  pending"));
+}
+
+#[test]
+fn watchlist_terminal_widths_have_exact_heat_widths() {
+    // At <90 columns Watchlist uses the full terminal width. At >=90 it uses 60%.
+    assert_eq!(super::watchlist_heat_width(80), 36);
+    assert_eq!(super::watchlist_heat_width(60), 16); // 100-column terminal: 60% panel
+    assert_eq!(super::watchlist_heat_width(72), 28); // 120-column terminal: 60% panel
+    assert_eq!(super::watchlist_heat_width(47), 0);
 }

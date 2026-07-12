@@ -21,6 +21,11 @@ pub struct TuiTheme {
     pub membership: Color,
     pub detail_owner: Color,
     pub new_item: Color,
+    pub heat_negative: Color,
+    pub heat_negative_strong: Color,
+    pub heat_positive: Color,
+    pub heat_positive_strong: Color,
+    pub heat_gap: Color,
 }
 
 pub static HIGH_CONTRAST: TuiTheme = TuiTheme {
@@ -41,6 +46,11 @@ pub static HIGH_CONTRAST: TuiTheme = TuiTheme {
     membership: Color::Cyan,
     detail_owner: Color::Cyan,
     new_item: Color::Cyan,
+    heat_negative: Color::Red,
+    heat_negative_strong: Color::LightRed,
+    heat_positive: Color::Green,
+    heat_positive_strong: Color::LightGreen,
+    heat_gap: Color::DarkGray,
 };
 
 pub static CLASSIC: TuiTheme = TuiTheme {
@@ -61,6 +71,11 @@ pub static CLASSIC: TuiTheme = TuiTheme {
     membership: Color::Cyan,
     detail_owner: Color::Cyan,
     new_item: Color::Cyan,
+    heat_negative: Color::Red,
+    heat_negative_strong: Color::LightRed,
+    heat_positive: Color::Green,
+    heat_positive_strong: Color::LightGreen,
+    heat_gap: Color::DarkGray,
 };
 
 pub static COLORBLIND_SAFE: TuiTheme = TuiTheme {
@@ -81,6 +96,11 @@ pub static COLORBLIND_SAFE: TuiTheme = TuiTheme {
     membership: Color::Yellow,
     detail_owner: Color::Cyan,
     new_item: Color::LightCyan,
+    heat_negative: Color::Magenta,
+    heat_negative_strong: Color::LightMagenta,
+    heat_positive: Color::Cyan,
+    heat_positive_strong: Color::LightCyan,
+    heat_gap: Color::DarkGray,
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -174,6 +194,33 @@ impl TuiTheme {
         Style::default()
             .fg(self.new_item)
             .add_modifier(Modifier::BOLD)
+    }
+
+    pub fn relative_strength_heat_style(
+        &self,
+        level: Option<crate::tui::relative_strength::HeatLevel>,
+        quality: crate::tui::relative_strength::CellQuality,
+    ) -> Style {
+        use crate::tui::relative_strength::{CellQuality, HeatLevel};
+        if quality != CellQuality::Complete {
+            return Style::default().fg(self.heat_gap);
+        }
+        match level {
+            Some(HeatLevel::Neg5 | HeatLevel::Neg4) => Style::default()
+                .fg(self.heat_negative_strong)
+                .add_modifier(Modifier::BOLD),
+            Some(HeatLevel::Neg3 | HeatLevel::Neg2 | HeatLevel::Neg1) => {
+                Style::default().fg(self.heat_negative)
+            }
+            Some(HeatLevel::Pos5 | HeatLevel::Pos4) => Style::default()
+                .fg(self.heat_positive_strong)
+                .add_modifier(Modifier::BOLD),
+            Some(HeatLevel::Pos3 | HeatLevel::Pos2 | HeatLevel::Pos1) => {
+                Style::default().fg(self.heat_positive)
+            }
+            Some(HeatLevel::Neutral) => Style::default().fg(self.neutral),
+            None => Style::default().fg(self.heat_gap),
+        }
     }
 
     pub fn change_style(&self, value: Option<f64>) -> Style {

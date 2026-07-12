@@ -649,3 +649,21 @@ fn tui_relative_strength_ingestion_has_no_opend_dependency() {
     assert!(!text.contains("crate::opend"));
     assert!(text.contains("kline_view_to_minute_candle"));
 }
+
+#[test]
+fn watchlist_heat_renderer_uses_prepared_model_only() {
+    let source = read(&repo_root().join("src/tui/render.rs"));
+    assert!(source.contains("relative_strength_strip"));
+    for forbidden in [
+        "ingest_history",
+        "ingest_update",
+        "quantizer",
+        "calculator",
+        "KlineCandleView",
+    ] {
+        assert!(
+            !source.contains(forbidden),
+            "render.rs contains {forbidden}"
+        );
+    }
+}

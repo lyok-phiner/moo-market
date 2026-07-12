@@ -29,3 +29,7 @@ Feature state distinguishes NotRequested, Loading, Ready, Partial, Failed, and S
 ## Performance and future rendering
 
 History conversion is linear in returned candles. Symbol updates are engine O(1); SPY updates may recompute one minute across tracked symbols. No per-frame history conversion occurs. Future renderers should use read-only prepared engine access such as `App::relative_strength_latest` and must not import conversion or engine mutation APIs.
+
+## Phase 328 read-only renderer boundary
+
+`App::relative_strength_strip` returns only prepared trailing `HeatRenderCell` values and latest RS. Watchlist rendering maps those cells to centralized glyphs and semantic theme styles. It does not parse candles, select dates, calculate returns, quantize, or mutate the engine.

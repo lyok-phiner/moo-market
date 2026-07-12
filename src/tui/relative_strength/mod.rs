@@ -10,7 +10,7 @@ pub mod view;
 pub use config::RelativeStrengthConfig;
 pub use ingestion::{
     kline_view_to_minute_candle, KlineConversionError, RelativeStrengthFeatureState,
-    RelativeStrengthLoadState, RelativeStrengthSecurityState,
+    RelativeStrengthHeatStripView, RelativeStrengthLoadState, RelativeStrengthSecurityState,
 };
 pub use model::{
     CellQuality, HeatLevel, HeatRenderCell, MinuteCandle, RelativeStrengthCell,
