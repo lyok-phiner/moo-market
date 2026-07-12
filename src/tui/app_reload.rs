@@ -4,7 +4,7 @@ use crate::{
         ipc::{TuiLoadResult, TuiMembershipResult},
         model::{build_group_picker, build_loaded_model, DataState, LoadedViewModel},
     },
-    Market, WatchlistGroupView, WatchlistSymbolView,
+    WatchlistGroupView, WatchlistSymbolView,
 };
 
 impl App {
@@ -126,7 +126,7 @@ fn build_pending_live_model(connection_label: &str, load: &TuiMembershipResult) 
     let rows = symbols
         .iter()
         .map(|symbol| crate::tui::model::WatchlistTableRow {
-            symbol: format_symbol(&symbol.symbol),
+            symbol: crate::api::helpers::format_symbol(&symbol.symbol),
             last: "--".to_string(),
             change: "--".to_string(),
             change_rate: "--".to_string(),
@@ -141,7 +141,7 @@ fn build_pending_live_model(connection_label: &str, load: &TuiMembershipResult) 
     let details = symbols
         .iter()
         .map(|symbol| crate::tui::model::SelectedSymbolDetail {
-            symbol: format_symbol(&symbol.symbol),
+            symbol: crate::api::helpers::format_symbol(&symbol.symbol),
             name: symbol
                 .display
                 .name
@@ -189,7 +189,7 @@ fn membership_symbols<'a>(
             symbols.extend(group.symbols.iter());
         }
     }
-    symbols.sort_by_key(|symbol| format_symbol(&symbol.symbol));
+    symbols.sort_by_key(|symbol| crate::api::helpers::format_symbol(&symbol.symbol));
     symbols.dedup_by(|a, b| a.symbol == b.symbol);
     symbols
 }
@@ -214,14 +214,4 @@ fn pending_empty_message(
     } else {
         None
     }
-}
-
-fn format_symbol(security: &crate::Security) -> String {
-    let market = match &security.market {
-        Market::Us => "US".to_string(),
-        Market::Hk => "HK".to_string(),
-        Market::Cn => "CN".to_string(),
-        Market::Unknown(value) => value.clone(),
-    };
-    format!("{market}.{}", security.code)
 }

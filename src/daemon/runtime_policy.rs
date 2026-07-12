@@ -315,8 +315,8 @@ impl OpenDMarketSessionProvider {
 }
 
 pub use super::runtime_policy_time::{
-    current_us_trading_date_string, default_lookback_days_for_period, history_kline_date_range,
-    today_date_string, unix_epoch_days_to_date,
+    default_lookback_days_for_period, history_kline_date_range, today_date_string,
+    unix_epoch_days_to_date,
 };
 pub(crate) use super::runtime_policy_time::{unix_to_ymd, utc_to_et_timestamp};
 

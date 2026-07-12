@@ -39,7 +39,7 @@ impl Default for DataIntegrity {
 impl DataIntegrity {
     /// Check a SymbolView for integrity violations. Returns whether the view caused a change.
     pub fn check(&mut self, view: &SymbolView, now: Instant) -> bool {
-        let symbol = format_symbol(&view.symbol);
+        let symbol = crate::api::helpers::format_symbol(&view.symbol);
         let price = view.quote.as_ref().and_then(|q| q.last_price.as_deref());
         let update_time = match view.quote.as_ref().and_then(|q| q.update_time.as_deref()) {
             Some(t) => t,
@@ -102,16 +102,6 @@ impl DataIntegrity {
             integrity_alarm: self.integrity_alarm.clone(),
         }
     }
-}
-
-fn format_symbol(security: &crate::Security) -> String {
-    let market = match &security.market {
-        crate::Market::Us => "US".to_string(),
-        crate::Market::Hk => "HK".to_string(),
-        crate::Market::Cn => "CN".to_string(),
-        crate::Market::Unknown(value) => value.clone(),
-    };
-    format!("{market}.{}", security.code)
 }
 
 #[cfg(test)]

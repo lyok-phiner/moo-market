@@ -1,6 +1,6 @@
 use std::{collections::HashMap, time::Duration, time::Instant};
 
-use crate::{Market, Security, SymbolView};
+use crate::SymbolView;
 
 const DEFAULT_STALL_THRESHOLD_MS: u64 = 5000;
 const DEFAULT_RECOVERY_THRESHOLD_MS: u64 = 30000;
@@ -123,7 +123,7 @@ impl LiveEventDiagnostics {
         else {
             return;
         };
-        let symbol = format_symbol(&view.symbol);
+        let symbol = crate::api::helpers::format_symbol(&view.symbol);
         if let Some(previous) = self.last_quote_time_by_symbol.get(&symbol) {
             if update_time < previous {
                 self.non_monotonic_updates = self.non_monotonic_updates.saturating_add(1);
@@ -198,20 +198,10 @@ impl LiveEventDiagnostics {
     }
 }
 
-fn format_symbol(security: &Security) -> String {
-    let market = match &security.market {
-        Market::Us => "US".to_string(),
-        Market::Hk => "HK".to_string(),
-        Market::Cn => "CN".to_string(),
-        Market::Unknown(value) => value.clone(),
-    };
-    format!("{market}.{}", security.code)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{FeedDataStatus, QuoteView, SymbolDisplay, SymbolFeedStatus};
+    use crate::{FeedDataStatus, Market, QuoteView, Security, SymbolDisplay, SymbolFeedStatus};
 
     fn view(update_time: &str) -> SymbolView {
         SymbolView {

@@ -174,7 +174,7 @@ impl App {
         let ScreenState::Loaded { model, .. } = &mut self.state else {
             return changed;
         };
-        let symbol = format_symbol(&view.symbol);
+        let symbol = crate::api::helpers::format_symbol(&view.symbol);
         let Some(index) = model
             .details
             .iter()
@@ -216,16 +216,6 @@ fn security_from_symbol(symbol: &str) -> Option<Security> {
         other => Market::Unknown(other.to_string()),
     };
     Some(Security::new(market, code))
-}
-
-fn format_symbol(security: &Security) -> String {
-    let market = match &security.market {
-        Market::Us => "US".to_string(),
-        Market::Hk => "HK".to_string(),
-        Market::Cn => "CN".to_string(),
-        Market::Unknown(value) => value.clone(),
-    };
-    format!("{market}.{}", security.code)
 }
 
 fn apply_symbol_view_to_row(row: &mut WatchlistTableRow, view: &crate::SymbolView) {

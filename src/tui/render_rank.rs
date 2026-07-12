@@ -74,7 +74,8 @@ fn render_rows(
                 ""
             })
             .style(app.theme().live_style()),
-            Cell::from(format_symbol(&entry.security)).style(app.theme().symbol_style()),
+            Cell::from(crate::api::helpers::format_symbol(&entry.security))
+                .style(app.theme().symbol_style()),
             Cell::from(right(&format_price(entry.current_price), LAST_WIDTH))
                 .style(app.theme().primary_text_style()),
             Cell::from(right(&format_percent(entry.change_ratio), CHANGE_WIDTH))
@@ -129,16 +130,6 @@ fn block(app: &App, title: impl Into<String>) -> Block<'static> {
 
 fn right(value: &str, width: usize) -> String {
     format!("{value:>width$}")
-}
-
-fn format_symbol(security: &crate::Security) -> String {
-    let market = match &security.market {
-        crate::Market::Us => "US".to_string(),
-        crate::Market::Hk => "HK".to_string(),
-        crate::Market::Cn => "CN".to_string(),
-        crate::Market::Unknown(value) => value.clone(),
-    };
-    format!("{market}.{}", security.code)
 }
 
 fn format_price(value: f64) -> String {

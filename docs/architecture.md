@@ -35,7 +35,7 @@ domain/api types
   <- binaries
 ```
 
-The TUI does not construct OpenD Proto objects. Renderers receive presentation state and do not perform IPC or mutate `App`. Configuration parsing stays in `config`. The daemon binary delegates reusable orchestration to its `runtime` module and remains a small composition entry point.
+The TUI does not construct OpenD Proto objects. Renderers receive presentation state and do not perform IPC or mutate `App`; actions own state mutation and themes own semantic colors. Market-qualified Security display formatting is shared through `api::helpers::format_symbol`. Configuration parsing stays in `config`. The daemon binary delegates reusable orchestration to its `runtime` module and remains a small composition entry point.
 
 ## Configuration flow
 
@@ -48,7 +48,7 @@ built-in defaults
   -> daemon composition
 ```
 
-`AppConfig` is the single resolved configuration authority. Core-symbol defaults, parsing, validation, canonicalization, and deduplication are owned by `config::app_config`. `DaemonRuntimeConfig` retains only legacy runtime settings that are not part of the TOML schema; it does not parse core symbols.
+`AppConfig` is the single resolved configuration authority. TOML/default/environment precedence and environment reads occur in `config::app_config`; ThemeName parsing, the market-qualified RS benchmark parser, and core-symbol parsing each have one owner there. Core-symbol defaults, validation, canonicalization, and deduplication are also owned by that module. `DaemonRuntimeConfig` retains only legacy runtime settings that are not part of the TOML schema; it does not parse core symbols.
 
 ## State ownership
 
@@ -71,9 +71,11 @@ Feed leases are keyed by symbol/feed and typed owner:
 ```text
 FeedLeaseOwner::Session(SubscriberId)
 FeedLeaseOwner::CoreSymbols
+FeedLeaseOwner::RelativeStrength
+FeedLeaseOwner::RelativeStrengthSession(SubscriberId)
 ```
 
-Multiple owners share one effective upstream subscription. Releasing a session removes only that session's ownership. Core symbols are neither Watchlist membership nor detail ownership.
+`FeedLeaseTable` is the sole effective feed-ownership authority. Multiple owners of the same full Security/feed key share one effective upstream subscription; different feed types remain distinct. Releasing a session removes only that session's ownership. Core symbols are neither Watchlist membership nor detail ownership.
 
 ## Quote, cache, and event flow
 

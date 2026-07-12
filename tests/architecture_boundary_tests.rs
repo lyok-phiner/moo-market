@@ -98,3 +98,49 @@ fn quote_cache_reads_do_not_acquire_feed_leases() {
     assert!(!cache.contains("ensure_symbol_feeds"));
     assert!(!cache.contains("subscribe_basic_quote"));
 }
+
+#[test]
+fn feed_lease_table_is_single_effective_ownership_authority() {
+    let table = read("src/daemon/feed_lease.rs");
+    assert!(table.contains("pub struct FeedLeaseTable"));
+    for path in ["src/daemon/service.rs", "src/daemon/service_core.rs"] {
+        assert!(!read(path).contains("aggregate_counts"), "{path}");
+    }
+}
+
+#[test]
+fn rs_readiness_has_one_policy_entry_point_and_no_legacy_non_empty_shortcut() {
+    let policy = read("src/daemon/rs_cache_readiness.rs");
+    let service = read("src/daemon/service_relative_strength_kline.rs");
+    assert_eq!(policy.matches("pub fn assess_k1m_cache").count(), 1);
+    assert_eq!(service.matches("assess_k1m_cache(").count(), 1);
+    assert!(!service.contains("is_some_and(|candles| !candles.is_empty())"));
+}
+
+#[test]
+fn startup_order_is_explicit_and_shutdown_owns_spawned_tasks() {
+    let runtime = read("src/bin/moo-daemon/runtime.rs");
+    let router = runtime.find("start_push_routers()").unwrap();
+    let acquisition = runtime.find("startup_feed_acquisition(").unwrap();
+    let core = runtime.find("register_core_symbols(").unwrap();
+    let ipc = runtime.find("IpcServer::new").unwrap();
+    assert!(router < acquisition && acquisition < core && core < ipc);
+    assert!(runtime.contains("push_routers.stop().await"));
+    assert_eq!(runtime.matches("stop_drain_task(").count(), 6); // five calls plus helper definition
+    for task in ["BasicQuote", "OrderBook", "Ticker", "Kline", "Timeline"] {
+        assert!(runtime.contains(&format!("\"{task}\"")));
+    }
+}
+
+#[test]
+fn renderers_use_shared_security_formatter() {
+    for path in [
+        "src/tui/render_rank.rs",
+        "src/tui/app_live.rs",
+        "src/tui/app_reload.rs",
+        "src/tui/data_integrity.rs",
+        "src/tui/live_diagnostics.rs",
+    ] {
+        assert!(!read(path).contains("fn format_symbol("), "{path}");
+    }
+}
