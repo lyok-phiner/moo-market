@@ -158,7 +158,7 @@ fn symbol_history_before_benchmark_matches_reverse_order() {
     assert_eq!(case1.visible_cells.len(), case2.visible_cells.len());
     for (a, b) in case1.visible_cells.iter().zip(case2.visible_cells.iter()) {
         assert_eq!(a.quality, b.quality);
-        assert_eq!(a.level, b.level);
+        assert_eq!(a.value_pp, b.value_pp);
     }
 }
 
@@ -206,12 +206,9 @@ fn uses_0930_open_as_baseline() {
         ],
     );
     let strip = engine.strip_for(&Security::new(Market::Us, "AAPL"), 10);
-    assert!(strip.visible_cells[0].level.is_some());
-    assert!(strip.visible_cells[1].level.is_some());
-    assert!(
-        strip.visible_cells[1].level.unwrap().to_i8()
-            > strip.visible_cells[0].level.unwrap().to_i8()
-    );
+    assert!(strip.visible_cells[0].value_pp.is_some());
+    assert!(strip.visible_cells[1].value_pp.is_some());
+    assert!(strip.visible_cells[1].value_pp.unwrap() > strip.visible_cells[0].value_pp.unwrap());
 }
 
 #[test]
@@ -238,7 +235,7 @@ fn same_minute_update_replaces_existing_cell() {
     let before = engine.strip_for(&Security::new(Market::Us, "AAPL"), 10);
     engine.ingest_update(candle("AAPL", 0, 100.0, 110.0, false));
     let after = engine.strip_for(&Security::new(Market::Us, "AAPL"), 10);
-    assert!(before.visible_cells[0].level != after.visible_cells[0].level);
+    assert!(before.visible_cells[0].value_pp != after.visible_cells[0].value_pp);
 }
 
 #[test]
@@ -251,7 +248,7 @@ fn benchmark_update_recomputes_same_minute_for_all_symbols() {
     let before = engine.strip_for(&sec, 10);
     engine.ingest_update(bench_candle(0, 500.0, 510.0));
     let after = engine.strip_for(&sec, 10);
-    assert!(before.visible_cells[0].level != after.visible_cells[0].level);
+    assert!(before.visible_cells[0].value_pp != after.visible_cells[0].value_pp);
 }
 
 #[test]
@@ -268,8 +265,8 @@ fn symbol_update_recomputes_only_that_symbol() {
     engine.ingest_update(candle("AAPL", 0, 100.0, 110.0, false));
     let msft_after = engine.strip_for(&msft, 10);
     assert_eq!(
-        msft_before.visible_cells[0].level,
-        msft_after.visible_cells[0].level
+        msft_before.visible_cells[0].value_pp,
+        msft_after.visible_cells[0].value_pp
     );
 }
 
@@ -283,12 +280,12 @@ fn historical_correction_updates_same_minute() {
     let v1 = engine
         .strip_for(&Security::new(Market::Us, "AAPL"), 10)
         .visible_cells[0]
-        .level;
+        .value_pp;
     engine.ingest_update(candle("AAPL", 0, 100.0, 110.0, false));
     let v2 = engine
         .strip_for(&Security::new(Market::Us, "AAPL"), 10)
         .visible_cells[0]
-        .level;
+        .value_pp;
     assert!(v1 != v2);
 }
 
@@ -360,7 +357,7 @@ fn benchmark_against_itself_is_neutral() {
     setup_benchmark(&mut engine, 500.0);
     let strip = engine.strip_for(&qqq, 10);
     assert_eq!(strip.visible_cells[0].quality, CellQuality::Complete);
-    assert_eq!(strip.visible_cells[0].level, Some(HeatLevel::Neutral));
+    assert_eq!(strip.visible_cells[0].value_pp, Some(0.0));
     assert!(strip.latest_value_pp.is_some());
     assert!((strip.latest_value_pp.unwrap() - 0.0).abs() < 0.001);
 }
@@ -498,6 +495,6 @@ fn missing_minute_0_open_means_no_rs() {
     engine.ingest_history(sec, vec![candle("AAPL", 1, 100.0, 101.0, false)]);
     let strip = engine.strip_for(&Security::new(Market::Us, "AAPL"), 10);
     for cell in &strip.visible_cells {
-        assert!(cell.level.is_none(), "should have no level without open");
+        assert!(cell.value_pp.is_none(), "should have no level without open");
     }
 }

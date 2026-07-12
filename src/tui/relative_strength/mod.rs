@@ -3,17 +3,17 @@ pub mod config;
 pub mod engine;
 pub mod ingestion;
 pub mod model;
-pub mod quantizer;
+pub mod rs_braille;
+pub mod rs_chart;
+pub mod rs_scale;
 pub mod time;
-pub mod view;
 
 pub use config::RelativeStrengthConfig;
 pub use ingestion::{
     kline_view_to_minute_candle, KlineConversionError, RelativeStrengthFeatureState,
-    RelativeStrengthHeatStripView, RelativeStrengthLoadState, RelativeStrengthSecurityState,
+    RelativeStrengthLoadState, RelativeStrengthSecurityState,
 };
 pub use model::{
-    CellQuality, HeatLevel, HeatRenderCell, MinuteCandle, RelativeStrengthCell,
-    RelativeStrengthEngine, RelativeStrengthHeatStrip, SessionMinute, SymbolRelativeStrengthState,
-    TradingDate,
+    CellQuality, MinuteCandle, RelativeStrengthCell, RelativeStrengthEngine, RelativeStrengthStrip,
+    RsRenderPoint, SessionMinute, SymbolRelativeStrengthState, TradingDate,
 };

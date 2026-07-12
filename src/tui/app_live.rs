@@ -18,12 +18,19 @@ impl App {
         &self.relative_strength.engine.benchmark
     }
 
-    pub fn relative_strength_strip(
+    pub fn relative_strength_cells(
         &self,
         security: &Security,
-        visible_count: usize,
-    ) -> crate::tui::relative_strength::RelativeStrengthHeatStripView {
-        self.relative_strength.strip(security, visible_count)
+    ) -> Option<&[Option<crate::tui::relative_strength::RelativeStrengthCell>; 390]> {
+        self.relative_strength.engine.cells_for(security)
+    }
+
+    pub fn relative_strength_scale(&self, security: &Security) -> f64 {
+        self.relative_strength
+            .chart_scales
+            .get(security)
+            .copied()
+            .unwrap_or(0.5)
     }
 
     pub(super) fn restart_live_updates_for_current_model(&mut self) {

@@ -300,12 +300,3 @@ fn detail_shows_pending_rs_when_unavailable() {
     .to_string();
     assert!(text.contains("RS vs QQQ:  pending"));
 }
-
-#[test]
-fn watchlist_terminal_widths_have_exact_heat_widths() {
-    // At <90 columns Watchlist uses the full terminal width. At >=90 it uses 60%.
-    assert_eq!(super::watchlist_heat_width(80), 36);
-    assert_eq!(super::watchlist_heat_width(60), 16); // 100-column terminal: 60% panel
-    assert_eq!(super::watchlist_heat_width(72), 28); // 120-column terminal: 60% panel
-    assert_eq!(super::watchlist_heat_width(47), 0);
-}

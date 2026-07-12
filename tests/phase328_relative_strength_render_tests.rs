@@ -1,64 +1,41 @@
 use moo::{
     config::ThemeName,
     tui::{
-        relative_strength::{view::heat_glyph, CellQuality, HeatLevel},
+        relative_strength::{rs_braille::BrailleCell, rs_scale::RS_Y_SCALE_LEVELS_PP},
         theme,
     },
-    Market, Security,
 };
 
 #[test]
-fn all_heat_glyphs_are_width_one_and_monotonic() {
-    let levels = [
-        HeatLevel::Neutral,
-        HeatLevel::Pos1,
-        HeatLevel::Pos2,
-        HeatLevel::Pos3,
-        HeatLevel::Pos4,
-        HeatLevel::Pos5,
-    ];
-    for level in levels {
-        assert_eq!(heat_glyph(Some(level)).chars().count(), 1);
-    }
-    assert_eq!(heat_glyph(Some(HeatLevel::Neutral)), "·");
-    assert_ne!(
-        heat_glyph(Some(HeatLevel::Pos1)),
-        heat_glyph(Some(HeatLevel::Pos3))
-    );
+fn braille_glyphs_are_single_width_codepoints() {
+    let mut cell = BrailleCell::default();
+    cell.set(false, 0);
+    cell.set(true, 3);
+    assert_eq!(cell.to_char().to_string().chars().count(), 1);
 }
 
 #[test]
-fn themes_supply_semantic_heat_palettes() {
+fn themes_supply_distinct_semantic_chart_colors() {
     for name in [
         ThemeName::HighContrast,
         ThemeName::Classic,
         ThemeName::ColorblindSafe,
     ] {
-        let t = theme::theme_by_name(name);
-        let pos = t.relative_strength_heat_style(Some(HeatLevel::Pos3), CellQuality::Complete);
-        let neg = t.relative_strength_heat_style(Some(HeatLevel::Neg3), CellQuality::Complete);
-        let gap = t.relative_strength_heat_style(None, CellQuality::MissingBoth);
-        assert_ne!(pos.fg, neg.fg);
-        assert_eq!(gap.fg, Some(t.heat_gap));
+        let theme = theme::theme_by_name(name);
+        assert_ne!(theme.positive_style().fg, theme.negative_style().fg);
+        assert!(theme.secondary_text_style().fg.is_some());
     }
-    let cb = theme::theme_by_name(ThemeName::ColorblindSafe);
-    assert_eq!(cb.heat_positive, ratatui::style::Color::Cyan);
-    assert_eq!(cb.heat_negative, ratatui::style::Color::Magenta);
 }
 
 #[test]
-fn detail_rs_accessor_is_read_only_contract() {
-    let _ = Security::new(Market::Us, "SPY");
-    let source = std::fs::read_to_string("src/tui/render.rs").unwrap();
-    assert!(source.contains("relative_strength_strip"));
-    assert!(!source.contains("ingest_update"));
-    assert!(!source.contains("quantizer"));
-    assert!(!source.contains("calculator"));
+fn chart_uses_fixed_symmetric_scale_levels() {
+    assert_eq!(RS_Y_SCALE_LEVELS_PP, &[0.5, 1.0, 2.0, 3.0, 5.0, 8.0, 12.0]);
 }
 
 #[test]
-fn watchlist_width_policy_is_exact() {
-    let source = std::fs::read_to_string("src/tui/render.rs").unwrap();
-    assert!(source.contains("2 + 4 + SYMBOL_MIN_WIDTH + 10 + 10 + 4"));
-    assert!(source.contains("available < HEAT_MIN_WIDTH"));
+fn renderer_uses_precomputed_chart_model() {
+    let source = std::fs::read_to_string("src/tui/render_rs_chart.rs").unwrap();
+    assert!(source.contains("build_chart"));
+    assert!(!source.contains("0x2800"));
+    assert!(!source.contains("RS_Y_SCALE_LEVELS_PP"));
 }

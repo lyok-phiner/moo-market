@@ -651,9 +651,9 @@ fn tui_relative_strength_ingestion_has_no_opend_dependency() {
 }
 
 #[test]
-fn watchlist_heat_renderer_uses_prepared_model_only() {
-    let source = read(&repo_root().join("src/tui/render.rs"));
-    assert!(source.contains("relative_strength_strip"));
+fn rs_braille_renderer_uses_prepared_model_only() {
+    let source = read(&repo_root().join("src/tui/render_rs_chart.rs"));
+    assert!(source.contains("build_chart"));
     for forbidden in [
         "ingest_history",
         "ingest_update",

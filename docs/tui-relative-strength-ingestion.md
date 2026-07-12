@@ -32,4 +32,4 @@ History conversion is linear in returned candles. Symbol updates are engine O(1)
 
 ## Phase 328 read-only renderer boundary
 
-`App::relative_strength_strip` returns only prepared trailing `HeatRenderCell` values and latest RS. Watchlist rendering maps those cells to centralized glyphs and semantic theme styles. It does not parse candles, select dates, calculate returns, quantize, or mutate the engine.
+`App::relative_strength_cells` exposes the immutable minute-cell array to the pure Braille chart model. The chart builder selects the visible minute window and maps raw cumulative RS values to Braille dot rows; rendering only applies semantic styles. It does not parse candles, select dates, calculate returns, or mutate the engine.
