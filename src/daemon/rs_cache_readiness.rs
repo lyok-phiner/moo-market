@@ -22,11 +22,25 @@ pub enum K1mCacheReadiness {
     Invalid,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EasternSessionBoundary {
+    SafelyInactive,
+    PotentialOpeningAuction,
+    RegularSession,
+    PotentialClosingAuction,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EasternSessionContext {
     pub date: String,
     pub time: String,
-    pub potentially_active: bool,
+    pub boundary: EasternSessionBoundary,
+}
+
+impl EasternSessionContext {
+    pub fn potentially_active(&self) -> bool {
+        self.boundary != EasternSessionBoundary::SafelyInactive
+    }
 }
 
 pub fn eastern_session_context(now_secs: u64) -> EasternSessionContext {
@@ -35,8 +49,17 @@ pub fn eastern_session_context(now_secs: u64) -> EasternSessionContext {
     let days = et / 86_400;
     let weekday = (days + 4) % 7;
     let seconds = et % 86_400;
-    let potentially_active =
-        (1..=5).contains(&weekday) && (9 * 3_600 + 30 * 60..16 * 3_600).contains(&seconds);
+    let boundary = if !(1..=5).contains(&weekday) {
+        EasternSessionBoundary::SafelyInactive
+    } else if (9 * 3_600 + 25 * 60..9 * 3_600 + 30 * 60).contains(&seconds) {
+        EasternSessionBoundary::PotentialOpeningAuction
+    } else if (9 * 3_600 + 30 * 60..16 * 3_600).contains(&seconds) {
+        EasternSessionBoundary::RegularSession
+    } else if (16 * 3_600..=16 * 3_600 + 5 * 60).contains(&seconds) {
+        EasternSessionBoundary::PotentialClosingAuction
+    } else {
+        EasternSessionBoundary::SafelyInactive
+    };
     EasternSessionContext {
         date,
         time: format!(
@@ -45,7 +68,7 @@ pub fn eastern_session_context(now_secs: u64) -> EasternSessionContext {
             seconds % 3_600 / 60,
             seconds % 60
         ),
-        potentially_active,
+        boundary,
     }
 }
 
@@ -57,7 +80,7 @@ pub fn session_from_market_state(
         Some(MarketStateKind::Regular | MarketStateKind::Auction) => RsCacheSession::Active {
             trading_date: context.date.clone(),
         },
-        Some(MarketStateKind::Halted) if context.potentially_active => {
+        Some(MarketStateKind::Halted) if context.potentially_active() => {
             RsCacheSession::HaltedDuringActiveSession {
                 trading_date: context.date.clone(),
             }
@@ -69,7 +92,7 @@ pub fn session_from_market_state(
             | MarketStateKind::Halted,
         ) => RsCacheSession::Inactive,
         Some(MarketStateKind::Unknown(_) | MarketStateKind::Unavailable) | None
-            if context.potentially_active =>
+            if context.potentially_active() =>
         {
             RsCacheSession::UnknownPotentiallyActive {
                 eastern_date: context.date.clone(),

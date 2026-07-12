@@ -5,7 +5,7 @@ use moo::{
         kline_cache::KlineCandle,
         rs_cache_readiness::{
             assess_k1m_cache, eastern_session_context, session_from_market_state,
-            K1mCacheReadiness, RsCacheSession,
+            EasternSessionBoundary, K1mCacheReadiness, RsCacheSession,
         },
     },
     KlinePeriod, Market, MarketStateKind, Security,
@@ -92,7 +92,7 @@ fn unknown_state_outside_regular_hours_can_reuse_completed_cache() {
 fn unknown_state_does_not_assume_weekday_is_trading_day() {
     let saturday_noon_utc = 1_784_376_000;
     let context = eastern_session_context(saturday_noon_utc);
-    assert!(!context.potentially_active);
+    assert!(!context.potentially_active());
     assert_eq!(
         session_from_market_state(None, &context),
         RsCacheSession::UnknownSafelyInactive
@@ -104,12 +104,12 @@ fn halted_mapping_depends_on_active_window() {
     let active = moo::daemon::rs_cache_readiness::EasternSessionContext {
         date: "2026-07-13".into(),
         time: "10:00:00".into(),
-        potentially_active: true,
+        boundary: EasternSessionBoundary::RegularSession,
     };
     let inactive = moo::daemon::rs_cache_readiness::EasternSessionContext {
         date: "2026-07-13".into(),
         time: "18:00:00".into(),
-        potentially_active: false,
+        boundary: EasternSessionBoundary::SafelyInactive,
     };
     assert!(matches!(
         session_from_market_state(Some(&MarketStateKind::Halted), &active),

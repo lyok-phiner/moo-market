@@ -226,6 +226,8 @@ impl DaemonService {
             opend_market_state = ?market_state.as_ref().map(|state| &state.state),
             eastern_date = %context.date,
             eastern_time = %context.time,
+            boundary_bucket = ?context.boundary,
+            active_window = context.potentially_active(),
             ?session,
             cached_latest_date = ?cached_latest_date,
             ?readiness,
