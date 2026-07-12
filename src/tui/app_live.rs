@@ -14,6 +14,10 @@ impl App {
         self.relative_strength.engine.latest_value(security)
     }
 
+    pub fn relative_strength_benchmark(&self) -> &Security {
+        &self.relative_strength.engine.benchmark
+    }
+
     pub fn relative_strength_strip(
         &self,
         security: &Security,
@@ -29,7 +33,10 @@ impl App {
             .map(|model| securities_from_details(&model.details))
             .unwrap_or_default();
         self.relative_strength.request_universe(securities.clone());
-        self.live_updates = Some(self.client.start_live_watchlist_updates(securities));
+        self.live_updates = Some(self.client.start_live_watchlist_updates(
+            securities,
+            self.relative_strength.engine.benchmark.clone(),
+        ));
     }
 
     pub(super) fn stop_live_updates(&mut self) {

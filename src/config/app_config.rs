@@ -1,11 +1,7 @@
-use std::path::PathBuf;
-
-use serde::{Deserialize, Serialize};
-
 use crate::{Market, MooError, Security};
-
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 pub const DEFAULT_CORE_SYMBOLS: &str = "US.SPY,US.QQQ,US.IWM,US.IWB";
-
 /// Root configuration model for the moo project.
 /// Loaded from TOML config file (optional) with environment variable overrides.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -16,9 +12,10 @@ pub struct AppConfig {
     #[serde(default)]
     pub market_data: MarketDataConfig,
     #[serde(default)]
+    pub indicators: IndicatorsConfig,
+    #[serde(default)]
     pub tui: TuiConfig,
 }
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum ThemeName {
@@ -27,10 +24,8 @@ pub enum ThemeName {
     Classic,
     ColorblindSafe,
 }
-
 impl ThemeName {
     pub const SUPPORTED: &'static str = "high_contrast, classic, colorblind_safe";
-
     pub fn next(self) -> Self {
         match self {
             Self::HighContrast => Self::Classic,
@@ -38,7 +33,6 @@ impl ThemeName {
             Self::ColorblindSafe => Self::HighContrast,
         }
     }
-
     pub fn as_str(self) -> &'static str {
         match self {
             Self::HighContrast => "high_contrast",
@@ -46,7 +40,6 @@ impl ThemeName {
             Self::ColorblindSafe => "colorblind_safe",
         }
     }
-
     pub fn parse(value: &str) -> Result<Self, MooError> {
         match value.trim() {
             "high_contrast" => Ok(Self::HighContrast),
@@ -59,14 +52,31 @@ impl ThemeName {
         }
     }
 }
-
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct IndicatorsConfig {
+    #[serde(default)]
+    pub relative_strength: RelativeStrengthIndicatorConfig,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RelativeStrengthIndicatorConfig {
+    #[serde(default = "default_rs_benchmark")]
+    pub benchmark: String,
+}
+impl Default for RelativeStrengthIndicatorConfig {
+    fn default() -> Self {
+        Self {
+            benchmark: default_rs_benchmark(),
+        }
+    }
+}
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct TuiConfig {
     #[serde(default)]
     pub theme: ThemeName,
 }
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DaemonConfig {
@@ -92,7 +102,6 @@ pub struct DaemonConfig {
     #[serde(default = "default_log_level")]
     pub log_level: String,
 }
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MarketDataConfig {
@@ -101,7 +110,6 @@ pub struct MarketDataConfig {
     #[serde(default = "default_core_symbols")]
     pub core_symbols: Vec<String>,
 }
-
 impl Default for MarketDataConfig {
     fn default() -> Self {
         Self {
@@ -109,7 +117,6 @@ impl Default for MarketDataConfig {
         }
     }
 }
-
 impl Default for DaemonConfig {
     fn default() -> Self {
         Self {
@@ -123,14 +130,15 @@ impl Default for DaemonConfig {
         }
     }
 }
-
+fn default_rs_benchmark() -> String {
+    "US.QQQ".to_string()
+}
 fn default_core_symbols() -> Vec<String> {
     DEFAULT_CORE_SYMBOLS
         .split(',')
         .map(|s| s.to_string())
         .collect()
 }
-
 fn default_opend_host() -> String {
     "127.0.0.1".to_string()
 }
@@ -152,10 +160,8 @@ fn default_request_timeout_ms() -> u64 {
 fn default_log_level() -> String {
     "info".to_string()
 }
-
 pub const MOO_CONFIG_PATH_ENV: &str = "MOO_CONFIG_PATH";
 pub const DEFAULT_CONFIG_PATH: &str = "config/moo.toml";
-
 /// Resolve the config file path.
 #[allow(clippy::needless_return)]
 pub fn resolve_config_path() -> Result<Option<PathBuf>, MooError> {
@@ -178,7 +184,6 @@ pub fn resolve_config_path() -> Result<Option<PathBuf>, MooError> {
         }
     }
 }
-
 #[derive(Debug, Default)]
 pub struct AppConfigOverrides {
     pub opend_host: Option<String>,
@@ -189,9 +194,9 @@ pub struct AppConfigOverrides {
     pub request_timeout_ms: Option<String>,
     pub log_level: Option<String>,
     pub core_symbols: Option<String>,
+    pub rs_benchmark: Option<String>,
     pub tui_theme: Option<String>,
 }
-
 impl AppConfigOverrides {
     fn from_env() -> Self {
         Self {
@@ -205,11 +210,11 @@ impl AppConfigOverrides {
                 .or_else(|_| std::env::var("RUST_LOG"))
                 .ok(),
             core_symbols: std::env::var("MOO_CORE_SYMBOLS").ok(),
+            rs_benchmark: std::env::var("MOO_RS_BENCHMARK").ok(),
             tui_theme: std::env::var("MOO_TUI_THEME").ok(),
         }
     }
 }
-
 pub fn load_app_config() -> Result<AppConfig, MooError> {
     let path = resolve_config_path()?;
     load_app_config_from(
@@ -218,7 +223,6 @@ pub fn load_app_config() -> Result<AppConfig, MooError> {
         AppConfigOverrides::from_env(),
     )
 }
-
 pub fn load_app_config_from(
     path: Option<&std::path::Path>,
     required: bool,
@@ -250,7 +254,6 @@ pub fn load_app_config_from(
     config.validate()?;
     Ok(config)
 }
-
 fn apply_overrides(config: &mut AppConfig, values: AppConfigOverrides) -> Result<(), MooError> {
     if let Some(value) = values.opend_host {
         config.daemon.opend_host = value;
@@ -287,12 +290,14 @@ fn apply_overrides(config: &mut AppConfig, values: AppConfigOverrides) -> Result
             .map(ToOwned::to_owned)
             .collect();
     }
+    if let Some(value) = values.rs_benchmark {
+        config.indicators.relative_strength.benchmark = value;
+    }
     if let Some(value) = values.tui_theme {
         config.tui.theme = ThemeName::parse(&value)?;
     }
     Ok(())
 }
-
 impl AppConfig {
     pub fn validate(&self) -> Result<(), MooError> {
         if self
@@ -306,6 +311,10 @@ impl AppConfig {
             ));
         }
         parse_core_symbols(self.market_data.core_symbols.iter().map(String::as_str))?;
+        parse_market_qualified_security(
+            &self.indicators.relative_strength.benchmark,
+            "relative-strength benchmark",
+        )?;
         if self.daemon.opend_port == 0 {
             return Err(MooError::InvalidConfig(
                 "opend_port must be non-zero".into(),
@@ -336,45 +345,53 @@ impl AppConfig {
         }
         Ok(())
     }
-
     pub fn core_symbols_securities(&self) -> Vec<Security> {
         parse_core_symbols(self.market_data.core_symbols.iter().map(String::as_str))
             .expect("validated AppConfig contains valid core symbols")
     }
+    pub fn rs_benchmark_security(&self) -> Security {
+        parse_market_qualified_security(
+            &self.indicators.relative_strength.benchmark,
+            "relative-strength benchmark",
+        )
+        .expect("validated AppConfig contains valid RS benchmark")
+    }
 }
-
+fn parse_market_qualified_security(entry: &str, field: &str) -> Result<Security, MooError> {
+    let entry = entry.trim();
+    let Some((market, code)) = entry.split_once('.') else {
+        return Err(MooError::InvalidConfig(format!(
+            "invalid {field} {entry:?}: expected market-qualified symbol"
+        )));
+    };
+    let market = match market {
+        "US" => Market::Us,
+        "HK" => Market::Hk,
+        "CN" => Market::Cn,
+        _ => {
+            return Err(MooError::InvalidConfig(format!(
+                "invalid {field} market in {entry:?}"
+            )))
+        }
+    };
+    if code.is_empty()
+        || !code
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_'))
+    {
+        return Err(MooError::InvalidConfig(format!(
+            "invalid {field} code in {entry:?}"
+        )));
+    }
+    Ok(Security::new(market, code))
+}
 pub fn parse_core_symbols<'a>(
     entries: impl IntoIterator<Item = &'a str>,
 ) -> Result<Vec<Security>, MooError> {
     let mut symbols = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for entry in entries {
-        let entry = entry.trim();
-        let Some((market, code)) = entry.split_once('.') else {
-            return Err(MooError::InvalidConfig(format!(
-                "invalid core_symbols entry {entry:?}: expected market-qualified symbol"
-            )));
-        };
-        let market = match market {
-            "US" => Market::Us,
-            "HK" => Market::Hk,
-            "CN" => Market::Cn,
-            _ => {
-                return Err(MooError::InvalidConfig(format!(
-                    "invalid core_symbols market in entry {entry:?}"
-                )))
-            }
-        };
-        if code.is_empty()
-            || !code
-                .chars()
-                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_'))
-        {
-            return Err(MooError::InvalidConfig(format!(
-                "invalid core_symbols code in entry {entry:?}"
-            )));
-        }
-        let security = Security::new(market, code);
+        let security = parse_market_qualified_security(entry, "core_symbols entry")?;
         if seen.insert(security.clone()) {
             symbols.push(security);
         }

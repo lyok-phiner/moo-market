@@ -38,6 +38,12 @@ request_timeout_ms = 10000
 # Changes require a daemon restart.
 core_symbols = ["US.SPY", "US.QQQ", "US.IWM", "US.IWB"]
 
+[indicators.relative_strength]
+# Market-qualified benchmark for open-based relative strength.
+# Default: US.QQQ. Environment override: MOO_RS_BENCHMARK.
+# Missing benchmark data leaves RS pending; there is no SPY fallback.
+benchmark = "US.QQQ"
+
 [tui]
 # Built-in theme: high_contrast, classic, or colorblind_safe.
 # Environment override: MOO_TUI_THEME

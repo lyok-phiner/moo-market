@@ -10,7 +10,7 @@ pub struct RelativeStrengthConfig {
 impl Default for RelativeStrengthConfig {
     fn default() -> Self {
         Self {
-            benchmark: Security::new(Market::Us, "SPY"),
+            benchmark: Security::new(Market::Us, "QQQ"),
             step_pp: 0.20,
         }
     }

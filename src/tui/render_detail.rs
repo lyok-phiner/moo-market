@@ -9,10 +9,13 @@ pub(super) fn render_detail_text(
     detail: Option<&SelectedSymbolDetail>,
     feeds: Option<&TuiSecondaryFeedDetail>,
     relative_strength: Option<f64>,
+    benchmark_code: &str,
     theme: &TuiTheme,
 ) -> Text<'static> {
     let Some(detail) = detail else {
-        return Text::from("Quote:      No symbol selected\nOHLC:       -\nActivity:   -\nLive:       -\nRS vs SPY:  pending\nSecondary:  -\nErrors:     -");
+        return Text::from(format!(
+            "Quote:      No symbol selected\nOHLC:       -\nActivity:   -\nLive:       -\nRS vs {benchmark_code}:  pending\nSecondary:  -\nErrors:     -"
+        ));
     };
 
     let candles = if detail.candles.is_empty() {
@@ -79,7 +82,7 @@ pub(super) fn render_detail_text(
     Text::from(vec![
         Line::from(body),
         Line::from(vec![
-            Span::raw("RS vs SPY:  "),
+            Span::raw(format!("RS vs {benchmark_code}:  ")),
             Span::styled(rs_text, rs_style),
         ]),
         Line::from(format!("Secondary:  {secondary}")),

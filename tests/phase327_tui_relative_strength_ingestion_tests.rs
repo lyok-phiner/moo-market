@@ -27,7 +27,7 @@ fn view(security: Security, time: &str, close: f64) -> KlineCandleView {
 fn exact_rth_conversion_boundaries() {
     assert_eq!(
         kline_view_to_minute_candle(&view(
-            Security::new(Market::Us, "SPY"),
+            Security::new(Market::Us, "QQQ"),
             "2026-07-11 09:30:00",
             100.0
         ))
@@ -38,7 +38,7 @@ fn exact_rth_conversion_boundaries() {
     );
     assert_eq!(
         kline_view_to_minute_candle(&view(
-            Security::new(Market::Us, "SPY"),
+            Security::new(Market::Us, "QQQ"),
             "2026-07-11 15:59:00",
             100.0
         ))
@@ -49,7 +49,7 @@ fn exact_rth_conversion_boundaries() {
     );
     assert_eq!(
         kline_view_to_minute_candle(&view(
-            Security::new(Market::Us, "SPY"),
+            Security::new(Market::Us, "QQQ"),
             "2026-07-11 16:00:00",
             100.0
         ))
@@ -59,7 +59,7 @@ fn exact_rth_conversion_boundaries() {
         389
     );
     assert!(kline_view_to_minute_candle(&view(
-        Security::new(Market::Us, "SPY"),
+        Security::new(Market::Us, "QQQ"),
         "2026-07-11 09:29:00",
         100.0
     ))
@@ -67,7 +67,7 @@ fn exact_rth_conversion_boundaries() {
     .is_none());
     assert_eq!(
         kline_view_to_minute_candle(&view(
-            Security::new(Market::Us, "SPY"),
+            Security::new(Market::Us, "QQQ"),
             "2026-07-11 09:31:00",
             100.0
         ))
@@ -80,7 +80,7 @@ fn exact_rth_conversion_boundaries() {
 
 #[test]
 fn malformed_non_min1_and_nonfinite_are_errors() {
-    let mut candle = view(Security::new(Market::Us, "SPY"), "bad", 100.0);
+    let mut candle = view(Security::new(Market::Us, "QQQ"), "bad", 100.0);
     assert_eq!(
         kline_view_to_minute_candle(&candle),
         Err(KlineConversionError::MalformedTimeKey)
@@ -103,26 +103,26 @@ fn malformed_non_min1_and_nonfinite_are_errors() {
 fn benchmark_and_watchlist_are_deduplicated_by_full_security() {
     let mut state = RelativeStrengthFeatureState::default();
     let requested = state.request_universe(vec![
-        Security::new(Market::Us, "SPY"),
-        Security::new(Market::Hk, "SPY"),
+        Security::new(Market::Us, "QQQ"),
+        Security::new(Market::Hk, "QQQ"),
         Security::new(Market::Us, "AAPL"),
     ]);
     assert_eq!(requested.len(), 3);
-    assert_eq!(requested[0], Security::new(Market::Us, "SPY"));
+    assert_eq!(requested[0], Security::new(Market::Us, "QQQ"));
 }
 
 #[test]
 fn successful_history_and_live_replacement_populate_engine() {
-    let spy = Security::new(Market::Us, "SPY");
+    let qqq = Security::new(Market::Us, "QQQ");
     let aapl = Security::new(Market::Us, "AAPL");
     let mut state = RelativeStrengthFeatureState::default();
     state.request_universe(vec![aapl.clone()]);
     state.ingest_results(vec![
         KlineHistoryResult {
-            security: spy.clone(),
+            security: qqq.clone(),
             period: KlinePeriod::Min1,
             status: KlineHistoryStatus::Ready,
-            candles: vec![view(spy.clone(), "2026-07-11 09:30:00", 100.0)],
+            candles: vec![view(qqq.clone(), "2026-07-11 09:30:00", 100.0)],
             message: None,
         },
         KlineHistoryResult {
@@ -141,17 +141,17 @@ fn successful_history_and_live_replacement_populate_engine() {
 
 #[test]
 fn event_before_snapshot_preserves_live_same_minute_override() {
-    let spy = Security::new(Market::Us, "SPY");
+    let qqq = Security::new(Market::Us, "QQQ");
     let aapl = Security::new(Market::Us, "AAPL");
     let mut state = RelativeStrengthFeatureState::default();
     state.request_universe(vec![aapl.clone()]);
     state.ingest_update(&view(aapl.clone(), "2026-07-11 09:30:00", 105.0));
     state.ingest_results(vec![
         KlineHistoryResult {
-            security: spy.clone(),
+            security: qqq.clone(),
             period: KlinePeriod::Min1,
             status: KlineHistoryStatus::Ready,
-            candles: vec![view(spy, "2026-07-11 09:30:00", 100.0)],
+            candles: vec![view(qqq, "2026-07-11 09:30:00", 100.0)],
             message: None,
         },
         KlineHistoryResult {

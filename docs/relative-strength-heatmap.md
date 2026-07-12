@@ -40,8 +40,8 @@ Not first-available-candle open.
 
 ## 5. Benchmark policy
 
-Default: `US.SPY`. Typed config: `RelativeStrengthConfig { benchmark, step_pp: 0.20 }`.
-SPY self-relative = 0.0 (Neutral).
+Default: `US.QQQ`. The application configuration field is `[indicators.relative_strength].benchmark`, with environment override `MOO_RS_BENCHMARK`; the resolved full `Security` is passed into `RelativeStrengthConfig { benchmark, step_pp: 0.20 }`.
+QQQ self-relative = 0.0 (Neutral). Missing QQQ open or price data leaves RS pending; there is no silent SPY fallback.
 
 ## 6. Session scope
 
@@ -123,4 +123,4 @@ No direct OpenD, no Snapshot fallback, no per-symbol background task.
 
 ## Phase 328 Watchlist rendering
 
-The heat strip is the final Watchlist table column. The renderer asks the prepared feature state for only the trailing cells that fit, preserving chronological left-to-right order, internal gaps, and omission of future minutes. Width is computed from the bordered Watchlist area after the fixed selection (4), symbol minimum (14), Last (10), Change% (10), and four table spacing columns. Widths below 8 omit the heat column rather than corrupting core fields. The detail panel shows `RS vs SPY: +N.NNpp` or `pending`.
+The heat strip is the final Watchlist table column. The renderer asks the prepared feature state for only the trailing cells that fit, preserving chronological left-to-right order, internal gaps, and omission of future minutes. Width is computed from the bordered Watchlist area after the fixed selection (4), symbol minimum (14), Last (10), Change% (10), and four table spacing columns. Widths below 8 omit the heat column rather than corrupting core fields. The detail panel renders the resolved benchmark dynamically, showing `RS vs QQQ: +N.NNpp` by default or `pending`.

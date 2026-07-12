@@ -50,7 +50,7 @@ fn sym_candle(symbol: &str, minute: u16, open: f64, close: f64) -> MinuteCandle 
 }
 
 fn bench_candle(minute: u16, open: f64, close: f64) -> MinuteCandle {
-    candle("SPY", minute, open, close, false)
+    candle("QQQ", minute, open, close, false)
 }
 
 fn test_engine() -> RelativeStrengthEngine {
@@ -67,7 +67,7 @@ fn setup_symbol(engine: &mut RelativeStrengthEngine, symbol: &str, open: f64) {
 }
 
 fn setup_benchmark(engine: &mut RelativeStrengthEngine, open: f64) {
-    let sec = Security::new(Market::Us, "SPY");
+    let sec = Security::new(Market::Us, "QQQ");
     let candles: Vec<MinuteCandle> = (0..10).map(|i| bench_candle(i, open, open + 1.0)).collect();
     engine.ingest_history(sec, candles);
 }
@@ -343,8 +343,8 @@ fn blank_benchmark_candle_creates_gap() {
     let mut engine = test_engine();
     let sec = Security::new(Market::Us, "AAPL");
     engine.track_symbol(sec.clone());
-    let bench = Security::new(Market::Us, "SPY");
-    engine.ingest_history(bench, vec![candle("SPY", 0, 500.0, 501.0, true)]);
+    let bench = Security::new(Market::Us, "QQQ");
+    engine.ingest_history(bench, vec![candle("QQQ", 0, 500.0, 501.0, true)]);
     engine.ingest_history(sec, vec![candle("AAPL", 0, 100.0, 101.0, false)]);
     let strip = engine.strip_for(&Security::new(Market::Us, "AAPL"), 10);
     assert_eq!(strip.visible_cells[0].quality, CellQuality::Blank);
@@ -355,10 +355,10 @@ fn blank_benchmark_candle_creates_gap() {
 #[test]
 fn benchmark_against_itself_is_neutral() {
     let mut engine = test_engine();
-    let spy = Security::new(Market::Us, "SPY");
-    engine.track_symbol(spy.clone());
+    let qqq = Security::new(Market::Us, "QQQ");
+    engine.track_symbol(qqq.clone());
     setup_benchmark(&mut engine, 500.0);
-    let strip = engine.strip_for(&spy, 10);
+    let strip = engine.strip_for(&qqq, 10);
     assert_eq!(strip.visible_cells[0].quality, CellQuality::Complete);
     assert_eq!(strip.visible_cells[0].level, Some(HeatLevel::Neutral));
     assert!(strip.latest_value_pp.is_some());

@@ -217,6 +217,7 @@ fn render_loaded_content(
         selected_security
             .as_ref()
             .and_then(|security| app.relative_strength_latest(security)),
+        &app.relative_strength_benchmark().code,
         app.theme(),
     );
     let detail = Paragraph::new(detail_text)

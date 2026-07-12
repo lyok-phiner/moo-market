@@ -177,6 +177,7 @@ fn detail_panel_renders_secondary_feed_summary() {
         Some(&detail),
         Some(&feeds),
         None,
+        "QQQ",
         crate::tui::theme::theme_by_name(crate::config::ThemeName::HighContrast),
     );
     let text = text.to_string();
@@ -191,6 +192,7 @@ fn detail_panel_omits_secondary_feed_line_when_unloaded() {
         None,
         None,
         None,
+        "QQQ",
         crate::tui::theme::theme_by_name(crate::config::ThemeName::HighContrast),
     );
     let text = text.to_string();
@@ -236,6 +238,7 @@ fn detail_panel_renders_partial_secondary_feed_errors() {
         Some(&detail),
         Some(&feeds),
         None,
+        "QQQ",
         crate::tui::theme::theme_by_name(crate::config::ThemeName::HighContrast),
     );
     let text = text.to_string();
@@ -251,7 +254,7 @@ fn help_text_documents_detail_feed_refresh_key() {
 }
 
 #[test]
-fn detail_shows_signed_rs_and_spy_benchmark() {
+fn detail_shows_signed_rs_and_qqq_benchmark() {
     use crate::tui::model::SelectedSymbolDetail;
     let detail = SelectedSymbolDetail {
         symbol: "US.AAPL".into(),
@@ -277,10 +280,11 @@ fn detail_shows_signed_rs_and_spy_benchmark() {
         Some(&detail),
         None,
         Some(1.23),
+        "QQQ",
         crate::tui::theme::theme_by_name(crate::config::ThemeName::HighContrast),
     )
     .to_string();
-    assert!(text.contains("RS vs SPY"));
+    assert!(text.contains("RS vs QQQ"));
     assert!(text.contains("+1.23pp"));
 }
 
@@ -290,10 +294,11 @@ fn detail_shows_pending_rs_when_unavailable() {
         None,
         None,
         None,
+        "QQQ",
         crate::tui::theme::theme_by_name(crate::config::ThemeName::HighContrast),
     )
     .to_string();
-    assert!(text.contains("RS vs SPY:  pending"));
+    assert!(text.contains("RS vs QQQ:  pending"));
 }
 
 #[test]

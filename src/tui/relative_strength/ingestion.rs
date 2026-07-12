@@ -72,6 +72,21 @@ impl Default for RelativeStrengthFeatureState {
 }
 
 impl RelativeStrengthFeatureState {
+    pub fn new(benchmark: Security) -> Self {
+        let config = RelativeStrengthConfig {
+            benchmark,
+            ..Default::default()
+        };
+        Self {
+            engine: RelativeStrengthEngine::new(config),
+            requested: HashSet::new(),
+            states: HashMap::new(),
+            last_error: HashMap::new(),
+            load_state: RelativeStrengthLoadState::NotRequested,
+            live_overrides: HashMap::new(),
+        }
+    }
+
     pub fn request_universe(
         &mut self,
         watchlist: impl IntoIterator<Item = Security>,

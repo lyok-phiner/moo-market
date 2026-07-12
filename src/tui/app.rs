@@ -81,6 +81,17 @@ impl App {
         Self::with_theme(client, crate::config::ThemeName::HighContrast)
     }
     pub fn with_theme(client: TuiIpcClient, theme_name: crate::config::ThemeName) -> Self {
+        Self::with_theme_and_rs_benchmark(
+            client,
+            theme_name,
+            crate::tui::relative_strength::RelativeStrengthConfig::default().benchmark,
+        )
+    }
+    pub fn with_theme_and_rs_benchmark(
+        client: TuiIpcClient,
+        theme_name: crate::config::ThemeName,
+        benchmark: crate::Security,
+    ) -> Self {
         Self {
             client,
             show_status: false,
@@ -109,7 +120,7 @@ impl App {
             theme_state: ThemeState::new(theme_name),
             theme_feedback: None,
             theme_feedback_at: None,
-            relative_strength: RelativeStrengthFeatureState::default(),
+            relative_strength: RelativeStrengthFeatureState::new(benchmark),
         }
     }
     pub fn theme(&self) -> &'static TuiTheme {
@@ -315,7 +326,6 @@ impl App {
         self.secondary_feed_poll_timeout_at(now)
             .min(LIVE_UPDATE_POLL_INTERVAL)
     }
-
     pub(super) fn secondary_feed_poll_timeout_at(&self, now: Instant) -> Duration {
         if !self.secondary_feeds_visible_for_refresh() {
             return SECONDARY_FEED_REFRESH_INTERVAL;
@@ -327,19 +337,16 @@ impl App {
             None => SECONDARY_FEED_REFRESH_INTERVAL,
         }
     }
-
     pub(super) fn auto_refresh_secondary_feeds_if_due(&mut self) {
         let now = Instant::now();
         if self.secondary_feeds_due_at(now) {
             self.refresh_detail_feeds_at(now);
         }
     }
-
     #[cfg(test)]
     pub(super) fn secondary_feed_next_refresh_scheduled(&self) -> bool {
         self.secondary_feed_next_refresh_at.is_some()
     }
-
     pub(super) fn secondary_feeds_current_for_selection(&self) -> bool {
         match (
             &self.secondary_feeds,
@@ -350,17 +357,14 @@ impl App {
             _ => false,
         }
     }
-
     pub(super) fn selected_security(&self) -> Option<crate::Security> {
         self.current_detail().and_then(Self::security_from_detail)
     }
-
     pub(super) fn selected_security_and_display(&self) -> Option<(crate::Security, String)> {
         self.current_detail().and_then(|detail| {
             Self::security_from_detail(detail).map(|security| (security, detail.symbol.clone()))
         })
     }
-
     fn security_from_detail(detail: &SelectedSymbolDetail) -> Option<crate::Security> {
         let (market, code) = detail.symbol.split_once('.')?;
         let market = match market {
@@ -372,7 +376,6 @@ impl App {
         Some(crate::Security::new(market, code))
     }
 }
-
 #[cfg(test)]
 #[path = "app_group_picker_tests.rs"]
 mod app_group_picker_tests;

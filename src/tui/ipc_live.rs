@@ -54,6 +54,7 @@ pub fn start_live_watchlist_updates(
     socket_path: String,
     codec: JsonIpcCodec,
     securities: Vec<Security>,
+    benchmark: Security,
 ) -> TuiLiveUpdates {
     let (tx, rx) = mpsc::channel();
     let stop = Arc::new(AtomicBool::new(false));
@@ -72,7 +73,15 @@ pub fn start_live_watchlist_updates(
             }
         };
         runtime.block_on(async move {
-            live_watchlist_reconnect_loop(socket_path, codec, securities, tx, thread_stop).await;
+            live_watchlist_reconnect_loop(
+                socket_path,
+                codec,
+                securities,
+                benchmark,
+                tx,
+                thread_stop,
+            )
+            .await;
         });
     });
     TuiLiveUpdates {
@@ -86,6 +95,7 @@ async fn live_watchlist_reconnect_loop(
     socket_path: String,
     codec: JsonIpcCodec,
     securities: Vec<Security>,
+    benchmark: Security,
     tx: mpsc::Sender<TuiLiveUpdate>,
     stop: Arc<AtomicBool>,
 ) {
@@ -98,6 +108,7 @@ async fn live_watchlist_reconnect_loop(
             socket_path.clone(),
             codec,
             securities.clone(),
+            benchmark.clone(),
             tx.clone(),
             Arc::clone(&stop),
         )
@@ -139,6 +150,7 @@ async fn live_watchlist_update_loop(
     socket_path: String,
     codec: JsonIpcCodec,
     securities: Vec<Security>,
+    benchmark: Security,
     tx: mpsc::Sender<TuiLiveUpdate>,
     stop: Arc<AtomicBool>,
 ) -> Result<(), String> {
@@ -171,7 +183,7 @@ async fn live_watchlist_update_loop(
     write_request(
         &mut writer,
         &codec,
-        build_relative_strength_request(kline_securities),
+        build_relative_strength_request(kline_securities, benchmark),
     )
     .await?;
     if let Some(history) = expect_kline_history(&mut reader, &codec, &tx).await? {
@@ -319,8 +331,10 @@ where
     }
 }
 
-pub fn build_relative_strength_request(mut securities: Vec<Security>) -> IpcRequest {
-    let benchmark = Security::new(crate::Market::Us, "SPY");
+pub fn build_relative_strength_request(
+    mut securities: Vec<Security>,
+    benchmark: Security,
+) -> IpcRequest {
     if !securities.contains(&benchmark) {
         securities.insert(0, benchmark);
     }

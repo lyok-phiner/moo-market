@@ -4,6 +4,10 @@
 
 Production Rust code, Cargo metadata, examples, tests, configuration, and developer documentation live under `code/`. Phase reports live in the project-root `reports/` directory. Runtime probes under `examples/` are diagnostic clients and are not production dependencies.
 
+## Relative-strength benchmark
+
+Relative strength is measured from the official regular-session open: symbol return minus benchmark return, with RS equal to zero at the opening baseline. The default benchmark is the full security `US.QQQ`, configurable through `[indicators.relative_strength].benchmark` or `MOO_RS_BENCHMARK`. Missing benchmark open or price data yields pending/None; the runtime never silently falls back to SPY.
+
 ## Module responsibilities
 
 ```text

@@ -4,7 +4,7 @@ The TUI owns one persistent `RelativeStrengthFeatureState`, containing the Phase
 
 ## Startup and reconnect
 
-After watchlist membership is loaded, the live IPC session requests `US.SPY` plus all current Watchlist securities through `EnsureRelativeStrengthK1m`. Full `Security` identity is deduplicated and SPY does not depend on Core Symbols. Reconnect marks existing engine data stale/loading and reissues the request on the new subscriber session; fresh snapshots merge idempotently.
+After watchlist membership is loaded, the live IPC session requests the resolved benchmark (`US.QQQ` by default) plus all current Watchlist securities through `EnsureRelativeStrengthK1m`. Full `Security` identity is deduplicated and the benchmark does not depend on Watchlist membership. Reconnect marks existing engine data stale/loading and reissues the request on the new subscriber session; fresh snapshots merge idempotently.
 
 ## Conversion and RTH filtering
 
@@ -12,7 +12,7 @@ After watchlist membership is loaded, the live IPC session requests `US.SPY` plu
 
 ## Date selection and alignment
 
-History is grouped implicitly by typed `TradingDate`; only the latest date per security is ingested. A non-benchmark symbol whose latest date differs from SPY is marked `DateMisaligned` and is not merged. Later matching history/update converges through normal engine date handling.
+History is grouped implicitly by typed `TradingDate`; only the latest date per security is ingested. A non-benchmark symbol whose latest date differs from the resolved benchmark is marked `DateMisaligned` and is not merged. Later matching history/update converges through normal engine date handling.
 
 ## Snapshot/event race
 
@@ -20,7 +20,7 @@ Interest may deliver an event before the snapshot response. Live updates are ret
 
 ## Watchlist membership
 
-Reload reconstructs the requested universe from current Watchlist membership plus SPY. Newly present securities enter Loading and are included in the next live-session request. Removed securities are untracked and ignored locally. Phase 326 has no explicit unensure request; removed-symbol session leases remain until reconnect/disconnect, which is an acknowledged protocol limitation.
+Reload reconstructs the requested universe from current Watchlist membership plus the resolved benchmark. Newly present securities enter Loading and are included in the next live-session request. Removed securities are untracked and ignored locally. Phase 326 has no explicit unensure request; removed-symbol session leases remain until reconnect/disconnect, which is an acknowledged protocol limitation.
 
 ## State and retry
 
@@ -28,7 +28,7 @@ Feature state distinguishes NotRequested, Loading, Ready, Partial, Failed, and S
 
 ## Performance and future rendering
 
-History conversion is linear in returned candles. Symbol updates are engine O(1); SPY updates may recompute one minute across tracked symbols. No per-frame history conversion occurs. Future renderers should use read-only prepared engine access such as `App::relative_strength_latest` and must not import conversion or engine mutation APIs.
+History conversion is linear in returned candles. Symbol updates are engine O(1); benchmark updates may recompute one minute across tracked symbols. No per-frame history conversion occurs. Future renderers should use read-only prepared engine access such as `App::relative_strength_latest` and must not import conversion or engine mutation APIs.
 
 ## Phase 328 read-only renderer boundary
 

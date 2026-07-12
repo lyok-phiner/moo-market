@@ -128,6 +128,7 @@ async fn live_session_reconnects_and_reensures_visible_basic_quote_leases() {
         socket.to_string_lossy().to_string(),
         JsonIpcCodec,
         vec![us_aapl()],
+        Security::new(Market::Us, "QQQ"),
     );
 
     let (mut first, _) = listener.accept().await.expect("first accept");
@@ -159,7 +160,7 @@ async fn live_session_reconnects_and_reensures_visible_basic_quote_leases() {
         expect_live_update(&updates).await,
         TuiLiveUpdate::InitialSymbolView(_)
     ));
-    reply_to_relative_strength_request(&mut first, &[Security::new(Market::Us, "SPY"), us_aapl()])
+    reply_to_relative_strength_request(&mut first, &[Security::new(Market::Us, "QQQ"), us_aapl()])
         .await;
     assert!(matches!(
         expect_live_update(&updates).await,
@@ -205,7 +206,7 @@ async fn live_session_reconnects_and_reensures_visible_basic_quote_leases() {
         TuiLiveUpdate::InitialSymbolView(view)
             if view.quote.as_ref().unwrap().last_price.as_deref() == Some("102.000000")
     ));
-    reply_to_relative_strength_request(&mut second, &[Security::new(Market::Us, "SPY"), us_aapl()])
+    reply_to_relative_strength_request(&mut second, &[Security::new(Market::Us, "QQQ"), us_aapl()])
         .await;
     assert!(matches!(
         expect_live_update(&updates).await,
@@ -228,6 +229,7 @@ async fn live_session_ensures_each_visible_symbol_once_per_connection() {
         socket.to_string_lossy().to_string(),
         JsonIpcCodec,
         vec![us_aapl(), us_nvda()],
+        Security::new(Market::Us, "QQQ"),
     );
 
     let (mut stream, _) = listener.accept().await.expect("accept");
@@ -276,7 +278,7 @@ async fn live_session_ensures_each_visible_symbol_once_per_connection() {
     assert_eq!(ensured, vec![us_aapl(), us_nvda()]);
     reply_to_relative_strength_request(
         &mut stream,
-        &[Security::new(Market::Us, "SPY"), us_aapl(), us_nvda()],
+        &[Security::new(Market::Us, "QQQ"), us_aapl(), us_nvda()],
     )
     .await;
 
