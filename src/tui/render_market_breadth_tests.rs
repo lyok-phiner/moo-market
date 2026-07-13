@@ -409,7 +409,7 @@ fn exact_style_mapping_increases_with_magnitude() {
         ),
         Style::default()
             .fg(theme.positive)
-            .add_modifier(Modifier::BOLD | Modifier::UNDERLINED)
+            .add_modifier(Modifier::BOLD)
     );
     assert_eq!(
         style(Some(-3), Some(0)),
@@ -494,7 +494,27 @@ fn rendered(workflow: &MarketBreadthWorkflow, width: u16, height: u16) -> String
 }
 
 #[test]
-fn rendered_cells_apply_distinct_intensity_to_label_bar_and_percentage() {
+fn no_market_breadth_cell_has_underline_decoration() {
+    let workflow = MarketBreadthWorkflow {
+        state: MarketBreadthState::Ready(sample_snapshot()),
+        received_at_label: "10:14:43".into(),
+        ..Default::default()
+    };
+    let terminal = rendered_terminal(&workflow, BREADTH_PREFERRED_WIDTH, 9);
+    let buffer = terminal.backend().buffer();
+    for y in 0..buffer.area.height {
+        for x in 0..buffer.area.width {
+            let style = buffer.cell((x, y)).unwrap().style();
+            assert!(
+                !style.add_modifier.contains(Modifier::UNDERLINED),
+                "cell ({x},{y}) has UNDERLINED modifier"
+            );
+        }
+    }
+}
+
+#[test]
+fn rendered_cells_apply_distinct_intensity_without_underlines() {
     let workflow = MarketBreadthWorkflow {
         state: MarketBreadthState::Ready(sample_snapshot()),
         received_at_label: "10:14:43".into(),
@@ -503,21 +523,30 @@ fn rendered_cells_apply_distinct_intensity_to_label_bar_and_percentage() {
     let terminal = rendered_terminal(&workflow, BREADTH_PREFERRED_WIDTH, 9);
     let buffer = terminal.backend().buffer();
     let cell = |x, y| buffer.cell((x, y)).unwrap().style();
-    let strongest_label = cell(1, 1);
-    let strongest_bar = cell(9, 1);
-    let strongest_percentage = cell(36, 1);
-    assert_eq!(strongest_label, strongest_bar);
-    assert_eq!(strongest_bar, strongest_percentage);
-    assert!(strongest_label.add_modifier.contains(Modifier::UNDERLINED));
+    // Scan all cells in the rectangle and verify no cell uses UNDERLINED.
+    for y in 1..=5 {
+        for x in 1..40 {
+            let style = cell(x, y);
+            assert!(
+                !style.add_modifier.contains(Modifier::UNDERLINED),
+                "cell ({x},{y}) has UNDERLINED"
+            );
+        }
+    }
 
-    let strong_label = cell(1, 2);
-    assert!(strong_label.add_modifier.contains(Modifier::BOLD));
-    assert!(!strong_label.add_modifier.contains(Modifier::UNDERLINED));
+    // Level 4 and Level 3 both use BOLD (no bright variant in existing themes).
+    let level4_label = cell(1, 1);
+    assert!(level4_label.add_modifier.contains(Modifier::BOLD));
 
+    // The BOLD Level-4 row differs from the DIM neutral row.
     let neutral_label = cell(1, 3);
     assert!(neutral_label.add_modifier.contains(Modifier::DIM));
-    assert_ne!(strongest_label, strong_label);
-    assert_ne!(strong_label, neutral_label);
+    assert_ne!(level4_label, neutral_label);
+
+    // Positive and negative Level 4 rows have opposite hues.
+    let negative_level4 = cell(1, 5);
+    assert_ne!(level4_label.fg, negative_level4.fg);
+    assert!(negative_level4.add_modifier.contains(Modifier::BOLD));
 }
 
 #[test]

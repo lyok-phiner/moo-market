@@ -92,7 +92,7 @@ pub(super) fn range_style(theme: &TuiTheme, range: &crate::RiseFallRange) -> Sty
         BreadthIntensity::Neutral | BreadthIntensity::Level1 => Modifier::DIM,
         BreadthIntensity::Level2 => Modifier::empty(),
         BreadthIntensity::Level3 => Modifier::BOLD,
-        BreadthIntensity::Level4 => Modifier::BOLD | Modifier::UNDERLINED,
+        BreadthIntensity::Level4 => Modifier::BOLD,
         BreadthIntensity::Unknown => Modifier::DIM | Modifier::ITALIC,
     };
     Style::default().fg(color).add_modifier(modifier)
