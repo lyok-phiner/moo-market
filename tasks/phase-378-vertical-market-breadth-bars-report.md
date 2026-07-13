@@ -3,7 +3,8 @@
 ## 1. Baseline and final commit
 
 - Baseline: `ad58d2bf3bf36aaf730362a6241bbfb183788d2f` (`ad58d2b Phase 377: Add detail panel viewport scrolling`)
-- Final commit: `ed85289` (`Phase 378: Add vertical market breadth bars`)
+- Phase implementation commit: `851302d` (`Phase 378: Add vertical market breadth bars`)
+- Final report-close commit: the documentation-only successor that records this implementation hash
 - Baseline implementation tree was clean before the Phase 378 edits were applied.
 
 ## 2. Modified files
