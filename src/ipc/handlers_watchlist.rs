@@ -87,7 +87,13 @@ pub(super) async fn handle_get_configured_watchlist_group(
     service: &DaemonService,
     request_id: Option<u64>,
 ) -> Result<(), MooError> {
-    let group = service.configured_watchlist_group().await;
+    let group = match service.reresolve_watchlist_group().await {
+        Ok(resolved) => Some(resolved.name),
+        Err(error) => {
+            tracing::warn!(?request_id, error = %error, "Watchlist target re-resolution failed");
+            return send_watchlist_error(outbound, request_id, error).await;
+        }
+    };
     tracing::info!(
         ?request_id,
         configured_group_response = if group.is_some() {

@@ -94,21 +94,9 @@ impl WatchlistMembershipState {
     ) -> Result<&WatchlistGroupName, WatchlistMutationPreconditionError> {
         match self {
             Self::Ready(snapshot) | Self::Stale(snapshot) => Ok(&snapshot.group_name),
-            Self::Loading {
-                last_snapshot: Some(snapshot),
-            }
-            | Self::Error {
-                last_snapshot: Some(snapshot),
-                ..
-            } => Ok(&snapshot.group_name),
-            Self::Loading {
-                last_snapshot: None,
-            } => Err(WatchlistMutationPreconditionError::Loading),
+            Self::Loading { .. } => Err(WatchlistMutationPreconditionError::Loading),
+            Self::Error { .. } => Err(WatchlistMutationPreconditionError::RefreshFailed),
             Self::Unconfigured => Err(WatchlistMutationPreconditionError::Unconfigured),
-            Self::Error {
-                last_snapshot: None,
-                ..
-            } => Err(WatchlistMutationPreconditionError::RefreshFailed),
         }
     }
 

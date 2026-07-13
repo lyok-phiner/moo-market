@@ -114,6 +114,25 @@ impl DaemonService {
         self.inner.lock().await.watchlist_group.clone()
     }
 
+    pub async fn reresolve_watchlist_group(
+        &self,
+    ) -> Result<crate::daemon::ValidatedWatchlistGroup, MooError> {
+        {
+            let mut inner = self.inner.lock().await;
+            inner.watchlist_group = None;
+            inner.custom_group_cache = None;
+        }
+        let configured = self.inner.lock().await.watchlist_group_config.clone();
+        let groups = self
+            .client
+            .get_watchlist_groups(crate::WatchlistGroupFilter::Custom)
+            .await?
+            .groups;
+        let resolved = crate::daemon::resolve_watchlist_target_group(&groups, configured.as_ref())?;
+        self.inner.lock().await.watchlist_group = Some(resolved.name.clone());
+        Ok(resolved)
+    }
+
     pub async fn modify_watchlist_foundation(
         &self,
         request: crate::ModifyWatchlistRequest,

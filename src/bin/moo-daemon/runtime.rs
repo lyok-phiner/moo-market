@@ -141,6 +141,9 @@ impl DaemonStartup {
             "Watchlist target group resolved"
         );
         service
+            .set_watchlist_group_config(runtime_config.watchlist_group.clone())
+            .await;
+        service
             .set_watchlist_group(Some(resolved_group.name.clone()))
             .await;
         // Set diagnostic override flags from daemon config for status visibility.

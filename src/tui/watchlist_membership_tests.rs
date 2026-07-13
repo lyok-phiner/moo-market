@@ -128,8 +128,8 @@ fn mutation_group_resolution_distinguishes_state() {
             message: "offline".into(),
         }
         .mutation_group()
-        .unwrap(),
-        &group()
+        .unwrap_err(),
+        WatchlistMutationPreconditionError::RefreshFailed
     );
 }
 
