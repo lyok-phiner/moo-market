@@ -29,7 +29,10 @@ use crate::{
     IpcEvent,
 };
 
-use super::{DaemonEvent, DaemonQuoteClient, RefreshStatus, StartupFeedStatus};
+use super::{
+    industry_cache::IndustryCacheEntry, DaemonEvent, DaemonQuoteClient, RefreshStatus,
+    StartupFeedStatus,
+};
 
 pub struct DaemonService {
     pub(super) client: Arc<dyn DaemonQuoteClient>,
@@ -110,6 +113,7 @@ impl Default for Inner {
                 ..Default::default()
             },
             feed_owners: std::collections::HashMap::new(),
+            industry_cache: HashMap::new(),
         }
     }
 }
@@ -181,6 +185,8 @@ pub(crate) struct Inner {
         crate::Security,
         std::collections::HashSet<crate::daemon::service::FeedOwnership>,
     >,
+    /// Process-lifetime industry reference-data cache, including known-absent symbols.
+    pub(super) industry_cache: HashMap<Security, IndustryCacheEntry>,
 }
 
 impl DaemonService {

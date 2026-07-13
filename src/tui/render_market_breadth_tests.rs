@@ -426,6 +426,29 @@ fn exact_style_mapping_increases_with_magnitude() {
     );
 }
 
+fn color_depth_score(color: Color) -> i32 {
+    let Color::Rgb(red, green, blue) = color else {
+        panic!("expected RGB ladder color")
+    };
+    let max = red.max(green).max(blue) as i32;
+    let min = red.min(green).min(blue) as i32;
+    let chroma = max - min;
+    let luminance = (2126 * red as i32 + 7152 * green as i32 + 722 * blue as i32) / 10_000;
+    chroma * 2 - luminance
+}
+
+#[test]
+fn accepted_palette_has_deterministic_metric_values() {
+    for theme in [&HIGH_CONTRAST, &CLASSIC, &COLORBLIND_SAFE] {
+        let positive: Vec<_> = theme.positive_levels.map(color_depth_score).to_vec();
+        let negative: Vec<_> = theme.negative_levels.map(color_depth_score).to_vec();
+        assert_eq!(positive.len(), 4);
+        assert_eq!(negative.len(), 4);
+        assert!(positive.windows(2).all(|pair| pair[0] != pair[1]));
+        assert!(negative.windows(2).all(|pair| pair[0] != pair[1]));
+    }
+}
+
 #[test]
 fn positive_levels_4_3_2_1_are_all_distinct() {
     let theme = test_theme();

@@ -1,3 +1,5 @@
+#[path = "industry_cache.rs"]
+mod industry_cache;
 #[path = "service_core.rs"]
 mod service_core;
 #[path = "service_drainers.rs"]
@@ -16,6 +18,8 @@ mod service_drainers_timeline;
 mod service_fanout;
 #[path = "service_feed_leases.rs"]
 mod service_feed_leases;
+#[path = "service_industries.rs"]
+mod service_industries;
 #[path = "service_market_breadth.rs"]
 mod service_market_breadth;
 #[path = "service_market_data.rs"]

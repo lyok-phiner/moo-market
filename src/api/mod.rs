@@ -2,6 +2,7 @@ pub mod client;
 pub mod helpers;
 pub mod types;
 mod types_candles;
+mod types_owner_plate;
 mod types_quotes;
 mod types_watchlist;
 
@@ -26,4 +27,7 @@ pub use types::{
     WatchlistMarketDataViewSource, WatchlistModifyOp, WatchlistModifyOperation,
     WatchlistSecurityType, WatchlistSnapshot, WatchlistSource, WatchlistSymbolView, WatchlistView,
     WatchlistWarning,
+};
+pub use types_owner_plate::{
+    GetOwnerPlateResult, IndustryPlateView, OwnerPlateEntry, OwnerPlateType, PlateRefView,
 };

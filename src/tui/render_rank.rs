@@ -20,6 +20,10 @@ const LIVE_WIDTH: usize = 5;
 const LAST_WIDTH: usize = 10;
 const CHANGE_WIDTH: usize = 8;
 const MOVE_WIDTH: usize = 18;
+const INDUSTRY_PREFERRED_WIDTH: u16 = 18;
+const INDUSTRY_MIN_WIDTH: u16 = 8;
+const INDUSTRY_SHOW_MIN_PANEL_WIDTH: u16 = 74;
+const INDUSTRY_PREFERRED_PANEL_WIDTH: u16 = 84;
 
 pub(super) fn render_rank_panel(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::Rect) {
     let title = format!(
@@ -32,8 +36,9 @@ pub(super) fn render_rank_panel(frame: &mut Frame<'_>, app: &App, area: ratatui:
         }
         PeriodRankPanelState::Loading | PeriodRankPanelState::Error(_) => {
             let rows = std::iter::empty::<Row<'_>>();
-            let table = Table::new(rows, constraints())
-                .header(header())
+            let industry_width = industry_width(area.width);
+            let table = Table::new(rows, constraints(industry_width))
+                .header(header(industry_width))
                 .block(block(app, title));
             frame.render_widget(table, area);
         }
@@ -47,12 +52,13 @@ fn render_rows(
     title: &str,
     result: &PeriodRankResult,
 ) {
+    let industry_width = industry_width(area.width);
     let rows = result.entries.iter().enumerate().map(|(index, entry)| {
         let selected = app.main_panel_focus() == crate::tui::model::MainPanelFocus::PeriodRank
             && app.period_rank_selected() == Some(index);
         let change_style = app.theme().change_style(Some(entry.change_ratio));
         let marker_style = app.theme().selection_marker_style();
-        Row::new(vec![
+        let mut cells = vec![
             Cell::from(format_selection_marker(selected)).style(marker_style),
             Cell::from(entry.rank.to_string()),
             Cell::from(if app.rank_symbol_is_live(&entry.security) {
@@ -63,40 +69,70 @@ fn render_rows(
             .style(app.theme().live_style()),
             Cell::from(crate::api::helpers::format_symbol(&entry.security))
                 .style(app.theme().symbol_style()),
+        ];
+        if let Some(width) = industry_width {
+            let industry = app.period_rank_industry(&entry.security);
+            cells.push(
+                Cell::from(crate::tui::top30_industry::truncate_industry(
+                    industry.display(),
+                    width as usize,
+                ))
+                .style(app.theme().primary_text_style()),
+            );
+        }
+        cells.extend([
             Cell::from(format_price(entry.current_price)).style(app.theme().primary_text_style()),
             Cell::from(format_percent(entry.change_ratio)).style(change_style),
             Cell::from(format_movement(app.period_rank_movement(&entry.security))),
-        ])
+        ]);
+        Row::new(cells)
     });
-    let table = Table::new(rows, constraints())
-        .header(header())
+    let table = Table::new(rows, constraints(industry_width))
+        .header(header(industry_width))
         .block(block(app, title));
     frame.render_widget(table, area);
 }
 
-fn header() -> Row<'static> {
-    Row::new(vec![
+fn header(industry_width: Option<u16>) -> Row<'static> {
+    let mut cells = vec![
         Cell::from(""),
         Cell::from("#"),
         Cell::from("LIVE"),
         Cell::from("Symbol"),
-        Cell::from("Last"),
-        Cell::from("5m%"),
-        Cell::from("Move"),
-    ])
-    .style(Style::default().add_modifier(Modifier::BOLD))
+    ];
+    if industry_width.is_some() {
+        cells.push(Cell::from("Industry"));
+    }
+    cells.extend([Cell::from("Last"), Cell::from("5m%"), Cell::from("Move")]);
+    Row::new(cells).style(Style::default().add_modifier(Modifier::BOLD))
 }
 
-fn constraints() -> [Constraint; 7] {
-    [
+fn constraints(industry_width: Option<u16>) -> Vec<Constraint> {
+    let mut constraints = vec![
         Constraint::Length(SELECTION_MARKER_WIDTH as u16),
         Constraint::Length(RANK_WIDTH as u16),
         Constraint::Length(LIVE_WIDTH as u16),
         Constraint::Min(10),
+    ];
+    if let Some(width) = industry_width {
+        constraints.push(Constraint::Length(width));
+    }
+    constraints.extend([
         Constraint::Length(LAST_WIDTH as u16),
         Constraint::Length(CHANGE_WIDTH as u16),
         Constraint::Length(MOVE_WIDTH as u16),
-    ]
+    ]);
+    constraints
+}
+
+fn industry_width(panel_width: u16) -> Option<u16> {
+    if panel_width < INDUSTRY_SHOW_MIN_PANEL_WIDTH {
+        None
+    } else if panel_width >= INDUSTRY_PREFERRED_PANEL_WIDTH {
+        Some(INDUSTRY_PREFERRED_WIDTH)
+    } else {
+        Some(INDUSTRY_MIN_WIDTH + panel_width.saturating_sub(INDUSTRY_SHOW_MIN_PANEL_WIDTH))
+    }
 }
 
 fn block(app: &App, title: impl Into<String>) -> Block<'static> {
@@ -157,6 +193,23 @@ mod tests {
         for excluded in ["US 5m", "Price", "Showing", "Refreshing", "Market time"] {
             assert!(!title.contains(excluded));
         }
+    }
+
+    #[test]
+    fn industry_column_width_degrades_before_hiding() {
+        assert_eq!(industry_width(84), Some(18));
+        assert_eq!(industry_width(80), Some(14));
+        assert_eq!(industry_width(74), Some(8));
+        assert_eq!(industry_width(73), None);
+    }
+
+    #[test]
+    fn industry_header_is_immediately_after_symbol() {
+        let source = include_str!("render_rank.rs");
+        assert!(source.contains("Cell::from(\"Symbol\")"));
+        let symbol = source.find("Cell::from(\"Symbol\")").unwrap();
+        let industry = source.find("cells.push(Cell::from(\"Industry\"))").unwrap();
+        assert!(symbol < industry);
     }
 
     #[test]

@@ -3,11 +3,11 @@ use std::{future::Future, pin::Pin};
 use crate::{
     api::{
         BasicQuoteStream, GetBasicQuoteResult, GetCandlesResult, GetMarketSnapshotResult,
-        GetOrderBookResult, GetTickerResult, GetTimelineResult, GetWatchlistGroupsResult,
-        GetWatchlistSecuritiesResult, KlinePeriod, MarketBreadthSnapshot, ModifyWatchlistRequest,
-        ModifyWatchlistResult, MooClient, PeriodRankResult, Security, SubType, WatchlistGroup,
-        WatchlistGroupFilter, WatchlistGroupName, WatchlistGroupTypeFilter, WatchlistItem,
-        WatchlistModifyOp,
+        GetOrderBookResult, GetOwnerPlateResult, GetTickerResult, GetTimelineResult,
+        GetWatchlistGroupsResult, GetWatchlistSecuritiesResult, KlinePeriod, MarketBreadthSnapshot,
+        ModifyWatchlistRequest, ModifyWatchlistResult, MooClient, PeriodRankResult, Security,
+        SubType, WatchlistGroup, WatchlistGroupFilter, WatchlistGroupName,
+        WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
     },
     MooError,
 };
@@ -156,6 +156,14 @@ pub trait DaemonQuoteClient: DaemonWatchlistClient + Send + Sync {
     fn get_us_five_minute_gainers<'a>(
         &'a self,
     ) -> Pin<Box<dyn Future<Output = Result<PeriodRankResult, MooError>> + Send + 'a>>;
+
+    fn get_owner_plate<'a>(
+        &'a self,
+        securities: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<GetOwnerPlateResult, MooError>> + Send + 'a>> {
+        let _ = securities;
+        Box::pin(async { Err(MooError::Internal("owner plate unavailable".into())) })
+    }
 
     fn get_rise_fall_distribution<'a>(
         &'a self,
@@ -325,6 +333,13 @@ impl DaemonQuoteClient for MooClient {
         &'a self,
     ) -> Pin<Box<dyn Future<Output = Result<PeriodRankResult, MooError>> + Send + 'a>> {
         Box::pin(MooClient::get_us_five_minute_gainers(self))
+    }
+
+    fn get_owner_plate<'a>(
+        &'a self,
+        securities: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<GetOwnerPlateResult, MooError>> + Send + 'a>> {
+        Box::pin(MooClient::get_owner_plate(self, securities))
     }
 
     fn get_rise_fall_distribution<'a>(

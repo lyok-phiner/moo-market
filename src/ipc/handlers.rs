@@ -7,6 +7,7 @@ use crate::{
             handle_remove_from_watchlist, handle_remove_symbols_from_custom_group,
             handle_set_custom_group_symbols,
         },
+        handlers_industries::handle_get_industries,
         handlers_kline::handle_ensure_relative_strength_k1m,
         handlers_market_breadth::handle_get_market_breadth,
         handlers_period_rank::handle_get_us_five_minute_gainers,
@@ -395,6 +396,10 @@ pub(crate) async fn handle_request(
         IpcRequest::GetUsFiveMinuteGainers { request_id } => {
             handle_get_us_five_minute_gainers(outbound, service, request_id).await
         }
+        IpcRequest::GetIndustries {
+            request_id,
+            symbols,
+        } => handle_get_industries(outbound, service, request_id, symbols).await,
         IpcRequest::GetMarketBreadth { request_id, market } => {
             handle_get_market_breadth(outbound, service, request_id, market).await
         }

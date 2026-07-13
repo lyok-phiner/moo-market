@@ -16,7 +16,7 @@ const REQUEST_ID_GROUPS: u64 = 1003;
 const REQUEST_ID_ORDER_BOOK: u64 = 2001;
 const REQUEST_ID_TICKER: u64 = 2002;
 const REQUEST_ID_TIMELINE: u64 = 2003;
-const REQUEST_ID_US_5M_GAINERS: u64 = 3001;
+pub(super) const REQUEST_ID_US_5M_GAINERS: u64 = 3001;
 const REQUEST_ID_ADD_RANK_SYMBOL: u64 = 3002;
 const REQUEST_ID_MARKET_BREADTH: u64 = 3003;
 #[derive(Debug, Clone)]
@@ -36,8 +36,8 @@ pub struct TuiMembershipResult {
 }
 #[derive(Debug, Clone)]
 pub struct TuiIpcClient {
-    socket_path: String,
-    codec: JsonIpcCodec,
+    pub(super) socket_path: String,
+    pub(super) codec: JsonIpcCodec,
 }
 impl Default for TuiIpcClient {
     fn default() -> Self {

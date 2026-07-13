@@ -63,6 +63,7 @@ impl App {
             data_integrity: DataIntegrity::default(),
             price_flash: PriceFlashState::default(),
             period_rank: PeriodRankWorkflow::default(),
+            top30_industries: crate::tui::top30_industry::Top30IndustryState::default(),
             period_rank_next_refresh_at: None,
             period_rank_selection: None,
             period_rank_selection_index: None,
