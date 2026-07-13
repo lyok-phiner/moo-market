@@ -213,7 +213,7 @@ fn securities_from_details(details: &[SelectedSymbolDetail]) -> Vec<Security> {
         .collect()
 }
 
-fn security_from_symbol(symbol: &str) -> Option<Security> {
+pub(super) fn security_from_symbol(symbol: &str) -> Option<Security> {
     let (market, code) = symbol.split_once('.')?;
     let market = match market {
         "US" => Market::Us,

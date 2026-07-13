@@ -6,6 +6,10 @@ impl App {
         &mut self,
         snapshot: &crate::tui::watchlist_membership::WatchlistMembershipSnapshot,
     ) {
+        let selected_symbol = self
+            .current_model()
+            .and_then(|model| model.details.get(self.selected()))
+            .and_then(|detail| super::app_live::security_from_symbol(&detail.symbol));
         let mut symbols: Vec<_> = snapshot.symbols.iter().cloned().collect();
         symbols.sort_by_key(crate::api::helpers::format_symbol);
         let rows = symbols.iter().map(pending_row).collect::<Vec<_>>();
@@ -31,7 +35,14 @@ impl App {
             model.empty_message = symbols.is_empty().then(|| "No symbols in Watchlist".into());
         }
         self.current_group = Some(snapshot.group_name.as_str().to_string());
-        self.clamp_selection_to_rows();
+        if let Some(index) = selected_symbol
+            .as_ref()
+            .and_then(|selected| symbols.iter().position(|symbol| symbol == selected))
+        {
+            self.watchlist_context.move_active_to(index, symbols.len());
+        } else {
+            self.clamp_selection_to_rows();
+        }
         self.restart_live_updates_for_current_model();
     }
 }

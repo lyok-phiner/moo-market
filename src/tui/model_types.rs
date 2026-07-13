@@ -162,6 +162,9 @@ impl WatchlistContext {
     pub fn move_active_last(&mut self, len: usize) -> bool {
         self.active_selection_mut().move_last(len)
     }
+    pub fn move_active_to(&mut self, index: usize, len: usize) -> bool {
+        self.active_selection_mut().move_to(index, len)
+    }
 
     fn selection_for(self, focus: WatchlistFocus) -> WatchlistSelection {
         match focus {
