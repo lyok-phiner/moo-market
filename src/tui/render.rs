@@ -28,11 +28,10 @@ const RS_SHOW_ALL_MIN_WIDTH: u16 = required_watchlist_width(5);
 
 const fn required_watchlist_width(rs_column_count: u16) -> u16 {
     let fixed_widths = SELECTION_MARKER_WIDTH as u16
-        + 2
         + SYMBOL_MIN_WIDTH
         + LAST_WIDTH as u16
         + CHANGE_RATE_WIDTH as u16;
-    let column_count = 5 + rs_column_count;
+    let column_count = 4 + rs_column_count;
     TABLE_BORDER_WIDTH
         + fixed_widths
         + rs_column_count * RS_COLUMN_WIDTH
@@ -190,7 +189,6 @@ fn render_loaded_content(
     } else {
         let mut header_cells = vec![
             Cell::from(""),
-            Cell::from("W"),
             Cell::from("Symbol"),
             Cell::from("Last"),
             Cell::from("Change%"),
@@ -204,10 +202,6 @@ fn render_loaded_content(
                 app.main_panel_focus() == MainPanelFocus::Watchlist && index == app.selected();
             let color = change_color(app.theme(), &row.change_rate);
             let marker_style = app.theme().selection_marker_style();
-            let membership = security_from_render_symbol(&row.symbol).is_some_and(|security| {
-                app.membership_view(&security)
-                    == crate::tui::watchlist_membership::MembershipView::Member
-            });
             let security = security_from_render_symbol(&row.symbol);
             let windows = security
                 .as_ref()
@@ -215,7 +209,6 @@ fn render_loaded_content(
                 .unwrap_or_default();
             let mut cells = vec![
                 Cell::from(format_selection_marker(selected)).style(marker_style),
-                Cell::from(if membership { "★" } else { "" }).style(app.theme().membership_style()),
                 Cell::from(row.symbol.clone()).style(app.theme().symbol_style()),
                 Cell::from(row.last.clone()).style(price_style(
                     app.theme(),
@@ -233,7 +226,6 @@ fn render_loaded_content(
         });
         let mut constraints = vec![
             Constraint::Length(SELECTION_MARKER_WIDTH as u16),
-            Constraint::Length(2),
             Constraint::Min(SYMBOL_MIN_WIDTH),
             Constraint::Length(LAST_WIDTH as u16),
             Constraint::Length(CHANGE_RATE_WIDTH as u16),

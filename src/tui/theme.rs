@@ -162,12 +162,6 @@ impl TuiTheme {
         Style::default().fg(self.live).add_modifier(Modifier::BOLD)
     }
 
-    pub fn membership_style(&self) -> Style {
-        Style::default()
-            .fg(self.membership)
-            .add_modifier(Modifier::BOLD)
-    }
-
     pub fn new_item_style(&self) -> Style {
         Style::default()
             .fg(self.new_item)
