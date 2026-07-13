@@ -169,8 +169,8 @@ fn countdown(deadline: Option<Instant>, now: Instant) -> u64 {
     })
 }
 fn hhmmss(secs: u64) -> String {
-    let day = secs % 86_400;
-    format!("{:02}:{:02}:{:02}", day / 3600, (day / 60) % 60, day % 60)
+    let time = UNIX_EPOCH + std::time::Duration::from_secs(secs);
+    crate::tui::local_time::format_local_time(time)
 }
 
 #[cfg(test)]

@@ -6,6 +6,7 @@ pub mod ipc;
 pub mod ipc_live;
 pub mod live_diagnostics;
 pub mod live_probe;
+pub mod local_time;
 pub mod manual_symbol;
 pub mod market_breadth;
 mod membership_refresh;

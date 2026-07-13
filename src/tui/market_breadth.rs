@@ -1,4 +1,4 @@
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use crate::{MarketBreadthSnapshot, RiseFallRange};
 
@@ -127,17 +127,7 @@ impl MarketBreadthWorkflow {
     }
 
     fn update_received_at_label(&mut self) {
-        let secs = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
-        let day_secs = secs % 86400;
-        self.received_at_label = format!(
-            "{:02}:{:02}:{:02} UTC",
-            day_secs / 3600,
-            (day_secs / 60) % 60,
-            day_secs % 60
-        );
+        self.received_at_label = crate::tui::local_time::format_local_now();
     }
 }
 
@@ -218,7 +208,11 @@ pub fn format_title(
     consecutive_failures: u32,
 ) -> String {
     let base = "US Market Breadth";
-    let time_part = format!(" · {}", received_at_label);
+    let time_part = if received_at_label.is_empty() {
+        String::new()
+    } else {
+        format!(" · {}", received_at_label)
+    };
     let stale_part = if state.is_stale() { " · STALE" } else { "" };
     let loading_part = if state.is_loading() {
         " · Loading"
@@ -396,10 +390,11 @@ mod tests {
         assert_eq!(w.state, MarketBreadthState::Error("refused".into()));
     }
     #[test]
-    fn utc_time_format_includes_utc() {
+    fn local_time_format_no_utc_suffix() {
         let mut w = MarketBreadthWorkflow::default();
         w.update_received_at_label();
-        assert!(w.received_at_label.contains("UTC"));
+        assert!(!w.received_at_label.contains("UTC"));
+        assert!(w.received_at_label.len() >= 8);
     }
     #[test]
     fn narrow_width_hides_with_message() {
