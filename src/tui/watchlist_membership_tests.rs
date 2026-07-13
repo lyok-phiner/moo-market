@@ -134,6 +134,19 @@ fn mutation_group_resolution_distinguishes_state() {
 }
 
 #[test]
+fn loading_with_last_snapshot_never_allows_stale_mutation_group() {
+    let snapshot = build_snapshot(group(), vec![security("NOW")], Instant::now(), 1).unwrap();
+    assert_eq!(
+        WatchlistMembershipState::Loading {
+            last_snapshot: Some(snapshot)
+        }
+        .mutation_group()
+        .unwrap_err(),
+        WatchlistMutationPreconditionError::Loading
+    );
+}
+
+#[test]
 fn thousand_symbol_lookup_is_constant_set_lookup() {
     let symbols = (0..1000).map(|i| security(&format!("S{i}"))).collect();
     let snapshot = build_snapshot(group(), symbols, Instant::now(), 1).unwrap();

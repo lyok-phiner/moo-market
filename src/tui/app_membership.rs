@@ -13,6 +13,9 @@ impl App {
 
     pub fn refresh_membership(&mut self, reason: MembershipRefreshReason) -> bool {
         if self.membership_pending.is_some() {
+            if matches!(reason, MembershipRefreshReason::Mutation) {
+                self.membership_refresh_queued = true;
+            }
             return false;
         }
         let pending = PendingWatchlistMembershipRequest {
@@ -77,7 +80,7 @@ impl App {
                             let count = snapshot.symbols.len();
                             self.membership = WatchlistMembershipState::Ready(snapshot);
                             if matches!(pending.reason, MembershipRefreshReason::Mutation) {
-                                self.reload_for_group(self.current_group.clone());
+                                self.reload_for_group(Some(group.as_str().to_string()));
                             }
                             self.sync_rs_universe_from_membership();
                             if pending.reason != MembershipRefreshReason::Startup {
@@ -95,6 +98,10 @@ impl App {
                     }
                 }
                 Err(message) => self.membership_refresh_error(message),
+            }
+            if self.membership_refresh_queued {
+                self.membership_refresh_queued = false;
+                self.refresh_membership(MembershipRefreshReason::Mutation);
             }
         }
         changed

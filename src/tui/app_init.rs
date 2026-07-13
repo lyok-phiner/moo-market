@@ -76,6 +76,7 @@ impl App {
             status_arb: StatusArbitrator::new(UiStatusDurations::default()),
             membership: WatchlistMembershipState::Unconfigured,
             membership_pending: None,
+            membership_refresh_queued: false,
             membership_worker: MembershipRefreshWorker::start(request_timeout),
             membership_generation: 0,
             membership_ttl: DEFAULT_MEMBERSHIP_TTL,

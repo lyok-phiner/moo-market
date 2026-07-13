@@ -89,6 +89,7 @@ pub struct App {
     status_arb: StatusArbitrator,
     membership: WatchlistMembershipState,
     membership_pending: Option<PendingWatchlistMembershipRequest>,
+    membership_refresh_queued: bool,
     membership_worker: MembershipRefreshWorker,
     membership_generation: u64,
     membership_ttl: Duration,
