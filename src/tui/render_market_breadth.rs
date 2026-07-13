@@ -1,13 +1,13 @@
 use ratatui::{
     layout::Rect,
-    style::{Modifier, Style},
+    style::Style,
     text::{Line, Span},
     widgets::{Block, Borders, Paragraph},
     Frame,
 };
 
 use crate::tui::market_breadth::{
-    calculate_percentages, format_range_label, format_title, MarketBreadthState,
+    calculate_percentages, format_range_label, format_title, BreadthIntensity, MarketBreadthState,
     MarketBreadthWorkflow,
 };
 use crate::tui::theme::TuiTheme;
@@ -25,16 +25,6 @@ pub const BREADTH_PERCENT_WIDTH: u16 = 18;
 const LABEL_WIDTH: usize = 8;
 const PERCENT_WIDTH: usize = 7;
 const FULL_BLOCK: char = '█';
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum BreadthIntensity {
-    Neutral,
-    Level1,
-    Level2,
-    Level3,
-    Level4,
-    Unknown,
-}
 
 pub(super) fn range_intensity(range: &crate::RiseFallRange) -> BreadthIntensity {
     match range.range_type {
@@ -67,35 +57,21 @@ pub(super) fn range_intensity(range: &crate::RiseFallRange) -> BreadthIntensity 
 }
 
 pub(super) fn range_style(theme: &TuiTheme, range: &crate::RiseFallRange) -> Style {
-    let color = match range.range_type {
-        RiseFallDistributionType::RiseLimit | RiseFallDistributionType::PositiveInfinity => {
-            theme.positive
-        }
-        RiseFallDistributionType::FallLimit | RiseFallDistributionType::NegativeInfinity => {
-            theme.negative
-        }
-        RiseFallDistributionType::NormalRange
-            if range.left_border.is_some_and(|value| value > 0)
-                || range.right_border.is_some_and(|value| value > 0) =>
-        {
-            theme.positive
-        }
-        RiseFallDistributionType::NormalRange
-            if range.left_border.is_some_and(|value| value < 0)
-                || range.right_border.is_some_and(|value| value < 0) =>
-        {
-            theme.negative
-        }
-        RiseFallDistributionType::NormalRange | RiseFallDistributionType::Unknown => theme.neutral,
-    };
-    let modifier = match range_intensity(range) {
-        BreadthIntensity::Neutral | BreadthIntensity::Level1 => Modifier::DIM,
-        BreadthIntensity::Level2 => Modifier::empty(),
-        BreadthIntensity::Level3 => Modifier::BOLD,
-        BreadthIntensity::Level4 => Modifier::BOLD,
-        BreadthIntensity::Unknown => Modifier::DIM | Modifier::ITALIC,
-    };
-    Style::default().fg(color).add_modifier(modifier)
+    let is_positive = matches!(
+        range.range_type,
+        RiseFallDistributionType::RiseLimit
+            | RiseFallDistributionType::PositiveInfinity
+            | RiseFallDistributionType::NormalRange
+    ) && (range.left_border.is_some_and(|v| v > 0)
+        || range.right_border.is_some_and(|v| v > 0));
+    let color = theme.breadth_level_color(range_intensity(range), is_positive);
+    if matches!(range_intensity(range), BreadthIntensity::Unknown) {
+        Style::default()
+            .fg(color)
+            .add_modifier(ratatui::style::Modifier::ITALIC)
+    } else {
+        Style::default().fg(color)
+    }
 }
 
 /// Compute the total rendered eighth-cells on the shared total-market scale.

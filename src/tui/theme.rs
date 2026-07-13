@@ -1,6 +1,7 @@
 use ratatui::style::{Color, Modifier, Style};
 
 use crate::config::ThemeName;
+use crate::tui::market_breadth::BreadthIntensity;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TuiTheme {
@@ -20,6 +21,10 @@ pub struct TuiTheme {
     pub live: Color,
     pub membership: Color,
     pub new_item: Color,
+    pub positive_levels: [Color; 4],
+    pub negative_levels: [Color; 4],
+    pub breadth_neutral: Color,
+    pub breadth_unknown: Color,
 }
 
 pub static HIGH_CONTRAST: TuiTheme = TuiTheme {
@@ -39,6 +44,20 @@ pub static HIGH_CONTRAST: TuiTheme = TuiTheme {
     live: Color::Green,
     membership: Color::Cyan,
     new_item: Color::Cyan,
+    positive_levels: [
+        Color::Rgb(144, 238, 144),
+        Color::Rgb(76, 175, 80),
+        Color::Rgb(56, 142, 60),
+        Color::Rgb(0, 200, 83),
+    ],
+    negative_levels: [
+        Color::Rgb(239, 154, 154),
+        Color::Rgb(229, 115, 115),
+        Color::Rgb(211, 47, 47),
+        Color::Rgb(244, 67, 54),
+    ],
+    breadth_neutral: Color::Gray,
+    breadth_unknown: Color::DarkGray,
 };
 
 pub static CLASSIC: TuiTheme = TuiTheme {
@@ -58,6 +77,20 @@ pub static CLASSIC: TuiTheme = TuiTheme {
     live: Color::Green,
     membership: Color::Cyan,
     new_item: Color::Cyan,
+    positive_levels: [
+        Color::Rgb(144, 238, 144),
+        Color::Rgb(76, 175, 80),
+        Color::Rgb(56, 142, 60),
+        Color::Rgb(0, 200, 83),
+    ],
+    negative_levels: [
+        Color::Rgb(239, 154, 154),
+        Color::Rgb(229, 115, 115),
+        Color::Rgb(211, 47, 47),
+        Color::Rgb(244, 67, 54),
+    ],
+    breadth_neutral: Color::DarkGray,
+    breadth_unknown: Color::DarkGray,
 };
 
 pub static COLORBLIND_SAFE: TuiTheme = TuiTheme {
@@ -77,6 +110,20 @@ pub static COLORBLIND_SAFE: TuiTheme = TuiTheme {
     live: Color::LightCyan,
     membership: Color::Yellow,
     new_item: Color::LightCyan,
+    positive_levels: [
+        Color::Rgb(178, 235, 242),
+        Color::Rgb(128, 222, 234),
+        Color::Rgb(77, 182, 212),
+        Color::Rgb(0, 188, 212),
+    ],
+    negative_levels: [
+        Color::Rgb(248, 187, 208),
+        Color::Rgb(244, 143, 177),
+        Color::Rgb(233, 30, 99),
+        Color::Rgb(156, 39, 176),
+    ],
+    breadth_neutral: Color::Gray,
+    breadth_unknown: Color::DarkGray,
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -110,6 +157,24 @@ pub fn theme_by_name(name: ThemeName) -> &'static TuiTheme {
 }
 
 impl TuiTheme {
+    /// Return the colour for a breadth bucket at the given intensity and direction.
+    pub fn breadth_level_color(&self, intensity: BreadthIntensity, is_positive: bool) -> Color {
+        use BreadthIntensity::*;
+        let index = match intensity {
+            Level1 => 0,
+            Level2 => 1,
+            Level3 => 2,
+            Level4 => 3,
+            Neutral => return self.breadth_neutral,
+            Unknown => return self.breadth_unknown,
+        };
+        if is_positive {
+            self.positive_levels[index]
+        } else {
+            self.negative_levels[index]
+        }
+    }
+
     pub fn symbol_style(&self) -> Style {
         Style::default()
             .fg(self.symbol)

@@ -3,14 +3,16 @@ use std::time::SystemTime;
 
 use ratatui::{
     backend::TestBackend,
-    style::{Modifier, Style},
+    style::{Color, Modifier, Style},
     Terminal,
 };
 
 use crate::{
     tui::{
-        market_breadth::{calculate_percentages, MarketBreadthState, MarketBreadthWorkflow},
-        theme::TuiTheme,
+        market_breadth::{
+            calculate_percentages, BreadthIntensity, MarketBreadthState, MarketBreadthWorkflow,
+        },
+        theme::{TuiTheme, CLASSIC, COLORBLIND_SAFE, HIGH_CONTRAST},
     },
     Market, MarketBreadthSnapshot, RiseFallDistributionType, RiseFallRange, Security,
 };
@@ -389,44 +391,79 @@ fn exact_style_mapping_increases_with_magnitude() {
             &range(RiseFallDistributionType::NormalRange, left, right, 1),
         )
     };
+    // Classic positive ladder: Level1=pale, Level2=medium, Level3=dark, Level4=intense
     assert_eq!(
         style(Some(0), Some(3)),
-        Style::default()
-            .fg(theme.positive)
-            .add_modifier(Modifier::DIM)
+        Style::default().fg(Color::Rgb(144, 238, 144))
     );
-    assert_eq!(style(Some(3), Some(5)), Style::default().fg(theme.positive));
+    assert_eq!(
+        style(Some(3), Some(5)),
+        Style::default().fg(Color::Rgb(76, 175, 80))
+    );
     assert_eq!(
         style(Some(5), Some(7)),
-        Style::default()
-            .fg(theme.positive)
-            .add_modifier(Modifier::BOLD)
+        Style::default().fg(Color::Rgb(56, 142, 60))
     );
     assert_eq!(
         range_style(
             theme,
             &range(RiseFallDistributionType::PositiveInfinity, Some(7), None, 1)
         ),
-        Style::default()
-            .fg(theme.positive)
-            .add_modifier(Modifier::BOLD)
+        Style::default().fg(Color::Rgb(0, 200, 83))
     );
+    // Classic negative ladder: Level1=pale, Level2=medium, Level3=dark, Level4=intense
     assert_eq!(
         style(Some(-3), Some(0)),
-        Style::default()
-            .fg(theme.negative)
-            .add_modifier(Modifier::DIM)
+        Style::default().fg(Color::Rgb(239, 154, 154))
     );
     assert_eq!(
         style(Some(-5), Some(-3)),
-        Style::default().fg(theme.negative)
+        Style::default().fg(Color::Rgb(229, 115, 115))
     );
     assert_eq!(
         style(Some(-7), Some(-5)),
-        Style::default()
-            .fg(theme.negative)
-            .add_modifier(Modifier::BOLD)
+        Style::default().fg(Color::Rgb(211, 47, 47))
     );
+}
+
+#[test]
+fn positive_levels_4_3_2_1_are_all_distinct() {
+    let theme = test_theme();
+    let colors = theme.positive_levels;
+    assert_ne!(colors[0], colors[1]);
+    assert_ne!(colors[1], colors[2]);
+    assert_ne!(colors[2], colors[3]);
+}
+
+#[test]
+fn negative_levels_4_3_2_1_are_all_distinct() {
+    let theme = test_theme();
+    let colors = theme.negative_levels;
+    assert_ne!(colors[0], colors[1]);
+    assert_ne!(colors[1], colors[2]);
+    assert_ne!(colors[2], colors[3]);
+}
+
+#[test]
+fn all_themes_have_distinct_positive_and_negative_ladders() {
+    for theme in [&HIGH_CONTRAST, &CLASSIC, &COLORBLIND_SAFE] {
+        for i in 0..3 {
+            assert_ne!(
+                theme.positive_levels[i],
+                theme.positive_levels[i + 1],
+                "{} positive_levels[{i}] == positive_levels[{}]",
+                theme.name.as_str(),
+                i + 1
+            );
+            assert_ne!(
+                theme.negative_levels[i],
+                theme.negative_levels[i + 1],
+                "{} negative_levels[{i}] == negative_levels[{}]",
+                theme.name.as_str(),
+                i + 1
+            );
+        }
+    }
 }
 
 #[test]
@@ -463,9 +500,10 @@ fn fractional_bar_uses_the_same_semantic_style_as_its_row() {
         assert_eq!(line.spans[0].style, line.spans[1].style);
         assert_eq!(line.spans[1].style, line.spans[2].style);
     }
-    assert_eq!(lines[0].spans[1].style.fg, Some(test_theme().positive));
-    assert_eq!(lines[1].spans[1].style.fg, Some(test_theme().neutral));
-    assert_eq!(lines[2].spans[1].style.fg, Some(test_theme().negative));
+    let theme = test_theme();
+    assert_eq!(lines[0].spans[1].style.fg, Some(theme.positive_levels[3]));
+    assert_eq!(lines[1].spans[1].style.fg, Some(theme.breadth_neutral));
+    assert_eq!(lines[2].spans[1].style.fg, Some(theme.negative_levels[3]));
 }
 
 fn rendered_terminal(
@@ -514,7 +552,7 @@ fn no_market_breadth_cell_has_underline_decoration() {
 }
 
 #[test]
-fn rendered_cells_apply_distinct_intensity_without_underlines() {
+fn rendered_cells_use_distinct_ladder_colors_without_modifiers() {
     let workflow = MarketBreadthWorkflow {
         state: MarketBreadthState::Ready(sample_snapshot()),
         received_at_label: "10:14:43".into(),
@@ -523,30 +561,39 @@ fn rendered_cells_apply_distinct_intensity_without_underlines() {
     let terminal = rendered_terminal(&workflow, BREADTH_PREFERRED_WIDTH, 9);
     let buffer = terminal.backend().buffer();
     let cell = |x, y| buffer.cell((x, y)).unwrap().style();
-    // Scan all cells in the rectangle and verify no cell uses UNDERLINED.
-    for y in 1..=5 {
-        for x in 1..40 {
-            let style = cell(x, y);
+    // Scan all cells and verify no UNDERLINED.
+    for y in 0..buffer.area.height {
+        for x in 0..buffer.area.width {
             assert!(
-                !style.add_modifier.contains(Modifier::UNDERLINED),
+                !cell(x, y).add_modifier.contains(Modifier::UNDERLINED),
                 "cell ({x},{y}) has UNDERLINED"
             );
         }
     }
 
-    // Level 4 and Level 3 both use BOLD (no bright variant in existing themes).
-    let level4_label = cell(1, 1);
-    assert!(level4_label.add_modifier.contains(Modifier::BOLD));
+    // Positive Level 4 (>+7%) at (1,1) uses positive_levels[3].
+    let level4_pos = cell(1, 1);
+    assert_eq!(level4_pos.fg, Some(Color::Rgb(0, 200, 83)));
 
-    // The BOLD Level-4 row differs from the DIM neutral row.
-    let neutral_label = cell(1, 3);
-    assert!(neutral_label.add_modifier.contains(Modifier::DIM));
-    assert_ne!(level4_label, neutral_label);
+    // Positive Level 3 (+5~+7%) at (1,2) uses positive_levels[2].
+    let level3_pos = cell(1, 2);
+    assert_eq!(level3_pos.fg, Some(Color::Rgb(56, 142, 60)));
+    assert_ne!(level4_pos, level3_pos);
 
-    // Positive and negative Level 4 rows have opposite hues.
-    let negative_level4 = cell(1, 5);
-    assert_ne!(level4_label.fg, negative_level4.fg);
-    assert!(negative_level4.add_modifier.contains(Modifier::BOLD));
+    // Neutral (0%) at (1,3) uses breadth_neutral.
+    let neutral_cell = cell(1, 3);
+    assert_eq!(neutral_cell.fg, Some(Color::DarkGray));
+    assert_ne!(level4_pos, neutral_cell);
+
+    // Negative Level 4 (<-7%) at (1,5) uses negative_levels[3].
+    let level4_neg = cell(1, 5);
+    assert_eq!(level4_neg.fg, Some(Color::Rgb(244, 67, 54)));
+    assert_ne!(level4_pos.fg, level4_neg.fg);
+
+    // Negative Level 3 (-7~-5%) at (1,4) uses negative_levels[2].
+    let level3_neg = cell(1, 4);
+    assert_eq!(level3_neg.fg, Some(Color::Rgb(211, 47, 47)));
+    assert_ne!(level4_neg, level3_neg);
 }
 
 #[test]
@@ -660,7 +707,7 @@ fn negative_zero_positive_colors_correct() {
         right_border: None,
         stock_count: 1,
     };
-    assert_eq!(range_style(theme, &neg).fg, Some(theme.negative));
-    assert_eq!(range_style(theme, &zero).fg, Some(theme.neutral));
-    assert_eq!(range_style(theme, &pos).fg, Some(theme.positive));
+    assert_eq!(range_style(theme, &neg).fg, Some(theme.negative_levels[3]));
+    assert_eq!(range_style(theme, &zero).fg, Some(theme.breadth_neutral));
+    assert_eq!(range_style(theme, &pos).fg, Some(theme.positive_levels[3]));
 }
