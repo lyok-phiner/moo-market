@@ -18,13 +18,11 @@ const CHANGE_RATE_WIDTH: usize = 10;
 const SYMBOL_MIN_WIDTH: u16 = 14;
 const RS_COLUMN_WIDTH: u16 = 7;
 const RS_SHOW_CURRENT_MIN_WIDTH: u16 = required_watchlist_width(1);
-const RS_SHOW_CURRENT_5M_MIN_WIDTH: u16 = required_watchlist_width(2);
-const RS_SHOW_CURRENT_5M_15M_MIN_WIDTH: u16 = required_watchlist_width(3);
-const RS_SHOW_CURRENT_5M_15M_60M_MIN_WIDTH: u16 = required_watchlist_width(4);
+const RS_SHOW_CURRENT_1M_MIN_WIDTH: u16 = required_watchlist_width(2);
 const TABLE_BORDER_WIDTH: u16 = 2;
 const TABLE_COLUMN_SPACING: u16 = 1;
 const TOP50_MIN_WIDTH: u16 = 55;
-const RS_SHOW_ALL_MIN_WIDTH: u16 = required_watchlist_width(5);
+const RS_SHOW_ALL_MIN_WIDTH: u16 = required_watchlist_width(3);
 
 const fn required_watchlist_width(rs_column_count: u16) -> u16 {
     let fixed_widths = SELECTION_MARKER_WIDTH as u16
@@ -190,8 +188,8 @@ fn render_loaded_content(
         let mut header_cells = vec![
             Cell::from(""),
             Cell::from("Symbol"),
-            Cell::from("Last"),
             Cell::from("Change%"),
+            Cell::from("Last"),
         ];
         header_cells.extend(rs_columns.iter().map(|window| Cell::from(window.header())));
         let header = Row::new(header_cells).style(Style::default().add_modifier(Modifier::BOLD));
@@ -210,13 +208,13 @@ fn render_loaded_content(
             let mut cells = vec![
                 Cell::from(format_selection_marker(selected)).style(marker_style),
                 Cell::from(row.symbol.clone()).style(app.theme().symbol_style()),
+                Cell::from(format_change_percent(&row.change_rate))
+                    .style(direction_style(app.theme(), color)),
                 Cell::from(row.last.clone()).style(price_style(
                     app.theme(),
                     color,
                     app.price_flash_direction(&row.symbol, now),
                 )),
-                Cell::from(format_change_percent(&row.change_rate))
-                    .style(direction_style(app.theme(), color)),
             ];
             cells.extend(rs_columns.iter().map(|window| {
                 let value = window.value(windows);
@@ -227,8 +225,8 @@ fn render_loaded_content(
         let mut constraints = vec![
             Constraint::Length(SELECTION_MARKER_WIDTH as u16),
             Constraint::Min(SYMBOL_MIN_WIDTH),
-            Constraint::Length(LAST_WIDTH as u16),
             Constraint::Length(CHANGE_RATE_WIDTH as u16),
+            Constraint::Length(LAST_WIDTH as u16),
         ];
         constraints.extend(
             rs_columns
@@ -259,7 +257,7 @@ mod panel_layout_tests {
         assert_eq!(watchlist.x, rank.width);
         assert_eq!(watchlist.width, RS_SHOW_ALL_MIN_WIDTH);
         assert_eq!(rank.width + watchlist.width, area.width);
-        assert_eq!(watchlist_rs_columns(watchlist.width).len(), 5);
+        assert_eq!(watchlist_rs_columns(watchlist.width).len(), 3);
     }
 
     #[test]
