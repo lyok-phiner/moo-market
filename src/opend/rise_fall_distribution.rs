@@ -160,10 +160,15 @@ fn compare_ranges(a: &RiseFallRange, b: &RiseFallRange) -> std::cmp::Ordering {
         _ => {}
     }
 
-    // For normal ranges and limit types, sort by left_border
+    // For normal ranges and limit types, sort by left_border, then right_border
     match (a.left_border, b.left_border) {
-        (Some(la), Some(lb)) => la.cmp(&lb),
-        (Some(_), None) => Ordering::Greater, // None (no left) sorts before
+        (Some(la), Some(lb)) => la
+            .cmp(&lb)
+            .then_with(|| match (a.right_border, b.right_border) {
+                (Some(ra), Some(rb)) => ra.cmp(&rb),
+                _ => Ordering::Equal,
+            }),
+        (Some(_), None) => Ordering::Greater,
         (None, Some(_)) => Ordering::Less,
         (None, None) => Ordering::Equal,
     }

@@ -8948,7 +8948,8 @@ async fn relative_strength_init_subscribes_before_getkl_and_uses_391() {
 #[tokio::test]
 async fn relative_strength_reconnect_reuses_prior_session_cache_without_duplicate_getkl() {
     let fake = Arc::new(FakeQuoteClient::default());
-    fake.set_get_candles_results(vec![getkl_result(us_aapl(), "2026-07-10 09:31:00")])
+    let today = moo::daemon::runtime_policy::today_date_string();
+    fake.set_get_candles_results(vec![getkl_result(us_aapl(), &format!("{today} 09:31:00"))])
         .await;
     let service =
         DaemonService::with_quote_client(fake.clone(), "/tmp/rs-reconnect.json", Duration::ZERO);

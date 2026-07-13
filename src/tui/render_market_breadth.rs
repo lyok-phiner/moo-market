@@ -146,48 +146,44 @@ fn build_compact_lines<'a>(
     percentages: &'a [crate::tui::market_breadth::RangePercentage],
     theme: &'a TuiTheme,
 ) -> Vec<Line<'a>> {
-    // Compact format: one line per range-group: "<-7%:42(0.8%) -7~-5%:86(1.7%) ..."
-    // Split into two logical halves to avoid wrapping on medium terminals
+    // Compact format: one line per group of ranges
+    // Split into 2 lines for ≤6 ranges, 3 lines for more
     let ranges = &snapshot.ranges;
-    let mid = ranges.len() / 2 + ranges.len() % 2;
+    let group_count = if ranges.len() <= 6 { 2 } else { 3 };
+    let per_group = ranges.len().div_ceil(group_count);
+    let groups: Vec<&[crate::RiseFallRange]> = (0..group_count)
+        .map(|g| {
+            let start = g * per_group;
+            let end = (start + per_group).min(ranges.len());
+            &ranges[start..end]
+        })
+        .collect();
 
-    let mut line1 = vec![Span::styled(
-        "Mkt↓  ",
-        Style::default().add_modifier(Modifier::BOLD),
-    )];
-    for (i, r) in ranges.iter().enumerate().take(mid) {
-        let label = format_range_label(r);
-        let color = range_color(theme, r);
-        let pct = percentages[i].percentage;
-        let share = match pct {
-            Some(v) => format!("{:.1}%", v),
-            None => "--".to_string(),
-        };
-        line1.push(Span::styled(
-            format!("{}:{}({}) ", label, r.stock_count, share),
-            Style::default().fg(color),
-        ));
+    let labels = ["Mkt↓  ", "Mkt—  ", "Mkt↑  "];
+    let mut lines = Vec::new();
+    for (gi, group) in groups.iter().enumerate() {
+        let start_idx = gi * per_group;
+        let mut spans = vec![Span::styled(
+            labels[gi % 3],
+            Style::default().add_modifier(Modifier::BOLD),
+        )];
+        for (j, r) in group.iter().enumerate() {
+            let i = start_idx + j;
+            let label = format_range_label(r);
+            let color = range_color(theme, r);
+            let pct = percentages[i].percentage;
+            let share = match pct {
+                Some(v) => format!("{:.1}%", v),
+                None => "--".to_string(),
+            };
+            spans.push(Span::styled(
+                format!("{}:{}({}) ", label, r.stock_count, share),
+                Style::default().fg(color),
+            ));
+        }
+        lines.push(Line::from(spans));
     }
-
-    let mut line2 = vec![Span::styled(
-        "Mkt↑  ",
-        Style::default().add_modifier(Modifier::BOLD),
-    )];
-    for (i, r) in ranges.iter().enumerate().skip(mid) {
-        let label = format_range_label(r);
-        let color = range_color(theme, r);
-        let pct = percentages[i].percentage;
-        let share = match pct {
-            Some(v) => format!("{:.1}%", v),
-            None => "--".to_string(),
-        };
-        line2.push(Span::styled(
-            format!("{}:{}({}) ", label, r.stock_count, share),
-            Style::default().fg(color),
-        ));
-    }
-
-    vec![Line::from(line1), Line::from(line2)]
+    lines
 }
 
 fn range_color(theme: &TuiTheme, range: &crate::RiseFallRange) -> ratatui::style::Color {
