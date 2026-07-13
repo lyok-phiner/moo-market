@@ -3,6 +3,7 @@ use std::{
     time::Instant,
 };
 
+use crate::tui::local_time::format_local_now;
 use crate::SymbolView;
 
 const DEFAULT_GAP_VIOLATION_SECS: u64 = 120;
@@ -81,7 +82,10 @@ impl DataIntegrity {
                 && !self.initial_handoff_by_symbol.remove(&symbol)
             {
                 self.duplicate_events = self.duplicate_events.saturating_add(1);
-                self.integrity_alarm = Some(format!("duplicate tick: {symbol} @ {update_time}"));
+                let local = format_local_now();
+                self.integrity_alarm = Some(format!(
+                    "duplicate tick {symbol} · market {update_time} · local {local}"
+                ));
                 changed = true;
             }
         }
@@ -96,8 +100,9 @@ impl DataIntegrity {
         if gap_violation {
             self.gap_violations = self.gap_violations.saturating_add(1);
             if self.integrity_alarm.is_none() {
+                let local = format_local_now();
                 self.integrity_alarm = Some(format!(
-                    "gap violation: {symbol} >{}s",
+                    "gap violation {symbol} >{}s · local {local}",
                     self.gap_threshold_secs
                 ));
             }
