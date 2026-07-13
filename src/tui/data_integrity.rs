@@ -1,4 +1,7 @@
-use std::{collections::HashMap, time::Instant};
+use std::{
+    collections::{HashMap, HashSet},
+    time::Instant,
+};
 
 use crate::SymbolView;
 
@@ -18,6 +21,7 @@ pub struct DataIntegrity {
     last_price_by_symbol: HashMap<String, String>,
     last_update_time_by_symbol: HashMap<String, String>,
     last_event_at_by_symbol: HashMap<String, Instant>,
+    initial_handoff_by_symbol: HashSet<String>,
     gap_threshold_secs: u64,
     session_generation: u64,
     integrity_alarm: Option<String>,
@@ -31,6 +35,7 @@ impl Default for DataIntegrity {
             last_price_by_symbol: HashMap::new(),
             last_update_time_by_symbol: HashMap::new(),
             last_event_at_by_symbol: HashMap::new(),
+            initial_handoff_by_symbol: HashSet::new(),
             gap_threshold_secs: DEFAULT_GAP_VIOLATION_SECS,
             session_generation: 0,
             integrity_alarm: None,
@@ -45,7 +50,14 @@ impl DataIntegrity {
             self.last_price_by_symbol.clear();
             self.last_update_time_by_symbol.clear();
             self.last_event_at_by_symbol.clear();
+            self.initial_handoff_by_symbol.clear();
         }
+    }
+
+    pub fn check_initial(&mut self, view: &SymbolView, now: Instant) -> bool {
+        let symbol = crate::api::helpers::format_symbol(&view.symbol);
+        self.initial_handoff_by_symbol.insert(symbol);
+        self.check(view, now)
     }
 
     /// Check a SymbolView for integrity violations. Returns whether the view caused a change.
@@ -64,7 +76,10 @@ impl DataIntegrity {
             self.last_price_by_symbol.get(&symbol),
             self.last_update_time_by_symbol.get(&symbol),
         ) {
-            if cur_price == prev_price && update_time == prev_time {
+            if cur_price == prev_price
+                && update_time == prev_time
+                && !self.initial_handoff_by_symbol.remove(&symbol)
+            {
                 self.duplicate_events = self.duplicate_events.saturating_add(1);
                 self.integrity_alarm = Some(format!("duplicate tick: {symbol} @ {update_time}"));
                 changed = true;

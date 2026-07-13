@@ -135,11 +135,16 @@ impl App {
                 self.live_event_diagnostics.record_reconnecting(&message);
                 self.set_live_update_error(message)
             }
-            TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(view))
-            | TuiLiveUpdate::InitialSymbolView(view) => {
-                self.live_event_diagnostics
-                    .record_symbol_view(&view, Instant::now());
-                self.data_integrity.check(&view, Instant::now());
+            TuiLiveUpdate::InitialSymbolView(view) => {
+                let now = Instant::now();
+                self.live_event_diagnostics.record_symbol_view(&view, now);
+                self.data_integrity.check_initial(&view, now);
+                self.apply_symbol_view_update(&view)
+            }
+            TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(view)) => {
+                let now = Instant::now();
+                self.live_event_diagnostics.record_symbol_view(&view, now);
+                self.data_integrity.check(&view, now);
                 self.apply_symbol_view_update(&view)
             }
             TuiLiveUpdate::KlineHistory(results) => self.relative_strength.ingest_results(results),
