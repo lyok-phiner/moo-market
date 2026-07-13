@@ -75,9 +75,10 @@ fn rank_selection_clears_on_successful_empty_result() {
         app.period_rank(),
         PeriodRankPanelState::Ready { .. }
     ));
-    assert!(app
-        .period_rank_title_suffix(Instant::now())
-        .contains("Showing: 0 / 7"));
+    let title = app.period_rank_title_suffix(Instant::now());
+    assert!(title.contains("Updated:"));
+    assert!(title.contains("Next:"));
+    assert!(!title.contains("Showing:"));
 }
 
 #[test]

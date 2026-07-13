@@ -11,6 +11,7 @@ use crate::tui::market_breadth::{
     MarketBreadthWorkflow,
 };
 use crate::tui::theme::TuiTheme;
+use crate::RiseFallDistributionType;
 
 /// Minimum width that preserves the longest current label, a bar cell, and count.
 pub const BREADTH_MIN_WIDTH: u16 = 30;
@@ -27,7 +28,6 @@ const PERCENT_WIDTH: usize = 7;
 pub(super) const BAR_CHAR: &str = "█";
 
 pub(super) fn range_color(theme: &TuiTheme, range: &crate::RiseFallRange) -> ratatui::style::Color {
-    use crate::RiseFallDistributionType;
     match range.range_type {
         RiseFallDistributionType::NegativeInfinity | RiseFallDistributionType::FallLimit => {
             theme.negative
@@ -66,6 +66,35 @@ pub(super) fn bar_length(count: u64, total: u64, available_width: usize) -> usiz
         .min(available_width as u64) as usize
 }
 
+fn semantic_order_key(
+    range: &crate::RiseFallRange,
+) -> (u8, std::cmp::Reverse<i32>, std::cmp::Reverse<i32>) {
+    use std::cmp::Reverse;
+
+    let left = range.left_border.unwrap_or(i32::MIN);
+    let right = range.right_border.unwrap_or(i32::MAX);
+    let group = match range.range_type {
+        RiseFallDistributionType::RiseLimit => 0,
+        RiseFallDistributionType::PositiveInfinity => 1,
+        RiseFallDistributionType::NormalRange
+            if range.left_border == Some(0) && range.right_border == Some(0) =>
+        {
+            3
+        }
+        RiseFallDistributionType::NormalRange
+            if range.left_border.is_some_and(|value| value > 0)
+                || range.right_border.is_some_and(|value| value > 0) =>
+        {
+            2
+        }
+        RiseFallDistributionType::NormalRange => 4,
+        RiseFallDistributionType::NegativeInfinity => 5,
+        RiseFallDistributionType::FallLimit => 6,
+        RiseFallDistributionType::Unknown => 7,
+    };
+    (group, Reverse(left), Reverse(right))
+}
+
 /// Build vertical rows for breadth buckets.
 pub(super) fn build_breadth_lines<'a>(
     snapshot: &'a crate::MarketBreadthSnapshot,
@@ -82,18 +111,22 @@ pub(super) fn build_breadth_lines<'a>(
         .saturating_sub(COUNT_WIDTH)
         .saturating_sub(percent_width);
 
-    snapshot
-        .ranges
-        .iter()
-        .enumerate()
-        .map(|(i, r)| {
+    let mut ordered: Vec<_> = snapshot.ranges.iter().enumerate().collect();
+    ordered.sort_by_key(|(_, range)| semantic_order_key(range));
+
+    ordered
+        .into_iter()
+        .map(|(source_index, r)| {
             let label = format_range_label(r);
             let color = range_color(theme, r);
             let count = r.stock_count;
             let blen = bar_length(count, total, bar_width);
             let bar = BAR_CHAR.repeat(blen);
             let pct_text = if show_percent {
-                match percentages.get(i).and_then(|p| p.percentage) {
+                match percentages
+                    .get(source_index)
+                    .and_then(|percentage| percentage.percentage)
+                {
                     Some(v) => format!(" {:5.1}%", v),
                     None => "     --".to_string(),
                 }

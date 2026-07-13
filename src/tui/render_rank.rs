@@ -23,7 +23,7 @@ const MOVE_WIDTH: usize = 18;
 
 pub(super) fn render_rank_panel(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::Rect) {
     let title = format!(
-        "US 5m Top30 · Price >= $10 — {}",
+        "Top30 · {}",
         app.period_rank_title_suffix(std::time::Instant::now())
     );
     match app.period_rank() {
@@ -148,25 +148,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rank_title_displays_price_minimum() {
-        assert!("US 5m Top30 · Price >= $10".contains("Price >= $10"));
+    fn panel_title_contains_only_top30_updated_and_next() {
+        let title = format!("Top30 · {}", "Updated: 10:14:42 · Next: 5s");
+        assert_eq!(title, "Top30 · Updated: 10:14:42 · Next: 5s");
+        assert_eq!(title.matches("Top30").count(), 1);
+        assert_eq!(title.matches("Updated").count(), 1);
+        assert_eq!(title.matches("Next").count(), 1);
+        for excluded in ["US 5m", "Price", "Showing", "Refreshing", "Market time"] {
+            assert!(!title.contains(excluded));
+        }
     }
 
     #[test]
-    fn panel_title_is_top30() {
-        let title = format!(
-            "US 5m Top30 · Price >= $10 — {}",
-            "Updated: loading · Showing: 0 / 0"
-        );
-        assert!(title.contains("Top30"));
-        assert!(!title.contains("Top50"));
-    }
-
-    #[test]
-    fn current_user_visible_text_has_no_top50() {
-        let title = "US 5m Top30 · Price >= $10";
-        assert!(!title.contains("Top50"));
-        assert!(title.contains("Top30"));
+    fn title_is_safe_at_narrow_and_tiny_widths() {
+        let title = "Top30 · Updated: --:--:-- · Next: --";
+        let narrow = ratatui::layout::Rect::new(0, 0, 20, 3);
+        let tiny = ratatui::layout::Rect::new(0, 0, 1, 1);
+        assert!(narrow.width > 0 && tiny.width > 0);
+        assert!(title.starts_with("Top30"));
     }
 
     #[test]

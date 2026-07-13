@@ -92,20 +92,97 @@ fn vertical_rows_one_per_bucket() {
     assert_eq!(lines.len(), 5, "one row per bucket");
 }
 
-#[test]
-fn bucket_order_is_stable() {
-    let snap = sample_snapshot();
-    let pcts = calculate_percentages(&snap);
-    let theme = test_theme();
-    let lines = build_breadth_lines(&snap, &pcts, theme, 40);
-    // First span of each line is the label
-    let labels: Vec<String> = lines
+fn line_labels(lines: &[ratatui::text::Line<'_>]) -> Vec<String> {
+    lines
         .iter()
-        .map(|l| l.spans.first().unwrap().content.clone().trim().to_string())
-        .collect();
-    assert_eq!(labels[0], "<-7%");
-    assert_eq!(labels[2], "0%");
-    assert_eq!(labels[4], ">+7%");
+        .map(|line| line.spans[0].content.trim().to_string())
+        .collect()
+}
+
+#[test]
+fn bucket_order_is_semantic_and_stable() {
+    let snap = sample_snapshot();
+    let original = snap.ranges.clone();
+    let pcts = calculate_percentages(&snap);
+    let lines = build_breadth_lines(&snap, &pcts, test_theme(), 40);
+    assert_eq!(
+        line_labels(&lines),
+        vec![">+7%", "+5~+7%", "0%", "-7~-5%", "<-7%"]
+    );
+    assert_eq!(
+        snap.ranges, original,
+        "rendering must not mutate model order"
+    );
+}
+
+#[test]
+fn arbitrary_incoming_order_is_corrected_with_values_attached() {
+    let snap = MarketBreadthSnapshot {
+        ranges: vec![
+            RiseFallRange {
+                range_type: RiseFallDistributionType::NormalRange,
+                left_border: Some(-3),
+                right_border: Some(0),
+                stock_count: 10,
+            },
+            RiseFallRange {
+                range_type: RiseFallDistributionType::NormalRange,
+                left_border: Some(3),
+                right_border: Some(5),
+                stock_count: 30,
+            },
+            RiseFallRange {
+                range_type: RiseFallDistributionType::NormalRange,
+                left_border: Some(0),
+                right_border: Some(0),
+                stock_count: 20,
+            },
+            RiseFallRange {
+                range_type: RiseFallDistributionType::PositiveInfinity,
+                left_border: Some(7),
+                right_border: None,
+                stock_count: 40,
+            },
+        ],
+        total_count: 100,
+        ..sample_snapshot()
+    };
+    let percentages = calculate_percentages(&snap);
+    let lines = build_breadth_lines(&snap, &percentages, test_theme(), 40);
+    assert_eq!(line_labels(&lines), vec![">+7%", "+3~+5%", "0%", "-3~0%"]);
+    assert!(lines[0].spans[2].content.contains("40"));
+    assert!(lines[0].spans[3].content.contains("40.0%"));
+    assert_eq!(lines[0].spans[1].content.matches(BAR_CHAR).count(), 7);
+    assert!(lines[3].spans[2].content.contains("10"));
+    assert!(lines[3].spans[3].content.contains("10.0%"));
+}
+
+#[test]
+fn limit_and_unknown_bucket_positions_are_deterministic() {
+    let range = |range_type, left_border, right_border| RiseFallRange {
+        range_type,
+        left_border,
+        right_border,
+        stock_count: 0,
+    };
+    let snap = MarketBreadthSnapshot {
+        ranges: vec![
+            range(RiseFallDistributionType::Unknown, None, None),
+            range(RiseFallDistributionType::FallLimit, None, None),
+            range(RiseFallDistributionType::NormalRange, Some(0), Some(0)),
+            range(RiseFallDistributionType::RiseLimit, None, None),
+            range(RiseFallDistributionType::PositiveInfinity, Some(7), None),
+            range(RiseFallDistributionType::NegativeInfinity, None, Some(-7)),
+        ],
+        total_count: 0,
+        ..sample_snapshot()
+    };
+    let percentages = calculate_percentages(&snap);
+    let lines = build_breadth_lines(&snap, &percentages, test_theme(), 40);
+    assert_eq!(
+        line_labels(&lines),
+        vec!["Limit↑", ">+7%", "0%", "<-7%", "Limit↓", "?"]
+    );
 }
 
 #[test]
@@ -137,9 +214,11 @@ fn count_displayed_accurately() {
     let pcts = calculate_percentages(&snap);
     let theme = test_theme();
     let lines = build_breadth_lines(&snap, &pcts, theme, 40);
-    // Count span is index 2
-    let count_span = &lines[0].spans[2];
-    assert!(count_span.content.contains("42"));
+    let negative_infinity = lines
+        .iter()
+        .find(|line| line.spans[0].content.trim() == "<-7%")
+        .unwrap();
+    assert!(negative_infinity.spans[2].content.contains("42"));
 }
 
 #[test]
@@ -167,8 +246,8 @@ fn percentage_hidden_when_narrow() {
         pct_span.content.is_empty(),
         "percentage should hide at minimum width"
     );
-    assert_eq!(lines[0].spans[0].content.trim(), "<-7%");
-    assert!(lines[0].spans[2].content.contains("42"));
+    assert_eq!(lines[0].spans[0].content.trim(), ">+7%");
+    assert!(lines[0].spans[2].content.contains("20"));
     assert!(!lines[0].spans[1].content.is_empty());
 }
 
@@ -229,6 +308,10 @@ fn render_buffer_contains_vertical_rows_local_title_and_exact_bar_lengths() {
     assert!(output.contains("0~+3%"));
     assert!(output.contains("██████████             50  50.0%"));
     assert!(output.contains("█████                  25  25.0%"));
+    let positive = output.find("+3~+5%").unwrap();
+    let neutral_positive = output.find("0~+3%").unwrap();
+    let negative = output.find("-3~0%").unwrap();
+    assert!(positive < neutral_positive && neutral_positive < negative);
 }
 
 #[test]
@@ -241,9 +324,16 @@ fn newer_snapshot_replaces_old_counts_bars_and_percentages() {
     let before = rendered(&workflow, BREADTH_PREFERRED_WIDTH, 9);
     assert!(before.contains("42"));
     assert!(before.contains("13.9%"));
+    assert!(before.find(">+7%").unwrap() < before.find("<-7%").unwrap());
 
     let mut updated = sample_snapshot();
-    updated.ranges[0].stock_count = 1;
+    updated.ranges.reverse();
+    let negative_infinity = updated
+        .ranges
+        .iter_mut()
+        .find(|range| range.range_type == RiseFallDistributionType::NegativeInfinity)
+        .unwrap();
+    negative_infinity.stock_count = 1;
     updated.total_count = 262;
     workflow.state = MarketBreadthState::Ready(updated);
     workflow.received_at_label = "10:14:48".into();
@@ -251,6 +341,7 @@ fn newer_snapshot_replaces_old_counts_bars_and_percentages() {
     assert!(after.contains("10:14:48"));
     assert!(after.contains(" 1   0.4%"));
     assert!(!after.contains("13.9%"));
+    assert!(after.find(">+7%").unwrap() < after.find("<-7%").unwrap());
 }
 
 #[test]
@@ -262,7 +353,7 @@ fn small_height_clips_deterministically_without_panicking() {
     };
     let output = rendered(&workflow, BREADTH_MIN_WIDTH, 3);
     assert!(output.contains("Market Breadth"));
-    assert!(output.contains("<-7%"));
+    assert!(output.contains(">+7%"));
 }
 
 #[test]

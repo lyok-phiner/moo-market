@@ -122,42 +122,26 @@ impl PeriodRankPanelState {
         &self,
         next_refresh_at: Option<Instant>,
         now: Instant,
-        refresh_in_flight: bool,
+        _refresh_in_flight: bool,
     ) -> String {
-        let suffix = self.title_suffix(next_refresh_at, now);
-        if refresh_in_flight {
-            format!("{suffix} · Refreshing")
-        } else {
-            suffix
-        }
+        self.title_suffix(next_refresh_at, now)
     }
     pub fn title_suffix(&self, next_refresh_at: Option<Instant>, now: Instant) -> String {
-        match self {
-            Self::Loading => "Updated: loading · Showing: 0 / 0".into(),
+        let updated = match self {
             Self::Ready {
-                result,
-                updated_unix_secs,
-                ..
-            } => format!(
-                "Updated: {} · Showing: {} / {} · Next: {}s",
-                hhmmss(*updated_unix_secs),
-                result.entries.len(),
-                result.all_count,
-                countdown(next_refresh_at, now)
-            ),
-            Self::Stale {
-                result,
-                updated_unix_secs,
-                error,
-                ..
-            } => format!(
-                "Updated: {} · Showing: {} / {} · STALE: {error}",
-                hhmmss(*updated_unix_secs),
-                result.entries.len(),
-                result.all_count
-            ),
-            Self::Error(error) => format!("Updated: unavailable · Showing: 0 / 0 · Error: {error}"),
-        }
+                updated_unix_secs, ..
+            }
+            | Self::Stale {
+                updated_unix_secs, ..
+            } => hhmmss(*updated_unix_secs),
+            Self::Loading | Self::Error(_) => "--:--:--".into(),
+        };
+        let next = if matches!(self, Self::Ready { .. } | Self::Stale { .. }) {
+            format!("{}s", countdown(next_refresh_at, now))
+        } else {
+            "--".into()
+        };
+        format!("Updated: {updated} · Next: {next}")
     }
 }
 
@@ -237,7 +221,7 @@ mod tests {
         );
     }
     #[test]
-    fn showing_count_uses_all_count() {
+    fn title_suffix_contains_only_updated_and_next_semantics() {
         let mut w = PeriodRankWorkflow::default();
         let now = Instant::now();
         let mut ranked = result(&[("A", 1)]);
@@ -246,8 +230,25 @@ mod tests {
         let title = w
             .panel
             .title_suffix(Some(now + Duration::from_secs(5)), now);
-        assert!(title.contains("Updated:"));
-        assert!(title.contains("Showing: 1 / 6429"));
+        assert!(title.starts_with("Updated:"));
+        assert!(title.ends_with("Next: 5s"));
+        assert_eq!(title.matches("Updated").count(), 1);
+        assert_eq!(title.matches("Next").count(), 1);
+        assert!(!title.contains("Showing"));
+        assert!(!title.contains("6429"));
+    }
+
+    #[test]
+    fn unavailable_title_values_use_deterministic_sentinels() {
+        let now = Instant::now();
+        assert_eq!(
+            PeriodRankPanelState::Loading.title_suffix(None, now),
+            "Updated: --:--:-- · Next: --"
+        );
+        assert_eq!(
+            PeriodRankPanelState::Error("offline".into()).title_suffix(None, now),
+            "Updated: --:--:-- · Next: --"
+        );
     }
 
     #[test]
