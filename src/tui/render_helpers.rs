@@ -6,10 +6,6 @@ pub(crate) const SELECTION_MARKER_WIDTH: usize = 4;
 pub(crate) const SELECTED_PREFIX: &str = "\u{203a} ● ";
 pub(crate) const UNSELECTED_PREFIX: &str = "    ";
 
-pub(super) fn right(value: &str, width: usize) -> String {
-    format!("{value:>width$}")
-}
-
 pub(crate) fn format_selection_marker(selected: bool) -> &'static str {
     if selected {
         SELECTED_PREFIX

@@ -192,14 +192,10 @@ fn render_loaded_content(
             Cell::from(""),
             Cell::from("W"),
             Cell::from("Symbol"),
-            Cell::from(right("Last", LAST_WIDTH)),
-            Cell::from(right("Change%", CHANGE_RATE_WIDTH)),
+            Cell::from("Last"),
+            Cell::from("Change%"),
         ];
-        header_cells.extend(
-            rs_columns
-                .iter()
-                .map(|window| Cell::from(right(window.header(), RS_COLUMN_WIDTH as usize))),
-        );
+        header_cells.extend(rs_columns.iter().map(|window| Cell::from(window.header())));
         let header = Row::new(header_cells).style(Style::default().add_modifier(Modifier::BOLD));
         let visible_rows = app.visible_rows();
         let now = std::time::Instant::now();
@@ -221,16 +217,13 @@ fn render_loaded_content(
                 Cell::from(format_selection_marker(selected)).style(marker_style),
                 Cell::from(if membership { "★" } else { "" }).style(app.theme().membership_style()),
                 Cell::from(row.symbol.clone()).style(app.theme().symbol_style()),
-                Cell::from(right(&row.last, LAST_WIDTH)).style(price_style(
+                Cell::from(row.last.clone()).style(price_style(
                     app.theme(),
                     color,
                     app.price_flash_direction(&row.symbol, now),
                 )),
-                Cell::from(right(
-                    &format_change_percent(&row.change_rate),
-                    CHANGE_RATE_WIDTH,
-                ))
-                .style(direction_style(app.theme(), color)),
+                Cell::from(format_change_percent(&row.change_rate))
+                    .style(direction_style(app.theme(), color)),
             ];
             cells.extend(rs_columns.iter().map(|window| {
                 let value = window.value(windows);

@@ -55,7 +55,7 @@ fn render_rows(
         let marker_style = app.theme().selection_marker_style();
         Row::new(vec![
             Cell::from(format_selection_marker(selected)).style(marker_style),
-            Cell::from(right(&entry.rank.to_string(), RANK_WIDTH)),
+            Cell::from(entry.rank.to_string()),
             Cell::from(if app.rank_symbol_is_watchlist_member(&entry.security) {
                 "★"
             } else {
@@ -70,14 +70,9 @@ fn render_rows(
             .style(app.theme().live_style()),
             Cell::from(crate::api::helpers::format_symbol(&entry.security))
                 .style(app.theme().symbol_style()),
-            Cell::from(right(&format_price(entry.current_price), LAST_WIDTH))
-                .style(app.theme().primary_text_style()),
-            Cell::from(right(&format_percent(entry.change_ratio), CHANGE_WIDTH))
-                .style(change_style),
-            Cell::from(right(
-                &format_movement(app.period_rank_movement(&entry.security)),
-                MOVE_WIDTH,
-            )),
+            Cell::from(format_price(entry.current_price)).style(app.theme().primary_text_style()),
+            Cell::from(format_percent(entry.change_ratio)).style(change_style),
+            Cell::from(format_movement(app.period_rank_movement(&entry.security))),
         ])
     });
     let table = Table::new(rows, constraints())
@@ -89,13 +84,13 @@ fn render_rows(
 fn header() -> Row<'static> {
     Row::new(vec![
         Cell::from(""),
-        Cell::from(right("#", RANK_WIDTH)),
+        Cell::from("#"),
         Cell::from("W"),
         Cell::from("LIVE"),
         Cell::from("Symbol"),
-        Cell::from(right("Last", LAST_WIDTH)),
-        Cell::from(right("5m%", CHANGE_WIDTH)),
-        Cell::from(right("Move", MOVE_WIDTH)),
+        Cell::from("Last"),
+        Cell::from("5m%"),
+        Cell::from("Move"),
     ])
     .style(Style::default().add_modifier(Modifier::BOLD))
 }
@@ -123,10 +118,6 @@ fn block(app: &App, title: impl Into<String>) -> Block<'static> {
         .title(ratatui::text::Line::from(title.into()).style(app.theme().title_style()))
         .borders(Borders::ALL)
         .border_style(border)
-}
-
-fn right(value: &str, width: usize) -> String {
-    format!("{value:>width$}")
 }
 
 fn format_price(value: f64) -> String {
@@ -175,7 +166,6 @@ mod tests {
         assert_eq!(format_percent(1.234), "+1.23%");
         assert_eq!(format_percent(-1.234), "-1.23%");
         assert_eq!(format_percent(0.0), "0.00%");
-        assert_eq!(right("+1.23%", CHANGE_WIDTH), "  +1.23%");
         assert_eq!(format_movement(RankMovement::New { current: 4 }), "NEW → 4");
         assert_eq!(
             format_movement(RankMovement::Up {

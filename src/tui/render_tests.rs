@@ -82,7 +82,6 @@ fn watchlist_scanner_formats_signed_change_percent() {
     assert_eq!(format_change_percent("-1.234%"), "-1.23%");
     assert_eq!(format_change_percent("0.000%"), "0.00%");
     assert_eq!(format_change_percent("-"), "-");
-    assert_eq!(right("1.23", LAST_WIDTH), "      1.23");
 }
 
 #[test]
@@ -92,8 +91,9 @@ fn watchlist_source_uses_high_density_default_columns() {
     )
     .expect("render source");
     assert!(source.contains("Cell::from(\"Symbol\")"));
-    assert!(source.contains("Cell::from(right(\"Last\""));
-    assert!(source.contains("Cell::from(right(\"Change%\""));
+    assert!(source.contains("Cell::from(\"Last\")"));
+    assert!(source.contains("Cell::from(\"Change%\")"));
+    assert!(!source.contains("Cell::from(right("));
     assert!(!source.contains("Cell::from(\"Change\")"));
     assert!(!source.contains("Cell::from(\"3m\")"));
     assert!(!source.contains("Cell::from(\"15m\")"));
