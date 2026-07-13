@@ -2,9 +2,9 @@ use ratatui::style::{Color, Modifier, Style};
 
 use crate::tui::{app::App, price_flash::PriceFlashDirection, theme};
 
-pub(crate) const SELECTION_MARKER_WIDTH: usize = 4;
-pub(crate) const SELECTED_PREFIX: &str = "\u{203a} ● ";
-pub(crate) const UNSELECTED_PREFIX: &str = "    ";
+pub(crate) const SELECTION_MARKER_WIDTH: usize = 2;
+pub(crate) const SELECTED_PREFIX: &str = "● ";
+pub(crate) const UNSELECTED_PREFIX: &str = "  ";
 
 pub(crate) fn format_selection_marker(selected: bool) -> &'static str {
     if selected {

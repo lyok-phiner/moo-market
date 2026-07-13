@@ -85,6 +85,14 @@ fn watchlist_scanner_formats_signed_change_percent() {
 }
 
 #[test]
+fn selection_marker_is_one_dot_without_arrow() {
+    assert_eq!(SELECTION_MARKER_WIDTH, 2);
+    assert_eq!(format_selection_marker(true), "● ");
+    assert_eq!(format_selection_marker(false), "  ");
+    assert!(!format_selection_marker(true).contains('›'));
+}
+
+#[test]
 fn watchlist_source_uses_high_density_default_columns() {
     let source = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tui/render.rs"),
