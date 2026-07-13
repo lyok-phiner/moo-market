@@ -7,10 +7,10 @@ mod model_types;
 
 pub use model_build::{build_loaded_model, build_status_summary, data_state_summary};
 pub use model_types::{
-    build_group_picker, CandleDetailRow, DataState, GroupPickerItem, GroupPickerState,
-    LiveRowState, LoadedViewModel, MainPanelFocus, SelectedSymbolDetail, StatusSummary,
-    TuiSecondaryFeedDetail, WatchlistContext, WatchlistFocus, WatchlistSelection,
-    WatchlistTableRow,
+    build_group_picker, max_detail_scroll_offset, CandleDetailRow, DataState, DetailScroll,
+    GroupPickerItem, GroupPickerState, LiveRowState, LoadedViewModel, MainPanelFocus,
+    SelectedSymbolDetail, StatusSummary, TuiSecondaryFeedDetail, WatchlistContext, WatchlistFocus,
+    WatchlistSelection, WatchlistTableRow,
 };
 
 #[cfg(test)]

@@ -74,6 +74,54 @@ impl WatchlistSelection {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct DetailScroll {
+    pub offset: usize,
+    pub has_focus: bool,
+}
+
+impl DetailScroll {
+    pub fn scroll_down(
+        &mut self,
+        step: usize,
+        total_rows: usize,
+        visible_body_rows: usize,
+    ) -> bool {
+        let old = self.offset;
+        let max = max_detail_scroll_offset(total_rows, visible_body_rows);
+        self.offset = (self.offset + step).min(max);
+        self.offset != old
+    }
+
+    pub fn scroll_up(&mut self, step: usize) -> bool {
+        let old = self.offset;
+        self.offset = self.offset.saturating_sub(step);
+        self.offset != old
+    }
+
+    pub fn scroll_to_top(&mut self) -> bool {
+        let old = self.offset;
+        self.offset = 0;
+        self.offset != old
+    }
+
+    pub fn scroll_to_bottom(&mut self, total_rows: usize, visible_body_rows: usize) -> bool {
+        let old = self.offset;
+        self.offset = max_detail_scroll_offset(total_rows, visible_body_rows);
+        self.offset != old
+    }
+
+    pub fn reset(&mut self) {
+        self.offset = 0;
+    }
+}
+
+/// Canonical viewport-bound calculation: the maximum scroll offset such that
+/// the final viewport is filled when enough rows exist.
+pub fn max_detail_scroll_offset(total_data_rows: usize, visible_body_rows: usize) -> usize {
+    total_data_rows.saturating_sub(visible_body_rows.max(1))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum WatchlistFocus {
     #[default]
     Primary,
@@ -85,6 +133,7 @@ pub enum MainPanelFocus {
     #[default]
     Watchlist,
     PeriodRank,
+    DetailPanel,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

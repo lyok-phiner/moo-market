@@ -13,6 +13,11 @@ fn format_security(security: &crate::Security) -> String {
 
 impl App {
     pub fn apply(&mut self, action: Action) -> bool {
+        if self.main_panel_focus == MainPanelFocus::DetailPanel
+            && self.apply_detail_scroll_action(&action)
+        {
+            return false;
+        }
         match action {
             Action::Quit => true,
             Action::Reload => {
@@ -36,7 +41,7 @@ impl App {
                 false
             }
             Action::ToggleDetail => {
-                self.show_detail = !self.show_detail;
+                self.open_detail_panel();
                 false
             }
             Action::CycleTheme => {
@@ -49,6 +54,7 @@ impl App {
                 } else if self.main_panel_focus == MainPanelFocus::PeriodRank {
                     self.move_rank_selection_previous();
                 } else if self.watchlist_context.move_active_previous(self.rows_len()) {
+                    self.detail_scroll.reset();
                 }
                 false
             }
@@ -58,6 +64,7 @@ impl App {
                 } else if self.main_panel_focus == MainPanelFocus::PeriodRank {
                     self.move_rank_selection_next();
                 } else if self.watchlist_context.move_active_next(self.rows_len()) {
+                    self.detail_scroll.reset();
                 }
                 false
             }
@@ -155,7 +162,9 @@ impl App {
             && self
                 .watchlist_context
                 .move_active_page_up(self.selection_page_step(), self.rows_len())
-        {}
+        {
+            self.detail_scroll.reset();
+        }
     }
 
     pub(super) fn move_selection_page_down(&mut self) {
@@ -167,7 +176,9 @@ impl App {
             && self
                 .watchlist_context
                 .move_active_page_down(self.selection_page_step(), self.rows_len())
-        {}
+        {
+            self.detail_scroll.reset();
+        }
     }
 
     pub(super) fn move_selection_first(&mut self) {
@@ -175,7 +186,9 @@ impl App {
             self.set_rank_selection_index(0);
             return;
         }
-        if !self.picker_open() && self.watchlist_context.move_active_first(self.rows_len()) {}
+        if !self.picker_open() && self.watchlist_context.move_active_first(self.rows_len()) {
+            self.detail_scroll.reset();
+        }
     }
 
     pub(super) fn move_selection_last(&mut self) {
@@ -183,7 +196,9 @@ impl App {
             self.set_rank_selection_index(self.period_rank.rows_len().saturating_sub(1));
             return;
         }
-        if !self.picker_open() && self.watchlist_context.move_active_last(self.rows_len()) {}
+        if !self.picker_open() && self.watchlist_context.move_active_last(self.rows_len()) {
+            self.detail_scroll.reset();
+        }
     }
 
     fn watchlist_mutation(&mut self, operation: crate::WatchlistModifyOperation) {
@@ -378,7 +393,14 @@ impl App {
     pub(super) fn toggle_panel_focus(&mut self) {
         self.main_panel_focus = match self.main_panel_focus {
             MainPanelFocus::Watchlist => MainPanelFocus::PeriodRank,
-            MainPanelFocus::PeriodRank => MainPanelFocus::Watchlist,
+            MainPanelFocus::PeriodRank => {
+                if self.show_detail {
+                    MainPanelFocus::DetailPanel
+                } else {
+                    MainPanelFocus::Watchlist
+                }
+            }
+            MainPanelFocus::DetailPanel => MainPanelFocus::Watchlist,
         };
     }
 

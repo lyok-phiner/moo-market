@@ -5,7 +5,10 @@ use super::{
     live_diagnostics::{LiveEventDiagnostics, LiveEventDiagnosticsSnapshot},
     market_breadth::{MarketBreadthState, MarketBreadthWorkflow},
     membership_refresh::MembershipRefreshWorker,
-    model::{GroupPickerState, LoadedViewModel, MainPanelFocus, WatchlistContext, WatchlistFocus},
+    model::{
+        DetailScroll, GroupPickerState, LoadedViewModel, MainPanelFocus, WatchlistContext,
+        WatchlistFocus,
+    },
     period_rank::{PeriodRankPanelState, PeriodRankWorkflow, RankMovement, RANK_REFRESH_INTERVAL},
     preferences::{TuiUiPreferences, CURRENT_TUI_PREFS_VERSION},
     price_flash::{PriceFlashDirection, PriceFlashState},
@@ -28,6 +31,8 @@ use std::time::{Duration, Instant};
 const LIVE_UPDATE_POLL_INTERVAL: Duration = Duration::from_millis(100);
 #[path = "app_actions.rs"]
 mod app_actions;
+#[path = "app_detail_scroll.rs"]
+mod app_detail_scroll;
 #[path = "app_group_picker.rs"]
 mod app_group_picker;
 #[path = "app_init.rs"]
@@ -67,6 +72,8 @@ pub struct App {
     show_status: bool,
     show_detail: bool,
     show_help: bool,
+    detail_scroll: DetailScroll,
+    detail_visible_body_rows: std::cell::Cell<usize>,
     watchlist_context: WatchlistContext,
     current_group: Option<String>,
     group_picker: Option<GroupPickerState>,
@@ -242,6 +249,15 @@ impl App {
     }
     pub fn show_help(&self) -> bool {
         self.show_help
+    }
+    pub fn detail_scroll(&self) -> DetailScroll {
+        self.detail_scroll
+    }
+    pub fn detail_visible_body_rows(&self) -> usize {
+        self.detail_visible_body_rows.get()
+    }
+    pub fn set_detail_visible_body_rows(&self, rows: usize) {
+        self.detail_visible_body_rows.set(rows);
     }
     pub fn selected(&self) -> usize {
         self.watchlist_context.selected_index()

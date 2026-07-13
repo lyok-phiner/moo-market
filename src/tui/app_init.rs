@@ -4,7 +4,7 @@ use crate::tui::ipc::TuiIpcClient;
 use crate::tui::live_diagnostics::LiveEventDiagnostics;
 use crate::tui::market_breadth::MarketBreadthWorkflow;
 use crate::tui::membership_refresh::MembershipRefreshWorker;
-use crate::tui::model::{MainPanelFocus, WatchlistContext};
+use crate::tui::model::{DetailScroll, MainPanelFocus, WatchlistContext};
 use crate::tui::period_rank::PeriodRankWorkflow;
 use crate::tui::price_flash::PriceFlashState;
 use crate::tui::relative_strength::RelativeStrengthFeatureState;
@@ -50,6 +50,8 @@ impl App {
             show_status: false,
             show_detail: false,
             show_help: false,
+            detail_scroll: DetailScroll::default(),
+            detail_visible_body_rows: std::cell::Cell::new(0),
             watchlist_context: WatchlistContext::default(),
             current_group: None,
             group_picker: None,

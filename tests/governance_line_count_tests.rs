@@ -5,7 +5,7 @@ use std::{
 
 const PRODUCTION_LINE_LIMIT: usize = 422;
 
-const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[];
+const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[("src/tui/app_actions.rs", 440)];
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))

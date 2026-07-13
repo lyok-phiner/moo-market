@@ -11,7 +11,7 @@ fn help_text_contains_controls() {
     assert!(text.contains("s      toggle diagnostics (hidden by default)"));
     assert!(text.contains("g      open group picker"));
     assert!(text.contains("move selection"));
-    assert!(text.contains("Tab    toggle active watchlist focus"));
+    assert!(text.contains("Tab    cycle focus: Watchlist → Rank → Detail"));
     assert!(text.contains("Enter  apply selected group / submit symbol"));
     assert!(text.contains("Esc    cancel picker / close help / cancel symbol input"));
     assert!(text.contains("h/?    show/hide help"));

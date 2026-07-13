@@ -93,6 +93,7 @@ impl App {
                 };
 
                 self.clamp_selection_to_rows();
+                self.clamp_detail_scroll();
             }
             Err(message) => {
                 if let Some(model) = previous_loaded {

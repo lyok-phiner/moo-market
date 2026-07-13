@@ -17,6 +17,28 @@ impl App {
     pub(super) fn rows_len(&self) -> usize {
         self.visible_rows_len()
     }
+    pub fn detail_total_rows(&self) -> Option<usize> {
+        let detail = self.current_detail()?;
+        let fields: usize = 17;
+        let candle_rows = detail.candles.len() * 6;
+        let error_rows = if detail.errors.is_empty() {
+            0
+        } else {
+            detail.errors.len() + 2
+        };
+        Some(fields + candle_rows + error_rows)
+    }
+    pub(super) fn detail_visible_rows(&self) -> usize {
+        self.detail_visible_body_rows.get().max(1)
+    }
+    pub(super) fn clamp_detail_scroll(&mut self) {
+        let total = self.detail_total_rows().unwrap_or(0);
+        let visible = self.detail_visible_body_rows.get().max(1);
+        let max = crate::tui::model::max_detail_scroll_offset(total, visible);
+        if self.detail_scroll.offset > max {
+            self.detail_scroll.offset = max;
+        }
+    }
     pub(super) fn clamp_selection_to_rows(&mut self) {
         self.watchlist_context
             .clamp_active_selection_to_len(self.visible_rows_len());
