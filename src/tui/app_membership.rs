@@ -78,9 +78,9 @@ impl App {
                                 "Watchlist membership state transition to Ready"
                             );
                             let count = snapshot.symbols.len();
-                            self.membership = WatchlistMembershipState::Ready(snapshot);
+                            self.membership = WatchlistMembershipState::Ready(snapshot.clone());
                             if matches!(pending.reason, MembershipRefreshReason::Mutation) {
-                                self.reload_for_group(Some(group.as_str().to_string()));
+                                self.replace_watchlist_from_membership(&snapshot);
                             }
                             self.sync_rs_universe_from_membership();
                             if pending.reason != MembershipRefreshReason::Startup {

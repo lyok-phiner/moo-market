@@ -1,0 +1,74 @@
+use super::{App, ScreenState};
+use crate::tui::model::{DataState, LiveRowState, SelectedSymbolDetail, WatchlistTableRow};
+
+impl App {
+    pub(super) fn replace_watchlist_from_membership(
+        &mut self,
+        snapshot: &crate::tui::watchlist_membership::WatchlistMembershipSnapshot,
+    ) {
+        let mut symbols: Vec<_> = snapshot.symbols.iter().cloned().collect();
+        symbols.sort_by_key(crate::api::helpers::format_symbol);
+        let rows = symbols.iter().map(pending_row).collect::<Vec<_>>();
+        let details = symbols.iter().map(pending_detail).collect::<Vec<_>>();
+        let row_symbols: Vec<_> = rows.iter().map(|row| row.symbol.clone()).collect();
+        tracing::info!(
+            membership_generation = snapshot.generation,
+            membership_member_count = snapshot.symbols.len(),
+            members = ?symbols.iter().map(crate::api::helpers::format_symbol).collect::<Vec<_>>(),
+            watchlist_row_count = rows.len(),
+            rows = ?row_symbols,
+            render_wakeup_sent = true,
+            "replacing Watchlist model from authoritative membership"
+        );
+        if let ScreenState::Loaded { model, .. } = &mut self.state {
+            model.rows = rows;
+            model.details = details;
+            model.data_state = if symbols.is_empty() {
+                DataState::Empty
+            } else {
+                DataState::Partial
+            };
+            model.empty_message = symbols.is_empty().then(|| "No symbols in Watchlist".into());
+        }
+        self.current_group = Some(snapshot.group_name.as_str().to_string());
+        self.clamp_selection_to_rows();
+        self.restart_live_updates_for_current_model();
+    }
+}
+
+fn pending_row(symbol: &crate::Security) -> WatchlistTableRow {
+    WatchlistTableRow {
+        symbol: crate::api::helpers::format_symbol(symbol),
+        last: "--".into(),
+        change: "--".into(),
+        change_rate: "--".into(),
+        snapshot_source: "pending".into(),
+        min3: "-".into(),
+        min15: "-".into(),
+        min60: "-".into(),
+        errors: "waiting".into(),
+        live_state: LiveRowState::Pending,
+    }
+}
+fn pending_detail(symbol: &crate::Security) -> SelectedSymbolDetail {
+    SelectedSymbolDetail {
+        symbol: crate::api::helpers::format_symbol(symbol),
+        name: symbol.code.clone(),
+        snapshot: "-".into(),
+        snapshot_source: "pending".into(),
+        last: "--".into(),
+        change: "--".into(),
+        change_rate: "--".into(),
+        open: "--".into(),
+        high: "--".into(),
+        low: "--".into(),
+        prev_close: "--".into(),
+        volume: "--".into(),
+        turnover: "--".into(),
+        turnover_rate: "--".into(),
+        amplitude: "--".into(),
+        updated_at: "pending".into(),
+        candles: Vec::new(),
+        errors: vec!["pending live BasicQuote".into()],
+    }
+}

@@ -37,6 +37,8 @@ mod app_live;
 mod app_manual_add;
 #[path = "app_membership.rs"]
 mod app_membership;
+#[path = "app_membership_rows.rs"]
+mod app_membership_rows;
 #[path = "app_rank.rs"]
 mod app_rank;
 #[path = "app_reload.rs"]
