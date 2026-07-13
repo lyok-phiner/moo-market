@@ -1,6 +1,6 @@
 use ratatui::{
     layout::Rect,
-    style::Style,
+    style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Borders, Paragraph},
     Frame,
@@ -13,45 +13,89 @@ use crate::tui::market_breadth::{
 use crate::tui::theme::TuiTheme;
 use crate::RiseFallDistributionType;
 
-/// Minimum width that preserves the longest current label, a bar cell, and count.
-pub const BREADTH_MIN_WIDTH: u16 = 30;
+/// Minimum width that preserves the longest current label, a bar cell, and percentage.
+pub const BREADTH_MIN_WIDTH: u16 = 18;
 
 /// Preferred width when horizontal space is available.
 pub const BREADTH_PREFERRED_WIDTH: u16 = 42;
 
-/// Width threshold for showing the optional percentage column.
-pub const BREADTH_PERCENT_WIDTH: u16 = 38;
+/// Width threshold for showing the percentage column.
+pub const BREADTH_PERCENT_WIDTH: u16 = 18;
 
 const LABEL_WIDTH: usize = 8;
-const COUNT_WIDTH: usize = 5;
 const PERCENT_WIDTH: usize = 7;
 const FULL_BLOCK: char = '█';
 
-pub(super) fn range_color(theme: &TuiTheme, range: &crate::RiseFallRange) -> ratatui::style::Color {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum BreadthIntensity {
+    Neutral,
+    Level1,
+    Level2,
+    Level3,
+    Level4,
+    Unknown,
+}
+
+pub(super) fn range_intensity(range: &crate::RiseFallRange) -> BreadthIntensity {
     match range.range_type {
-        RiseFallDistributionType::NegativeInfinity | RiseFallDistributionType::FallLimit => {
-            theme.negative
-        }
-        RiseFallDistributionType::PositiveInfinity | RiseFallDistributionType::RiseLimit => {
-            theme.positive
+        RiseFallDistributionType::RiseLimit
+        | RiseFallDistributionType::FallLimit
+        | RiseFallDistributionType::PositiveInfinity
+        | RiseFallDistributionType::NegativeInfinity => BreadthIntensity::Level4,
+        RiseFallDistributionType::Unknown => BreadthIntensity::Unknown,
+        RiseFallDistributionType::NormalRange
+            if range.left_border == Some(0) && range.right_border == Some(0) =>
+        {
+            BreadthIntensity::Neutral
         }
         RiseFallDistributionType::NormalRange => {
-            if range.left_border == Some(0) && range.right_border == Some(0) {
-                theme.neutral
-            } else if range.left_border.is_some_and(|v| v < 0)
-                || range.right_border.is_some_and(|v| v < 0)
-            {
-                theme.negative
-            } else if range.left_border.is_some_and(|v| v > 0)
-                || range.right_border.is_some_and(|v| v > 0)
-            {
-                theme.positive
-            } else {
-                theme.neutral
+            let magnitude = range
+                .left_border
+                .into_iter()
+                .chain(range.right_border)
+                .map(i32::unsigned_abs)
+                .max()
+                .unwrap_or(0);
+            match magnitude {
+                0..=3 => BreadthIntensity::Level1,
+                4..=5 => BreadthIntensity::Level2,
+                6..=7 => BreadthIntensity::Level3,
+                _ => BreadthIntensity::Level4,
             }
         }
-        RiseFallDistributionType::Unknown => theme.neutral,
     }
+}
+
+pub(super) fn range_style(theme: &TuiTheme, range: &crate::RiseFallRange) -> Style {
+    let color = match range.range_type {
+        RiseFallDistributionType::RiseLimit | RiseFallDistributionType::PositiveInfinity => {
+            theme.positive
+        }
+        RiseFallDistributionType::FallLimit | RiseFallDistributionType::NegativeInfinity => {
+            theme.negative
+        }
+        RiseFallDistributionType::NormalRange
+            if range.left_border.is_some_and(|value| value > 0)
+                || range.right_border.is_some_and(|value| value > 0) =>
+        {
+            theme.positive
+        }
+        RiseFallDistributionType::NormalRange
+            if range.left_border.is_some_and(|value| value < 0)
+                || range.right_border.is_some_and(|value| value < 0) =>
+        {
+            theme.negative
+        }
+        RiseFallDistributionType::NormalRange | RiseFallDistributionType::Unknown => theme.neutral,
+    };
+    let modifier = match range_intensity(range) {
+        BreadthIntensity::Neutral | BreadthIntensity::Level1 => Modifier::DIM,
+        BreadthIntensity::Level2 => Modifier::empty(),
+        BreadthIntensity::Level3 => Modifier::BOLD,
+        BreadthIntensity::Level4 => Modifier::BOLD | Modifier::UNDERLINED,
+        BreadthIntensity::Unknown => Modifier::DIM | Modifier::ITALIC,
+    };
+    Style::default().fg(color).add_modifier(modifier)
 }
 
 /// Compute the total rendered eighth-cells on the shared total-market scale.
@@ -134,7 +178,6 @@ pub(super) fn build_breadth_lines<'a>(
     let percent_width = if show_percent { PERCENT_WIDTH } else { 0 };
     let bar_width = inner_width
         .saturating_sub(LABEL_WIDTH)
-        .saturating_sub(COUNT_WIDTH)
         .saturating_sub(percent_width);
 
     let mut ordered: Vec<_> = snapshot.ranges.iter().enumerate().collect();
@@ -144,9 +187,8 @@ pub(super) fn build_breadth_lines<'a>(
         .into_iter()
         .map(|(source_index, r)| {
             let label = format_range_label(r);
-            let color = range_color(theme, r);
-            let count = r.stock_count;
-            let bar = breadth_bar(count, total, bar_width);
+            let style = range_style(theme, r);
+            let bar = breadth_bar(r.stock_count, total, bar_width);
             let pct_text = if show_percent {
                 match percentages
                     .get(source_index)
@@ -160,10 +202,9 @@ pub(super) fn build_breadth_lines<'a>(
             };
 
             Line::from(vec![
-                Span::styled(format!("{label:<LABEL_WIDTH$}"), Style::default().fg(color)),
-                Span::styled(format!("{bar:<bar_width$}"), Style::default().fg(color)),
-                Span::styled(format!(" {count:>4}"), Style::default().fg(color)),
-                Span::styled(pct_text, Style::default().fg(color)),
+                Span::styled(format!("{label:<LABEL_WIDTH$}"), style),
+                Span::styled(format!("{bar:<bar_width$}"), style),
+                Span::styled(pct_text, style),
             ])
         })
         .collect()

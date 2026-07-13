@@ -1,7 +1,11 @@
 use super::render_market_breadth::*;
 use std::time::SystemTime;
 
-use ratatui::{backend::TestBackend, Terminal};
+use ratatui::{
+    backend::TestBackend,
+    style::{Modifier, Style},
+    Terminal,
+};
 
 use crate::{
     tui::{
@@ -13,6 +17,20 @@ use crate::{
 
 fn test_theme() -> &'static TuiTheme {
     &crate::tui::theme::CLASSIC
+}
+
+fn range(
+    range_type: RiseFallDistributionType,
+    left: Option<i32>,
+    right: Option<i32>,
+    count: u64,
+) -> RiseFallRange {
+    RiseFallRange {
+        range_type,
+        left_border: left,
+        right_border: right,
+        stock_count: count,
+    }
 }
 
 fn sample_snapshot() -> MarketBreadthSnapshot {
@@ -184,11 +202,9 @@ fn arbitrary_incoming_order_is_corrected_with_values_attached() {
     let percentages = calculate_percentages(&snap);
     let lines = build_breadth_lines(&snap, &percentages, test_theme(), 40);
     assert_eq!(line_labels(&lines), vec![">+7%", "+3~+5%", "0%", "-3~0%"]);
-    assert!(lines[0].spans[2].content.contains("40"));
-    assert!(lines[0].spans[3].content.contains("40.0%"));
-    assert_eq!(lines[0].spans[1].content.trim_end(), "███████▏");
-    assert!(lines[3].spans[2].content.contains("10"));
-    assert!(lines[3].spans[3].content.contains("10.0%"));
+    assert!(lines[0].spans[2].content.contains("40.0%"));
+    assert_eq!(lines[0].spans[1].content.trim_end(), "█████████▏");
+    assert!(lines[3].spans[2].content.contains("10.0%"));
 }
 
 #[test]
@@ -242,16 +258,16 @@ fn zero_count_bucket_has_empty_bar() {
 }
 
 #[test]
-fn count_displayed_accurately() {
+fn count_column_is_absent_but_model_count_is_unchanged() {
     let snap = sample_snapshot();
-    let pcts = calculate_percentages(&snap);
-    let theme = test_theme();
-    let lines = build_breadth_lines(&snap, &pcts, theme, 40);
-    let negative_infinity = lines
+    let original_count = snap.ranges[0].stock_count;
+    let percentages = calculate_percentages(&snap);
+    let lines = build_breadth_lines(&snap, &percentages, test_theme(), 40);
+    assert_eq!(snap.ranges[0].stock_count, original_count);
+    assert_eq!(lines[0].spans.len(), 3);
+    assert!(!lines
         .iter()
-        .find(|line| line.spans[0].content.trim() == "<-7%")
-        .unwrap();
-    assert!(negative_infinity.spans[2].content.contains("42"));
+        .any(|line| line.spans[2].content.trim() == "42"));
 }
 
 #[test]
@@ -260,8 +276,7 @@ fn percentage_displayed_when_wide() {
     let pcts = calculate_percentages(&snap);
     let theme = test_theme();
     let lines = build_breadth_lines(&snap, &pcts, theme, 40);
-    // Percentage span is index 3
-    let pct_span = &lines[0].spans[3];
+    let pct_span = &lines[0].spans[2];
     assert!(
         pct_span.content.contains("%"),
         "percentage should show at width 40"
@@ -274,14 +289,144 @@ fn percentage_hidden_when_narrow() {
     let pcts = calculate_percentages(&snap);
     let theme = test_theme();
     let lines = build_breadth_lines(&snap, &pcts, theme, BREADTH_MIN_WIDTH);
-    let pct_span = &lines[0].spans[3];
-    assert!(
-        pct_span.content.is_empty(),
-        "percentage should hide at minimum width"
-    );
+    let pct_span = &lines[0].spans[2];
+    assert!(pct_span.content.contains("6.6%"));
     assert_eq!(lines[0].spans[0].content.trim(), ">+7%");
-    assert!(lines[0].spans[2].content.contains("20"));
     assert!(!lines[0].spans[1].content.is_empty());
+}
+
+#[test]
+fn intensity_levels_are_stable_and_independent_of_population() {
+    let cases = [
+        (
+            range(RiseFallDistributionType::NormalRange, Some(0), Some(3), 1),
+            BreadthIntensity::Level1,
+        ),
+        (
+            range(RiseFallDistributionType::NormalRange, Some(3), Some(5), 99),
+            BreadthIntensity::Level2,
+        ),
+        (
+            range(
+                RiseFallDistributionType::NormalRange,
+                Some(5),
+                Some(7),
+                1_000,
+            ),
+            BreadthIntensity::Level3,
+        ),
+        (
+            range(RiseFallDistributionType::PositiveInfinity, Some(7), None, 0),
+            BreadthIntensity::Level4,
+        ),
+        (
+            range(
+                RiseFallDistributionType::NormalRange,
+                Some(-3),
+                Some(0),
+                1_000,
+            ),
+            BreadthIntensity::Level1,
+        ),
+        (
+            range(
+                RiseFallDistributionType::NormalRange,
+                Some(-5),
+                Some(-3),
+                99,
+            ),
+            BreadthIntensity::Level2,
+        ),
+        (
+            range(RiseFallDistributionType::NormalRange, Some(-7), Some(-5), 1),
+            BreadthIntensity::Level3,
+        ),
+        (
+            range(
+                RiseFallDistributionType::NegativeInfinity,
+                None,
+                Some(-7),
+                0,
+            ),
+            BreadthIntensity::Level4,
+        ),
+    ];
+    for (bucket, expected) in cases {
+        assert_eq!(range_intensity(&bucket), expected);
+        let mut different_count = bucket.clone();
+        different_count.stock_count = u64::MAX;
+        assert_eq!(range_intensity(&different_count), expected);
+    }
+    assert_eq!(
+        range_intensity(&range(
+            RiseFallDistributionType::NormalRange,
+            Some(0),
+            Some(0),
+            1
+        )),
+        BreadthIntensity::Neutral
+    );
+    assert_eq!(
+        range_intensity(&range(RiseFallDistributionType::RiseLimit, None, None, 1)),
+        BreadthIntensity::Level4
+    );
+    assert_eq!(
+        range_intensity(&range(RiseFallDistributionType::FallLimit, None, None, 1)),
+        BreadthIntensity::Level4
+    );
+    assert_eq!(
+        range_intensity(&range(RiseFallDistributionType::Unknown, None, None, 1)),
+        BreadthIntensity::Unknown
+    );
+}
+
+#[test]
+fn exact_style_mapping_increases_with_magnitude() {
+    let theme = test_theme();
+    let style = |left, right| {
+        range_style(
+            theme,
+            &range(RiseFallDistributionType::NormalRange, left, right, 1),
+        )
+    };
+    assert_eq!(
+        style(Some(0), Some(3)),
+        Style::default()
+            .fg(theme.positive)
+            .add_modifier(Modifier::DIM)
+    );
+    assert_eq!(style(Some(3), Some(5)), Style::default().fg(theme.positive));
+    assert_eq!(
+        style(Some(5), Some(7)),
+        Style::default()
+            .fg(theme.positive)
+            .add_modifier(Modifier::BOLD)
+    );
+    assert_eq!(
+        range_style(
+            theme,
+            &range(RiseFallDistributionType::PositiveInfinity, Some(7), None, 1)
+        ),
+        Style::default()
+            .fg(theme.positive)
+            .add_modifier(Modifier::BOLD | Modifier::UNDERLINED)
+    );
+    assert_eq!(
+        style(Some(-3), Some(0)),
+        Style::default()
+            .fg(theme.negative)
+            .add_modifier(Modifier::DIM)
+    );
+    assert_eq!(
+        style(Some(-5), Some(-3)),
+        Style::default().fg(theme.negative)
+    );
+    assert_eq!(
+        style(Some(-7), Some(-5)),
+        Style::default()
+            .fg(theme.negative)
+            .add_modifier(Modifier::BOLD)
+    );
 }
 
 #[test]
@@ -315,13 +460,19 @@ fn fractional_bar_uses_the_same_semantic_style_as_its_row() {
     let lines = build_breadth_lines(&snap, &percentages, test_theme(), 40);
     for line in &lines {
         assert_eq!(line.spans[1].content.trim(), "▏");
+        assert_eq!(line.spans[0].style, line.spans[1].style);
+        assert_eq!(line.spans[1].style, line.spans[2].style);
     }
     assert_eq!(lines[0].spans[1].style.fg, Some(test_theme().positive));
     assert_eq!(lines[1].spans[1].style.fg, Some(test_theme().neutral));
     assert_eq!(lines[2].spans[1].style.fg, Some(test_theme().negative));
 }
 
-fn rendered(workflow: &MarketBreadthWorkflow, width: u16, height: u16) -> String {
+fn rendered_terminal(
+    workflow: &MarketBreadthWorkflow,
+    width: u16,
+    height: u16,
+) -> Terminal<TestBackend> {
     let backend = TestBackend::new(width, height);
     let mut terminal = Terminal::new(backend).expect("terminal");
     terminal
@@ -330,12 +481,43 @@ fn rendered(workflow: &MarketBreadthWorkflow, width: u16, height: u16) -> String
         })
         .expect("draw");
     terminal
+}
+
+fn rendered(workflow: &MarketBreadthWorkflow, width: u16, height: u16) -> String {
+    rendered_terminal(workflow, width, height)
         .backend()
         .buffer()
         .content()
         .iter()
         .map(|cell| cell.symbol())
         .collect()
+}
+
+#[test]
+fn rendered_cells_apply_distinct_intensity_to_label_bar_and_percentage() {
+    let workflow = MarketBreadthWorkflow {
+        state: MarketBreadthState::Ready(sample_snapshot()),
+        received_at_label: "10:14:43".into(),
+        ..Default::default()
+    };
+    let terminal = rendered_terminal(&workflow, BREADTH_PREFERRED_WIDTH, 9);
+    let buffer = terminal.backend().buffer();
+    let cell = |x, y| buffer.cell((x, y)).unwrap().style();
+    let strongest_label = cell(1, 1);
+    let strongest_bar = cell(9, 1);
+    let strongest_percentage = cell(36, 1);
+    assert_eq!(strongest_label, strongest_bar);
+    assert_eq!(strongest_bar, strongest_percentage);
+    assert!(strongest_label.add_modifier.contains(Modifier::UNDERLINED));
+
+    let strong_label = cell(1, 2);
+    assert!(strong_label.add_modifier.contains(Modifier::BOLD));
+    assert!(!strong_label.add_modifier.contains(Modifier::UNDERLINED));
+
+    let neutral_label = cell(1, 3);
+    assert!(neutral_label.add_modifier.contains(Modifier::DIM));
+    assert_ne!(strongest_label, strong_label);
+    assert_ne!(strong_label, neutral_label);
 }
 
 #[test]
@@ -376,8 +558,8 @@ fn render_buffer_contains_vertical_rows_local_title_and_exact_fractional_bars() 
     assert!(!output.contains("Market time"));
     assert!(output.contains("-3~0%"));
     assert!(output.contains("0~+3%"));
-    assert!(output.contains("██████████             50  50.0%"));
-    assert!(output.contains("█████                  25  25.0%"));
+    assert!(output.contains("████████████▌              50.0%"));
+    assert!(output.contains("██████▎                    25.0%"));
     let positive = output.find("+3~+5%").unwrap();
     let neutral_positive = output.find("0~+3%").unwrap();
     let negative = output.find("-3~0%").unwrap();
@@ -392,7 +574,7 @@ fn newer_snapshot_replaces_old_counts_bars_and_percentages() {
         ..Default::default()
     };
     let before = rendered(&workflow, BREADTH_PREFERRED_WIDTH, 9);
-    assert!(before.contains("42"));
+    assert!(!before.contains("  42"));
     assert!(before.contains("13.9%"));
     assert!(before.find(">+7%").unwrap() < before.find("<-7%").unwrap());
 
@@ -409,9 +591,10 @@ fn newer_snapshot_replaces_old_counts_bars_and_percentages() {
     workflow.received_at_label = "10:14:48".into();
     let after = rendered(&workflow, BREADTH_PREFERRED_WIDTH, 9);
     assert!(after.contains("10:14:48"));
-    assert!(after.contains("▏                       1   0.4%"));
+    assert!(after.contains("▏                           0.4%"));
     assert!(!after.contains("13.9%"));
-    assert!(!after.contains("██▋                  42  13.9%"));
+    assert!(!after.contains("  42"));
+    assert!(!after.contains("   1"));
     assert!(after.find(">+7%").unwrap() < after.find("<-7%").unwrap());
 }
 
@@ -448,7 +631,7 @@ fn negative_zero_positive_colors_correct() {
         right_border: None,
         stock_count: 1,
     };
-    assert_eq!(range_color(theme, &neg), theme.negative);
-    assert_eq!(range_color(theme, &zero), theme.neutral);
-    assert_eq!(range_color(theme, &pos), theme.positive);
+    assert_eq!(range_style(theme, &neg).fg, Some(theme.negative));
+    assert_eq!(range_style(theme, &zero).fg, Some(theme.neutral));
+    assert_eq!(range_style(theme, &pos).fg, Some(theme.positive));
 }
