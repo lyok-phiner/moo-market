@@ -28,6 +28,8 @@ pub struct TuiUiPreferences {
     #[serde(default)]
     pub version: u32,
     pub show_status: bool,
+    #[serde(default)]
+    pub show_detail: bool,
     pub last_group: Option<String>,
 }
 
@@ -36,6 +38,7 @@ impl Default for TuiUiPreferences {
         Self {
             version: CURRENT_TUI_PREFS_VERSION,
             show_status: false,
+            show_detail: false,
             last_group: None,
         }
     }
@@ -167,6 +170,7 @@ mod tests {
         let prefs = TuiUiPreferences::default();
         assert_eq!(prefs.version, CURRENT_TUI_PREFS_VERSION);
         assert!(!prefs.show_status);
+        assert!(!prefs.show_detail);
         assert_eq!(prefs.last_group, None);
     }
 
@@ -175,6 +179,7 @@ mod tests {
         let prefs = TuiUiPreferences {
             version: 1,
             show_status: false,
+            show_detail: false,
             last_group: Some("Tech".to_string()),
         };
         let json = serde_json::to_string(&prefs).unwrap();
@@ -187,6 +192,7 @@ mod tests {
         let prefs = TuiUiPreferences {
             version: 1,
             show_status: true,
+            show_detail: true,
             last_group: None,
         };
         let json = serde_json::to_string(&prefs).unwrap();
@@ -200,6 +206,7 @@ mod tests {
             r#"{"version":1,"show_status":true,"last_group":null,"unknown_field":"ignored"}"#;
         let decoded: TuiUiPreferences = serde_json::from_str(json).unwrap();
         assert!(decoded.show_status);
+        assert!(!decoded.show_detail);
         assert_eq!(decoded.last_group, None);
     }
 
@@ -285,6 +292,7 @@ mod tests {
         let prefs = TuiUiPreferences {
             version: 1,
             show_status: false,
+            show_detail: false,
             last_group: Some("Growth".to_string()),
         };
         let save_result = save_preferences(&path, &prefs);
@@ -308,6 +316,7 @@ mod tests {
         let prefs = TuiUiPreferences {
             version: 999,
             show_status: true,
+            show_detail: false,
             last_group: None,
         };
         save_preferences(&path, &prefs);

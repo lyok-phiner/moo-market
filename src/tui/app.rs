@@ -65,6 +65,7 @@ pub enum ScreenState {
 pub struct App {
     client: TuiIpcClient,
     show_status: bool,
+    show_detail: bool,
     show_help: bool,
     watchlist_context: WatchlistContext,
     current_group: Option<String>,
@@ -196,6 +197,7 @@ impl App {
         TuiUiPreferences {
             version: CURRENT_TUI_PREFS_VERSION,
             show_status: self.show_status,
+            show_detail: self.show_detail,
             last_group: self.current_group.clone(),
         }
     }
@@ -234,6 +236,9 @@ impl App {
     }
     pub fn show_status(&self) -> bool {
         self.show_status
+    }
+    pub fn show_detail(&self) -> bool {
+        self.show_detail
     }
     pub fn show_help(&self) -> bool {
         self.show_help

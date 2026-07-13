@@ -48,6 +48,7 @@ impl App {
         Self {
             client,
             show_status: false,
+            show_detail: false,
             show_help: false,
             watchlist_context: WatchlistContext::default(),
             current_group: None,

@@ -220,7 +220,18 @@ fn render_loaded_content(
     model: &super::model::LoadedViewModel,
     area: ratatui::layout::Rect,
 ) {
-    let (rank_rect, watchlist_rect) = main_panel_rects(area);
+    let detail_h = super::render_selected_detail::detail_panel_height(app);
+    let remaining = area.height.saturating_sub(detail_h).max(1);
+    let mut constraints = vec![Constraint::Min(remaining)];
+    if detail_h > 0 {
+        constraints.push(Constraint::Length(detail_h));
+    }
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints(constraints)
+        .split(area);
+
+    let (rank_rect, watchlist_rect) = main_panel_rects(chunks[0]);
     let rs_columns = watchlist_rs_columns(watchlist_rect.width);
     if let Some(message) = &model.empty_message {
         let empty = Paragraph::new(message.as_str()).block(
@@ -288,6 +299,10 @@ fn render_loaded_content(
         frame.render_widget(table, watchlist_rect);
     }
     render_rank::render_rank_panel(frame, app, rank_rect);
+
+    if detail_h > 0 {
+        super::render_selected_detail::render_selected_detail(frame, app, chunks[1]);
+    }
 }
 
 #[cfg(test)]

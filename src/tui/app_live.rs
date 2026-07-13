@@ -123,7 +123,7 @@ impl App {
         self.restart_live_updates_for_current_model();
     }
 
-    pub(super) fn apply_live_update(&mut self, update: TuiLiveUpdate) -> bool {
+    pub fn apply_live_update(&mut self, update: TuiLiveUpdate) -> bool {
         match update {
             TuiLiveUpdate::Connected => {
                 self.live_event_diagnostics.record_connected();

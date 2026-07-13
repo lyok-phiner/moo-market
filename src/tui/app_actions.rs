@@ -35,6 +35,10 @@ impl App {
                 self.show_status = !self.show_status;
                 false
             }
+            Action::ToggleDetail => {
+                self.show_detail = !self.show_detail;
+                false
+            }
             Action::CycleTheme => {
                 self.cycle_theme();
                 false
