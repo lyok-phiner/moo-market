@@ -1,5 +1,6 @@
 mod app_config;
 mod legacy;
+mod watchlist_config;
 
 pub use app_config::AppConfig;
 pub use legacy::MooConfig;

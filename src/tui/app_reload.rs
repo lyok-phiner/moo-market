@@ -31,6 +31,7 @@ impl App {
         self.state = ScreenState::Loading;
         match result {
             Ok(load) => {
+                self.daemon_status = Some(load.status.clone());
                 let model = build_pending_live_model("Connected", &load);
                 self.watchlist_context
                     .clamp_active_selection_to_len(model.rows.len());

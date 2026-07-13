@@ -29,6 +29,7 @@ impl DaemonStartup {
             request_timeout_ms: app_config.daemon.request_timeout_ms,
         };
         let mut runtime_config = DaemonRuntimeConfig::from_env()?;
+        runtime_config.enable_watchlist_write = app_config.daemon.enable_watchlist_write;
         if let Some(group) = app_config.daemon.watchlist_group.as_deref() {
             runtime_config.watchlist_group =
                 Some(moo::WatchlistGroupName::new(group).map_err(|_| {
@@ -38,6 +39,11 @@ impl DaemonStartup {
         runtime_config.ipc_socket_path = app_config.daemon.ipc_socket_path.clone();
         runtime_config.subscription_state_path = app_config.daemon.subscription_state_path.clone();
         runtime_config.log_level = app_config.daemon.log_level.clone();
+        if runtime_config.enable_watchlist_write && runtime_config.watchlist_group.is_none() {
+            return Err(MooError::InvalidConfig(
+                "Watchlist writes are enabled but no watchlist group is configured. Set [daemon].watchlist_group in TOML or MOO_WATCHLIST_GROUP.".into(),
+            ));
+        }
         init_logging(&runtime_config.log_level)?;
         let core_symbols = app_config.core_symbols_securities();
         Ok(Self {
@@ -134,6 +140,18 @@ impl DaemonStartup {
         // Set diagnostic override flags from daemon config for status visibility.
         service
             .set_diagnostics(moo::daemon::DaemonDiagnosticsStatus {
+                process_id: std::process::id(),
+                build_commit: option_env!("MOO_BUILD_COMMIT").unwrap_or("unknown").into(),
+                build_timestamp: option_env!("MOO_BUILD_TIMESTAMP")
+                    .unwrap_or("unknown")
+                    .into(),
+                ipc_socket_path: runtime_config.ipc_socket_path.display().to_string(),
+                opend_host: opend_config.opend_host.clone(),
+                opend_port: opend_config.opend_port,
+                watchlist_write_enabled: runtime_config.enable_watchlist_write,
+                configured_watchlist_group: runtime_config.watchlist_group.clone(),
+                config_path: moo::config::resolve_config_path()?
+                    .map(|path| path.display().to_string()),
                 startup_feed_force_fail: runtime_config.startup_feed_force_fail,
                 core_symbols: core_symbols.clone(),
                 watchlist_group_configured: runtime_config.watchlist_group.is_some(),

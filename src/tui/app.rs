@@ -92,6 +92,7 @@ pub struct App {
     membership_worker: MembershipRefreshWorker,
     membership_generation: u64,
     membership_ttl: Duration,
+    daemon_status: Option<crate::daemon::DaemonStatus>,
 }
 impl App {
     pub fn theme(&self) -> &'static TuiTheme {
@@ -264,7 +265,12 @@ impl App {
         self.current_group.as_deref()
     }
     pub fn current_group_label(&self) -> &str {
-        self.current_group.as_deref().unwrap_or("All")
+        self.daemon_status
+            .as_ref()
+            .and_then(|status| status.diagnostics.configured_watchlist_group.as_ref())
+            .map(|group| group.as_str())
+            .or(self.current_group.as_deref())
+            .unwrap_or("All")
     }
     pub(super) fn main_poll_timeout_at(&self, _now: Instant) -> Duration {
         LIVE_UPDATE_POLL_INTERVAL

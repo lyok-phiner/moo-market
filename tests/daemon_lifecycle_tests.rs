@@ -1105,6 +1105,7 @@ fn ipc_status_request_response_serializes() {
                 startup_feed_force_fail: false,
                 core_symbols: Vec::new(),
                 watchlist_group_configured: false,
+                ..Default::default()
             },
             last_refresh: moo::daemon::service::RefreshStatus::NotRun,
         },

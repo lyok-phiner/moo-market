@@ -3,7 +3,6 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 pub const DEFAULT_CORE_SYMBOLS: &str = "US.SPY,US.QQQ,US.IWM,US.IWB";
 /// Root configuration model for the moo project.
-/// Loaded from TOML config file (optional) with environment variable overrides.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct AppConfig {
@@ -80,18 +79,17 @@ pub struct TuiConfig {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DaemonConfig {
-    /// OpenD host (env: MOO_OPEND_HOST)
     #[serde(default = "default_opend_host")]
     pub opend_host: String,
-    /// OpenD port (env: MOO_OPEND_PORT)
     #[serde(default = "default_opend_port")]
     pub opend_port: u16,
     /// IPC socket path (env: MOO_IPC_SOCKET_PATH)
     #[serde(default = "default_ipc_socket_path")]
     pub ipc_socket_path: PathBuf,
-    /// Project-defined custom Watchlist group (env: MOO_WATCHLIST_GROUP).
     #[serde(default)]
     pub watchlist_group: Option<String>,
+    #[serde(default)]
+    pub enable_watchlist_write: bool,
     /// Subscription state path (env: MOO_SUBSCRIPTION_STATE_PATH)
     #[serde(default = "default_subscription_state_path")]
     pub subscription_state_path: PathBuf,
@@ -127,6 +125,7 @@ impl Default for DaemonConfig {
             opend_port: default_opend_port(),
             ipc_socket_path: default_ipc_socket_path(),
             watchlist_group: None,
+            enable_watchlist_write: false,
             subscription_state_path: default_subscription_state_path(),
             connect_timeout_ms: default_connect_timeout_ms(),
             request_timeout_ms: default_request_timeout_ms(),
@@ -194,6 +193,7 @@ pub struct AppConfigOverrides {
     pub opend_port: Option<String>,
     pub ipc_socket_path: Option<String>,
     pub watchlist_group: Option<String>,
+    pub enable_watchlist_write: Option<String>,
     pub subscription_state_path: Option<String>,
     pub connect_timeout_ms: Option<String>,
     pub request_timeout_ms: Option<String>,
@@ -209,6 +209,7 @@ impl AppConfigOverrides {
             opend_port: std::env::var("MOO_OPEND_PORT").ok(),
             ipc_socket_path: std::env::var("MOO_IPC_SOCKET_PATH").ok(),
             watchlist_group: std::env::var("MOO_WATCHLIST_GROUP").ok(),
+            enable_watchlist_write: std::env::var("MOO_ENABLE_WATCHLIST_WRITE").ok(),
             subscription_state_path: std::env::var("MOO_SUBSCRIPTION_STATE_PATH").ok(),
             connect_timeout_ms: std::env::var("MOO_CONNECT_TIMEOUT_MS").ok(),
             request_timeout_ms: std::env::var("MOO_REQUEST_TIMEOUT_MS").ok(),
@@ -273,7 +274,18 @@ fn apply_overrides(config: &mut AppConfig, values: AppConfigOverrides) -> Result
         config.daemon.ipc_socket_path = value.into();
     }
     if let Some(value) = values.watchlist_group {
-        config.daemon.watchlist_group = Some(value);
+        let trimmed = value.trim();
+        if trimmed.is_empty() {
+            return Err(MooError::InvalidConfig(
+                "MOO_WATCHLIST_GROUP is empty".into(),
+            ));
+        }
+        config.daemon.watchlist_group = Some(trimmed.to_string());
+    }
+    if let Some(value) = values.enable_watchlist_write {
+        config.daemon.enable_watchlist_write = value.parse::<bool>().map_err(|_| {
+            MooError::InvalidConfig("MOO_ENABLE_WATCHLIST_WRITE must be true or false".into())
+        })?;
     }
     if let Some(value) = values.subscription_state_path {
         config.daemon.subscription_state_path = value.into();
@@ -335,6 +347,7 @@ impl AppConfig {
         if self.daemon.ipc_socket_path.as_os_str().is_empty() {
             return Err(MooError::InvalidConfig("ipc_socket_path is empty".into()));
         }
+        super::watchlist_config::validate_watchlist(&self.daemon)?;
         if self.daemon.subscription_state_path.as_os_str().is_empty() {
             return Err(MooError::InvalidConfig(
                 "subscription_state_path is empty".into(),

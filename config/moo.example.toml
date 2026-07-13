@@ -17,6 +17,7 @@ ipc_socket_path = "/tmp/moo.sock"
 # Project-defined custom OpenD group used by membership and mutations.
 # OpenD can enumerate groups but does not identify one project-default group.
 # watchlist_group = "MyCustomGroup"
+# enable_watchlist_write = true
 
 # Subscription state persistence path
 subscription_state_path = "data/subscriptions.json"

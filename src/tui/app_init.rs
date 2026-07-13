@@ -79,6 +79,7 @@ impl App {
             membership_worker: MembershipRefreshWorker::start(request_timeout),
             membership_generation: 0,
             membership_ttl: DEFAULT_MEMBERSHIP_TTL,
+            daemon_status: None,
         }
     }
 }

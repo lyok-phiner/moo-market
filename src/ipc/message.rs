@@ -156,6 +156,7 @@ pub enum IpcRequest {
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[allow(clippy::large_enum_variant)]
 pub enum IpcResponse {
     SubscribeAck {
         request_id: Option<u64>,

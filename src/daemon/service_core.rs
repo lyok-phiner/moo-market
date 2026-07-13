@@ -107,6 +107,7 @@ impl Default for Inner {
                 startup_feed_force_fail: false,
                 core_symbols: Vec::new(),
                 watchlist_group_configured: false,
+                ..Default::default()
             },
             feed_owners: std::collections::HashMap::new(),
         }

@@ -200,6 +200,22 @@ impl App {
         operation: crate::WatchlistModifyOperation,
         mutation_source: &'static str,
     ) {
+        let Some(status) = self.daemon_status.as_ref() else {
+            self.publish_status(
+                UiMessageSeverity::Warning,
+                UiMessageSource::WatchlistMutation,
+                "Daemon status is still loading".into(),
+            );
+            return;
+        };
+        if !status.diagnostics.watchlist_write_enabled {
+            self.publish_status(
+                UiMessageSeverity::Warning,
+                UiMessageSource::WatchlistMutation,
+                "Watchlist writes are disabled".into(),
+            );
+            return;
+        }
         let group_name = match self.membership.mutation_group() {
             Ok(group) => group.clone(),
             Err(error) => {
@@ -211,6 +227,14 @@ impl App {
                 return;
             }
         };
+        if status.diagnostics.configured_watchlist_group.as_ref() != Some(&group_name) {
+            self.publish_status(
+                UiMessageSeverity::Error,
+                UiMessageSource::WatchlistMutation,
+                "Daemon status and Watchlist membership group do not match".into(),
+            );
+            return;
+        }
         if self.wl_pending.is_some() {
             self.publish_status(
                 UiMessageSeverity::Warning,

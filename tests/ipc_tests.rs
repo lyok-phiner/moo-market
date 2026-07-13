@@ -348,6 +348,7 @@ fn ipc_message_variants_serialize() {
                     startup_feed_force_fail: false,
                     core_symbols: Vec::new(),
                     watchlist_group_configured: false,
+                    ..Default::default()
                 },
                 last_refresh: moo::daemon::service::RefreshStatus::NotRun,
             },
@@ -578,6 +579,7 @@ fn ipc_event_json_roundtrip_status_changed() {
             startup_feed_force_fail: false,
             core_symbols: Vec::new(),
             watchlist_group_configured: false,
+            ..Default::default()
         },
         last_refresh: moo::daemon::service::RefreshStatus::NotRun,
     };
@@ -699,6 +701,7 @@ fn existing_request_response_ipc_roundtrip_with_event_variant() {
             startup_feed_force_fail: false,
             core_symbols: Vec::new(),
             watchlist_group_configured: false,
+            ..Default::default()
         },
         last_refresh: moo::daemon::service::RefreshStatus::NotRun,
     };
@@ -798,6 +801,7 @@ fn daemon_status_roundtrip_with_startup_feed_not_run() {
             startup_feed_force_fail: false,
             core_symbols: Vec::new(),
             watchlist_group_configured: false,
+            ..Default::default()
         },
         last_refresh: moo::daemon::service::RefreshStatus::NotRun,
     };
@@ -832,6 +836,7 @@ fn daemon_diagnostics_status_roundtrip() {
         startup_feed_force_fail: true,
         core_symbols: Vec::new(),
         watchlist_group_configured: false,
+        ..Default::default()
     };
     let json = serde_json::to_string(&diagnostics).unwrap();
     let decoded: moo::daemon::DaemonDiagnosticsStatus = serde_json::from_str(&json).unwrap();
@@ -855,6 +860,7 @@ fn daemon_status_roundtrip_with_diagnostics() {
             startup_feed_force_fail: true,
             core_symbols: Vec::new(),
             watchlist_group_configured: false,
+            ..Default::default()
         },
         last_refresh: moo::daemon::service::RefreshStatus::NotRun,
     };

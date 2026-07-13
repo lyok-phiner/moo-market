@@ -6643,6 +6643,7 @@ async fn startup_feed_diagnostics_visible_in_status() {
             startup_feed_force_fail: true,
             core_symbols: Vec::new(),
             watchlist_group_configured: false,
+            ..Default::default()
         })
         .await;
     let status_2 = service.status().await;
