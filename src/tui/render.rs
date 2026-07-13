@@ -6,6 +6,8 @@ use ratatui::{
 };
 #[path = "render_core_symbols.rs"]
 mod render_core_symbols;
+#[path = "render_market_breadth.rs"]
+mod render_market_breadth;
 #[path = "render_rank.rs"]
 mod render_rank;
 #[path = "render_rs_windows.rs"]
@@ -140,10 +142,30 @@ fn render_main_content(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::
 
     // Core symbols panel always renders above watchlist content when configured.
     let core_panel_h = render_core_symbols::panel_height(!app.core_symbols().is_empty());
+
+    // Determine if we have room for the market breadth panel
+    let breadth_height = if area.height >= crate::tui::market_breadth::BREADTH_PANEL_HEIGHT + 3
+        && area.width >= render_market_breadth::BREADTH_MIN_WIDTH
+    {
+        crate::tui::market_breadth::BREADTH_PANEL_HEIGHT
+    } else {
+        0
+    };
+
+    let remaining = area
+        .height
+        .saturating_sub(core_panel_h)
+        .saturating_sub(breadth_height)
+        .max(1);
+    let mut constraints = vec![Constraint::Length(core_panel_h), Constraint::Min(remaining)];
+    if breadth_height > 0 {
+        constraints.push(Constraint::Length(breadth_height));
+    }
     let chunks = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Length(core_panel_h), Constraint::Min(1)])
+        .constraints(constraints)
         .split(area);
+
     if core_panel_h > 0 {
         render_core_symbols::render_core_symbols_panel(frame, app, chunks[0]);
     }
@@ -168,6 +190,20 @@ fn render_main_content(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::
             frame.render_widget(error, content_area);
         }
         ScreenState::Loaded { model, .. } => render_loaded_content(frame, app, model, content_area),
+    }
+
+    // Render market breadth panel if we have room
+    if breadth_height > 0 && chunks.len() > 2 {
+        let breadth_area = chunks[2];
+        if !render_market_breadth::render_market_breadth_panel(
+            frame,
+            breadth_area,
+            app.market_breadth(),
+            app.theme(),
+        ) {
+            // Panel decided not to render (e.g. too narrow) — this shouldn't happen
+            // since we already check width above, but handle gracefully.
+        }
     }
 }
 fn render_loaded_content(

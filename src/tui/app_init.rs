@@ -2,6 +2,7 @@ use crate::tui::app::{App, ScreenState};
 use crate::tui::data_integrity::DataIntegrity;
 use crate::tui::ipc::TuiIpcClient;
 use crate::tui::live_diagnostics::LiveEventDiagnostics;
+use crate::tui::market_breadth::MarketBreadthWorkflow;
 use crate::tui::membership_refresh::MembershipRefreshWorker;
 use crate::tui::model::{MainPanelFocus, WatchlistContext};
 use crate::tui::period_rank::PeriodRankWorkflow;
@@ -82,6 +83,7 @@ impl App {
             membership_ttl: DEFAULT_MEMBERSHIP_TTL,
             daemon_status: None,
             live_session_generation: 0,
+            market_breadth: MarketBreadthWorkflow::default(),
         }
     }
 }

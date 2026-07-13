@@ -1,9 +1,9 @@
 use crate::{
     client::{send_recv, with_ipc_runtime},
     tui::ipc_live,
-    DaemonStatus, IpcRequest, IpcResponse, JsonIpcCodec, KlinePeriod, OrderBookView,
-    PeriodRankResult, Security, TickerView, TimelineView, WatchlistGroupsView,
-    WatchlistMarketDataView, WatchlistView,
+    DaemonStatus, IpcRequest, IpcResponse, JsonIpcCodec, KlinePeriod, Market,
+    MarketBreadthSnapshot, OrderBookView, PeriodRankResult, Security, TickerView, TimelineView,
+    WatchlistGroupsView, WatchlistMarketDataView, WatchlistView,
 };
 pub use ipc_live::{
     build_ensure_basic_quote_request, build_subscribe_events_request, TuiLiveUpdate, TuiLiveUpdates,
@@ -18,6 +18,7 @@ const REQUEST_ID_TICKER: u64 = 2002;
 const REQUEST_ID_TIMELINE: u64 = 2003;
 const REQUEST_ID_US_5M_GAINERS: u64 = 3001;
 const REQUEST_ID_ADD_RANK_SYMBOL: u64 = 3002;
+const REQUEST_ID_MARKET_BREADTH: u64 = 3003;
 #[derive(Debug, Clone)]
 pub struct TuiLoadResult {
     pub status: DaemonStatus,
@@ -137,6 +138,21 @@ impl TuiIpcClient {
                     other => Err(format!(
                         "unexpected GetUsFiveMinuteGainers response: {other:?}"
                     )),
+                }
+            })
+        })
+    }
+
+    /// Fetch US market breadth via IPC.
+    pub fn load_market_breadth(&self) -> Result<MarketBreadthSnapshot, String> {
+        let socket_path = self.socket_path.clone();
+        let codec = self.codec;
+        with_ipc_runtime(|rt| {
+            rt.block_on(async move {
+                match send_recv(&socket_path, &codec, build_market_breadth_request()).await? {
+                    IpcResponse::MarketBreadth { snapshot, .. } => Ok(snapshot),
+                    IpcResponse::MarketDataViewError { message, .. } => Err(message),
+                    other => Err(format!("unexpected GetMarketBreadth response: {other:?}")),
                 }
             })
         })
@@ -286,6 +302,13 @@ pub fn build_groups_request() -> IpcRequest {
 pub fn build_us_five_minute_gainers_request() -> IpcRequest {
     IpcRequest::GetUsFiveMinuteGainers {
         request_id: Some(REQUEST_ID_US_5M_GAINERS),
+    }
+}
+
+pub fn build_market_breadth_request() -> IpcRequest {
+    IpcRequest::GetMarketBreadth {
+        request_id: Some(REQUEST_ID_MARKET_BREADTH),
+        market: Market::Us,
     }
 }
 pub fn build_order_book_request(security: &Security) -> IpcRequest {

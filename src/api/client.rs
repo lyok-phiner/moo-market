@@ -20,8 +20,9 @@ pub struct RawOpendResponse {
 
 use super::{
     BasicQuote, GetBasicQuoteResult, GetCandlesResult, GetMarketSnapshotResult, GetOrderBookResult,
-    GetTickerResult, GetTimelineResult, KlinePeriod, MarketState, PeriodRankResult, Security,
-    SubType, WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
+    GetTickerResult, GetTimelineResult, KlinePeriod, MarketBreadthSnapshot, MarketState,
+    PeriodRankResult, Security, SubType, WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem,
+    WatchlistModifyOp,
 };
 
 pub struct MooClient {
@@ -55,6 +56,11 @@ impl MooClient {
 
     pub async fn get_us_five_minute_gainers(&self) -> Result<PeriodRankResult, MooError> {
         opend::get_us_five_minute_gainers(&self.requester).await
+    }
+
+    /// Fetch US market breadth (rise/fall distribution) using Qot_GetRiseFallDistribution (3433).
+    pub async fn get_rise_fall_distribution(&self) -> Result<MarketBreadthSnapshot, MooError> {
+        opend::get_rise_fall_distribution(&self.requester).await
     }
 
     pub async fn get_basic_quote(

@@ -16,6 +16,8 @@ mod service_drainers_timeline;
 mod service_fanout;
 #[path = "service_feed_leases.rs"]
 mod service_feed_leases;
+#[path = "service_market_breadth.rs"]
+mod service_market_breadth;
 #[path = "service_market_data.rs"]
 mod service_market_data;
 #[path = "service_market_data_candles.rs"]

@@ -4,9 +4,10 @@ use crate::{
     api::{
         BasicQuoteStream, GetBasicQuoteResult, GetCandlesResult, GetMarketSnapshotResult,
         GetOrderBookResult, GetTickerResult, GetTimelineResult, GetWatchlistGroupsResult,
-        GetWatchlistSecuritiesResult, KlinePeriod, ModifyWatchlistRequest, ModifyWatchlistResult,
-        MooClient, PeriodRankResult, Security, SubType, WatchlistGroup, WatchlistGroupFilter,
-        WatchlistGroupName, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
+        GetWatchlistSecuritiesResult, KlinePeriod, MarketBreadthSnapshot, ModifyWatchlistRequest,
+        ModifyWatchlistResult, MooClient, PeriodRankResult, Security, SubType, WatchlistGroup,
+        WatchlistGroupFilter, WatchlistGroupName, WatchlistGroupTypeFilter, WatchlistItem,
+        WatchlistModifyOp,
     },
     MooError,
 };
@@ -155,6 +156,10 @@ pub trait DaemonQuoteClient: DaemonWatchlistClient + Send + Sync {
     fn get_us_five_minute_gainers<'a>(
         &'a self,
     ) -> Pin<Box<dyn Future<Output = Result<PeriodRankResult, MooError>> + Send + 'a>>;
+
+    fn get_rise_fall_distribution<'a>(
+        &'a self,
+    ) -> Pin<Box<dyn Future<Output = Result<MarketBreadthSnapshot, MooError>> + Send + 'a>>;
 
     fn get_timeline<'a>(
         &'a self,
@@ -320,5 +325,11 @@ impl DaemonQuoteClient for MooClient {
         &'a self,
     ) -> Pin<Box<dyn Future<Output = Result<PeriodRankResult, MooError>> + Send + 'a>> {
         Box::pin(MooClient::get_us_five_minute_gainers(self))
+    }
+
+    fn get_rise_fall_distribution<'a>(
+        &'a self,
+    ) -> Pin<Box<dyn Future<Output = Result<MarketBreadthSnapshot, MooError>> + Send + 'a>> {
+        Box::pin(MooClient::get_rise_fall_distribution(self))
     }
 }

@@ -3,6 +3,7 @@ use super::{
     input::map_key_event,
     ipc::{TuiIpcClient, TuiLiveUpdates},
     live_diagnostics::{LiveEventDiagnostics, LiveEventDiagnosticsSnapshot},
+    market_breadth::{MarketBreadthState, MarketBreadthWorkflow},
     membership_refresh::MembershipRefreshWorker,
     model::{GroupPickerState, LoadedViewModel, MainPanelFocus, WatchlistContext, WatchlistFocus},
     period_rank::{PeriodRankPanelState, PeriodRankWorkflow, RankMovement, RANK_REFRESH_INTERVAL},
@@ -35,6 +36,8 @@ mod app_init;
 mod app_live;
 #[path = "app_manual_add.rs"]
 mod app_manual_add;
+#[path = "app_market_breadth.rs"]
+mod app_market_breadth;
 #[path = "app_membership.rs"]
 mod app_membership;
 #[path = "app_membership_rows.rs"]
@@ -98,6 +101,7 @@ pub struct App {
     membership_ttl: Duration,
     daemon_status: Option<crate::daemon::DaemonStatus>,
     live_session_generation: u64,
+    market_breadth: MarketBreadthWorkflow,
 }
 impl App {
     pub fn theme(&self) -> &'static TuiTheme {
@@ -198,6 +202,7 @@ impl App {
     pub fn load_initial(&mut self) {
         self.reload();
         self.refresh_period_rank_now();
+        self.refresh_market_breadth_now();
         self.refresh_membership(crate::tui::watchlist_membership::MembershipRefreshReason::Startup);
     }
     pub fn run<B: Backend>(&mut self, terminal: &mut Terminal<B>) -> ::std::io::Result<()> {
@@ -224,6 +229,7 @@ impl App {
             }
             self.drain_live_updates();
             self.refresh_period_rank_if_due();
+            self.refresh_market_breadth_if_due();
         }
     }
     pub fn show_status(&self) -> bool {

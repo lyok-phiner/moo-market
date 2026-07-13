@@ -12,6 +12,7 @@ pub mod rate_limit;
 mod rate_limit_policy;
 pub mod request_history_kline;
 pub mod requester;
+pub mod rise_fall_distribution;
 pub mod subscribe;
 mod subscribe_decode;
 pub mod watchlist;
@@ -35,6 +36,10 @@ pub use rate_limit::{
     RateLimitPolicySnapshot,
 };
 pub use requester::OpendRequester;
+pub use rise_fall_distribution::{
+    build_us_market_breadth_request, get_rise_fall_distribution,
+    QOT_GET_RISE_FALL_DISTRIBUTION_PROTO_ID,
+};
 pub use subscribe::{
     decode_kline_push, decode_order_book_push, decode_ticker_push, decode_timeline_push, subscribe,
     unsubscribe, QOT_SUB_PROTO_ID, QOT_UPDATE_BASIC_QOT_PROTO_ID, QOT_UPDATE_KL_PROTO_ID,

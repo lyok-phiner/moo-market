@@ -1,10 +1,10 @@
 use crate::{
     api::{
         BasicQuote, CandlesView, CustomGroupMutationResult, CustomGroupSetResult,
-        GetSnapshotResult, KlinePeriod, MarketDataFeed, OrderBookView, PeriodRankResult, Security,
-        SubType, SymbolView, TickerView, TimelineView, WatchlistGroup, WatchlistGroupFilter,
-        WatchlistGroupName, WatchlistGroupsView, WatchlistModifyOp, WatchlistModifyOperation,
-        WatchlistSnapshot, WatchlistView,
+        GetSnapshotResult, KlinePeriod, MarketBreadthSnapshot, MarketDataFeed, OrderBookView,
+        PeriodRankResult, Security, SubType, SymbolView, TickerView, TimelineView, WatchlistGroup,
+        WatchlistGroupFilter, WatchlistGroupName, WatchlistGroupsView, WatchlistModifyOp,
+        WatchlistModifyOperation, WatchlistSnapshot, WatchlistView,
     },
     daemon::DaemonStatus,
 };
@@ -152,6 +152,10 @@ pub enum IpcRequest {
     },
     GetUsFiveMinuteGainers {
         request_id: Option<u64>,
+    },
+    GetMarketBreadth {
+        request_id: Option<u64>,
+        market: crate::Market,
     },
 }
 
@@ -325,6 +329,10 @@ pub enum IpcResponse {
     UsFiveMinuteGainersResult {
         request_id: Option<u64>,
         result: PeriodRankResult,
+    },
+    MarketBreadth {
+        request_id: Option<u64>,
+        snapshot: MarketBreadthSnapshot,
     },
 }
 

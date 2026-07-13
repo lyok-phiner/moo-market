@@ -3,6 +3,7 @@ pub mod frame;
 mod handlers;
 mod handlers_custom_groups;
 mod handlers_kline;
+mod handlers_market_breadth;
 mod handlers_period_rank;
 mod handlers_status;
 mod handlers_watchlist;

@@ -733,6 +733,17 @@ impl DaemonQuoteClient for FakeQuoteClient {
             }
         })
     }
+
+    fn get_rise_fall_distribution<'a>(
+        &'a self,
+    ) -> Pin<Box<dyn Future<Output = Result<moo::MarketBreadthSnapshot, MooError>> + Send + 'a>>
+    {
+        Box::pin(async move {
+            Err(MooError::OpendNotReady(
+                "not configured for test".to_string(),
+            ))
+        })
+    }
 }
 
 #[test]

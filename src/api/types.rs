@@ -1,7 +1,6 @@
 pub use super::types_candles::*;
 pub use super::types_quotes::*;
 pub use super::types_watchlist::*;
-
 /// Security type classification (mapped from proto::qot_common::SecurityType).
 /// Used for validation — option-type securities are currently unsupported.
 #[derive(
@@ -31,7 +30,6 @@ pub struct Security {
     pub code: String,
     pub security_type: SecurityType,
 }
-
 impl Security {
     /// Construct a Security with the given market and code using default SecurityType.
     pub fn new(market: Market, code: impl Into<String>) -> Self {
@@ -322,7 +320,6 @@ pub struct CustomGroupMutationResult {
     pub status: CustomGroupMutationStatus,
     pub warnings: Vec<WatchlistWarning>,
 }
-
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct CustomGroupSetResult {
     pub group_name: String,
@@ -338,9 +335,7 @@ pub struct CustomGroupSetResult {
     pub status: CustomGroupMutationStatus,
     pub warnings: Vec<WatchlistWarning>,
 }
-
-// ── MarketDataView types ──────────────────────────────────────────────
-
+// ── MarketDataView types
 /// Scope of a market-data view error.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum MarketDataViewErrorScope {
@@ -394,4 +389,34 @@ pub struct MarketDataViewEntry {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct MarketDataView {
     pub results: Vec<MarketDataViewEntry>,
+}
+// ── Market Breadth types
+/// Distribution range type from Qot_GetRiseFallDistribution.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, Hash)]
+pub enum RiseFallDistributionType {
+    Unknown,
+    RiseLimit,
+    PositiveInfinity,
+    NormalRange,
+    NegativeInfinity,
+    FallLimit,
+}
+
+/// One range bucket from the official rise-fall distribution response.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct RiseFallRange {
+    pub range_type: RiseFallDistributionType,
+    pub left_border: Option<i32>,
+    pub right_border: Option<i32>,
+    pub stock_count: u64,
+}
+
+/// A snapshot of the US market breadth (rise/fall distribution).
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct MarketBreadthSnapshot {
+    pub market: Market,
+    pub plate: Option<Security>,
+    pub ranges: Vec<RiseFallRange>,
+    pub total_count: u64,
+    pub received_at: std::time::SystemTime,
 }
