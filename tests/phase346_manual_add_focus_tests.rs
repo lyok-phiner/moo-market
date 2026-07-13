@@ -38,7 +38,7 @@ fn manual_add_reuses_mutation_pipeline() {
 }
 
 #[test]
-fn top50_renderer_has_no_rs_access_and_focus_is_visible() {
+fn top30_renderer_has_no_rs_access_and_focus_is_visible() {
     let rank = fs::read_to_string("src/tui/render_rank.rs").unwrap();
     assert!(!rank.contains("relative_strength"));
     assert!(!rank.contains("RsWindow"));

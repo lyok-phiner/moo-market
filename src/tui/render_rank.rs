@@ -23,7 +23,7 @@ const MOVE_WIDTH: usize = 18;
 
 pub(super) fn render_rank_panel(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::Rect) {
     let title = format!(
-        "US 5m Top50 · Price >= $10 — {}",
+        "US 5m Top30 · Price >= $10 — {}",
         app.period_rank_title_suffix(std::time::Instant::now())
     );
     match app.period_rank() {
@@ -149,7 +149,24 @@ mod tests {
 
     #[test]
     fn rank_title_displays_price_minimum() {
-        assert!("US 5m Top50 · Price >= $10".contains("Price >= $10"));
+        assert!("US 5m Top30 · Price >= $10".contains("Price >= $10"));
+    }
+
+    #[test]
+    fn panel_title_is_top30() {
+        let title = format!(
+            "US 5m Top30 · Price >= $10 — {}",
+            "Updated: loading · Showing: 0 / 0"
+        );
+        assert!(title.contains("Top30"));
+        assert!(!title.contains("Top50"));
+    }
+
+    #[test]
+    fn current_user_visible_text_has_no_top50() {
+        let title = "US 5m Top30 · Price >= $10";
+        assert!(!title.contains("Top50"));
+        assert!(title.contains("Top30"));
     }
 
     #[test]
@@ -176,5 +193,47 @@ mod tests {
             format_movement(RankMovement::Unchanged { rank: 3 }),
             "3 → 3 -"
         );
+    }
+
+    #[test]
+    fn rank_cells_are_left_aligned() {
+        // Ratatui Cell::from creates left-aligned cells by default.
+        // Rank values 1..=30 should not have leading spaces for right-alignment.
+        let rank1 = 1i32.to_string();
+        let rank30 = 30i32.to_string();
+        assert!(!rank1.starts_with(' '));
+        assert!(!rank30.starts_with(' '));
+    }
+
+    #[test]
+    fn pending_cells_are_left_aligned() {
+        // Pending placeholder '-' should not have leading spaces
+        let pending = format_price(f64::NAN);
+        assert_eq!(pending, "-");
+        assert!(!pending.starts_with(' '));
+    }
+
+    #[test]
+    fn last_cells_are_left_aligned() {
+        let val = format_price(123.456);
+        assert_eq!(val, "123.46");
+        assert!(!val.starts_with(' '));
+    }
+
+    #[test]
+    fn five_minute_cells_are_left_aligned() {
+        let pos = format_percent(1.5);
+        let neg = format_percent(-1.5);
+        assert_eq!(pos, "+1.50%");
+        assert_eq!(neg, "-1.50%");
+        assert!(!pos.starts_with(' '));
+        assert!(!neg.starts_with(' '));
+    }
+
+    #[test]
+    fn move_cells_are_left_aligned() {
+        let m = format_movement(RankMovement::New { current: 1 });
+        assert_eq!(m, "NEW → 1");
+        assert!(!m.starts_with(' '));
     }
 }

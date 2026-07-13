@@ -9,7 +9,7 @@ use crate::{
 use super::{market_state::from_proto_security, OpendRequester};
 
 pub const QOT_GET_PERIOD_CHANGE_RANK_PROTO_ID: u32 = 3416;
-pub const US_FIVE_MINUTE_GAINERS_COUNT: i32 = 50;
+pub const US_FIVE_MINUTE_GAINERS_COUNT: i32 = 30;
 pub const US_FIVE_MINUTE_GAINERS_MIN_PRICE: f64 = 10.0;
 
 pub async fn get_us_five_minute_gainers(
@@ -92,7 +92,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn period_rank_request_keeps_us_five_minute_descending_top50() {
+    fn period_rank_request_keeps_us_five_minute_descending_top30() {
         let req = build_us_five_minute_gainers_request();
         assert_eq!(
             req.c2s.market,
@@ -106,7 +106,7 @@ mod tests {
             req.c2s.sort_dir,
             Some(proto::qot_get_period_change_rank::SortDir::Descending as i32)
         );
-        assert_eq!(req.c2s.count, Some(50));
+        assert_eq!(req.c2s.count, Some(30));
         assert_eq!(req.c2s.offset, Some(0));
         assert_eq!(req.c2s.filter_list.len(), 1);
     }
@@ -132,7 +132,12 @@ mod tests {
         let decoded = proto::qot_get_period_change_rank::Request::decode(encoded.as_slice())
             .expect("decode rank request");
         assert_eq!(decoded.c2s.filter_list.len(), 1);
-        assert_eq!(decoded.c2s.count, Some(50));
+        assert_eq!(decoded.c2s.count, Some(30));
         assert_eq!(decoded.c2s.offset, Some(0));
+    }
+
+    #[test]
+    fn top_rank_limit_is_30() {
+        assert_eq!(US_FIVE_MINUTE_GAINERS_COUNT, 30);
     }
 }

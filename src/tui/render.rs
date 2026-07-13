@@ -25,7 +25,7 @@ const RS_SHOW_THROUGH_5M_MIN_WIDTH: u16 = required_watchlist_width(3);
 const RS_SHOW_THROUGH_15M_MIN_WIDTH: u16 = required_watchlist_width(4);
 const TABLE_BORDER_WIDTH: u16 = 2;
 const TABLE_COLUMN_SPACING: u16 = 1;
-const TOP50_MIN_WIDTH: u16 = 55;
+const TOP30_MIN_WIDTH: u16 = 55;
 const RS_SHOW_ALL_MIN_WIDTH: u16 = required_watchlist_width(5);
 
 const fn required_watchlist_width(rs_column_count: u16) -> u16 {
@@ -41,21 +41,21 @@ const fn required_watchlist_width(rs_column_count: u16) -> u16 {
 }
 
 fn main_panel_rects(area: ratatui::layout::Rect) -> (ratatui::layout::Rect, ratatui::layout::Rect) {
-    if area.width >= TOP50_MIN_WIDTH.saturating_add(RS_SHOW_ALL_MIN_WIDTH) {
+    if area.width >= TOP30_MIN_WIDTH.saturating_add(RS_SHOW_ALL_MIN_WIDTH) {
         let chunks = Layout::default()
             .direction(Direction::Horizontal)
             .constraints([
-                Constraint::Min(TOP50_MIN_WIDTH),
+                Constraint::Min(TOP30_MIN_WIDTH),
                 Constraint::Length(RS_SHOW_ALL_MIN_WIDTH),
             ])
             .split(area);
         (chunks[0], chunks[1])
     } else if area.width >= 90 {
-        let watchlist_width = area.width.saturating_sub(TOP50_MIN_WIDTH).max(1);
+        let watchlist_width = area.width.saturating_sub(TOP30_MIN_WIDTH).max(1);
         let chunks = Layout::default()
             .direction(Direction::Horizontal)
             .constraints([
-                Constraint::Min(TOP50_MIN_WIDTH),
+                Constraint::Min(TOP30_MIN_WIDTH),
                 Constraint::Length(watchlist_width),
             ])
             .split(area);
@@ -296,7 +296,7 @@ mod panel_layout_tests {
     use ratatui::layout::Rect;
 
     #[test]
-    fn wide_layout_puts_top50_left_and_fits_full_watchlist_right() {
+    fn wide_layout_puts_top30_left_and_fits_full_watchlist_right() {
         let area = Rect::new(0, 0, 160, 30);
         let (rank, watchlist) = main_panel_rects(area);
         assert_eq!(rank.x, 0);
@@ -311,7 +311,7 @@ mod panel_layout_tests {
         let area = Rect::new(0, 0, 100, 30);
         let (rank, watchlist) = main_panel_rects(area);
         assert_eq!(rank.width + watchlist.width, area.width);
-        assert!(rank.width >= TOP50_MIN_WIDTH);
+        assert!(rank.width >= TOP30_MIN_WIDTH);
         assert!(watchlist_rs_columns(watchlist.width).len() < 5);
     }
 }
