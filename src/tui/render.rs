@@ -8,6 +8,9 @@ use ratatui::{
 mod render_core_symbols;
 #[path = "render_market_breadth.rs"]
 mod render_market_breadth;
+#[cfg(test)]
+#[path = "render_market_breadth_tests.rs"]
+mod render_market_breadth_tests;
 #[path = "render_rank.rs"]
 mod render_rank;
 #[path = "render_rs_windows.rs"]
@@ -40,18 +43,41 @@ const fn required_watchlist_width(rs_column_count: u16) -> u16 {
         + (column_count - 1) * TABLE_COLUMN_SPACING
 }
 
-fn main_panel_rects(area: ratatui::layout::Rect) -> (ratatui::layout::Rect, ratatui::layout::Rect) {
-    if area.width >= TOP30_MIN_WIDTH.saturating_add(RS_SHOW_ALL_MIN_WIDTH) {
+fn main_panel_rects(
+    area: ratatui::layout::Rect,
+) -> (
+    Option<ratatui::layout::Rect>,
+    ratatui::layout::Rect,
+    ratatui::layout::Rect,
+) {
+    const WATCHLIST_BASE_MIN_WIDTH: u16 = 40;
+    const HORIZONTAL_MAIN_MIN_WIDTH: u16 = TOP30_MIN_WIDTH + WATCHLIST_BASE_MIN_WIDTH;
+
+    let breadth_width = area
+        .width
+        .saturating_sub(HORIZONTAL_MAIN_MIN_WIDTH)
+        .min(render_market_breadth::BREADTH_PREFERRED_WIDTH);
+    let show_breadth = breadth_width >= render_market_breadth::BREADTH_MIN_WIDTH;
+
+    if show_breadth {
+        let remaining = area.width.saturating_sub(breadth_width);
+        let watchlist_width = remaining
+            .saturating_sub(TOP30_MIN_WIDTH)
+            .clamp(WATCHLIST_BASE_MIN_WIDTH, RS_SHOW_ALL_MIN_WIDTH);
         let chunks = Layout::default()
             .direction(Direction::Horizontal)
             .constraints([
+                Constraint::Length(breadth_width),
                 Constraint::Min(TOP30_MIN_WIDTH),
-                Constraint::Length(RS_SHOW_ALL_MIN_WIDTH),
+                Constraint::Length(watchlist_width),
             ])
             .split(area);
-        (chunks[0], chunks[1])
-    } else if area.width >= 90 {
-        let watchlist_width = area.width.saturating_sub(TOP30_MIN_WIDTH).max(1);
+        (Some(chunks[0]), chunks[1], chunks[2])
+    } else if area.width >= HORIZONTAL_MAIN_MIN_WIDTH {
+        let watchlist_width = area
+            .width
+            .saturating_sub(TOP30_MIN_WIDTH)
+            .clamp(WATCHLIST_BASE_MIN_WIDTH, RS_SHOW_ALL_MIN_WIDTH);
         let chunks = Layout::default()
             .direction(Direction::Horizontal)
             .constraints([
@@ -59,13 +85,13 @@ fn main_panel_rects(area: ratatui::layout::Rect) -> (ratatui::layout::Rect, rata
                 Constraint::Length(watchlist_width),
             ])
             .split(area);
-        (chunks[0], chunks[1])
+        (None, chunks[0], chunks[1])
     } else {
         let chunks = Layout::default()
             .direction(Direction::Vertical)
             .constraints([Constraint::Percentage(40), Constraint::Percentage(60)])
             .split(area);
-        (chunks[0], chunks[1])
+        (None, chunks[0], chunks[1])
     }
 }
 pub fn draw(frame: &mut Frame<'_>, app: &App) {
@@ -143,26 +169,8 @@ fn render_main_content(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::
     // Core symbols panel always renders above watchlist content when configured.
     let core_panel_h = render_core_symbols::panel_height(!app.core_symbols().is_empty());
 
-    // Determine if we have room for the market breadth panel
-    let breadth_height =
-        if area.height >= 13 && area.width >= render_market_breadth::BREADTH_MIN_WIDTH {
-            crate::tui::market_breadth::BREADTH_PANEL_HEIGHT
-        } else if area.height >= 3 && area.width < render_market_breadth::BREADTH_MIN_WIDTH {
-            // Room for the hidden message
-            1
-        } else {
-            0
-        };
-
-    let remaining = area
-        .height
-        .saturating_sub(core_panel_h)
-        .saturating_sub(breadth_height)
-        .max(1);
-    let mut constraints = vec![Constraint::Length(core_panel_h), Constraint::Min(remaining)];
-    if breadth_height > 0 {
-        constraints.push(Constraint::Length(breadth_height));
-    }
+    let remaining = area.height.saturating_sub(core_panel_h).max(1);
+    let constraints = vec![Constraint::Length(core_panel_h), Constraint::Min(remaining)];
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints(constraints)
@@ -193,26 +201,6 @@ fn render_main_content(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::
         }
         ScreenState::Loaded { model, .. } => render_loaded_content(frame, app, model, content_area),
     }
-
-    // Render market breadth panel or hidden-message strip
-    if breadth_height > 0 && chunks.len() > 2 {
-        let breadth_area = chunks[2];
-        if breadth_height < crate::tui::market_breadth::BREADTH_PANEL_HEIGHT {
-            // Narrow terminal: render hidden message
-            let msg = ratatui::widgets::Paragraph::new(
-                crate::tui::market_breadth::BREADTH_HIDDEN_MESSAGE,
-            )
-            .style(app.theme().pending_style());
-            frame.render_widget(msg, breadth_area);
-        } else if !render_market_breadth::render_market_breadth_panel(
-            frame,
-            breadth_area,
-            app.market_breadth(),
-            app.theme(),
-        ) {
-            // Panel self-rejected — shouldn't happen here
-        }
-    }
 }
 fn render_loaded_content(
     frame: &mut Frame<'_>,
@@ -231,7 +219,17 @@ fn render_loaded_content(
         .constraints(constraints)
         .split(area);
 
-    let (rank_rect, watchlist_rect) = main_panel_rects(chunks[0]);
+    let (breadth_rect, rank_rect, watchlist_rect) = main_panel_rects(chunks[0]);
+
+    if let Some(breadth_area) = breadth_rect {
+        render_market_breadth::render_market_breadth_panel(
+            frame,
+            breadth_area,
+            app.market_breadth(),
+            app.theme(),
+        );
+    }
+
     let rs_columns = watchlist_rs_columns(watchlist_rect.width);
     if let Some(message) = &model.empty_message {
         let empty = Paragraph::new(message.as_str()).block(
@@ -311,23 +309,51 @@ mod panel_layout_tests {
     use ratatui::layout::Rect;
 
     #[test]
-    fn wide_layout_puts_top30_left_and_fits_full_watchlist_right() {
-        let area = Rect::new(0, 0, 160, 30);
-        let (rank, watchlist) = main_panel_rects(area);
-        assert_eq!(rank.x, 0);
-        assert_eq!(watchlist.x, rank.width);
+    fn wide_layout_puts_breadth_left_top30_middle_watchlist_right() {
+        let area = Rect::new(0, 0, 200, 30);
+        let (breadth, rank, watchlist) = main_panel_rects(area);
+        let breadth = breadth.unwrap();
+        assert_eq!(breadth.x, 0);
+        assert_eq!(
+            breadth.width,
+            render_market_breadth::BREADTH_PREFERRED_WIDTH
+        );
+        assert_eq!(rank.x, breadth.width);
+        assert_eq!(watchlist.x, rank.x + rank.width);
         assert_eq!(watchlist.width, RS_SHOW_ALL_MIN_WIDTH);
-        assert_eq!(rank.width + watchlist.width, area.width);
+        assert_eq!(breadth.width + rank.width + watchlist.width, area.width);
         assert_eq!(watchlist_rs_columns(watchlist.width).len(), 5);
     }
 
     #[test]
-    fn narrow_layout_is_safe_and_uses_existing_column_degradation() {
+    fn constrained_three_column_layout_shrinks_breadth_before_hiding_it() {
+        let area = Rect::new(0, 0, 125, 30);
+        let (breadth, rank, watchlist) = main_panel_rects(area);
+        let breadth = breadth.expect("breadth remains visible at its minimum width");
+        assert_eq!(breadth.width, 30);
+        assert_eq!(rank.width, TOP30_MIN_WIDTH);
+        assert_eq!(watchlist.width, 40);
+        assert_eq!(watchlist.x, rank.x + rank.width);
+    }
+
+    #[test]
+    fn narrow_layout_hides_only_breadth_and_preserves_top30() {
         let area = Rect::new(0, 0, 100, 30);
-        let (rank, watchlist) = main_panel_rects(area);
+        let (breadth, rank, watchlist) = main_panel_rects(area);
+        assert!(breadth.is_none(), "breadth should not show at width 100");
         assert_eq!(rank.width + watchlist.width, area.width);
         assert!(rank.width >= TOP30_MIN_WIDTH);
-        assert!(watchlist_rs_columns(watchlist.width).len() < 5);
+        assert!(watchlist.width >= 40);
+    }
+
+    #[test]
+    fn tiny_layout_stacks_top30_and_watchlist_without_panicking() {
+        let area = Rect::new(0, 0, 20, 5);
+        let (breadth, rank, watchlist) = main_panel_rects(area);
+        assert!(breadth.is_none());
+        assert_eq!(rank.width, area.width);
+        assert_eq!(watchlist.width, area.width);
+        assert_eq!(rank.height + watchlist.height, area.height);
     }
 }
 

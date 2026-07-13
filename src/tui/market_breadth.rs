@@ -207,7 +207,7 @@ pub fn format_title(
     refresh_in_flight: bool,
     consecutive_failures: u32,
 ) -> String {
-    let base = "US Market Breadth";
+    let base = "Market Breadth";
     let time_part = if received_at_label.is_empty() {
         String::new()
     } else {
@@ -235,16 +235,6 @@ pub fn format_title(
         .unwrap_or_default();
     format!("{base}{time_part}{stale_part}{loading_part}{refresh_part}{warning_part}{error_part}")
 }
-
-/// Title when breadth panel is hidden due to narrow terminal.
-pub const BREADTH_HIDDEN_MESSAGE: &str = "Market breadth hidden: terminal too narrow";
-
-/// Minimum terminal height required to show the breadth panel (5 rows).
-pub const BREADTH_PANEL_HEIGHT: u16 = 5;
-
-/// Width categories for breadth panel.
-pub const BREADTH_WIDE_MIN_WIDTH: u16 = 80;
-pub const BREADTH_MEDIUM_MIN_WIDTH: u16 = 60;
 
 #[cfg(test)]
 mod tests {
@@ -395,10 +385,6 @@ mod tests {
         w.update_received_at_label();
         assert!(!w.received_at_label.contains("UTC"));
         assert!(w.received_at_label.len() >= 8);
-    }
-    #[test]
-    fn narrow_width_hides_with_message() {
-        assert!(BREADTH_HIDDEN_MESSAGE.contains("hidden"));
     }
     #[test]
     fn breadth_error_does_not_affect_tables() {

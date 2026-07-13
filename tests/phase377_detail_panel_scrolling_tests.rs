@@ -495,7 +495,12 @@ fn selection_change_resets_offset() {
     a.apply(Action::TogglePanelFocus);
     assert_eq!(a.main_panel_focus(), MainPanelFocus::Watchlist);
     let before = a.selected();
-    a.apply(Action::MoveDown);
+    let selection_action = if before == 0 {
+        Action::MoveDown
+    } else {
+        Action::MoveUp
+    };
+    a.apply(selection_action);
     assert_ne!(a.selected(), before, "should have changed selection");
     assert_eq!(
         a.detail_scroll().offset,

@@ -1,6 +1,6 @@
 use ratatui::{
     layout::Rect,
-    style::{Modifier, Style},
+    style::Style,
     text::{Line, Span},
     widgets::{Block, Borders, Paragraph},
     Frame,
@@ -10,183 +10,23 @@ use crate::tui::market_breadth::{
     calculate_percentages, format_range_label, format_title, MarketBreadthState,
     MarketBreadthWorkflow,
 };
-
 use crate::tui::theme::TuiTheme;
 
-/// Minimum width to show the breadth panel at all.
-pub const BREADTH_MIN_WIDTH: u16 = 60;
+/// Minimum width that preserves the longest current label, a bar cell, and count.
+pub const BREADTH_MIN_WIDTH: u16 = 30;
 
-/// Width threshold for switching to compact mode.
-pub const BREADTH_COMPACT_WIDTH: u16 = 80;
+/// Preferred width when horizontal space is available.
+pub const BREADTH_PREFERRED_WIDTH: u16 = 42;
 
-/// Render the market breadth panel.
-/// Returns true if the panel was rendered, false if hidden.
-pub fn render_market_breadth_panel(
-    frame: &mut Frame<'_>,
-    area: Rect,
-    workflow: &MarketBreadthWorkflow,
-    theme: &TuiTheme,
-) -> bool {
-    if area.width < BREADTH_MIN_WIDTH {
-        return false;
-    }
+/// Width threshold for showing the optional percentage column.
+pub const BREADTH_PERCENT_WIDTH: u16 = 38;
 
-    let title = format_title(
-        &workflow.received_at_label,
-        &workflow.state,
-        workflow.refresh_in_flight,
-        workflow.consecutive_failures,
-    );
+const LABEL_WIDTH: usize = 8;
+const COUNT_WIDTH: usize = 5;
+const PERCENT_WIDTH: usize = 7;
+pub(super) const BAR_CHAR: &str = "█";
 
-    let is_wide = area.width >= BREADTH_COMPACT_WIDTH;
-
-    match &workflow.state {
-        MarketBreadthState::Loading => {
-            let block = Block::default()
-                .title(title)
-                .borders(Borders::ALL)
-                .border_style(theme.border_style());
-            let inner = block.inner(area);
-            frame.render_widget(block, area);
-            let text = Paragraph::new("Loading US market breadth...").style(theme.pending_style());
-            frame.render_widget(text, inner);
-            true
-        }
-        MarketBreadthState::Ready(snapshot) | MarketBreadthState::Stale { last: snapshot, .. } => {
-            let border_style = if workflow.state.is_stale() {
-                theme.warning_style()
-            } else {
-                theme.border_style()
-            };
-            let percentages = calculate_percentages(snapshot);
-            let lines = if is_wide {
-                build_wide_lines(snapshot, &percentages, theme)
-            } else {
-                build_compact_lines(snapshot, &percentages, theme)
-            };
-            let paragraph = Paragraph::new(ratatui::text::Text::from(lines)).block(
-                Block::default()
-                    .title(title.to_string())
-                    .borders(Borders::ALL)
-                    .border_style(border_style),
-            );
-            frame.render_widget(paragraph, area);
-            true
-        }
-        MarketBreadthState::Error(msg) => {
-            let block = Block::default()
-                .title(title)
-                .borders(Borders::ALL)
-                .border_style(theme.error_style());
-            let inner = block.inner(area);
-            frame.render_widget(block, area);
-            let text = Paragraph::new(format!("Market breadth unavailable: {msg}"))
-                .style(theme.error_style());
-            frame.render_widget(text, inner);
-            true
-        }
-    }
-}
-
-fn build_wide_lines<'a>(
-    snapshot: &'a crate::MarketBreadthSnapshot,
-    percentages: &'a [crate::tui::market_breadth::RangePercentage],
-    theme: &'a TuiTheme,
-) -> Vec<Line<'a>> {
-    let mut range_spans = vec![Span::styled(
-        "Range  ",
-        Style::default().add_modifier(Modifier::BOLD),
-    )];
-    for r in &snapshot.ranges {
-        let label = format_range_label(r);
-        let color = range_color(theme, r);
-        range_spans.push(Span::styled(
-            format!("{:>8} ", label),
-            Style::default().fg(color),
-        ));
-    }
-
-    let mut count_spans = vec![Span::styled(
-        "Count  ",
-        Style::default().add_modifier(Modifier::BOLD),
-    )];
-    for r in &snapshot.ranges {
-        let color = range_color(theme, r);
-        count_spans.push(Span::styled(
-            format!("{:>8} ", r.stock_count),
-            Style::default().fg(color),
-        ));
-    }
-
-    let mut share_spans = vec![Span::styled(
-        "Share  ",
-        Style::default().add_modifier(Modifier::BOLD),
-    )];
-    for (pct, r) in percentages.iter().zip(snapshot.ranges.iter()) {
-        let color = range_color(theme, r);
-        let text = match pct.percentage {
-            Some(v) => format!("{:.1}%", v),
-            None => "--".to_string(),
-        };
-        share_spans.push(Span::styled(
-            format!("{:>8} ", text),
-            Style::default().fg(color),
-        ));
-    }
-
-    vec![
-        Line::from(range_spans),
-        Line::from(count_spans),
-        Line::from(share_spans),
-    ]
-}
-
-fn build_compact_lines<'a>(
-    snapshot: &'a crate::MarketBreadthSnapshot,
-    percentages: &'a [crate::tui::market_breadth::RangePercentage],
-    theme: &'a TuiTheme,
-) -> Vec<Line<'a>> {
-    // Compact format: one line per group of ranges
-    // Split into 2 lines for ≤6 ranges, 3 lines for more
-    let ranges = &snapshot.ranges;
-    let group_count = if ranges.len() <= 6 { 2 } else { 3 };
-    let per_group = ranges.len().div_ceil(group_count);
-    let groups: Vec<&[crate::RiseFallRange]> = (0..group_count)
-        .map(|g| {
-            let start = g * per_group;
-            let end = (start + per_group).min(ranges.len());
-            &ranges[start..end]
-        })
-        .collect();
-
-    let labels = ["Mkt↓  ", "Mkt—  ", "Mkt↑  "];
-    let mut lines = Vec::new();
-    for (gi, group) in groups.iter().enumerate() {
-        let start_idx = gi * per_group;
-        let mut spans = vec![Span::styled(
-            labels[gi % 3],
-            Style::default().add_modifier(Modifier::BOLD),
-        )];
-        for (j, r) in group.iter().enumerate() {
-            let i = start_idx + j;
-            let label = format_range_label(r);
-            let color = range_color(theme, r);
-            let pct = percentages[i].percentage;
-            let share = match pct {
-                Some(v) => format!("{:.1}%", v),
-                None => "--".to_string(),
-            };
-            spans.push(Span::styled(
-                format!("{}:{}({}) ", label, r.stock_count, share),
-                Style::default().fg(color),
-            ));
-        }
-        lines.push(Line::from(spans));
-    }
-    lines
-}
-
-fn range_color(theme: &TuiTheme, range: &crate::RiseFallRange) -> ratatui::style::Color {
+pub(super) fn range_color(theme: &TuiTheme, range: &crate::RiseFallRange) -> ratatui::style::Color {
     use crate::RiseFallDistributionType;
     match range.range_type {
         RiseFallDistributionType::NegativeInfinity | RiseFallDistributionType::FallLimit => {
@@ -214,104 +54,121 @@ fn range_color(theme: &TuiTheme, range: &crate::RiseFallRange) -> ratatui::style
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{Market, MarketBreadthSnapshot, RiseFallDistributionType, RiseFallRange, Security};
+/// Compute bar length for a bucket given total population and available width.
+pub(super) fn bar_length(count: u64, total: u64, available_width: usize) -> usize {
+    if total == 0 || available_width == 0 {
+        return 0;
+    }
+    count
+        .saturating_mul(available_width as u64)
+        .checked_div(total)
+        .unwrap_or(0)
+        .min(available_width as u64) as usize
+}
 
-    fn test_theme() -> TuiTheme {
-        crate::tui::theme::CLASSIC
+/// Build vertical rows for breadth buckets.
+pub(super) fn build_breadth_lines<'a>(
+    snapshot: &'a crate::MarketBreadthSnapshot,
+    percentages: &'a [crate::tui::market_breadth::RangePercentage],
+    theme: &'a TuiTheme,
+    area_width: u16,
+) -> Vec<Line<'a>> {
+    let total = snapshot.total_count;
+    let inner_width = area_width.saturating_sub(2) as usize;
+    let show_percent = area_width >= BREADTH_PERCENT_WIDTH;
+    let percent_width = if show_percent { PERCENT_WIDTH } else { 0 };
+    let bar_width = inner_width
+        .saturating_sub(LABEL_WIDTH)
+        .saturating_sub(COUNT_WIDTH)
+        .saturating_sub(percent_width);
+
+    snapshot
+        .ranges
+        .iter()
+        .enumerate()
+        .map(|(i, r)| {
+            let label = format_range_label(r);
+            let color = range_color(theme, r);
+            let count = r.stock_count;
+            let blen = bar_length(count, total, bar_width);
+            let bar = BAR_CHAR.repeat(blen);
+            let pct_text = if show_percent {
+                match percentages.get(i).and_then(|p| p.percentage) {
+                    Some(v) => format!(" {:5.1}%", v),
+                    None => "     --".to_string(),
+                }
+            } else {
+                String::new()
+            };
+
+            Line::from(vec![
+                Span::styled(format!("{label:<LABEL_WIDTH$}"), Style::default().fg(color)),
+                Span::styled(format!("{bar:<bar_width$}"), Style::default().fg(color)),
+                Span::styled(format!(" {count:>4}"), Style::default().fg(color)),
+                Span::styled(pct_text, Style::default().fg(color)),
+            ])
+        })
+        .collect()
+}
+
+/// Render the market breadth panel as vertical rows with horizontal bars.
+/// Returns true if the panel was rendered, false if hidden.
+pub fn render_market_breadth_panel(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    workflow: &MarketBreadthWorkflow,
+    theme: &TuiTheme,
+) -> bool {
+    if area.width < BREADTH_MIN_WIDTH {
+        return false;
     }
 
-    fn sample_snapshot() -> MarketBreadthSnapshot {
-        MarketBreadthSnapshot {
-            market: Market::Us,
-            plate: Some(Security::new(Market::Us, "USAALL")),
-            ranges: vec![
-                RiseFallRange {
-                    range_type: RiseFallDistributionType::NegativeInfinity,
-                    left_border: None,
-                    right_border: Some(-7),
-                    stock_count: 42,
-                },
-                RiseFallRange {
-                    range_type: RiseFallDistributionType::NormalRange,
-                    left_border: Some(-7),
-                    right_border: Some(-5),
-                    stock_count: 86,
-                },
-                RiseFallRange {
-                    range_type: RiseFallDistributionType::NormalRange,
-                    left_border: Some(0),
-                    right_border: Some(0),
-                    stock_count: 100,
-                },
-                RiseFallRange {
-                    range_type: RiseFallDistributionType::NormalRange,
-                    left_border: Some(5),
-                    right_border: Some(7),
-                    stock_count: 55,
-                },
-                RiseFallRange {
-                    range_type: RiseFallDistributionType::PositiveInfinity,
-                    left_border: Some(7),
-                    right_border: None,
-                    stock_count: 20,
-                },
-            ],
-            total_count: 303,
-            received_at: std::time::SystemTime::now(),
+    let title = format_title(
+        &workflow.received_at_label,
+        &workflow.state,
+        workflow.refresh_in_flight,
+        workflow.consecutive_failures,
+    );
+
+    match &workflow.state {
+        MarketBreadthState::Loading => {
+            let block = Block::default()
+                .title(title)
+                .borders(Borders::ALL)
+                .border_style(theme.border_style());
+            let inner = block.inner(area);
+            frame.render_widget(block, area);
+            let text = Paragraph::new("Loading...").style(theme.pending_style());
+            frame.render_widget(text, inner);
+            true
         }
-    }
-
-    #[test]
-    fn wide_layout_renders_all_returned_ranges() {
-        let snap = sample_snapshot();
-        let pcts = calculate_percentages(&snap);
-        let theme = test_theme();
-        let lines = build_wide_lines(&snap, &pcts, &theme);
-        assert_eq!(lines.len(), 3, "wide: 3 rows (Range, Count, Share)");
-    }
-
-    #[test]
-    fn compact_layout_splits_into_two_lines() {
-        let snap = sample_snapshot();
-        let pcts = calculate_percentages(&snap);
-        let theme = test_theme();
-        let lines = build_compact_lines(&snap, &pcts, &theme);
-        assert_eq!(lines.len(), 2, "compact: 2 rows (Mkt↓, Mkt↑)");
-    }
-
-    #[test]
-    fn negative_zero_positive_colors_are_correct() {
-        let theme = test_theme();
-        let neg = RiseFallRange {
-            range_type: RiseFallDistributionType::NegativeInfinity,
-            left_border: None,
-            right_border: Some(-7),
-            stock_count: 1,
-        };
-        let zero = RiseFallRange {
-            range_type: RiseFallDistributionType::NormalRange,
-            left_border: Some(0),
-            right_border: Some(0),
-            stock_count: 1,
-        };
-        let pos = RiseFallRange {
-            range_type: RiseFallDistributionType::PositiveInfinity,
-            left_border: Some(7),
-            right_border: None,
-            stock_count: 1,
-        };
-        assert_eq!(range_color(&theme, &neg), theme.negative);
-        assert_eq!(range_color(&theme, &zero), theme.neutral);
-        assert_eq!(range_color(&theme, &pos), theme.positive);
-    }
-
-    #[allow(clippy::assertions_on_constants)]
-    #[test]
-    fn panel_width_thresholds_are_defined() {
-        assert!(BREADTH_MIN_WIDTH < BREADTH_COMPACT_WIDTH);
-        assert!(BREADTH_MIN_WIDTH >= 60);
+        MarketBreadthState::Ready(snapshot) | MarketBreadthState::Stale { last: snapshot, .. } => {
+            let border_style = if workflow.state.is_stale() {
+                theme.warning_style()
+            } else {
+                theme.border_style()
+            };
+            let percentages = calculate_percentages(snapshot);
+            let lines = build_breadth_lines(snapshot, &percentages, theme, area.width);
+            let paragraph = Paragraph::new(ratatui::text::Text::from(lines)).block(
+                Block::default()
+                    .title(title.to_string())
+                    .borders(Borders::ALL)
+                    .border_style(border_style),
+            );
+            frame.render_widget(paragraph, area);
+            true
+        }
+        MarketBreadthState::Error(msg) => {
+            let block = Block::default()
+                .title(title)
+                .borders(Borders::ALL)
+                .border_style(theme.error_style());
+            let inner = block.inner(area);
+            frame.render_widget(block, area);
+            let text = Paragraph::new(format!("Error: {msg}")).style(theme.error_style());
+            frame.render_widget(text, inner);
+            true
+        }
     }
 }
