@@ -19,10 +19,12 @@ const SYMBOL_MIN_WIDTH: u16 = 14;
 const RS_COLUMN_WIDTH: u16 = 7;
 const RS_SHOW_CURRENT_MIN_WIDTH: u16 = required_watchlist_width(1);
 const RS_SHOW_CURRENT_1M_MIN_WIDTH: u16 = required_watchlist_width(2);
+const RS_SHOW_THROUGH_5M_MIN_WIDTH: u16 = required_watchlist_width(3);
+const RS_SHOW_THROUGH_15M_MIN_WIDTH: u16 = required_watchlist_width(4);
 const TABLE_BORDER_WIDTH: u16 = 2;
 const TABLE_COLUMN_SPACING: u16 = 1;
 const TOP50_MIN_WIDTH: u16 = 55;
-const RS_SHOW_ALL_MIN_WIDTH: u16 = required_watchlist_width(3);
+const RS_SHOW_ALL_MIN_WIDTH: u16 = required_watchlist_width(5);
 
 const fn required_watchlist_width(rs_column_count: u16) -> u16 {
     let fixed_widths = SELECTION_MARKER_WIDTH as u16
@@ -257,7 +259,7 @@ mod panel_layout_tests {
         assert_eq!(watchlist.x, rank.width);
         assert_eq!(watchlist.width, RS_SHOW_ALL_MIN_WIDTH);
         assert_eq!(rank.width + watchlist.width, area.width);
-        assert_eq!(watchlist_rs_columns(watchlist.width).len(), 3);
+        assert_eq!(watchlist_rs_columns(watchlist.width).len(), 5);
     }
 
     #[test]

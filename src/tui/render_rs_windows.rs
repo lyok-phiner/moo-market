@@ -5,6 +5,8 @@ pub(super) enum RsWindowColumn {
     Current,
     One,
     Five,
+    Fifteen,
+    Sixty,
 }
 
 impl RsWindowColumn {
@@ -13,6 +15,8 @@ impl RsWindowColumn {
             Self::Current => "RS",
             Self::One => "1m",
             Self::Five => "5m",
+            Self::Fifteen => "15m",
+            Self::Sixty => "60m",
         }
     }
     pub fn value(self, values: RelativeStrengthWindows) -> Option<f64> {
@@ -20,6 +24,8 @@ impl RsWindowColumn {
             Self::Current => values.current_pp,
             Self::One => values.rs_1m_pp,
             Self::Five => values.rs_5m_pp,
+            Self::Fifteen => values.rs_15m_pp,
+            Self::Sixty => values.rs_60m_pp,
         }
     }
 }
@@ -27,6 +33,10 @@ impl RsWindowColumn {
 pub(super) fn watchlist_rs_columns(width: u16) -> &'static [RsWindowColumn] {
     use RsWindowColumn::*;
     if width >= super::RS_SHOW_ALL_MIN_WIDTH {
+        &[Current, One, Five, Fifteen, Sixty]
+    } else if width >= super::RS_SHOW_THROUGH_15M_MIN_WIDTH {
+        &[Current, One, Five, Fifteen]
+    } else if width >= super::RS_SHOW_THROUGH_5M_MIN_WIDTH {
         &[Current, One, Five]
     } else if width >= super::RS_SHOW_CURRENT_1M_MIN_WIDTH {
         &[Current, One]
@@ -51,10 +61,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn width_degradation_hides_five_then_one_then_current() {
+    fn width_degradation_hides_sixty_fifteen_five_one_then_current() {
         use RsWindowColumn::*;
         assert_eq!(
             watchlist_rs_columns(super::super::RS_SHOW_ALL_MIN_WIDTH),
+            &[Current, One, Five, Fifteen, Sixty]
+        );
+        assert_eq!(
+            watchlist_rs_columns(super::super::RS_SHOW_THROUGH_15M_MIN_WIDTH),
+            &[Current, One, Five, Fifteen]
+        );
+        assert_eq!(
+            watchlist_rs_columns(super::super::RS_SHOW_THROUGH_5M_MIN_WIDTH),
             &[Current, One, Five]
         );
         assert_eq!(
@@ -76,7 +94,7 @@ mod tests {
                 .iter()
                 .map(|column| column.header())
                 .collect::<Vec<_>>(),
-            ["RS", "1m", "5m"]
+            ["RS", "1m", "5m", "15m", "60m"]
         );
         let values = RelativeStrengthWindows {
             current_pp: Some(1.0),
@@ -90,7 +108,7 @@ mod tests {
                 .iter()
                 .map(|column| column.value(values))
                 .collect::<Vec<_>>(),
-            [Some(1.0), Some(2.0), Some(3.0)]
+            [Some(1.0), Some(2.0), Some(3.0), Some(4.0), Some(5.0)]
         );
     }
 
