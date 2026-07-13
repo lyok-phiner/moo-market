@@ -20,18 +20,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     for item in &groups.groups {
         println!("group={} type={:?}", item.name, item.group_type);
     }
-    let Some(group) = group else {
-        return Ok(());
-    };
-    let name = moo::WatchlistGroupName::new(group.clone())?;
-    let matching: Vec<_> = groups
-        .groups
-        .iter()
-        .filter(|item| item.name == group)
-        .collect();
-    if matching.len() != 1 {
-        return Err(format!("configured custom group match count={}", matching.len()).into());
-    }
+    let configured = group
+        .as_deref()
+        .map(moo::WatchlistGroupName::new)
+        .transpose()?;
+    let resolved =
+        moo::daemon::resolve_watchlist_target_group(&groups.groups, configured.as_ref())?;
+    println!(
+        "custom_group_count={} resolution_source={:?} resolved_group={}",
+        resolved.custom_group_count,
+        resolved.source,
+        resolved.name.as_str()
+    );
+    let name = resolved.name;
     reread(&client, name.clone()).await?;
     if let Some(raw) = value(&args, "--add") {
         let security = parse(&raw)?;

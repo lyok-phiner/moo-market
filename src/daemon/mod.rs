@@ -21,6 +21,7 @@ mod view;
 mod watchlist;
 mod watchlist_cache;
 mod watchlist_custom_groups;
+mod watchlist_group_resolution;
 mod watchlist_ignore;
 mod watchlist_selection;
 mod watchlist_validation;
@@ -50,3 +51,6 @@ pub use subscription_table::{
 };
 pub use view::{MAX_CANDLES_VIEW_LIMIT, MAX_TICKER_VIEW_LIMIT};
 pub use watchlist::CustomGroupCache;
+pub use watchlist_group_resolution::{
+    resolve_watchlist_target_group, ValidatedWatchlistGroup, WatchlistGroupResolutionSource,
+};

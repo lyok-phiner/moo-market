@@ -126,8 +126,22 @@ impl DaemonStartup {
             )
             .await;
 
+        let custom_groups = client
+            .get_watchlist_groups(moo::WatchlistGroupFilter::Custom)
+            .await?
+            .groups;
+        let resolved_group = moo::daemon::resolve_watchlist_target_group(
+            &custom_groups,
+            runtime_config.watchlist_group.as_ref(),
+        )?;
+        tracing::info!(
+            watchlist_group = resolved_group.name.as_str(),
+            resolution_source = ?resolved_group.source,
+            custom_group_count = resolved_group.custom_group_count,
+            "Watchlist target group resolved"
+        );
         service
-            .set_watchlist_group(runtime_config.watchlist_group.clone())
+            .set_watchlist_group(Some(resolved_group.name.clone()))
             .await;
         // Set diagnostic override flags from daemon config for status visibility.
         service
@@ -140,7 +154,7 @@ impl DaemonStartup {
                 ipc_socket_path: runtime_config.ipc_socket_path.display().to_string(),
                 opend_host: opend_config.opend_host.clone(),
                 opend_port: opend_config.opend_port,
-                configured_watchlist_group: runtime_config.watchlist_group.clone(),
+                configured_watchlist_group: Some(resolved_group.name.clone()),
                 config_path: moo::config::resolve_config_path()?
                     .map(|path| path.display().to_string()),
                 startup_feed_force_fail: runtime_config.startup_feed_force_fail,
