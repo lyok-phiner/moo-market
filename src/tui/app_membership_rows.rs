@@ -21,10 +21,12 @@ impl App {
             members = ?symbols.iter().map(crate::api::helpers::format_symbol).collect::<Vec<_>>(),
             watchlist_row_count = rows.len(),
             rows = ?row_symbols,
-            render_wakeup_sent = true,
+            row_cache_generation = snapshot.generation,
+            render_invalidated = true,
             "replacing Watchlist model from authoritative membership"
         );
         if let ScreenState::Loaded { model, .. } = &mut self.state {
+            model.membership_generation = Some(snapshot.generation);
             model.rows = rows;
             model.details = details;
             model.data_state = if symbols.is_empty() {
@@ -34,6 +36,11 @@ impl App {
             };
             model.empty_message = symbols.is_empty().then(|| "No symbols in Watchlist".into());
         }
+        debug_assert!(matches!(
+            &self.state,
+            ScreenState::Loaded { model, .. }
+                if model.membership_generation == Some(snapshot.generation)
+        ));
         self.current_group = Some(snapshot.group_name.as_str().to_string());
         if let Some(index) = selected_symbol
             .as_ref()

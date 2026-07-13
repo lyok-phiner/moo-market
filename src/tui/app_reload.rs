@@ -158,6 +158,7 @@ fn build_pending_live_model(connection_label: &str, load: &TuiMembershipResult) 
         .collect::<Vec<_>>();
 
     LoadedViewModel {
+        membership_generation: None,
         rows,
         details,
         status: crate::tui::model::build_status_summary(connection_label, &load.status),

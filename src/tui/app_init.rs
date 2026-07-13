@@ -81,6 +81,7 @@ impl App {
             membership_generation: 0,
             membership_ttl: DEFAULT_MEMBERSHIP_TTL,
             daemon_status: None,
+            live_session_generation: 0,
         }
     }
 }

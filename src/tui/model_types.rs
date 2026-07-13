@@ -306,6 +306,7 @@ pub struct TuiSecondaryFeedDetail {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoadedViewModel {
+    pub membership_generation: Option<u64>,
     pub rows: Vec<WatchlistTableRow>,
     pub details: Vec<SelectedSymbolDetail>,
     pub status: StatusSummary,

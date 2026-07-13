@@ -26,6 +26,9 @@ impl App {
     }
 
     pub(super) fn restart_live_updates_for_current_model(&mut self) {
+        self.live_session_generation = self.live_session_generation.saturating_add(1);
+        self.data_integrity
+            .begin_session(self.live_session_generation);
         self.live_updates = None;
         let quote_securities = self
             .current_model()
@@ -38,6 +41,7 @@ impl App {
         self.relative_strength
             .request_universe(rs_securities.clone());
         self.live_updates = Some(self.client.start_live_watchlist_updates(
+            self.live_session_generation,
             quote_securities,
             rs_securities,
             self.relative_strength.engine.benchmark.clone(),
@@ -52,6 +56,15 @@ impl App {
         let mut changed = false;
         let mut updates = Vec::new();
         if let Some(live_updates) = &self.live_updates {
+            if live_updates.generation() != self.live_session_generation {
+                tracing::debug!(
+                    event_session_generation = live_updates.generation(),
+                    live_session_generation = self.live_session_generation,
+                    event_disposition = "old_session_dropped",
+                    "dropping obsolete live session"
+                );
+                return changed;
+            }
             loop {
                 match live_updates.try_recv() {
                     Ok(update) => updates.push(update),

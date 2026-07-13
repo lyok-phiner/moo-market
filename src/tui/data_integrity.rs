@@ -19,6 +19,7 @@ pub struct DataIntegrity {
     last_update_time_by_symbol: HashMap<String, String>,
     last_event_at_by_symbol: HashMap<String, Instant>,
     gap_threshold_secs: u64,
+    session_generation: u64,
     integrity_alarm: Option<String>,
 }
 
@@ -31,12 +32,22 @@ impl Default for DataIntegrity {
             last_update_time_by_symbol: HashMap::new(),
             last_event_at_by_symbol: HashMap::new(),
             gap_threshold_secs: DEFAULT_GAP_VIOLATION_SECS,
+            session_generation: 0,
             integrity_alarm: None,
         }
     }
 }
 
 impl DataIntegrity {
+    pub fn begin_session(&mut self, generation: u64) {
+        if self.session_generation != generation {
+            self.session_generation = generation;
+            self.last_price_by_symbol.clear();
+            self.last_update_time_by_symbol.clear();
+            self.last_event_at_by_symbol.clear();
+        }
+    }
+
     /// Check a SymbolView for integrity violations. Returns whether the view caused a change.
     pub fn check(&mut self, view: &SymbolView, now: Instant) -> bool {
         let symbol = crate::api::helpers::format_symbol(&view.symbol);
@@ -146,6 +157,17 @@ mod tests {
             freshness: None,
             warnings: Vec::new(),
         }
+    }
+
+    #[test]
+    fn same_timestamp_new_session_resets_baseline() {
+        let mut state = DataIntegrity::default();
+        let now = Instant::now();
+        state.begin_session(1);
+        state.check(&view("US.AAPL", "100", "t1"), now);
+        state.begin_session(2);
+        assert!(!state.check(&view("US.AAPL", "100", "t1"), now));
+        assert_eq!(state.snapshot().duplicate_events, 0);
     }
 
     #[test]

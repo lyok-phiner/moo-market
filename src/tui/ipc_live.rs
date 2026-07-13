@@ -31,12 +31,16 @@ pub enum TuiLiveUpdate {
 
 #[derive(Debug)]
 pub struct TuiLiveUpdates {
+    generation: u64,
     rx: mpsc::Receiver<TuiLiveUpdate>,
     stop: Arc<AtomicBool>,
     handle: Option<thread::JoinHandle<()>>,
 }
 
 impl TuiLiveUpdates {
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
     pub fn try_recv(&self) -> Result<TuiLiveUpdate, mpsc::TryRecvError> {
         self.rx.try_recv()
     }
@@ -54,6 +58,7 @@ impl Drop for TuiLiveUpdates {
 pub fn start_live_watchlist_updates(
     socket_path: String,
     codec: JsonIpcCodec,
+    session_generation: u64,
     quote_securities: Vec<Security>,
     rs_securities: Vec<Security>,
     benchmark: Security,
@@ -88,6 +93,7 @@ pub fn start_live_watchlist_updates(
         });
     });
     TuiLiveUpdates {
+        generation: session_generation,
         rx,
         stop,
         handle: Some(handle),

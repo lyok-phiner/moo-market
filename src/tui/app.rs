@@ -48,6 +48,7 @@ mod app_rows;
 #[path = "app_status.rs"]
 mod app_status;
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(clippy::large_enum_variant)]
 pub enum ScreenState {
     Loading,
     Loaded {
@@ -96,6 +97,7 @@ pub struct App {
     membership_generation: u64,
     membership_ttl: Duration,
     daemon_status: Option<crate::daemon::DaemonStatus>,
+    live_session_generation: u64,
 }
 impl App {
     pub fn theme(&self) -> &'static TuiTheme {

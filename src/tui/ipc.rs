@@ -143,6 +143,7 @@ impl TuiIpcClient {
     }
     pub fn start_live_watchlist_updates(
         &self,
+        session_generation: u64,
         quote_securities: Vec<Security>,
         rs_securities: Vec<Security>,
         benchmark: Security,
@@ -150,6 +151,7 @@ impl TuiIpcClient {
         ipc_live::start_live_watchlist_updates(
             self.socket_path.clone(),
             self.codec,
+            session_generation,
             quote_securities,
             rs_securities,
             benchmark,

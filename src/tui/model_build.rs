@@ -45,6 +45,7 @@ pub fn build_loaded_model(
     };
 
     LoadedViewModel {
+        membership_generation: None,
         rows,
         details,
         status: build_status_summary(connection_label, status),
