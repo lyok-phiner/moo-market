@@ -235,13 +235,13 @@ mod tests {
                 RiseFallRange {
                     range_type: RiseFallDistributionType::NegativeInfinity,
                     left_border: None,
-                    right_border: Some(-700),
+                    right_border: Some(-7),
                     stock_count: 42,
                 },
                 RiseFallRange {
                     range_type: RiseFallDistributionType::NormalRange,
-                    left_border: Some(-700),
-                    right_border: Some(-500),
+                    left_border: Some(-7),
+                    right_border: Some(-5),
                     stock_count: 86,
                 },
                 RiseFallRange {
@@ -252,13 +252,13 @@ mod tests {
                 },
                 RiseFallRange {
                     range_type: RiseFallDistributionType::NormalRange,
-                    left_border: Some(500),
-                    right_border: Some(700),
+                    left_border: Some(5),
+                    right_border: Some(7),
                     stock_count: 55,
                 },
                 RiseFallRange {
                     range_type: RiseFallDistributionType::PositiveInfinity,
-                    left_border: Some(700),
+                    left_border: Some(7),
                     right_border: None,
                     stock_count: 20,
                 },
@@ -292,7 +292,7 @@ mod tests {
         let neg = RiseFallRange {
             range_type: RiseFallDistributionType::NegativeInfinity,
             left_border: None,
-            right_border: Some(-700),
+            right_border: Some(-7),
             stock_count: 1,
         };
         let zero = RiseFallRange {
@@ -303,7 +303,7 @@ mod tests {
         };
         let pos = RiseFallRange {
             range_type: RiseFallDistributionType::PositiveInfinity,
-            left_border: Some(700),
+            left_border: Some(7),
             right_border: None,
             stock_count: 1,
         };

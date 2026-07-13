@@ -197,7 +197,7 @@ pub fn format_range_label(range: &RiseFallRange) -> String {
 fn format_border_value(border: Option<i32>) -> String {
     match border {
         Some(val) => {
-            let pct = val as f64 / 100.0;
+            let pct = val as f64;
             if pct == 0.0 {
                 "0".to_string()
             } else if pct > 0.0 {
@@ -272,25 +272,20 @@ mod tests {
                 r(
                     RiseFallDistributionType::NegativeInfinity,
                     None,
-                    Some(-700),
+                    Some(-7),
                     42,
                 ),
                 r(
                     RiseFallDistributionType::NormalRange,
-                    Some(-700),
-                    Some(-500),
+                    Some(-7),
+                    Some(-5),
                     86,
                 ),
                 r(RiseFallDistributionType::NormalRange, Some(0), Some(0), 100),
-                r(
-                    RiseFallDistributionType::NormalRange,
-                    Some(500),
-                    Some(700),
-                    55,
-                ),
+                r(RiseFallDistributionType::NormalRange, Some(5), Some(7), 55),
                 r(
                     RiseFallDistributionType::PositiveInfinity,
-                    Some(700),
+                    Some(7),
                     None,
                     20,
                 ),
@@ -343,11 +338,11 @@ mod tests {
     fn format_range_labels() {
         use RiseFallDistributionType::*;
         assert_eq!(
-            super::format_range_label(&r(NegativeInfinity, None, Some(-700), 1)),
+            super::format_range_label(&r(NegativeInfinity, None, Some(-7), 1)),
             "<-7%"
         );
         assert_eq!(
-            super::format_range_label(&r(PositiveInfinity, Some(700), None, 1)),
+            super::format_range_label(&r(PositiveInfinity, Some(7), None, 1)),
             ">+7%"
         );
         assert_eq!(
@@ -355,7 +350,7 @@ mod tests {
             "0%"
         );
         assert_eq!(
-            super::format_range_label(&r(NormalRange, Some(-700), Some(-500), 1)),
+            super::format_range_label(&r(NormalRange, Some(-7), Some(-5), 1)),
             "-7~-5%"
         );
     }
