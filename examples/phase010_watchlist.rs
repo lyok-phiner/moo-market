@@ -35,11 +35,6 @@ async fn run_direct_opend() -> Result<(), Box<dyn std::error::Error>> {
         );
         println!("items={items:#?}");
     }
-    if std::env::var("MOO_ENABLE_WATCHLIST_WRITE").as_deref() == Ok("true")
-        && std::env::var("MOO_PHASE010_TEST_WATCHLIST_WRITE").as_deref() == Ok("true")
-    {
-        println!("watchlist write test env is enabled, but no default mutation is performed");
-    }
     Ok(())
 }
 

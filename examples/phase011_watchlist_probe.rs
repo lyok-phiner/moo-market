@@ -63,16 +63,5 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    println!("\n=== Write disabled check ===");
-    let write_enabled = std::env::var("MOO_ENABLE_WATCHLIST_WRITE").as_deref() == Ok("true");
-    let test_write = std::env::var("MOO_PHASE011_TEST_WATCHLIST_WRITE").as_deref() == Ok("true");
-    if write_enabled && test_write {
-        let group_name = std::env::var("MOO_PHASE011_TEST_GROUP").unwrap_or_else(|_| "Test".into());
-        println!("Write is enabled (be careful!), test_group={group_name}");
-        println!("No actual modify performed");
-    } else {
-        println!("Watchlist write is disabled (default safe mode)");
-    }
-
     Ok(())
 }

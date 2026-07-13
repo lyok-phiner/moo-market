@@ -21,22 +21,16 @@ use crate::{
 use super::DaemonService;
 
 impl DaemonService {
-    pub async fn set_watchlist_write_enabled(&self, enabled: bool) {
-        self.inner.lock().await.enable_watchlist_write = enabled;
-    }
-
     pub async fn configure_watchlist(
         &self,
         groups: WatchlistGroupSelection,
         max_groups: usize,
-        write_enabled: bool,
         mode: WatchlistBootstrapMode,
         custom_group_cache_ttl_ms: u64,
     ) {
         let mut inner = self.inner.lock().await;
         inner.watchlist_groups = groups;
         inner.watchlist_max_groups = max_groups;
-        inner.enable_watchlist_write = write_enabled;
         inner.watchlist_bootstrap_mode = mode;
         inner.custom_group_cache_ttl = Duration::from_millis(custom_group_cache_ttl_ms);
     }
@@ -182,12 +176,6 @@ impl DaemonService {
         _max_groups: usize,
         _mode: WatchlistBootstrapMode,
     ) -> Result<WatchlistSnapshot, MooError> {
-        if !self.inner.lock().await.enable_watchlist_write {
-            return Err(MooError::InvalidConfig(
-                "MOO_ENABLE_WATCHLIST_WRITE is false; refusing to modify server-side watchlist"
-                    .to_string(),
-            ));
-        }
         modify_watchlist(self.client.as_ref(), group_name, op, securities).await?;
         self.refresh_watchlist_runtime().await?;
         Ok(self.watchlist_snapshot().await)
@@ -216,12 +204,6 @@ impl DaemonService {
         group_name: &str,
         symbols: Vec<Security>,
     ) -> Result<CustomGroupMutationResult, MooError> {
-        if !self.inner.lock().await.enable_watchlist_write {
-            return Err(MooError::InvalidConfig(
-                "MOO_ENABLE_WATCHLIST_WRITE is false; refusing to modify server-side watchlist"
-                    .to_string(),
-            ));
-        }
         let result = add_symbols_to_custom_group(self.client.as_ref(), group_name, symbols).await?;
         // Refresh internal watchlist snapshot and run market-state-gated refresh
         self.refresh_watchlist_runtime().await?;
@@ -233,12 +215,6 @@ impl DaemonService {
         group_name: &str,
         symbols: Vec<Security>,
     ) -> Result<CustomGroupMutationResult, MooError> {
-        if !self.inner.lock().await.enable_watchlist_write {
-            return Err(MooError::InvalidConfig(
-                "MOO_ENABLE_WATCHLIST_WRITE is false; refusing to modify server-side watchlist"
-                    .to_string(),
-            ));
-        }
         let result =
             remove_symbols_from_custom_group(self.client.as_ref(), group_name, symbols).await?;
         // Refresh internal watchlist snapshot and run market-state-gated refresh
@@ -251,12 +227,6 @@ impl DaemonService {
         group_name: &str,
         symbols: Vec<Security>,
     ) -> Result<CustomGroupSetResult, MooError> {
-        if !self.inner.lock().await.enable_watchlist_write {
-            return Err(MooError::InvalidConfig(
-                "MOO_ENABLE_WATCHLIST_WRITE is false; refusing to modify server-side watchlist"
-                    .to_string(),
-            ));
-        }
         self.validate_custom_group_cached(group_name, false).await?;
         set_custom_group_symbols_without_validation(self.client.as_ref(), group_name, symbols).await
     }

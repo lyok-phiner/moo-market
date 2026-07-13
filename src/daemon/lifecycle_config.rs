@@ -43,7 +43,6 @@ pub struct DaemonRuntimeConfig {
     pub bootstrap_source: BootstrapSource,
     pub watchlist_groups: WatchlistGroupSelection,
     pub watchlist_max_groups: usize,
-    pub enable_watchlist_write: bool,
     pub watchlist_bootstrap_mode: WatchlistBootstrapMode,
     pub watchlist_group: Option<crate::WatchlistGroupName>,
     pub custom_group_cache_ttl_ms: u64,
@@ -71,7 +70,6 @@ impl Default for DaemonRuntimeConfig {
             bootstrap_source: BootstrapSource::Watchlist,
             watchlist_groups: WatchlistGroupSelection::All,
             watchlist_max_groups: 10,
-            enable_watchlist_write: false,
             watchlist_bootstrap_mode: WatchlistBootstrapMode::CustomGroupsOnly,
             watchlist_group: None,
             custom_group_cache_ttl_ms: 30_000,
@@ -97,7 +95,6 @@ impl DaemonRuntimeConfig {
     pub const BOOTSTRAP_SOURCE_ENV: &'static str = "MOO_BOOTSTRAP_SOURCE";
     pub const WATCHLIST_GROUPS_ENV: &'static str = "MOO_WATCHLIST_GROUPS";
     pub const WATCHLIST_MAX_GROUPS_ENV: &'static str = "MOO_WATCHLIST_MAX_GROUPS";
-    pub const ENABLE_WATCHLIST_WRITE_ENV: &'static str = "MOO_ENABLE_WATCHLIST_WRITE";
     pub const BOOTSTRAP_MODE_ENV: &'static str = "MOO_WATCHLIST_BOOTSTRAP_MODE";
     pub const CUSTOM_GROUP_CACHE_TTL_ENV: &'static str = "MOO_CUSTOM_GROUP_CACHE_TTL_MS";
     pub const BASIC_QUOTE_UNSUB_DELAY_ENV: &'static str = "MOO_BASIC_QUOTE_UNSUB_DELAY_MS";
@@ -185,10 +182,6 @@ impl DaemonRuntimeConfig {
                     Self::WATCHLIST_MAX_GROUPS_ENV
                 )));
             }
-        }
-        if let Ok(enabled) = std::env::var(Self::ENABLE_WATCHLIST_WRITE_ENV) {
-            config.enable_watchlist_write =
-                parse_bool_env(Self::ENABLE_WATCHLIST_WRITE_ENV, &enabled)?;
         }
         if let Ok(mode) = std::env::var(Self::BOOTSTRAP_MODE_ENV) {
             config.watchlist_bootstrap_mode = parse_bootstrap_mode(&mode)?;

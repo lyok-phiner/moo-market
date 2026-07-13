@@ -11,10 +11,5 @@ pub(super) fn validate_watchlist(config: &DaemonConfig) -> Result<(), MooError> 
         crate::WatchlistGroupName::new(group.trim())
             .map_err(|_| MooError::InvalidConfig("daemon.watchlist_group is not valid".into()))?;
     }
-    if config.enable_watchlist_write && config.watchlist_group.is_none() {
-        return Err(MooError::InvalidConfig(
-            "Watchlist writes are enabled but no watchlist group is configured. Set [daemon].watchlist_group in TOML or MOO_WATCHLIST_GROUP.".into(),
-        ));
-    }
     Ok(())
 }

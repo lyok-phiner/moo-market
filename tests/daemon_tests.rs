@@ -4337,31 +4337,6 @@ fn market_data_feed_nested_kline_is_serializable_and_hashable() {
 }
 
 #[tokio::test]
-async fn watchlist_write_disabled_blocks_modify() {
-    let fake = Arc::new(FakeQuoteClient::default());
-    let service = DaemonService::with_quote_client(
-        fake.clone(),
-        std::env::temp_dir(),
-        Duration::from_secs(60),
-    );
-
-    let err = service
-        .modify_watchlist(
-            "Tech",
-            WatchlistModifyOp::Add,
-            vec![us_aapl()],
-            &WatchlistGroupSelection::All,
-            10,
-            WatchlistBootstrapMode::AllGroupOnly,
-        )
-        .await
-        .unwrap_err();
-
-    assert!(err.to_string().contains("MOO_ENABLE_WATCHLIST_WRITE"));
-    assert_eq!(fake.modify_call_count().await, 0);
-}
-
-#[tokio::test]
 async fn subscribe_and_get_snapshot_do_not_modify_watchlist() {
     let fake = Arc::new(FakeQuoteClient::default());
     let temp_path = std::env::temp_dir().join(format!(

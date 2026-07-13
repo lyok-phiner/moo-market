@@ -208,14 +208,6 @@ impl App {
             );
             return;
         };
-        if !status.diagnostics.watchlist_write_enabled {
-            self.publish_status(
-                UiMessageSeverity::Warning,
-                UiMessageSource::WatchlistMutation,
-                "Watchlist writes are disabled".into(),
-            );
-            return;
-        }
         let group_name = match self.membership.mutation_group() {
             Ok(group) => group.clone(),
             Err(error) => {

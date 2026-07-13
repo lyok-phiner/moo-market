@@ -76,7 +76,6 @@ Limitations: US-only, no holidays, no DST, fixed hours.
 | Subscription state path | Config | Yes (MOO_SUBSCRIPTION_STATE_PATH) | No | Default data/subscriptions.json |
 | Watchlist bootstrap mode | Config | Yes (MOO_WATCHLIST_BOOTSTRAP_MODE) | No | Default CustomGroupsOnly |
 | Watchlist groups filter | Config | Yes (MOO_WATCHLIST_GROUPS) | No | Default All |
-| Watchlist write enabled | Config | Yes (MOO_ENABLE_WATCHLIST_WRITE) | No | Default false |
 | Custom group cache TTL | Config | Yes (MOO_CUSTOM_GROUP_CACHE_TTL_MS) | No | Default 30000 |
 | Market code | Config | Implicit (US-only) | Scaffold | Future: configurable |
 | Market timezone | Policy | Implicit (ET, -5) | Scaffold | MarketSessionPolicy |

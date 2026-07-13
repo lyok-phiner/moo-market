@@ -318,7 +318,6 @@ pub struct DaemonDiagnosticsStatus {
     pub ipc_socket_path: String,
     pub opend_host: String,
     pub opend_port: u16,
-    pub watchlist_write_enabled: bool,
     pub configured_watchlist_group: Option<crate::WatchlistGroupName>,
     pub config_path: Option<String>,
     /// Whether MOO_STARTUP_FEED_FORCE_FAIL was enabled at startup.
