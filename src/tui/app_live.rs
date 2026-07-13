@@ -138,13 +138,21 @@ impl App {
             TuiLiveUpdate::InitialSymbolView(view) => {
                 let now = Instant::now();
                 self.live_event_diagnostics.record_symbol_view(&view, now);
-                self.data_integrity.check_initial(&view, now);
+                if self.membership_view(&view.symbol)
+                    == crate::tui::watchlist_membership::MembershipView::Member
+                {
+                    self.data_integrity.check_initial(&view, now);
+                }
                 self.apply_symbol_view_update(&view)
             }
             TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(view)) => {
                 let now = Instant::now();
                 self.live_event_diagnostics.record_symbol_view(&view, now);
-                self.data_integrity.check(&view, now);
+                if self.membership_view(&view.symbol)
+                    == crate::tui::watchlist_membership::MembershipView::Member
+                {
+                    self.data_integrity.check(&view, now);
+                }
                 self.apply_symbol_view_update(&view)
             }
             TuiLiveUpdate::KlineHistory(results) => self.relative_strength.ingest_results(results),
