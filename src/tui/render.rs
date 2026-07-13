@@ -17,11 +17,56 @@ const LAST_WIDTH: usize = 10;
 const CHANGE_RATE_WIDTH: usize = 10;
 const SYMBOL_MIN_WIDTH: u16 = 14;
 const RS_COLUMN_WIDTH: u16 = 7;
-const RS_SHOW_CURRENT_MIN_WIDTH: u16 = 55;
-const RS_SHOW_CURRENT_5M_MIN_WIDTH: u16 = 62;
-const RS_SHOW_CURRENT_5M_15M_MIN_WIDTH: u16 = 69;
-const RS_SHOW_CURRENT_5M_15M_60M_MIN_WIDTH: u16 = 76;
-const RS_SHOW_ALL_MIN_WIDTH: u16 = 83;
+const RS_SHOW_CURRENT_MIN_WIDTH: u16 = required_watchlist_width(1);
+const RS_SHOW_CURRENT_5M_MIN_WIDTH: u16 = required_watchlist_width(2);
+const RS_SHOW_CURRENT_5M_15M_MIN_WIDTH: u16 = required_watchlist_width(3);
+const RS_SHOW_CURRENT_5M_15M_60M_MIN_WIDTH: u16 = required_watchlist_width(4);
+const TABLE_BORDER_WIDTH: u16 = 2;
+const TABLE_COLUMN_SPACING: u16 = 1;
+const TOP50_MIN_WIDTH: u16 = 55;
+const RS_SHOW_ALL_MIN_WIDTH: u16 = required_watchlist_width(5);
+
+const fn required_watchlist_width(rs_column_count: u16) -> u16 {
+    let fixed_widths = SELECTION_MARKER_WIDTH as u16
+        + 2
+        + SYMBOL_MIN_WIDTH
+        + LAST_WIDTH as u16
+        + CHANGE_RATE_WIDTH as u16;
+    let column_count = 5 + rs_column_count;
+    TABLE_BORDER_WIDTH
+        + fixed_widths
+        + rs_column_count * RS_COLUMN_WIDTH
+        + (column_count - 1) * TABLE_COLUMN_SPACING
+}
+
+fn main_panel_rects(area: ratatui::layout::Rect) -> (ratatui::layout::Rect, ratatui::layout::Rect) {
+    if area.width >= TOP50_MIN_WIDTH.saturating_add(RS_SHOW_ALL_MIN_WIDTH) {
+        let chunks = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([
+                Constraint::Min(TOP50_MIN_WIDTH),
+                Constraint::Length(RS_SHOW_ALL_MIN_WIDTH),
+            ])
+            .split(area);
+        (chunks[0], chunks[1])
+    } else if area.width >= 90 {
+        let watchlist_width = area.width.saturating_sub(TOP50_MIN_WIDTH).max(1);
+        let chunks = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([
+                Constraint::Min(TOP50_MIN_WIDTH),
+                Constraint::Length(watchlist_width),
+            ])
+            .split(area);
+        (chunks[0], chunks[1])
+    } else {
+        let chunks = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([Constraint::Percentage(40), Constraint::Percentage(60)])
+            .split(area);
+        (chunks[0], chunks[1])
+    }
+}
 pub fn draw(frame: &mut Frame<'_>, app: &App) {
     let mut constraints = Vec::new();
     if app.picker_open() {
@@ -132,18 +177,8 @@ fn render_loaded_content(
     model: &super::model::LoadedViewModel,
     area: ratatui::layout::Rect,
 ) {
-    let upper_chunks = if area.width >= 90 {
-        Layout::default()
-            .direction(Direction::Horizontal)
-            .constraints([Constraint::Percentage(60), Constraint::Percentage(40)])
-            .split(area)
-    } else {
-        Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([Constraint::Percentage(60), Constraint::Percentage(40)])
-            .split(area)
-    };
-    let rs_columns = watchlist_rs_columns(upper_chunks[0].width);
+    let (rank_rect, watchlist_rect) = main_panel_rects(area);
+    let rs_columns = watchlist_rs_columns(watchlist_rect.width);
     if let Some(message) = &model.empty_message {
         let empty = Paragraph::new(message.as_str()).block(
             Block::default()
@@ -151,7 +186,7 @@ fn render_loaded_content(
                 .borders(Borders::ALL)
                 .border_style(panel_border_style(app, MainPanelFocus::Watchlist)),
         );
-        frame.render_widget(empty, upper_chunks[0]);
+        frame.render_widget(empty, watchlist_rect);
     } else {
         let mut header_cells = vec![
             Cell::from(""),
@@ -221,9 +256,35 @@ fn render_loaded_content(
                 .borders(Borders::ALL)
                 .border_style(panel_border_style(app, MainPanelFocus::Watchlist)),
         );
-        frame.render_widget(table, upper_chunks[0]);
+        frame.render_widget(table, watchlist_rect);
     }
-    render_rank::render_rank_panel(frame, app, upper_chunks[1]);
+    render_rank::render_rank_panel(frame, app, rank_rect);
+}
+
+#[cfg(test)]
+mod panel_layout_tests {
+    use super::*;
+    use ratatui::layout::Rect;
+
+    #[test]
+    fn wide_layout_puts_top50_left_and_fits_full_watchlist_right() {
+        let area = Rect::new(0, 0, 160, 30);
+        let (rank, watchlist) = main_panel_rects(area);
+        assert_eq!(rank.x, 0);
+        assert_eq!(watchlist.x, rank.width);
+        assert_eq!(watchlist.width, RS_SHOW_ALL_MIN_WIDTH);
+        assert_eq!(rank.width + watchlist.width, area.width);
+        assert_eq!(watchlist_rs_columns(watchlist.width).len(), 5);
+    }
+
+    #[test]
+    fn narrow_layout_is_safe_and_uses_existing_column_degradation() {
+        let area = Rect::new(0, 0, 100, 30);
+        let (rank, watchlist) = main_panel_rects(area);
+        assert_eq!(rank.width + watchlist.width, area.width);
+        assert!(rank.width >= TOP50_MIN_WIDTH);
+        assert!(watchlist_rs_columns(watchlist.width).len() < 5);
+    }
 }
 
 fn panel_border_style(app: &App, focus: MainPanelFocus) -> Style {

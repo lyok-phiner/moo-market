@@ -64,19 +64,31 @@ mod tests {
     fn width_degradation_prioritizes_current_then_five_fifteen_sixty() {
         use RsWindowColumn::*;
         assert_eq!(
-            watchlist_rs_columns(83),
+            watchlist_rs_columns(super::super::RS_SHOW_ALL_MIN_WIDTH),
             &[Current, One, Five, Fifteen, Sixty]
         );
-        assert_eq!(watchlist_rs_columns(76), &[Current, Five, Fifteen, Sixty]);
-        assert_eq!(watchlist_rs_columns(69), &[Current, Five, Fifteen]);
-        assert_eq!(watchlist_rs_columns(62), &[Current, Five]);
-        assert_eq!(watchlist_rs_columns(55), &[Current]);
-        assert!(watchlist_rs_columns(54).is_empty());
+        assert_eq!(
+            watchlist_rs_columns(super::super::RS_SHOW_CURRENT_5M_15M_60M_MIN_WIDTH),
+            &[Current, Five, Fifteen, Sixty]
+        );
+        assert_eq!(
+            watchlist_rs_columns(super::super::RS_SHOW_CURRENT_5M_15M_MIN_WIDTH),
+            &[Current, Five, Fifteen]
+        );
+        assert_eq!(
+            watchlist_rs_columns(super::super::RS_SHOW_CURRENT_5M_MIN_WIDTH),
+            &[Current, Five]
+        );
+        assert_eq!(
+            watchlist_rs_columns(super::super::RS_SHOW_CURRENT_MIN_WIDTH),
+            &[Current]
+        );
+        assert!(watchlist_rs_columns(super::super::RS_SHOW_CURRENT_MIN_WIDTH - 1).is_empty());
     }
 
     #[test]
     fn headers_and_values_follow_required_order() {
-        let columns = watchlist_rs_columns(83);
+        let columns = watchlist_rs_columns(super::super::RS_SHOW_ALL_MIN_WIDTH);
         assert_eq!(
             columns
                 .iter()
