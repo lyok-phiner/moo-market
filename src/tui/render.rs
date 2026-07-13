@@ -144,13 +144,15 @@ fn render_main_content(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::
     let core_panel_h = render_core_symbols::panel_height(!app.core_symbols().is_empty());
 
     // Determine if we have room for the market breadth panel
-    let breadth_height = if area.height >= crate::tui::market_breadth::BREADTH_PANEL_HEIGHT + 3
-        && area.width >= render_market_breadth::BREADTH_MIN_WIDTH
-    {
-        crate::tui::market_breadth::BREADTH_PANEL_HEIGHT
-    } else {
-        0
-    };
+    let breadth_height =
+        if area.height >= 13 && area.width >= render_market_breadth::BREADTH_MIN_WIDTH {
+            crate::tui::market_breadth::BREADTH_PANEL_HEIGHT
+        } else if area.height >= 3 && area.width < render_market_breadth::BREADTH_MIN_WIDTH {
+            // Room for the hidden message
+            1
+        } else {
+            0
+        };
 
     let remaining = area
         .height
@@ -192,17 +194,23 @@ fn render_main_content(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::
         ScreenState::Loaded { model, .. } => render_loaded_content(frame, app, model, content_area),
     }
 
-    // Render market breadth panel if we have room
+    // Render market breadth panel or hidden-message strip
     if breadth_height > 0 && chunks.len() > 2 {
         let breadth_area = chunks[2];
-        if !render_market_breadth::render_market_breadth_panel(
+        if breadth_height < crate::tui::market_breadth::BREADTH_PANEL_HEIGHT {
+            // Narrow terminal: render hidden message
+            let msg = ratatui::widgets::Paragraph::new(
+                crate::tui::market_breadth::BREADTH_HIDDEN_MESSAGE,
+            )
+            .style(app.theme().pending_style());
+            frame.render_widget(msg, breadth_area);
+        } else if !render_market_breadth::render_market_breadth_panel(
             frame,
             breadth_area,
             app.market_breadth(),
             app.theme(),
         ) {
-            // Panel decided not to render (e.g. too narrow) — this shouldn't happen
-            // since we already check width above, but handle gracefully.
+            // Panel self-rejected — shouldn't happen here
         }
     }
 }
