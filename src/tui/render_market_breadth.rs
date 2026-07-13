@@ -25,7 +25,7 @@ pub const BREADTH_PERCENT_WIDTH: u16 = 38;
 const LABEL_WIDTH: usize = 8;
 const COUNT_WIDTH: usize = 5;
 const PERCENT_WIDTH: usize = 7;
-pub(super) const BAR_CHAR: &str = "█";
+const FULL_BLOCK: char = '█';
 
 pub(super) fn range_color(theme: &TuiTheme, range: &crate::RiseFallRange) -> ratatui::style::Color {
     match range.range_type {
@@ -54,16 +54,42 @@ pub(super) fn range_color(theme: &TuiTheme, range: &crate::RiseFallRange) -> rat
     }
 }
 
-/// Compute bar length for a bucket given total population and available width.
-pub(super) fn bar_length(count: u64, total: u64, available_width: usize) -> usize {
-    if total == 0 || available_width == 0 {
+/// Compute the total rendered eighth-cells on the shared total-market scale.
+pub(super) fn breadth_bar_eighths(count: u64, total: u64, bar_width: usize) -> usize {
+    if count == 0 || total == 0 || bar_width == 0 {
         return 0;
     }
-    count
-        .saturating_mul(available_width as u64)
-        .checked_div(total)
+    let maximum = bar_width.saturating_mul(8);
+    let calculated = (count as u128)
+        .saturating_mul(maximum as u128)
+        .checked_div(total as u128)
         .unwrap_or(0)
-        .min(available_width as u64) as usize
+        .min(maximum as u128) as usize;
+    calculated.max(1)
+}
+
+pub(super) fn eighth_char(remainder: usize) -> Option<char> {
+    match remainder {
+        1 => Some('▏'),
+        2 => Some('▎'),
+        3 => Some('▍'),
+        4 => Some('▌'),
+        5 => Some('▋'),
+        6 => Some('▊'),
+        7 => Some('▉'),
+        _ => None,
+    }
+}
+
+pub(super) fn breadth_bar(count: u64, total: u64, bar_width: usize) -> String {
+    let eighths = breadth_bar_eighths(count, total, bar_width);
+    let full_cells = eighths / 8;
+    let remainder = eighths % 8;
+    let mut bar = FULL_BLOCK.to_string().repeat(full_cells);
+    if let Some(partial) = eighth_char(remainder) {
+        bar.push(partial);
+    }
+    bar
 }
 
 fn semantic_order_key(
@@ -120,8 +146,7 @@ pub(super) fn build_breadth_lines<'a>(
             let label = format_range_label(r);
             let color = range_color(theme, r);
             let count = r.stock_count;
-            let blen = bar_length(count, total, bar_width);
-            let bar = BAR_CHAR.repeat(blen);
+            let bar = breadth_bar(count, total, bar_width);
             let pct_text = if show_percent {
                 match percentages
                     .get(source_index)

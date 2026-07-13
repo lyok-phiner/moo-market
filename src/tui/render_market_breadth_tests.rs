@@ -57,30 +57,64 @@ fn sample_snapshot() -> MarketBreadthSnapshot {
 }
 
 #[test]
-fn bar_length_uses_share_of_total() {
-    // 100 / 303 ≈ 33%, width=10 → floor(3.3) = 3
-    assert_eq!(bar_length(100, 303, 10), 3);
-    // The largest bucket is not normalized to full width.
-    assert_eq!(bar_length(100, 303, 20), 6);
-    // 303 / 303 = 100%, width=10 → 10
-    assert_eq!(bar_length(303, 303, 10), 10);
-    // 0 / 303 = 0%, width=10 → 0
-    assert_eq!(bar_length(0, 303, 10), 0);
+fn fractional_glyph_mapping_is_exact() {
+    assert_eq!(eighth_char(0), None);
+    assert_eq!(eighth_char(1), Some('▏'));
+    assert_eq!(eighth_char(2), Some('▎'));
+    assert_eq!(eighth_char(3), Some('▍'));
+    assert_eq!(eighth_char(4), Some('▌'));
+    assert_eq!(eighth_char(5), Some('▋'));
+    assert_eq!(eighth_char(6), Some('▊'));
+    assert_eq!(eighth_char(7), Some('▉'));
+    assert_eq!(eighth_char(8), None);
 }
 
 #[test]
-fn bar_length_zero_total_no_panic() {
-    assert_eq!(bar_length(42, 0, 10), 0);
+fn exact_eighths_and_combined_bars_render_correctly() {
+    for (count, expected) in [
+        (1, "▏"),
+        (2, "▎"),
+        (3, "▍"),
+        (4, "▌"),
+        (5, "▋"),
+        (6, "▊"),
+        (7, "▉"),
+        (8, "█"),
+        (11, "█▍"),
+    ] {
+        assert_eq!(breadth_bar(count, 64, 8), expected);
+    }
 }
 
 #[test]
-fn bar_length_50_percent_fills_half() {
-    assert_eq!(bar_length(50, 100, 10), 5);
+fn zero_count_and_zero_total_render_no_bar() {
+    assert_eq!(breadth_bar(0, 100, 12), "");
+    assert_eq!(breadth_bar(42, 0, 12), "");
+    assert_eq!(breadth_bar_eighths(0, 100, 12), 0);
+    assert_eq!(breadth_bar_eighths(42, 0, 12), 0);
 }
 
 #[test]
-fn bar_length_100_percent_fills_all() {
-    assert_eq!(bar_length(100, 100, 10), 10);
+fn tiny_non_zero_bucket_gets_minimum_visible_eighth() {
+    assert_eq!(breadth_bar_eighths(1, u64::MAX, 1), 1);
+    assert_eq!(breadth_bar(1, u64::MAX, 1), "▏");
+}
+
+#[test]
+fn total_market_scaling_half_full_and_largest_below_full() {
+    assert_eq!(breadth_bar(50, 100, 12), "██████");
+    assert_eq!(breadth_bar(100, 100, 12), "████████████");
+    assert_eq!(breadth_bar(99, 100, 12), "███████████▉");
+}
+
+#[test]
+fn malformed_and_overflowing_inputs_clamp_safely() {
+    assert_eq!(breadth_bar(200, 100, 4), "████");
+    assert_eq!(
+        breadth_bar_eighths(u64::MAX, 1, usize::MAX / 8),
+        (usize::MAX / 8) * 8
+    );
+    assert_eq!(breadth_bar_eighths(u64::MAX, u64::MAX, 12), 96);
 }
 
 #[test]
@@ -152,7 +186,7 @@ fn arbitrary_incoming_order_is_corrected_with_values_attached() {
     assert_eq!(line_labels(&lines), vec![">+7%", "+3~+5%", "0%", "-3~0%"]);
     assert!(lines[0].spans[2].content.contains("40"));
     assert!(lines[0].spans[3].content.contains("40.0%"));
-    assert_eq!(lines[0].spans[1].content.matches(BAR_CHAR).count(), 7);
+    assert_eq!(lines[0].spans[1].content.trim_end(), "███████▏");
     assert!(lines[3].spans[2].content.contains("10"));
     assert!(lines[3].spans[3].content.contains("10.0%"));
 }
@@ -200,10 +234,9 @@ fn zero_count_bucket_has_empty_bar() {
     let pcts = calculate_percentages(&snap);
     let theme = test_theme();
     let lines = build_breadth_lines(&snap, &pcts, theme, 40);
-    // The reserved bar field contains no block characters for a zero count.
     let bar_span = &lines[0].spans[1];
     assert!(
-        !bar_span.content.contains(BAR_CHAR),
+        bar_span.content.trim().is_empty(),
         "zero-count bar should be empty"
     );
 }
@@ -251,6 +284,43 @@ fn percentage_hidden_when_narrow() {
     assert!(!lines[0].spans[1].content.is_empty());
 }
 
+#[test]
+fn fractional_bar_uses_the_same_semantic_style_as_its_row() {
+    let ranges = [
+        RiseFallRange {
+            range_type: RiseFallDistributionType::PositiveInfinity,
+            left_border: Some(7),
+            right_border: None,
+            stock_count: 1,
+        },
+        RiseFallRange {
+            range_type: RiseFallDistributionType::NormalRange,
+            left_border: Some(0),
+            right_border: Some(0),
+            stock_count: 1,
+        },
+        RiseFallRange {
+            range_type: RiseFallDistributionType::NegativeInfinity,
+            left_border: None,
+            right_border: Some(-7),
+            stock_count: 1,
+        },
+    ];
+    let snap = MarketBreadthSnapshot {
+        ranges: ranges.to_vec(),
+        total_count: 1_000,
+        ..sample_snapshot()
+    };
+    let percentages = calculate_percentages(&snap);
+    let lines = build_breadth_lines(&snap, &percentages, test_theme(), 40);
+    for line in &lines {
+        assert_eq!(line.spans[1].content.trim(), "▏");
+    }
+    assert_eq!(lines[0].spans[1].style.fg, Some(test_theme().positive));
+    assert_eq!(lines[1].spans[1].style.fg, Some(test_theme().neutral));
+    assert_eq!(lines[2].spans[1].style.fg, Some(test_theme().negative));
+}
+
 fn rendered(workflow: &MarketBreadthWorkflow, width: u16, height: u16) -> String {
     let backend = TestBackend::new(width, height);
     let mut terminal = Terminal::new(backend).expect("terminal");
@@ -269,7 +339,7 @@ fn rendered(workflow: &MarketBreadthWorkflow, width: u16, height: u16) -> String
 }
 
 #[test]
-fn render_buffer_contains_vertical_rows_local_title_and_exact_bar_lengths() {
+fn render_buffer_contains_vertical_rows_local_title_and_exact_fractional_bars() {
     let snapshot = MarketBreadthSnapshot {
         ranges: vec![
             RiseFallRange {
@@ -339,8 +409,9 @@ fn newer_snapshot_replaces_old_counts_bars_and_percentages() {
     workflow.received_at_label = "10:14:48".into();
     let after = rendered(&workflow, BREADTH_PREFERRED_WIDTH, 9);
     assert!(after.contains("10:14:48"));
-    assert!(after.contains(" 1   0.4%"));
+    assert!(after.contains("▏                       1   0.4%"));
     assert!(!after.contains("13.9%"));
+    assert!(!after.contains("██▋                  42  13.9%"));
     assert!(after.find(">+7%").unwrap() < after.find("<-7%").unwrap());
 }
 
