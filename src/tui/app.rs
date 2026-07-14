@@ -218,6 +218,7 @@ impl App {
         self.load_initial();
         loop {
             self.sync_status_to_last_error(Instant::now());
+            self.clear_expired_status(Instant::now());
             self.drain_membership_refresh();
             self.drain_live_updates();
             terminal.draw(|frame| render::draw(frame, self))?;

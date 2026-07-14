@@ -1,4 +1,9 @@
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::{
+    style::{Color, Modifier, Style},
+    text::{Line, Span},
+};
+
+use crate::tui::status_arbitration::UiMessageSeverity;
 
 use crate::tui::{app::App, price_flash::PriceFlashDirection, theme};
 
@@ -62,30 +67,30 @@ pub(super) fn render_picker_text(app: &App) -> String {
     }
     text
 }
-pub(super) fn render_bottom_status_bar(app: &App) -> Option<String> {
-    match app.state() {
-        crate::tui::app::ScreenState::Loaded { last_error, .. } => {
-            let live = app.live_event_diagnostics_snapshot();
-            let integrity = app.data_integrity_snapshot();
-            if let Some(feedback) = app.theme_feedback() {
-                Some(feedback.to_string())
-            } else if let Some(error) = last_error {
-                Some(format!("reload_error={error}"))
-            } else if let Some(alarm) = integrity.integrity_alarm {
-                Some(format!("INTEGRITY_ALARM={alarm}"))
-            } else if live.is_stalled || live.health.as_str() != "healthy" {
-                Some(format!("live_health={}", live.health.as_str()))
-            } else {
-                None
-            }
-        }
-        crate::tui::app::ScreenState::Loading => {
-            Some(format!("Loading | socket={}", app.socket_path()))
-        }
-        crate::tui::app::ScreenState::Error { message } => {
-            Some(format!("Disconnected | {message}"))
-        }
+/// Render the fixed bottom status bar.
+/// Always returns a styled line; never `None`.
+pub(super) fn render_bottom_status_bar(app: &App) -> Line<'static> {
+    let now = std::time::Instant::now();
+    let style = app.theme();
+    // Priority: theme feedback, arbitrator message, idle.
+    if let Some(feedback) = app.theme_feedback() {
+        return Line::from(Span::styled(
+            feedback.to_string(),
+            style.primary_text_style(),
+        ));
     }
+    if let Some(status) = app.active_status(now) {
+        let (prefix, fg) = match status.severity {
+            UiMessageSeverity::Info => ("INFO", style.primary_text_style().fg),
+            UiMessageSeverity::Success => ("OK", style.positive_style().fg),
+            UiMessageSeverity::Warning => ("WARN", style.warning_style().fg),
+            UiMessageSeverity::Error => ("ERROR", style.error_style().fg),
+        };
+        let msg_style = Style::default().fg(fg.unwrap_or(style.primary_text));
+        return Line::from(Span::styled(format!("{prefix} {}", status.text), msg_style));
+    }
+    // Idle state
+    Line::from(Span::styled("Ready", style.pending_style()))
 }
 pub(super) fn render_expanded_diagnostics_text(
     app: &App,

@@ -1,10 +1,11 @@
 use std::time::Instant;
 
-use super::{App, ScreenState, UiMessageSeverity, UiMessageSource};
+use super::{App, ScreenState, UiMessageSource};
+use crate::tui::status_arbitration::{UiMessageSeverity, UiStatusMessage};
 
 impl App {
     /// Publish a status message through the arbitrator and sync to `last_error`.
-    pub(super) fn publish_status(
+    pub(crate) fn publish_status(
         &mut self,
         severity: UiMessageSeverity,
         source: UiMessageSource,
@@ -30,6 +31,24 @@ impl App {
                 false
             }
             ScreenState::Loading | ScreenState::Error { .. } => false,
+        }
+    }
+
+    /// Public API: publish a status message with typed severity.
+    /// Routes through the arbitrator which handles expiry, priority, dedup.
+    pub fn set_status(&mut self, severity: UiMessageSeverity, text: impl Into<String>) {
+        self.publish_status(severity, UiMessageSource::System, text.into());
+    }
+
+    /// Get the current active status message, if any, for rendering.
+    pub fn active_status(&self, now: Instant) -> Option<&UiStatusMessage> {
+        self.status_arb.active_status(now)
+    }
+
+    /// Clear any expired status message. Call periodically from the main loop.
+    pub fn clear_expired_status(&mut self, now: Instant) {
+        if self.status_arb.clear_expired(now) {
+            self.sync_status_to_last_error(now);
         }
     }
 

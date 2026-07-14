@@ -106,10 +106,8 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
         constraints.push(Constraint::Length(4));
     }
     constraints.push(Constraint::Min(8));
-    let bottom_status = render_bottom_status_bar(app);
-    if bottom_status.is_some() {
-        constraints.push(Constraint::Length(1));
-    }
+    // Fixed one-row status bar at the bottom.
+    constraints.push(Constraint::Length(1));
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints(constraints)
@@ -149,9 +147,8 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
         index += 1;
     }
     render_main_content(frame, app, chunks[index]);
-    if let Some(status) = bottom_status {
-        frame.render_widget(Paragraph::new(status), chunks[chunks.len() - 1]);
-    }
+    let status_line = render_bottom_status_bar(app);
+    frame.render_widget(Paragraph::new(status_line), chunks[chunks.len() - 1]);
 }
 fn render_main_content(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::Rect) {
     if app.show_help() {
