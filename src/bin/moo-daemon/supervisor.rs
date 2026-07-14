@@ -8,6 +8,8 @@ use moo::{
     DaemonRuntimeConfig, DaemonService, MooClient, MooConfig, Security,
 };
 
+use super::bootstrap::run_generation_bootstrap;
+
 pub(super) async fn run_opend_supervisor(
     service: Arc<DaemonService>,
     supervised: Arc<SupervisedOpendClient>,
@@ -75,7 +77,7 @@ pub(super) async fn run_opend_supervisor(
                 protocol_version = ?init.raw_proto_version,
                 "OpenD connection established"
             );
-            initialize_connected_runtime(&service, &runtime_config, &core_symbols).await;
+            run_generation_bootstrap(&service, &runtime_config, &core_symbols, generation).await;
             attempt = 0;
             loop {
                 tokio::select! {
@@ -122,48 +124,5 @@ pub(super) async fn run_opend_supervisor(
             _ = shutdown.changed() => return,
             _ = tokio::time::sleep(delay) => {}
         }
-    }
-}
-
-async fn initialize_connected_runtime(
-    service: &DaemonService,
-    runtime_config: &DaemonRuntimeConfig,
-    core_symbols: &[Security],
-) {
-    tracing::info!("OpenD subscription restore started");
-    if let Err(error) = service
-        .restore_current_subscriptions_after_reconnect()
-        .await
-    {
-        tracing::warn!(error = %error, "OpenD subscription restore failed");
-    }
-    if matches!(
-        runtime_config.bootstrap_source,
-        moo::BootstrapSource::Watchlist
-    ) {
-        if let Err(error) = service
-            .refresh_watchlist_only(
-                &runtime_config.watchlist_groups,
-                runtime_config.watchlist_max_groups,
-                runtime_config.watchlist_bootstrap_mode.clone(),
-            )
-            .await
-        {
-            tracing::warn!(error = %error, "watchlist bootstrap after OpenD connect failed");
-        }
-    }
-    let persisted = moo::daemon::load_persisted_subscriptions_for_startup(
-        &runtime_config.subscription_state_path,
-    )
-    .unwrap_or_default();
-    let persisted_candidates: Vec<_> = persisted.into_iter().map(|value| value.security).collect();
-    if let Err(error) = service
-        .startup_feed_acquisition(&persisted_candidates)
-        .await
-    {
-        tracing::warn!(error = %error, "subscription restore after OpenD connect failed");
-    }
-    if let Err(error) = service.register_core_symbols(core_symbols).await {
-        tracing::warn!(error = %error, "core symbol restore after OpenD connect failed");
     }
 }

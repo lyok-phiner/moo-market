@@ -1,4 +1,6 @@
 use moo::MooError;
+#[path = "moo-daemon/bootstrap.rs"]
+mod bootstrap;
 #[path = "moo-daemon/runtime.rs"]
 mod runtime;
 #[path = "moo-daemon/supervisor.rs"]

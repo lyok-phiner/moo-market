@@ -128,6 +128,11 @@ impl DaemonService {
             .get_watchlist_groups(crate::WatchlistGroupFilter::Custom)
             .await?
             .groups;
+        tracing::info!(
+            group_count = groups.len(),
+            groups = ?groups.iter().map(|group| (&group.name, &group.group_type)).collect::<Vec<_>>(),
+            "OpenD custom-group discovery completed"
+        );
         let resolved = crate::daemon::resolve_watchlist_target_group(&groups, configured.as_ref())?;
         self.inner.lock().await.watchlist_group = Some(resolved.name.clone());
         Ok(resolved)

@@ -21,6 +21,11 @@ impl DaemonService {
                 false,
             )
             .await?;
+            // Registration is generation-idempotent locally, but the OpenD
+            // subscription and initial cache fill must be retried after a
+            // failed bootstrap or connection replacement.
+            self.ensure_basic_quote_opend_subscription(security).await;
+            self.refresh_basic_quote_cache_if_missing(security).await;
         }
         Ok(symbols.len())
     }
