@@ -1,11 +1,11 @@
 use crate::{
     api::{
         BasicQuote, CandlesView, CustomGroupMutationResult, CustomGroupSetResult,
-        GetSnapshotResult, KlinePeriod, MarketBreadthSnapshot, MarketDataFeed, OrderBookView,
-        PeriodRankResult, Security, SubType, SymbolView, TickerView, TimelineView,
-        UsIndustryDirectionalRankings, WatchlistGroup, WatchlistGroupFilter, WatchlistGroupName,
-        WatchlistGroupsView, WatchlistModifyOp, WatchlistModifyOperation, WatchlistSnapshot,
-        WatchlistView,
+        GetSnapshotResult, IndustryDetailResult, KlinePeriod, MarketBreadthSnapshot,
+        MarketDataFeed, OrderBookView, PeriodRankResult, Security, SubType, SymbolView, TickerView,
+        TimelineView, UsIndustryDirectionalRankings, WatchlistGroup, WatchlistGroupFilter,
+        WatchlistGroupName, WatchlistGroupsView, WatchlistModifyOp, WatchlistModifyOperation,
+        WatchlistSnapshot, WatchlistView,
     },
     daemon::DaemonStatus,
 };
@@ -168,6 +168,10 @@ pub enum IpcRequest {
     },
     GetUsIndustryMovers {
         request_id: Option<u64>,
+    },
+    GetIndustryDetail {
+        request_id: Option<u64>,
+        industry_code: String,
     },
     GetMarketBreadth {
         request_id: Option<u64>,
@@ -362,6 +366,10 @@ pub enum IpcResponse {
     MarketBreadth {
         request_id: Option<u64>,
         snapshot: MarketBreadthSnapshot,
+    },
+    IndustryDetailResult {
+        request_id: Option<u64>,
+        result: IndustryDetailResult,
     },
 }
 /// Daemon-originated event pushed to GUI clients.

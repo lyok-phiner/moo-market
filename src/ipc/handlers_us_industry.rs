@@ -27,3 +27,37 @@ pub(crate) async fn handle_get_us_industry_movers(
             .map_err(|_| MooError::Internal("outbound channel closed".into())),
     }
 }
+
+pub(crate) async fn handle_get_industry_detail(
+    outbound: &mpsc::Sender<IpcMessage>,
+    service: &DaemonService,
+    request_id: Option<u64>,
+    industry_code: String,
+) -> Result<(), MooError> {
+    let trimmed = industry_code.trim().to_string();
+    if trimmed.is_empty() {
+        return outbound
+            .send(IpcMessage::Response(IpcResponse::MarketDataViewError {
+                request_id,
+                message: "invalid empty industry code".into(),
+            }))
+            .await
+            .map_err(|_| MooError::Internal("outbound channel closed".into()));
+    }
+    match service.get_industry_detail(&trimmed).await {
+        Ok(result) => outbound
+            .send(IpcMessage::Response(IpcResponse::IndustryDetailResult {
+                request_id,
+                result,
+            }))
+            .await
+            .map_err(|_| MooError::Internal("outbound channel closed".into())),
+        Err(error) => outbound
+            .send(IpcMessage::Response(IpcResponse::MarketDataViewError {
+                request_id,
+                message: error.to_string(),
+            }))
+            .await
+            .map_err(|_| MooError::Internal("outbound channel closed".into())),
+    }
+}

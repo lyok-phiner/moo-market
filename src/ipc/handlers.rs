@@ -432,6 +432,18 @@ pub(crate) async fn handle_request(
         IpcRequest::GetUsIndustryMovers { request_id } => {
             handle_get_us_industry_movers(outbound, service, request_id).await
         }
+        IpcRequest::GetIndustryDetail {
+            request_id,
+            industry_code,
+        } => {
+            crate::ipc::handlers_us_industry::handle_get_industry_detail(
+                outbound,
+                service,
+                request_id,
+                industry_code,
+            )
+            .await
+        }
         IpcRequest::GetMarketBreadth { request_id, market } => {
             handle_get_market_breadth(outbound, service, request_id, market).await
         }
