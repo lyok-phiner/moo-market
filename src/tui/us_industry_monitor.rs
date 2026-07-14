@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use crate::UsIndustryTop40Result;
+use crate::UsIndustryDirectionalRankings;
 
 pub const US_INDUSTRY_REFRESH_INTERVAL: Duration = Duration::from_secs(7);
 
@@ -8,16 +8,16 @@ pub const US_INDUSTRY_REFRESH_INTERVAL: Duration = Duration::from_secs(7);
 pub enum IndustryMonitorState {
     #[default]
     Loading,
-    Ready(UsIndustryTop40Result),
+    Ready(UsIndustryDirectionalRankings),
     Stale {
-        result: UsIndustryTop40Result,
+        result: UsIndustryDirectionalRankings,
         error: String,
     },
     Error(String),
 }
 
 impl IndustryMonitorState {
-    pub fn result(&self) -> Option<&UsIndustryTop40Result> {
+    pub fn result(&self) -> Option<&UsIndustryDirectionalRankings> {
         match self {
             Self::Ready(result) | Self::Stale { result, .. } => Some(result),
             Self::Loading | Self::Error(_) => None,
@@ -39,7 +39,7 @@ pub struct IndustryMonitorWorkflow {
 }
 
 impl IndustryMonitorWorkflow {
-    pub fn record_success(&mut self, result: UsIndustryTop40Result, now: Instant) -> bool {
+    pub fn record_success(&mut self, result: UsIndustryDirectionalRankings, now: Instant) -> bool {
         let recovered = self.had_failure;
         self.state = IndustryMonitorState::Ready(result);
         self.updated_at = Some(SystemTime::now());
@@ -102,9 +102,9 @@ mod tests {
     use super::*;
     use crate::{IndustryMonitorEntry, Market, Security};
 
-    fn result(generation: u64) -> UsIndustryTop40Result {
-        UsIndustryTop40Result {
-            entries: vec![IndustryMonitorEntry {
+    fn result(generation: u64) -> UsIndustryDirectionalRankings {
+        UsIndustryDirectionalRankings {
+            gainers: vec![IndustryMonitorEntry {
                 plate: Security::new(Market::Us, format!("LIST{generation}")),
                 plate_name: format!("Industry {generation}"),
                 last_price: Some(101.0),
@@ -115,9 +115,12 @@ mod tests {
                 equal_count: Some(3),
                 market_update_time: Some("2026-07-14 11:00:00".into()),
             }],
+            losers: Vec::new(),
             fetched_at: UNIX_EPOCH + Duration::from_secs(generation),
             source_count: 145,
             valid_count: 145,
+            positive_count: 1,
+            negative_count: 0,
         }
     }
 

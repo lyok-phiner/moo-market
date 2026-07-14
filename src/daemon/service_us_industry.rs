@@ -1,9 +1,9 @@
-use crate::{MooError, UsIndustryTop40Result};
+use crate::{MooError, UsIndustryDirectionalRankings};
 
 use super::DaemonService;
 
 impl DaemonService {
-    pub async fn us_industry_top40(&self) -> Result<UsIndustryTop40Result, MooError> {
+    pub async fn us_industry_movers(&self) -> Result<UsIndustryDirectionalRankings, MooError> {
         self.us_industry_monitor.get(self.client.as_ref()).await
     }
 }

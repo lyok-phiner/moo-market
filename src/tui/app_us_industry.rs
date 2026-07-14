@@ -17,7 +17,7 @@ impl App {
             return;
         }
         self.us_industry_monitor.refresh_in_flight = true;
-        let result = self.client.load_us_industry_top40();
+        let result = self.client.load_us_industry_movers();
         let completed_at = Instant::now();
         self.us_industry_monitor.refresh_in_flight = false;
         match result {

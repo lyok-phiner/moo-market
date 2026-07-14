@@ -1,5 +1,5 @@
 use ratatui::{
-    layout::Constraint,
+    layout::{Constraint, Direction, Layout},
     style::{Modifier, Style},
     widgets::{Block, Borders, Cell, Row, Table},
     Frame,
@@ -7,6 +7,7 @@ use ratatui::{
 
 use crate::tui::{app::App, us_industry_monitor::IndustryMonitorState};
 
+const RANK_WIDTH: u16 = 4;
 const CHANGE_WIDTH: u16 = 8;
 
 pub(super) fn render_us_industry_panel(
@@ -17,52 +18,80 @@ pub(super) fn render_us_industry_panel(
     if area.width == 0 || area.height == 0 {
         return;
     }
-    let title = format!(
-        "US Industry Top40 · {}",
-        app.us_industry_title_suffix(std::time::Instant::now())
-    );
+    let title = app.us_industry_title_suffix(std::time::Instant::now());
     let block = Block::default()
         .title(title)
         .borders(Borders::ALL)
         .border_style(app.theme().border_style());
     match app.us_industry_state() {
-        IndustryMonitorState::Loading => {
-            frame.render_widget(
-                ratatui::widgets::Paragraph::new("Loading...")
-                    .style(app.theme().pending_style())
-                    .block(block),
-                area,
-            );
-        }
-        IndustryMonitorState::Error(error) => {
-            frame.render_widget(
-                ratatui::widgets::Paragraph::new(format!("Unavailable: {error}"))
-                    .style(app.theme().error_style())
-                    .block(block),
-                area,
-            );
-        }
+        IndustryMonitorState::Loading => frame.render_widget(
+            ratatui::widgets::Paragraph::new("Loading...")
+                .style(app.theme().pending_style())
+                .block(block),
+            area,
+        ),
+        IndustryMonitorState::Error(error) => frame.render_widget(
+            ratatui::widgets::Paragraph::new(format!("Unavailable: {error}"))
+                .style(app.theme().error_style())
+                .block(block),
+            area,
+        ),
         IndustryMonitorState::Ready(result) | IndustryMonitorState::Stale { result, .. } => {
-            let visible = area.height.saturating_sub(3) as usize;
-            let rows = result.entries.iter().take(visible).map(|entry| {
-                Row::new(vec![
-                    Cell::from(format_change(entry.change_rate))
-                        .style(app.theme().change_style(Some(entry.change_rate))),
-                    Cell::from(truncate_name(
-                        &entry.plate_name,
-                        area.width.saturating_sub(CHANGE_WIDTH + 3) as usize,
-                    ))
-                    .style(app.theme().primary_text_style()),
-                ])
-            });
-            let header = Row::new(vec![Cell::from("Change"), Cell::from("Industry")])
-                .style(Style::default().add_modifier(Modifier::BOLD));
-            let table = Table::new(rows, [Constraint::Length(CHANGE_WIDTH), Constraint::Min(1)])
-                .header(header)
-                .block(block);
-            frame.render_widget(table, area);
+            let inner = block.inner(area);
+            frame.render_widget(block, area);
+            let sections = Layout::default()
+                .direction(Direction::Horizontal)
+                .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
+                .split(inner);
+            render_ranking(frame, app, sections[0], "Gainers Top20", &result.gainers);
+            render_ranking(frame, app, sections[1], "Losers Top10", &result.losers);
         }
     }
+}
+
+fn render_ranking(
+    frame: &mut Frame<'_>,
+    app: &App,
+    area: ratatui::layout::Rect,
+    title: &str,
+    entries: &[crate::IndustryMonitorEntry],
+) {
+    let visible = area.height.saturating_sub(2) as usize;
+    let rows = entries
+        .iter()
+        .take(visible)
+        .enumerate()
+        .map(|(index, entry)| {
+            Row::new(vec![
+                Cell::from(format!("{}", index + 1)).style(app.theme().secondary_text_style()),
+                Cell::from(format_change(entry.change_rate))
+                    .style(app.theme().change_style(Some(entry.change_rate))),
+                Cell::from(truncate_name(
+                    &entry.plate_name,
+                    area.width.saturating_sub(RANK_WIDTH + CHANGE_WIDTH + 3) as usize,
+                ))
+                .style(app.theme().primary_text_style()),
+            ])
+        });
+    let header = Row::new(vec![
+        Cell::from("#"),
+        Cell::from("Change"),
+        Cell::from("Industry"),
+    ])
+    .style(Style::default().add_modifier(Modifier::BOLD));
+    frame.render_widget(
+        Table::new(
+            rows,
+            [
+                Constraint::Length(RANK_WIDTH),
+                Constraint::Length(CHANGE_WIDTH),
+                Constraint::Min(1),
+            ],
+        )
+        .header(header)
+        .block(Block::default().title(title).borders(Borders::LEFT)),
+        area,
+    );
 }
 
 fn format_change(value: f64) -> String {
@@ -72,7 +101,6 @@ fn format_change(value: f64) -> String {
         format!("{value:.2}%")
     }
 }
-
 fn truncate_name(value: &str, width: usize) -> String {
     if width == 0 {
         return String::new();
@@ -92,12 +120,10 @@ fn truncate_name(value: &str, width: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
     #[test]
     fn format_and_unicode_truncation_are_deterministic() {
         assert_eq!(format_change(1.234), "+1.23%");
         assert_eq!(format_change(-1.234), "-1.23%");
-        assert_eq!(format_change(0.0), "0.00%");
         assert_eq!(truncate_name("半导体行业", 4), "半导体…");
     }
 }

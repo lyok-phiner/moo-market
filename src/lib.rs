@@ -23,7 +23,7 @@ pub use api::{
     OrderBookSnapshot, OrderBookView, PeriodRankEntry, PeriodRankResult, PlateInfo, PlateSetType,
     QuoteView, RiseFallDistributionType, RiseFallRange, Security, SecurityType, SubType,
     SymbolDisplay, SymbolFeedStatus, SymbolView, SymbolViewWarning, TickDirection, TickerItemView,
-    TickerView, TimelinePointView, TimelineView, UsIndustryTop40Result, WatchlistGroup,
+    TickerView, TimelinePointView, TimelineView, UsIndustryDirectionalRankings, WatchlistGroup,
     WatchlistGroupFilter, WatchlistGroupName, WatchlistGroupSummary, WatchlistGroupType,
     WatchlistGroupTypeFilter, WatchlistGroupView, WatchlistGroupsDiagnostics,
     WatchlistGroupsSource, WatchlistGroupsView, WatchlistIgnoreReason, WatchlistItem,

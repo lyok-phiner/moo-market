@@ -6,17 +6,16 @@ use crate::{
     MooError,
 };
 
-pub(crate) async fn handle_get_us_industry_top40(
+pub(crate) async fn handle_get_us_industry_movers(
     outbound: &mpsc::Sender<IpcMessage>,
     service: &DaemonService,
     request_id: Option<u64>,
 ) -> Result<(), MooError> {
-    match service.us_industry_top40().await {
+    match service.us_industry_movers().await {
         Ok(result) => outbound
-            .send(IpcMessage::Response(IpcResponse::UsIndustryTop40Result {
-                request_id,
-                result,
-            }))
+            .send(IpcMessage::Response(
+                IpcResponse::UsIndustryDirectionalRankings { request_id, result },
+            ))
             .await
             .map_err(|_| MooError::Internal("outbound channel closed".into())),
         Err(error) => outbound

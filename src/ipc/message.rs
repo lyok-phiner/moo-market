@@ -3,7 +3,7 @@ use crate::{
         BasicQuote, CandlesView, CustomGroupMutationResult, CustomGroupSetResult,
         GetSnapshotResult, KlinePeriod, MarketBreadthSnapshot, MarketDataFeed, OrderBookView,
         PeriodRankResult, Security, SubType, SymbolView, TickerView, TimelineView,
-        UsIndustryTop40Result, WatchlistGroup, WatchlistGroupFilter, WatchlistGroupName,
+        UsIndustryDirectionalRankings, WatchlistGroup, WatchlistGroupFilter, WatchlistGroupName,
         WatchlistGroupsView, WatchlistModifyOp, WatchlistModifyOperation, WatchlistSnapshot,
         WatchlistView,
     },
@@ -166,7 +166,7 @@ pub enum IpcRequest {
     GetUsFiveMinuteGainers {
         request_id: Option<u64>,
     },
-    GetUsIndustryTop40 {
+    GetUsIndustryMovers {
         request_id: Option<u64>,
     },
     GetMarketBreadth {
@@ -355,9 +355,9 @@ pub enum IpcResponse {
         request_id: Option<u64>,
         result: PeriodRankResult,
     },
-    UsIndustryTop40Result {
+    UsIndustryDirectionalRankings {
         request_id: Option<u64>,
-        result: UsIndustryTop40Result,
+        result: UsIndustryDirectionalRankings,
     },
     MarketBreadth {
         request_id: Option<u64>,

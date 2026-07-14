@@ -40,9 +40,12 @@ pub struct IndustryMonitorEntry {
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct UsIndustryTop40Result {
-    pub entries: Vec<IndustryMonitorEntry>,
+pub struct UsIndustryDirectionalRankings {
+    pub gainers: Vec<IndustryMonitorEntry>,
+    pub losers: Vec<IndustryMonitorEntry>,
     pub fetched_at: SystemTime,
     pub source_count: usize,
     pub valid_count: usize,
+    pub positive_count: usize,
+    pub negative_count: usize,
 }

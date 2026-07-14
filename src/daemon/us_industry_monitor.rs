@@ -1,5 +1,4 @@
 use std::{
-    cmp::Ordering,
     collections::{HashMap, HashSet},
     sync::atomic::{AtomicU64, Ordering as AtomicOrdering},
     time::{Duration, SystemTime},
@@ -8,20 +7,21 @@ use std::{
 use crate::{
     daemon::cache::{CachePolicy, CacheValue, SystemClock, TtlCache},
     GetMarketSnapshotResult, GetPlateSetResult, IndustryMonitorEntry, Market, MooError, PlateInfo,
-    PlateSetType, Security, UsIndustryTop40Result,
+    PlateSetType, Security, UsIndustryDirectionalRankings,
 };
 use tokio::{sync::Mutex, time::Instant};
 
 const UNIVERSE_CACHE_KEY: &str = "US_INDUSTRY";
 const SNAPSHOT_CHUNK_SIZE: usize = 200;
-const TOP_COUNT: usize = 40;
+const GAINERS_COUNT: usize = 20;
+const LOSERS_COUNT: usize = 10;
 const RESULT_TTL: Duration = Duration::from_secs(7);
 
 pub type UniverseCache = TtlCache<&'static str, Vec<PlateInfo>, SystemClock>;
 
 #[derive(Default)]
 struct MonitorResultState {
-    result: Option<UsIndustryTop40Result>,
+    result: Option<UsIndustryDirectionalRankings>,
     fetched_at: Option<Instant>,
 }
 
@@ -54,10 +54,11 @@ impl UsIndustryMonitor {
     pub async fn get(
         &self,
         client: &dyn super::DaemonQuoteClient,
-    ) -> Result<UsIndustryTop40Result, MooError> {
+    ) -> Result<UsIndustryDirectionalRankings, MooError> {
         if let Some(result) = self.fresh_result().await {
             tracing::debug!(
-                published_count = result.entries.len(),
+                published_gainers = result.gainers.len(),
+                published_losers = result.losers.len(),
                 "US industry result cache hit"
             );
             return Ok(result);
@@ -65,7 +66,8 @@ impl UsIndustryMonitor {
         let _load_guard = self.load_lock.lock().await;
         if let Some(result) = self.fresh_result().await {
             tracing::debug!(
-                published_count = result.entries.len(),
+                published_gainers = result.gainers.len(),
+                published_losers = result.losers.len(),
                 "US industry result singleflight hit"
             );
             return Ok(result);
@@ -84,7 +86,10 @@ impl UsIndustryMonitor {
                     generation,
                     source_plate_count = result.source_count,
                     valid_snapshot_count = result.valid_count,
-                    published_row_count = result.entries.len(),
+                    positive_count = result.positive_count,
+                    negative_count = result.negative_count,
+                    published_gainers = result.gainers.len(),
+                    published_losers = result.losers.len(),
                     snapshot_request_count = result.source_count.div_ceil(SNAPSHOT_CHUNK_SIZE),
                     refresh_duration_ms = started.elapsed().as_millis(),
                     "US industry refresh completed"
@@ -96,7 +101,8 @@ impl UsIndustryMonitor {
                 tracing::warn!(
                     generation,
                     ?error,
-                    retained_published_count = previous.as_ref().map(|result| result.entries.len()),
+                    retained_gainers = previous.as_ref().map(|result| result.gainers.len()),
+                    retained_losers = previous.as_ref().map(|result| result.losers.len()),
                     refresh_duration_ms = started.elapsed().as_millis(),
                     "US industry refresh failed"
                 );
@@ -105,7 +111,7 @@ impl UsIndustryMonitor {
         }
     }
 
-    async fn fresh_result(&self) -> Option<UsIndustryTop40Result> {
+    async fn fresh_result(&self) -> Option<UsIndustryDirectionalRankings> {
         let state = self.result.lock().await;
         state
             .fetched_at
@@ -116,7 +122,7 @@ impl UsIndustryMonitor {
     async fn refresh(
         &self,
         client: &dyn super::DaemonQuoteClient,
-    ) -> Result<UsIndustryTop40Result, MooError> {
+    ) -> Result<UsIndustryDirectionalRankings, MooError> {
         let universe = self.resolve_universe(client).await?;
         let securities: Vec<_> = universe
             .iter()
@@ -137,7 +143,7 @@ impl UsIndustryMonitor {
                 return Err(error);
             }
         }
-        Ok(rank_top40(&universe, snapshots))
+        Ok(rank_directional(&universe, snapshots))
     }
 
     async fn resolve_universe(
@@ -227,10 +233,10 @@ fn bounded_universe_sample(plates: &[PlateInfo]) -> Vec<String> {
         .collect()
 }
 
-pub fn rank_top40(
+pub fn rank_directional(
     universe: &[PlateInfo],
     snapshots: Vec<GetMarketSnapshotResult>,
-) -> UsIndustryTop40Result {
+) -> UsIndustryDirectionalRankings {
     let names: HashMap<_, _> = universe
         .iter()
         .map(|plate| (plate.security.clone(), plate.name.clone()))
@@ -242,24 +248,43 @@ pub fn rank_top40(
             dedup.insert(snapshot.security.clone(), snapshot);
         }
     }
-    let mut entries: Vec<_> = dedup
+    let entries: Vec<_> = dedup
         .into_values()
         .filter_map(|snapshot| entry_from_snapshot(snapshot, &names))
         .collect();
     let valid_count = entries.len();
-    entries.sort_by(|left, right| {
+    let mut gainers: Vec<_> = entries
+        .iter()
+        .filter(|entry| entry.change_rate > 0.0)
+        .cloned()
+        .collect();
+    let mut losers: Vec<_> = entries
+        .into_iter()
+        .filter(|entry| entry.change_rate < 0.0)
+        .collect();
+    let positive_count = gainers.len();
+    let negative_count = losers.len();
+    gainers.sort_by(|left, right| {
         right
             .change_rate
-            .partial_cmp(&left.change_rate)
-            .unwrap_or(Ordering::Equal)
+            .total_cmp(&left.change_rate)
             .then_with(|| left.plate.code.cmp(&right.plate.code))
     });
-    entries.truncate(TOP_COUNT);
-    UsIndustryTop40Result {
-        entries,
+    losers.sort_by(|left, right| {
+        left.change_rate
+            .total_cmp(&right.change_rate)
+            .then_with(|| left.plate.code.cmp(&right.plate.code))
+    });
+    gainers.truncate(GAINERS_COUNT);
+    losers.truncate(LOSERS_COUNT);
+    UsIndustryDirectionalRankings {
+        gainers,
+        losers,
         fetched_at: SystemTime::now(),
         source_count: universe.len(),
         valid_count,
+        positive_count,
+        negative_count,
     }
 }
 
@@ -353,36 +378,61 @@ mod tests {
     }
 
     #[test]
-    fn ranking_is_descending_with_code_tie_break_and_top40() {
-        let universe: Vec<_> = (0..45)
+    fn directional_ranking_truncates_sorts_and_excludes_zero() {
+        let universe: Vec<_> = (0..40)
             .map(|index| plate(&format!("US.{index:02}"), &format!("Industry {index}")))
             .collect();
         let snapshots = universe
             .iter()
             .enumerate()
-            .map(|(index, plate)| snapshot(plate, 100.0 + index as f64, 100.0))
+            .map(|(index, plate)| {
+                let last = if index < 25 {
+                    101.0 + index as f64
+                } else if index < 37 {
+                    90.0 + (index - 25) as f64 / 2.0
+                } else {
+                    100.0
+                };
+                snapshot(plate, last, 100.0)
+            })
             .collect();
-        let result = rank_top40(&universe, snapshots);
-        assert_eq!(result.entries.len(), 40);
+        let result = rank_directional(&universe, snapshots);
+        assert_eq!(result.gainers.len(), 20);
+        assert_eq!(result.losers.len(), 10);
+        assert_eq!(result.positive_count, 25);
+        assert_eq!(result.negative_count, 12);
         assert!(result
-            .entries
+            .gainers
             .windows(2)
-            .all(|pair| pair[0].change_rate >= pair[1].change_rate));
-        assert_eq!(result.source_count, 45);
-        assert_eq!(result.valid_count, 45);
+            .all(|p| p[0].change_rate >= p[1].change_rate));
+        assert!(result
+            .losers
+            .windows(2)
+            .all(|p| p[0].change_rate <= p[1].change_rate));
+        assert!(result.gainers.iter().all(|e| e.change_rate > 0.0));
+        assert!(result.losers.iter().all(|e| e.change_rate < 0.0));
+        assert_eq!(result.valid_count, 40);
     }
 
     #[test]
-    fn fewer_than_40_and_negative_rows_remain_eligible() {
-        let universe = vec![plate("US.A", "A"), plate("US.B", "B")];
-        let result = rank_top40(
+    fn ties_use_canonical_code_and_short_lists_remain_short() {
+        let universe = vec![plate("US.B", "B"), plate("US.A", "A"), plate("US.C", "C")];
+        let result = rank_directional(
             &universe,
             vec![
-                snapshot(&universe[0], 99.0, 100.0),
-                snapshot(&universe[1], 98.0, 100.0),
+                snapshot(&universe[0], 101.0, 100.0),
+                snapshot(&universe[1], 101.0, 100.0),
+                snapshot(&universe[2], 99.0, 100.0),
             ],
         );
-        assert_eq!(result.entries.len(), 2);
-        assert!(result.entries.iter().all(|entry| entry.change_rate < 0.0));
+        assert_eq!(
+            result
+                .gainers
+                .iter()
+                .map(|e| e.plate.code.as_str())
+                .collect::<Vec<_>>(),
+            ["US.A", "US.B"]
+        );
+        assert_eq!(result.losers.len(), 1);
     }
 }
