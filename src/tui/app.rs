@@ -85,7 +85,6 @@ pub struct App {
     data_integrity: DataIntegrity,
     price_flash: PriceFlashState,
     period_rank: PeriodRankWorkflow,
-    top30_industries: crate::tui::top30_industry::Top30IndustryState,
     period_rank_next_refresh_at: Option<Instant>,
     period_rank_selection: Option<crate::Security>,
     period_rank_selection_index: Option<usize>,

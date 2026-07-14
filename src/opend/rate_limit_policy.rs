@@ -24,7 +24,6 @@ pub enum OpendRateLimitKey {
     QuoteGetUserSecurity,
     QuoteModifyUserSecurity,
     QuoteGetSecuritySnapshot,
-    QuoteGetOwnerPlate,
     QuoteGetPeriodChangeRank,
     QuoteGetRiseFallDistribution,
     RawUnknownProtocol(u32),
@@ -45,7 +44,6 @@ impl OpendRateLimitKey {
             Self::QuoteGetUserSecurity => Some(3213),
             Self::QuoteModifyUserSecurity => Some(3214),
             Self::QuoteGetSecuritySnapshot => Some(3203),
-            Self::QuoteGetOwnerPlate => Some(3207),
             Self::QuoteGetPeriodChangeRank => Some(3416),
             Self::QuoteGetRiseFallDistribution => Some(3433),
             Self::RawUnknownProtocol(proto_id) => Some(*proto_id),
@@ -244,14 +242,6 @@ pub(super) fn build_policy_registry(
     registry.insert(
         OpendRateLimitKey::QuoteGetSecuritySnapshot,
         fixed_window_policy(3203, config)?,
-    );
-    registry.insert(
-        OpendRateLimitKey::QuoteGetOwnerPlate,
-        RateLimitPolicy::FixedWindow {
-            capacity: 60,
-            window: Duration::from_millis(DEFAULT_WINDOW_MS),
-            burst_capacity: 60,
-        },
     );
     registry.insert(
         OpendRateLimitKey::QuoteGetPeriodChangeRank,

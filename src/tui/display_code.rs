@@ -3,7 +3,7 @@ use std::borrow::Cow;
 /// Strip the `US.` market prefix at presentation time.
 ///
 /// - `US.NVDA` → `NVDA`
-/// - `US.SEMI` → `SEMI`
+/// - `US.AAPL` → `AAPL`
 /// - `HK.00700` → `HK.00700` (unchanged)
 /// - `NVDA` → `NVDA` (unchanged)
 ///
@@ -38,7 +38,6 @@ mod tests {
     fn us_prefix_is_stripped() {
         assert_eq!(display_market_qualified_code("US.NVDA"), "NVDA");
         assert_eq!(display_market_qualified_code("US.AAPL"), "AAPL");
-        assert_eq!(display_market_qualified_code("US.SEMI"), "SEMI");
     }
 
     #[test]
@@ -53,7 +52,7 @@ mod tests {
     #[test]
     fn already_unqualified_unchanged() {
         assert_eq!(display_market_qualified_code("NVDA"), "NVDA");
-        assert_eq!(display_market_qualified_code("SEMI"), "SEMI");
+        assert_eq!(display_market_qualified_code("AAPL"), "AAPL");
         assert_eq!(display_market_qualified_code(""), "");
     }
 

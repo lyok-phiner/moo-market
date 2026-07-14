@@ -2,7 +2,6 @@ pub mod codec;
 pub mod frame;
 mod handlers;
 mod handlers_custom_groups;
-mod handlers_industries;
 mod handlers_kline;
 mod handlers_market_breadth;
 mod handlers_period_rank;

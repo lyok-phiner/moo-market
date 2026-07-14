@@ -57,7 +57,6 @@ pub const QOT_GET_USER_SECURITY_GROUP: u32 = 3222;
 pub const GET_MARKET_STATE: u32 = 3223;
 
 /// Get official period change rank.
-pub const QOT_GET_OWNER_PLATE: u32 = 3207;
 pub const QOT_GET_PERIOD_CHANGE_RANK: u32 = 3416;
 
 // ---------------------------------------------------------------------------

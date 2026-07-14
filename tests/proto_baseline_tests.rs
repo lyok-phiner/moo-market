@@ -32,7 +32,7 @@ fn full_proto_manifest_file_count_matches_repository() {
         .unwrap()
         .lines()
         .count();
-    assert_eq!(files.len(), 165);
+    assert_eq!(files.len(), 164);
     assert_eq!(lines, files.len());
 }
 
