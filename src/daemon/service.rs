@@ -46,6 +46,8 @@ mod service_subscriptions;
 mod service_us_industry;
 #[path = "service_watchlist.rs"]
 mod service_watchlist;
+#[path = "service_watchlist_reorder.rs"]
+mod service_watchlist_reorder;
 #[path = "us_industry_monitor.rs"]
 mod us_industry_monitor;
 

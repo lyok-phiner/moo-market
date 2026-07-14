@@ -8,20 +8,20 @@ use std::{
 use crate::{
     daemon::cache::{CachePolicy, CacheValue, SystemClock, TtlCache},
     GetMarketSnapshotResult, GetPlateSetResult, IndustryMonitorEntry, Market, MooError, PlateInfo,
-    PlateSetType, Security, UsIndustryTop20Result,
+    PlateSetType, Security, UsIndustryTop40Result,
 };
 use tokio::{sync::Mutex, time::Instant};
 
 const UNIVERSE_CACHE_KEY: &str = "US_INDUSTRY";
 const SNAPSHOT_CHUNK_SIZE: usize = 200;
-const TOP_COUNT: usize = 20;
+const TOP_COUNT: usize = 40;
 const RESULT_TTL: Duration = Duration::from_secs(7);
 
 pub type UniverseCache = TtlCache<&'static str, Vec<PlateInfo>, SystemClock>;
 
 #[derive(Default)]
 struct MonitorResultState {
-    result: Option<UsIndustryTop20Result>,
+    result: Option<UsIndustryTop40Result>,
     fetched_at: Option<Instant>,
 }
 
@@ -54,7 +54,7 @@ impl UsIndustryMonitor {
     pub async fn get(
         &self,
         client: &dyn super::DaemonQuoteClient,
-    ) -> Result<UsIndustryTop20Result, MooError> {
+    ) -> Result<UsIndustryTop40Result, MooError> {
         if let Some(result) = self.fresh_result().await {
             tracing::debug!(
                 published_count = result.entries.len(),
@@ -105,7 +105,7 @@ impl UsIndustryMonitor {
         }
     }
 
-    async fn fresh_result(&self) -> Option<UsIndustryTop20Result> {
+    async fn fresh_result(&self) -> Option<UsIndustryTop40Result> {
         let state = self.result.lock().await;
         state
             .fetched_at
@@ -116,7 +116,7 @@ impl UsIndustryMonitor {
     async fn refresh(
         &self,
         client: &dyn super::DaemonQuoteClient,
-    ) -> Result<UsIndustryTop20Result, MooError> {
+    ) -> Result<UsIndustryTop40Result, MooError> {
         let universe = self.resolve_universe(client).await?;
         let securities: Vec<_> = universe
             .iter()
@@ -137,7 +137,7 @@ impl UsIndustryMonitor {
                 return Err(error);
             }
         }
-        Ok(rank_top20(&universe, snapshots))
+        Ok(rank_top40(&universe, snapshots))
     }
 
     async fn resolve_universe(
@@ -227,10 +227,10 @@ fn bounded_universe_sample(plates: &[PlateInfo]) -> Vec<String> {
         .collect()
 }
 
-pub fn rank_top20(
+pub fn rank_top40(
     universe: &[PlateInfo],
     snapshots: Vec<GetMarketSnapshotResult>,
-) -> UsIndustryTop20Result {
+) -> UsIndustryTop40Result {
     let names: HashMap<_, _> = universe
         .iter()
         .map(|plate| (plate.security.clone(), plate.name.clone()))
@@ -255,7 +255,7 @@ pub fn rank_top20(
             .then_with(|| left.plate.code.cmp(&right.plate.code))
     });
     entries.truncate(TOP_COUNT);
-    UsIndustryTop20Result {
+    UsIndustryTop40Result {
         entries,
         fetched_at: SystemTime::now(),
         source_count: universe.len(),
@@ -353,8 +353,8 @@ mod tests {
     }
 
     #[test]
-    fn ranking_is_descending_with_code_tie_break_and_top20() {
-        let universe: Vec<_> = (0..25)
+    fn ranking_is_descending_with_code_tie_break_and_top40() {
+        let universe: Vec<_> = (0..45)
             .map(|index| plate(&format!("US.{index:02}"), &format!("Industry {index}")))
             .collect();
         let snapshots = universe
@@ -362,13 +362,27 @@ mod tests {
             .enumerate()
             .map(|(index, plate)| snapshot(plate, 100.0 + index as f64, 100.0))
             .collect();
-        let result = rank_top20(&universe, snapshots);
-        assert_eq!(result.entries.len(), 20);
+        let result = rank_top40(&universe, snapshots);
+        assert_eq!(result.entries.len(), 40);
         assert!(result
             .entries
             .windows(2)
             .all(|pair| pair[0].change_rate >= pair[1].change_rate));
-        assert_eq!(result.source_count, 25);
-        assert_eq!(result.valid_count, 25);
+        assert_eq!(result.source_count, 45);
+        assert_eq!(result.valid_count, 45);
+    }
+
+    #[test]
+    fn fewer_than_40_and_negative_rows_remain_eligible() {
+        let universe = vec![plate("US.A", "A"), plate("US.B", "B")];
+        let result = rank_top40(
+            &universe,
+            vec![
+                snapshot(&universe[0], 99.0, 100.0),
+                snapshot(&universe[1], 98.0, 100.0),
+            ],
+        );
+        assert_eq!(result.entries.len(), 2);
+        assert!(result.entries.iter().all(|entry| entry.change_rate < 0.0));
     }
 }

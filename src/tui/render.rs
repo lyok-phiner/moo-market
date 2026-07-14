@@ -283,9 +283,10 @@ fn render_loaded_content(
                 Cell::from(row.symbol.clone()).style(app.theme().symbol_style()),
                 Cell::from(format_change_percent(&row.change_rate))
                     .style(direction_style(app.theme(), color)),
-                Cell::from(row.last.clone()).style(price_style(
+                Cell::from(price_cell(
                     app.theme(),
                     color,
+                    &row.last,
                     app.price_flash_direction(&row.symbol, now),
                 )),
             ];
@@ -413,7 +414,6 @@ fn panel_border_style(app: &App, focus: MainPanelFocus) -> Style {
         app.theme().border_style()
     }
 }
-
 #[path = "render_helpers.rs"]
 mod render_helpers;
 use render_helpers::*;

@@ -10,6 +10,8 @@ pub enum Action {
     CycleTheme,
     MoveUp,
     MoveDown,
+    ReorderUp,
+    ReorderDown,
     MovePageUp,
     MovePageDown,
     MoveFirst,
@@ -70,28 +72,34 @@ pub fn map_key_event(
             _ => None,
         };
     }
-    match event.code {
-        KeyCode::Char('q') => Some(Action::Quit),
-        KeyCode::Char('r') => Some(Action::Reload),
-        KeyCode::Char('u') => Some(Action::RefreshConfiguredMembership),
-        KeyCode::Char('s') => Some(Action::ToggleStatus),
-        KeyCode::Char('d') => Some(Action::ToggleDetail),
-        KeyCode::Char('t') => Some(Action::CycleTheme),
-        KeyCode::Char('g') => Some(Action::OpenPicker),
-        KeyCode::Char('w') => Some(Action::FocusWatchlistPanel),
-        KeyCode::Char('m') => Some(Action::FocusRankPanel),
-        KeyCode::Char('z') => Some(Action::AddSelectedSymbolToWatchlist),
-        KeyCode::Char('x') => Some(Action::RemoveSelectedSymbolFromWatchlist),
-        KeyCode::Char('a') => Some(Action::AddSelectedRankToWatchlist),
-        KeyCode::Char('h') | KeyCode::Char('?') => Some(Action::ToggleHelp),
-        KeyCode::Char('/') => Some(Action::BeginManualAdd),
-        KeyCode::Tab => Some(Action::TogglePanelFocus),
-        KeyCode::Up => Some(Action::MoveUp),
-        KeyCode::Down => Some(Action::MoveDown),
-        KeyCode::PageUp => Some(Action::MovePageUp),
-        KeyCode::PageDown => Some(Action::MovePageDown),
-        KeyCode::Home => Some(Action::MoveFirst),
-        KeyCode::End => Some(Action::MoveLast),
+    match (event.code, event.modifiers) {
+        (KeyCode::Char('k'), modifiers) if modifiers.contains(KeyModifiers::CONTROL) => {
+            Some(Action::ReorderUp)
+        }
+        (KeyCode::Char('j'), modifiers) if modifiers.contains(KeyModifiers::CONTROL) => {
+            Some(Action::ReorderDown)
+        }
+        (KeyCode::Char('q'), _) => Some(Action::Quit),
+        (KeyCode::Char('r'), _) => Some(Action::Reload),
+        (KeyCode::Char('u'), _) => Some(Action::RefreshConfiguredMembership),
+        (KeyCode::Char('s'), _) => Some(Action::ToggleStatus),
+        (KeyCode::Char('d'), _) => Some(Action::ToggleDetail),
+        (KeyCode::Char('t'), _) => Some(Action::CycleTheme),
+        (KeyCode::Char('g'), _) => Some(Action::OpenPicker),
+        (KeyCode::Char('w'), _) => Some(Action::FocusWatchlistPanel),
+        (KeyCode::Char('m'), _) => Some(Action::FocusRankPanel),
+        (KeyCode::Char('z'), _) => Some(Action::AddSelectedSymbolToWatchlist),
+        (KeyCode::Char('x'), _) => Some(Action::RemoveSelectedSymbolFromWatchlist),
+        (KeyCode::Char('a'), _) => Some(Action::AddSelectedRankToWatchlist),
+        (KeyCode::Char('h'), _) | (KeyCode::Char('?'), _) => Some(Action::ToggleHelp),
+        (KeyCode::Char('/'), _) => Some(Action::BeginManualAdd),
+        (KeyCode::Tab, _) => Some(Action::TogglePanelFocus),
+        (KeyCode::Up, _) => Some(Action::MoveUp),
+        (KeyCode::Down, _) => Some(Action::MoveDown),
+        (KeyCode::PageUp, _) => Some(Action::MovePageUp),
+        (KeyCode::PageDown, _) => Some(Action::MovePageDown),
+        (KeyCode::Home, _) => Some(Action::MoveFirst),
+        (KeyCode::End, _) => Some(Action::MoveLast),
         _ => None,
     }
 }
@@ -102,6 +110,32 @@ mod tests {
     fn press(code: KeyCode) -> KeyEvent {
         KeyEvent::new(code, KeyModifiers::NONE)
     }
+    #[test]
+    fn ctrl_j_k_map_to_reorder_without_changing_navigation() {
+        assert_eq!(
+            map_key_event(
+                KeyEvent::new(KeyCode::Char('k'), KeyModifiers::CONTROL),
+                false,
+                false,
+                false
+            ),
+            Some(Action::ReorderUp)
+        );
+        assert_eq!(
+            map_key_event(
+                KeyEvent::new(KeyCode::Char('j'), KeyModifiers::CONTROL),
+                false,
+                false,
+                false
+            ),
+            Some(Action::ReorderDown)
+        );
+        assert_eq!(
+            map_key_event(press(KeyCode::Up), false, false, false),
+            Some(Action::MoveUp)
+        );
+    }
+
     #[test]
     fn slash_and_tab_map_in_normal_mode() {
         assert_eq!(

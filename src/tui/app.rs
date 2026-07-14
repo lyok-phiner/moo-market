@@ -52,6 +52,8 @@ mod app_membership_rows;
 mod app_rank;
 #[path = "app_reload.rs"]
 mod app_reload;
+#[path = "app_reorder.rs"]
+mod app_reorder;
 #[path = "app_rows.rs"]
 mod app_rows;
 #[path = "app_status.rs"]

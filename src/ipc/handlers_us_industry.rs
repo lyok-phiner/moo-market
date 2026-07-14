@@ -6,14 +6,14 @@ use crate::{
     MooError,
 };
 
-pub(crate) async fn handle_get_us_industry_top20(
+pub(crate) async fn handle_get_us_industry_top40(
     outbound: &mpsc::Sender<IpcMessage>,
     service: &DaemonService,
     request_id: Option<u64>,
 ) -> Result<(), MooError> {
-    match service.us_industry_top20().await {
+    match service.us_industry_top40().await {
         Ok(result) => outbound
-            .send(IpcMessage::Response(IpcResponse::UsIndustryTop20Result {
+            .send(IpcMessage::Response(IpcResponse::UsIndustryTop40Result {
                 request_id,
                 result,
             }))

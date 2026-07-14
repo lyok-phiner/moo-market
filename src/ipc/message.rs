@@ -3,7 +3,7 @@ use crate::{
         BasicQuote, CandlesView, CustomGroupMutationResult, CustomGroupSetResult,
         GetSnapshotResult, KlinePeriod, MarketBreadthSnapshot, MarketDataFeed, OrderBookView,
         PeriodRankResult, Security, SubType, SymbolView, TickerView, TimelineView,
-        UsIndustryTop20Result, WatchlistGroup, WatchlistGroupFilter, WatchlistGroupName,
+        UsIndustryTop40Result, WatchlistGroup, WatchlistGroupFilter, WatchlistGroupName,
         WatchlistGroupsView, WatchlistModifyOp, WatchlistModifyOperation, WatchlistSnapshot,
         WatchlistView,
     },
@@ -112,6 +112,12 @@ pub enum IpcRequest {
         group_name: String,
         securities: Vec<Security>,
     },
+    MoveWatchlistItem {
+        request_id: Option<u64>,
+        group_name: String,
+        security: Security,
+        direction: crate::WatchlistMoveDirection,
+    },
     GetMarketDataView {
         request_id: Option<u64>,
         symbols: Vec<Security>,
@@ -154,7 +160,7 @@ pub enum IpcRequest {
     GetUsFiveMinuteGainers {
         request_id: Option<u64>,
     },
-    GetUsIndustryTop20 {
+    GetUsIndustryTop40 {
         request_id: Option<u64>,
     },
     GetMarketBreadth {
@@ -294,6 +300,10 @@ pub enum IpcResponse {
         request_id: Option<u64>,
         result: CustomGroupSetResult,
     },
+    WatchlistReordered {
+        request_id: Option<u64>,
+        result: crate::WatchlistReorderResult,
+    },
     CustomGroupError {
         request_id: Option<u64>,
         group_name: Option<String>,
@@ -334,9 +344,9 @@ pub enum IpcResponse {
         request_id: Option<u64>,
         result: PeriodRankResult,
     },
-    UsIndustryTop20Result {
+    UsIndustryTop40Result {
         request_id: Option<u64>,
-        result: UsIndustryTop20Result,
+        result: UsIndustryTop40Result,
     },
     MarketBreadth {
         request_id: Option<u64>,

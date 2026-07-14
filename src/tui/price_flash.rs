@@ -22,6 +22,7 @@ pub struct PriceFlashState {
 impl PriceFlashState {
     pub fn record_change(&mut self, symbol: &str, previous: &str, current: &str, now: Instant) {
         let (Some(previous), Some(current)) = (parse_price(previous), parse_price(current)) else {
+            self.flashes.remove(symbol);
             return;
         };
         let direction = if current > previous {
@@ -65,6 +66,13 @@ impl PriceFlashState {
         });
     }
 
+    pub fn retain_symbols(&mut self, symbols: impl IntoIterator<Item = String>) {
+        let symbols = symbols
+            .into_iter()
+            .collect::<std::collections::HashSet<_>>();
+        self.flashes.retain(|symbol, _| symbols.contains(symbol));
+    }
+
     pub fn clear(&mut self) {
         self.flashes.clear();
     }
@@ -94,6 +102,18 @@ mod tests {
             Some(PriceFlashDirection::Down)
         );
         state.record_change("US.AAPL", "100.00", "100.00", now);
+        assert_eq!(state.direction_for("US.AAPL", now), None);
+    }
+
+    #[test]
+    fn non_finite_and_removal_clear_state() {
+        let now = Instant::now();
+        let mut state = PriceFlashState::default();
+        state.record_change("US.AAPL", "100", "101", now);
+        state.record_change("US.AAPL", "101", "NaN", now);
+        assert_eq!(state.direction_for("US.AAPL", now), None);
+        state.record_change("US.AAPL", "100", "101", now);
+        state.retain_symbols(["US.MSFT".to_string()]);
         assert_eq!(state.direction_for("US.AAPL", now), None);
     }
 

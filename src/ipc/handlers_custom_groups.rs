@@ -196,6 +196,36 @@ pub(super) async fn handle_remove_symbols_from_custom_group(
     }
 }
 
+pub(super) async fn handle_move_watchlist_item(
+    outbound: &mpsc::Sender<IpcMessage>,
+    service: &DaemonService,
+    request_id: Option<u64>,
+    group_name: String,
+    security: Security,
+    direction: crate::WatchlistMoveDirection,
+) -> Result<(), MooError> {
+    match service
+        .reorder_configured_custom_group(&group_name, security, direction)
+        .await
+    {
+        Ok(result) => outbound
+            .send(IpcMessage::Response(IpcResponse::WatchlistReordered {
+                request_id,
+                result,
+            }))
+            .await
+            .map_err(|_| MooError::Internal("outbound channel closed".into())),
+        Err(err) => outbound
+            .send(IpcMessage::Response(IpcResponse::CustomGroupError {
+                request_id,
+                group_name: Some(group_name),
+                message: err.to_string(),
+            }))
+            .await
+            .map_err(|_| MooError::Internal("outbound channel closed".into())),
+    }
+}
+
 pub(super) async fn handle_set_custom_group_symbols(
     outbound: &mpsc::Sender<IpcMessage>,
     service: &DaemonService,

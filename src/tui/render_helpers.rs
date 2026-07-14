@@ -37,18 +37,23 @@ pub(super) fn change_color(theme: &theme::TuiTheme, value: &str) -> Color {
 pub(super) fn direction_style(_theme: &theme::TuiTheme, color: Color) -> Style {
     Style::default().fg(color)
 }
-pub(super) fn price_style(
+pub(super) fn price_cell(
     theme: &theme::TuiTheme,
     color: Color,
+    value: &str,
     flash: Option<PriceFlashDirection>,
-) -> Style {
-    let mut style = direction_style(theme, color);
-    style = match flash {
-        Some(PriceFlashDirection::Up) => style.add_modifier(Modifier::UNDERLINED),
-        Some(PriceFlashDirection::Down) => style.add_modifier(Modifier::ITALIC),
-        None => style,
+) -> Line<'static> {
+    let foreground = direction_style(theme, color);
+    let style = match flash {
+        Some(PriceFlashDirection::Up) => foreground
+            .underline_color(theme.positive)
+            .add_modifier(Modifier::UNDERLINED),
+        Some(PriceFlashDirection::Down) => foreground
+            .underline_color(theme.negative)
+            .add_modifier(Modifier::UNDERLINED),
+        None => foreground,
     };
-    style
+    Line::from(Span::styled(value.to_string(), style))
 }
 pub(super) fn render_picker_text(app: &App) -> String {
     let mut text = String::new();

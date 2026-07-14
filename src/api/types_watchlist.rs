@@ -243,6 +243,23 @@ pub struct ModifyWatchlistResult {
     pub symbols: Vec<Security>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WatchlistMoveDirection {
+    Up,
+    Down,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct WatchlistReorderResult {
+    pub group_name: WatchlistGroupName,
+    pub moved_security: Security,
+    pub direction: WatchlistMoveDirection,
+    pub old_index: usize,
+    pub new_index: usize,
+    pub confirmed_order: Vec<Security>,
+}
+
 // ── WatchlistMarketDataView types ─────────────────────────────────────
 
 /// Source of the watchlist snapshot used for a market-data view.

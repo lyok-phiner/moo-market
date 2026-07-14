@@ -137,12 +137,32 @@ fn selected_direction_styles_preserve_price_direction() {
 }
 
 #[test]
-fn price_flash_styles_add_bounded_accent_without_replacing_color() {
+fn price_flash_uses_directional_underline_on_exact_price_span() {
     let theme = theme::theme_by_name(crate::config::ThemeName::HighContrast);
-    let up = price_style(theme, theme.positive, Some(PriceFlashDirection::Up));
-    let down = price_style(theme, theme.negative, Some(PriceFlashDirection::Down));
-    assert_eq!(up.fg, Some(theme.positive));
-    assert_eq!(down.fg, Some(theme.negative));
-    assert!(up.add_modifier.contains(Modifier::UNDERLINED));
-    assert!(down.add_modifier.contains(Modifier::ITALIC));
+    let up = price_cell(
+        theme,
+        theme.negative,
+        "123.45",
+        Some(PriceFlashDirection::Up),
+    );
+    let down = price_cell(
+        theme,
+        theme.positive,
+        "99.00",
+        Some(PriceFlashDirection::Down),
+    );
+    assert_eq!(up.spans.len(), 1);
+    assert_eq!(up.spans[0].content, "123.45");
+    assert_eq!(up.spans[0].style.fg, Some(theme.negative));
+    assert_eq!(up.spans[0].style.underline_color, Some(theme.positive));
+    assert_eq!(down.spans[0].style.fg, Some(theme.positive));
+    assert_eq!(down.spans[0].style.underline_color, Some(theme.negative));
+    assert!(up.spans[0]
+        .style
+        .add_modifier
+        .contains(Modifier::UNDERLINED));
+    assert!(down.spans[0]
+        .style
+        .add_modifier
+        .contains(Modifier::UNDERLINED));
 }

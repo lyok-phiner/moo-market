@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use crate::UsIndustryTop20Result;
+use crate::UsIndustryTop40Result;
 
 pub const US_INDUSTRY_REFRESH_INTERVAL: Duration = Duration::from_secs(7);
 
@@ -8,16 +8,16 @@ pub const US_INDUSTRY_REFRESH_INTERVAL: Duration = Duration::from_secs(7);
 pub enum IndustryMonitorState {
     #[default]
     Loading,
-    Ready(UsIndustryTop20Result),
+    Ready(UsIndustryTop40Result),
     Stale {
-        result: UsIndustryTop20Result,
+        result: UsIndustryTop40Result,
         error: String,
     },
     Error(String),
 }
 
 impl IndustryMonitorState {
-    pub fn result(&self) -> Option<&UsIndustryTop20Result> {
+    pub fn result(&self) -> Option<&UsIndustryTop40Result> {
         match self {
             Self::Ready(result) | Self::Stale { result, .. } => Some(result),
             Self::Loading | Self::Error(_) => None,
@@ -39,7 +39,7 @@ pub struct IndustryMonitorWorkflow {
 }
 
 impl IndustryMonitorWorkflow {
-    pub fn record_success(&mut self, result: UsIndustryTop20Result, now: Instant) -> bool {
+    pub fn record_success(&mut self, result: UsIndustryTop40Result, now: Instant) -> bool {
         let recovered = self.had_failure;
         self.state = IndustryMonitorState::Ready(result);
         self.updated_at = Some(SystemTime::now());
@@ -102,8 +102,8 @@ mod tests {
     use super::*;
     use crate::{IndustryMonitorEntry, Market, Security};
 
-    fn result(generation: u64) -> UsIndustryTop20Result {
-        UsIndustryTop20Result {
+    fn result(generation: u64) -> UsIndustryTop40Result {
+        UsIndustryTop40Result {
             entries: vec![IndustryMonitorEntry {
                 plate: Security::new(Market::Us, format!("LIST{generation}")),
                 plate_name: format!("Industry {generation}"),

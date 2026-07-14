@@ -5,6 +5,7 @@ pub mod display_code;
 pub mod input;
 pub mod ipc;
 pub mod ipc_live;
+mod ipc_reorder;
 mod ipc_us_industry;
 pub mod live_diagnostics;
 pub mod live_probe;

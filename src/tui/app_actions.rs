@@ -58,6 +58,14 @@ impl App {
                 }
                 false
             }
+            Action::ReorderUp => {
+                self.reorder_selected_watchlist(crate::WatchlistMoveDirection::Up);
+                false
+            }
+            Action::ReorderDown => {
+                self.reorder_selected_watchlist(crate::WatchlistMoveDirection::Down);
+                false
+            }
             Action::MoveDown => {
                 if self.picker_open() {
                     self.move_picker_down();

@@ -3,15 +3,15 @@ use crate::{
     ipc::{
         handlers_custom_groups::{
             handle_add_symbols_to_custom_group, handle_add_to_watchlist,
-            handle_get_custom_group_symbols, handle_list_custom_groups, handle_refresh_watchlist,
-            handle_remove_from_watchlist, handle_remove_symbols_from_custom_group,
-            handle_set_custom_group_symbols,
+            handle_get_custom_group_symbols, handle_list_custom_groups, handle_move_watchlist_item,
+            handle_refresh_watchlist, handle_remove_from_watchlist,
+            handle_remove_symbols_from_custom_group, handle_set_custom_group_symbols,
         },
         handlers_kline::handle_ensure_relative_strength_k1m,
         handlers_market_breadth::handle_get_market_breadth,
         handlers_period_rank::handle_get_us_five_minute_gainers,
         handlers_status::handle_get_status,
-        handlers_us_industry::handle_get_us_industry_top20,
+        handlers_us_industry::handle_get_us_industry_top40,
         handlers_watchlist::{
             handle_get_configured_watchlist_group, handle_get_configured_watchlist_securities,
             handle_get_symbol_view, handle_get_watchlist, handle_get_watchlist_groups,
@@ -318,6 +318,17 @@ pub(crate) async fn handle_request(
             handle_set_custom_group_symbols(outbound, service, request_id, group_name, securities)
                 .await
         }
+        IpcRequest::MoveWatchlistItem {
+            request_id,
+            group_name,
+            security,
+            direction,
+        } => {
+            handle_move_watchlist_item(
+                outbound, service, request_id, group_name, security, direction,
+            )
+            .await
+        }
         IpcRequest::SubscribeEvents { request_id } => outbound
             .send(IpcMessage::Response(IpcResponse::EventsSubscribed {
                 request_id,
@@ -396,8 +407,8 @@ pub(crate) async fn handle_request(
         IpcRequest::GetUsFiveMinuteGainers { request_id } => {
             handle_get_us_five_minute_gainers(outbound, service, request_id).await
         }
-        IpcRequest::GetUsIndustryTop20 { request_id } => {
-            handle_get_us_industry_top20(outbound, service, request_id).await
+        IpcRequest::GetUsIndustryTop40 { request_id } => {
+            handle_get_us_industry_top40(outbound, service, request_id).await
         }
         IpcRequest::GetMarketBreadth { request_id, market } => {
             handle_get_market_breadth(outbound, service, request_id, market).await

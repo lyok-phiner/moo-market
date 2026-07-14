@@ -18,7 +18,7 @@ pub(super) fn render_us_industry_panel(
         return;
     }
     let title = format!(
-        "US Industry Top20 · {}",
+        "US Industry Top40 · {}",
         app.us_industry_title_suffix(std::time::Instant::now())
     );
     let block = Block::default()

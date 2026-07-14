@@ -47,6 +47,7 @@ pub struct DaemonService {
     pub(super) kline_unsub_delay: Duration,
     pub(super) us_industry_monitor: UsIndustryMonitor,
     pub(super) opend_status: Arc<Mutex<OpenDConnectionStatus>>,
+    pub(super) watchlist_reorder_lock: Mutex<()>,
 }
 
 impl Default for Inner {
@@ -316,6 +317,7 @@ impl DaemonService {
             timeline_unsub_delay,
             us_industry_monitor: UsIndustryMonitor::new(),
             opend_status: Arc::new(Mutex::new(OpenDConnectionStatus::default())),
+            watchlist_reorder_lock: Mutex::new(()),
         }
     }
 }

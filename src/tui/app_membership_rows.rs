@@ -41,6 +41,7 @@ impl App {
             ScreenState::Loaded { model, .. }
                 if model.membership_generation == Some(snapshot.generation)
         ));
+        self.price_flash.retain_symbols(row_symbols);
         self.current_group = Some(snapshot.group_name.as_str().to_string());
         if let Some(index) = selected_symbol
             .as_ref()
