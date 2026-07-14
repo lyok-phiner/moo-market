@@ -80,6 +80,7 @@ impl App {
             }
         }
         changed |= self.drain_membership_refresh();
+        changed |= self.drain_reorder_outcomes();
         // Check for watchlist mutation results (non-blocking)
         loop {
             match self.wl_rx.try_recv() {

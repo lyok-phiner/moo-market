@@ -52,6 +52,7 @@ pub(super) enum WatchlistMutationOutcome {
         symbol: Security,
         operation: WatchlistModifyOperation,
         group_name: WatchlistGroupName,
+        confirmed_order: Vec<Security>,
     },
     RemoteError {
         request_id: u64,
@@ -190,13 +191,14 @@ fn validate_success_response(
     expected_symbol: &Security,
     expected_group: &WatchlistGroupName,
     expected_op: WatchlistModifyOperation,
-) -> Result<WatchlistGroupName, WatchlistMutationOutcome> {
+) -> Result<(WatchlistGroupName, Vec<Security>), WatchlistMutationOutcome> {
     match response {
         IpcResponse::WatchlistModified {
             request_id: resp_id,
             group_name,
             operation,
             symbols,
+            confirmed_order,
         } => {
             if *resp_id != Some(request_id) {
                 return Err(WatchlistMutationOutcome::ProtocolMismatch {
@@ -237,7 +239,7 @@ fn validate_success_response(
                     ),
                 });
             }
-            Ok(group_name.clone())
+            Ok((group_name.clone(), confirmed_order.clone()))
         }
         IpcResponse::WatchlistError { message, .. } => Err(WatchlistMutationOutcome::RemoteError {
             request_id,
@@ -305,12 +307,15 @@ pub(super) fn start_mutation_worker(
                             &group_name,
                             operation,
                         ) {
-                            Ok(group_name) => WatchlistMutationOutcome::Success {
-                                request_id,
-                                symbol: sym_inner,
-                                operation,
-                                group_name,
-                            },
+                            Ok((group_name, confirmed_order)) => {
+                                WatchlistMutationOutcome::Success {
+                                    request_id,
+                                    symbol: sym_inner,
+                                    operation,
+                                    group_name,
+                                    confirmed_order,
+                                }
+                            }
                             Err(outcome) => outcome,
                         },
                         Err(err) => {

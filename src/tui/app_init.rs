@@ -46,6 +46,7 @@ impl App {
         let (wl_tx, wl_rx) = ::std::sync::mpsc::channel();
         let wl_cmd_tx =
             crate::tui::watchlist_mutation::start_mutation_worker(wl_tx, request_timeout);
+        let (reorder_cmd_tx, reorder_rx) = crate::tui::reorder_worker::start_worker();
         Self {
             client,
             show_status: false,
@@ -78,6 +79,9 @@ impl App {
             wl_cmd_tx,
             wl_rx,
             wl_allocator: RequestIdAllocator::new(2001),
+            reorder_pending: None,
+            reorder_cmd_tx,
+            reorder_rx,
             status_arb: StatusArbitrator::new(UiStatusDurations::default()),
             membership: WatchlistMembershipState::Unconfigured,
             membership_pending: None,

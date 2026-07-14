@@ -62,32 +62,33 @@ fn duplicate_symbols_fail_closed() {
 }
 
 #[test]
-fn mutation_updates_snapshot_but_marks_it_stale() {
+fn confirmed_order_replaces_snapshot_without_inferring_add_position() {
     let now = Instant::now();
     let snapshot = build_snapshot(group(), vec![security("NOW")], now, 1).unwrap();
     let mut state = WatchlistMembershipState::Ready(snapshot);
-    assert!(state.apply_confirmed_mutation(
-        &group(),
-        &security("GTLB"),
-        WatchlistModifyOperation::Add
-    ));
-    assert!(
-        matches!(&state, WatchlistMembershipState::Stale(s) if s.ordered_symbols.contains(&security("GTLB")))
-    );
-    assert_eq!(state.view(&security("GTLB")), MembershipView::Unknown);
+    let confirmed = vec![security("NOW"), security("GTLB")];
+    let applied = state
+        .apply_confirmed_order(group(), confirmed.clone(), now, 2)
+        .unwrap();
+    assert_eq!(applied.ordered_symbols, confirmed);
+    assert!(matches!(state, WatchlistMembershipState::Ready(_)));
+    assert_eq!(state.view(&security("GTLB")), MembershipView::Member);
 }
 
 #[test]
-fn mutation_group_mismatch_does_not_modify_snapshot() {
+fn invalid_confirmed_order_retains_previous_snapshot() {
     let snapshot = build_snapshot(group(), vec![security("NOW")], Instant::now(), 1).unwrap();
     let mut state = WatchlistMembershipState::Ready(snapshot);
-    let other = WatchlistGroupName::new("Other").unwrap();
-    assert!(!state.apply_confirmed_mutation(
-        &other,
-        &security("GTLB"),
-        WatchlistModifyOperation::Add
-    ));
-    assert!(matches!(state, WatchlistMembershipState::Ready(_)));
+    let result = state.apply_confirmed_order(
+        group(),
+        vec![security("GTLB"), security("GTLB")],
+        Instant::now(),
+        2,
+    );
+    assert!(result.is_err());
+    assert!(
+        matches!(&state, WatchlistMembershipState::Ready(s) if s.ordered_symbols == vec![security("NOW")])
+    );
 }
 
 #[test]

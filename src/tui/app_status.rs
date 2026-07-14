@@ -81,6 +81,7 @@ impl App {
                 symbol,
                 operation,
                 group_name,
+                confirmed_order,
                 ..
             } => {
                 let label = crate::tui::display_code::display_security(&symbol);
@@ -89,11 +90,25 @@ impl App {
                     crate::WatchlistModifyOperation::Add => format!("Added {label} to {group}"),
                     _ => format!("Removed {label} from {group}"),
                 };
-                self.membership
-                    .apply_confirmed_mutation(&group_name, &symbol, operation);
-                self.mark_membership_stale_and_refresh(
-                    crate::tui::watchlist_membership::MembershipRefreshReason::Mutation,
-                );
+                let generation = self.membership_generation + 1;
+                match self.membership.apply_confirmed_order(
+                    group_name,
+                    confirmed_order,
+                    Instant::now(),
+                    generation,
+                ) {
+                    Ok(snapshot) => {
+                        self.membership_generation = generation;
+                        self.replace_watchlist_from_membership(&snapshot);
+                    }
+                    Err(error) => {
+                        return self.publish_status(
+                            UiMessageSeverity::Error,
+                            UiMessageSource::WatchlistMutation,
+                            format!("Watchlist mutation returned invalid membership: {error}"),
+                        );
+                    }
+                }
                 self.publish_status(
                     UiMessageSeverity::Success,
                     UiMessageSource::WatchlistMutation,

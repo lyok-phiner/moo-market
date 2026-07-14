@@ -148,15 +148,25 @@ pub(super) async fn handle_modify_configured_watchlist(
         })
         .await
     {
-        Ok(result) => outbound
-            .send(IpcMessage::Response(IpcResponse::WatchlistModified {
-                request_id,
-                group_name: result.group_name,
-                operation: result.operation,
-                symbols: result.symbols,
-            }))
-            .await
-            .map_err(|_| MooError::Internal("outbound channel closed".into())),
+        Ok(result) => {
+            let confirmed_order = service
+                .get_watchlist_securities_from_opend(result.group_name.clone())
+                .await?
+                .securities
+                .into_iter()
+                .map(|item| item.security)
+                .collect();
+            outbound
+                .send(IpcMessage::Response(IpcResponse::WatchlistModified {
+                    request_id,
+                    group_name: result.group_name,
+                    operation: result.operation,
+                    symbols: result.symbols,
+                    confirmed_order,
+                }))
+                .await
+                .map_err(|_| MooError::Internal("outbound channel closed".into()))
+        }
         Err(error) => send_watchlist_error(outbound, request_id, error).await,
     }
 }
@@ -208,15 +218,25 @@ pub(super) async fn handle_modify_watchlist(
     request: crate::ModifyWatchlistRequest,
 ) -> Result<(), MooError> {
     match service.modify_watchlist_foundation(request).await {
-        Ok(result) => outbound
-            .send(IpcMessage::Response(IpcResponse::WatchlistModified {
-                request_id,
-                group_name: result.group_name,
-                operation: result.operation,
-                symbols: result.symbols,
-            }))
-            .await
-            .map_err(|_| MooError::Internal("outbound channel closed".into())),
+        Ok(result) => {
+            let confirmed_order = service
+                .get_watchlist_securities_from_opend(result.group_name.clone())
+                .await?
+                .securities
+                .into_iter()
+                .map(|item| item.security)
+                .collect();
+            outbound
+                .send(IpcMessage::Response(IpcResponse::WatchlistModified {
+                    request_id,
+                    group_name: result.group_name,
+                    operation: result.operation,
+                    symbols: result.symbols,
+                    confirmed_order,
+                }))
+                .await
+                .map_err(|_| MooError::Internal("outbound channel closed".into()))
+        }
         Err(error) => send_watchlist_error(outbound, request_id, error).await,
     }
 }

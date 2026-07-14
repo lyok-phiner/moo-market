@@ -335,6 +335,7 @@ pub enum IpcResponse {
         group_name: WatchlistGroupName,
         operation: WatchlistModifyOperation,
         symbols: Vec<Security>,
+        confirmed_order: Vec<Security>,
     },
     ConfiguredWatchlistGroup {
         request_id: Option<u64>,
@@ -353,7 +354,6 @@ pub enum IpcResponse {
         snapshot: MarketBreadthSnapshot,
     },
 }
-
 /// Daemon-originated event pushed to GUI clients.
 ///
 /// Semantics:

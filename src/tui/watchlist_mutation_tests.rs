@@ -146,6 +146,7 @@ fn valid_response_returns_group_name() {
         group_name: gn.clone(),
         operation: WatchlistModifyOperation::Add,
         symbols: vec![sym.clone()],
+        confirmed_order: vec![sym.clone()],
     };
     let result = validate_success_response(
         &resp,
@@ -154,7 +155,7 @@ fn valid_response_returns_group_name() {
         &group("TestGroup"),
         WatchlistModifyOperation::Add,
     );
-    assert_eq!(result.unwrap().as_str(), "TestGroup");
+    assert_eq!(result.unwrap().0.as_str(), "TestGroup");
 }
 
 #[test]
@@ -166,6 +167,7 @@ fn request_id_mismatch_returns_protocol_mismatch() {
         group_name: gn,
         operation: WatchlistModifyOperation::Add,
         symbols: vec![sym.clone()],
+        confirmed_order: vec![sym.clone()],
     };
     let result = validate_success_response(
         &resp,
@@ -189,6 +191,7 @@ fn operation_mismatch_returns_protocol_mismatch() {
         group_name: gn,
         operation: WatchlistModifyOperation::MoveOut,
         symbols: vec![sym.clone()],
+        confirmed_order: vec![sym.clone()],
     };
     let result = validate_success_response(
         &resp,
@@ -213,6 +216,7 @@ fn symbol_mismatch_returns_protocol_mismatch() {
         group_name: gn,
         operation: WatchlistModifyOperation::Add,
         symbols: vec![other_sym],
+        confirmed_order: vec![sym.clone()],
     };
     let result = validate_success_response(
         &resp,
@@ -480,6 +484,7 @@ fn worker_success_emits_success_with_group_name() {
                 request_id: Some(5),
                 group_name: gn,
                 operation: WatchlistModifyOperation::Add,
+                confirmed_order: vec![sym2.clone()],
                 symbols: vec![sym2],
             });
             let bytes = codec.encode(&resp).unwrap();

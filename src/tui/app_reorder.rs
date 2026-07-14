@@ -1,8 +1,19 @@
+use std::time::Instant;
+
 use super::{App, MainPanelFocus, ScreenState, UiMessageSeverity, UiMessageSource};
 
 impl App {
     pub(super) fn reorder_selected_watchlist(&mut self, direction: crate::WatchlistMoveDirection) {
+        let input_started = Instant::now();
         if self.main_panel_focus != MainPanelFocus::Watchlist {
+            return;
+        }
+        if self.reorder_pending.is_some() {
+            self.publish_status(
+                UiMessageSeverity::Info,
+                UiMessageSource::System,
+                "Watchlist reorder already pending".into(),
+            );
             return;
         }
         let Some(model) = self.current_model() else {
@@ -18,59 +29,103 @@ impl App {
             return;
         }
         let security = model.rows[old_index].security.clone();
+        let base_order: Vec<_> = model.rows.iter().map(|row| row.security.clone()).collect();
+        let new_index = match direction {
+            crate::WatchlistMoveDirection::Up => old_index - 1,
+            crate::WatchlistMoveDirection::Down => old_index + 1,
+        };
+        let mut target_order = base_order.clone();
+        target_order.swap(old_index, new_index);
         let Some(group_name) = self.current_group.clone() else {
             return;
         };
-        match self
-            .client
-            .move_watchlist_item(&group_name, security.clone(), direction)
-        {
-            Ok(result) => {
-                let word = match direction {
-                    crate::WatchlistMoveDirection::Up => "up",
-                    crate::WatchlistMoveDirection::Down => "down",
-                };
-                let (severity, message) = match result.outcome {
-                    crate::WatchlistReorderOutcome::Succeeded
-                    | crate::WatchlistReorderOutcome::SucceededAfterReconnectVerification => {
-                        self.apply_confirmed_watchlist_order(&result.confirmed_order, &security);
-                        (
-                            UiMessageSeverity::Success,
-                            format!("Watchlist moved {} {word}", security.code),
-                        )
-                    }
-                    crate::WatchlistReorderOutcome::FailedRolledBack
-                    | crate::WatchlistReorderOutcome::FailedUnchanged => (
-                        UiMessageSeverity::Error,
-                        "Watchlist reorder failed; original order restored".into(),
-                    ),
-                    crate::WatchlistReorderOutcome::FailedRemoteDiverged => {
-                        if !result.confirmed_order.is_empty() {
-                            self.apply_confirmed_watchlist_order(
-                                &result.confirmed_order,
-                                &security,
-                            );
-                        }
-                        (
-                            UiMessageSeverity::Error,
-                            "Watchlist remote order diverged; refreshed from remote".into(),
-                        )
-                    }
-                    crate::WatchlistReorderOutcome::FailedUnavailable => (
-                        UiMessageSeverity::Error,
-                        "Watchlist reorder unavailable".into(),
-                    ),
-                };
-                self.publish_status(severity, UiMessageSource::System, message);
-            }
-            Err(error) => {
-                self.publish_status(
-                    UiMessageSeverity::Error,
-                    UiMessageSource::System,
-                    format!("Watchlist reorder failed: {error}"),
-                );
-            }
+        let request_id = self.wl_allocator.next_id();
+        let optimistic_started = Instant::now();
+        self.apply_confirmed_watchlist_order(&target_order, &security);
+        let optimistic_us = optimistic_started.elapsed().as_micros();
+        let command = crate::tui::reorder_worker::ReorderCommand {
+            request_id,
+            socket_path: self.client.socket_path().to_string(),
+            group_name,
+            security: security.clone(),
+            direction,
+        };
+        if self.reorder_cmd_tx.send(command).is_err() {
+            self.apply_confirmed_watchlist_order(&base_order, &security);
+            self.publish_status(
+                UiMessageSeverity::Error,
+                UiMessageSource::System,
+                "Watchlist reorder worker unavailable".into(),
+            );
+            return;
         }
+        self.reorder_pending = Some(crate::tui::reorder_worker::PendingReorder {
+            request_id,
+            security,
+            base_order,
+            target_order,
+            started_at: Instant::now(),
+        });
+        tracing::debug!(
+            request_id,
+            input_handler_duration_us = input_started.elapsed().as_micros(),
+            optimistic_commit_duration_us = optimistic_us,
+            "watchlist optimistic reorder dispatched"
+        );
+    }
+
+    pub(super) fn drain_reorder_outcomes(&mut self) -> bool {
+        let mut changed = false;
+        while let Ok(outcome) = self.reorder_rx.try_recv() {
+            let Some(pending) = self.reorder_pending.take() else {
+                continue;
+            };
+            if pending.request_id != outcome.request_id {
+                continue;
+            }
+            changed = true;
+            let (severity, message) = match outcome.result {
+                Ok(result)
+                    if matches!(
+                        result.outcome,
+                        crate::WatchlistReorderOutcome::Succeeded
+                            | crate::WatchlistReorderOutcome::SucceededAfterReconnectVerification
+                    ) && result.confirmed_order == pending.target_order =>
+                {
+                    (
+                        UiMessageSeverity::Success,
+                        format!("Watchlist moved {}", pending.security.code),
+                    )
+                }
+                Ok(result) => {
+                    let order = if result.confirmed_order.is_empty() {
+                        &pending.base_order
+                    } else {
+                        &result.confirmed_order
+                    };
+                    self.apply_confirmed_watchlist_order(order, &pending.security);
+                    (
+                        UiMessageSeverity::Error,
+                        "Watchlist reorder reconciled to remote order".into(),
+                    )
+                }
+                Err(error) => {
+                    self.apply_confirmed_watchlist_order(&pending.base_order, &pending.security);
+                    (
+                        UiMessageSeverity::Error,
+                        format!("Watchlist reorder failed: {error}"),
+                    )
+                }
+            };
+            tracing::debug!(
+                request_id = outcome.request_id,
+                background_transaction_duration_ms = outcome.duration.as_millis(),
+                pending_duration_ms = pending.started_at.elapsed().as_millis(),
+                "watchlist reorder background transaction completed"
+            );
+            self.publish_status(severity, UiMessageSource::System, message);
+        }
+        changed
     }
 
     fn apply_confirmed_watchlist_order(

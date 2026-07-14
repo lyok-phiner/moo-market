@@ -3,7 +3,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::{Security, WatchlistGroupName, WatchlistModifyOperation};
+use crate::{Security, WatchlistGroupName};
 
 pub const DEFAULT_MEMBERSHIP_TTL: Duration = Duration::from_secs(30);
 
@@ -133,32 +133,16 @@ impl WatchlistMembershipState {
         }
     }
 
-    pub fn apply_confirmed_mutation(
+    pub fn apply_confirmed_order(
         &mut self,
-        group: &WatchlistGroupName,
-        symbol: &Security,
-        operation: WatchlistModifyOperation,
-    ) -> bool {
-        let Some(mut snapshot) = self.snapshot().cloned() else {
-            return false;
-        };
-        if &snapshot.group_name != group {
-            return false;
-        }
-        let symbol = membership_identity(symbol);
-        match operation {
-            WatchlistModifyOperation::Add => {
-                if snapshot.symbol_set.insert(symbol.clone()) {
-                    snapshot.ordered_symbols.insert(0, symbol);
-                }
-            }
-            WatchlistModifyOperation::Delete | WatchlistModifyOperation::MoveOut => {
-                snapshot.symbol_set.remove(&symbol);
-                snapshot.ordered_symbols.retain(|item| item != &symbol);
-            }
-        }
-        *self = Self::Stale(snapshot);
-        true
+        group: WatchlistGroupName,
+        symbols: Vec<Security>,
+        loaded_at: Instant,
+        generation: u64,
+    ) -> Result<WatchlistMembershipSnapshot, String> {
+        let snapshot = build_snapshot(group, symbols, loaded_at, generation)?;
+        *self = Self::Ready(snapshot.clone());
+        Ok(snapshot)
     }
 }
 
