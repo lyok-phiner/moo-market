@@ -17,17 +17,20 @@ impl App {
             return;
         }
         self.us_industry_monitor.refresh_in_flight = true;
-        let now = Instant::now();
         let result = self.client.load_us_industry_top20();
+        let completed_at = Instant::now();
         self.us_industry_monitor.refresh_in_flight = false;
         match result {
             Ok(result) => {
-                if self.us_industry_monitor.record_success(result, now) {
+                if self
+                    .us_industry_monitor
+                    .record_success(result, completed_at)
+                {
                     self.set_status(UiMessageSeverity::Success, "US Industry monitor recovered");
                 }
             }
             Err(error) => {
-                if self.us_industry_monitor.record_error(error, now) {
+                if self.us_industry_monitor.record_error(error, completed_at) {
                     self.set_status(UiMessageSeverity::Error, "US Industry refresh failed");
                 }
             }

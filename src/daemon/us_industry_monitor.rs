@@ -53,23 +53,45 @@ impl UsIndustryMonitor {
         client: &dyn super::DaemonQuoteClient,
     ) -> Result<UsIndustryTop20Result, MooError> {
         if let Some(result) = self.fresh_result().await {
+            tracing::debug!(
+                published_count = result.entries.len(),
+                "US industry result cache hit"
+            );
             return Ok(result);
         }
         let _load_guard = self.load_lock.lock().await;
         if let Some(result) = self.fresh_result().await {
+            tracing::debug!(
+                published_count = result.entries.len(),
+                "US industry result singleflight hit"
+            );
             return Ok(result);
         }
+        let started = std::time::Instant::now();
         match self.refresh(client).await {
             Ok(result) => {
                 let mut state = self.result.lock().await;
                 state.result = Some(result.clone());
                 state.fetched_at = Some(Instant::now());
+                tracing::info!(
+                    source_plate_count = result.source_count,
+                    valid_snapshot_count = result.valid_count,
+                    published_row_count = result.entries.len(),
+                    refresh_duration_ms = started.elapsed().as_millis(),
+                    "US industry refresh completed"
+                );
                 Ok(result)
             }
             Err(error) => {
                 if let Some(last) = self.result.lock().await.result.clone() {
+                    tracing::warn!(
+                        ?error,
+                        published_count = last.entries.len(),
+                        "US industry refresh failed; serving previous result"
+                    );
                     Ok(last)
                 } else {
+                    tracing::warn!(?error, "US industry refresh failed without previous result");
                     Err(error)
                 }
             }
@@ -117,11 +139,19 @@ impl UsIndustryMonitor {
     ) -> Result<Vec<PlateInfo>, MooError> {
         let initial = self.universe.lookup_many(&[UNIVERSE_CACHE_KEY]).await;
         if let Some(CacheValue::Found(value)) = initial.fresh.get(UNIVERSE_CACHE_KEY) {
+            tracing::debug!(
+                universe_count = value.len(),
+                "US industry universe cache hit"
+            );
             return Ok(value.clone());
         }
         let _guard = self.universe.load_guard().await;
         let checked = self.universe.lookup_many(&[UNIVERSE_CACHE_KEY]).await;
         if let Some(CacheValue::Found(value)) = checked.fresh.get(UNIVERSE_CACHE_KEY) {
+            tracing::debug!(
+                universe_count = value.len(),
+                "US industry universe singleflight hit"
+            );
             return Ok(value.clone());
         }
         match client
@@ -129,6 +159,7 @@ impl UsIndustryMonitor {
             .await
         {
             Ok(result) => {
+                let raw_record_count = result.plates.len();
                 let normalized = normalize_universe(result);
                 let value = if normalized.is_empty() {
                     CacheValue::NotFound
@@ -138,6 +169,15 @@ impl UsIndustryMonitor {
                 self.universe
                     .insert_many([(UNIVERSE_CACHE_KEY, value)])
                     .await;
+                tracing::info!(
+                    raw_record_count,
+                    normalized_count = normalized.len(),
+                    duplicate_count = raw_record_count.saturating_sub(normalized.len()),
+                    first_code = normalized.first().map(|plate| plate.security.code.as_str()),
+                    last_code = normalized.last().map(|plate| plate.security.code.as_str()),
+                    sample = ?bounded_universe_sample(&normalized),
+                    "US industry universe loaded"
+                );
                 if normalized.is_empty() {
                     Err(MooError::UnexpectedResponse(
                         "US industry universe is empty".into(),
@@ -165,6 +205,19 @@ pub fn normalize_universe(result: GetPlateSetResult) -> Vec<PlateInfo> {
     let mut plates: Vec<_> = dedup.into_values().collect();
     plates.sort_by(|left, right| left.security.code.cmp(&right.security.code));
     plates
+}
+
+fn bounded_universe_sample(plates: &[PlateInfo]) -> Vec<String> {
+    plates
+        .iter()
+        .take(5)
+        .map(|plate| {
+            format!(
+                "{}:{}:{:?}",
+                plate.security.code, plate.name, plate.plate_type
+            )
+        })
+        .collect()
 }
 
 pub fn rank_top20(

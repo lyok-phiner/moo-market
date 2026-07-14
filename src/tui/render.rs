@@ -45,6 +45,25 @@ const fn required_watchlist_width(rs_column_count: u16) -> u16 {
         + (column_count - 1) * TABLE_COLUMN_SPACING
 }
 
+const MARKET_BREADTH_STACK_HEIGHT: u16 = 11;
+const INDUSTRY_PANEL_MIN_HEIGHT: u16 = 3;
+
+fn left_panel_rects(
+    area: ratatui::layout::Rect,
+) -> (ratatui::layout::Rect, Option<ratatui::layout::Rect>) {
+    if area.height < MARKET_BREADTH_STACK_HEIGHT + INDUSTRY_PANEL_MIN_HEIGHT {
+        return (area, None);
+    }
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(MARKET_BREADTH_STACK_HEIGHT),
+            Constraint::Min(INDUSTRY_PANEL_MIN_HEIGHT),
+        ])
+        .split(area);
+    (chunks[0], Some(chunks[1]))
+}
+
 fn main_panel_rects(
     area: ratatui::layout::Rect,
 ) -> (
@@ -221,19 +240,15 @@ fn render_loaded_content(
     let (breadth_rect, rank_rect, watchlist_rect) = main_panel_rects(chunks[0]);
 
     if let Some(left_area) = breadth_rect {
-        let breadth_height = left_area.height.min(9);
-        let left_chunks = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([Constraint::Length(breadth_height), Constraint::Min(0)])
-            .split(left_area);
+        let (breadth_area, industry_area) = left_panel_rects(left_area);
         render_market_breadth::render_market_breadth_panel(
             frame,
-            left_chunks[0],
+            breadth_area,
             app.market_breadth(),
             app.theme(),
         );
-        if left_chunks[1].height > 0 {
-            render_us_industry::render_us_industry_panel(frame, app, left_chunks[1]);
+        if let Some(industry_area) = industry_area {
+            render_us_industry::render_us_industry_panel(frame, app, industry_area);
         }
     }
 
@@ -357,6 +372,37 @@ mod panel_layout_tests {
         assert_eq!(rank.width, area.width);
         assert_eq!(watchlist.width, area.width);
         assert_eq!(rank.height + watchlist.height, area.height);
+    }
+
+    #[test]
+    fn left_panels_are_adjacent_and_disjoint_at_normal_height() {
+        let area = Rect::new(0, 3, 42, 40);
+        let (breadth, industry) = left_panel_rects(area);
+        let industry = industry.expect("industry panel visible");
+        assert_eq!(breadth.x, industry.x);
+        assert_eq!(breadth.width, industry.width);
+        assert_eq!(breadth.y + breadth.height, industry.y);
+        assert_eq!(breadth.height, MARKET_BREADTH_STACK_HEIGHT);
+        assert_eq!(industry.y + industry.height, area.y + area.height);
+    }
+
+    #[test]
+    fn industry_collapses_before_breadth_at_short_heights() {
+        for height in 0..(MARKET_BREADTH_STACK_HEIGHT + INDUSTRY_PANEL_MIN_HEIGHT) {
+            let area = Rect::new(0, 0, 42, height);
+            let (breadth, industry) = left_panel_rects(area);
+            assert_eq!(breadth, area);
+            assert!(industry.is_none());
+        }
+    }
+
+    #[test]
+    fn minimum_both_panel_height_preserves_breadth_rows_and_borders() {
+        let height = MARKET_BREADTH_STACK_HEIGHT + INDUSTRY_PANEL_MIN_HEIGHT;
+        let area = Rect::new(0, 0, 42, height);
+        let (breadth, industry) = left_panel_rects(area);
+        assert_eq!(breadth.height, MARKET_BREADTH_STACK_HEIGHT);
+        assert_eq!(industry.unwrap().height, INDUSTRY_PANEL_MIN_HEIGHT);
     }
 }
 
