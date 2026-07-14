@@ -117,6 +117,14 @@ pub trait DaemonQuoteClient: DaemonWatchlistClient + Send + Sync {
         securities: Vec<Security>,
     ) -> Pin<Box<dyn Future<Output = Result<Vec<GetMarketSnapshotResult>, MooError>> + Send + 'a>>;
 
+    fn get_plate_security<'a>(
+        &'a self,
+        plate: Security,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<Security>, MooError>> + Send + 'a>> {
+        let _ = plate;
+        Box::pin(async { Err(MooError::Internal("plate security unavailable".into())) })
+    }
+
     fn get_plate_set<'a>(
         &'a self,
         market: crate::Market,
@@ -273,6 +281,13 @@ impl DaemonQuoteClient for MooClient {
     ) -> Pin<Box<dyn Future<Output = Result<Vec<GetMarketSnapshotResult>, MooError>> + Send + 'a>>
     {
         Box::pin(MooClient::get_market_snapshot(self, securities))
+    }
+
+    fn get_plate_security<'a>(
+        &'a self,
+        plate: Security,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<Security>, MooError>> + Send + 'a>> {
+        Box::pin(MooClient::get_plate_security(self, plate))
     }
 
     fn get_plate_set<'a>(

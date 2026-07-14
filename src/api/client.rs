@@ -70,6 +70,10 @@ impl MooClient {
         opend::get_plate_set(&self.requester, market, plate_type).await
     }
 
+    pub async fn get_plate_security(&self, plate: Security) -> Result<Vec<Security>, MooError> {
+        opend::get_plate_security::get_plate_security(&self.requester, &plate, None, None).await
+    }
+
     /// Fetch US market breadth (rise/fall distribution) using Qot_GetRiseFallDistribution (3433).
     pub async fn get_rise_fall_distribution(&self) -> Result<MarketBreadthSnapshot, MooError> {
         opend::get_rise_fall_distribution(&self.requester).await

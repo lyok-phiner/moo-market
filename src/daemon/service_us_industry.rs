@@ -1,4 +1,10 @@
-use crate::{MooError, UsIndustryDirectionalRankings};
+use crate::{
+    api::{
+        classify_constituents, IndustryConstituentQuote, IndustryDetailResult,
+        UsIndustryDirectionalRankings,
+    },
+    MooError, Security,
+};
 
 use super::DaemonService;
 
@@ -7,7 +13,74 @@ impl DaemonService {
         self.us_industry_monitor.get(self.client.as_ref()).await
     }
 
-    pub async fn resolve_industry_name_and_change(
+    pub async fn get_industry_detail(
+        &self,
+        industry_code: &str,
+    ) -> Result<IndustryDetailResult, MooError> {
+        let industry_name = self
+            .resolve_industry_name(industry_code)
+            .await
+            .unwrap_or_else(|| industry_code.to_string());
+        let change_pct = self.resolve_industry_change(industry_code).await;
+        let plate = Security::new(crate::Market::Us, industry_code);
+        let constituents = self.client.get_plate_security(plate).await?;
+        let constituent_count = constituents.len();
+        let snapshots = self.client.get_market_snapshot(constituents).await?;
+        let mut up = 0usize;
+        let mut down = 0usize;
+        let mut flat = 0usize;
+        let mut quotes: Vec<IndustryConstituentQuote> = Vec::new();
+        for snapshot in &snapshots {
+            let quote = match &snapshot.quote {
+                Some(q) => q,
+                None => continue,
+            };
+            let last = match quote.last_price {
+                Some(price) if price > 0.0 => price,
+                _ => continue,
+            };
+            let prev = match quote.prev_close_price {
+                Some(price) if price > 0.0 => price,
+                _ => continue,
+            };
+            let cr = (last - prev) / prev * 100.0;
+            if !cr.is_finite() {
+                continue;
+            }
+            if cr > 0.0 {
+                up += 1;
+            } else if cr < 0.0 {
+                down += 1;
+            } else {
+                flat += 1;
+            }
+            quotes.push(IndustryConstituentQuote {
+                symbol: snapshot.security.code.clone(),
+                name: quote.name.clone().unwrap_or_default(),
+                last,
+                change_rate: cr,
+            });
+        }
+        let valid_count = up + down + flat;
+        let (top_gainers, top_losers) = classify_constituents(&quotes);
+        Ok(IndustryDetailResult {
+            industry_code: industry_code.to_string(),
+            industry_name,
+            change_pct,
+            up_count: up,
+            down_count: down,
+            flat_count: flat,
+            valid_count,
+            constituent_count,
+            top_gainers,
+            top_losers,
+            constituents: quotes,
+            fetched_at: std::time::SystemTime::now(),
+            stale: false,
+        })
+    }
+
+    async fn resolve_industry_name_and_change(
         &self,
     ) -> (
         std::collections::HashMap<String, String>,
@@ -24,12 +97,12 @@ impl DaemonService {
         (names, changes)
     }
 
-    pub async fn resolve_industry_name(&self, code: &str) -> Option<String> {
+    async fn resolve_industry_name(&self, code: &str) -> Option<String> {
         let (names, _) = self.resolve_industry_name_and_change().await;
         names.get(code).cloned()
     }
 
-    pub async fn resolve_industry_change(&self, code: &str) -> Option<f64> {
+    async fn resolve_industry_change(&self, code: &str) -> Option<f64> {
         let (_, changes) = self.resolve_industry_name_and_change().await;
         changes.get(code).copied()
     }

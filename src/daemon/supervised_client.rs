@@ -95,6 +95,15 @@ impl DaemonQuoteClient for SupervisedOpendClient {
     {
         Box::pin(async move { self.current().await?.get_market_snapshot(securities).await })
     }
+    fn get_plate_security<'a>(
+        &'a self,
+        plate: crate::Security,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<crate::Security>, crate::MooError>> + Send + 'a>>
+    {
+        let plate2 = plate.clone();
+        Box::pin(async move { self.current().await?.get_plate_security(plate2).await })
+    }
+
     fn get_plate_set<'a>(
         &'a self,
         market: crate::Market,
