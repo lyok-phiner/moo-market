@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use super::{App, ScreenState};
 use crate::tui::model::{DataState, LiveRowState, SelectedSymbolDetail, WatchlistTableRow};
 
@@ -12,35 +14,60 @@ impl App {
             .map(|detail| detail.security.clone());
         let mut symbols: Vec<_> = snapshot.symbols.iter().cloned().collect();
         symbols.sort_by_key(crate::api::helpers::format_symbol);
-        let rows = symbols.iter().map(pending_row).collect::<Vec<_>>();
-        let details = symbols.iter().map(pending_detail).collect::<Vec<_>>();
-        let row_symbols: Vec<_> = rows.iter().map(|row| row.symbol.clone()).collect();
-        tracing::info!(
-            membership_generation = snapshot.generation,
-            membership_member_count = snapshot.symbols.len(),
-            members = ?symbols.iter().map(crate::api::helpers::format_symbol).collect::<Vec<_>>(),
-            watchlist_row_count = rows.len(),
-            rows = ?row_symbols,
-            row_cache_generation = snapshot.generation,
-            render_invalidated = true,
-            "replacing Watchlist model from authoritative membership"
-        );
+        let mut preserved_quote_count = 0usize;
+        let mut new_quote_missing_count = 0usize;
+        let mut removed_count = 0usize;
+        let mut row_symbols = Vec::new();
         if let ScreenState::Loaded { model, .. } = &mut self.state {
+            let old_rows: HashMap<_, _> = std::mem::take(&mut model.rows)
+                .into_iter()
+                .map(|row| (row.security.clone(), row))
+                .collect();
+            let old_details: HashMap<_, _> = std::mem::take(&mut model.details)
+                .into_iter()
+                .map(|detail| (detail.security.clone(), detail))
+                .collect();
+            removed_count = old_rows
+                .keys()
+                .filter(|security| !snapshot.symbols.contains(*security))
+                .count();
+            let mut rows = Vec::with_capacity(symbols.len());
+            let mut details = Vec::with_capacity(symbols.len());
+            for security in &symbols {
+                if let (Some(row), Some(detail)) =
+                    (old_rows.get(security), old_details.get(security))
+                {
+                    preserved_quote_count += usize::from(row.last != "--" && row.last != "-");
+                    rows.push(row.clone());
+                    details.push(detail.clone());
+                } else {
+                    new_quote_missing_count += 1;
+                    rows.push(pending_row(security));
+                    details.push(pending_detail(security));
+                }
+            }
+            row_symbols = rows.iter().map(|row| row.symbol.clone()).collect();
             model.membership_generation = Some(snapshot.generation);
             model.rows = rows;
             model.details = details;
             model.data_state = if symbols.is_empty() {
                 DataState::Empty
+            } else if new_quote_missing_count == 0 {
+                DataState::Ok
             } else {
                 DataState::Partial
             };
             model.empty_message = symbols.is_empty().then(|| "No symbols in Watchlist".into());
         }
-        debug_assert!(matches!(
-            &self.state,
-            ScreenState::Loaded { model, .. }
-                if model.membership_generation == Some(snapshot.generation)
-        ));
+        tracing::debug!(
+            watchlist_update_source = "membership_merge",
+            membership_generation = snapshot.generation,
+            security_count = symbols.len(),
+            preserved_quote_count,
+            new_quote_missing_count,
+            removed_count,
+            "merged authoritative Watchlist membership without resetting existing quotes"
+        );
         self.price_flash.retain_symbols(row_symbols);
         self.current_group = Some(snapshot.group_name.as_str().to_string());
         if let Some(index) = selected_symbol
@@ -51,7 +78,10 @@ impl App {
         } else {
             self.clamp_selection_to_rows();
         }
-        self.restart_live_updates_for_current_model();
+        // Restart only when membership actually introduced or removed symbols.
+        if new_quote_missing_count > 0 || removed_count > 0 {
+            self.restart_live_updates_for_current_model();
+        }
     }
 }
 

@@ -106,6 +106,51 @@ fn interactive_tui_creates_pending_rows_from_watchlist_membership() {
 }
 
 #[test]
+fn membership_refresh_preserves_existing_quote_cells() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::InitialSymbolView(symbol_view("101.000000", "t1")),
+    );
+    let snapshot = crate::tui::watchlist_membership::build_snapshot(
+        crate::WatchlistGroupName::new("RustTest").unwrap(),
+        vec![us_aapl()],
+        Instant::now(),
+        2,
+    )
+    .unwrap();
+    app.replace_watchlist_from_membership(&snapshot);
+    let model = app.current_model().unwrap();
+    assert_eq!(model.rows[0].last, "101.00");
+    assert_eq!(model.rows[0].change_rate, "2.00%");
+    assert_eq!(model.rows[0].live_state.as_str(), "live");
+}
+
+#[test]
+fn membership_add_preserves_existing_quote_and_only_new_row_is_pending() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::InitialSymbolView(symbol_view("101.000000", "t1")),
+    );
+    let snapshot = crate::tui::watchlist_membership::build_snapshot(
+        crate::WatchlistGroupName::new("RustTest").unwrap(),
+        vec![us_aapl(), Security::new(Market::Us, "NVDA")],
+        Instant::now(),
+        2,
+    )
+    .unwrap();
+    app.replace_watchlist_from_membership(&snapshot);
+    let model = app.current_model().unwrap();
+    let aapl = model.rows.iter().find(|row| row.symbol == "AAPL").unwrap();
+    let nvda = model.rows.iter().find(|row| row.symbol == "NVDA").unwrap();
+    assert_eq!(aapl.last, "101.00");
+    assert_eq!(nvda.last, "--");
+}
+
+#[test]
 fn pending_row_becomes_live_on_initial_symbol_view() {
     let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
     app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
