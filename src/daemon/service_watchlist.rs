@@ -126,6 +126,7 @@ impl DaemonService {
         group: crate::WatchlistGroupName,
         ordered_members: Vec<crate::Security>,
         connection_generation: u64,
+        source: crate::daemon::watchlist_version::WatchlistPublicationSource,
     ) -> Result<crate::daemon::watchlist_version::WatchlistMembershipPublication, MooError> {
         let mut publication = self.watchlist_membership.lock().await;
         publication
@@ -134,6 +135,7 @@ impl DaemonService {
                 group,
                 ordered_members,
                 connection_generation,
+                source,
             )
             .ok_or_else(|| {
                 MooError::UnexpectedResponse("stale or invalid watchlist membership commit".into())

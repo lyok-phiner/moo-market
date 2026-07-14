@@ -2,6 +2,17 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::{Security, WatchlistGroupName};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WatchlistPublicationSource {
+    Bootstrap,
+    Refresh,
+    Add,
+    Delete,
+    Reorder,
+    Rollback,
+    Divergence,
+}
+
 static NEXT_EPOCH_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -11,6 +22,7 @@ pub struct WatchlistMembershipPublication {
     pub group: Option<WatchlistGroupName>,
     pub ordered_members: Vec<Security>,
     pub connection_generation: u64,
+    pub source: Option<WatchlistPublicationSource>,
 }
 
 impl WatchlistMembershipPublication {
@@ -23,6 +35,7 @@ impl WatchlistMembershipPublication {
             group: None,
             ordered_members: Vec::new(),
             connection_generation: 0,
+            source: None,
         }
     }
 
@@ -32,6 +45,7 @@ impl WatchlistMembershipPublication {
         group: WatchlistGroupName,
         ordered_members: Vec<Security>,
         connection_generation: u64,
+        source: WatchlistPublicationSource,
     ) -> Option<u64> {
         if self.version != expected_version || has_duplicates(&ordered_members) {
             return None;
@@ -40,12 +54,14 @@ impl WatchlistMembershipPublication {
             && self.ordered_members == ordered_members
             && self.connection_generation == connection_generation
         {
+            self.source = Some(source);
             return Some(self.version);
         }
         self.version = self.version.saturating_add(1).max(1);
         self.group = Some(group);
         self.ordered_members = ordered_members;
         self.connection_generation = connection_generation;
+        self.source = Some(source);
         Some(self.version)
     }
 }
@@ -70,9 +86,24 @@ mod tests {
     fn version_zero_means_not_yet_loaded_and_commits_are_monotonic() {
         let mut state = WatchlistMembershipPublication::new_process();
         assert_eq!(state.version, 0);
-        assert_eq!(state.commit(0, group(), vec![security("NOW")], 1), Some(1));
         assert_eq!(
-            state.commit(1, group(), vec![security("NOW"), security("PATH")], 1),
+            state.commit(
+                0,
+                group(),
+                vec![security("NOW")],
+                1,
+                WatchlistPublicationSource::Refresh
+            ),
+            Some(1)
+        );
+        assert_eq!(
+            state.commit(
+                1,
+                group(),
+                vec![security("NOW"), security("PATH")],
+                1,
+                WatchlistPublicationSource::Refresh
+            ),
             Some(2)
         );
     }
@@ -80,10 +111,33 @@ mod tests {
     #[test]
     fn stale_and_malformed_commits_do_not_issue_versions() {
         let mut state = WatchlistMembershipPublication::new_process();
-        state.commit(0, group(), vec![security("NOW")], 1).unwrap();
-        assert_eq!(state.commit(0, group(), vec![security("PATH")], 1), None);
+        state
+            .commit(
+                0,
+                group(),
+                vec![security("NOW")],
+                1,
+                WatchlistPublicationSource::Refresh,
+            )
+            .unwrap();
         assert_eq!(
-            state.commit(1, group(), vec![security("NOW"), security("NOW")], 1),
+            state.commit(
+                0,
+                group(),
+                vec![security("PATH")],
+                1,
+                WatchlistPublicationSource::Refresh
+            ),
+            None
+        );
+        assert_eq!(
+            state.commit(
+                1,
+                group(),
+                vec![security("NOW"), security("NOW")],
+                1,
+                WatchlistPublicationSource::Refresh
+            ),
             None
         );
         assert_eq!(state.version, 1);
@@ -92,7 +146,24 @@ mod tests {
     #[test]
     fn identical_confirmation_preserves_version() {
         let mut state = WatchlistMembershipPublication::new_process();
-        state.commit(0, group(), vec![security("NOW")], 1).unwrap();
-        assert_eq!(state.commit(1, group(), vec![security("NOW")], 1), Some(1));
+        state
+            .commit(
+                0,
+                group(),
+                vec![security("NOW")],
+                1,
+                WatchlistPublicationSource::Refresh,
+            )
+            .unwrap();
+        assert_eq!(
+            state.commit(
+                1,
+                group(),
+                vec![security("NOW")],
+                1,
+                WatchlistPublicationSource::Refresh
+            ),
+            Some(1)
+        );
     }
 }

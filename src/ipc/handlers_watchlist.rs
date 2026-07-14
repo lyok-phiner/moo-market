@@ -134,6 +134,7 @@ pub(super) async fn handle_get_configured_watchlist_securities(
                     result.group_name.clone(),
                     members,
                     connection_generation,
+                    crate::daemon::watchlist_version::WatchlistPublicationSource::Refresh,
                 )
                 .await?;
             outbound
@@ -196,6 +197,12 @@ pub(super) async fn handle_modify_configured_watchlist(
                     result.group_name.clone(),
                     confirmed_order.clone(),
                     confirmed_connection_generation,
+                    match result.operation {
+                        crate::WatchlistModifyOperation::Add => {
+                            crate::daemon::watchlist_version::WatchlistPublicationSource::Add
+                        }
+                        _ => crate::daemon::watchlist_version::WatchlistPublicationSource::Delete,
+                    },
                 )
                 .await?;
             let fence = crate::WatchlistMutationFence {

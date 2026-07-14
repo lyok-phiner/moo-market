@@ -24,6 +24,23 @@ pub(super) async fn run_generation_bootstrap(
             custom_group_count = resolved.custom_group_count,
             "configured Watchlist group resolved"
         );
+        let membership = service
+            .get_watchlist_securities_from_opend(resolved.name.clone())
+            .await?;
+        let current = service.watchlist_membership_publication().await;
+        service
+            .commit_configured_watchlist_membership(
+                current.version,
+                resolved.name.clone(),
+                membership
+                    .securities
+                    .iter()
+                    .map(|item| item.security.clone())
+                    .collect(),
+                generation,
+                moo::daemon::watchlist_version::WatchlistPublicationSource::Bootstrap,
+            )
+            .await?;
         if matches!(
             runtime_config.bootstrap_source,
             moo::BootstrapSource::Watchlist

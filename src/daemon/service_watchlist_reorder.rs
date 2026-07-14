@@ -44,6 +44,47 @@ impl DaemonService {
         security: Security,
         direction: WatchlistMoveDirection,
     ) -> Result<WatchlistReorderResult, MooError> {
+        let result = self
+            .reorder_configured_custom_group_transaction(group_name, security, direction)
+            .await?;
+        if !result.confirmed_order.is_empty()
+            && !matches!(result.outcome, WatchlistReorderOutcome::FailedUnavailable)
+        {
+            let current = self.watchlist_membership_publication().await;
+            let source = match result.outcome {
+                WatchlistReorderOutcome::Succeeded
+                | WatchlistReorderOutcome::SucceededAfterReconnectVerification => {
+                    crate::daemon::watchlist_version::WatchlistPublicationSource::Reorder
+                }
+                WatchlistReorderOutcome::FailedRolledBack
+                | WatchlistReorderOutcome::FailedUnchanged => {
+                    crate::daemon::watchlist_version::WatchlistPublicationSource::Rollback
+                }
+                WatchlistReorderOutcome::FailedRemoteDiverged => {
+                    crate::daemon::watchlist_version::WatchlistPublicationSource::Divergence
+                }
+                WatchlistReorderOutcome::FailedUnavailable => unreachable!(),
+            };
+            self.commit_configured_watchlist_membership(
+                current.version,
+                result.group_name.clone(),
+                result.confirmed_order.clone(),
+                result
+                    .confirmed_connection_generation
+                    .unwrap_or(current.connection_generation),
+                source,
+            )
+            .await?;
+        }
+        Ok(result)
+    }
+
+    async fn reorder_configured_custom_group_transaction(
+        &self,
+        group_name: &str,
+        security: Security,
+        direction: WatchlistMoveDirection,
+    ) -> Result<WatchlistReorderResult, MooError> {
         let _transaction = self.watchlist_reorder_lock.lock().await;
         let transaction_id = NEXT_TRANSACTION_ID.fetch_add(1, Ordering::Relaxed);
         let started = Instant::now();
