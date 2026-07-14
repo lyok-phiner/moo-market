@@ -182,17 +182,71 @@ status_probe() {
     timeout 5 "$TUI_BIN" --socket "$MOO_IPC_SOCKET_PATH" --all >/dev/null 2>&1
 }
 
+process_executable() {
+    readlink -f "/proc/$1/exe" 2>/dev/null | sed 's/ (deleted)$//'
+}
+
+process_command() {
+    tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null || true
+}
+
+process_env_value() {
+    local pid="$1" name="$2"
+    tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | sed -n "s/^${name}=//p" | head -n 1
+}
+
+validate_running_daemon_config() {
+    local pid="$1" actual
+    actual="$(process_env_value "$pid" MOO_IPC_SOCKET_PATH)"
+    [ -z "$actual" ] || [ "$actual" = "$MOO_IPC_SOCKET_PATH" ] || \
+        fail "running moo-daemon IPC socket mismatch: requested=$MOO_IPC_SOCKET_PATH actual=$actual"
+    actual="$(process_env_value "$pid" MOO_SUBSCRIPTION_STATE_PATH)"
+    [ -z "$actual" ] || [ "$actual" = "$MOO_SUBSCRIPTION_STATE_PATH" ] || \
+        fail "running moo-daemon state path mismatch: requested=$MOO_SUBSCRIPTION_STATE_PATH actual=$actual"
+    if [ -n "${MOO_WATCHLIST_GROUP:-}" ]; then
+        actual="$(process_env_value "$pid" MOO_WATCHLIST_GROUP)"
+        [ "$actual" = "$MOO_WATCHLIST_GROUP" ] || \
+            fail "running moo-daemon watchlist group mismatch: requested=$MOO_WATCHLIST_GROUP actual=${actual:-<unset>}"
+    fi
+}
+
+resolve_pid_file() {
+    [ -e "$MOO_DEV_DAEMON_PID_FILE" ] || return 0
+    [ -f "$MOO_DEV_DAEMON_PID_FILE" ] || \
+        fail "PID path exists but is not a regular file: $MOO_DEV_DAEMON_PID_FILE"
+    local pid expected_exe actual_exe command owner_uid
+    pid="$(cat "$MOO_DEV_DAEMON_PID_FILE" 2>/dev/null || true)"
+    is_numeric_pid "$pid" || fail "PID file contains a non-numeric PID: $MOO_DEV_DAEMON_PID_FILE"
+    if ! pid_alive "$pid"; then
+        warn "removing stale script PID file $MOO_DEV_DAEMON_PID_FILE"
+        rm -f "$MOO_DEV_DAEMON_PID_FILE"
+        return 0
+    fi
+    owner_uid="$(awk '/^Uid:/{print $2}' "/proc/$pid/status" 2>/dev/null || true)"
+    [ "$owner_uid" = "$(id -u)" ] || fail "PID $pid is owned by another user; refusing to reuse or kill it"
+    expected_exe="$(readlink -f "$DAEMON_BIN")"
+    actual_exe="$(process_executable "$pid")"
+    command="$(process_command "$pid")"
+    if [ "$actual_exe" != "$expected_exe" ] && [[ "$command" != *"$expected_exe"* ]]; then
+        fail "PID file points to unrelated live process pid=$pid executable=${actual_exe:-unknown} command=${command:-unknown}"
+    fi
+    is_socket_path "$MOO_IPC_SOCKET_PATH" || \
+        fail "moo-daemon process is alive but IPC socket is missing or not a Unix socket: pid=$pid socket=$MOO_IPC_SOCKET_PATH"
+    [ "$(stat -c %u "$MOO_IPC_SOCKET_PATH")" = "$(id -u)" ] || \
+        fail "IPC socket is not owned by the current user: $MOO_IPC_SOCKET_PATH"
+    validate_running_daemon_config "$pid"
+    status_probe || fail "moo-daemon process is alive but IPC health check failed: pid=$pid socket=$MOO_IPC_SOCKET_PATH"
+    REUSED_DAEMON=1
+    log "[daemon] reusing healthy moo-daemon pid=$pid socket=$MOO_IPC_SOCKET_PATH"
+}
+
 inspect_socket() {
     log "[daemon] inspecting socket $MOO_IPC_SOCKET_PATH"
+    [ "$REUSED_DAEMON" -eq 0 ] || return 0
     if [ ! -e "$MOO_IPC_SOCKET_PATH" ]; then
         return 0
     fi
     if is_socket_path "$MOO_IPC_SOCKET_PATH"; then
-        if status_probe; then
-            REUSED_DAEMON=1
-            log "[daemon] reusing existing daemon"
-            return 0
-        fi
         log "[daemon] removing stale Unix socket $MOO_IPC_SOCKET_PATH"
         rm -f "$MOO_IPC_SOCKET_PATH"
         return 0
@@ -201,20 +255,8 @@ inspect_socket() {
 }
 
 validate_pid_file_before_start() {
-    if [ ! -e "$MOO_DEV_DAEMON_PID_FILE" ]; then
-        return 0
-    fi
-    if [ ! -f "$MOO_DEV_DAEMON_PID_FILE" ]; then
-        fail "PID path exists but is not a regular file: $MOO_DEV_DAEMON_PID_FILE"
-    fi
-    local pid
-    pid="$(cat "$MOO_DEV_DAEMON_PID_FILE" 2>/dev/null || true)"
-    is_numeric_pid "$pid" || fail "PID file contains a non-numeric PID: $MOO_DEV_DAEMON_PID_FILE"
-    if pid_alive "$pid"; then
-        fail "PID file points to a live process ($pid); refusing to overwrite: $MOO_DEV_DAEMON_PID_FILE"
-    fi
-    warn "removing stale script PID file $MOO_DEV_DAEMON_PID_FILE"
-    rm -f "$MOO_DEV_DAEMON_PID_FILE"
+    [ ! -e "$MOO_DEV_DAEMON_PID_FILE" ] || \
+        fail "PID file unexpectedly exists after daemon-state resolution: $MOO_DEV_DAEMON_PID_FILE"
 }
 
 start_daemon_if_needed() {
@@ -259,6 +301,7 @@ main() {
     check_toolchain
     check_opend
     build_binaries
+    resolve_pid_file
     inspect_socket
     if [ "${MOO_DEV_TEST_EXIT_AFTER:-}" = "socket" ]; then
         return 0

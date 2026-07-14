@@ -182,10 +182,29 @@ fn run_tui_script_removes_only_stale_unix_socket() {
 fn run_tui_script_reuses_ready_existing_daemon_and_does_not_stop_it() {
     let dir = temp_dir("reuse");
     let socket = dir.join("moo.sock");
+    let ready = dir.join("ready");
+    let (daemon, tui) = fake_bins(&dir);
+    let mut child = Command::new(&daemon)
+        .env("MOO_IPC_SOCKET_PATH", &socket)
+        .env("MOO_SUBSCRIPTION_STATE_PATH", dir.join("subs.json"))
+        .env("MOO_DEV_TEST_DAEMON_EVENTS", dir.join("daemon.events"))
+        .env("MOO_DEV_TEST_READY_FILE", &ready)
+        .spawn()
+        .expect("start daemon");
     let _listener = UnixListener::bind(&socket).expect("bind socket");
-    fs::write(dir.join("ready"), "ready").expect("ready");
-    let output = base_command(&dir)
-        .env("MOO_DEV_TEST_READY_FILE", dir.join("ready"))
+    fs::write(dir.join("daemon.pid"), child.id().to_string()).expect("pid");
+    let output = Command::new(script_path())
+        .env("MOO_DEV_SKIP_BUILD", "1")
+        .env("MOO_DEV_DAEMON_BIN", &daemon)
+        .env("MOO_DEV_TUI_BIN", &tui)
+        .env("MOO_DEV_DAEMON_LOG", dir.join("daemon.log"))
+        .env("MOO_DEV_DAEMON_PID_FILE", dir.join("daemon.pid"))
+        .env("MOO_IPC_SOCKET_PATH", &socket)
+        .env("MOO_SUBSCRIPTION_STATE_PATH", dir.join("subs.json"))
+        .env("MOO_DEV_TEST_DAEMON_EVENTS", dir.join("daemon.events"))
+        .env("MOO_DEV_TEST_TUI_EVENTS", dir.join("tui.events"))
+        .env("MOO_DEV_TEST_OPEND_REACHABLE", "1")
+        .env("MOO_DEV_TEST_READY_FILE", &ready)
         .output()
         .expect("run script");
     assert!(
@@ -193,12 +212,53 @@ fn run_tui_script_reuses_ready_existing_daemon_and_does_not_stop_it() {
         "stderr={}",
         String::from_utf8_lossy(&output.stderr)
     );
-    assert!(String::from_utf8_lossy(&output.stdout).contains("reusing existing daemon"));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("reusing healthy moo-daemon"));
+    assert!(child.id() > 0 && Path::new(&format!("/proc/{}", child.id())).exists());
+    child.kill().expect("stop daemon");
+    child.wait().expect("reap daemon");
+}
+
+#[test]
+fn run_tui_script_rejects_unrelated_live_pid_without_killing_it() {
+    let dir = temp_dir("unrelated-pid");
+    let mut child = Command::new("sleep").arg("30").spawn().expect("sleep");
+    fs::write(dir.join("daemon.pid"), child.id().to_string()).expect("pid");
+    let output = base_command(&dir).output().expect("run script");
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("unrelated live process"));
     assert!(
-        !dir.join("daemon.events").exists(),
-        "reused daemon must not be started/stopped"
+        child.try_wait().expect("wait").is_none(),
+        "unrelated process must survive"
     );
-    assert!(socket.exists(), "reused daemon socket must remain");
+    child.kill().expect("cleanup");
+}
+
+#[test]
+fn run_tui_script_rejects_live_expected_daemon_with_missing_socket() {
+    let dir = temp_dir("missing-live-socket");
+    let (daemon, tui) = fake_bins(&dir);
+    let mut child = Command::new(&daemon)
+        .env("MOO_IPC_SOCKET_PATH", dir.join("moo.sock"))
+        .env("MOO_SUBSCRIPTION_STATE_PATH", dir.join("subs.json"))
+        .env("MOO_DEV_TEST_DAEMON_EVENTS", dir.join("daemon.events"))
+        .spawn()
+        .expect("daemon");
+    fs::write(dir.join("daemon.pid"), child.id().to_string()).expect("pid");
+    let output = Command::new(script_path())
+        .env("MOO_DEV_SKIP_BUILD", "1")
+        .env("MOO_DEV_DAEMON_BIN", daemon)
+        .env("MOO_DEV_TUI_BIN", tui)
+        .env("MOO_DEV_DAEMON_LOG", dir.join("daemon.log"))
+        .env("MOO_DEV_DAEMON_PID_FILE", dir.join("daemon.pid"))
+        .env("MOO_IPC_SOCKET_PATH", dir.join("moo.sock"))
+        .env("MOO_SUBSCRIPTION_STATE_PATH", dir.join("subs.json"))
+        .env("MOO_DEV_TEST_OPEND_REACHABLE", "1")
+        .output()
+        .expect("run script");
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("IPC socket is missing"));
+    child.kill().unwrap();
+    child.wait().unwrap();
 }
 
 #[test]
