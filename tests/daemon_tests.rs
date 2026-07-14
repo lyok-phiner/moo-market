@@ -124,6 +124,10 @@ fn snapshot_quote_for(
         prev_close_price: prev_close,
         volume: Some(12345.0),
         turnover: Some(45678.0),
+        plate_valid: false,
+        plate_raise_count: None,
+        plate_fall_count: None,
+        plate_equal_count: None,
     }
 }
 

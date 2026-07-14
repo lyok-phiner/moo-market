@@ -20,9 +20,9 @@ pub struct RawOpendResponse {
 
 use super::{
     BasicQuote, GetBasicQuoteResult, GetCandlesResult, GetMarketSnapshotResult, GetOrderBookResult,
-    GetTickerResult, GetTimelineResult, KlinePeriod, MarketBreadthSnapshot, MarketState,
-    PeriodRankResult, Security, SubType, WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem,
-    WatchlistModifyOp,
+    GetPlateSetResult, GetTickerResult, GetTimelineResult, KlinePeriod, Market,
+    MarketBreadthSnapshot, MarketState, PeriodRankResult, PlateSetType, Security, SubType,
+    WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
 };
 
 pub struct MooClient {
@@ -56,6 +56,14 @@ impl MooClient {
 
     pub async fn get_us_five_minute_gainers(&self) -> Result<PeriodRankResult, MooError> {
         opend::get_us_five_minute_gainers(&self.requester).await
+    }
+
+    pub async fn get_plate_set(
+        &self,
+        market: Market,
+        plate_type: PlateSetType,
+    ) -> Result<GetPlateSetResult, MooError> {
+        opend::get_plate_set(&self.requester, market, plate_type).await
     }
 
     /// Fetch US market breadth (rise/fall distribution) using Qot_GetRiseFallDistribution (3433).

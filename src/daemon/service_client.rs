@@ -3,11 +3,11 @@ use std::{future::Future, pin::Pin};
 use crate::{
     api::{
         BasicQuoteStream, GetBasicQuoteResult, GetCandlesResult, GetMarketSnapshotResult,
-        GetOrderBookResult, GetTickerResult, GetTimelineResult, GetWatchlistGroupsResult,
-        GetWatchlistSecuritiesResult, KlinePeriod, MarketBreadthSnapshot, ModifyWatchlistRequest,
-        ModifyWatchlistResult, MooClient, PeriodRankResult, Security, SubType, WatchlistGroup,
-        WatchlistGroupFilter, WatchlistGroupName, WatchlistGroupTypeFilter, WatchlistItem,
-        WatchlistModifyOp,
+        GetOrderBookResult, GetPlateSetResult, GetTickerResult, GetTimelineResult,
+        GetWatchlistGroupsResult, GetWatchlistSecuritiesResult, KlinePeriod, MarketBreadthSnapshot,
+        ModifyWatchlistRequest, ModifyWatchlistResult, MooClient, PeriodRankResult, PlateSetType,
+        Security, SubType, WatchlistGroup, WatchlistGroupFilter, WatchlistGroupName,
+        WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
     },
     MooError,
 };
@@ -110,6 +110,15 @@ pub trait DaemonQuoteClient: DaemonWatchlistClient + Send + Sync {
         &'a self,
         securities: Vec<Security>,
     ) -> Pin<Box<dyn Future<Output = Result<Vec<GetMarketSnapshotResult>, MooError>> + Send + 'a>>;
+
+    fn get_plate_set<'a>(
+        &'a self,
+        market: crate::Market,
+        plate_type: PlateSetType,
+    ) -> Pin<Box<dyn Future<Output = Result<GetPlateSetResult, MooError>> + Send + 'a>> {
+        let _ = (market, plate_type);
+        Box::pin(async { Err(MooError::Internal("plate set unavailable".into())) })
+    }
 
     fn get_order_book<'a>(
         &'a self,
@@ -258,6 +267,14 @@ impl DaemonQuoteClient for MooClient {
     ) -> Pin<Box<dyn Future<Output = Result<Vec<GetMarketSnapshotResult>, MooError>> + Send + 'a>>
     {
         Box::pin(MooClient::get_market_snapshot(self, securities))
+    }
+
+    fn get_plate_set<'a>(
+        &'a self,
+        market: crate::Market,
+        plate_type: PlateSetType,
+    ) -> Pin<Box<dyn Future<Output = Result<GetPlateSetResult, MooError>> + Send + 'a>> {
+        Box::pin(MooClient::get_plate_set(self, market, plate_type))
     }
 
     fn get_order_book<'a>(

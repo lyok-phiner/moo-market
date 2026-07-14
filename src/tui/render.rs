@@ -15,6 +15,8 @@ mod render_market_breadth_tests;
 mod render_rank;
 #[path = "render_rs_windows.rs"]
 mod render_rs_windows;
+#[path = "render_us_industry.rs"]
+mod render_us_industry;
 use super::app::{App, ScreenState};
 use super::model::MainPanelFocus;
 use render_rs_windows::{format_rs_window, watchlist_rs_columns};
@@ -218,13 +220,21 @@ fn render_loaded_content(
 
     let (breadth_rect, rank_rect, watchlist_rect) = main_panel_rects(chunks[0]);
 
-    if let Some(breadth_area) = breadth_rect {
+    if let Some(left_area) = breadth_rect {
+        let breadth_height = left_area.height.min(9);
+        let left_chunks = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([Constraint::Length(breadth_height), Constraint::Min(0)])
+            .split(left_area);
         render_market_breadth::render_market_breadth_panel(
             frame,
-            breadth_area,
+            left_chunks[0],
             app.market_breadth(),
             app.theme(),
         );
+        if left_chunks[1].height > 0 {
+            render_us_industry::render_us_industry_panel(frame, app, left_chunks[1]);
+        }
     }
 
     let rs_columns = watchlist_rs_columns(watchlist_rect.width);

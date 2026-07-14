@@ -10,6 +10,7 @@ use crate::tui::price_flash::PriceFlashState;
 use crate::tui::relative_strength::RelativeStrengthFeatureState;
 use crate::tui::status_arbitration::{StatusArbitrator, UiStatusDurations};
 use crate::tui::theme::ThemeState;
+use crate::tui::us_industry_monitor::IndustryMonitorWorkflow;
 use crate::tui::watchlist_membership::{WatchlistMembershipState, DEFAULT_MEMBERSHIP_TTL};
 use crate::tui::watchlist_mutation::RequestIdAllocator;
 
@@ -87,6 +88,7 @@ impl App {
             daemon_status: None,
             live_session_generation: 0,
             market_breadth: MarketBreadthWorkflow::default(),
+            us_industry_monitor: IndustryMonitorWorkflow::default(),
         }
     }
 }

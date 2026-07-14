@@ -28,6 +28,7 @@ fn main() {
         "Qot_GetUserSecurity.proto",
         "Qot_ModifyUserSecurity.proto",
         "Qot_GetRiseFallDistribution.proto",
+        "Qot_GetPlateSet.proto",
     ];
 
     for entry in fs::read_dir(&proto_dir).expect("read proto dir") {
@@ -74,6 +75,7 @@ fn main() {
             "qot_get_rise_fall_distribution",
             "qot_get_rise_fall_distribution.rs",
         ),
+        ("qot_get_plate_set", "qot_get_plate_set.rs"),
     ];
     let mut mod_file = String::new();
     for (module, file) in modules {

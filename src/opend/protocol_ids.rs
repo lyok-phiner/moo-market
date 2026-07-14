@@ -44,6 +44,9 @@ pub const QOT_REQUEST_HISTORY_KL: u32 = 3103;
 /// Get market snapshot.
 pub const QOT_GET_SECURITY_SNAPSHOT: u32 = 3203;
 
+/// Get market plate list.
+pub const QOT_GET_PLATE_SET: u32 = 3204;
+
 /// Get user security (watchlist item list) for a group.
 pub const QOT_GET_USER_SECURITY: u32 = 3213;
 

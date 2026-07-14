@@ -1054,6 +1054,10 @@ fn market_snapshot_quote_serde_roundtrip() {
         prev_close_price: Some(120.0),
         volume: Some(12345.0),
         turnover: Some(45678.0),
+        plate_valid: false,
+        plate_raise_count: None,
+        plate_fall_count: None,
+        plate_equal_count: None,
     };
     let json = serde_json::to_string(&quote).unwrap();
     assert!(json.contains("update_time"));
@@ -1119,6 +1123,10 @@ fn market_data_view_response_serde() {
             prev_close_price: Some(120.0),
             volume: Some(12345.0),
             turnover: Some(45678.0),
+            plate_valid: false,
+            plate_raise_count: None,
+            plate_fall_count: None,
+            plate_equal_count: None,
         }),
         fallback_source: None,
         fallback_reason: None,

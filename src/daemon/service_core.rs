@@ -29,7 +29,10 @@ use crate::{
     IpcEvent,
 };
 
-use super::{DaemonEvent, DaemonQuoteClient, RefreshStatus, StartupFeedStatus};
+use super::{
+    us_industry_monitor::UsIndustryMonitor, DaemonEvent, DaemonQuoteClient, RefreshStatus,
+    StartupFeedStatus,
+};
 
 pub struct DaemonService {
     pub(super) client: Arc<dyn DaemonQuoteClient>,
@@ -41,6 +44,7 @@ pub struct DaemonService {
     pub(super) ticker_unsub_delay: Duration,
     pub(super) timeline_unsub_delay: Duration,
     pub(super) kline_unsub_delay: Duration,
+    pub(super) us_industry_monitor: UsIndustryMonitor,
 }
 
 impl Default for Inner {
@@ -308,6 +312,7 @@ impl DaemonService {
             ticker_unsub_delay,
             kline_unsub_delay,
             timeline_unsub_delay,
+            us_industry_monitor: UsIndustryMonitor::new(),
         }
     }
 }

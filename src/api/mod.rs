@@ -3,6 +3,7 @@ pub mod helpers;
 pub mod types;
 mod types_candles;
 mod types_quotes;
+mod types_us_industry;
 mod types_watchlist;
 
 pub use client::{BasicQuoteStream, MooClient, RawOpendResponse};
@@ -26,4 +27,8 @@ pub use types::{
     WatchlistMarketDataViewSource, WatchlistModifyOp, WatchlistModifyOperation,
     WatchlistSecurityType, WatchlistSnapshot, WatchlistSource, WatchlistSymbolView, WatchlistView,
     WatchlistWarning,
+};
+
+pub use types_us_industry::{
+    GetPlateSetResult, IndustryMonitorEntry, PlateInfo, PlateSetType, UsIndustryTop20Result,
 };

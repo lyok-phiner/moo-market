@@ -6,6 +6,7 @@ mod handlers_kline;
 mod handlers_market_breadth;
 mod handlers_period_rank;
 mod handlers_status;
+mod handlers_us_industry;
 mod handlers_watchlist;
 mod interest_helpers;
 pub mod message;

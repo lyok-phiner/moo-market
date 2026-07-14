@@ -42,8 +42,12 @@ mod service_startup;
 mod service_status;
 #[path = "service_subscriptions.rs"]
 mod service_subscriptions;
+#[path = "service_us_industry.rs"]
+mod service_us_industry;
 #[path = "service_watchlist.rs"]
 mod service_watchlist;
+#[path = "us_industry_monitor.rs"]
+mod us_industry_monitor;
 
 pub use service_core::DaemonService;
 pub(crate) use service_core::Inner;

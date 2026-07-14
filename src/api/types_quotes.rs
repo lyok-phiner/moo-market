@@ -18,6 +18,10 @@ pub struct MarketSnapshotQuote {
     pub prev_close_price: Option<f64>,
     pub volume: Option<f64>,
     pub turnover: Option<f64>,
+    pub plate_valid: bool,
+    pub plate_raise_count: Option<u64>,
+    pub plate_fall_count: Option<u64>,
+    pub plate_equal_count: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]

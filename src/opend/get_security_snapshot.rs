@@ -79,6 +79,7 @@ fn build_request(securities: &[Security]) -> proto::qot_get_security_snapshot::R
 pub fn snapshot_quote_from_proto(
     snapshot: proto::qot_get_security_snapshot::Snapshot,
 ) -> Option<MarketSnapshotQuote> {
+    let plate_ex_data = snapshot.plate_ex_data;
     let basic = snapshot.basic;
     let mut security = from_proto_security(basic.security);
     security.security_type = security_type_from_i32(basic.r#type);
@@ -94,6 +95,16 @@ pub fn snapshot_quote_from_proto(
         prev_close_price: finite_positive_or_none(basic.last_close_price),
         volume: Some(basic.volume as f64).filter(|value| value.is_finite()),
         turnover: finite_or_none(basic.turnover),
+        plate_valid: plate_ex_data.is_some(),
+        plate_raise_count: plate_ex_data
+            .as_ref()
+            .and_then(|value| u64::try_from(value.raise_count).ok()),
+        plate_fall_count: plate_ex_data
+            .as_ref()
+            .and_then(|value| u64::try_from(value.fall_count).ok()),
+        plate_equal_count: plate_ex_data
+            .as_ref()
+            .and_then(|value| u64::try_from(value.equal_count).ok()),
     })
 }
 

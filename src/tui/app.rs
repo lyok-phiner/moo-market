@@ -17,6 +17,7 @@ use super::{
     status_arbitration::{StatusArbitrator, UiMessageSeverity, UiMessageSource},
     theme::{ThemeState, TuiTheme},
     theme_feedback::ThemeFeedback,
+    us_industry_monitor::{IndustryMonitorState, IndustryMonitorWorkflow},
     watchlist_membership::{
         MembershipView, PendingWatchlistMembershipRequest, WatchlistMembershipState,
     },
@@ -55,6 +56,8 @@ mod app_reload;
 mod app_rows;
 #[path = "app_status.rs"]
 mod app_status;
+#[path = "app_us_industry.rs"]
+mod app_us_industry;
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[allow(clippy::large_enum_variant)]
 pub enum ScreenState {
@@ -110,6 +113,7 @@ pub struct App {
     daemon_status: Option<crate::daemon::DaemonStatus>,
     live_session_generation: u64,
     market_breadth: MarketBreadthWorkflow,
+    us_industry_monitor: IndustryMonitorWorkflow,
 }
 impl App {
     pub fn theme(&self) -> &'static TuiTheme {
@@ -212,6 +216,7 @@ impl App {
         self.reload();
         self.refresh_period_rank_now();
         self.refresh_market_breadth_now();
+        self.refresh_us_industry_now();
         self.refresh_membership(crate::tui::watchlist_membership::MembershipRefreshReason::Startup);
     }
     pub fn run<B: Backend>(&mut self, terminal: &mut Terminal<B>) -> ::std::io::Result<()> {
@@ -240,6 +245,7 @@ impl App {
             self.drain_live_updates();
             self.refresh_period_rank_if_due();
             self.refresh_market_breadth_if_due();
+            self.refresh_us_industry_if_due();
         }
     }
     pub fn show_status(&self) -> bool {
