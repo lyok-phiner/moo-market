@@ -64,6 +64,14 @@ impl SupervisedOpendClient {
             .ok_or(MooError::OpendUnavailable)
     }
 
+    pub async fn generation(&self) -> Option<u64> {
+        self.current
+            .read()
+            .await
+            .as_ref()
+            .map(|(generation, _)| *generation)
+    }
+
     pub async fn current_generation(&self) -> Option<(u64, Arc<MooClient>)> {
         self.current
             .read()

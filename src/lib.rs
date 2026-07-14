@@ -29,8 +29,8 @@ pub use api::{
     WatchlistGroupsSource, WatchlistGroupsView, WatchlistIgnoreReason, WatchlistItem,
     WatchlistLoadStatus, WatchlistMarketDataView, WatchlistMarketDataViewDiagnostics,
     WatchlistMarketDataViewSource, WatchlistModifyOp, WatchlistModifyOperation,
-    WatchlistMoveDirection, WatchlistReorderResult, WatchlistSecurityType, WatchlistSnapshot,
-    WatchlistSource, WatchlistSymbolView, WatchlistView, WatchlistWarning,
+    WatchlistMoveDirection, WatchlistReorderOutcome, WatchlistReorderResult, WatchlistSecurityType,
+    WatchlistSnapshot, WatchlistSource, WatchlistSymbolView, WatchlistView, WatchlistWarning,
 };
 pub use config::{load_app_config, load_app_config_from, AppConfig, AppConfigOverrides, MooConfig};
 pub use daemon::{

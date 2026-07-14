@@ -250,14 +250,31 @@ pub enum WatchlistMoveDirection {
     Down,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WatchlistReorderOutcome {
+    Succeeded,
+    SucceededAfterReconnectVerification,
+    FailedUnchanged,
+    FailedRolledBack,
+    FailedRemoteDiverged,
+    FailedUnavailable,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct WatchlistReorderResult {
+    pub transaction_id: u64,
     pub group_name: WatchlistGroupName,
     pub moved_security: Security,
     pub direction: WatchlistMoveDirection,
     pub old_index: usize,
     pub new_index: usize,
+    pub outcome: WatchlistReorderOutcome,
     pub confirmed_order: Vec<Security>,
+    pub confirmed_connection_generation: Option<u64>,
+    pub read_request_count: u32,
+    pub write_request_count: u32,
+    pub error_category: Option<String>,
 }
 
 // ── WatchlistMarketDataView types ─────────────────────────────────────

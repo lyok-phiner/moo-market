@@ -26,16 +26,42 @@ impl App {
             .move_watchlist_item(&group_name, security.clone(), direction)
         {
             Ok(result) => {
-                self.apply_confirmed_watchlist_order(&result.confirmed_order, &security);
                 let word = match direction {
                     crate::WatchlistMoveDirection::Up => "up",
                     crate::WatchlistMoveDirection::Down => "down",
                 };
-                self.publish_status(
-                    UiMessageSeverity::Success,
-                    UiMessageSource::System,
-                    format!("Watchlist moved {} {word}", security.code),
-                );
+                let (severity, message) = match result.outcome {
+                    crate::WatchlistReorderOutcome::Succeeded
+                    | crate::WatchlistReorderOutcome::SucceededAfterReconnectVerification => {
+                        self.apply_confirmed_watchlist_order(&result.confirmed_order, &security);
+                        (
+                            UiMessageSeverity::Success,
+                            format!("Watchlist moved {} {word}", security.code),
+                        )
+                    }
+                    crate::WatchlistReorderOutcome::FailedRolledBack
+                    | crate::WatchlistReorderOutcome::FailedUnchanged => (
+                        UiMessageSeverity::Error,
+                        "Watchlist reorder failed; original order restored".into(),
+                    ),
+                    crate::WatchlistReorderOutcome::FailedRemoteDiverged => {
+                        if !result.confirmed_order.is_empty() {
+                            self.apply_confirmed_watchlist_order(
+                                &result.confirmed_order,
+                                &security,
+                            );
+                        }
+                        (
+                            UiMessageSeverity::Error,
+                            "Watchlist remote order diverged; refreshed from remote".into(),
+                        )
+                    }
+                    crate::WatchlistReorderOutcome::FailedUnavailable => (
+                        UiMessageSeverity::Error,
+                        "Watchlist reorder unavailable".into(),
+                    ),
+                };
+                self.publish_status(severity, UiMessageSource::System, message);
             }
             Err(error) => {
                 self.publish_status(

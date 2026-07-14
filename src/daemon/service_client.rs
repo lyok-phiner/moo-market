@@ -13,6 +13,12 @@ use crate::{
 };
 
 pub trait DaemonWatchlistClient: Send + Sync {
+    fn connection_generation<'a>(
+        &'a self,
+    ) -> Pin<Box<dyn Future<Output = Option<u64>> + Send + 'a>> {
+        Box::pin(async { None })
+    }
+
     fn get_user_security_groups<'a>(
         &'a self,
     ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>>;
