@@ -114,6 +114,9 @@ pub enum IpcRequest {
     },
     MoveWatchlistItem {
         request_id: Option<u64>,
+        mutation_id: u64,
+        base_membership_generation: u64,
+        base_connection_generation: u64,
         group_name: String,
         security: Security,
         direction: crate::WatchlistMoveDirection,
@@ -153,6 +156,9 @@ pub enum IpcRequest {
     },
     ModifyConfiguredWatchlist {
         request_id: Option<u64>,
+        mutation_id: u64,
+        base_membership_generation: u64,
+        base_connection_generation: u64,
         group_name: WatchlistGroupName,
         operation: WatchlistModifyOperation,
         symbols: Vec<Security>,
@@ -336,6 +342,7 @@ pub enum IpcResponse {
         operation: WatchlistModifyOperation,
         symbols: Vec<Security>,
         confirmed_order: Vec<Security>,
+        fence: crate::WatchlistMutationFence,
     },
     ConfiguredWatchlistGroup {
         request_id: Option<u64>,

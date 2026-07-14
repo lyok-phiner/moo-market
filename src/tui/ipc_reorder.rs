@@ -7,6 +7,9 @@ use crate::{
 impl TuiIpcClient {
     pub fn move_watchlist_item(
         &self,
+        mutation_id: u64,
+        base_membership_generation: u64,
+        base_connection_generation: u64,
         group_name: &str,
         security: Security,
         direction: crate::WatchlistMoveDirection,
@@ -21,6 +24,9 @@ impl TuiIpcClient {
                     &codec,
                     IpcRequest::MoveWatchlistItem {
                         request_id: Some(3005),
+                        mutation_id,
+                        base_membership_generation,
+                        base_connection_generation,
                         group_name,
                         security,
                         direction,

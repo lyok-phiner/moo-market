@@ -196,10 +196,14 @@ pub(super) async fn handle_remove_symbols_from_custom_group(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn handle_move_watchlist_item(
     outbound: &mpsc::Sender<IpcMessage>,
     service: &DaemonService,
     request_id: Option<u64>,
+    _mutation_id: u64,
+    _base_membership_generation: u64,
+    _base_connection_generation: u64,
     group_name: String,
     security: Security,
     direction: crate::WatchlistMoveDirection,

@@ -8,6 +8,9 @@ use crate::{Security, WatchlistMoveDirection, WatchlistReorderResult};
 #[derive(Debug, Clone)]
 pub(super) struct ReorderCommand {
     pub request_id: u64,
+    pub mutation_id: u64,
+    pub base_membership_generation: u64,
+    pub base_connection_generation: u64,
     pub socket_path: String,
     pub group_name: String,
     pub security: Security,
@@ -17,6 +20,9 @@ pub(super) struct ReorderCommand {
 #[derive(Debug, Clone)]
 pub(super) struct PendingReorder {
     pub request_id: u64,
+    pub mutation_id: u64,
+    pub base_membership_generation: u64,
+    pub base_connection_generation: u64,
     pub security: Security,
     pub base_order: Vec<Security>,
     pub target_order: Vec<Security>,
@@ -38,6 +44,9 @@ pub(super) fn start_worker() -> (mpsc::Sender<ReorderCommand>, mpsc::Receiver<Re
             let started = Instant::now();
             let client = crate::tui::ipc::TuiIpcClient::new(command.socket_path);
             let result = client.move_watchlist_item(
+                command.mutation_id,
+                command.base_membership_generation,
+                command.base_connection_generation,
                 &command.group_name,
                 command.security,
                 command.direction,

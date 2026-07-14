@@ -320,12 +320,23 @@ pub(crate) async fn handle_request(
         }
         IpcRequest::MoveWatchlistItem {
             request_id,
+            mutation_id,
+            base_membership_generation,
+            base_connection_generation,
             group_name,
             security,
             direction,
         } => {
             handle_move_watchlist_item(
-                outbound, service, request_id, group_name, security, direction,
+                outbound,
+                service,
+                request_id,
+                mutation_id,
+                base_membership_generation,
+                base_connection_generation,
+                group_name,
+                security,
+                direction,
             )
             .await
         }
@@ -395,12 +406,23 @@ pub(crate) async fn handle_request(
         }
         IpcRequest::ModifyConfiguredWatchlist {
             request_id,
+            mutation_id,
+            base_membership_generation,
+            base_connection_generation,
             group_name,
             operation,
             symbols,
         } => {
             handle_modify_configured_watchlist(
-                outbound, service, request_id, group_name, operation, symbols,
+                outbound,
+                service,
+                request_id,
+                mutation_id,
+                base_membership_generation,
+                base_connection_generation,
+                group_name,
+                operation,
+                symbols,
             )
             .await
         }

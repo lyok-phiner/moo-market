@@ -274,8 +274,12 @@ impl App {
             "dispatching watchlist mutation"
         );
         let symbol_label = crate::api::helpers::format_symbol(&security);
+        let base_connection_generation = status.opend.generation;
         let cmd = crate::tui::watchlist_mutation::WatchlistMutationCommand {
             request_id,
+            mutation_id: request_id,
+            base_membership_generation: self.membership_generation,
+            base_connection_generation,
             symbol: security.clone(),
             group_name: group_name.clone(),
             operation,

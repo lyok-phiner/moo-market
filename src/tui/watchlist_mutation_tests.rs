@@ -147,6 +147,13 @@ fn valid_response_returns_group_name() {
         operation: WatchlistModifyOperation::Add,
         symbols: vec![sym.clone()],
         confirmed_order: vec![sym.clone()],
+        fence: crate::WatchlistMutationFence {
+            mutation_id: 1,
+            base_membership_generation: 1,
+            confirmed_membership_generation: 2,
+            base_connection_generation: 1,
+            confirmed_connection_generation: 1,
+        },
     };
     let result = validate_success_response(
         &resp,
@@ -168,6 +175,13 @@ fn request_id_mismatch_returns_protocol_mismatch() {
         operation: WatchlistModifyOperation::Add,
         symbols: vec![sym.clone()],
         confirmed_order: vec![sym.clone()],
+        fence: crate::WatchlistMutationFence {
+            mutation_id: 1,
+            base_membership_generation: 1,
+            confirmed_membership_generation: 2,
+            base_connection_generation: 1,
+            confirmed_connection_generation: 1,
+        },
     };
     let result = validate_success_response(
         &resp,
@@ -192,6 +206,13 @@ fn operation_mismatch_returns_protocol_mismatch() {
         operation: WatchlistModifyOperation::MoveOut,
         symbols: vec![sym.clone()],
         confirmed_order: vec![sym.clone()],
+        fence: crate::WatchlistMutationFence {
+            mutation_id: 1,
+            base_membership_generation: 1,
+            confirmed_membership_generation: 2,
+            base_connection_generation: 1,
+            confirmed_connection_generation: 1,
+        },
     };
     let result = validate_success_response(
         &resp,
@@ -217,6 +238,13 @@ fn symbol_mismatch_returns_protocol_mismatch() {
         operation: WatchlistModifyOperation::Add,
         symbols: vec![other_sym],
         confirmed_order: vec![sym.clone()],
+        fence: crate::WatchlistMutationFence {
+            mutation_id: 1,
+            base_membership_generation: 1,
+            confirmed_membership_generation: 2,
+            base_connection_generation: 1,
+            confirmed_connection_generation: 1,
+        },
     };
     let result = validate_success_response(
         &resp,
@@ -295,6 +323,9 @@ fn worker_connect_failure_emits_connection_lost() {
     let (outcome_tx, outcome_rx) = mpsc::channel();
     let cmd_tx = start_mutation_worker(outcome_tx, Duration::from_secs(2));
     let cmd = WatchlistMutationCommand {
+        mutation_id: 1,
+        base_membership_generation: 1,
+        base_connection_generation: 1,
         request_id: 1,
         symbol: test_symbol(),
         group_name: group("RustTest"),
@@ -339,6 +370,9 @@ fn worker_read_eof_emits_connection_lost() {
     let (outcome_tx, outcome_rx) = mpsc::channel();
     let cmd_tx = start_mutation_worker(outcome_tx, Duration::from_secs(5));
     let cmd = WatchlistMutationCommand {
+        mutation_id: 1,
+        base_membership_generation: 1,
+        base_connection_generation: 1,
         request_id: 2,
         symbol: test_symbol(),
         group_name: group("RustTest"),
@@ -388,6 +422,9 @@ fn worker_decode_failure_emits_protocol_mismatch() {
     let (outcome_tx, outcome_rx) = mpsc::channel();
     let cmd_tx = start_mutation_worker(outcome_tx, Duration::from_secs(5));
     let cmd = WatchlistMutationCommand {
+        mutation_id: 1,
+        base_membership_generation: 1,
+        base_connection_generation: 1,
         request_id: 3,
         symbol: test_symbol(),
         group_name: group("RustTest"),
@@ -442,6 +479,9 @@ fn worker_remote_error_emits_remote_error() {
     let (outcome_tx, outcome_rx) = mpsc::channel();
     let cmd_tx = start_mutation_worker(outcome_tx, Duration::from_secs(5));
     let cmd = WatchlistMutationCommand {
+        mutation_id: 1,
+        base_membership_generation: 1,
+        base_connection_generation: 1,
         request_id: 4,
         symbol: test_symbol(),
         group_name: group("RustTest"),
@@ -485,6 +525,13 @@ fn worker_success_emits_success_with_group_name() {
                 group_name: gn,
                 operation: WatchlistModifyOperation::Add,
                 confirmed_order: vec![sym2.clone()],
+                fence: crate::WatchlistMutationFence {
+                    mutation_id: 1,
+                    base_membership_generation: 1,
+                    confirmed_membership_generation: 2,
+                    base_connection_generation: 1,
+                    confirmed_connection_generation: 1,
+                },
                 symbols: vec![sym2],
             });
             let bytes = codec.encode(&resp).unwrap();
@@ -499,6 +546,9 @@ fn worker_success_emits_success_with_group_name() {
     let (outcome_tx, outcome_rx) = mpsc::channel();
     let cmd_tx = start_mutation_worker(outcome_tx, Duration::from_secs(5));
     let cmd = WatchlistMutationCommand {
+        mutation_id: 1,
+        base_membership_generation: 1,
+        base_connection_generation: 1,
         request_id: 5,
         symbol: sym,
         group_name: group("MyGroup"),

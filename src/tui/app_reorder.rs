@@ -40,11 +40,20 @@ impl App {
             return;
         };
         let request_id = self.wl_allocator.next_id();
+        let mutation_id = request_id;
+        let base_membership_generation = self.membership_generation;
+        let base_connection_generation = self
+            .daemon_status
+            .as_ref()
+            .map_or(0, |status| status.opend.generation);
         let optimistic_started = Instant::now();
         self.apply_confirmed_watchlist_order(&target_order, &security);
         let optimistic_us = optimistic_started.elapsed().as_micros();
         let command = crate::tui::reorder_worker::ReorderCommand {
             request_id,
+            mutation_id,
+            base_membership_generation,
+            base_connection_generation,
             socket_path: self.client.socket_path().to_string(),
             group_name,
             security: security.clone(),
@@ -61,6 +70,9 @@ impl App {
         }
         self.reorder_pending = Some(crate::tui::reorder_worker::PendingReorder {
             request_id,
+            mutation_id,
+            base_membership_generation,
+            base_connection_generation,
             security,
             base_order,
             target_order,
@@ -81,6 +93,31 @@ impl App {
                 continue;
             };
             if pending.request_id != outcome.request_id {
+                continue;
+            }
+            let current_connection_generation = self
+                .daemon_status
+                .as_ref()
+                .map_or(0, |status| status.opend.generation);
+            let stale = pending.base_membership_generation != self.membership_generation
+                || current_connection_generation > pending.base_connection_generation
+                    && outcome
+                        .result
+                        .as_ref()
+                        .ok()
+                        .and_then(|result| result.confirmed_connection_generation)
+                        != Some(current_connection_generation);
+            if stale {
+                tracing::info!(
+                    mutation_id = pending.mutation_id,
+                    base_membership_generation = pending.base_membership_generation,
+                    current_membership_generation = self.membership_generation,
+                    base_connection_generation = pending.base_connection_generation,
+                    current_connection_generation,
+                    stale_response = true,
+                    "ignored stale watchlist reorder completion"
+                );
+                changed = true;
                 continue;
             }
             changed = true;

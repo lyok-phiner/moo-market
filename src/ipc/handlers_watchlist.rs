@@ -132,10 +132,14 @@ pub(super) async fn handle_get_configured_watchlist_securities(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn handle_modify_configured_watchlist(
     outbound: &mpsc::Sender<IpcMessage>,
     service: &DaemonService,
     request_id: Option<u64>,
+    mutation_id: u64,
+    base_membership_generation: u64,
+    base_connection_generation: u64,
     group_name: crate::WatchlistGroupName,
     operation: crate::WatchlistModifyOperation,
     symbols: Vec<Security>,
@@ -156,6 +160,14 @@ pub(super) async fn handle_modify_configured_watchlist(
                 .into_iter()
                 .map(|item| item.security)
                 .collect();
+            let confirmed_connection_generation = service.opend_status().await.generation;
+            let fence = crate::WatchlistMutationFence {
+                mutation_id,
+                base_membership_generation,
+                confirmed_membership_generation: base_membership_generation.saturating_add(1),
+                base_connection_generation,
+                confirmed_connection_generation,
+            };
             outbound
                 .send(IpcMessage::Response(IpcResponse::WatchlistModified {
                     request_id,
@@ -163,6 +175,7 @@ pub(super) async fn handle_modify_configured_watchlist(
                     operation: result.operation,
                     symbols: result.symbols,
                     confirmed_order,
+                    fence,
                 }))
                 .await
                 .map_err(|_| MooError::Internal("outbound channel closed".into()))
@@ -233,6 +246,13 @@ pub(super) async fn handle_modify_watchlist(
                     operation: result.operation,
                     symbols: result.symbols,
                     confirmed_order,
+                    fence: crate::WatchlistMutationFence {
+                        mutation_id: request_id.unwrap_or_default(),
+                        base_membership_generation: 0,
+                        confirmed_membership_generation: 1,
+                        base_connection_generation: 0,
+                        confirmed_connection_generation: service.opend_status().await.generation,
+                    },
                 }))
                 .await
                 .map_err(|_| MooError::Internal("outbound channel closed".into()))

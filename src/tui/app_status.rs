@@ -82,6 +82,7 @@ impl App {
                 operation,
                 group_name,
                 confirmed_order,
+                fence,
                 ..
             } => {
                 let label = crate::tui::display_code::display_security(&symbol);
@@ -90,7 +91,27 @@ impl App {
                     crate::WatchlistModifyOperation::Add => format!("Added {label} to {group}"),
                     _ => format!("Removed {label} from {group}"),
                 };
-                let generation = self.membership_generation + 1;
+                let current_connection_generation = self
+                    .daemon_status
+                    .as_ref()
+                    .map_or(0, |status| status.opend.generation);
+                if fence.base_membership_generation != self.membership_generation
+                    || fence.confirmed_connection_generation < current_connection_generation
+                {
+                    tracing::info!(
+                        mutation_id = fence.mutation_id,
+                        base_membership_generation = fence.base_membership_generation,
+                        current_membership_generation = self.membership_generation,
+                        confirmed_connection_generation = fence.confirmed_connection_generation,
+                        current_connection_generation,
+                        stale_response = true,
+                        "ignored stale watchlist mutation completion"
+                    );
+                    return false;
+                }
+                let generation = fence
+                    .confirmed_membership_generation
+                    .max(self.membership_generation + 1);
                 match self.membership.apply_confirmed_order(
                     group_name,
                     confirmed_order,

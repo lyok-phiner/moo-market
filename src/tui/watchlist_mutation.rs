@@ -30,6 +30,9 @@ impl RequestIdAllocator {
 #[derive(Debug, Clone)]
 pub(super) struct WatchlistMutationCommand {
     pub request_id: u64,
+    pub mutation_id: u64,
+    pub base_membership_generation: u64,
+    pub base_connection_generation: u64,
     pub symbol: Security,
     pub group_name: WatchlistGroupName,
     pub operation: WatchlistModifyOperation,
@@ -53,6 +56,7 @@ pub(super) enum WatchlistMutationOutcome {
         operation: WatchlistModifyOperation,
         group_name: WatchlistGroupName,
         confirmed_order: Vec<Security>,
+        fence: crate::WatchlistMutationFence,
     },
     RemoteError {
         request_id: u64,
@@ -185,13 +189,21 @@ fn transport_error_to_outcome(
 
 // ── response validation ──────────────────────────────────────────────
 
+#[allow(clippy::result_large_err)]
 fn validate_success_response(
     response: &IpcResponse,
     request_id: u64,
     expected_symbol: &Security,
     expected_group: &WatchlistGroupName,
     expected_op: WatchlistModifyOperation,
-) -> Result<(WatchlistGroupName, Vec<Security>), WatchlistMutationOutcome> {
+) -> Result<
+    (
+        WatchlistGroupName,
+        Vec<Security>,
+        crate::WatchlistMutationFence,
+    ),
+    WatchlistMutationOutcome,
+> {
     match response {
         IpcResponse::WatchlistModified {
             request_id: resp_id,
@@ -199,6 +211,7 @@ fn validate_success_response(
             operation,
             symbols,
             confirmed_order,
+            fence,
         } => {
             if *resp_id != Some(request_id) {
                 return Err(WatchlistMutationOutcome::ProtocolMismatch {
@@ -239,7 +252,7 @@ fn validate_success_response(
                     ),
                 });
             }
-            Ok((group_name.clone(), confirmed_order.clone()))
+            Ok((group_name.clone(), confirmed_order.clone(), *fence))
         }
         IpcResponse::WatchlistError { message, .. } => Err(WatchlistMutationOutcome::RemoteError {
             request_id,
@@ -276,6 +289,9 @@ pub(super) fn start_mutation_worker(
             };
             let codec = JsonIpcCodec;
             let request_id = cmd.request_id;
+            let mutation_id = cmd.mutation_id;
+            let base_membership_generation = cmd.base_membership_generation;
+            let base_connection_generation = cmd.base_connection_generation;
             let operation = cmd.operation;
             let group_name = cmd.group_name;
             let path = cmd.socket_path;
@@ -293,6 +309,9 @@ pub(super) fn start_mutation_worker(
                         &codec,
                         IpcRequest::ModifyConfiguredWatchlist {
                             request_id: Some(request_id),
+                            mutation_id,
+                            base_membership_generation,
+                            base_connection_generation,
                             group_name: group_name.clone(),
                             operation,
                             symbols: vec![sym_inner.clone()],
@@ -307,13 +326,14 @@ pub(super) fn start_mutation_worker(
                             &group_name,
                             operation,
                         ) {
-                            Ok((group_name, confirmed_order)) => {
+                            Ok((group_name, confirmed_order, fence)) => {
                                 WatchlistMutationOutcome::Success {
                                     request_id,
                                     symbol: sym_inner,
                                     operation,
                                     group_name,
                                     confirmed_order,
+                                    fence,
                                 }
                             }
                             Err(outcome) => outcome,

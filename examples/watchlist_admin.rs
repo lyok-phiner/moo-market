@@ -159,6 +159,9 @@ fn main() {
                     );
                     let req = IpcRequest::ModifyConfiguredWatchlist {
                         request_id: Some(3),
+                        mutation_id: 3,
+                        base_membership_generation: 0,
+                        base_connection_generation: 0,
                         group_name,
                         operation,
                         symbols: vec![symbol],

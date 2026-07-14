@@ -261,6 +261,15 @@ pub enum WatchlistReorderOutcome {
     FailedUnavailable,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct WatchlistMutationFence {
+    pub mutation_id: u64,
+    pub base_membership_generation: u64,
+    pub confirmed_membership_generation: u64,
+    pub base_connection_generation: u64,
+    pub confirmed_connection_generation: u64,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct WatchlistReorderResult {
     pub transaction_id: u64,
