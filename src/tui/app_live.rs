@@ -5,7 +5,7 @@ use crate::{
         ipc::TuiLiveUpdate,
         model::{SelectedSymbolDetail, WatchlistTableRow},
     },
-    IpcEvent, Market, Security,
+    IpcEvent, Security,
 };
 
 use super::{App, ScreenState, UiMessageSeverity, UiMessageSource};
@@ -235,23 +235,8 @@ impl App {
 fn securities_from_details(details: &[SelectedSymbolDetail]) -> Vec<Security> {
     details
         .iter()
-        .filter_map(|detail| security_from_symbol(&detail.symbol))
+        .map(|detail| detail.security.clone())
         .collect()
-}
-
-pub(super) fn security_from_symbol(symbol: &str) -> Option<Security> {
-    if let Some((market, code)) = symbol.split_once('.') {
-        let market = match market {
-            "US" => Market::Us,
-            "HK" => Market::Hk,
-            "CN" => Market::Cn,
-            other => Market::Unknown(other.to_string()),
-        };
-        Some(Security::new(market, code))
-    } else {
-        // Unqualified symbol defaults to US market (display prefix was omitted).
-        Some(Security::new(Market::Us, symbol))
-    }
 }
 
 fn apply_symbol_view_to_row(row: &mut WatchlistTableRow, view: &crate::SymbolView) {

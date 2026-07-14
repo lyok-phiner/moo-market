@@ -255,11 +255,7 @@ fn render_loaded_content(
                 app.main_panel_focus() == MainPanelFocus::Watchlist && index == app.selected();
             let color = change_color(app.theme(), &row.change_rate);
             let marker_style = app.theme().selection_marker_style();
-            let security = security_from_render_symbol(&row.symbol);
-            let windows = security
-                .as_ref()
-                .map(|security| app.relative_strength_windows(security))
-                .unwrap_or_default();
+            let windows = app.relative_strength_windows(&row.security);
             let mut cells = vec![
                 Cell::from(format_selection_marker(selected)).style(marker_style),
                 Cell::from(row.symbol.clone()).style(app.theme().symbol_style()),
@@ -362,21 +358,6 @@ fn panel_border_style(app: &App, focus: MainPanelFocus) -> Style {
         app.theme().selection_marker_style()
     } else {
         app.theme().border_style()
-    }
-}
-
-fn security_from_render_symbol(symbol: &str) -> Option<crate::Security> {
-    if let Some((market, code)) = symbol.split_once('.') {
-        let market = match market {
-            "US" => crate::Market::Us,
-            "HK" => crate::Market::Hk,
-            "CN" => crate::Market::Cn,
-            other => crate::Market::Unknown(other.to_string()),
-        };
-        Some(crate::Security::new(market, code))
-    } else {
-        // Unqualified symbol defaults to US market (display prefix was omitted).
-        Some(crate::Security::new(crate::Market::Us, symbol))
     }
 }
 

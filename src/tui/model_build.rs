@@ -66,6 +66,7 @@ pub fn build_status_summary(connection_label: &str, status: &DaemonStatus) -> St
 
 fn build_row(entry: &MarketDataViewEntry) -> WatchlistTableRow {
     WatchlistTableRow {
+        security: entry.security.clone(),
         symbol: format_symbol(&entry.security.market, &entry.security.code),
         last: entry
             .quote_display
@@ -112,6 +113,7 @@ fn build_detail(entry: &MarketDataViewEntry) -> SelectedSymbolDetail {
     let errors = error_lines(entry);
 
     SelectedSymbolDetail {
+        security: entry.security.clone(),
         symbol,
         name: entry
             .snapshot

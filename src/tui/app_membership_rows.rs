@@ -9,7 +9,7 @@ impl App {
         let selected_symbol = self
             .current_model()
             .and_then(|model| model.details.get(self.selected()))
-            .and_then(|detail| super::app_live::security_from_symbol(&detail.symbol));
+            .map(|detail| detail.security.clone());
         let mut symbols: Vec<_> = snapshot.symbols.iter().cloned().collect();
         symbols.sort_by_key(crate::api::helpers::format_symbol);
         let rows = symbols.iter().map(pending_row).collect::<Vec<_>>();
@@ -56,6 +56,7 @@ impl App {
 
 fn pending_row(symbol: &crate::Security) -> WatchlistTableRow {
     WatchlistTableRow {
+        security: symbol.clone(),
         symbol: crate::tui::display_code::display_security(symbol),
         last: "--".into(),
         change: "--".into(),
@@ -70,6 +71,7 @@ fn pending_row(symbol: &crate::Security) -> WatchlistTableRow {
 }
 fn pending_detail(symbol: &crate::Security) -> SelectedSymbolDetail {
     SelectedSymbolDetail {
+        security: symbol.clone(),
         symbol: crate::tui::display_code::display_security(symbol),
         name: symbol.code.clone(),
         snapshot: "-".into(),

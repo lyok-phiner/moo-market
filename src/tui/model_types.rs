@@ -255,6 +255,7 @@ impl LiveRowState {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WatchlistTableRow {
+    pub security: crate::Security,
     pub symbol: String,
     pub last: String,
     pub change: String,
@@ -297,6 +298,7 @@ pub struct CandleDetailRow {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SelectedSymbolDetail {
+    pub security: crate::Security,
     pub symbol: String,
     pub name: String,
     pub snapshot: String,
