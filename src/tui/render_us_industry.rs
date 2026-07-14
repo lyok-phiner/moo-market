@@ -7,7 +7,6 @@ use ratatui::{
 
 use crate::tui::{app::App, us_industry_monitor::IndustryMonitorState};
 
-const RANK_WIDTH: u16 = 4;
 const CHANGE_WIDTH: u16 = 8;
 const GAINERS_FULL_HEIGHT: u16 = 22;
 const LOSERS_FULL_HEIGHT: u16 = 12;
@@ -71,39 +70,23 @@ fn render_ranking(
     entries: &[crate::IndustryMonitorEntry],
 ) {
     let visible = area.height.saturating_sub(2) as usize;
-    let rows = entries
-        .iter()
-        .take(visible)
-        .enumerate()
-        .map(|(index, entry)| {
-            Row::new(vec![
-                Cell::from(format!("{}", index + 1)).style(app.theme().secondary_text_style()),
-                Cell::from(format_change(entry.change_rate))
-                    .style(app.theme().change_style(Some(entry.change_rate))),
-                Cell::from(truncate_name(
-                    &entry.plate_name,
-                    area.width.saturating_sub(RANK_WIDTH + CHANGE_WIDTH + 3) as usize,
-                ))
-                .style(app.theme().primary_text_style()),
-            ])
-        });
-    let header = Row::new(vec![
-        Cell::from("#"),
-        Cell::from("Change"),
-        Cell::from("Industry"),
-    ])
-    .style(Style::default().add_modifier(Modifier::BOLD));
+    let rows = entries.iter().take(visible).map(|entry| {
+        Row::new(vec![
+            Cell::from(format_change(entry.change_rate))
+                .style(app.theme().change_style(Some(entry.change_rate))),
+            Cell::from(truncate_name(
+                &entry.plate_name,
+                area.width.saturating_sub(CHANGE_WIDTH + 2) as usize,
+            ))
+            .style(app.theme().primary_text_style()),
+        ])
+    });
+    let header = Row::new(vec![Cell::from("Change"), Cell::from("Industry")])
+        .style(Style::default().add_modifier(Modifier::BOLD));
     frame.render_widget(
-        Table::new(
-            rows,
-            [
-                Constraint::Length(RANK_WIDTH),
-                Constraint::Length(CHANGE_WIDTH),
-                Constraint::Min(1),
-            ],
-        )
-        .header(header)
-        .block(Block::default().title(title).borders(Borders::LEFT)),
+        Table::new(rows, [Constraint::Length(CHANGE_WIDTH), Constraint::Min(1)])
+            .header(header)
+            .block(Block::default().title(title).borders(Borders::LEFT)),
         area,
     );
 }

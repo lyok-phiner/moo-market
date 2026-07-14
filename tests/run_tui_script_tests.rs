@@ -219,6 +219,59 @@ fn run_tui_script_reuses_ready_existing_daemon_and_does_not_stop_it() {
 }
 
 #[test]
+fn run_tui_script_retries_until_existing_daemon_becomes_ready() {
+    let dir = temp_dir("reuse-retry");
+    let socket = dir.join("moo.sock");
+    let ready = dir.join("ready");
+    let (daemon, tui) = fake_bins(&dir);
+    let mut child = Command::new(&daemon)
+        .env("MOO_IPC_SOCKET_PATH", &socket)
+        .env("MOO_SUBSCRIPTION_STATE_PATH", dir.join("subs.json"))
+        .env("MOO_DEV_TEST_DAEMON_EVENTS", dir.join("daemon.events"))
+        .spawn()
+        .expect("daemon");
+    fs::write(dir.join("daemon.pid"), child.id().to_string()).unwrap();
+    let socket_for_thread = socket.clone();
+    let ready_for_thread = ready.clone();
+    let producer = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        let listener = UnixListener::bind(&socket_for_thread).unwrap();
+        fs::write(ready_for_thread, "ready").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        drop(listener);
+    });
+    let output = Command::new(script_path())
+        .env("MOO_DEV_SKIP_BUILD", "1")
+        .env("MOO_DEV_DAEMON_BIN", daemon)
+        .env("MOO_DEV_TUI_BIN", tui)
+        .env("MOO_DEV_DAEMON_LOG", dir.join("daemon.log"))
+        .env("MOO_DEV_DAEMON_PID_FILE", dir.join("daemon.pid"))
+        .env("MOO_IPC_SOCKET_PATH", &socket)
+        .env("MOO_SUBSCRIPTION_STATE_PATH", dir.join("subs.json"))
+        .env("MOO_DEV_TEST_OPEND_REACHABLE", "1")
+        .env("MOO_DEV_TEST_READY_FILE", &ready)
+        .env("MOO_DEV_TEST_TUI_EVENTS", dir.join("tui.events"))
+        .env("MOO_DEV_REUSE_READY_ATTEMPTS", "20")
+        .env("MOO_DEV_REUSE_READY_SLEEP", "0.02")
+        .output()
+        .unwrap();
+    producer.join().unwrap();
+    assert!(
+        output.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("IPC healthy on attempt="));
+    assert!(stdout.contains("[tui] launching"));
+    assert!(!fs::read_to_string(dir.join("daemon.events"))
+        .unwrap()
+        .contains("daemon-term"));
+    child.kill().unwrap();
+    child.wait().unwrap();
+}
+
+#[test]
 fn run_tui_script_rejects_unrelated_live_pid_without_killing_it() {
     let dir = temp_dir("unrelated-pid");
     let mut child = Command::new("sleep").arg("30").spawn().expect("sleep");
@@ -253,10 +306,14 @@ fn run_tui_script_rejects_live_expected_daemon_with_missing_socket() {
         .env("MOO_IPC_SOCKET_PATH", dir.join("moo.sock"))
         .env("MOO_SUBSCRIPTION_STATE_PATH", dir.join("subs.json"))
         .env("MOO_DEV_TEST_OPEND_REACHABLE", "1")
+        .env("MOO_DEV_REUSE_READY_ATTEMPTS", "2")
+        .env("MOO_DEV_REUSE_READY_SLEEP", "0.01")
         .output()
         .expect("run script");
     assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("IPC socket is missing"));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("remained alive but IPC did not become healthy"));
+    assert!(stderr.contains("last_error=IPC socket path absent"));
     child.kill().unwrap();
     child.wait().unwrap();
 }

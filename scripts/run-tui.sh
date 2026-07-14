@@ -210,6 +210,31 @@ validate_running_daemon_config() {
     fi
 }
 
+wait_for_existing_daemon() {
+    local pid="$1" attempt=1 attempts="${MOO_DEV_REUSE_READY_ATTEMPTS:-20}"
+    local sleep_seconds="${MOO_DEV_REUSE_READY_SLEEP:-0.25}" last_error=""
+    while [ "$attempt" -le "$attempts" ]; do
+        pid_alive "$pid" || fail "moo-daemon exited while waiting for IPC readiness: pid=$pid"
+        if [ -e "$MOO_IPC_SOCKET_PATH" ] && ! is_socket_path "$MOO_IPC_SOCKET_PATH"; then
+            fail "IPC socket path exists and is not a Unix socket: $MOO_IPC_SOCKET_PATH"
+        fi
+        if is_socket_path "$MOO_IPC_SOCKET_PATH"; then
+            [ "$(stat -c %u "$MOO_IPC_SOCKET_PATH")" = "$(id -u)" ] || \
+                fail "IPC socket is not owned by the current user: $MOO_IPC_SOCKET_PATH"
+            if status_probe; then
+                log "[daemon] IPC healthy on attempt=$attempt"
+                return 0
+            fi
+            last_error="typed IPC status unavailable"
+        else
+            last_error="IPC socket path absent"
+        fi
+        [ "$attempt" -lt "$attempts" ] && sleep "$sleep_seconds"
+        attempt=$((attempt + 1))
+    done
+    fail "moo-daemon remained alive but IPC did not become healthy after $attempts attempts: pid=$pid socket=$MOO_IPC_SOCKET_PATH last_error=$last_error; use an explicit restart if the socket pathname was removed"
+}
+
 resolve_pid_file() {
     [ -e "$MOO_DEV_DAEMON_PID_FILE" ] || return 0
     [ -f "$MOO_DEV_DAEMON_PID_FILE" ] || \
@@ -230,12 +255,8 @@ resolve_pid_file() {
     if [ "$actual_exe" != "$expected_exe" ] && [[ "$command" != *"$expected_exe"* ]]; then
         fail "PID file points to unrelated live process pid=$pid executable=${actual_exe:-unknown} command=${command:-unknown}"
     fi
-    is_socket_path "$MOO_IPC_SOCKET_PATH" || \
-        fail "moo-daemon process is alive but IPC socket is missing or not a Unix socket: pid=$pid socket=$MOO_IPC_SOCKET_PATH"
-    [ "$(stat -c %u "$MOO_IPC_SOCKET_PATH")" = "$(id -u)" ] || \
-        fail "IPC socket is not owned by the current user: $MOO_IPC_SOCKET_PATH"
     validate_running_daemon_config "$pid"
-    status_probe || fail "moo-daemon process is alive but IPC health check failed: pid=$pid socket=$MOO_IPC_SOCKET_PATH"
+    wait_for_existing_daemon "$pid"
     REUSED_DAEMON=1
     log "[daemon] reusing healthy moo-daemon pid=$pid socket=$MOO_IPC_SOCKET_PATH"
 }
