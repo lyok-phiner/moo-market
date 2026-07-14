@@ -31,5 +31,6 @@ pub use types::{
 };
 
 pub use types_us_industry::{
-    GetPlateSetResult, IndustryMonitorEntry, PlateInfo, PlateSetType, UsIndustryDirectionalRankings,
+    classify_constituents, GetPlateSetResult, IndustryConstituentQuote, IndustryDetailResult,
+    IndustryMonitorEntry, PlateInfo, PlateSetType, UsIndustryDirectionalRankings,
 };

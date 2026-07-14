@@ -1,6 +1,7 @@
 pub mod get_basic_quote;
 pub mod get_kline;
 pub mod get_order_book;
+pub mod get_plate_security;
 pub mod get_plate_set;
 pub mod get_security_snapshot;
 pub mod get_ticker;

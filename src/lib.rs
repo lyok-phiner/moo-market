@@ -10,12 +10,13 @@ pub mod transport;
 pub mod tui;
 
 pub use api::{
-    BasicQuote, BasicQuoteStream, CandleView, CandlesView, CustomGroupMutationResult,
-    CustomGroupMutationStatus, CustomGroupSetResult, CustomGroupSymbolOp, DataFreshness,
-    FeedDataStatus, GetBasicQuoteResult, GetCandlesResult, GetMarketSnapshotResult,
-    GetOrderBookResult, GetPlateSetResult, GetSnapshotResult, GetSnapshotSource, GetTickerResult,
-    GetTimelineResult, GetWatchlistGroupsResult, GetWatchlistSecuritiesResult,
-    IgnoredWatchlistItem, IndustryMonitorEntry, KlineFeedStatus, KlinePeriod, Market,
+    classify_constituents, BasicQuote, BasicQuoteStream, CandleView, CandlesView,
+    CustomGroupMutationResult, CustomGroupMutationStatus, CustomGroupSetResult,
+    CustomGroupSymbolOp, DataFreshness, FeedDataStatus, GetBasicQuoteResult, GetCandlesResult,
+    GetMarketSnapshotResult, GetOrderBookResult, GetPlateSetResult, GetSnapshotResult,
+    GetSnapshotSource, GetTickerResult, GetTimelineResult, GetWatchlistGroupsResult,
+    GetWatchlistSecuritiesResult, IgnoredWatchlistItem, IndustryConstituentQuote,
+    IndustryDetailResult, IndustryMonitorEntry, KlineFeedStatus, KlinePeriod, Market,
     MarketBreadthSnapshot, MarketDataFallbackSource, MarketDataFeed, MarketDataQuoteDisplay,
     MarketDataQuoteSource, MarketDataView, MarketDataViewEntry, MarketDataViewError,
     MarketDataViewErrorScope, MarketSnapshotQuote, MarketState, MarketStateKind, MarketStateSource,

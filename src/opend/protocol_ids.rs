@@ -47,6 +47,9 @@ pub const QOT_GET_SECURITY_SNAPSHOT: u32 = 3203;
 /// Get market plate list.
 pub const QOT_GET_PLATE_SET: u32 = 3204;
 
+/// Get plate constituent security list.
+pub const QOT_GET_PLATE_SECURITY: u32 = 3205;
+
 /// Get user security (watchlist item list) for a group.
 pub const QOT_GET_USER_SECURITY: u32 = 3213;
 
