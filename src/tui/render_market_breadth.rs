@@ -7,7 +7,7 @@ use ratatui::{
 };
 
 use crate::tui::market_breadth::{
-    calculate_percentages, format_range_label, format_title, BreadthIntensity, MarketBreadthState,
+    calculate_percentages, format_title, BreadthIntensity, MarketBreadthState,
     MarketBreadthWorkflow,
 };
 use crate::tui::theme::TuiTheme;
@@ -22,7 +22,6 @@ pub const BREADTH_PREFERRED_WIDTH: u16 = 42;
 /// Width threshold for showing the percentage column.
 pub const BREADTH_PERCENT_WIDTH: u16 = 18;
 
-const LABEL_WIDTH: usize = 8;
 const PERCENT_WIDTH: usize = 7;
 const FULL_BLOCK: char = '█';
 
@@ -152,9 +151,7 @@ pub(super) fn build_breadth_lines<'a>(
     let inner_width = area_width.saturating_sub(2) as usize;
     let show_percent = area_width >= BREADTH_PERCENT_WIDTH;
     let percent_width = if show_percent { PERCENT_WIDTH } else { 0 };
-    let bar_width = inner_width
-        .saturating_sub(LABEL_WIDTH)
-        .saturating_sub(percent_width);
+    let bar_width = inner_width.saturating_sub(percent_width);
 
     let mut ordered: Vec<_> = snapshot.ranges.iter().enumerate().collect();
     ordered.sort_by_key(|(_, range)| semantic_order_key(range));
@@ -162,7 +159,6 @@ pub(super) fn build_breadth_lines<'a>(
     ordered
         .into_iter()
         .map(|(source_index, r)| {
-            let label = format_range_label(r);
             let style = range_style(theme, r);
             let bar = breadth_bar(r.stock_count, total, bar_width);
             let pct_text = if show_percent {
@@ -178,7 +174,6 @@ pub(super) fn build_breadth_lines<'a>(
             };
 
             Line::from(vec![
-                Span::styled(format!("{label:<LABEL_WIDTH$}"), style),
                 Span::styled(format!("{bar:<bar_width$}"), style),
                 Span::styled(pct_text, style),
             ])

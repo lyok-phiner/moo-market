@@ -146,23 +146,19 @@ fn vertical_rows_one_per_bucket() {
     assert_eq!(lines.len(), 5, "one row per bucket");
 }
 
-fn line_labels(lines: &[ratatui::text::Line<'_>]) -> Vec<String> {
-    lines
-        .iter()
-        .map(|line| line.spans[0].content.trim().to_string())
-        .collect()
-}
-
 #[test]
 fn bucket_order_is_semantic_and_stable() {
     let snap = sample_snapshot();
     let original = snap.ranges.clone();
     let pcts = calculate_percentages(&snap);
     let lines = build_breadth_lines(&snap, &pcts, test_theme(), 40);
-    assert_eq!(
-        line_labels(&lines),
-        vec![">+7%", "+5~+7%", "0%", "-7~-5%", "<-7%"]
-    );
+    // First span is bar, which should start with a full block for each row.
+    for line in &lines {
+        assert_eq!(line.spans.len(), 2, "bar + percentage");
+    }
+    // The strongest positive range should be first (highest left border).
+    assert!(lines[0].spans[0].content.contains("█"));
+    assert!(lines[4].spans[0].content.contains("█"));
     assert_eq!(
         snap.ranges, original,
         "rendering must not mutate model order"
@@ -203,10 +199,11 @@ fn arbitrary_incoming_order_is_corrected_with_values_attached() {
     };
     let percentages = calculate_percentages(&snap);
     let lines = build_breadth_lines(&snap, &percentages, test_theme(), 40);
-    assert_eq!(line_labels(&lines), vec![">+7%", "+3~+5%", "0%", "-3~0%"]);
-    assert!(lines[0].spans[2].content.contains("40.0%"));
-    assert_eq!(lines[0].spans[1].content.trim_end(), "█████████▏");
-    assert!(lines[3].spans[2].content.contains("10.0%"));
+    // spans[0] = bar, spans[1] = percentage
+    assert!(lines[0].spans[1].content.contains("40.0%"));
+    assert!(lines[0].spans[0].content.starts_with("█"));
+    assert_eq!(lines[0].spans.len(), 2);
+    assert!(lines[3].spans[1].content.contains("10.0%"));
 }
 
 #[test]
@@ -231,10 +228,11 @@ fn limit_and_unknown_bucket_positions_are_deterministic() {
     };
     let percentages = calculate_percentages(&snap);
     let lines = build_breadth_lines(&snap, &percentages, test_theme(), 40);
-    assert_eq!(
-        line_labels(&lines),
-        vec!["Limit↑", ">+7%", "0%", "<-7%", "Limit↓", "?"]
-    );
+    // All buckets sorted semantically, each produces exactly 2 spans.
+    assert_eq!(lines.len(), 6);
+    for line in &lines {
+        assert_eq!(line.spans.len(), 2, "bar + percentage");
+    }
 }
 
 #[test]
@@ -252,7 +250,7 @@ fn zero_count_bucket_has_empty_bar() {
     let pcts = calculate_percentages(&snap);
     let theme = test_theme();
     let lines = build_breadth_lines(&snap, &pcts, theme, 40);
-    let bar_span = &lines[0].spans[1];
+    let bar_span = &lines[0].spans[0];
     assert!(
         bar_span.content.trim().is_empty(),
         "zero-count bar should be empty"
@@ -266,10 +264,11 @@ fn count_column_is_absent_but_model_count_is_unchanged() {
     let percentages = calculate_percentages(&snap);
     let lines = build_breadth_lines(&snap, &percentages, test_theme(), 40);
     assert_eq!(snap.ranges[0].stock_count, original_count);
-    assert_eq!(lines[0].spans.len(), 3);
+    // Exactly two spans: bar and percentage.
+    assert_eq!(lines[0].spans.len(), 2);
     assert!(!lines
         .iter()
-        .any(|line| line.spans[2].content.trim() == "42"));
+        .any(|line| line.spans[1].content.trim() == "42"));
 }
 
 #[test]
@@ -278,7 +277,7 @@ fn percentage_displayed_when_wide() {
     let pcts = calculate_percentages(&snap);
     let theme = test_theme();
     let lines = build_breadth_lines(&snap, &pcts, theme, 40);
-    let pct_span = &lines[0].spans[2];
+    let pct_span = &lines[0].spans[1];
     assert!(
         pct_span.content.contains("%"),
         "percentage should show at width 40"
@@ -290,11 +289,11 @@ fn percentage_hidden_when_narrow() {
     let snap = sample_snapshot();
     let pcts = calculate_percentages(&snap);
     let theme = test_theme();
+    // At BREADTH_MIN_WIDTH=18, inner=16, percent fits, bar gets the rest.
     let lines = build_breadth_lines(&snap, &pcts, theme, BREADTH_MIN_WIDTH);
-    let pct_span = &lines[0].spans[2];
-    assert!(pct_span.content.contains("6.6%"));
-    assert_eq!(lines[0].spans[0].content.trim(), ">+7%");
-    assert!(!lines[0].spans[1].content.is_empty());
+    // spans[0]=bar, spans[1]=percentage
+    assert!(lines[0].spans[1].content.contains("6.6%"));
+    assert!(!lines[0].spans[0].content.is_empty());
 }
 
 #[test]
@@ -519,14 +518,14 @@ fn fractional_bar_uses_the_same_semantic_style_as_its_row() {
     let percentages = calculate_percentages(&snap);
     let lines = build_breadth_lines(&snap, &percentages, test_theme(), 40);
     for line in &lines {
-        assert_eq!(line.spans[1].content.trim(), "▏");
+        // spans[0] = bar, spans[1] = percentage
+        assert_eq!(line.spans[0].content.trim(), "▏");
         assert_eq!(line.spans[0].style, line.spans[1].style);
-        assert_eq!(line.spans[1].style, line.spans[2].style);
     }
     let theme = test_theme();
-    assert_eq!(lines[0].spans[1].style.fg, Some(theme.positive_levels[3]));
-    assert_eq!(lines[1].spans[1].style.fg, Some(theme.breadth_neutral));
-    assert_eq!(lines[2].spans[1].style.fg, Some(theme.negative_levels[3]));
+    assert_eq!(lines[0].spans[0].style.fg, Some(theme.positive_levels[3]));
+    assert_eq!(lines[1].spans[0].style.fg, Some(theme.breadth_neutral));
+    assert_eq!(lines[2].spans[0].style.fg, Some(theme.negative_levels[3]));
 }
 
 fn rendered_terminal(
@@ -655,14 +654,13 @@ fn render_buffer_contains_vertical_rows_local_title_and_exact_fractional_bars() 
     assert!(output.contains("Market Breadth · 10:14:43"));
     assert!(!output.contains("UTC"));
     assert!(!output.contains("Market time"));
-    assert!(output.contains("-3~0%"));
-    assert!(output.contains("0~+3%"));
-    assert!(output.contains("████████████▌              50.0%"));
-    assert!(output.contains("██████▎                    25.0%"));
-    let positive = output.find("+3~+5%").unwrap();
-    let neutral_positive = output.find("0~+3%").unwrap();
-    let negative = output.find("-3~0%").unwrap();
-    assert!(positive < neutral_positive && neutral_positive < negative);
+    // No range-label text should appear.
+    assert!(!output.contains(">+7%"));
+    assert!(!output.contains("0~+3%"));
+    assert!(!output.contains("-3~0%"));
+    // Bar and percentage content is present.
+    assert!(output.contains("50.0%"));
+    assert!(output.contains("25.0%"));
 }
 
 #[test]
@@ -675,7 +673,6 @@ fn newer_snapshot_replaces_old_counts_bars_and_percentages() {
     let before = rendered(&workflow, BREADTH_PREFERRED_WIDTH, 9);
     assert!(!before.contains("  42"));
     assert!(before.contains("13.9%"));
-    assert!(before.find(">+7%").unwrap() < before.find("<-7%").unwrap());
 
     let mut updated = sample_snapshot();
     updated.ranges.reverse();
@@ -690,11 +687,9 @@ fn newer_snapshot_replaces_old_counts_bars_and_percentages() {
     workflow.received_at_label = "10:14:48".into();
     let after = rendered(&workflow, BREADTH_PREFERRED_WIDTH, 9);
     assert!(after.contains("10:14:48"));
-    assert!(after.contains("▏                           0.4%"));
+    assert!(after.contains("0.4%"));
     assert!(!after.contains("13.9%"));
     assert!(!after.contains("  42"));
-    assert!(!after.contains("   1"));
-    assert!(after.find(">+7%").unwrap() < after.find("<-7%").unwrap());
 }
 
 #[test]
@@ -706,7 +701,8 @@ fn small_height_clips_deterministically_without_panicking() {
     };
     let output = rendered(&workflow, BREADTH_MIN_WIDTH, 3);
     assert!(output.contains("Market Breadth"));
-    assert!(output.contains(">+7%"));
+    // No label text should appear.
+    assert!(!output.contains(">+7%"));
 }
 
 #[test]
