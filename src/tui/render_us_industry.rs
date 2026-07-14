@@ -9,6 +9,8 @@ use crate::tui::{app::App, us_industry_monitor::IndustryMonitorState};
 
 const RANK_WIDTH: u16 = 4;
 const CHANGE_WIDTH: u16 = 8;
+const GAINERS_FULL_HEIGHT: u16 = 22;
+const LOSERS_FULL_HEIGHT: u16 = 12;
 
 pub(super) fn render_us_industry_panel(
     frame: &mut Frame<'_>,
@@ -39,14 +41,26 @@ pub(super) fn render_us_industry_panel(
         IndustryMonitorState::Ready(result) | IndustryMonitorState::Stale { result, .. } => {
             let inner = block.inner(area);
             frame.render_widget(block, area);
-            let sections = Layout::default()
-                .direction(Direction::Horizontal)
-                .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
-                .split(inner);
+            let sections = industry_section_rects(inner);
             render_ranking(frame, app, sections[0], "Gainers Top20", &result.gainers);
             render_ranking(frame, app, sections[1], "Losers Top10", &result.losers);
         }
     }
+}
+
+fn industry_section_rects(area: ratatui::layout::Rect) -> std::rc::Rc<[ratatui::layout::Rect]> {
+    let constraints = if area.height >= GAINERS_FULL_HEIGHT + LOSERS_FULL_HEIGHT {
+        vec![
+            Constraint::Length(GAINERS_FULL_HEIGHT),
+            Constraint::Length(LOSERS_FULL_HEIGHT),
+        ]
+    } else {
+        vec![Constraint::Ratio(2, 3), Constraint::Ratio(1, 3)]
+    };
+    Layout::default()
+        .direction(Direction::Vertical)
+        .constraints(constraints)
+        .split(area)
 }
 
 fn render_ranking(
@@ -125,5 +139,17 @@ mod tests {
         assert_eq!(format_change(1.234), "+1.23%");
         assert_eq!(format_change(-1.234), "-1.23%");
         assert_eq!(truncate_name("半导体行业", 4), "半导体…");
+    }
+
+    #[test]
+    fn normal_geometry_stacks_full_sections_and_short_geometry_stays_vertical() {
+        let full = industry_section_rects(ratatui::layout::Rect::new(0, 0, 40, 34));
+        assert_eq!(full[0], ratatui::layout::Rect::new(0, 0, 40, 22));
+        assert_eq!(full[1], ratatui::layout::Rect::new(0, 22, 40, 12));
+        let short = industry_section_rects(ratatui::layout::Rect::new(0, 0, 40, 15));
+        assert_eq!(short[0].y, 0);
+        assert_eq!(short[1].y, short[0].height);
+        assert_eq!(short[0].width, 40);
+        assert_eq!(short[1].width, 40);
     }
 }
