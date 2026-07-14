@@ -146,6 +146,25 @@ impl DaemonService {
             .await
     }
 
+    pub async fn restore_current_subscriptions_after_reconnect(&self) -> Result<usize, MooError> {
+        let keys = {
+            let inner = self.inner.lock().await;
+            super::service_status::union_subscription_keys(&inner)
+                .into_iter()
+                .collect::<Vec<_>>()
+        };
+        for key in &keys {
+            self.client
+                .subscribe(vec![key.security.clone()], vec![key.sub_type])
+                .await?;
+        }
+        tracing::info!(
+            subscription_count = keys.len(),
+            "OpenD subscription restore completed"
+        );
+        Ok(keys.len())
+    }
+
     pub async fn restore_global_subscriptions(
         &self,
         interests: Vec<(Security, SubType)>,

@@ -327,6 +327,7 @@ fn ipc_message_variants_serialize() {
         IpcMessage::Response(IpcResponse::Status {
             request_id: Some(4),
             status: moo::DaemonStatus {
+                opend: Default::default(),
                 stats: moo::daemon::DaemonStats::default(),
                 subscriber_count: 1,
                 subscription_count: 1,
@@ -565,6 +566,7 @@ fn ipc_event_json_roundtrip_heartbeat() {
 #[test]
 fn ipc_event_json_roundtrip_status_changed() {
     let status = DaemonStatus {
+        opend: Default::default(),
         stats: moo::daemon::DaemonStats::default(),
         subscriber_count: 1,
         subscription_count: 2,
@@ -687,6 +689,7 @@ fn existing_request_response_ipc_roundtrip_with_event_variant() {
     assert_eq!(decoded, request);
 
     let status = DaemonStatus {
+        opend: Default::default(),
         stats: moo::daemon::DaemonStats::default(),
         subscriber_count: 0,
         subscription_count: 0,
@@ -787,6 +790,7 @@ fn startup_feed_status_failed_serializes() {
 #[test]
 fn daemon_status_roundtrip_with_startup_feed_not_run() {
     let status = moo::DaemonStatus {
+        opend: Default::default(),
         stats: moo::daemon::DaemonStats::default(),
         subscriber_count: 0,
         subscription_count: 0,
@@ -846,6 +850,7 @@ fn daemon_diagnostics_status_roundtrip() {
 #[test]
 fn daemon_status_roundtrip_with_diagnostics() {
     let status = moo::DaemonStatus {
+        opend: Default::default(),
         stats: moo::daemon::DaemonStats::default(),
         subscriber_count: 0,
         subscription_count: 0,
@@ -965,6 +970,7 @@ fn refresh_status_serde_roundtrip() {
 #[test]
 fn daemon_status_roundtrip_with_last_refresh() {
     let status = moo::DaemonStatus {
+        opend: Default::default(),
         stats: moo::daemon::DaemonStats::default(),
         subscriber_count: 0,
         subscription_count: 0,

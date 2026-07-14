@@ -164,9 +164,19 @@ impl super::DaemonService {
         union_subscription_keys(&inner).len()
     }
 
+    pub async fn set_opend_status(&self, status: crate::daemon::OpenDConnectionStatus) {
+        *self.opend_status.lock().await = status;
+    }
+
+    pub async fn opend_status(&self) -> crate::daemon::OpenDConnectionStatus {
+        self.opend_status.lock().await.clone()
+    }
+
     pub async fn status(&self) -> crate::daemon::DaemonStatus {
+        let opend = self.opend_status().await;
         let inner = self.inner.lock().await;
         crate::daemon::DaemonStatus {
+            opend,
             stats: inner.stats.clone(),
             subscriber_count: inner.subscriber_senders.len(),
             subscription_count: union_subscription_keys(&inner).len(),

@@ -2,16 +2,19 @@ use std::{sync::Arc, time::Duration};
 
 use moo::{
     daemon::{
-        cleanup_socket_path, load_persisted_subscriptions_for_startup,
-        run_basic_quote_unsub_drain_loop, run_kline_unsub_drain_loop,
+        cleanup_socket_path, run_basic_quote_unsub_drain_loop, run_kline_unsub_drain_loop,
         run_order_book_unsub_drain_loop, run_ticker_unsub_drain_loop,
-        run_timeline_unsub_drain_loop,
+        run_timeline_unsub_drain_loop, OpenDConnectionState, OpenDConnectionStatus,
+        SupervisedOpendClient,
     },
-    load_app_config, DaemonRuntimeConfig, DaemonService, IpcServer, IpcServerConfig, MooClient,
-    MooConfig, MooError, Security,
+    load_app_config, DaemonRuntimeConfig, DaemonService, IpcServer, IpcServerConfig, MooConfig,
+    MooError, Security,
 };
 
-use super::support::{init_logging, shutdown_signal};
+use super::{
+    supervisor::run_opend_supervisor,
+    support::{init_logging, shutdown_signal},
+};
 
 pub struct DaemonStartup {
     opend_config: MooConfig,
@@ -88,27 +91,9 @@ impl DaemonStartup {
             "daemon configuration loaded"
         );
 
-        let client = Arc::new(
-            MooClient::connect(opend_config.clone())
-                .await
-                .map_err(|err| {
-                    MooError::ConnectFailed(format!(
-                        "failed to connect OpenD at {}: {err}",
-                        opend_config.address()
-                    ))
-                })?,
-        );
-        let init = client.init_connect().await?;
-        tracing::info!(
-            server_version = ?init.server_version,
-            login_user_id = ?init.login_user_id,
-            conn_id = ?init.conn_id,
-            raw_proto_version = ?init.raw_proto_version,
-            "OpenD InitConnect completed"
-        );
-
+        let supervised = Arc::new(SupervisedOpendClient::new());
         let service = Arc::new(DaemonService::with_quote_client_and_timeline_unsub_delay(
-            client.clone(),
+            supervised.clone(),
             runtime_config.subscription_state_path.clone(),
             Duration::from_secs(60),
             Duration::from_millis(runtime_config.basic_quote_unsub_delay_ms),
@@ -126,25 +111,8 @@ impl DaemonStartup {
             )
             .await;
 
-        let custom_groups = client
-            .get_watchlist_groups(moo::WatchlistGroupFilter::Custom)
-            .await?
-            .groups;
-        let resolved_group = moo::daemon::resolve_watchlist_target_group(
-            &custom_groups,
-            runtime_config.watchlist_group.as_ref(),
-        )?;
-        tracing::info!(
-            watchlist_group = resolved_group.name.as_str(),
-            resolution_source = ?resolved_group.source,
-            custom_group_count = resolved_group.custom_group_count,
-            "Watchlist target group resolved"
-        );
         service
             .set_watchlist_group_config(runtime_config.watchlist_group.clone())
-            .await;
-        service
-            .set_watchlist_group(Some(resolved_group.name.clone()))
             .await;
         // Set diagnostic override flags from daemon config for status visibility.
         service
@@ -157,7 +125,7 @@ impl DaemonStartup {
                 ipc_socket_path: runtime_config.ipc_socket_path.display().to_string(),
                 opend_host: opend_config.opend_host.clone(),
                 opend_port: opend_config.opend_port,
-                configured_watchlist_group: Some(resolved_group.name.clone()),
+                configured_watchlist_group: runtime_config.watchlist_group.clone(),
                 config_path: moo::config::resolve_config_path()?
                     .map(|path| path.display().to_string()),
                 startup_feed_force_fail: runtime_config.startup_feed_force_fail,
@@ -166,117 +134,10 @@ impl DaemonStartup {
             })
             .await;
 
-        // Load persisted subscription intent (works for all bootstrap modes)
-        let persisted_candidates: Vec<moo::Security> = {
-            let persisted = match load_persisted_subscriptions_for_startup(
-                &runtime_config.subscription_state_path,
-            ) {
-                Ok(p) => p,
-                Err(err) => {
-                    tracing::warn!(
-                        error = %err,
-                        "failed to load persisted subscriptions; continuing without them"
-                    );
-                    Vec::new()
-                }
-            };
-            if persisted.is_empty() {
-                vec![]
-            } else {
-                tracing::info!(
-                    count = persisted.len(),
-                    "loaded persisted subscription intent"
-                );
-                persisted.into_iter().map(|ps| ps.security).collect()
-            }
-        };
-
-        if matches!(
-            runtime_config.bootstrap_source,
-            moo::BootstrapSource::Watchlist
-        ) {
-            match service
-                .refresh_watchlist_only(
-                    &runtime_config.watchlist_groups,
-                    runtime_config.watchlist_max_groups,
-                    runtime_config.watchlist_bootstrap_mode.clone(),
-                )
-                .await
-            {
-                Ok(snapshot) => {
-                    tracing::info!(
-                        source = ?snapshot.source,
-                        load_status = ?snapshot.load_status,
-                        groups = snapshot.groups.len(),
-                        items = snapshot.items.len(),
-                        ignored = snapshot.ignored_for_subscription.len(),
-                        warnings = snapshot.warnings.len(),
-                        "watchlist bootstrap completed"
-                    );
-                }
-                Err(err) => {
-                    tracing::warn!(
-                        error = %err,
-                        "watchlist bootstrap failed; continuing with empty watchlist"
-                    );
-                }
-            }
-        }
-
-        // Every startup subscription requires this readiness handle.
         let push_routers = service
             .start_push_routers()
             .await
             .ok_or_else(|| MooError::Internal("push routers already started".into()))?;
-
-        match service
-            .startup_feed_acquisition(&persisted_candidates)
-            .await
-        {
-            Ok(result) => {
-                tracing::info!(
-                    total = result.total_candidates,
-                    watchlist = result.watchlist_candidates,
-                    restored = result.restored_candidates,
-                    open = result.open,
-                    closed = result.closed,
-                    unknown = result.unknown,
-                    fallback = result.fallback,
-                    subscribed = result.subscribed,
-                    skipped = result.skipped,
-                    "Startup feed acquisition completed"
-                );
-                if runtime_config.startup_feed_force_fail {
-                    tracing::warn!(
-                    "MOO_STARTUP_FEED_FORCE_FAIL is set (diagnostic only); overwriting startup feed status with Failed"
-                );
-                    service
-                        .set_startup_feed_failed(
-                            moo::daemon::service::StartupFeedFailureKind::DiagnosticForceFail,
-                            "diagnostic force fail (MOO_STARTUP_FEED_FORCE_FAIL)".into(),
-                        )
-                        .await;
-                }
-            }
-            Err(err) => {
-                tracing::warn!(
-                    error = %err,
-                    "startup feed acquisition failed; continuing without market-state filtering"
-                );
-                service
-                    .set_startup_feed_failed(
-                        moo::daemon::service::StartupFeedFailureKind::RuntimeError,
-                        err.to_string(),
-                    )
-                    .await;
-            }
-        }
-
-        let core_symbol_count = service.register_core_symbols(&core_symbols).await?;
-        tracing::info!(
-            core_symbol_count,
-            "core_symbols registered through Live-First BasicQuote path"
-        );
 
         let (basic_quote_unsub_shutdown_tx, basic_quote_unsub_shutdown_rx) =
             tokio::sync::watch::channel(false);
@@ -345,6 +206,15 @@ impl DaemonStartup {
         );
         let socket_path = runtime_config.ipc_socket_path.clone();
         let mut server_task = tokio::spawn(async move { server.run().await });
+        let (supervisor_shutdown_tx, supervisor_shutdown_rx) = tokio::sync::watch::channel(false);
+        let supervisor_task = tokio::spawn(run_opend_supervisor(
+            Arc::clone(&service),
+            supervised,
+            opend_config,
+            runtime_config.clone(),
+            core_symbols,
+            supervisor_shutdown_rx,
+        ));
 
         tokio::select! {
             signal = shutdown_signal() => {
@@ -363,6 +233,14 @@ impl DaemonStartup {
         }
 
         tracing::info!("shutdown started");
+        service
+            .set_opend_status(OpenDConnectionStatus {
+                state: OpenDConnectionState::ShuttingDown,
+                generation: service.opend_status().await.generation,
+            })
+            .await;
+        let _ = supervisor_shutdown_tx.send(true);
+        let _ = supervisor_task.await;
         push_routers.stop().await;
         tracing::info!("OpenD push routers stopped");
         stop_drain_task(
@@ -389,6 +267,7 @@ impl DaemonStartup {
         Ok(())
     }
 }
+
 async fn stop_drain_task(
     name: &str,
     shutdown: tokio::sync::watch::Sender<bool>,

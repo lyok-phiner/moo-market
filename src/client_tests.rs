@@ -26,6 +26,7 @@ fn spawn_fake_ipc_server(socket_path: &str, ready: Arc<AtomicBool>) -> thread::J
             let resp = IpcMessage::Response(IpcResponse::Status {
                 request_id: Some(1),
                 status: crate::DaemonStatus {
+                    opend: Default::default(),
                     stats: crate::daemon::DaemonStats::default(),
                     subscriber_count: 0,
                     subscription_count: 0,

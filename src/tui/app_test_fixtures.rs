@@ -13,6 +13,7 @@ use crate::{
 
 pub(super) fn sample_status(subscription_count: usize, subscriber_count: usize) -> DaemonStatus {
     DaemonStatus {
+        opend: Default::default(),
         stats: DaemonStats::default(),
         subscriber_count,
         subscription_count,

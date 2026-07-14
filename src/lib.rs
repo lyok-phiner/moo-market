@@ -36,10 +36,11 @@ pub use config::{load_app_config, load_app_config_from, AppConfig, AppConfigOver
 pub use daemon::{
     cleanup_socket_path, is_opend_rate_limit_error, prepare_socket_path, BasicQuotePolicyStats,
     BootstrapSource, CustomGroupCache, DaemonEvent, DaemonQuoteClient, DaemonRuntimeConfig,
-    DaemonService, DaemonStatus, DaemonWatchlistClient, KlinePolicyStats, OrderBookPolicyStats,
-    PersistedSubscription, RefreshStatus, RefreshWatchlistResult, StartupFeedAcquisitionResult,
-    StartupFeedFailure, StartupFeedFailureKind, StartupFeedStatus, SubscriberId, SubscriptionLease,
-    TickerPolicyStats, TimelinePolicyStats, WatchlistBootstrapMode, WatchlistGroupSelection,
+    DaemonService, DaemonStatus, DaemonWatchlistClient, KlinePolicyStats, OpenDConnectionState,
+    OpenDConnectionStatus, OrderBookPolicyStats, PersistedSubscription, RefreshStatus,
+    RefreshWatchlistResult, StartupFeedAcquisitionResult, StartupFeedFailure,
+    StartupFeedFailureKind, StartupFeedStatus, SubscriberId, SubscriptionLease, TickerPolicyStats,
+    TimelinePolicyStats, WatchlistBootstrapMode, WatchlistGroupSelection,
 };
 pub use error::MooError;
 pub use ipc::{

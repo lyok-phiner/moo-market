@@ -6,6 +6,7 @@ pub mod kline_interest;
 pub mod lifecycle;
 mod lifecycle_config;
 mod lifecycle_socket;
+pub mod opend_connection;
 pub mod persistence;
 pub mod rs_cache_readiness;
 pub mod runtime_policy;
@@ -18,6 +19,7 @@ pub mod snapshot_cache;
 mod snapshot_query;
 pub mod stats;
 pub mod subscription_table;
+mod supervised_client;
 mod view;
 mod watchlist;
 mod watchlist_cache;
@@ -40,6 +42,9 @@ pub use lifecycle_config::{
     BootstrapSource, DaemonRuntimeConfig, WatchlistBootstrapMode, WatchlistGroupSelection,
 };
 pub use lifecycle_socket::{cleanup_socket_path, prepare_socket_path};
+pub use opend_connection::{
+    bounded_error, retry_delay, OpenDConnectionState, OpenDConnectionStatus, SupervisedOpendClient,
+};
 pub use service::{
     DaemonEvent, DaemonQuoteClient, DaemonService, DaemonWatchlistClient, FeedOwnership,
     RefreshStatus, RefreshWatchlistDiff, RefreshWatchlistResult, StartupFeedAcquisitionResult,

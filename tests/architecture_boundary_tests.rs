@@ -120,11 +120,14 @@ fn rs_readiness_has_one_policy_entry_point_and_no_legacy_non_empty_shortcut() {
 #[test]
 fn startup_order_is_explicit_and_shutdown_owns_spawned_tasks() {
     let runtime = read("src/bin/moo-daemon/runtime.rs");
+    let supervisor_source = read("src/bin/moo-daemon/supervisor.rs");
     let router = runtime.find("start_push_routers()").unwrap();
-    let acquisition = runtime.find("startup_feed_acquisition(").unwrap();
-    let core = runtime.find("register_core_symbols(").unwrap();
     let ipc = runtime.find("IpcServer::new").unwrap();
-    assert!(router < acquisition && acquisition < core && core < ipc);
+    let supervisor = runtime.find("run_opend_supervisor(").unwrap();
+    let acquisition = supervisor_source.find("startup_feed_acquisition(").unwrap();
+    let core = supervisor_source.find("register_core_symbols(").unwrap();
+    assert!(router < ipc && ipc < supervisor);
+    assert!(acquisition < core);
     assert!(runtime.contains("push_routers.stop().await"));
     assert_eq!(runtime.matches("stop_drain_task(").count(), 6); // five calls plus helper definition
     for task in ["BasicQuote", "OrderBook", "Ticker", "Kline", "Timeline"] {

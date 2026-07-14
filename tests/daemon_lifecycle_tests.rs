@@ -1095,6 +1095,7 @@ fn ipc_status_request_response_serializes() {
     let response = IpcMessage::Response(IpcResponse::Status {
         request_id: Some(7),
         status: moo::DaemonStatus {
+            opend: Default::default(),
             stats: moo::daemon::DaemonStats::default(),
             subscriber_count: 1,
             subscription_count: 2,

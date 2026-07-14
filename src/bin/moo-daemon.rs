@@ -1,6 +1,8 @@
 use moo::MooError;
 #[path = "moo-daemon/runtime.rs"]
 mod runtime;
+#[path = "moo-daemon/supervisor.rs"]
+mod supervisor;
 #[path = "moo-daemon/support.rs"]
 mod support;
 

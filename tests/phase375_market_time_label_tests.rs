@@ -18,6 +18,7 @@ use moo::{
 
 fn sample_status() -> moo::DaemonStatus {
     moo::DaemonStatus {
+        opend: Default::default(),
         stats: moo::daemon::DaemonStats::default(),
         subscriber_count: 2,
         subscription_count: 4,

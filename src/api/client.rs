@@ -47,6 +47,10 @@ impl MooClient {
         opend::init_connect(&self.requester).await
     }
 
+    pub fn is_transport_closed(&self) -> bool {
+        self.requester.transport().is_closed()
+    }
+
     pub async fn get_market_state(
         &self,
         securities: Vec<Security>,

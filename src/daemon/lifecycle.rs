@@ -292,6 +292,8 @@ impl TimelinePolicyStats {
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DaemonStatus {
+    #[serde(default)]
+    pub opend: crate::daemon::OpenDConnectionStatus,
     pub stats: crate::daemon::DaemonStats,
     pub subscriber_count: usize,
     pub subscription_count: usize,

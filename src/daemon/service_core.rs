@@ -33,6 +33,7 @@ use super::{
     us_industry_monitor::UsIndustryMonitor, DaemonEvent, DaemonQuoteClient, RefreshStatus,
     StartupFeedStatus,
 };
+use crate::daemon::OpenDConnectionStatus;
 
 pub struct DaemonService {
     pub(super) client: Arc<dyn DaemonQuoteClient>,
@@ -45,6 +46,7 @@ pub struct DaemonService {
     pub(super) timeline_unsub_delay: Duration,
     pub(super) kline_unsub_delay: Duration,
     pub(super) us_industry_monitor: UsIndustryMonitor,
+    pub(super) opend_status: Arc<Mutex<OpenDConnectionStatus>>,
 }
 
 impl Default for Inner {
@@ -313,6 +315,7 @@ impl DaemonService {
             kline_unsub_delay,
             timeline_unsub_delay,
             us_industry_monitor: UsIndustryMonitor::new(),
+            opend_status: Arc::new(Mutex::new(OpenDConnectionStatus::default())),
         }
     }
 }

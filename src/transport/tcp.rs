@@ -1,4 +1,10 @@
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::HashMap,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+};
 
 use bytes::BytesMut;
 use tokio::{
@@ -23,6 +29,7 @@ pub struct OpendTransport {
     push_tx: broadcast::Sender<OpendPacket>,
     request_timeout: std::time::Duration,
     next_serial_no: Mutex<u32>,
+    closed: Arc<AtomicBool>,
 }
 
 impl OpendTransport {
@@ -38,7 +45,13 @@ impl OpendTransport {
         let (reader, writer) = stream.into_split();
         let pending = Arc::new(Mutex::new(HashMap::new()));
         let (push_tx, _) = broadcast::channel(1024);
-        spawn_read_loop(reader, Arc::clone(&pending), push_tx.clone());
+        let closed = Arc::new(AtomicBool::new(false));
+        spawn_read_loop(
+            reader,
+            Arc::clone(&pending),
+            push_tx.clone(),
+            Arc::clone(&closed),
+        );
 
         Ok(Self {
             writer: Mutex::new(writer),
@@ -46,6 +59,7 @@ impl OpendTransport {
             push_tx,
             request_timeout: config.request_timeout(),
             next_serial_no: Mutex::new(1),
+            closed,
         })
     }
 
@@ -58,6 +72,10 @@ impl OpendTransport {
 
     pub fn subscribe_packets(&self) -> broadcast::Receiver<OpendPacket> {
         self.push_tx.subscribe()
+    }
+
+    pub fn is_closed(&self) -> bool {
+        self.closed.load(Ordering::Acquire)
     }
 
     pub async fn request(
@@ -84,10 +102,18 @@ impl OpendTransport {
             return Err(err);
         }
 
-        time::timeout(self.request_timeout, rx)
-            .await
-            .map_err(|_| MooError::Timeout)?
-            .map_err(|_| MooError::OpendUnavailable)
+        match time::timeout(self.request_timeout, rx).await {
+            Ok(Ok(packet)) => Ok(packet),
+            Ok(Err(_)) => {
+                self.closed.store(true, Ordering::Release);
+                Err(MooError::OpendUnavailable)
+            }
+            Err(_) => {
+                self.pending.lock().await.remove(&(proto_id, serial_no));
+                self.closed.store(true, Ordering::Release);
+                Err(MooError::Timeout)
+            }
+        }
     }
 }
 
@@ -95,6 +121,7 @@ fn spawn_read_loop(
     mut reader: OwnedReadHalf,
     pending: PendingMap,
     push_tx: broadcast::Sender<OpendPacket>,
+    closed: Arc<AtomicBool>,
 ) {
     tokio::spawn(async move {
         let mut read_buf = BytesMut::with_capacity(16 * 1024);
@@ -125,5 +152,8 @@ fn spawn_read_loop(
                 }
             }
         }
+        closed.store(true, Ordering::Release);
+        let mut pending = pending.lock().await;
+        pending.clear();
     });
 }
