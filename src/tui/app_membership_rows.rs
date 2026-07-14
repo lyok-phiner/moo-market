@@ -56,7 +56,7 @@ impl App {
 
 fn pending_row(symbol: &crate::Security) -> WatchlistTableRow {
     WatchlistTableRow {
-        symbol: crate::api::helpers::format_symbol(symbol),
+        symbol: crate::tui::display_code::display_security(symbol),
         last: "--".into(),
         change: "--".into(),
         change_rate: "--".into(),
@@ -70,7 +70,7 @@ fn pending_row(symbol: &crate::Security) -> WatchlistTableRow {
 }
 fn pending_detail(symbol: &crate::Security) -> SelectedSymbolDetail {
     SelectedSymbolDetail {
-        symbol: crate::api::helpers::format_symbol(symbol),
+        symbol: crate::tui::display_code::display_security(symbol),
         name: symbol.code.clone(),
         snapshot: "-".into(),
         snapshot_source: "pending".into(),

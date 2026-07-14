@@ -317,14 +317,18 @@ impl App {
         Self::security_from_display(&row.symbol)
     }
     fn security_from_display(symbol: &str) -> Option<crate::Security> {
-        let (market, code) = symbol.split_once('.')?;
-        let market = match market {
-            "US" => crate::Market::Us,
-            "HK" => crate::Market::Hk,
-            "CN" => crate::Market::Cn,
-            other => crate::Market::Unknown(other.to_string()),
-        };
-        Some(crate::Security::new(market, code))
+        if let Some((market, code)) = symbol.split_once('.') {
+            let market = match market {
+                "US" => crate::Market::Us,
+                "HK" => crate::Market::Hk,
+                "CN" => crate::Market::Cn,
+                other => crate::Market::Unknown(other.to_string()),
+            };
+            Some(crate::Security::new(market, code))
+        } else {
+            // Unqualified symbol defaults to US market (display prefix was omitted).
+            Some(crate::Security::new(crate::Market::Us, symbol))
+        }
     }
 }
 #[cfg(test)]

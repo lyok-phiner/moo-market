@@ -14,6 +14,7 @@ use crate::{
 };
 
 use super::render_helpers::{format_selection_marker, SELECTION_MARKER_WIDTH};
+use crate::tui::display_code::{display_market_qualified_code, display_security};
 
 const RANK_WIDTH: usize = 4;
 const LIVE_WIDTH: usize = 5;
@@ -67,14 +68,14 @@ fn render_rows(
                 ""
             })
             .style(app.theme().live_style()),
-            Cell::from(crate::api::helpers::format_symbol(&entry.security))
-                .style(app.theme().symbol_style()),
+            Cell::from(display_security(&entry.security)).style(app.theme().symbol_style()),
         ];
         if let Some(width) = industry_width {
             let industry = app.period_rank_industry(&entry.security);
+            let industry_text = display_market_qualified_code(industry.display());
             cells.push(
                 Cell::from(crate::tui::top30_industry::truncate_industry(
-                    industry.display(),
+                    &industry_text,
                     width as usize,
                 ))
                 .style(app.theme().primary_text_style()),

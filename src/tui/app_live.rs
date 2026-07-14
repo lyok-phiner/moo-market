@@ -206,7 +206,7 @@ impl App {
         let ScreenState::Loaded { model, .. } = &mut self.state else {
             return changed;
         };
-        let symbol = crate::api::helpers::format_symbol(&view.symbol);
+        let symbol = crate::tui::display_code::display_security(&view.symbol);
         let Some(index) = model
             .details
             .iter()
@@ -240,14 +240,18 @@ fn securities_from_details(details: &[SelectedSymbolDetail]) -> Vec<Security> {
 }
 
 pub(super) fn security_from_symbol(symbol: &str) -> Option<Security> {
-    let (market, code) = symbol.split_once('.')?;
-    let market = match market {
-        "US" => Market::Us,
-        "HK" => Market::Hk,
-        "CN" => Market::Cn,
-        other => Market::Unknown(other.to_string()),
-    };
-    Some(Security::new(market, code))
+    if let Some((market, code)) = symbol.split_once('.') {
+        let market = match market {
+            "US" => Market::Us,
+            "HK" => Market::Hk,
+            "CN" => Market::Cn,
+            other => Market::Unknown(other.to_string()),
+        };
+        Some(Security::new(market, code))
+    } else {
+        // Unqualified symbol defaults to US market (display prefix was omitted).
+        Some(Security::new(Market::Us, symbol))
+    }
 }
 
 fn apply_symbol_view_to_row(row: &mut WatchlistTableRow, view: &crate::SymbolView) {

@@ -64,7 +64,7 @@ impl App {
                 group_name,
                 ..
             } => {
-                let label = crate::api::helpers::format_symbol(&symbol);
+                let label = crate::tui::display_code::display_security(&symbol);
                 let group = group_name.as_str();
                 let msg = match operation {
                     crate::WatchlistModifyOperation::Add => format!("Added {label} to {group}"),
@@ -84,7 +84,7 @@ impl App {
             WO::RemoteError {
                 symbol, message, ..
             } => {
-                let label = crate::api::helpers::format_symbol(&symbol);
+                let label = crate::tui::display_code::display_security(&symbol);
                 self.publish_status(
                     UiMessageSeverity::Error,
                     UiMessageSource::WatchlistMutation,
@@ -92,7 +92,7 @@ impl App {
                 )
             }
             WO::Timeout { symbol, .. } => {
-                let label = crate::api::helpers::format_symbol(&symbol);
+                let label = crate::tui::display_code::display_security(&symbol);
                 self.publish_status(
                     UiMessageSeverity::Warning,
                     UiMessageSource::WatchlistMutation,
@@ -100,7 +100,7 @@ impl App {
                 )
             }
             WO::ConnectionLost { symbol, .. } => {
-                let label = crate::api::helpers::format_symbol(&symbol);
+                let label = crate::tui::display_code::display_security(&symbol);
                 self.publish_status(
                     UiMessageSeverity::Warning,
                     UiMessageSource::WatchlistMutation,

@@ -118,7 +118,7 @@ fn build_pending_live_model(connection_label: &str, load: &TuiMembershipResult) 
     let rows = symbols
         .iter()
         .map(|symbol| crate::tui::model::WatchlistTableRow {
-            symbol: crate::api::helpers::format_symbol(&symbol.symbol),
+            symbol: crate::tui::display_code::display_security(&symbol.symbol),
             last: "--".to_string(),
             change: "--".to_string(),
             change_rate: "--".to_string(),
@@ -133,7 +133,7 @@ fn build_pending_live_model(connection_label: &str, load: &TuiMembershipResult) 
     let details = symbols
         .iter()
         .map(|symbol| crate::tui::model::SelectedSymbolDetail {
-            symbol: crate::api::helpers::format_symbol(&symbol.symbol),
+            symbol: crate::tui::display_code::display_security(&symbol.symbol),
             name: symbol
                 .display
                 .name

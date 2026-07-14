@@ -6,7 +6,10 @@ use crate::{IndustryPlateView, Security};
 pub enum IndustryDisplayState {
     Pending,
     Absent,
-    Resolved(String),
+    Resolved {
+        plate_code: String,
+        plate_name: String,
+    },
 }
 
 impl IndustryDisplayState {
@@ -14,7 +17,14 @@ impl IndustryDisplayState {
         match self {
             Self::Pending => "…",
             Self::Absent => "-",
-            Self::Resolved(name) => name,
+            Self::Resolved { plate_code, .. } => plate_code,
+        }
+    }
+
+    pub fn plate_name(&self) -> Option<&str> {
+        match self {
+            Self::Resolved { plate_name, .. } => Some(plate_name),
+            _ => None,
         }
     }
 }
@@ -48,10 +58,14 @@ impl Top30IndustryState {
             if !self.current_symbols.contains(&industry.security) {
                 continue;
             }
-            let state = industry
-                .primary_plate_name
-                .map(IndustryDisplayState::Resolved)
-                .unwrap_or(IndustryDisplayState::Absent);
+            let state = if let Some(ref code) = industry.primary_plate_code {
+                IndustryDisplayState::Resolved {
+                    plate_code: code.clone(),
+                    plate_name: industry.primary_plate_name.clone().unwrap_or_default(),
+                }
+            } else {
+                IndustryDisplayState::Absent
+            };
             self.values.insert(industry.security, state);
         }
         for symbol in &self.current_symbols {

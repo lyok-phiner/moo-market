@@ -81,7 +81,7 @@ fn converts_watchlist_market_data_view_to_rows() {
     let model = build_loaded_model("Connected", &sample_status(), &sample_watchlist(entry));
     assert_eq!(model.rows.len(), 1);
     let row = &model.rows[0];
-    assert_eq!(row.symbol, "US.AAPL");
+    assert_eq!(row.symbol, "AAPL");
     assert_eq!(row.last, "210.50");
     assert_eq!(row.change, "1.40");
     assert_eq!(row.change_rate, "0.67%");
@@ -145,7 +145,7 @@ fn selected_detail_model_from_full_snapshot_and_quote_display() {
 
     let model = build_loaded_model("Connected", &sample_status(), &sample_watchlist(entry));
     let detail = model.selected_detail(0).expect("selected detail");
-    assert_eq!(detail.symbol, "US.AAPL");
+    assert_eq!(detail.symbol, "AAPL");
     assert_eq!(detail.name, "Apple");
     assert_eq!(detail.snapshot, "available");
     assert_eq!(detail.snapshot_source, "OpenD");

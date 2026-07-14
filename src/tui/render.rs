@@ -366,14 +366,18 @@ fn panel_border_style(app: &App, focus: MainPanelFocus) -> Style {
 }
 
 fn security_from_render_symbol(symbol: &str) -> Option<crate::Security> {
-    let (market, code) = symbol.split_once('.')?;
-    let market = match market {
-        "US" => crate::Market::Us,
-        "HK" => crate::Market::Hk,
-        "CN" => crate::Market::Cn,
-        other => crate::Market::Unknown(other.to_string()),
-    };
-    Some(crate::Security::new(market, code))
+    if let Some((market, code)) = symbol.split_once('.') {
+        let market = match market {
+            "US" => crate::Market::Us,
+            "HK" => crate::Market::Hk,
+            "CN" => crate::Market::Cn,
+            other => crate::Market::Unknown(other.to_string()),
+        };
+        Some(crate::Security::new(market, code))
+    } else {
+        // Unqualified symbol defaults to US market (display prefix was omitted).
+        Some(crate::Security::new(crate::Market::Us, symbol))
+    }
 }
 
 #[path = "render_helpers.rs"]

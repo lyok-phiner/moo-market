@@ -56,14 +56,14 @@ impl DataIntegrity {
     }
 
     pub fn check_initial(&mut self, view: &SymbolView, now: Instant) -> bool {
-        let symbol = crate::api::helpers::format_symbol(&view.symbol);
+        let symbol = crate::tui::display_code::display_security(&view.symbol);
         self.initial_handoff_by_symbol.insert(symbol);
         self.check(view, now)
     }
 
     /// Check a SymbolView for integrity violations. Returns whether the view caused a change.
     pub fn check(&mut self, view: &SymbolView, now: Instant) -> bool {
-        let symbol = crate::api::helpers::format_symbol(&view.symbol);
+        let symbol = crate::tui::display_code::display_security(&view.symbol);
         let price = view.quote.as_ref().and_then(|q| q.last_price.as_deref());
         let update_time = match view.quote.as_ref().and_then(|q| q.update_time.as_deref()) {
             Some(t) => t,

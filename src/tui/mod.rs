@@ -1,6 +1,7 @@
 pub mod app;
 pub mod core_symbols;
 pub mod data_integrity;
+pub mod display_code;
 pub mod input;
 pub mod ipc;
 mod ipc_industries;

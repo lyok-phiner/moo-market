@@ -225,16 +225,20 @@ mod tests {
         let clock = ManualClock::new(Instant::now());
         let cache = cache(clock.clone(), 2);
         cache
-            .insert_many([
-                (1, CacheValue::Found("one".into())),
-                (2, CacheValue::Found("two".into())),
-            ])
+            .insert_many([(1, CacheValue::Found("oldest".into()))])
+            .await;
+        clock.advance(Duration::from_secs(1));
+        cache
+            .insert_many([(2, CacheValue::Found("two".into()))])
             .await;
         clock.advance(Duration::from_secs(1));
         cache
             .insert_many([(3, CacheValue::Found("three".into()))])
             .await;
-        let lookup = cache.lookup_many(&[1, 1, 2, 3]).await;
+        let lookup = cache.lookup_many(&[1, 2, 3]).await;
+        // Key 1 (oldest inserted) is evicted; keys 2 and 3 remain.
+        assert!(lookup.fresh.contains_key(&2));
+        assert!(lookup.fresh.contains_key(&3));
         assert_eq!(lookup.misses, vec![1]);
         assert_eq!(cache.metrics().await.current_entries, 2);
     }

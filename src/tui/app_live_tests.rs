@@ -51,7 +51,7 @@ fn symbol_view(price: &str, update_time: &str) -> SymbolView {
             market: "US".to_string(),
             code: "AAPL".to_string(),
             name: Some("AAPL".to_string()),
-            label: "US.AAPL".to_string(),
+            label: "AAPL".to_string(),
         },
         quote: Some(QuoteView {
             last_price: Some(price.to_string()),
@@ -98,7 +98,7 @@ fn interactive_tui_creates_pending_rows_from_watchlist_membership() {
     app.apply_membership_result(Ok(membership_result(&["AAPL", "NVDA"], None)), None);
     let model = app.current_model().unwrap();
     assert_eq!(model.rows.len(), 2);
-    assert_eq!(model.rows[0].symbol, "US.AAPL");
+    assert_eq!(model.rows[0].symbol, "AAPL");
     assert_eq!(model.rows[0].last, "--");
     assert_eq!(model.rows[0].snapshot_source, "pending");
     assert_eq!(model.rows[0].live_state.as_str(), "pending");
@@ -170,7 +170,7 @@ fn uptick_sets_bounded_positive_flash() {
         TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("102.000000", "t2"))),
     );
     assert_eq!(
-        app.price_flash_direction("US.AAPL", std::time::Instant::now()),
+        app.price_flash_direction("AAPL", std::time::Instant::now()),
         Some(crate::tui::price_flash::PriceFlashDirection::Up)
     );
 }
@@ -188,7 +188,7 @@ fn downtick_sets_bounded_negative_flash() {
         TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("101.000000", "t2"))),
     );
     assert_eq!(
-        app.price_flash_direction("US.AAPL", std::time::Instant::now()),
+        app.price_flash_direction("AAPL", std::time::Instant::now()),
         Some(crate::tui::price_flash::PriceFlashDirection::Down)
     );
 }
@@ -206,7 +206,7 @@ fn unchanged_price_does_not_flash() {
         TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("101.000000", "t2"))),
     );
     assert_eq!(
-        app.price_flash_direction("US.AAPL", std::time::Instant::now()),
+        app.price_flash_direction("AAPL", std::time::Instant::now()),
         None
     );
 }
@@ -225,7 +225,7 @@ fn reload_clears_price_flash_state() {
     );
     app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
     assert_eq!(
-        app.price_flash_direction("US.AAPL", std::time::Instant::now()),
+        app.price_flash_direction("AAPL", std::time::Instant::now()),
         None
     );
 }
@@ -244,7 +244,7 @@ fn removed_symbol_drops_flash_state() {
     );
     app.apply_membership_result(Ok(membership_result(&["NVDA"], None)), None);
     assert_eq!(
-        app.price_flash_direction("US.AAPL", std::time::Instant::now()),
+        app.price_flash_direction("AAPL", std::time::Instant::now()),
         None
     );
 }
@@ -274,7 +274,7 @@ fn removed_symbol_event_is_ignored_after_reload() {
         TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("102.000000", "t2"))),
     );
     assert!(!changed);
-    assert_eq!(app.current_model().unwrap().rows[0].symbol, "US.NVDA");
+    assert_eq!(app.current_model().unwrap().rows[0].symbol, "NVDA");
     assert_eq!(app.current_model().unwrap().rows[0].last, "--");
 }
 
@@ -417,7 +417,7 @@ fn sustained_reload_cycles_do_not_accumulate_stale_events() {
 
     // Cycle 3: reload and change group
     app.apply_membership_result(Ok(membership_result(&["NVDA"], None)), None);
-    assert_eq!(app.current_model().unwrap().rows[0].symbol, "US.NVDA");
+    assert_eq!(app.current_model().unwrap().rows[0].symbol, "NVDA");
     assert_eq!(app.current_model().unwrap().rows[0].last, "--");
 }
 

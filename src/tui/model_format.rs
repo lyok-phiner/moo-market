@@ -22,7 +22,8 @@ pub(super) fn format_symbol(market: &Market, code: &str) -> String {
         Market::Cn => "CN",
         Market::Unknown(value) => value,
     };
-    format!("{market}.{code}")
+    let raw = format!("{market}.{code}");
+    crate::tui::display_code::display_market_qualified_code(&raw).into_owned()
 }
 
 pub(super) fn format_price(price: f64) -> String {

@@ -20,7 +20,7 @@ fn selection_remains_in_bounds_after_group_reload() {
     assert_eq!(app.current_group(), Some("Growth"));
     assert_eq!(
         app.current_detail().map(|d| d.symbol.as_str()),
-        Some("US.AAPL")
+        Some("AAPL")
     );
 }
 
@@ -48,12 +48,12 @@ fn selected_detail_updates_when_selection_changes() {
     app.apply_load_result(Ok(load_result(&["AAPL", "NVDA"], None, true)), None);
     assert_eq!(
         app.current_detail().map(|d| d.symbol.as_str()),
-        Some("US.AAPL")
+        Some("AAPL")
     );
     app.apply(Action::MoveDown);
     assert_eq!(
         app.current_detail().map(|d| d.symbol.as_str()),
-        Some("US.NVDA")
+        Some("NVDA")
     );
 }
 
@@ -98,7 +98,7 @@ fn detail_panel_updates_after_group_reload() {
     app.apply(Action::MoveDown);
     assert_eq!(
         app.current_detail().map(|d| d.symbol.as_str()),
-        Some("US.NVDA")
+        Some("NVDA")
     );
     app.apply_load_result(
         Ok(load_result(&["MSFT"], Some("Growth"), true)),
@@ -107,7 +107,7 @@ fn detail_panel_updates_after_group_reload() {
     assert_eq!(app.selected(), 0);
     assert_eq!(
         app.current_detail().map(|d| d.symbol.as_str()),
-        Some("US.MSFT")
+        Some("MSFT")
     );
 }
 
@@ -119,12 +119,12 @@ fn reload_failure_preserves_prior_detail_context_when_rows_are_preserved() {
     app.apply(Action::MoveDown);
     assert_eq!(
         app.current_detail().map(|d| d.symbol.as_str()),
-        Some("US.NVDA")
+        Some("NVDA")
     );
     app.apply_load_result(Err("reload failed".to_string()), Some("Tech".to_string()));
     assert_eq!(
         app.current_detail().map(|d| d.symbol.as_str()),
-        Some("US.NVDA")
+        Some("NVDA")
     );
     assert_eq!(app.last_error(), Some("reload failed"));
 }

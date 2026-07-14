@@ -192,7 +192,7 @@ fn selected_symbol_shows_in_detail() {
     let mut a = app_with(&["AAPL"]);
     up(&mut a, "AAPL", "150.0", "t1");
     let d = a.current_detail().unwrap();
-    assert_eq!(d.symbol, "US.AAPL");
+    assert_eq!(d.symbol, "AAPL");
     let t = rd(&a, 120, 40);
     assert!(t.contains("AAPL"));
     assert!(t.contains("Name"));
@@ -317,12 +317,12 @@ fn selection_change_replaces_detail() {
     let mut a = app_with(&["AAPL", "NVDA"]);
     up(&mut a, "AAPL", "150.0", "2026-07-13 11:21:42.874");
     up(&mut a, "NVDA", "900.0", "2026-07-13 11:22:00.000");
-    assert_eq!(a.current_detail().unwrap().symbol, "US.AAPL");
+    assert_eq!(a.current_detail().unwrap().symbol, "AAPL");
     let ta = rd(&a, 120, 40);
     assert!(ta.contains("AAPL"));
     assert!(ta.contains("11:21:42.874"));
     a.apply(Action::MoveDown);
-    assert_eq!(a.current_detail().unwrap().symbol, "US.NVDA");
+    assert_eq!(a.current_detail().unwrap().symbol, "NVDA");
     let tb = rd(&a, 120, 40);
     assert!(tb.contains("NVDA"));
     assert!(tb.contains("11:22:00.000"));
@@ -506,7 +506,7 @@ fn candle_model_rebuild_refreshes_rendered_detail() {
         Some("T".into()),
     );
     let d1 = a.current_detail().unwrap();
-    assert_eq!(d1.symbol, "US.AAPL");
+    assert_eq!(d1.symbol, "AAPL");
     assert_eq!(d1.candles[0].bars, "20");
     assert_eq!(d1.candles[0].latest_time, "2026-07-13 11:20:00");
     assert!(!d1.candles[0].latest_time.starts_with("Market "));
@@ -537,7 +537,7 @@ fn candle_model_rebuild_refreshes_rendered_detail() {
         Some("T".into()),
     );
     let d2 = a.current_detail().unwrap();
-    assert_eq!(d2.symbol, "US.AAPL");
+    assert_eq!(d2.symbol, "AAPL");
     assert_eq!(d2.candles[0].bars, "21");
     assert_eq!(d2.candles[0].latest_time, "2026-07-13 11:21:00");
     assert!(!d2.candles[0].latest_time.starts_with("Market "));

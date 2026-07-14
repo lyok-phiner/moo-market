@@ -30,7 +30,7 @@ impl App {
         self.membership_view(security) == crate::tui::watchlist_membership::MembershipView::Member
     }
     pub fn rank_symbol_is_live(&self, security: &Security) -> bool {
-        let label = crate::api::helpers::format_symbol(security);
+        let label = crate::tui::display_code::display_security(security);
         self.current_model().is_some_and(|model| {
             model.rows.iter().any(|row| {
                 row.symbol == label && row.live_state == crate::tui::model::LiveRowState::Live
