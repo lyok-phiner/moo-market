@@ -27,6 +27,7 @@ fn live_marker_reflects_tracking_state_and_detail_marker_tracks_selection() {
     app.apply_membership_result(Ok(membership_result(&["AAPL", "NVDA"], None)), None);
     app.membership = crate::tui::watchlist_membership::WatchlistMembershipState::Ready(
         crate::tui::watchlist_membership::build_snapshot(
+            1,
             crate::WatchlistGroupName::new("RustTest").unwrap(),
             vec![us_aapl()],
             Instant::now(),
@@ -114,6 +115,7 @@ fn membership_refresh_preserves_existing_quote_cells() {
         TuiLiveUpdate::InitialSymbolView(symbol_view("101.000000", "t1")),
     );
     let snapshot = crate::tui::watchlist_membership::build_snapshot(
+        1,
         crate::WatchlistGroupName::new("RustTest").unwrap(),
         vec![us_aapl()],
         Instant::now(),
@@ -136,6 +138,7 @@ fn membership_add_preserves_existing_quote_and_only_new_row_is_pending() {
         TuiLiveUpdate::InitialSymbolView(symbol_view("101.000000", "t1")),
     );
     let snapshot = crate::tui::watchlist_membership::build_snapshot(
+        1,
         crate::WatchlistGroupName::new("RustTest").unwrap(),
         vec![us_aapl(), Security::new(Market::Us, "NVDA")],
         Instant::now(),

@@ -87,13 +87,18 @@ fn validate_response(
     expected_request_id: u64,
     expected_group: crate::WatchlistGroupName,
     response: IpcResponse,
-) -> Result<(crate::WatchlistGroupName, Vec<crate::Security>), String> {
+) -> Result<(u64, u64, crate::WatchlistGroupName, Vec<crate::Security>), String> {
     match response {
         IpcResponse::WatchlistSecurities {
             request_id,
+            daemon_epoch,
+            membership_version,
             group_name,
             securities,
+            ..
         } if request_id == Some(expected_request_id) && group_name == expected_group => Ok((
+            daemon_epoch,
+            membership_version,
             group_name,
             securities.into_iter().map(|item| item.security).collect(),
         )),

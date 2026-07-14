@@ -95,7 +95,12 @@ impl App {
                     .daemon_status
                     .as_ref()
                     .map_or(0, |status| status.opend.generation);
-                if fence.base_membership_generation != self.membership_generation
+                let current_epoch = self
+                    .membership
+                    .snapshot()
+                    .map(|snapshot| snapshot.daemon_epoch);
+                if current_epoch.is_some_and(|epoch| epoch != fence.daemon_epoch)
+                    || fence.base_membership_generation != self.membership_generation
                     || fence.confirmed_connection_generation < current_connection_generation
                 {
                     tracing::info!(
@@ -113,6 +118,7 @@ impl App {
                     .confirmed_membership_generation
                     .max(self.membership_generation + 1);
                 match self.membership.apply_confirmed_order(
+                    fence.daemon_epoch,
                     group_name,
                     confirmed_order,
                     Instant::now(),

@@ -114,6 +114,33 @@ impl DaemonService {
         self.inner.lock().await.watchlist_group.clone()
     }
 
+    pub async fn watchlist_membership_publication(
+        &self,
+    ) -> crate::daemon::watchlist_version::WatchlistMembershipPublication {
+        self.watchlist_membership.lock().await.clone()
+    }
+
+    pub async fn commit_configured_watchlist_membership(
+        &self,
+        expected_version: u64,
+        group: crate::WatchlistGroupName,
+        ordered_members: Vec<crate::Security>,
+        connection_generation: u64,
+    ) -> Result<crate::daemon::watchlist_version::WatchlistMembershipPublication, MooError> {
+        let mut publication = self.watchlist_membership.lock().await;
+        publication
+            .commit(
+                expected_version,
+                group,
+                ordered_members,
+                connection_generation,
+            )
+            .ok_or_else(|| {
+                MooError::UnexpectedResponse("stale or invalid watchlist membership commit".into())
+            })?;
+        Ok(publication.clone())
+    }
+
     pub async fn reresolve_watchlist_group(
         &self,
     ) -> Result<crate::daemon::ValidatedWatchlistGroup, MooError> {

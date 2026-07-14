@@ -263,6 +263,7 @@ pub enum WatchlistReorderOutcome {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct WatchlistMutationFence {
+    pub daemon_epoch: u64,
     pub mutation_id: u64,
     pub base_membership_generation: u64,
     pub confirmed_membership_generation: u64,

@@ -120,14 +120,34 @@ pub(super) async fn handle_get_configured_watchlist_securities(
             .await;
     };
     match service.get_watchlist_securities_from_opend(group).await {
-        Ok(result) => outbound
-            .send(IpcMessage::Response(IpcResponse::WatchlistSecurities {
-                request_id,
-                group_name: result.group_name,
-                securities: result.securities,
-            }))
-            .await
-            .map_err(|_| MooError::Internal("outbound channel closed".into())),
+        Ok(result) => {
+            let current = service.watchlist_membership_publication().await;
+            let connection_generation = service.opend_status().await.generation;
+            let members = result
+                .securities
+                .iter()
+                .map(|item| item.security.clone())
+                .collect();
+            let publication = service
+                .commit_configured_watchlist_membership(
+                    current.version,
+                    result.group_name.clone(),
+                    members,
+                    connection_generation,
+                )
+                .await?;
+            outbound
+                .send(IpcMessage::Response(IpcResponse::WatchlistSecurities {
+                    request_id,
+                    daemon_epoch: publication.daemon_epoch,
+                    membership_version: publication.version,
+                    connection_generation: publication.connection_generation,
+                    group_name: result.group_name,
+                    securities: result.securities,
+                }))
+                .await
+                .map_err(|_| MooError::Internal("outbound channel closed".into()))
+        }
         Err(error) => send_watchlist_error(outbound, request_id, error).await,
     }
 }
@@ -153,7 +173,7 @@ pub(super) async fn handle_modify_configured_watchlist(
         .await
     {
         Ok(result) => {
-            let confirmed_order = service
+            let confirmed_order: Vec<crate::Security> = service
                 .get_watchlist_securities_from_opend(result.group_name.clone())
                 .await?
                 .securities
@@ -161,10 +181,28 @@ pub(super) async fn handle_modify_configured_watchlist(
                 .map(|item| item.security)
                 .collect();
             let confirmed_connection_generation = service.opend_status().await.generation;
+            let current = service.watchlist_membership_publication().await;
+            if current.version != base_membership_generation {
+                return send_watchlist_error(
+                    outbound,
+                    request_id,
+                    MooError::UnexpectedResponse("stale watchlist membership mutation base".into()),
+                )
+                .await;
+            }
+            let publication = service
+                .commit_configured_watchlist_membership(
+                    current.version,
+                    result.group_name.clone(),
+                    confirmed_order.clone(),
+                    confirmed_connection_generation,
+                )
+                .await?;
             let fence = crate::WatchlistMutationFence {
+                daemon_epoch: publication.daemon_epoch,
                 mutation_id,
                 base_membership_generation,
-                confirmed_membership_generation: base_membership_generation.saturating_add(1),
+                confirmed_membership_generation: publication.version,
                 base_connection_generation,
                 confirmed_connection_generation,
             };
@@ -212,14 +250,20 @@ pub(super) async fn handle_get_watchlist_securities(
         .get_watchlist_securities_from_opend(group_name)
         .await
     {
-        Ok(result) => outbound
-            .send(IpcMessage::Response(IpcResponse::WatchlistSecurities {
-                request_id,
-                group_name: result.group_name,
-                securities: result.securities,
-            }))
-            .await
-            .map_err(|_| MooError::Internal("outbound channel closed".into())),
+        Ok(result) => {
+            let publication = service.watchlist_membership_publication().await;
+            outbound
+                .send(IpcMessage::Response(IpcResponse::WatchlistSecurities {
+                    request_id,
+                    daemon_epoch: publication.daemon_epoch,
+                    membership_version: publication.version,
+                    connection_generation: publication.connection_generation,
+                    group_name: result.group_name,
+                    securities: result.securities,
+                }))
+                .await
+                .map_err(|_| MooError::Internal("outbound channel closed".into()))
+        }
         Err(error) => send_watchlist_error(outbound, request_id, error).await,
     }
 }
@@ -247,6 +291,7 @@ pub(super) async fn handle_modify_watchlist(
                     symbols: result.symbols,
                     confirmed_order,
                     fence: crate::WatchlistMutationFence {
+                        daemon_epoch: 1,
                         mutation_id: request_id.unwrap_or_default(),
                         base_membership_generation: 0,
                         confirmed_membership_generation: 1,

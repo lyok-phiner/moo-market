@@ -61,12 +61,22 @@ impl App {
                     );
                     self.membership = WatchlistMembershipState::Unconfigured;
                 }
-                Ok(Some((group, symbols))) => {
+                Ok(Some((daemon_epoch, membership_version, group, symbols))) => {
+                    let current_epoch = self
+                        .membership
+                        .snapshot()
+                        .map(|snapshot| snapshot.daemon_epoch);
+                    if current_epoch == Some(daemon_epoch)
+                        && membership_version < self.membership_generation
+                    {
+                        continue;
+                    }
                     match build_snapshot(
+                        daemon_epoch,
                         group.clone(),
                         symbols,
                         Instant::now(),
-                        self.membership_generation + 1,
+                        membership_version,
                     ) {
                         Ok(snapshot) => {
                             self.membership_generation = snapshot.generation;

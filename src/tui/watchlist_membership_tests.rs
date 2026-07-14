@@ -14,7 +14,7 @@ fn group() -> WatchlistGroupName {
 
 #[test]
 fn ready_member_shows_marker_and_non_member_does_not() {
-    let snapshot = build_snapshot(group(), vec![security("NOW")], Instant::now(), 1).unwrap();
+    let snapshot = build_snapshot(1, group(), vec![security("NOW")], Instant::now(), 1).unwrap();
     let state = WatchlistMembershipState::Ready(snapshot);
     assert_eq!(state.view(&security("NOW")), MembershipView::Member);
     assert_eq!(state.view(&security("GTLB")), MembershipView::NotMember);
@@ -23,7 +23,7 @@ fn ready_member_shows_marker_and_non_member_does_not() {
 #[test]
 fn non_ready_states_hide_markers() {
     let now = Instant::now();
-    let snapshot = build_snapshot(group(), vec![security("NOW")], now, 1).unwrap();
+    let snapshot = build_snapshot(1, group(), vec![security("NOW")], now, 1).unwrap();
     let states = [
         WatchlistMembershipState::Unconfigured,
         WatchlistMembershipState::Loading {
@@ -43,7 +43,7 @@ fn non_ready_states_hide_markers() {
 #[test]
 fn ttl_expiry_marks_ready_snapshot_stale() {
     let now = Instant::now();
-    let snapshot = build_snapshot(group(), vec![security("NOW")], now, 1).unwrap();
+    let snapshot = build_snapshot(1, group(), vec![security("NOW")], now, 1).unwrap();
     let mut state = WatchlistMembershipState::Ready(snapshot);
     assert!(!state.expire_at(now + Duration::from_secs(29), Duration::from_secs(30)));
     assert!(state.expire_at(now + Duration::from_secs(30), Duration::from_secs(30)));
@@ -53,6 +53,7 @@ fn ttl_expiry_marks_ready_snapshot_stale() {
 #[test]
 fn duplicate_symbols_fail_closed() {
     let result = build_snapshot(
+        1,
         group(),
         vec![security("NOW"), security("NOW")],
         Instant::now(),
@@ -64,11 +65,11 @@ fn duplicate_symbols_fail_closed() {
 #[test]
 fn confirmed_order_replaces_snapshot_without_inferring_add_position() {
     let now = Instant::now();
-    let snapshot = build_snapshot(group(), vec![security("NOW")], now, 1).unwrap();
+    let snapshot = build_snapshot(1, group(), vec![security("NOW")], now, 1).unwrap();
     let mut state = WatchlistMembershipState::Ready(snapshot);
     let confirmed = vec![security("NOW"), security("GTLB")];
     let applied = state
-        .apply_confirmed_order(group(), confirmed.clone(), now, 2)
+        .apply_confirmed_order(1, group(), confirmed.clone(), now, 2)
         .unwrap();
     assert_eq!(applied.ordered_symbols, confirmed);
     assert!(matches!(state, WatchlistMembershipState::Ready(_)));
@@ -77,9 +78,10 @@ fn confirmed_order_replaces_snapshot_without_inferring_add_position() {
 
 #[test]
 fn invalid_confirmed_order_retains_previous_snapshot() {
-    let snapshot = build_snapshot(group(), vec![security("NOW")], Instant::now(), 1).unwrap();
+    let snapshot = build_snapshot(1, group(), vec![security("NOW")], Instant::now(), 1).unwrap();
     let mut state = WatchlistMembershipState::Ready(snapshot);
     let result = state.apply_confirmed_order(
+        1,
         group(),
         vec![security("GTLB"), security("GTLB")],
         Instant::now(),
@@ -93,7 +95,7 @@ fn invalid_confirmed_order_retains_previous_snapshot() {
 
 #[test]
 fn mutation_group_resolution_distinguishes_state() {
-    let snapshot = build_snapshot(group(), vec![security("NOW")], Instant::now(), 1).unwrap();
+    let snapshot = build_snapshot(1, group(), vec![security("NOW")], Instant::now(), 1).unwrap();
     assert_eq!(
         WatchlistMembershipState::Ready(snapshot.clone())
             .mutation_group()
@@ -136,7 +138,7 @@ fn mutation_group_resolution_distinguishes_state() {
 
 #[test]
 fn loading_with_last_snapshot_never_allows_stale_mutation_group() {
-    let snapshot = build_snapshot(group(), vec![security("NOW")], Instant::now(), 1).unwrap();
+    let snapshot = build_snapshot(1, group(), vec![security("NOW")], Instant::now(), 1).unwrap();
     assert_eq!(
         WatchlistMembershipState::Loading {
             last_snapshot: Some(snapshot)
@@ -150,7 +152,7 @@ fn loading_with_last_snapshot_never_allows_stale_mutation_group() {
 #[test]
 fn thousand_symbol_lookup_is_constant_set_lookup() {
     let symbols = (0..1000).map(|i| security(&format!("S{i}"))).collect();
-    let snapshot = build_snapshot(group(), symbols, Instant::now(), 1).unwrap();
+    let snapshot = build_snapshot(1, group(), symbols, Instant::now(), 1).unwrap();
     let state = WatchlistMembershipState::Ready(snapshot);
     for i in 0..1000 {
         assert_eq!(

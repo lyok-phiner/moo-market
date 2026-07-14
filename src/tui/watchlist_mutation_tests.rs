@@ -148,6 +148,7 @@ fn valid_response_returns_group_name() {
         symbols: vec![sym.clone()],
         confirmed_order: vec![sym.clone()],
         fence: crate::WatchlistMutationFence {
+            daemon_epoch: 1,
             mutation_id: 1,
             base_membership_generation: 1,
             confirmed_membership_generation: 2,
@@ -176,6 +177,7 @@ fn request_id_mismatch_returns_protocol_mismatch() {
         symbols: vec![sym.clone()],
         confirmed_order: vec![sym.clone()],
         fence: crate::WatchlistMutationFence {
+            daemon_epoch: 1,
             mutation_id: 1,
             base_membership_generation: 1,
             confirmed_membership_generation: 2,
@@ -207,6 +209,7 @@ fn operation_mismatch_returns_protocol_mismatch() {
         symbols: vec![sym.clone()],
         confirmed_order: vec![sym.clone()],
         fence: crate::WatchlistMutationFence {
+            daemon_epoch: 1,
             mutation_id: 1,
             base_membership_generation: 1,
             confirmed_membership_generation: 2,
@@ -239,6 +242,7 @@ fn symbol_mismatch_returns_protocol_mismatch() {
         symbols: vec![other_sym],
         confirmed_order: vec![sym.clone()],
         fence: crate::WatchlistMutationFence {
+            daemon_epoch: 1,
             mutation_id: 1,
             base_membership_generation: 1,
             confirmed_membership_generation: 2,
@@ -526,6 +530,7 @@ fn worker_success_emits_success_with_group_name() {
                 operation: WatchlistModifyOperation::Add,
                 confirmed_order: vec![sym2.clone()],
                 fence: crate::WatchlistMutationFence {
+                    daemon_epoch: 1,
                     mutation_id: 1,
                     base_membership_generation: 1,
                     confirmed_membership_generation: 2,

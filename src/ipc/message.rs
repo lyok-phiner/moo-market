@@ -333,6 +333,9 @@ pub enum IpcResponse {
     },
     WatchlistSecurities {
         request_id: Option<u64>,
+        daemon_epoch: u64,
+        membership_version: u64,
+        connection_generation: u64,
         group_name: WatchlistGroupName,
         securities: Vec<crate::WatchlistItem>,
     },

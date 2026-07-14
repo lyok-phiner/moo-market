@@ -48,6 +48,8 @@ pub struct DaemonService {
     pub(super) us_industry_monitor: UsIndustryMonitor,
     pub(super) opend_status: Arc<Mutex<OpenDConnectionStatus>>,
     pub(super) watchlist_reorder_lock: Mutex<()>,
+    pub(super) watchlist_membership:
+        Mutex<crate::daemon::watchlist_version::WatchlistMembershipPublication>,
 }
 
 impl Default for Inner {
@@ -318,6 +320,9 @@ impl DaemonService {
             us_industry_monitor: UsIndustryMonitor::new(),
             opend_status: Arc::new(Mutex::new(OpenDConnectionStatus::default())),
             watchlist_reorder_lock: Mutex::new(()),
+            watchlist_membership: Mutex::new(
+                crate::daemon::watchlist_version::WatchlistMembershipPublication::new_process(),
+            ),
         }
     }
 }

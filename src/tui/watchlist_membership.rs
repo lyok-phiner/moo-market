@@ -24,6 +24,7 @@ pub enum MembershipRefreshReason {
 
 #[derive(Debug, Clone)]
 pub struct WatchlistMembershipSnapshot {
+    pub daemon_epoch: u64,
     pub group_name: WatchlistGroupName,
     pub ordered_symbols: Vec<Security>,
     symbol_set: HashSet<Security>,
@@ -69,10 +70,12 @@ pub struct PendingWatchlistMembershipRequest {
     pub reason: MembershipRefreshReason,
 }
 
+pub type OrderedMembershipResponse = (u64, u64, WatchlistGroupName, Vec<Security>);
+
 #[derive(Debug)]
 pub struct MembershipResponse {
     pub request_id: u64,
-    pub result: Result<Option<(WatchlistGroupName, Vec<Security>)>, String>,
+    pub result: Result<Option<OrderedMembershipResponse>, String>,
 }
 
 impl WatchlistMembershipState {
@@ -135,18 +138,20 @@ impl WatchlistMembershipState {
 
     pub fn apply_confirmed_order(
         &mut self,
+        daemon_epoch: u64,
         group: WatchlistGroupName,
         symbols: Vec<Security>,
         loaded_at: Instant,
         generation: u64,
     ) -> Result<WatchlistMembershipSnapshot, String> {
-        let snapshot = build_snapshot(group, symbols, loaded_at, generation)?;
+        let snapshot = build_snapshot(daemon_epoch, group, symbols, loaded_at, generation)?;
         *self = Self::Ready(snapshot.clone());
         Ok(snapshot)
     }
 }
 
 pub fn build_snapshot(
+    daemon_epoch: u64,
     group_name: WatchlistGroupName,
     symbols: Vec<Security>,
     loaded_at: Instant,
@@ -158,6 +163,7 @@ pub fn build_snapshot(
         return Err("duplicate symbol in membership response".into());
     }
     Ok(WatchlistMembershipSnapshot {
+        daemon_epoch,
         group_name,
         ordered_symbols,
         symbol_set,
