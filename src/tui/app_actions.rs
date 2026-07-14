@@ -227,14 +227,6 @@ impl App {
         operation: crate::WatchlistModifyOperation,
         mutation_source: &'static str,
     ) {
-        let Some(status) = self.daemon_status.as_ref() else {
-            self.publish_status(
-                UiMessageSeverity::Warning,
-                UiMessageSource::WatchlistMutation,
-                "Daemon status is still loading".into(),
-            );
-            return;
-        };
         let group_name = match self.membership.mutation_group() {
             Ok(group) => group.clone(),
             Err(error) => {
@@ -246,14 +238,6 @@ impl App {
                 return;
             }
         };
-        if status.diagnostics.configured_watchlist_group.as_ref() != Some(&group_name) {
-            self.publish_status(
-                UiMessageSeverity::Error,
-                UiMessageSource::WatchlistMutation,
-                "Daemon status and Watchlist membership group do not match".into(),
-            );
-            return;
-        }
         if self.wl_pending.is_some() {
             self.publish_status(
                 UiMessageSeverity::Warning,
@@ -274,7 +258,10 @@ impl App {
             "dispatching watchlist mutation"
         );
         let symbol_label = crate::api::helpers::format_symbol(&security);
-        let base_connection_generation = status.opend.generation;
+        let base_connection_generation = self
+            .membership
+            .snapshot()
+            .map_or(0, |snapshot| snapshot.connection_generation);
         let cmd = crate::tui::watchlist_mutation::WatchlistMutationCommand {
             request_id,
             mutation_id: request_id,

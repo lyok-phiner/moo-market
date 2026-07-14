@@ -32,6 +32,7 @@ fn live_marker_reflects_tracking_state_and_detail_marker_tracks_selection() {
             vec![us_aapl()],
             Instant::now(),
             1,
+            1,
         )
         .unwrap(),
     );
@@ -120,6 +121,7 @@ fn membership_refresh_preserves_existing_quote_cells() {
         vec![us_aapl()],
         Instant::now(),
         2,
+        1,
     )
     .unwrap();
     app.replace_watchlist_from_membership(&snapshot);
@@ -143,6 +145,7 @@ fn membership_add_preserves_existing_quote_and_only_new_row_is_pending() {
         vec![us_aapl(), Security::new(Market::Us, "NVDA")],
         Instant::now(),
         2,
+        1,
     )
     .unwrap();
     app.replace_watchlist_from_membership(&snapshot);

@@ -30,6 +30,7 @@ pub struct WatchlistMembershipSnapshot {
     symbol_set: HashSet<Security>,
     pub loaded_at: Instant,
     pub generation: u64,
+    pub connection_generation: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,7 +71,7 @@ pub struct PendingWatchlistMembershipRequest {
     pub reason: MembershipRefreshReason,
 }
 
-pub type OrderedMembershipResponse = (u64, u64, WatchlistGroupName, Vec<Security>);
+pub type OrderedMembershipResponse = (u64, u64, u64, WatchlistGroupName, Vec<Security>);
 
 #[derive(Debug)]
 pub struct MembershipResponse {
@@ -143,8 +144,16 @@ impl WatchlistMembershipState {
         symbols: Vec<Security>,
         loaded_at: Instant,
         generation: u64,
+        connection_generation: u64,
     ) -> Result<WatchlistMembershipSnapshot, String> {
-        let snapshot = build_snapshot(daemon_epoch, group, symbols, loaded_at, generation)?;
+        let snapshot = build_snapshot(
+            daemon_epoch,
+            group,
+            symbols,
+            loaded_at,
+            generation,
+            connection_generation,
+        )?;
         *self = Self::Ready(snapshot.clone());
         Ok(snapshot)
     }
@@ -156,6 +165,7 @@ pub fn build_snapshot(
     symbols: Vec<Security>,
     loaded_at: Instant,
     generation: u64,
+    connection_generation: u64,
 ) -> Result<WatchlistMembershipSnapshot, String> {
     let ordered_symbols: Vec<_> = symbols.iter().map(membership_identity).collect();
     let symbol_set: HashSet<_> = ordered_symbols.iter().cloned().collect();
@@ -169,6 +179,7 @@ pub fn build_snapshot(
         symbol_set,
         loaded_at,
         generation,
+        connection_generation,
     })
 }
 

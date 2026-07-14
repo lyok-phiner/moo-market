@@ -61,7 +61,13 @@ impl App {
                     );
                     self.membership = WatchlistMembershipState::Unconfigured;
                 }
-                Ok(Some((daemon_epoch, membership_version, group, symbols))) => {
+                Ok(Some((
+                    daemon_epoch,
+                    membership_version,
+                    connection_generation,
+                    group,
+                    symbols,
+                ))) => {
                     let current_epoch = self
                         .membership
                         .snapshot()
@@ -77,6 +83,7 @@ impl App {
                         symbols,
                         Instant::now(),
                         membership_version,
+                        connection_generation,
                     ) {
                         Ok(snapshot) => {
                             self.membership_generation = snapshot.generation;

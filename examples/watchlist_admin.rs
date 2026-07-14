@@ -130,19 +130,21 @@ fn main() {
                         "move-out" => WatchlistModifyOperation::MoveOut,
                         _ => unreachable!(),
                     };
-                    let group_name = match send_recv(
+                    let (group_name, membership_version, connection_generation) = match send_recv(
                         &socket_path,
                         &codec,
-                        IpcRequest::GetConfiguredWatchlistGroup {
+                        IpcRequest::GetConfiguredWatchlistSecurities {
                             request_id: Some(2),
                         },
                     )
                     .await
                     {
-                        Ok(IpcResponse::ConfiguredWatchlistGroup {
-                            group_name: Some(group),
+                        Ok(IpcResponse::WatchlistSecurities {
+                            group_name,
+                            membership_version,
+                            connection_generation,
                             ..
-                        }) => group,
+                        }) => (group_name, membership_version, connection_generation),
                         Ok(other) => {
                             eprintln!("configured group unavailable: {other:?}");
                             std::process::exit(1);
@@ -160,8 +162,8 @@ fn main() {
                     let req = IpcRequest::ModifyConfiguredWatchlist {
                         request_id: Some(3),
                         mutation_id: 3,
-                        base_membership_generation: 0,
-                        base_connection_generation: 0,
+                        base_membership_generation: membership_version,
+                        base_connection_generation: connection_generation,
                         group_name,
                         operation,
                         symbols: vec![symbol],

@@ -123,6 +123,7 @@ impl App {
                     confirmed_order,
                     Instant::now(),
                     generation,
+                    fence.confirmed_connection_generation,
                 ) {
                     Ok(snapshot) => {
                         self.membership_generation = generation;
