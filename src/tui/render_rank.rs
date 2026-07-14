@@ -1,6 +1,7 @@
 use ratatui::{
     layout::Constraint,
     style::{Modifier, Style},
+    text::{Line, Span},
     widgets::{Block, Borders, Cell, Row, Table},
     Frame,
 };
@@ -16,11 +17,12 @@ use crate::{
 use super::render_helpers::{format_selection_marker, SELECTION_MARKER_WIDTH};
 use crate::tui::display_code::display_security;
 
-const RANK_WIDTH: usize = 4;
-const LIVE_WIDTH: usize = 5;
-const LAST_WIDTH: usize = 10;
+const MOVE_WIDTH: usize = 14;
 const CHANGE_WIDTH: usize = 8;
-const MOVE_WIDTH: usize = 18;
+const LAST_WIDTH: usize = 10;
+
+const LIVE_DOT: &str = "● ";
+const NO_LIVE_PREFIX: &str = "  ";
 
 pub(super) fn render_rank_panel(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::Rect) {
     let title = format!(
@@ -53,19 +55,25 @@ fn render_rows(
             && app.period_rank_selected() == Some(index);
         let change_style = app.theme().change_style(Some(entry.change_ratio));
         let marker_style = app.theme().selection_marker_style();
+        let live = app.rank_symbol_is_live(&entry.security);
+        let display_symbol = display_security(&entry.security);
         Row::new(vec![
             Cell::from(format_selection_marker(selected)).style(marker_style),
-            Cell::from(entry.rank.to_string()),
-            Cell::from(if app.rank_symbol_is_live(&entry.security) {
-                "LIVE"
-            } else {
-                ""
-            })
-            .style(app.theme().live_style()),
-            Cell::from(display_security(&entry.security)).style(app.theme().symbol_style()),
-            Cell::from(format_price(entry.current_price)).style(app.theme().primary_text_style()),
+            Cell::from(format_movement(app.period_rank_movement(&entry.security)))
+                .style(app.theme().primary_text_style()),
             Cell::from(format_percent(entry.change_ratio)).style(change_style),
-            Cell::from(format_movement(app.period_rank_movement(&entry.security))),
+            Cell::from(Line::from(if live {
+                vec![
+                    Span::styled(LIVE_DOT, app.theme().live_style()),
+                    Span::styled(display_symbol, app.theme().symbol_style()),
+                ]
+            } else {
+                vec![
+                    Span::raw(NO_LIVE_PREFIX),
+                    Span::styled(display_symbol, app.theme().symbol_style()),
+                ]
+            })),
+            Cell::from(format_price(entry.current_price)).style(app.theme().primary_text_style()),
         ])
     });
     let table = Table::new(rows, constraints())
@@ -77,12 +85,10 @@ fn render_rows(
 fn header() -> Row<'static> {
     Row::new(vec![
         Cell::from(""),
-        Cell::from("#"),
-        Cell::from("LIVE"),
+        Cell::from("Move"),
+        Cell::from("5m%"),
         Cell::from("Symbol"),
         Cell::from("Last"),
-        Cell::from("5m%"),
-        Cell::from("Move"),
     ])
     .style(Style::default().add_modifier(Modifier::BOLD))
 }
@@ -90,12 +96,10 @@ fn header() -> Row<'static> {
 fn constraints() -> Vec<Constraint> {
     vec![
         Constraint::Length(SELECTION_MARKER_WIDTH as u16),
-        Constraint::Length(RANK_WIDTH as u16),
-        Constraint::Length(LIVE_WIDTH as u16),
+        Constraint::Length(MOVE_WIDTH as u16),
+        Constraint::Length(CHANGE_WIDTH as u16),
         Constraint::Min(10),
         Constraint::Length(LAST_WIDTH as u16),
-        Constraint::Length(CHANGE_WIDTH as u16),
-        Constraint::Length(MOVE_WIDTH as u16),
     ]
 }
 
@@ -148,21 +152,62 @@ mod tests {
     use super::*;
 
     #[test]
+    fn header_order_is_move_5m_symbol_last() {
+        let source = include_str!("render_rank.rs");
+        let header_start = source.find("fn header()").unwrap();
+        let header_body = &source[header_start..];
+        assert!(header_body.contains("Cell::from(\"\")"));
+        assert!(header_body.contains("Cell::from(\"Move\")"));
+        assert!(header_body.contains("Cell::from(\"5m%\")"));
+        assert!(header_body.contains("Cell::from(\"Symbol\")"));
+        assert!(header_body.contains("Cell::from(\"Last\")"));
+        // Verify rank and LIVE columns are gone from header
+        assert!(!header_body.contains("Cell::from(\"#\")"));
+        assert!(!header_body.contains("Cell::from(\"LIVE\")"));
+    }
+
+    #[test]
+    fn constraints_have_exactly_five_entries() {
+        assert_eq!(constraints().len(), 5);
+    }
+
+    #[test]
+    fn rank_column_is_absent() {
+        let source = include_str!("render_rank.rs");
+        // Production code is before the test attribute.
+        let production = source.split("#[cfg(test)]").next().unwrap_or(source);
+        assert!(!production.contains("entry.rank"));
+        assert!(!production.contains("entry.rank.to_string()"));
+        assert!(!source.contains("Cell::from(\"#\")"));
+    }
+
+    #[test]
+    fn standalone_live_column_is_absent() {
+        let source = include_str!("render_rank.rs");
+        assert!(!source.contains("Cell::from(\"LIVE\")"));
+        assert!(!source.contains("Cell::from(\"LIVE\")"));
+    }
+
+    #[test]
+    fn inline_live_marker_uses_live_dot_and_non_live_spaces() {
+        assert_eq!(LIVE_DOT, "● ");
+        assert_eq!(NO_LIVE_PREFIX, "  ");
+    }
+
+    #[test]
+    fn live_marker_is_in_symbol_cell() {
+        let source = include_str!("render_rank.rs");
+        assert!(source.contains("Span::styled(LIVE_DOT, app.theme().live_style())"));
+        assert!(source.contains("Span::styled(display_symbol, app.theme().symbol_style())"));
+    }
+
+    #[test]
     fn panel_title_contains_only_top30_updated_and_next() {
         let title = format!("Top30 · {}", "Updated: 10:14:42 · Next: 5s");
         assert_eq!(title, "Top30 · Updated: 10:14:42 · Next: 5s");
         assert_eq!(title.matches("Top30").count(), 1);
         for excluded in ["US 5m", "Price", "Showing", "Refreshing", "Market time"] {
             assert!(!title.contains(excluded));
-        }
-    }
-
-    #[test]
-    fn top30_structure_has_only_rank_live_symbol_last_change_and_move() {
-        assert_eq!(constraints().len(), 7);
-        let source = include_str!("render_rank.rs");
-        for label in ["#", "LIVE", "Symbol", "Last", "5m%", "Move"] {
-            assert!(source.contains(&format!("Cell::from(\"{label}\")")));
         }
     }
 
@@ -204,8 +249,6 @@ mod tests {
     #[test]
     fn values_are_left_aligned() {
         for value in [
-            1i32.to_string(),
-            30i32.to_string(),
             format_price(f64::NAN),
             format_price(123.456),
             format_percent(1.5),
@@ -213,6 +256,47 @@ mod tests {
             format_movement(RankMovement::New { current: 1 }),
         ] {
             assert!(!value.starts_with(' '));
+        }
+    }
+
+    #[test]
+    fn format_price_dash_for_missing() {
+        assert_eq!(format_price(f64::NAN), "-");
+        assert_eq!(format_price(f64::INFINITY), "-");
+        assert_eq!(format_price(f64::NEG_INFINITY), "-");
+    }
+
+    #[test]
+    fn format_percent_dash_for_missing() {
+        assert_eq!(format_percent(f64::NAN), "-");
+        assert_eq!(format_percent(f64::INFINITY), "-");
+    }
+
+    #[test]
+    fn format_percent_zero_is_zero() {
+        assert_eq!(format_percent(0.0), "0.00%");
+    }
+
+    #[test]
+    fn move_width_accommodates_all_movement_formats() {
+        let examples = [
+            format_movement(RankMovement::New { current: 30 }),
+            format_movement(RankMovement::Up {
+                previous: 30,
+                current: 1,
+            }),
+            format_movement(RankMovement::Down {
+                previous: 1,
+                current: 30,
+            }),
+            format_movement(RankMovement::Unchanged { rank: 15 }),
+        ];
+        for mv in &examples {
+            assert!(
+                mv.len() <= MOVE_WIDTH,
+                "move {mv:?} (len={}) exceeds {MOVE_WIDTH}",
+                mv.len()
+            );
         }
     }
 }
