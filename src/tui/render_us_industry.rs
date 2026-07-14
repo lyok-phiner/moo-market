@@ -8,8 +8,9 @@ use ratatui::{
 use crate::tui::{app::App, us_industry_monitor::IndustryMonitorState};
 
 const CHANGE_WIDTH: u16 = 8;
-const GAINERS_FULL_HEIGHT: u16 = 22;
-const LOSERS_FULL_HEIGHT: u16 = 12;
+const GAINERS_HEIGHT: u16 = 21;
+const LOSERS_HEIGHT: u16 = 11;
+const SEPARATOR_HEIGHT: u16 = 1;
 
 pub(super) fn render_us_industry_panel(
     frame: &mut Frame<'_>,
@@ -40,21 +41,27 @@ pub(super) fn render_us_industry_panel(
         IndustryMonitorState::Ready(result) | IndustryMonitorState::Stale { result, .. } => {
             let inner = block.inner(area);
             frame.render_widget(block, area);
-            let sections = industry_section_rects(inner);
-            render_ranking(frame, app, sections[0], "Gainers Top20", &result.gainers);
-            render_ranking(frame, app, sections[1], "Losers Top10", &result.losers);
+            let rects = industry_section_rects(inner);
+            render_rows(frame, app, rects[0], &result.gainers);
+            render_rows(frame, app, rects[2], &result.losers);
         }
     }
 }
 
 fn industry_section_rects(area: ratatui::layout::Rect) -> std::rc::Rc<[ratatui::layout::Rect]> {
-    let constraints = if area.height >= GAINERS_FULL_HEIGHT + LOSERS_FULL_HEIGHT {
+    let needed = GAINERS_HEIGHT + SEPARATOR_HEIGHT + LOSERS_HEIGHT;
+    let constraints: Vec<Constraint> = if area.height >= needed {
         vec![
-            Constraint::Length(GAINERS_FULL_HEIGHT),
-            Constraint::Length(LOSERS_FULL_HEIGHT),
+            Constraint::Length(GAINERS_HEIGHT),
+            Constraint::Length(SEPARATOR_HEIGHT),
+            Constraint::Length(LOSERS_HEIGHT),
         ]
     } else {
-        vec![Constraint::Ratio(2, 3), Constraint::Ratio(1, 3)]
+        vec![
+            Constraint::Ratio(2, 3),
+            Constraint::Length(0),
+            Constraint::Ratio(1, 3),
+        ]
     };
     Layout::default()
         .direction(Direction::Vertical)
@@ -62,14 +69,13 @@ fn industry_section_rects(area: ratatui::layout::Rect) -> std::rc::Rc<[ratatui::
         .split(area)
 }
 
-fn render_ranking(
+fn render_rows(
     frame: &mut Frame<'_>,
     app: &App,
     area: ratatui::layout::Rect,
-    title: &str,
     entries: &[crate::IndustryMonitorEntry],
 ) {
-    let visible = area.height.saturating_sub(2) as usize;
+    let visible = area.height.saturating_sub(1) as usize;
     let rows = entries.iter().take(visible).map(|entry| {
         Row::new(vec![
             Cell::from(format_change(entry.change_rate))
@@ -84,9 +90,7 @@ fn render_ranking(
     let header = Row::new(vec![Cell::from("Change"), Cell::from("Industry")])
         .style(Style::default().add_modifier(Modifier::BOLD));
     frame.render_widget(
-        Table::new(rows, [Constraint::Length(CHANGE_WIDTH), Constraint::Min(1)])
-            .header(header)
-            .block(Block::default().title(title).borders(Borders::LEFT)),
+        Table::new(rows, [Constraint::Length(CHANGE_WIDTH), Constraint::Min(1)]).header(header),
         area,
     );
 }
@@ -125,14 +129,14 @@ mod tests {
     }
 
     #[test]
-    fn normal_geometry_stacks_full_sections_and_short_geometry_stays_vertical() {
-        let full = industry_section_rects(ratatui::layout::Rect::new(0, 0, 40, 34));
-        assert_eq!(full[0], ratatui::layout::Rect::new(0, 0, 40, 22));
-        assert_eq!(full[1], ratatui::layout::Rect::new(0, 22, 40, 12));
-        let short = industry_section_rects(ratatui::layout::Rect::new(0, 0, 40, 15));
-        assert_eq!(short[0].y, 0);
-        assert_eq!(short[1].y, short[0].height);
-        assert_eq!(short[0].width, 40);
-        assert_eq!(short[1].width, 40);
+    fn normal_geometry_stacks_sections_with_separator() {
+        let rects = industry_section_rects(ratatui::layout::Rect::new(0, 0, 40, 33));
+        assert_eq!(rects[0], ratatui::layout::Rect::new(0, 0, 40, 21));
+        assert_eq!(rects[1], ratatui::layout::Rect::new(0, 21, 40, 1));
+        assert_eq!(rects[2], ratatui::layout::Rect::new(0, 22, 40, 11));
+        let short = industry_section_rects(ratatui::layout::Rect::new(0, 0, 40, 12));
+        assert!(short[0].width == 40 && short[2].width == 40);
+        assert!(short[0].y == 0);
+        assert!(short[2].y == short[0].height);
     }
 }
