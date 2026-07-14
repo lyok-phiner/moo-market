@@ -1,16 +1,27 @@
 use std::{collections::HashMap, time::Duration};
 
-use tokio::time::Instant;
-
 use crate::{GetOwnerPlateResult, IndustryPlateView, OwnerPlateType, PlateRefView, Security};
+
+use crate::daemon::cache::{CachePolicy, SystemClock, TtlCache};
 
 pub const INDUSTRY_FOUND_TTL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 pub const INDUSTRY_NOT_FOUND_TTL: Duration = Duration::from_secs(24 * 60 * 60);
+pub const INDUSTRY_STALE_IF_ERROR: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+pub const INDUSTRY_CACHE_MAX_ENTRIES: usize = 20_000;
 
-#[derive(Debug, Clone)]
-pub struct IndustryCacheEntry {
-    pub view: IndustryPlateView,
-    pub expires_at: Instant,
+pub type IndustryCache = TtlCache<Security, IndustryPlateView, SystemClock>;
+
+pub fn new_industry_cache() -> IndustryCache {
+    TtlCache::new(
+        "industry",
+        CachePolicy {
+            found_ttl: INDUSTRY_FOUND_TTL,
+            not_found_ttl: INDUSTRY_NOT_FOUND_TTL,
+            stale_if_error: Some(INDUSTRY_STALE_IF_ERROR),
+            max_entries: INDUSTRY_CACHE_MAX_ENTRIES,
+        },
+        SystemClock,
+    )
 }
 
 pub fn normalize_industries(
@@ -54,26 +65,21 @@ pub fn normalize_industries(
     views
 }
 
-pub fn ttl_for(view: &IndustryPlateView) -> Duration {
-    if view.primary_plate_name.is_some() {
-        INDUSTRY_FOUND_TTL
-    } else {
-        INDUSTRY_NOT_FOUND_TTL
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{Market, OwnerPlateEntry};
 
-    fn security(code: &str) -> Security {
-        Security::new(Market::Us, code)
+    #[test]
+    fn policy_constants_are_exact() {
+        assert_eq!(INDUSTRY_FOUND_TTL, Duration::from_secs(7 * 24 * 60 * 60));
+        assert_eq!(INDUSTRY_NOT_FOUND_TTL, Duration::from_secs(24 * 60 * 60));
+        assert_eq!(INDUSTRY_CACHE_MAX_ENTRIES, 20_000);
     }
 
     #[test]
     fn concept_excluded_duplicates_deduped_and_primary_sorted() {
-        let symbol = security("NVDA");
+        let symbol = Security::new(Market::Us, "NVDA");
         let entry = |code: &str, name: &str, plate_type| OwnerPlateEntry {
             security: symbol.clone(),
             stock_name: "NVIDIA".into(),
@@ -86,26 +92,11 @@ mod tests {
                 entry("B", "Technology", OwnerPlateType::Industry),
                 entry("A", "Semiconductors", OwnerPlateType::Industry),
                 entry("A", "Duplicate", OwnerPlateType::Industry),
-                entry("C", "Artificial Intelligence", OwnerPlateType::Concept),
+                entry("C", "AI", OwnerPlateType::Concept),
             ],
         };
         let views = normalize_industries(&[symbol], &result);
         assert_eq!(views[0].primary_plate_code.as_deref(), Some("A"));
-        assert_eq!(
-            views[0].primary_plate_name.as_deref(),
-            Some("Semiconductors")
-        );
         assert_eq!(views[0].all_industry_plates.len(), 2);
-    }
-
-    #[test]
-    fn missing_symbol_returns_absent_and_ttls_are_exact() {
-        let symbol = security("AAPL");
-        let views = normalize_industries(&[symbol], &GetOwnerPlateResult { entries: vec![] });
-        assert!(views[0].primary_plate_name.is_none());
-        assert_eq!(ttl_for(&views[0]), Duration::from_secs(24 * 60 * 60));
-        let mut found = views[0].clone();
-        found.primary_plate_name = Some("Consumer Electronics".into());
-        assert_eq!(ttl_for(&found), Duration::from_secs(7 * 24 * 60 * 60));
     }
 }

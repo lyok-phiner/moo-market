@@ -1,3 +1,4 @@
+pub(crate) mod cache;
 mod fanout;
 pub mod feed_lease;
 pub mod kline_cache;

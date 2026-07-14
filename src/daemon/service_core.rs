@@ -30,8 +30,7 @@ use crate::{
 };
 
 use super::{
-    industry_cache::IndustryCacheEntry, DaemonEvent, DaemonQuoteClient, RefreshStatus,
-    StartupFeedStatus,
+    industry_cache::IndustryCache, DaemonEvent, DaemonQuoteClient, RefreshStatus, StartupFeedStatus,
 };
 
 pub struct DaemonService {
@@ -44,6 +43,7 @@ pub struct DaemonService {
     pub(super) ticker_unsub_delay: Duration,
     pub(super) timeline_unsub_delay: Duration,
     pub(super) kline_unsub_delay: Duration,
+    pub(super) industry_cache: IndustryCache,
 }
 
 impl Default for Inner {
@@ -113,7 +113,6 @@ impl Default for Inner {
                 ..Default::default()
             },
             feed_owners: std::collections::HashMap::new(),
-            industry_cache: HashMap::new(),
         }
     }
 }
@@ -185,8 +184,6 @@ pub(crate) struct Inner {
         crate::Security,
         std::collections::HashSet<crate::daemon::service::FeedOwnership>,
     >,
-    /// Process-lifetime industry reference-data cache, including known-absent symbols.
-    pub(super) industry_cache: HashMap<Security, IndustryCacheEntry>,
 }
 
 impl DaemonService {
@@ -314,6 +311,7 @@ impl DaemonService {
             ticker_unsub_delay,
             kline_unsub_delay,
             timeline_unsub_delay,
+            industry_cache: super::industry_cache::new_industry_cache(),
         }
     }
 }
