@@ -79,9 +79,10 @@ impl App {
                             );
                             let count = snapshot.symbols.len();
                             self.membership = WatchlistMembershipState::Ready(snapshot.clone());
-                            if matches!(pending.reason, MembershipRefreshReason::Mutation) {
-                                self.replace_watchlist_from_membership(&snapshot);
-                            }
+                            // Membership is authoritative for every successful
+                            // refresh. This also repairs a TUI that connected
+                            // before daemon bootstrap populated its snapshot.
+                            self.replace_watchlist_from_membership(&snapshot);
                             self.sync_rs_universe_from_membership();
                             if pending.reason != MembershipRefreshReason::Startup {
                                 self.publish_status(

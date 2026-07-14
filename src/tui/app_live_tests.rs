@@ -313,7 +313,7 @@ fn reconnect_status_is_visible_and_clears_after_live_session_recovers() {
         &mut app,
         TuiLiveUpdate::Connected
     ));
-    assert_eq!(app.last_error(), None);
+    assert_eq!(app.last_error(), Some("live IPC update stream recovered"));
 }
 
 #[test]

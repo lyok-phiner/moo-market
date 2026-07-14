@@ -43,6 +43,7 @@ impl App {
         self.live_updates = Some(self.client.start_live_watchlist_updates(
             self.live_session_generation,
             quote_securities,
+            self.core_symbols.clone(),
             rs_securities,
             self.relative_strength.engine.benchmark.clone(),
         ));
@@ -70,7 +71,7 @@ impl App {
                     Ok(update) => updates.push(update),
                     Err(std::sync::mpsc::TryRecvError::Empty) => break,
                     Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                        updates.push(TuiLiveUpdate::Error(
+                        updates.push(TuiLiveUpdate::Reconnecting(
                             "live IPC update stream disconnected".to_string(),
                         ));
                         break;
@@ -126,9 +127,25 @@ impl App {
     pub fn apply_live_update(&mut self, update: TuiLiveUpdate) -> bool {
         match update {
             TuiLiveUpdate::Connected => {
+                let recovered = self
+                    .live_event_diagnostics
+                    .snapshot_at(Instant::now())
+                    .reconnect_count
+                    > 0;
                 self.live_event_diagnostics.record_connected();
-                let changed = self.clear_live_update_error();
-                changed | self.membership_reconnect()
+                let mut changed = self.clear_live_update_error();
+                changed |= self.membership_reconnect();
+                // Resync request/response state immediately; do not wait for a
+                // future push after a stream reconnect.
+                self.refresh_core_quotes();
+                if recovered {
+                    changed |= self.publish_status(
+                        UiMessageSeverity::Success,
+                        UiMessageSource::LiveIpc,
+                        "live IPC update stream recovered".into(),
+                    );
+                }
+                changed
             }
             TuiLiveUpdate::Reconnecting(message) => {
                 self.relative_strength.mark_reconnecting();

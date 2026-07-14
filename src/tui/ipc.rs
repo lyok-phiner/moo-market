@@ -160,10 +160,16 @@ impl TuiIpcClient {
     pub fn start_live_watchlist_updates(
         &self,
         session_generation: u64,
-        quote_securities: Vec<Security>,
+        mut quote_securities: Vec<Security>,
+        core_securities: Vec<Security>,
         rs_securities: Vec<Security>,
         benchmark: Security,
     ) -> TuiLiveUpdates {
+        for security in core_securities {
+            if !quote_securities.contains(&security) {
+                quote_securities.push(security);
+            }
+        }
         ipc_live::start_live_watchlist_updates(
             self.socket_path.clone(),
             self.codec,

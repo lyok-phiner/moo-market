@@ -109,10 +109,8 @@ async fn live_watchlist_reconnect_loop(
     tx: mpsc::Sender<TuiLiveUpdate>,
     stop: Arc<AtomicBool>,
 ) {
-    if quote_securities.is_empty() {
-        return;
-    }
-
+    // Core symbols and the benchmark still require a live session even when
+    // the configured watchlist is temporarily empty or still loading.
     while !stop.load(Ordering::Relaxed) {
         match live_watchlist_update_loop(
             socket_path.clone(),
