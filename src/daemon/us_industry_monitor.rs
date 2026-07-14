@@ -1,6 +1,7 @@
 use std::{
     cmp::Ordering,
     collections::{HashMap, HashSet},
+    sync::atomic::{AtomicU64, Ordering as AtomicOrdering},
     time::{Duration, SystemTime},
 };
 
@@ -28,6 +29,7 @@ pub struct UsIndustryMonitor {
     universe: UniverseCache,
     result: Mutex<MonitorResultState>,
     load_lock: Mutex<()>,
+    refresh_generation: AtomicU64,
 }
 
 impl UsIndustryMonitor {
@@ -45,6 +47,7 @@ impl UsIndustryMonitor {
             ),
             result: Mutex::new(MonitorResultState::default()),
             load_lock: Mutex::new(()),
+            refresh_generation: AtomicU64::new(0),
         }
     }
 
@@ -67,6 +70,10 @@ impl UsIndustryMonitor {
             );
             return Ok(result);
         }
+        let generation = self
+            .refresh_generation
+            .fetch_add(1, AtomicOrdering::Relaxed)
+            + 1;
         let started = std::time::Instant::now();
         match self.refresh(client).await {
             Ok(result) => {
@@ -74,26 +81,26 @@ impl UsIndustryMonitor {
                 state.result = Some(result.clone());
                 state.fetched_at = Some(Instant::now());
                 tracing::info!(
+                    generation,
                     source_plate_count = result.source_count,
                     valid_snapshot_count = result.valid_count,
                     published_row_count = result.entries.len(),
+                    snapshot_request_count = result.source_count.div_ceil(SNAPSHOT_CHUNK_SIZE),
                     refresh_duration_ms = started.elapsed().as_millis(),
                     "US industry refresh completed"
                 );
                 Ok(result)
             }
             Err(error) => {
-                if let Some(last) = self.result.lock().await.result.clone() {
-                    tracing::warn!(
-                        ?error,
-                        published_count = last.entries.len(),
-                        "US industry refresh failed; serving previous result"
-                    );
-                    Ok(last)
-                } else {
-                    tracing::warn!(?error, "US industry refresh failed without previous result");
-                    Err(error)
-                }
+                let previous = self.result.lock().await.result.clone();
+                tracing::warn!(
+                    generation,
+                    ?error,
+                    retained_published_count = previous.as_ref().map(|result| result.entries.len()),
+                    refresh_duration_ms = started.elapsed().as_millis(),
+                    "US industry refresh failed"
+                );
+                Err(error)
             }
         }
     }
