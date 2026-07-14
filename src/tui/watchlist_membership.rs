@@ -25,7 +25,8 @@ pub enum MembershipRefreshReason {
 #[derive(Debug, Clone)]
 pub struct WatchlistMembershipSnapshot {
     pub group_name: WatchlistGroupName,
-    pub symbols: HashSet<Security>,
+    pub ordered_symbols: Vec<Security>,
+    symbol_set: HashSet<Security>,
     pub loaded_at: Instant,
     pub generation: u64,
 }
@@ -79,7 +80,7 @@ impl WatchlistMembershipState {
         let symbol = membership_identity(symbol);
         match self {
             Self::Ready(snapshot) => {
-                if snapshot.symbols.contains(&symbol) {
+                if snapshot.symbol_set.contains(&symbol) {
                     MembershipView::Member
                 } else {
                     MembershipView::NotMember
@@ -102,7 +103,7 @@ impl WatchlistMembershipState {
 
     pub fn ready_symbols(&self) -> Option<Vec<Security>> {
         match self {
-            Self::Ready(snapshot) => Some(snapshot.symbols.iter().cloned().collect()),
+            Self::Ready(snapshot) => Some(snapshot.ordered_symbols.clone()),
             _ => None,
         }
     }
@@ -147,10 +148,13 @@ impl WatchlistMembershipState {
         let symbol = membership_identity(symbol);
         match operation {
             WatchlistModifyOperation::Add => {
-                snapshot.symbols.insert(symbol);
+                if snapshot.symbol_set.insert(symbol.clone()) {
+                    snapshot.ordered_symbols.insert(0, symbol);
+                }
             }
             WatchlistModifyOperation::Delete | WatchlistModifyOperation::MoveOut => {
-                snapshot.symbols.remove(&symbol);
+                snapshot.symbol_set.remove(&symbol);
+                snapshot.ordered_symbols.retain(|item| item != &symbol);
             }
         }
         *self = Self::Stale(snapshot);
@@ -164,14 +168,15 @@ pub fn build_snapshot(
     loaded_at: Instant,
     generation: u64,
 ) -> Result<WatchlistMembershipSnapshot, String> {
-    let expected = symbols.len();
-    let symbols: HashSet<_> = symbols.iter().map(membership_identity).collect();
-    if symbols.len() != expected {
+    let ordered_symbols: Vec<_> = symbols.iter().map(membership_identity).collect();
+    let symbol_set: HashSet<_> = ordered_symbols.iter().cloned().collect();
+    if symbol_set.len() != ordered_symbols.len() {
         return Err("duplicate symbol in membership response".into());
     }
     Ok(WatchlistMembershipSnapshot {
         group_name,
-        symbols,
+        ordered_symbols,
+        symbol_set,
         loaded_at,
         generation,
     })

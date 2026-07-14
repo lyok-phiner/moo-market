@@ -77,7 +77,7 @@ impl App {
                                 membership_generation = self.membership_generation,
                                 "Watchlist membership state transition to Ready"
                             );
-                            let count = snapshot.symbols.len();
+                            let count = snapshot.ordered_symbols.len();
                             self.membership = WatchlistMembershipState::Ready(snapshot.clone());
                             // Membership is authoritative for every successful
                             // refresh. This also repairs a TUI that connected

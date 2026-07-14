@@ -72,7 +72,7 @@ fn mutation_updates_snapshot_but_marks_it_stale() {
         WatchlistModifyOperation::Add
     ));
     assert!(
-        matches!(&state, WatchlistMembershipState::Stale(s) if s.symbols.contains(&security("GTLB")))
+        matches!(&state, WatchlistMembershipState::Stale(s) if s.ordered_symbols.contains(&security("GTLB")))
     );
     assert_eq!(state.view(&security("GTLB")), MembershipView::Unknown);
 }

@@ -12,8 +12,7 @@ impl App {
             .current_model()
             .and_then(|model| model.details.get(self.selected()))
             .map(|detail| detail.security.clone());
-        let mut symbols: Vec<_> = snapshot.symbols.iter().cloned().collect();
-        symbols.sort_by_key(crate::api::helpers::format_symbol);
+        let symbols = snapshot.ordered_symbols.clone();
         let mut preserved_quote_count = 0usize;
         let mut new_quote_missing_count = 0usize;
         let mut removed_count = 0usize;
@@ -29,7 +28,7 @@ impl App {
                 .collect();
             removed_count = old_rows
                 .keys()
-                .filter(|security| !snapshot.symbols.contains(*security))
+                .filter(|security| !snapshot.ordered_symbols.contains(*security))
                 .count();
             let mut rows = Vec::with_capacity(symbols.len());
             let mut details = Vec::with_capacity(symbols.len());
