@@ -38,9 +38,9 @@ async fn run() -> Result<(), moo::MooError> {
     let current: Vec<_> = before.iter().map(|item| item.security.clone()).collect();
     let missing = missing_approved_etfs(&current);
     println!("current_member_count={}", current.len());
-    println!("approved_count=26");
+    println!("approved_count=25");
     println!("missing_count={}", missing.len());
-    println!("already_present_count={}", 26 - missing.len());
+    println!("already_present_count={}", 25 - missing.len());
     if !missing.is_empty() {
         client
             .modify_user_security(group, WatchlistModifyOp::Add, missing.clone())

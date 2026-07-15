@@ -1,8 +1,8 @@
 use crate::{Market, Security};
 
-pub const APPROVED_ETF_CODES: [&str; 26] = [
+pub const APPROVED_ETF_CODES: [&str; 25] = [
     "IGV", "SOXX", "CIBR", "SKYY", "FDN", "XBI", "IHI", "KBE", "KRE", "KIE", "XHB", "XRT", "IYT",
-    "ITA", "XOP", "OIH", "GDX", "XME", "TAN", "ICLN", "PAVE", "MOO", "VNQ", "SRVR", "JETS", "GENZ",
+    "ITA", "XOP", "OIH", "GDX", "XME", "TAN", "ICLN", "PAVE", "MOO", "VNQ", "SRVR", "JETS",
 ];
 
 pub fn approved_etf_manifest() -> Vec<Security> {
@@ -27,12 +27,12 @@ mod tests {
     #[test]
     fn corrected_manifest_is_exact_unique_us_set() {
         let manifest = approved_etf_manifest();
-        assert_eq!(manifest.len(), 26);
+        assert_eq!(manifest.len(), 25);
         assert!(manifest
             .iter()
             .all(|security| security.market == Market::Us));
         let unique: std::collections::HashSet<_> = manifest.iter().cloned().collect();
-        assert_eq!(unique.len(), 26);
+        assert_eq!(unique.len(), 25);
         let codes: std::collections::HashSet<_> = manifest
             .iter()
             .map(|security| security.code.as_str())
@@ -43,7 +43,7 @@ mod tests {
                 .into_iter()
                 .collect::<std::collections::HashSet<_>>()
         );
-        assert!(codes.contains("GENZ"));
+        assert!(!codes.contains("GENZ"));
         assert!(!codes.contains("BJK"));
         for excluded in ["SPY", "QQQ", "IWM", "IWB"] {
             assert!(!codes.contains(excluded));
@@ -57,7 +57,7 @@ mod tests {
             Security::new(Market::Us, "UNRELATED"),
         ];
         let missing = missing_approved_etfs(&current);
-        assert_eq!(missing.len(), 25);
+        assert_eq!(missing.len(), 24);
         assert!(!missing.iter().any(|security| security.code == "IGV"));
         assert!(current.iter().any(|security| security.code == "UNRELATED"));
         let mut final_members = current;
