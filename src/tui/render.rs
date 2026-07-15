@@ -159,31 +159,45 @@ fn render_industry_detail_loaded(
     area: ratatui::layout::Rect,
     result: &crate::api::IndustryDetailResult,
 ) {
+    // Section heights:
+    //   header 2 (name+code line, change breakdown line)
+    //   summary 2 (metrics, last updated)
+    //   mover tables get all remaining space (Min 22 for 20 rows + title + header)
+    //   footer 1
     let chunks = ratatui::layout::Layout::default()
         .direction(ratatui::layout::Direction::Vertical)
         .constraints([
-            ratatui::layout::Constraint::Length(3), // header
-            ratatui::layout::Constraint::Length(5), // summary
-            ratatui::layout::Constraint::Min(10),   // mover tables
-            ratatui::layout::Constraint::Length(1), // footer
+            ratatui::layout::Constraint::Length(2),
+            ratatui::layout::Constraint::Length(2),
+            ratatui::layout::Constraint::Min(22),
+            ratatui::layout::Constraint::Length(1),
         ])
         .split(area);
     // Header: name, code, change
     let change_str = match result.change_pct {
-        Some(pct) if pct > 0.0 => format!("+{:.2}%", pct),
-        Some(pct) => format!("{:.2}%", pct),
+        Some(pct) if pct.abs() > 0.0 && pct > 0.0 => format!("+{:.2}%", pct),
+        Some(pct) if pct.abs() > 0.0 => format!("{:.2}%", pct),
+        Some(_) => "0.00%".to_string(),
         None => "--".to_string(),
     };
-    let header_style = app.theme().change_style(result.change_pct);
     let header_text = format!(
         "{}  [{}]  {}",
         result.industry_name, result.industry_code, change_str
     );
     let header_para = ratatui::widgets::Paragraph::new(header_text)
-        .style(header_style)
-        .block(ratatui::widgets::Block::default().borders(ratatui::widgets::Borders::BOTTOM));
+        .style(app.theme().change_style(result.change_pct));
     frame.render_widget(header_para, chunks[0]);
-    // Summary: change, up, down, flat, valid, total
+    // Summary: change, up, down, flat, valid, total + last updated
+    let last_updated = crate::tui::local_time::format_local_time(
+        std::time::UNIX_EPOCH
+            + std::time::Duration::from_secs(
+                result
+                    .fetched_at
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_secs(),
+            ),
+    );
     let summary_text = format!(
         "Change: {}  Up: {}  Down: {}  Flat: {}  Valid: {}  Total: {}",
         change_str,
@@ -193,10 +207,29 @@ fn render_industry_detail_loaded(
         result.valid_count,
         result.constituent_count
     );
-    let summary_para = ratatui::widgets::Paragraph::new(summary_text)
+    let time_text = format!("Last Updated: {}", last_updated);
+    let summary_block =
+        ratatui::widgets::Block::default().borders(ratatui::widgets::Borders::BOTTOM);
+    let summary_chunks = ratatui::layout::Layout::default()
+        .direction(ratatui::layout::Direction::Horizontal)
+        .constraints([
+            ratatui::layout::Constraint::Percentage(70),
+            ratatui::layout::Constraint::Percentage(30),
+        ])
+        .split(chunks[1]);
+    frame.render_widget(
+        ratatui::widgets::Paragraph::new(summary_text).style(app.theme().primary_text_style()),
+        summary_chunks[0],
+    );
+    frame.render_widget(
+        ratatui::widgets::Paragraph::new(time_text).style(app.theme().secondary_text_style()),
+        summary_chunks[1],
+    );
+    // Bottom border for summary row
+    let bot_line = ratatui::widgets::Paragraph::new("")
         .style(app.theme().primary_text_style())
-        .block(ratatui::widgets::Block::default().borders(ratatui::widgets::Borders::BOTTOM));
-    frame.render_widget(summary_para, chunks[1]);
+        .block(summary_block);
+    frame.render_widget(bot_line, chunks[1]);
     // Top Gainers (left) and Top Losers (right)
     let mover_chunks = ratatui::layout::Layout::default()
         .direction(ratatui::layout::Direction::Horizontal)
@@ -211,7 +244,6 @@ fn render_industry_detail_loaded(
         mover_chunks[0],
         "Top Gainers",
         &result.top_gainers,
-        true,
     );
     render_mover_table(
         frame,
@@ -219,7 +251,6 @@ fn render_industry_detail_loaded(
         mover_chunks[1],
         "Top Losers",
         &result.top_losers,
-        false,
     );
     // Footer
     let footer =
@@ -233,7 +264,6 @@ fn render_mover_table(
     area: ratatui::layout::Rect,
     title: &str,
     entries: &[crate::api::IndustryConstituentQuote],
-    _is_gainers: bool,
 ) {
     let visible = area.height.saturating_sub(2) as usize;
     let rows: Vec<_> = entries
