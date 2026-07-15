@@ -9,6 +9,7 @@ use super::{
         DetailScroll, GroupPickerState, LoadedViewModel, MainPanelFocus, WatchlistContext,
         WatchlistFocus,
     },
+    model::{IndustryDetailPageState, TuiPage},
     period_rank::{PeriodRankPanelState, PeriodRankWorkflow, RankMovement, RANK_REFRESH_INTERVAL},
     preferences::{TuiUiPreferences, CURRENT_TUI_PREFS_VERSION},
     price_flash::{PriceFlashDirection, PriceFlashState},
@@ -33,6 +34,8 @@ use std::time::{Duration, Instant};
 const LIVE_UPDATE_POLL_INTERVAL: Duration = Duration::from_millis(100);
 #[path = "app_actions.rs"]
 mod app_actions;
+#[path = "app_detail.rs"]
+mod app_detail;
 #[path = "app_detail_scroll.rs"]
 mod app_detail_scroll;
 #[path = "app_group_picker.rs"]
@@ -121,6 +124,9 @@ pub struct App {
     market_breadth: MarketBreadthWorkflow,
     us_industry_monitor: IndustryMonitorWorkflow,
     pub selected_industry_code: Option<String>,
+    pub page: TuiPage,
+    pub industry_detail: Option<IndustryDetailPageState>,
+    detail_request_generation: u64,
 }
 impl App {
     pub fn theme(&self) -> &'static TuiTheme {

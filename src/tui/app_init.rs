@@ -4,7 +4,7 @@ use crate::tui::ipc::TuiIpcClient;
 use crate::tui::live_diagnostics::LiveEventDiagnostics;
 use crate::tui::market_breadth::MarketBreadthWorkflow;
 use crate::tui::membership_refresh::MembershipRefreshWorker;
-use crate::tui::model::{DetailScroll, MainPanelFocus, WatchlistContext};
+use crate::tui::model::{DetailScroll, MainPanelFocus, TuiPage, WatchlistContext};
 use crate::tui::period_rank::PeriodRankWorkflow;
 use crate::tui::price_flash::PriceFlashState;
 use crate::tui::relative_strength::RelativeStrengthFeatureState;
@@ -94,6 +94,9 @@ impl App {
             market_breadth: MarketBreadthWorkflow::default(),
             us_industry_monitor: IndustryMonitorWorkflow::default(),
             selected_industry_code: None,
+            page: TuiPage::Dashboard,
+            industry_detail: None,
+            detail_request_generation: 0,
         }
     }
 }

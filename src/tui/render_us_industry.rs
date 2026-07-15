@@ -21,10 +21,16 @@ pub(super) fn render_us_industry_panel(
         return;
     }
     let title = app.us_industry_title_suffix(std::time::Instant::now());
+    let focused = app.main_panel_focus() == crate::tui::model::MainPanelFocus::Industry;
+    let border_style = if focused {
+        app.theme().selection_marker_style()
+    } else {
+        app.theme().border_style()
+    };
     let block = Block::default()
         .title(title)
         .borders(Borders::ALL)
-        .border_style(app.theme().border_style());
+        .border_style(border_style);
     match app.us_industry_state() {
         IndustryMonitorState::Loading => frame.render_widget(
             ratatui::widgets::Paragraph::new("Loading...")

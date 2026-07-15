@@ -115,6 +115,50 @@ fn main_panel_rects(
         (None, chunks[0], chunks[1])
     }
 }
+fn render_industry_detail_page(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::Rect) {
+    use crate::tui::model::IndustryDetailLoadState;
+    let (title, body) = match &app.industry_detail {
+        None => ("Industry Detail".into(), "No data.".into()),
+        Some(state) => match &state.load_state {
+            IndustryDetailLoadState::Loading => (
+                format!("Industry Detail — {}", state.industry_name),
+                format!(
+                    "\nCode: {}\n\nLoading industry details...",
+                    state.industry_code
+                ),
+            ),
+            IndustryDetailLoadState::Loaded(result) => (
+                format!("{}  [{}]", result.industry_name, result.industry_code),
+                format!(
+                    "\nChange: {:+.2}%\nConstituents: {}\nUp: {}  Down: {}  Flat: {}",
+                    result.change_pct.unwrap_or(0.0),
+                    result.constituent_count,
+                    result.up_count,
+                    result.down_count,
+                    result.flat_count
+                ),
+            ),
+            IndustryDetailLoadState::Error(error) => (
+                format!("Industry Detail — {}", state.industry_name),
+                format!("\nIndustry detail unavailable: {error}"),
+            ),
+        },
+    };
+    let block = ratatui::widgets::Block::default()
+        .title(title)
+        .borders(ratatui::widgets::Borders::ALL)
+        .border_style(app.theme().border_style());
+    let text = vec![
+        ratatui::text::Line::from(body),
+        ratatui::text::Line::from(""),
+        ratatui::text::Line::from("Esc/q Back"),
+    ];
+    let paragraph = ratatui::widgets::Paragraph::new(ratatui::text::Text::from(text))
+        .block(block)
+        .style(app.theme().primary_text_style());
+    frame.render_widget(paragraph, area);
+}
+
 pub fn draw(frame: &mut Frame<'_>, app: &App) {
     let mut constraints = Vec::new();
     if app.picker_open() {
@@ -199,6 +243,10 @@ fn render_main_content(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::
     }
     let content_area = chunks[1];
 
+    if app.page != crate::tui::model::TuiPage::Dashboard {
+        render_industry_detail_page(frame, app, content_area);
+        return;
+    }
     match app.state() {
         ScreenState::Loading => {
             let loading = Paragraph::new("Loading watchlist data...")

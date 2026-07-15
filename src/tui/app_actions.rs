@@ -1,5 +1,6 @@
 use super::{App, MainPanelFocus, UiMessageSeverity, UiMessageSource};
 use crate::tui::input::Action;
+use crate::tui::model::TuiPage;
 
 fn format_security(security: &crate::Security) -> String {
     let market = match &security.market {
@@ -13,13 +14,25 @@ fn format_security(security: &crate::Security) -> String {
 
 impl App {
     pub fn apply(&mut self, action: Action) -> bool {
+        if self.page != TuiPage::Dashboard {
+            match action {
+                Action::Quit | Action::ToggleHelp => {}
+                _ => return false,
+            }
+        }
         if self.main_panel_focus == MainPanelFocus::DetailPanel
             && self.apply_detail_scroll_action(&action)
         {
             return false;
         }
         match action {
-            Action::Quit => true,
+            Action::Quit => {
+                if self.page != TuiPage::Dashboard {
+                    self.page = TuiPage::Dashboard;
+                    return false;
+                }
+                true
+            }
             Action::Reload => {
                 self.reload();
                 false
@@ -38,6 +51,14 @@ impl App {
             }
             Action::ToggleStatus => {
                 self.show_status = !self.show_status;
+                false
+            }
+            Action::EnterIndustryDetail => {
+                if self.main_panel_focus == MainPanelFocus::Industry
+                    && self.selected_industry_code.is_some()
+                {
+                    self.open_industry_detail();
+                }
                 false
             }
             Action::ToggleDetail => {

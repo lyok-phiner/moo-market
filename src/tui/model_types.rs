@@ -138,6 +138,28 @@ pub enum MainPanelFocus {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TuiPage {
+    #[default]
+    Dashboard,
+    IndustryDetail,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum IndustryDetailLoadState {
+    Loading,
+    Loaded(crate::api::IndustryDetailResult),
+    Error(String),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct IndustryDetailPageState {
+    pub industry_code: String,
+    pub industry_name: String,
+    pub load_state: IndustryDetailLoadState,
+    pub request_generation: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct WatchlistContext {
     active_focus: WatchlistFocus,
     primary_selection: WatchlistSelection,
