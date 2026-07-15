@@ -36,6 +36,8 @@ fn tab_toggles_main_panel_focus() {
     let mut app = App::new(client);
     assert_eq!(app.main_panel_focus(), MainPanelFocus::Watchlist);
     app.apply(Action::TogglePanelFocus);
+    assert_eq!(app.main_panel_focus(), MainPanelFocus::Industry);
+    app.apply(Action::TogglePanelFocus);
     assert_eq!(app.main_panel_focus(), MainPanelFocus::PeriodRank);
     app.apply(Action::TogglePanelFocus);
     assert_eq!(app.main_panel_focus(), MainPanelFocus::Watchlist);

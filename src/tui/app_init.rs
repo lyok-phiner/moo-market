@@ -93,6 +93,7 @@ impl App {
             live_session_generation: 0,
             market_breadth: MarketBreadthWorkflow::default(),
             us_industry_monitor: IndustryMonitorWorkflow::default(),
+            selected_industry_code: None,
         }
     }
 }

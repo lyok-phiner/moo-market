@@ -51,6 +51,8 @@ impl App {
             Action::MoveUp => {
                 if self.picker_open() {
                     self.move_picker_up();
+                } else if self.main_panel_focus == MainPanelFocus::Industry {
+                    self.move_industry_selection_previous();
                 } else if self.main_panel_focus == MainPanelFocus::PeriodRank {
                     self.move_rank_selection_previous();
                 } else if self.watchlist_context.move_active_previous(self.rows_len()) {
@@ -59,16 +61,22 @@ impl App {
                 false
             }
             Action::ReorderUp => {
-                self.reorder_selected_watchlist(crate::WatchlistMoveDirection::Up);
+                if self.main_panel_focus != MainPanelFocus::Industry {
+                    self.reorder_selected_watchlist(crate::WatchlistMoveDirection::Up);
+                }
                 false
             }
             Action::ReorderDown => {
-                self.reorder_selected_watchlist(crate::WatchlistMoveDirection::Down);
+                if self.main_panel_focus != MainPanelFocus::Industry {
+                    self.reorder_selected_watchlist(crate::WatchlistMoveDirection::Down);
+                }
                 false
             }
             Action::MoveDown => {
                 if self.picker_open() {
                     self.move_picker_down();
+                } else if self.main_panel_focus == MainPanelFocus::Industry {
+                    self.move_industry_selection_next();
                 } else if self.main_panel_focus == MainPanelFocus::PeriodRank {
                     self.move_rank_selection_next();
                 } else if self.watchlist_context.move_active_next(self.rows_len()) {
@@ -391,7 +399,8 @@ impl App {
 
     pub(super) fn toggle_panel_focus(&mut self) {
         self.main_panel_focus = match self.main_panel_focus {
-            MainPanelFocus::Watchlist => MainPanelFocus::PeriodRank,
+            MainPanelFocus::Watchlist => MainPanelFocus::Industry,
+            MainPanelFocus::Industry => MainPanelFocus::PeriodRank,
             MainPanelFocus::PeriodRank => {
                 if self.show_detail {
                     MainPanelFocus::DetailPanel

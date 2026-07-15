@@ -120,6 +120,7 @@ pub struct App {
     live_session_generation: u64,
     market_breadth: MarketBreadthWorkflow,
     us_industry_monitor: IndustryMonitorWorkflow,
+    pub selected_industry_code: Option<String>,
 }
 impl App {
     pub fn theme(&self) -> &'static TuiTheme {

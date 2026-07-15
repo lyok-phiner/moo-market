@@ -132,6 +132,7 @@ pub enum WatchlistFocus {
 pub enum MainPanelFocus {
     #[default]
     Watchlist,
+    Industry,
     PeriodRank,
     DetailPanel,
 }

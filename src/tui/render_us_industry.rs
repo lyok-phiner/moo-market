@@ -76,7 +76,18 @@ fn render_rows(
     entries: &[crate::IndustryMonitorEntry],
 ) {
     let visible = area.height.saturating_sub(1) as usize;
+    let is_focused = app.main_panel_focus() == crate::tui::model::MainPanelFocus::Industry;
     let rows = entries.iter().take(visible).map(|entry| {
+        let is_selected = is_focused
+            && app
+                .selected_industry_code
+                .as_ref()
+                .is_some_and(|code| *code == entry.plate.code);
+        let base_style = if is_selected {
+            app.theme().selection_marker_style()
+        } else {
+            app.theme().primary_text_style()
+        };
         Row::new(vec![
             Cell::from(format_change(entry.change_rate))
                 .style(app.theme().change_style(Some(entry.change_rate))),
@@ -84,7 +95,7 @@ fn render_rows(
                 &entry.plate_name,
                 area.width.saturating_sub(CHANGE_WIDTH + 2) as usize,
             ))
-            .style(app.theme().primary_text_style()),
+            .style(base_style),
         ])
     });
     let header = Row::new(vec![Cell::from("Change"), Cell::from("Industry")])
