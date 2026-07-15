@@ -410,6 +410,18 @@ impl App {
             }
             MainPanelFocus::DetailPanel => MainPanelFocus::Watchlist,
         };
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open("/tmp/moo417-selection.log")
+        {
+            use std::io::Write;
+            let _ = writeln!(
+                f,
+                "industry_selection checkpoint=focus_changed focus={:?} selected_code={:?}",
+                self.main_panel_focus, self.selected_industry_code
+            );
+        }
     }
 
     fn selection_page_step(&self) -> usize {
