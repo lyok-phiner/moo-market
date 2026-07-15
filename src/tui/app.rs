@@ -9,7 +9,7 @@ use super::{
         DetailScroll, GroupPickerState, LoadedViewModel, MainPanelFocus, WatchlistContext,
         WatchlistFocus,
     },
-    model::{IndustryDetailPageState, TuiPage},
+    model::{IndustryDetailPageState, StockDetailPageState, TuiPage},
     period_rank::{PeriodRankPanelState, PeriodRankWorkflow, RankMovement, RANK_REFRESH_INTERVAL},
     preferences::{TuiUiPreferences, CURRENT_TUI_PREFS_VERSION},
     price_flash::{PriceFlashDirection, PriceFlashState},
@@ -62,6 +62,8 @@ mod app_reorder;
 mod app_rows;
 #[path = "app_status.rs"]
 mod app_status;
+#[path = "app_stock_detail.rs"]
+mod app_stock_detail;
 #[path = "app_us_industry.rs"]
 mod app_us_industry;
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -131,6 +133,10 @@ pub struct App {
     detail_request_generation: u64,
     detail_tx: ::std::sync::mpsc::Sender<app_detail::IndustryDetailEvent>,
     detail_rx: ::std::sync::mpsc::Receiver<app_detail::IndustryDetailEvent>,
+    pub stock_detail: Option<StockDetailPageState>,
+    stock_detail_generation: u64,
+    stock_detail_tx: ::std::sync::mpsc::Sender<app_stock_detail::StockDetailEvent>,
+    stock_detail_rx: ::std::sync::mpsc::Receiver<app_stock_detail::StockDetailEvent>,
 }
 impl App {
     pub fn theme(&self) -> &'static TuiTheme {
@@ -371,6 +377,9 @@ mod app_selection_tests;
 #[cfg(test)]
 #[path = "app_status_help_tests.rs"]
 mod app_status_help_tests;
+#[cfg(test)]
+#[path = "app_stock_detail_tests.rs"]
+mod app_stock_detail_tests;
 #[cfg(test)]
 #[path = "app_test_fixtures.rs"]
 mod app_test_fixtures;

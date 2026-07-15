@@ -21,6 +21,9 @@ impl App {
             .is_some_and(|state| state.detail_focus == IndustryDetailFocus::Constituents);
         match action {
             Action::Quit | Action::Back => self.restore_dashboard_from_detail(),
+            Action::EnterIndustryDetail if constituents_focused => {
+                self.open_stock_detail_from_current_selection()
+            }
             Action::TogglePanelFocus => self.toggle_detail_focus(),
             Action::MoveUp if constituents_focused => self.move_constituent_selection(-1),
             Action::MoveDown if constituents_focused => self.move_constituent_selection(1),
@@ -33,6 +36,12 @@ impl App {
     }
 
     pub fn apply(&mut self, action: Action) -> bool {
+        if self.page == TuiPage::StockDetail {
+            if matches!(action, Action::Quit | Action::Back) {
+                self.restore_stock_detail_origin();
+            }
+            return false;
+        }
         if self.page == TuiPage::IndustryDetail {
             return self.apply_industry_detail_action(action);
         }
@@ -69,6 +78,11 @@ impl App {
                     && self.selected_industry_for_detail().is_some()
                 {
                     self.open_industry_detail();
+                } else if matches!(
+                    self.main_panel_focus,
+                    MainPanelFocus::Watchlist | MainPanelFocus::PeriodRank
+                ) {
+                    self.open_stock_detail_from_current_selection();
                 }
                 false
             }
@@ -209,7 +223,7 @@ impl App {
         if !self.picker_open()
             && self
                 .watchlist_context
-                .move_active_page_up(self.selection_page_step(), self.rows_len())
+                .move_active_page_up(10, self.rows_len())
         {
             self.detail_scroll.reset();
         }
@@ -223,7 +237,7 @@ impl App {
         if !self.picker_open()
             && self
                 .watchlist_context
-                .move_active_page_down(self.selection_page_step(), self.rows_len())
+                .move_active_page_down(10, self.rows_len())
         {
             self.detail_scroll.reset();
         }
@@ -408,9 +422,9 @@ impl App {
     fn move_rank_selection_by_page(&mut self, down: bool) {
         let current = self.period_rank_selection_index.unwrap_or(0);
         let next = if down {
-            current.saturating_add(self.selection_page_step())
+            current.saturating_add(10)
         } else {
-            current.saturating_sub(self.selection_page_step())
+            current.saturating_sub(10)
         };
         self.set_rank_selection_index(next);
     }
@@ -442,21 +456,5 @@ impl App {
             }
             MainPanelFocus::DetailPanel => MainPanelFocus::Watchlist,
         };
-        if let Ok(mut f) = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open("/tmp/moo417-selection.log")
-        {
-            use std::io::Write;
-            let _ = writeln!(
-                f,
-                "industry_selection checkpoint=focus_changed focus={:?} selected_code={:?}",
-                self.main_panel_focus, self.selected_industry_code
-            );
-        }
-    }
-
-    fn selection_page_step(&self) -> usize {
-        10
     }
 }

@@ -17,6 +17,8 @@ mod render_market_breadth_tests;
 mod render_rank;
 #[path = "render_rs_windows.rs"]
 mod render_rs_windows;
+#[path = "render_stock_detail.rs"]
+mod render_stock_detail;
 #[path = "render_us_industry.rs"]
 mod render_us_industry;
 use super::app::{App, ScreenState};
@@ -201,9 +203,16 @@ fn render_main_content(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::
     }
     let content_area = chunks[1];
 
-    if app.page != crate::tui::model::TuiPage::Dashboard {
-        render_industry_detail::render_industry_detail_page(frame, app, content_area);
-        return;
+    match app.page {
+        crate::tui::model::TuiPage::IndustryDetail => {
+            render_industry_detail::render_industry_detail_page(frame, app, content_area);
+            return;
+        }
+        crate::tui::model::TuiPage::StockDetail => {
+            render_stock_detail::render_stock_detail_page(frame, app, content_area);
+            return;
+        }
+        crate::tui::model::TuiPage::Dashboard => {}
     }
     match app.state() {
         ScreenState::Loading => {

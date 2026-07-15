@@ -104,6 +104,7 @@ impl App {
             }
         }
         changed |= self.drain_industry_detail_events();
+        changed |= self.drain_stock_detail_events();
         for update in updates {
             changed |= self.apply_live_update(update);
         }

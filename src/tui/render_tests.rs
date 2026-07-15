@@ -12,8 +12,8 @@ fn help_text_contains_controls() {
     assert!(text.contains("g      open group picker"));
     assert!(text.contains("move selection"));
     assert!(text.contains("Industry Detail: Top Movers ↔ Constituents"));
-    assert!(text.contains("Enter  Dashboard Industry: open Detail"));
-    assert!(text.contains("Esc    cancel picker / close help / cancel symbol input"));
+    assert!(text.contains("Enter  selected stock: Stock Detail"));
+    assert!(text.contains("Esc    cancel picker/help/input"));
     assert!(text.contains("h/?    show/hide help"));
     assert!(text.contains("/      add symbol manually"));
 }
@@ -258,6 +258,126 @@ fn industry_detail_page_renders_20_gainers_and_20_losers_at_normal_geometry() {
     assert!(full.contains("+3.46%"), "change should appear");
     assert!(full.contains("Last Updated"), "Last Updated should appear");
     assert!(full.contains("Esc/q Back"), "footer should appear");
+}
+
+fn stock_detail_test_app(
+    theme_name: crate::config::ThemeName,
+    state: crate::tui::model::StockDetailLoadState,
+) -> crate::tui::app::App {
+    use crate::tui::{
+        app::App,
+        ipc::TuiIpcClient,
+        model::{StockDetailOrigin, StockDetailPageState, TuiPage},
+    };
+    let security = crate::Security::new(crate::Market::Us, "AAPL");
+    let mut app = App::with_theme(TuiIpcClient::new("/tmp/test.sock"), theme_name);
+    app.page = TuiPage::StockDetail;
+    app.stock_detail = Some(StockDetailPageState {
+        security: security.clone(),
+        display_symbol: "US.AAPL".into(),
+        display_name: "Apple Inc.".into(),
+        load_state: state,
+        request_generation: 1,
+        active_connection_generation: 0,
+        origin: StockDetailOrigin::Watchlist {
+            group: None,
+            security,
+            index: 0,
+            scroll_offset: 0,
+        },
+    });
+    app
+}
+
+fn render_app_text(app: &crate::tui::app::App, width: u16, height: u16) -> String {
+    let backend = ratatui::backend::TestBackend::new(width, height);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| crate::tui::render::draw(frame, app))
+        .unwrap();
+    terminal
+        .backend()
+        .buffer()
+        .content
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect()
+}
+
+#[test]
+fn stock_detail_loading_loaded_error_and_geometry_are_safe() {
+    use crate::{BasicQuote, GetSnapshotResult, GetSnapshotSource, Market, Security};
+    let security = Security::new(Market::Us, "AAPL");
+    let quote = BasicQuote {
+        security: security.clone(),
+        name: Some("Apple Inc.".into()),
+        is_suspended: false,
+        cur_price: 101.0,
+        last_close_price: 100.0,
+        open_price: 100.5,
+        high_price: 102.0,
+        low_price: 99.5,
+        volume: 12345,
+        turnover: 9999.0,
+        turnover_rate: 0.1,
+        amplitude: 1.0,
+        update_time: Some("2026-07-15 12:00:00".into()),
+        update_timestamp: Some(1.0),
+    };
+    for theme in [
+        crate::config::ThemeName::HighContrast,
+        crate::config::ThemeName::Classic,
+        crate::config::ThemeName::ColorblindSafe,
+    ] {
+        let loading =
+            stock_detail_test_app(theme, crate::tui::model::StockDetailLoadState::Loading);
+        let text = render_app_text(&loading, 80, 20);
+        assert!(text.contains("Apple Inc."));
+        assert!(text.contains("Loading stock snapshot"));
+
+        let loaded = stock_detail_test_app(
+            theme,
+            crate::tui::model::StockDetailLoadState::Loaded(Box::new(GetSnapshotResult {
+                security: security.clone(),
+                quote: Some(quote.clone()),
+                source: GetSnapshotSource::OpenD,
+            })),
+        );
+        for (width, height) in [(120, 30), (45, 12), (30, 8)] {
+            let text = render_app_text(&loaded, width, height);
+            assert!(text.contains("Stock Detail"));
+            assert!(text.contains("Last"));
+        }
+        let text = render_app_text(&loaded, 120, 30);
+        for expected in [
+            "+1.00",
+            "+1.00%",
+            "Open",
+            "High",
+            "Low",
+            "Prev Close",
+            "12345",
+            "9999.00",
+            "Last Updated",
+            "Esc/q Back",
+        ] {
+            assert!(text.contains(expected), "missing {expected}");
+        }
+    }
+    let missing = stock_detail_test_app(
+        crate::config::ThemeName::HighContrast,
+        crate::tui::model::StockDetailLoadState::Loaded(Box::new(GetSnapshotResult {
+            security: security.clone(),
+            quote: None,
+            source: GetSnapshotSource::Cache,
+        })),
+    );
+    assert!(render_app_text(&missing, 60, 12).contains("no quote fields"));
+    let error = stock_detail_test_app(
+        crate::config::ThemeName::HighContrast,
+        crate::tui::model::StockDetailLoadState::Error("bounded".into()),
+    );
+    assert!(render_app_text(&error, 60, 12).contains("Stock snapshot unavailable"));
 }
 
 fn industry_detail_test_app(

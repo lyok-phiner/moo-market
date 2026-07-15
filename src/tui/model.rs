@@ -4,6 +4,8 @@ mod model_build;
 mod model_format;
 #[path = "model_industry_detail.rs"]
 mod model_industry_detail;
+#[path = "model_stock_detail.rs"]
+mod model_stock_detail;
 #[path = "model_types.rs"]
 mod model_types;
 
@@ -12,6 +14,7 @@ pub use model_industry_detail::{
     IndustryDetailFocus, IndustryDetailLoadState, IndustryDetailPageState,
     IndustryDetailRefreshReason,
 };
+pub use model_stock_detail::{StockDetailLoadState, StockDetailOrigin, StockDetailPageState};
 pub use model_types::{
     build_group_picker, max_detail_scroll_offset, CandleDetailRow, DataState, DetailScroll,
     GroupPickerItem, GroupPickerState, LiveRowState, LoadedViewModel, MainPanelFocus,

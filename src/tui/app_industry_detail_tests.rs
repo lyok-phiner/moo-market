@@ -363,6 +363,74 @@ fn enter_is_no_op_only_when_authoritative_selection_is_absent() {
 }
 
 #[test]
+fn constituent_enter_opens_stock_detail_and_return_restores_selection() {
+    let mut app = detail_app(&["A", "B", "C", "D"]);
+    app.apply(Action::TogglePanelFocus);
+    app.apply(Action::MoveDown);
+    let before = app.industry_detail.as_ref().unwrap().clone();
+    app.apply(Action::EnterIndustryDetail);
+    assert_eq!(app.page, TuiPage::StockDetail);
+    assert_eq!(app.stock_detail_state().unwrap().security.code, "B");
+    app.apply(Action::Back);
+    assert_eq!(app.page, TuiPage::IndustryDetail);
+    let restored = app.industry_detail.as_ref().unwrap();
+    assert_eq!(restored.detail_focus, IndustryDetailFocus::Constituents);
+    assert_eq!(
+        restored.selected_constituent_code,
+        before.selected_constituent_code
+    );
+    assert_eq!(
+        restored.selected_constituent_index,
+        before.selected_constituent_index
+    );
+    assert_eq!(
+        restored.constituent_scroll_offset,
+        before.constituent_scroll_offset
+    );
+}
+
+#[test]
+fn stock_return_reconciles_removed_and_empty_constituents() {
+    let mut removed = detail_app(&["A", "B", "C"]);
+    removed.apply(Action::TogglePanelFocus);
+    removed.apply(Action::MovePageDown);
+    removed.apply(Action::EnterIndustryDetail);
+    removed
+        .industry_detail
+        .as_mut()
+        .unwrap()
+        .replace_result(result(&["A"]), 4);
+    removed.apply(Action::Back);
+    assert_eq!(
+        removed
+            .industry_detail
+            .as_ref()
+            .unwrap()
+            .selected_constituent_code
+            .as_deref(),
+        Some("A")
+    );
+
+    let mut empty = detail_app(&["A"]);
+    empty.apply(Action::TogglePanelFocus);
+    empty.apply(Action::EnterIndustryDetail);
+    empty
+        .industry_detail
+        .as_mut()
+        .unwrap()
+        .replace_result(result(&[]), 4);
+    empty.apply(Action::Back);
+    assert_eq!(
+        empty
+            .industry_detail
+            .as_ref()
+            .unwrap()
+            .selected_constituent_code,
+        None
+    );
+}
+
+#[test]
 fn manual_and_automatic_refresh_keep_loaded_data_and_coalesce_while_in_flight() {
     let mut app = detail_app(&["A", "B"]);
     app.apply(Action::ToggleDetail);

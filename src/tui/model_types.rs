@@ -142,6 +142,7 @@ pub enum TuiPage {
     #[default]
     Dashboard,
     IndustryDetail,
+    StockDetail,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
