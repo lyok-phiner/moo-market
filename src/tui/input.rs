@@ -3,6 +3,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     Quit,
+    Back,
     Reload,
     RefreshConfiguredMembership,
     ToggleStatus,
@@ -81,6 +82,7 @@ pub fn map_key_event(
             Some(Action::ReorderDown)
         }
         (KeyCode::Char('q'), _) => Some(Action::Quit),
+        (KeyCode::Esc, _) => Some(Action::Back),
         (KeyCode::Char('r'), _) => Some(Action::Reload),
         (KeyCode::Char('u'), _) => Some(Action::RefreshConfiguredMembership),
         (KeyCode::Char('s'), _) => Some(Action::ToggleStatus),
@@ -147,6 +149,10 @@ mod tests {
         assert_eq!(
             map_key_event(press(KeyCode::Tab), false, false, false),
             Some(Action::TogglePanelFocus)
+        );
+        assert_eq!(
+            map_key_event(press(KeyCode::Esc), false, false, false),
+            Some(Action::Back)
         );
     }
     #[test]

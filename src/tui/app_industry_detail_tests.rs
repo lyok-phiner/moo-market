@@ -1,0 +1,228 @@
+use super::*;
+use crate::{
+    api::{IndustryConstituentQuote, IndustryDetailResult},
+    tui::{
+        input::Action,
+        model::{IndustryDetailFocus, IndustryDetailLoadState, IndustryDetailPageState, TuiPage},
+    },
+};
+
+fn quote(symbol: &str) -> IndustryConstituentQuote {
+    IndustryConstituentQuote {
+        symbol: symbol.to_string(),
+        name: format!("Name {symbol}"),
+        last: 100.0,
+        change_rate: 1.0,
+    }
+}
+
+fn result(symbols: &[&str]) -> IndustryDetailResult {
+    IndustryDetailResult {
+        industry_code: "LIST2000".into(),
+        industry_name: "Test Industry".into(),
+        change_pct: Some(1.0),
+        up_count: symbols.len(),
+        down_count: 0,
+        flat_count: 0,
+        valid_count: symbols.len(),
+        constituent_count: symbols.len(),
+        top_gainers: Vec::new(),
+        top_losers: Vec::new(),
+        constituents: symbols.iter().map(|symbol| quote(symbol)).collect(),
+        fetched_at: std::time::SystemTime::now(),
+        stale: false,
+    }
+}
+
+fn detail_state(symbols: &[&str]) -> IndustryDetailPageState {
+    let mut state = IndustryDetailPageState {
+        industry_code: "LIST2000".into(),
+        industry_name: "Test Industry".into(),
+        load_state: IndustryDetailLoadState::Loading,
+        request_generation: 1,
+        origin_focus: MainPanelFocus::Industry,
+        origin_selected_code: Some("LIST2000".into()),
+        origin_logical_index: Some(2),
+        detail_focus: IndustryDetailFocus::TopMovers,
+        selected_constituent_code: None,
+        selected_constituent_index: None,
+        constituent_scroll_offset: 0,
+    };
+    state.replace_result(result(symbols), 4);
+    state
+}
+
+fn detail_app(symbols: &[&str]) -> App {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.page = TuiPage::IndustryDetail;
+    app.industry_detail = Some(detail_state(symbols));
+    app.set_industry_constituent_visible_rows(4);
+    app
+}
+
+#[test]
+fn loaded_result_selects_first_row_and_empty_result_clears_selection() {
+    let state = detail_state(&["A", "B"]);
+    assert_eq!(state.selected_constituent_code.as_deref(), Some("A"));
+    assert_eq!(state.selected_constituent_index, Some(0));
+
+    let empty = detail_state(&[]);
+    assert_eq!(empty.selected_constituent_code, None);
+    assert_eq!(empty.selected_constituent_index, None);
+    assert_eq!(empty.constituent_scroll_offset, 0);
+}
+
+#[test]
+fn row_navigation_clamps_and_keeps_selection_visible() {
+    let mut state = detail_state(&["A", "B", "C", "D", "E", "F", "G"]);
+    state.move_constituent_selection(-1, 3);
+    assert_eq!(state.selected_constituent_index, Some(0));
+    for _ in 0..20 {
+        state.move_constituent_selection(1, 3);
+    }
+    assert_eq!(state.selected_constituent_index, Some(6));
+    assert_eq!(state.selected_constituent_code.as_deref(), Some("G"));
+    assert_eq!(state.constituent_scroll_offset, 4);
+    assert!(6 >= state.constituent_scroll_offset);
+    assert!(6 < state.constituent_scroll_offset + 3);
+}
+
+#[test]
+fn page_navigation_uses_viewport_and_clamps_short_final_page() {
+    let mut state = detail_state(&["A", "B", "C", "D", "E", "F", "G", "H", "I"]);
+    state.move_constituent_selection(4, 4);
+    assert_eq!(state.selected_constituent_index, Some(4));
+    assert_eq!(state.constituent_scroll_offset, 1);
+    state.move_constituent_selection(4, 4);
+    assert_eq!(state.selected_constituent_index, Some(8));
+    assert_eq!(state.constituent_scroll_offset, 5);
+    state.move_constituent_selection(-4, 4);
+    assert_eq!(state.selected_constituent_index, Some(4));
+    assert_eq!(state.constituent_scroll_offset, 4);
+}
+
+#[test]
+fn one_row_and_empty_navigation_are_safe_no_ops() {
+    let mut one = detail_state(&["A"]);
+    one.move_constituent_selection(100, 10);
+    one.move_constituent_selection(-100, 10);
+    assert_eq!(one.selected_constituent_index, Some(0));
+    assert_eq!(one.constituent_scroll_offset, 0);
+
+    let mut empty = detail_state(&[]);
+    empty.move_constituent_selection(1, 10);
+    assert_eq!(empty.selected_constituent_index, None);
+    assert_eq!(empty.constituent_scroll_offset, 0);
+}
+
+#[test]
+fn tab_cycle_retains_constituent_selection_and_scroll() {
+    let mut app = detail_app(&["A", "B", "C", "D", "E", "F"]);
+    app.apply(Action::TogglePanelFocus);
+    assert_eq!(
+        app.industry_detail.as_ref().unwrap().detail_focus,
+        IndustryDetailFocus::Constituents
+    );
+    app.apply(Action::MovePageDown);
+    let retained = app.industry_detail.as_ref().unwrap();
+    assert_eq!(retained.selected_constituent_code.as_deref(), Some("E"));
+    assert_eq!(retained.constituent_scroll_offset, 1);
+    app.apply(Action::TogglePanelFocus);
+    app.apply(Action::TogglePanelFocus);
+    let retained = app.industry_detail.as_ref().unwrap();
+    assert_eq!(retained.selected_constituent_code.as_deref(), Some("E"));
+    assert_eq!(retained.constituent_scroll_offset, 1);
+}
+
+#[test]
+fn top_movers_focus_ignores_row_and_page_navigation() {
+    let mut app = detail_app(&["A", "B", "C", "D", "E"]);
+    for action in [
+        Action::MoveUp,
+        Action::MoveDown,
+        Action::MovePageUp,
+        Action::MovePageDown,
+    ] {
+        app.apply(action);
+    }
+    let state = app.industry_detail.as_ref().unwrap();
+    assert_eq!(state.selected_constituent_code.as_deref(), Some("A"));
+    assert_eq!(state.constituent_scroll_offset, 0);
+}
+
+#[test]
+fn constituents_focus_routes_up_down_and_page_keys_only_locally() {
+    let mut app = detail_app(&["A", "B", "C", "D", "E", "F"]);
+    let dashboard_focus = app.main_panel_focus;
+    let dashboard_industry = app.selected_industry_code.clone();
+    app.apply(Action::TogglePanelFocus);
+    app.apply(Action::MoveDown);
+    assert_eq!(
+        app.industry_detail
+            .as_ref()
+            .unwrap()
+            .selected_constituent_code
+            .as_deref(),
+        Some("B")
+    );
+    app.apply(Action::MovePageDown);
+    assert_eq!(
+        app.industry_detail
+            .as_ref()
+            .unwrap()
+            .selected_constituent_code
+            .as_deref(),
+        Some("F")
+    );
+    app.apply(Action::MovePageUp);
+    assert_eq!(
+        app.industry_detail
+            .as_ref()
+            .unwrap()
+            .selected_constituent_code
+            .as_deref(),
+        Some("B")
+    );
+    assert_eq!(app.main_panel_focus, dashboard_focus);
+    assert_eq!(app.selected_industry_code, dashboard_industry);
+}
+
+#[test]
+fn replacement_preserves_code_then_falls_back_to_old_index_and_empty_clears() {
+    let mut state = detail_state(&["A", "B", "C", "D"]);
+    state.set_constituent_selection(Some(2), 2);
+    state.replace_result(result(&["D", "C", "B", "A"]), 2);
+    assert_eq!(state.selected_constituent_code.as_deref(), Some("C"));
+    assert_eq!(state.selected_constituent_index, Some(1));
+
+    state.replace_result(result(&["D", "B"]), 2);
+    assert_eq!(state.selected_constituent_code.as_deref(), Some("B"));
+    assert_eq!(state.selected_constituent_index, Some(1));
+
+    state.set_constituent_selection(Some(1), 2);
+    state.replace_result(result(&["D"]), 2);
+    assert_eq!(state.selected_constituent_code.as_deref(), Some("D"));
+    assert_eq!(state.selected_constituent_index, Some(0));
+
+    state.replace_result(result(&[]), 2);
+    assert_eq!(state.selected_constituent_code, None);
+    assert_eq!(state.selected_constituent_index, None);
+    assert_eq!(state.constituent_scroll_offset, 0);
+}
+
+#[test]
+fn detail_back_keys_restore_dashboard_while_enter_and_d_are_no_ops() {
+    let mut app = detail_app(&["A", "B"]);
+    app.apply(Action::EnterIndustryDetail);
+    app.apply(Action::ToggleDetail);
+    assert_eq!(app.page, TuiPage::IndustryDetail);
+    app.apply(Action::Back);
+    assert_eq!(app.page, TuiPage::Dashboard);
+
+    let mut app = detail_app(&["A"]);
+    assert!(!app.apply(Action::Quit));
+    assert_eq!(app.page, TuiPage::Dashboard);
+
+    let mut dashboard = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    assert!(dashboard.apply(Action::Quit));
+}

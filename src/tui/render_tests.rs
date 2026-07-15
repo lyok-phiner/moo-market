@@ -11,7 +11,7 @@ fn help_text_contains_controls() {
     assert!(text.contains("s      toggle diagnostics (hidden by default)"));
     assert!(text.contains("g      open group picker"));
     assert!(text.contains("move selection"));
-    assert!(text.contains("Tab    cycle focus: Watchlist → Rank → Detail"));
+    assert!(text.contains("Industry Detail: Top Movers ↔ Constituents"));
     assert!(text.contains("Enter  apply selected group / submit symbol"));
     assert!(text.contains("Esc    cancel picker / close help / cancel symbol input"));
     assert!(text.contains("h/?    show/hide help"));
@@ -225,6 +225,10 @@ fn industry_detail_page_renders_20_gainers_and_20_losers_at_normal_geometry() {
         origin_focus: MainPanelFocus::Watchlist,
         origin_selected_code: None,
         origin_logical_index: None,
+        detail_focus: crate::tui::model::IndustryDetailFocus::TopMovers,
+        selected_constituent_code: None,
+        selected_constituent_index: None,
+        constituent_scroll_offset: 0,
     });
     let backend = ratatui::backend::TestBackend::new(160, 60);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
@@ -245,4 +249,188 @@ fn industry_detail_page_renders_20_gainers_and_20_losers_at_normal_geometry() {
     assert!(full.contains("+3.46%"), "change should appear");
     assert!(full.contains("Last Updated"), "Last Updated should appear");
     assert!(full.contains("Esc/q Back"), "footer should appear");
+}
+
+fn industry_detail_test_app(
+    theme_name: crate::config::ThemeName,
+    constituents: Vec<crate::api::IndustryConstituentQuote>,
+) -> crate::tui::app::App {
+    use crate::{
+        api::IndustryDetailResult,
+        tui::{
+            app::App,
+            ipc::TuiIpcClient,
+            model::{
+                IndustryDetailFocus, IndustryDetailLoadState, IndustryDetailPageState,
+                MainPanelFocus, TuiPage,
+            },
+        },
+    };
+    let movers = constituents.iter().take(20).cloned().collect::<Vec<_>>();
+    let result = IndustryDetailResult {
+        industry_code: "LIST2000".into(),
+        industry_name: "Very Long Industry Name Used To Verify Safe Truncation".into(),
+        change_pct: Some(1.25),
+        up_count: constituents.len(),
+        down_count: 0,
+        flat_count: 0,
+        valid_count: constituents.len(),
+        constituent_count: constituents.len(),
+        top_gainers: movers,
+        top_losers: Vec::new(),
+        constituents,
+        fetched_at: std::time::SystemTime::now(),
+        stale: false,
+    };
+    let mut state = IndustryDetailPageState {
+        industry_code: "LIST2000".into(),
+        industry_name: "Very Long Industry Name Used To Verify Safe Truncation".into(),
+        load_state: IndustryDetailLoadState::Loading,
+        request_generation: 1,
+        origin_focus: MainPanelFocus::Industry,
+        origin_selected_code: Some("LIST2000".into()),
+        origin_logical_index: Some(0),
+        detail_focus: IndustryDetailFocus::Constituents,
+        selected_constituent_code: None,
+        selected_constituent_index: None,
+        constituent_scroll_offset: 0,
+    };
+    state.replace_result(result, 10);
+    let mut app = App::with_theme(TuiIpcClient::new("/tmp/test.sock"), theme_name);
+    app.page = TuiPage::IndustryDetail;
+    app.industry_detail = Some(state);
+    app
+}
+
+fn detail_quotes(count: usize) -> Vec<crate::api::IndustryConstituentQuote> {
+    (0..count)
+        .map(|index| crate::api::IndustryConstituentQuote {
+            symbol: format!("SYM{index:02}"),
+            name: format!("Constituent {index} With An Extremely Long Company Name"),
+            last: 100.0 + index as f64,
+            change_rate: index as f64 / 10.0,
+        })
+        .collect()
+}
+
+fn render_detail(app: &crate::tui::app::App, width: u16, height: u16) -> ratatui::buffer::Buffer {
+    let backend = ratatui::backend::TestBackend::new(width, height);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| crate::tui::render::draw(frame, app))
+        .unwrap();
+    terminal.backend().buffer().clone()
+}
+
+fn rendered_text(buffer: &ratatui::buffer::Buffer) -> String {
+    buffer.content().iter().map(|cell| cell.symbol()).collect()
+}
+
+#[test]
+fn constituent_table_renders_columns_selection_footer_and_first_page() {
+    let app = industry_detail_test_app(crate::config::ThemeName::HighContrast, detail_quotes(40));
+    let buffer = render_detail(&app, 160, 60);
+    let text = rendered_text(&buffer);
+    for label in [
+        "Constituents",
+        "Symbol",
+        "Name",
+        "Last",
+        "Change %",
+        "SYM00",
+        "Tab Focus",
+        "↑/↓ Move",
+        "PgUp/PgDn Page",
+    ] {
+        assert!(text.contains(label), "missing {label:?} in {text}");
+    }
+    assert!(!text.contains("Extremely Long Company NameConstituent"));
+    assert!(buffer
+        .content()
+        .iter()
+        .any(|cell| cell.style().add_modifier.contains(Modifier::REVERSED)));
+}
+
+#[test]
+fn constituent_middle_and_final_pages_follow_scroll_state() {
+    let mut app =
+        industry_detail_test_app(crate::config::ThemeName::HighContrast, detail_quotes(40));
+    {
+        let state = app.industry_detail.as_mut().unwrap();
+        state.set_constituent_selection(Some(20), 8);
+    }
+    let middle = rendered_text(&render_detail(&app, 120, 42));
+    assert!(middle.contains("SYM20"));
+    assert!(!middle.contains("Constituent 0 With"));
+
+    {
+        let state = app.industry_detail.as_mut().unwrap();
+        state.set_constituent_selection(Some(39), 8);
+    }
+    let final_page = rendered_text(&render_detail(&app, 120, 42));
+    assert!(final_page.contains("SYM39"));
+    assert!(!final_page.contains("Constituent 0 With"));
+}
+
+#[test]
+fn focused_and_inactive_constituent_selection_are_distinct_and_theme_aware() {
+    for theme_name in [
+        crate::config::ThemeName::HighContrast,
+        crate::config::ThemeName::Classic,
+        crate::config::ThemeName::ColorblindSafe,
+    ] {
+        let mut app = industry_detail_test_app(theme_name, detail_quotes(3));
+        let focused = render_detail(&app, 100, 40);
+        assert!(focused
+            .content()
+            .iter()
+            .any(|cell| cell.style().add_modifier.contains(Modifier::REVERSED)));
+        let expected = app.theme().selection_marker_style().fg;
+        assert!(focused
+            .content()
+            .iter()
+            .any(|cell| cell.style().fg == expected));
+
+        app.industry_detail.as_mut().unwrap().detail_focus =
+            crate::tui::model::IndustryDetailFocus::TopMovers;
+        let inactive = render_detail(&app, 100, 40);
+        assert!(!inactive
+            .content()
+            .iter()
+            .any(|cell| cell.style().add_modifier.contains(Modifier::REVERSED)));
+        assert!(inactive
+            .content()
+            .iter()
+            .any(|cell| cell.style().fg == expected));
+    }
+}
+
+#[test]
+fn constituent_missing_values_and_empty_state_use_explicit_placeholders() {
+    let mut quotes = detail_quotes(1);
+    quotes[0].last = f64::NAN;
+    quotes[0].change_rate = f64::NAN;
+    let missing = rendered_text(&render_detail(
+        &industry_detail_test_app(crate::config::ThemeName::HighContrast, quotes),
+        100,
+        40,
+    ));
+    assert!(missing.matches("--").count() >= 2, "rendered={missing}");
+
+    let empty = rendered_text(&render_detail(
+        &industry_detail_test_app(crate::config::ThemeName::HighContrast, Vec::new()),
+        100,
+        40,
+    ));
+    assert!(empty.contains("No constituent securities returned for this industry"));
+}
+
+#[test]
+fn detail_render_is_safe_at_short_and_narrow_geometry() {
+    let app = industry_detail_test_app(crate::config::ThemeName::HighContrast, detail_quotes(30));
+    for (width, height) in [(160, 60), (80, 24), (30, 10), (10, 5), (1, 1)] {
+        let buffer = render_detail(&app, width, height);
+        assert_eq!(buffer.area.width, width);
+        assert_eq!(buffer.area.height, height);
+    }
 }

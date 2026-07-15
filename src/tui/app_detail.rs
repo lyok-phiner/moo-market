@@ -2,7 +2,7 @@ use std::sync::mpsc;
 
 use crate::{
     api::IndustryDetailResult,
-    tui::model::{IndustryDetailLoadState, IndustryDetailPageState, TuiPage},
+    tui::model::{IndustryDetailFocus, IndustryDetailLoadState, IndustryDetailPageState, TuiPage},
 };
 
 use super::App;
@@ -21,7 +21,6 @@ pub(super) enum IndustryDetailEvent {
     },
 }
 
-/// Spawn a background worker that loads industry detail and sends the result through the channel.
 pub(super) fn start_detail_worker(
     tx: mpsc::Sender<IndustryDetailEvent>,
     socket: String,
@@ -71,6 +70,10 @@ impl App {
             origin_focus,
             origin_selected_code: Some(code.clone()),
             origin_logical_index: logical_index,
+            detail_focus: IndustryDetailFocus::default(),
+            selected_constituent_code: None,
+            selected_constituent_index: None,
+            constituent_scroll_offset: 0,
         });
         self.page = TuiPage::IndustryDetail;
 
@@ -96,12 +99,9 @@ impl App {
                                 && state.industry_code == industry_code
                         });
                     if accept {
-                        eprintln!(
-                            "industry_detail loaded generation={} code={} constituents={}",
-                            generation, industry_code, result.constituent_count
-                        );
                         if let Some(state) = &mut self.industry_detail {
-                            state.load_state = IndustryDetailLoadState::Loaded(result);
+                            let visible = self.industry_constituent_visible_rows.get().max(1);
+                            state.replace_result(result, visible);
                         }
                         changed = true;
                     } else {
@@ -128,24 +128,41 @@ impl App {
                                 && state.industry_code == industry_code
                         });
                     if accept {
-                        eprintln!(
-                            "industry_detail failed generation={} code={} error={}",
-                            generation, industry_code, error
-                        );
                         if let Some(state) = &mut self.industry_detail {
                             state.load_state = IndustryDetailLoadState::Error(error);
+                            state.selected_constituent_code = None;
+                            state.selected_constituent_index = None;
+                            state.constituent_scroll_offset = 0;
                         }
                         changed = true;
-                    } else {
-                        eprintln!(
-                            "industry_detail failure discarded generation={} code={}",
-                            generation, industry_code,
-                        );
                     }
                 }
             }
         }
         changed
+    }
+
+    pub(super) fn toggle_detail_focus(&mut self) {
+        if let Some(state) = &mut self.industry_detail {
+            state.detail_focus = match state.detail_focus {
+                IndustryDetailFocus::TopMovers => IndustryDetailFocus::Constituents,
+                IndustryDetailFocus::Constituents => IndustryDetailFocus::TopMovers,
+            };
+        }
+    }
+
+    pub(super) fn move_constituent_selection(&mut self, delta: isize) {
+        let visible = self.industry_constituent_visible_rows.get().max(1);
+        if let Some(state) = &mut self.industry_detail {
+            state.move_constituent_selection(delta, visible);
+        }
+    }
+
+    pub(super) fn page_constituent_selection(&mut self, direction: isize) {
+        let visible = self.industry_constituent_visible_rows.get().max(1);
+        if let Some(state) = &mut self.industry_detail {
+            state.move_constituent_selection(direction * visible as isize, visible);
+        }
     }
 
     pub(super) fn restore_dashboard_from_detail(&mut self) {

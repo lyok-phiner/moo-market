@@ -144,24 +144,6 @@ pub enum TuiPage {
     IndustryDetail,
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub enum IndustryDetailLoadState {
-    Loading,
-    Loaded(crate::api::IndustryDetailResult),
-    Error(String),
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct IndustryDetailPageState {
-    pub industry_code: String,
-    pub industry_name: String,
-    pub load_state: IndustryDetailLoadState,
-    pub request_generation: u64,
-    pub origin_focus: MainPanelFocus,
-    pub origin_selected_code: Option<String>,
-    pub origin_logical_index: Option<usize>,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct WatchlistContext {
     active_focus: WatchlistFocus,

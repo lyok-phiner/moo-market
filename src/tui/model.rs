@@ -2,16 +2,20 @@
 mod model_build;
 #[path = "model_format.rs"]
 mod model_format;
+#[path = "model_industry_detail.rs"]
+mod model_industry_detail;
 #[path = "model_types.rs"]
 mod model_types;
 
 pub use model_build::{build_loaded_model, build_status_summary, data_state_summary};
+pub use model_industry_detail::{
+    IndustryDetailFocus, IndustryDetailLoadState, IndustryDetailPageState,
+};
 pub use model_types::{
     build_group_picker, max_detail_scroll_offset, CandleDetailRow, DataState, DetailScroll,
-    GroupPickerItem, GroupPickerState, IndustryDetailLoadState, IndustryDetailPageState,
-    LiveRowState, LoadedViewModel, MainPanelFocus, SelectedSymbolDetail, StatusSummary, TuiPage,
-    TuiSecondaryFeedDetail, WatchlistContext, WatchlistFocus, WatchlistSelection,
-    WatchlistTableRow,
+    GroupPickerItem, GroupPickerState, LiveRowState, LoadedViewModel, MainPanelFocus,
+    SelectedSymbolDetail, StatusSummary, TuiPage, TuiSecondaryFeedDetail, WatchlistContext,
+    WatchlistFocus, WatchlistSelection, WatchlistTableRow,
 };
 
 #[cfg(test)]

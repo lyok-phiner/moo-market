@@ -75,8 +75,9 @@ pub struct IndustryDetailResult {
     pub stale: bool,
 }
 
-/// Classify a list of constituent quotes into top gainers (positive, descending, max 5)
-/// and top losers (negative, ascending from worst, max 5).
+/// Classify constituent quotes into top gainers (positive, descending, max 20)
+/// and top losers (negative, ascending from worst, max 20). The full constituent
+/// table preserves the backend order and does not use this sorted view.
 pub fn classify_constituents(
     quotes: &[IndustryConstituentQuote],
 ) -> (Vec<IndustryConstituentQuote>, Vec<IndustryConstituentQuote>) {

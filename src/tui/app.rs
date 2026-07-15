@@ -83,6 +83,7 @@ pub struct App {
     show_help: bool,
     detail_scroll: DetailScroll,
     detail_visible_body_rows: std::cell::Cell<usize>,
+    industry_constituent_visible_rows: std::cell::Cell<usize>,
     watchlist_context: WatchlistContext,
     current_group: Option<String>,
     group_picker: Option<GroupPickerState>,
@@ -281,6 +282,9 @@ impl App {
     pub fn set_detail_visible_body_rows(&self, rows: usize) {
         self.detail_visible_body_rows.set(rows);
     }
+    pub fn set_industry_constituent_visible_rows(&self, rows: usize) {
+        self.industry_constituent_visible_rows.set(rows);
+    }
     pub fn selected(&self) -> usize {
         self.watchlist_context.selected_index()
     }
@@ -341,6 +345,9 @@ impl App {
 #[cfg(test)]
 #[path = "app_group_picker_tests.rs"]
 mod app_group_picker_tests;
+#[cfg(test)]
+#[path = "app_industry_detail_tests.rs"]
+mod app_industry_detail_tests;
 #[cfg(test)]
 #[path = "app_live_tests.rs"]
 mod app_live_tests;

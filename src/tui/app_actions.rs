@@ -13,12 +13,27 @@ fn format_security(security: &crate::Security) -> String {
 }
 
 impl App {
+    fn apply_industry_detail_action(&mut self, action: Action) -> bool {
+        use crate::tui::model::IndustryDetailFocus;
+        let constituents_focused = self
+            .industry_detail
+            .as_ref()
+            .is_some_and(|state| state.detail_focus == IndustryDetailFocus::Constituents);
+        match action {
+            Action::Quit | Action::Back => self.restore_dashboard_from_detail(),
+            Action::TogglePanelFocus => self.toggle_detail_focus(),
+            Action::MoveUp if constituents_focused => self.move_constituent_selection(-1),
+            Action::MoveDown if constituents_focused => self.move_constituent_selection(1),
+            Action::MovePageUp if constituents_focused => self.page_constituent_selection(-1),
+            Action::MovePageDown if constituents_focused => self.page_constituent_selection(1),
+            _ => {}
+        }
+        false
+    }
+
     pub fn apply(&mut self, action: Action) -> bool {
-        if self.page != TuiPage::Dashboard {
-            match action {
-                Action::Quit | Action::ToggleHelp => {}
-                _ => return false,
-            }
+        if self.page == TuiPage::IndustryDetail {
+            return self.apply_industry_detail_action(action);
         }
         if self.main_panel_focus == MainPanelFocus::DetailPanel
             && self.apply_detail_scroll_action(&action)
@@ -26,13 +41,8 @@ impl App {
             return false;
         }
         match action {
-            Action::Quit => {
-                if self.page != TuiPage::Dashboard {
-                    self.restore_dashboard_from_detail();
-                    return false;
-                }
-                true
-            }
+            Action::Quit => true,
+            Action::Back => false,
             Action::Reload => {
                 self.reload();
                 false

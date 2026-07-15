@@ -55,6 +55,7 @@ impl App {
             show_help: false,
             detail_scroll: DetailScroll::default(),
             detail_visible_body_rows: std::cell::Cell::new(0),
+            industry_constituent_visible_rows: std::cell::Cell::new(0),
             watchlist_context: WatchlistContext::default(),
             current_group: None,
             group_picker: None,
