@@ -127,6 +127,7 @@ pub struct App {
     pub selected_industry_code: Option<String>,
     pub page: TuiPage,
     pub industry_detail: Option<IndustryDetailPageState>,
+    industry_detail_last_good: std::collections::HashMap<String, crate::IndustryDetailResult>,
     detail_request_generation: u64,
     detail_tx: ::std::sync::mpsc::Sender<app_detail::IndustryDetailEvent>,
     detail_rx: ::std::sync::mpsc::Receiver<app_detail::IndustryDetailEvent>,
@@ -262,6 +263,7 @@ impl App {
             self.refresh_period_rank_if_due();
             self.refresh_market_breadth_if_due();
             self.refresh_us_industry_if_due();
+            self.refresh_industry_detail_if_due();
         }
     }
     pub fn show_status(&self) -> bool {

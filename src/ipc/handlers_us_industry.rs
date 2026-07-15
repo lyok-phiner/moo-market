@@ -33,6 +33,7 @@ pub(crate) async fn handle_get_industry_detail(
     service: &DaemonService,
     request_id: Option<u64>,
     industry_code: String,
+    force_refresh: bool,
 ) -> Result<(), MooError> {
     let trimmed = industry_code.trim().to_string();
     if trimmed.is_empty() {
@@ -44,7 +45,7 @@ pub(crate) async fn handle_get_industry_detail(
             .await
             .map_err(|_| MooError::Internal("outbound channel closed".into()));
     }
-    match service.get_industry_detail(&trimmed).await {
+    match service.get_industry_detail(&trimmed, force_refresh).await {
         Ok(result) => outbound
             .send(IpcMessage::Response(IpcResponse::IndustryDetailResult {
                 request_id,

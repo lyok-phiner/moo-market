@@ -98,6 +98,7 @@ impl App {
             selected_industry_code: None,
             page: TuiPage::Dashboard,
             industry_detail: None,
+            industry_detail_last_good: std::collections::HashMap::new(),
             detail_request_generation: 0,
             detail_tx,
             detail_rx,

@@ -46,6 +46,7 @@ pub struct DaemonService {
     pub(super) timeline_unsub_delay: Duration,
     pub(super) kline_unsub_delay: Duration,
     pub(super) us_industry_monitor: UsIndustryMonitor,
+    pub(super) industry_detail_cache: crate::daemon::industry_detail_cache::IndustryDetailCache,
     pub(super) opend_status: Arc<Mutex<OpenDConnectionStatus>>,
     pub(super) watchlist_reorder_lock: Mutex<()>,
     pub(super) watchlist_membership:
@@ -318,6 +319,8 @@ impl DaemonService {
             kline_unsub_delay,
             timeline_unsub_delay,
             us_industry_monitor: UsIndustryMonitor::new(),
+            industry_detail_cache:
+                crate::daemon::industry_detail_cache::IndustryDetailCache::default(),
             opend_status: Arc::new(Mutex::new(OpenDConnectionStatus::default())),
             watchlist_reorder_lock: Mutex::new(()),
             watchlist_membership: Mutex::new(

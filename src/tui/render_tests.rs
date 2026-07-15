@@ -214,6 +214,9 @@ fn industry_detail_page_renders_20_gainers_and_20_losers_at_normal_geometry() {
         constituents: Vec::new(),
         fetched_at: std::time::SystemTime::now(),
         stale: false,
+        refresh_error: None,
+        cache_hit: false,
+        connection_generation: 0,
     };
     let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
     app.page = TuiPage::IndustryDetail;
@@ -229,6 +232,12 @@ fn industry_detail_page_renders_20_gainers_and_20_losers_at_normal_geometry() {
         selected_constituent_code: None,
         selected_constituent_index: None,
         constituent_scroll_offset: 0,
+        is_refreshing: false,
+        refresh_reason: None,
+        last_refresh_started_at: None,
+        last_refresh_completed_at: None,
+        next_refresh_at: None,
+        active_connection_generation: 0,
     });
     let backend = ratatui::backend::TestBackend::new(160, 60);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
@@ -281,6 +290,9 @@ fn industry_detail_test_app(
         constituents,
         fetched_at: std::time::SystemTime::now(),
         stale: false,
+        refresh_error: None,
+        cache_hit: false,
+        connection_generation: 0,
     };
     let mut state = IndustryDetailPageState {
         industry_code: "LIST2000".into(),
@@ -294,6 +306,12 @@ fn industry_detail_test_app(
         selected_constituent_code: None,
         selected_constituent_index: None,
         constituent_scroll_offset: 0,
+        is_refreshing: false,
+        refresh_reason: None,
+        last_refresh_started_at: None,
+        last_refresh_completed_at: None,
+        next_refresh_at: None,
+        active_connection_generation: 0,
     };
     state.replace_result(result, 10);
     let mut app = App::with_theme(TuiIpcClient::new("/tmp/test.sock"), theme_name);
@@ -432,5 +450,54 @@ fn detail_render_is_safe_at_short_and_narrow_geometry() {
         let buffer = render_detail(&app, width, height);
         assert_eq!(buffer.area.width, width);
         assert_eq!(buffer.area.height, height);
+    }
+}
+
+#[test]
+fn industry_detail_refreshing_stale_and_error_metadata_render_with_data() {
+    let mut app =
+        industry_detail_test_app(crate::config::ThemeName::HighContrast, detail_quotes(30));
+    {
+        let state = app.industry_detail.as_mut().unwrap();
+        state.is_refreshing = true;
+        let crate::tui::model::IndustryDetailLoadState::Loaded(result) = &mut state.load_state
+        else {
+            panic!()
+        };
+        result.stale = true;
+        result.refresh_error = Some("temporary refresh failure".into());
+    }
+    let text = rendered_text(&render_detail(&app, 160, 60));
+    assert!(text.contains("Refreshing..."));
+    assert!(text.contains("STALE"));
+    assert!(text.contains("temporary refresh failure"));
+    assert!(text.contains("Last Updated"));
+    assert!(text.contains("SYM00"));
+    assert!(text.contains("d Refresh"));
+}
+
+#[test]
+fn stale_and_refresh_indicators_are_theme_aware_and_safe_when_narrow() {
+    for theme_name in [
+        crate::config::ThemeName::HighContrast,
+        crate::config::ThemeName::Classic,
+        crate::config::ThemeName::ColorblindSafe,
+    ] {
+        let mut app = industry_detail_test_app(theme_name, detail_quotes(5));
+        let state = app.industry_detail.as_mut().unwrap();
+        state.is_refreshing = true;
+        let crate::tui::model::IndustryDetailLoadState::Loaded(result) = &mut state.load_state
+        else {
+            panic!()
+        };
+        result.stale = true;
+        result.refresh_error = Some("x".repeat(300));
+        let buffer = render_detail(&app, 100, 30);
+        let text = rendered_text(&buffer);
+        assert!(text.contains("STALE"));
+        assert!(buffer
+            .content()
+            .iter()
+            .any(|cell| cell.style().fg == app.theme().warning_style().fg));
     }
 }

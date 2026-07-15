@@ -26,6 +26,7 @@ impl App {
             Action::MoveDown if constituents_focused => self.move_constituent_selection(1),
             Action::MovePageUp if constituents_focused => self.page_constituent_selection(-1),
             Action::MovePageDown if constituents_focused => self.page_constituent_selection(1),
+            Action::ToggleDetail => self.refresh_industry_detail_manual(),
             _ => {}
         }
         false

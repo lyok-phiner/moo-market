@@ -137,6 +137,7 @@ impl App {
                 self.live_event_diagnostics.record_connected();
                 let mut changed = self.clear_live_update_error();
                 changed |= self.membership_reconnect();
+                self.handle_industry_detail_reconnect();
                 // Resync request/response state immediately; do not wait for a
                 // future push after a stream reconnect.
                 self.refresh_core_quotes();

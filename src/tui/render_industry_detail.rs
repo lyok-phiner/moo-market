@@ -58,11 +58,24 @@ fn render_loaded(frame: &mut Frame<'_>, app: &App, area: Rect, result: &Industry
     render_header(frame, app, chunks[0], chunks[1], result);
     render_top_movers(frame, app, chunks[2], result);
     render_constituents(frame, app, chunks[3], result);
-    frame.render_widget(
-        Paragraph::new("Esc/q Back  Tab Focus  ↑/↓ Move  PgUp/PgDn Page")
-            .style(app.theme().secondary_text_style()),
-        chunks[4],
-    );
+    let state = app.industry_detail.as_ref().expect("loaded detail state");
+    let mut footer = "Esc/q Back  Tab Focus  ↑/↓ Move  PgUp/PgDn Page  d Refresh".to_string();
+    if state.is_refreshing {
+        footer.push_str("  Refreshing...");
+    }
+    if result.stale {
+        footer.push_str("  STALE");
+    }
+    if let Some(error) = &result.refresh_error {
+        footer.push_str("  ");
+        footer.push_str(&truncate_name(error, 80));
+    }
+    let footer_style = if result.stale {
+        app.theme().warning_style()
+    } else {
+        app.theme().secondary_text_style()
+    };
+    frame.render_widget(Paragraph::new(footer).style(footer_style), chunks[4]);
 }
 
 fn detail_layout(area: Rect) -> std::rc::Rc<[Rect]> {
@@ -93,10 +106,11 @@ fn render_header(
     result: &IndustryDetailResult,
 ) {
     let change = format_optional_change(result.change_pct);
+    let stale = if result.stale { "  STALE" } else { "" };
     frame.render_widget(
         Paragraph::new(format!(
-            "{}  [{}]  {}",
-            result.industry_name, result.industry_code, change
+            "{}  [{}]  {}{}",
+            result.industry_name, result.industry_code, change, stale
         ))
         .style(app.theme().change_style(result.change_pct)),
         header_area,

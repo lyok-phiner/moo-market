@@ -1,13 +1,22 @@
-use std::sync::mpsc;
+use std::{
+    sync::mpsc,
+    time::{Duration, Instant},
+};
 
 use crate::{
     api::IndustryDetailResult,
-    tui::model::{IndustryDetailFocus, IndustryDetailLoadState, IndustryDetailPageState, TuiPage},
+    tui::model::{
+        IndustryDetailFocus, IndustryDetailLoadState, IndustryDetailPageState,
+        IndustryDetailRefreshReason, TuiPage,
+    },
 };
 
 use super::App;
 
+pub(super) const INDUSTRY_DETAIL_REFRESH_INTERVAL: Duration = Duration::from_secs(7);
+
 #[derive(Debug, Clone)]
+#[allow(clippy::large_enum_variant)]
 pub(super) enum IndustryDetailEvent {
     Loaded {
         generation: u64,
@@ -26,22 +35,25 @@ pub(super) fn start_detail_worker(
     socket: String,
     industry_code: String,
     generation: u64,
+    force_refresh: bool,
 ) {
     std::thread::spawn(move || {
-        let event =
-            match crate::tui::ipc_us_industry::load_industry_detail(&socket, industry_code.clone())
-            {
-                Ok(result) => IndustryDetailEvent::Loaded {
-                    generation,
-                    industry_code,
-                    result,
-                },
-                Err(error) => IndustryDetailEvent::Failed {
-                    generation,
-                    industry_code,
-                    error,
-                },
-            };
+        let event = match crate::tui::ipc_us_industry::load_industry_detail(
+            &socket,
+            industry_code.clone(),
+            force_refresh,
+        ) {
+            Ok(result) => IndustryDetailEvent::Loaded {
+                generation,
+                industry_code,
+                result,
+            },
+            Err(error) => IndustryDetailEvent::Failed {
+                generation,
+                industry_code,
+                error,
+            },
+        };
         let _ = tx.send(event);
     });
 }
@@ -49,97 +61,186 @@ pub(super) fn start_detail_worker(
 impl App {
     pub(super) fn open_industry_detail(&mut self) {
         let code = match self.selected_industry_code.clone() {
-            Some(c) => c,
+            Some(code) => code,
             None => return,
         };
         let name = self
             .industry_selected_entry()
-            .map(|e| e.plate_name.clone())
+            .map(|entry| entry.plate_name.clone())
             .unwrap_or_else(|| code.clone());
         let logical_index = self.industry_selected_index();
         let origin_focus = self.main_panel_focus;
-
-        self.detail_request_generation += 1;
-        let generation = self.detail_request_generation;
-
+        self.page = TuiPage::IndustryDetail;
+        let cached = self.industry_detail_last_good.get(&code).cloned();
         self.industry_detail = Some(IndustryDetailPageState {
-            industry_code: code.clone(),
+            industry_code: code,
             industry_name: name,
-            load_state: IndustryDetailLoadState::Loading,
-            request_generation: generation,
+            load_state: cached
+                .map(IndustryDetailLoadState::Loaded)
+                .unwrap_or(IndustryDetailLoadState::Loading),
+            request_generation: 0,
             origin_focus,
-            origin_selected_code: Some(code.clone()),
+            origin_selected_code: self.selected_industry_code.clone(),
             origin_logical_index: logical_index,
             detail_focus: IndustryDetailFocus::default(),
             selected_constituent_code: None,
             selected_constituent_index: None,
             constituent_scroll_offset: 0,
+            is_refreshing: false,
+            refresh_reason: None,
+            last_refresh_started_at: None,
+            last_refresh_completed_at: None,
+            next_refresh_at: None,
+            active_connection_generation: 0,
         });
-        self.page = TuiPage::IndustryDetail;
+        let force_refresh = self
+            .industry_detail
+            .as_ref()
+            .is_some_and(|state| matches!(state.load_state, IndustryDetailLoadState::Loaded(_)));
+        self.start_industry_detail_request(IndustryDetailRefreshReason::Initial, force_refresh);
+    }
 
-        let socket = self.client.socket_path().to_string();
-        let gen = generation;
-        let code_for_thread = code.clone();
-        start_detail_worker(self.detail_tx.clone(), socket, code_for_thread, gen);
+    pub(super) fn refresh_industry_detail_manual(&mut self) {
+        self.start_industry_detail_request(IndustryDetailRefreshReason::Manual, true);
+    }
+
+    pub(super) fn refresh_industry_detail_if_due(&mut self) {
+        let due = self.page == TuiPage::IndustryDetail
+            && self.industry_detail.as_ref().is_some_and(|state| {
+                !state.is_refreshing
+                    && state
+                        .next_refresh_at
+                        .is_some_and(|deadline| Instant::now() >= deadline)
+            });
+        if due {
+            self.start_industry_detail_request(IndustryDetailRefreshReason::Automatic, true);
+        }
+    }
+
+    fn start_industry_detail_request(
+        &mut self,
+        reason: IndustryDetailRefreshReason,
+        force_refresh: bool,
+    ) {
+        let Some(state) = &mut self.industry_detail else {
+            return;
+        };
+        if self.page != TuiPage::IndustryDetail || state.is_refreshing {
+            return;
+        }
+        self.detail_request_generation = self.detail_request_generation.saturating_add(1);
+        let generation = self.detail_request_generation;
+        let connection_generation = self
+            .daemon_status
+            .as_ref()
+            .map_or(0, |status| status.opend.generation);
+        state.request_generation = generation;
+        state.is_refreshing = true;
+        state.refresh_reason = Some(reason);
+        state.last_refresh_started_at = Some(Instant::now());
+        state.next_refresh_at = None;
+        state.active_connection_generation = connection_generation;
+        start_detail_worker(
+            self.detail_tx.clone(),
+            self.client.socket_path().to_string(),
+            state.industry_code.clone(),
+            generation,
+            force_refresh,
+        );
     }
 
     pub(super) fn drain_industry_detail_events(&mut self) -> bool {
         let mut changed = false;
         while let Ok(event) = self.detail_rx.try_recv() {
-            let is_current = self.page == TuiPage::IndustryDetail;
-            match event {
+            let (generation, industry_code) = match &event {
                 IndustryDetailEvent::Loaded {
                     generation,
                     industry_code,
-                    result,
-                } => {
-                    let accept = is_current
-                        && self.industry_detail.as_ref().is_some_and(|state| {
-                            state.request_generation == generation
-                                && state.industry_code == industry_code
-                        });
-                    if accept {
-                        if let Some(state) = &mut self.industry_detail {
-                            let visible = self.industry_constituent_visible_rows.get().max(1);
-                            state.replace_result(result, visible);
-                        }
-                        changed = true;
-                    } else {
-                        eprintln!(
-                            "industry_detail discard_reason={} generation={} code={}",
-                            if !is_current {
-                                "page_closed"
-                            } else {
-                                "stale_generation"
-                            },
-                            generation,
-                            industry_code,
-                        );
-                    }
+                    ..
                 }
-                IndustryDetailEvent::Failed {
+                | IndustryDetailEvent::Failed {
                     generation,
                     industry_code,
-                    error,
-                } => {
-                    let accept = is_current
-                        && self.industry_detail.as_ref().is_some_and(|state| {
-                            state.request_generation == generation
-                                && state.industry_code == industry_code
-                        });
-                    if accept {
-                        if let Some(state) = &mut self.industry_detail {
-                            state.load_state = IndustryDetailLoadState::Error(error);
-                            state.selected_constituent_code = None;
-                            state.selected_constituent_index = None;
-                            state.constituent_scroll_offset = 0;
-                        }
-                        changed = true;
+                    ..
+                } => (*generation, industry_code.as_str()),
+            };
+            let current_connection_generation = self
+                .daemon_status
+                .as_ref()
+                .map_or(0, |status| status.opend.generation);
+            let accept = self.page == TuiPage::IndustryDetail
+                && self.industry_detail.as_ref().is_some_and(|state| {
+                    state.request_generation == generation
+                        && state.industry_code == industry_code
+                        && (state.active_connection_generation == 0
+                            || current_connection_generation == 0
+                            || state.active_connection_generation == current_connection_generation)
+                });
+            if !accept {
+                tracing::debug!(
+                    industry_code,
+                    generation,
+                    discard_reason = "page_code_generation_or_connection_fence",
+                    "industry detail event discarded"
+                );
+                continue;
+            }
+            let now = Instant::now();
+            match event {
+                IndustryDetailEvent::Loaded { result, .. } => {
+                    if !result.stale {
+                        self.industry_detail_last_good
+                            .insert(result.industry_code.clone(), result.clone());
                     }
+                    if let Some(state) = &mut self.industry_detail {
+                        let visible = self.industry_constituent_visible_rows.get().max(1);
+                        state.replace_result(result, visible);
+                        state.is_refreshing = false;
+                        state.refresh_reason = None;
+                        state.last_refresh_completed_at = Some(now);
+                        state.next_refresh_at = Some(now + INDUSTRY_DETAIL_REFRESH_INTERVAL);
+                    }
+                    changed = true;
+                }
+                IndustryDetailEvent::Failed { error, .. } => {
+                    if let Some(state) = &mut self.industry_detail {
+                        state.is_refreshing = false;
+                        state.refresh_reason = None;
+                        state.last_refresh_completed_at = Some(now);
+                        state.next_refresh_at = Some(now + INDUSTRY_DETAIL_REFRESH_INTERVAL);
+                        match &mut state.load_state {
+                            IndustryDetailLoadState::Loaded(result) => {
+                                result.stale = true;
+                                result.refresh_error = Some(bounded_refresh_error(&error));
+                            }
+                            IndustryDetailLoadState::Loading
+                            | IndustryDetailLoadState::Error(_) => {
+                                state.load_state = IndustryDetailLoadState::Error(error);
+                                state.selected_constituent_code = None;
+                                state.selected_constituent_index = None;
+                                state.constituent_scroll_offset = 0;
+                            }
+                        }
+                    }
+                    changed = true;
                 }
             }
         }
         changed
+    }
+
+    pub(super) fn handle_industry_detail_reconnect(&mut self) {
+        let Some(state) = &mut self.industry_detail else {
+            return;
+        };
+        if self.page != TuiPage::IndustryDetail {
+            return;
+        }
+        if state.is_refreshing {
+            state.is_refreshing = false;
+            state.refresh_reason = None;
+            state.next_refresh_at = Some(Instant::now());
+        }
     }
 
     pub(super) fn toggle_detail_focus(&mut self) {
@@ -181,12 +282,15 @@ impl App {
             self.main_panel_focus = focus;
             let entries = self.flattened_industry_entries();
             if let Some(ref restore_code) = code {
-                if entries.iter().any(|e| e.plate.code == *restore_code) {
+                if entries
+                    .iter()
+                    .any(|entry| entry.plate.code == *restore_code)
+                {
                     self.selected_industry_code = code;
-                } else if let Some(idx) = index {
-                    let clamped = idx.min(entries.len().saturating_sub(1));
+                } else if let Some(index) = index {
+                    let clamped = index.min(entries.len().saturating_sub(1));
                     self.selected_industry_code =
-                        entries.get(clamped).map(|e| e.plate.code.clone());
+                        entries.get(clamped).map(|entry| entry.plate.code.clone());
                 } else if let Some(first) = entries.first() {
                     self.selected_industry_code = Some(first.plate.code.clone());
                 }
@@ -199,4 +303,9 @@ impl App {
     pub fn industry_detail_state(&self) -> Option<&IndustryDetailPageState> {
         self.industry_detail.as_ref()
     }
+}
+
+fn bounded_refresh_error(error: &str) -> String {
+    const MAX: usize = 160;
+    error.chars().take(MAX).collect()
 }

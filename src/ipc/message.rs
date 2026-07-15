@@ -172,6 +172,8 @@ pub enum IpcRequest {
     GetIndustryDetail {
         request_id: Option<u64>,
         industry_code: String,
+        #[serde(default)]
+        force_refresh: bool,
     },
     GetMarketBreadth {
         request_id: Option<u64>,

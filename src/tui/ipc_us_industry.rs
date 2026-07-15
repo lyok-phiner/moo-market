@@ -33,6 +33,7 @@ pub fn build_us_industry_movers_request() -> IpcRequest {
 pub fn load_industry_detail(
     socket_path: &str,
     industry_code: String,
+    force_refresh: bool,
 ) -> Result<IndustryDetailResult, String> {
     let codec = crate::JsonIpcCodec;
     with_ipc_runtime(|rt| {
@@ -43,6 +44,7 @@ pub fn load_industry_detail(
                 IpcRequest::GetIndustryDetail {
                     request_id: Some(3005),
                     industry_code,
+                    force_refresh,
                 },
             )
             .await?

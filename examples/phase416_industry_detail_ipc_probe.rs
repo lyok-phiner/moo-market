@@ -19,7 +19,7 @@ fn main() {
         .cloned()
         .unwrap_or_else(|| "US.BK2002".to_string());
 
-    match load_industry_detail(&socket_path, industry_code.clone()) {
+    match load_industry_detail(&socket_path, industry_code.clone(), false) {
         Ok(result) => {
             println!("industry_code: {}", result.industry_code);
             println!("full_name: {}", result.industry_name);

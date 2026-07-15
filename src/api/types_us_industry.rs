@@ -73,6 +73,12 @@ pub struct IndustryDetailResult {
     pub constituents: Vec<IndustryConstituentQuote>,
     pub fetched_at: SystemTime,
     pub stale: bool,
+    #[serde(default)]
+    pub refresh_error: Option<String>,
+    #[serde(default)]
+    pub cache_hit: bool,
+    #[serde(default)]
+    pub connection_generation: u64,
 }
 
 /// Classify constituent quotes into top gainers (positive, descending, max 20)
@@ -172,6 +178,9 @@ mod tests {
             constituents: Vec::new(),
             fetched_at: std::time::SystemTime::now(),
             stale: false,
+            refresh_error: None,
+            cache_hit: false,
+            connection_generation: 0,
         };
         let json = serde_json::to_string(&result).unwrap();
         let decoded: IndustryDetailResult = serde_json::from_str(&json).unwrap();
@@ -181,5 +190,9 @@ mod tests {
         assert_eq!(decoded.top_losers[19].symbol, "L19");
         assert_eq!(decoded.top_gainers[0].symbol, "G00");
         assert_eq!(decoded.top_losers[0].symbol, "L00");
+        assert!(!decoded.stale);
+        assert_eq!(decoded.refresh_error, None);
+        assert!(!decoded.cache_hit);
+        assert_eq!(decoded.connection_generation, 0);
     }
 }

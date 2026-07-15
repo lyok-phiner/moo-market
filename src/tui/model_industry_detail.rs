@@ -6,10 +6,18 @@ pub enum IndustryDetailFocus {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[allow(clippy::large_enum_variant)]
 pub enum IndustryDetailLoadState {
     Loading,
     Loaded(crate::api::IndustryDetailResult),
     Error(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IndustryDetailRefreshReason {
+    Initial,
+    Manual,
+    Automatic,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -25,6 +33,12 @@ pub struct IndustryDetailPageState {
     pub selected_constituent_code: Option<String>,
     pub selected_constituent_index: Option<usize>,
     pub constituent_scroll_offset: usize,
+    pub is_refreshing: bool,
+    pub refresh_reason: Option<IndustryDetailRefreshReason>,
+    pub last_refresh_started_at: Option<std::time::Instant>,
+    pub last_refresh_completed_at: Option<std::time::Instant>,
+    pub next_refresh_at: Option<std::time::Instant>,
+    pub active_connection_generation: u64,
 }
 
 impl IndustryDetailPageState {

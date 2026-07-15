@@ -435,12 +435,14 @@ pub(crate) async fn handle_request(
         IpcRequest::GetIndustryDetail {
             request_id,
             industry_code,
+            force_refresh,
         } => {
             crate::ipc::handlers_us_industry::handle_get_industry_detail(
                 outbound,
                 service,
                 request_id,
                 industry_code,
+                force_refresh,
             )
             .await
         }

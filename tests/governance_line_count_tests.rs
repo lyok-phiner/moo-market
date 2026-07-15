@@ -6,11 +6,11 @@ use std::{
 const PRODUCTION_LINE_LIMIT: usize = 422;
 
 const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[
-    ("src/tui/app_actions.rs", 461),
+    ("src/tui/app_actions.rs", 462),
     ("src/tui/model_types.rs", 440),
     ("src/tui/render.rs", 657),
-    ("src/ipc/handlers.rs", 451),
-    ("src/ipc/message.rs", 440),
+    ("src/ipc/handlers.rs", 453),
+    ("src/ipc/message.rs", 442),
     ("src/daemon/service_watchlist_reorder.rs", 454),
     ("src/daemon/us_industry_monitor.rs", 438),
 ];

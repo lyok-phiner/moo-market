@@ -16,6 +16,34 @@ impl DaemonService {
     pub async fn get_industry_detail(
         &self,
         industry_code: &str,
+        force_refresh: bool,
+    ) -> Result<IndustryDetailResult, MooError> {
+        let connection_generation = self.opend_status().await.generation;
+        let started = std::time::Instant::now();
+        let (result, outcome) = self
+            .industry_detail_cache
+            .get_or_load(industry_code, force_refresh, connection_generation, || {
+                self.load_industry_detail(industry_code)
+            })
+            .await?;
+        tracing::info!(
+            industry_code,
+            connection_generation,
+            cache_hit = result.cache_hit,
+            cache_state = ?outcome.state,
+            stale = result.stale,
+            refresh_reason = if force_refresh { "forced" } else { "load" },
+            refresh_duration_ms = started.elapsed().as_millis(),
+            request_count = if result.cache_hit { 0 } else { 2 },
+            coalesced = outcome.coalesced,
+            "industry detail request completed"
+        );
+        Ok(result)
+    }
+
+    async fn load_industry_detail(
+        &self,
+        industry_code: &str,
     ) -> Result<IndustryDetailResult, MooError> {
         let industry_name = self
             .resolve_industry_name(industry_code)
@@ -77,6 +105,9 @@ impl DaemonService {
             constituents: quotes,
             fetched_at: std::time::SystemTime::now(),
             stale: false,
+            refresh_error: None,
+            cache_hit: false,
+            connection_generation: self.opend_status().await.generation,
         })
     }
 

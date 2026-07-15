@@ -31,6 +31,9 @@ fn result(symbols: &[&str]) -> IndustryDetailResult {
         constituents: symbols.iter().map(|symbol| quote(symbol)).collect(),
         fetched_at: std::time::SystemTime::now(),
         stale: false,
+        refresh_error: None,
+        cache_hit: false,
+        connection_generation: 0,
     }
 }
 
@@ -47,6 +50,12 @@ fn detail_state(symbols: &[&str]) -> IndustryDetailPageState {
         selected_constituent_code: None,
         selected_constituent_index: None,
         constituent_scroll_offset: 0,
+        is_refreshing: false,
+        refresh_reason: None,
+        last_refresh_started_at: None,
+        last_refresh_completed_at: None,
+        next_refresh_at: None,
+        active_connection_generation: 0,
     };
     state.replace_result(result(symbols), 4);
     state
@@ -211,10 +220,9 @@ fn replacement_preserves_code_then_falls_back_to_old_index_and_empty_clears() {
 }
 
 #[test]
-fn detail_back_keys_restore_dashboard_while_enter_and_d_are_no_ops() {
+fn detail_back_keys_restore_dashboard_and_dashboard_q_still_exits() {
     let mut app = detail_app(&["A", "B"]);
     app.apply(Action::EnterIndustryDetail);
-    app.apply(Action::ToggleDetail);
     assert_eq!(app.page, TuiPage::IndustryDetail);
     app.apply(Action::Back);
     assert_eq!(app.page, TuiPage::Dashboard);
@@ -225,4 +233,125 @@ fn detail_back_keys_restore_dashboard_while_enter_and_d_are_no_ops() {
 
     let mut dashboard = App::new(TuiIpcClient::new("/tmp/test.sock"));
     assert!(dashboard.apply(Action::Quit));
+}
+
+#[test]
+fn manual_and_automatic_refresh_keep_loaded_data_and_coalesce_while_in_flight() {
+    let mut app = detail_app(&["A", "B"]);
+    app.apply(Action::ToggleDetail);
+    let state = app.industry_detail.as_ref().unwrap();
+    assert!(state.is_refreshing);
+    assert!(matches!(
+        state.load_state,
+        IndustryDetailLoadState::Loaded(_)
+    ));
+    let generation = state.request_generation;
+    app.apply(Action::ToggleDetail);
+    app.refresh_industry_detail_if_due();
+    assert_eq!(
+        app.industry_detail.as_ref().unwrap().request_generation,
+        generation
+    );
+}
+
+#[test]
+fn accepted_success_clears_refresh_and_preserves_selection() {
+    let mut app = detail_app(&["A", "B", "C"]);
+    app.industry_detail
+        .as_mut()
+        .unwrap()
+        .set_constituent_selection(Some(1), 2);
+    app.apply(Action::ToggleDetail);
+    let generation = app.industry_detail.as_ref().unwrap().request_generation;
+    app.detail_tx
+        .send(super::app_detail::IndustryDetailEvent::Loaded {
+            generation,
+            industry_code: "LIST2000".into(),
+            result: result(&["C", "B", "A"]),
+        })
+        .unwrap();
+    assert!(app.drain_industry_detail_events());
+    let state = app.industry_detail.as_ref().unwrap();
+    assert!(!state.is_refreshing);
+    assert_eq!(state.selected_constituent_code.as_deref(), Some("B"));
+    assert!(state.next_refresh_at.is_some());
+}
+
+#[test]
+fn refresh_failure_with_last_good_becomes_stale_and_recovery_clears_it() {
+    let mut app = detail_app(&["A", "B"]);
+    app.apply(Action::ToggleDetail);
+    let generation = app.industry_detail.as_ref().unwrap().request_generation;
+    app.detail_tx
+        .send(super::app_detail::IndustryDetailEvent::Failed {
+            generation,
+            industry_code: "LIST2000".into(),
+            error: "temporary".into(),
+        })
+        .unwrap();
+    app.drain_industry_detail_events();
+    let stale = app.industry_detail.as_ref().unwrap();
+    let IndustryDetailLoadState::Loaded(stale_result) = &stale.load_state else {
+        panic!()
+    };
+    assert!(stale_result.stale);
+    assert_eq!(stale_result.refresh_error.as_deref(), Some("temporary"));
+
+    app.apply(Action::ToggleDetail);
+    let generation = app.industry_detail.as_ref().unwrap().request_generation;
+    app.detail_tx
+        .send(super::app_detail::IndustryDetailEvent::Loaded {
+            generation,
+            industry_code: "LIST2000".into(),
+            result: result(&["A", "B"]),
+        })
+        .unwrap();
+    app.drain_industry_detail_events();
+    let IndustryDetailLoadState::Loaded(recovered) =
+        &app.industry_detail.as_ref().unwrap().load_state
+    else {
+        panic!()
+    };
+    assert!(!recovered.stale);
+    assert_eq!(recovered.refresh_error, None);
+}
+
+#[test]
+fn initial_failure_has_error_and_late_or_closed_events_are_discarded() {
+    let mut app = detail_app(&[]);
+    app.industry_detail.as_mut().unwrap().load_state = IndustryDetailLoadState::Loading;
+    app.apply(Action::ToggleDetail);
+    let generation = app.industry_detail.as_ref().unwrap().request_generation;
+    app.detail_tx
+        .send(super::app_detail::IndustryDetailEvent::Failed {
+            generation: generation.saturating_sub(1),
+            industry_code: "LIST2000".into(),
+            error: "old".into(),
+        })
+        .unwrap();
+    assert!(!app.drain_industry_detail_events());
+    assert!(app.industry_detail.as_ref().unwrap().is_refreshing);
+    app.restore_dashboard_from_detail();
+    app.detail_tx
+        .send(super::app_detail::IndustryDetailEvent::Failed {
+            generation,
+            industry_code: "LIST2000".into(),
+            error: "late".into(),
+        })
+        .unwrap();
+    assert!(!app.drain_industry_detail_events());
+    assert_eq!(app.page, TuiPage::Dashboard);
+}
+
+#[test]
+fn reconnect_unsticks_refresh_and_schedules_retry() {
+    let mut app = detail_app(&["A"]);
+    app.apply(Action::ToggleDetail);
+    assert!(app.industry_detail.as_ref().unwrap().is_refreshing);
+    app.handle_industry_detail_reconnect();
+    let state = app.industry_detail.as_ref().unwrap();
+    assert!(!state.is_refreshing);
+    assert!(state
+        .next_refresh_at
+        .is_some_and(|at| at <= std::time::Instant::now()));
 }
