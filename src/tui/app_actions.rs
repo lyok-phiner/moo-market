@@ -66,7 +66,7 @@ impl App {
             }
             Action::EnterIndustryDetail => {
                 if self.main_panel_focus == MainPanelFocus::Industry
-                    && self.selected_industry_code.is_some()
+                    && self.selected_industry_for_detail().is_some()
                 {
                     self.open_industry_detail();
                 }

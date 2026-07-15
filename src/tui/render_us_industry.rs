@@ -83,12 +83,10 @@ fn render_rows(
 ) {
     let visible = area.height.saturating_sub(1) as usize;
     let is_focused = app.main_panel_focus() == crate::tui::model::MainPanelFocus::Industry;
+    let selected = app.selected_industry_for_detail();
     let rows = entries.iter().take(visible).map(|entry| {
-        let is_selected = is_focused
-            && app
-                .selected_industry_code
-                .as_ref()
-                .is_some_and(|code| *code == entry.plate.code);
+        let is_selected =
+            is_focused && selected.is_some_and(|selected| selected.plate.code == entry.plate.code);
         let base_style = if is_selected {
             app.theme().selection_marker_style()
         } else {

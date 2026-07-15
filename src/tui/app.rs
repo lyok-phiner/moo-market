@@ -247,12 +247,18 @@ impl App {
             let poll_timeout = self.main_poll_timeout_at(Instant::now());
             if event::poll(poll_timeout)? {
                 if let Event::Key(key) = event::read()? {
-                    if let Some(action) = map_key_event(
+                    let action = map_key_event(
                         key,
                         self.picker_open(),
                         self.show_help,
                         self.manual_add_open(),
-                    ) {
+                    );
+                    crate::tui::industry_detail_diagnostics::record_input(
+                        self,
+                        key,
+                        action.as_ref(),
+                    );
+                    if let Some(action) = action {
                         if self.apply(action) {
                             return Ok(());
                         }

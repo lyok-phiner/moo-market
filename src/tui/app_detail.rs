@@ -60,14 +60,11 @@ pub(super) fn start_detail_worker(
 
 impl App {
     pub(super) fn open_industry_detail(&mut self) {
-        let code = match self.selected_industry_code.clone() {
-            Some(code) => code,
-            None => return,
+        let Some(selected) = self.selected_industry_for_detail() else {
+            return;
         };
-        let name = self
-            .industry_selected_entry()
-            .map(|entry| entry.plate_name.clone())
-            .unwrap_or_else(|| code.clone());
+        let code = selected.plate.code.clone();
+        let name = selected.plate_name.clone();
         let logical_index = self.industry_selected_index();
         let origin_focus = self.main_panel_focus;
         self.page = TuiPage::IndustryDetail;
@@ -177,11 +174,31 @@ impl App {
                             || state.active_connection_generation == current_connection_generation)
                 });
             if !accept {
+                let current = self.industry_detail.as_ref();
+                let discard_reason = if self.page != TuiPage::IndustryDetail {
+                    "page_closed"
+                } else if current.is_none_or(|state| state.industry_code != industry_code) {
+                    "industry_code_mismatch"
+                } else if current.is_some_and(|state| state.request_generation != generation) {
+                    "generation_mismatch"
+                } else {
+                    "connection_generation_mismatch"
+                };
                 tracing::debug!(
                     industry_code,
                     generation,
-                    discard_reason = "page_code_generation_or_connection_fence",
+                    discard_reason,
                     "industry detail event discarded"
+                );
+                crate::tui::industry_detail_diagnostics::record_discard(
+                    self,
+                    crate::tui::industry_detail_diagnostics::DiscardEvent {
+                        reason: discard_reason,
+                        event_industry_code: industry_code,
+                        event_generation: generation,
+                        current_industry_code: current.map(|state| state.industry_code.as_str()),
+                        current_generation: current.map(|state| state.request_generation),
+                    },
                 );
                 continue;
             }
@@ -281,23 +298,21 @@ impl App {
         if let Some((focus, code, index)) = origin {
             self.main_panel_focus = focus;
             let entries = self.flattened_industry_entries();
-            if let Some(ref restore_code) = code {
-                if entries
-                    .iter()
-                    .any(|entry| entry.plate.code == *restore_code)
-                {
-                    self.selected_industry_code = code;
-                } else if let Some(index) = index {
-                    let clamped = index.min(entries.len().saturating_sub(1));
-                    self.selected_industry_code =
-                        entries.get(clamped).map(|entry| entry.plate.code.clone());
-                } else if let Some(first) = entries.first() {
-                    self.selected_industry_code = Some(first.plate.code.clone());
-                }
-            } else {
-                self.selected_industry_code = None;
-            }
+            self.selected_industry_code = code
+                .filter(|restore_code| {
+                    entries
+                        .iter()
+                        .any(|entry| entry.plate.code == *restore_code)
+                })
+                .or_else(|| {
+                    index.and_then(|index| {
+                        let clamped = index.min(entries.len().saturating_sub(1));
+                        entries.get(clamped).map(|entry| entry.plate.code.clone())
+                    })
+                })
+                .or_else(|| entries.first().map(|entry| entry.plate.code.clone()));
         }
+        crate::tui::industry_detail_diagnostics::record_restore(self);
     }
 
     pub fn industry_detail_state(&self) -> Option<&IndustryDetailPageState> {

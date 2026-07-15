@@ -72,11 +72,15 @@ impl App {
             .position(|entry| entry.plate.code == *code)
     }
 
-    pub fn industry_selected_entry(&self) -> Option<&crate::IndustryMonitorEntry> {
+    pub fn selected_industry_for_detail(&self) -> Option<&crate::IndustryMonitorEntry> {
         let code = self.selected_industry_code.as_ref()?;
         self.flattened_industry_entries()
             .into_iter()
             .find(|entry| &entry.plate.code == code)
+    }
+
+    pub fn industry_selected_entry(&self) -> Option<&crate::IndustryMonitorEntry> {
+        self.selected_industry_for_detail()
     }
 
     pub(super) fn move_industry_selection_next(&mut self) {
