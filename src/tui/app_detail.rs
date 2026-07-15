@@ -69,17 +69,19 @@ impl App {
         let origin_focus = self.main_panel_focus;
         self.page = TuiPage::IndustryDetail;
         let cached = self.industry_detail_last_good.get(&code).cloned();
-        self.industry_detail = Some(IndustryDetailPageState {
+        let mut detail = IndustryDetailPageState {
             industry_code: code,
             industry_name: name,
-            load_state: cached
-                .map(IndustryDetailLoadState::Loaded)
-                .unwrap_or(IndustryDetailLoadState::Loading),
+            load_state: IndustryDetailLoadState::Loading,
             request_generation: 0,
             origin_focus,
             origin_selected_code: self.selected_industry_code.clone(),
             origin_logical_index: logical_index,
             detail_focus: IndustryDetailFocus::default(),
+            selected_gainer_code: None,
+            selected_gainer_index: None,
+            selected_loser_code: None,
+            selected_loser_index: None,
             selected_constituent_code: None,
             selected_constituent_index: None,
             constituent_scroll_offset: 0,
@@ -89,7 +91,12 @@ impl App {
             last_refresh_completed_at: None,
             next_refresh_at: None,
             active_connection_generation: 0,
-        });
+        };
+        if let Some(result) = cached {
+            let visible = self.industry_constituent_visible_rows.get().max(1);
+            detail.replace_result(result, visible);
+        }
+        self.industry_detail = Some(detail);
         let force_refresh = self
             .industry_detail
             .as_ref()
@@ -233,6 +240,10 @@ impl App {
                             IndustryDetailLoadState::Loading
                             | IndustryDetailLoadState::Error(_) => {
                                 state.load_state = IndustryDetailLoadState::Error(error);
+                                state.selected_gainer_code = None;
+                                state.selected_gainer_index = None;
+                                state.selected_loser_code = None;
+                                state.selected_loser_index = None;
                                 state.selected_constituent_code = None;
                                 state.selected_constituent_index = None;
                                 state.constituent_scroll_offset = 0;
@@ -263,9 +274,22 @@ impl App {
     pub(super) fn toggle_detail_focus(&mut self) {
         if let Some(state) = &mut self.industry_detail {
             state.detail_focus = match state.detail_focus {
-                IndustryDetailFocus::TopMovers => IndustryDetailFocus::Constituents,
-                IndustryDetailFocus::Constituents => IndustryDetailFocus::TopMovers,
+                IndustryDetailFocus::Gainers => IndustryDetailFocus::Losers,
+                IndustryDetailFocus::Losers => IndustryDetailFocus::Constituents,
+                IndustryDetailFocus::Constituents => IndustryDetailFocus::Gainers,
             };
+        }
+    }
+
+    pub(super) fn move_gainer_selection(&mut self, delta: isize) {
+        if let Some(state) = &mut self.industry_detail {
+            state.move_gainer_selection(delta);
+        }
+    }
+
+    pub(super) fn move_loser_selection(&mut self, delta: isize) {
+        if let Some(state) = &mut self.industry_detail {
+            state.move_loser_selection(delta);
         }
     }
 

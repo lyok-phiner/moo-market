@@ -48,7 +48,11 @@ fn detail_state(symbols: &[&str]) -> IndustryDetailPageState {
         origin_focus: MainPanelFocus::Industry,
         origin_selected_code: Some("LIST2000".into()),
         origin_logical_index: Some(2),
-        detail_focus: IndustryDetailFocus::TopMovers,
+        detail_focus: IndustryDetailFocus::Gainers,
+        selected_gainer_code: None,
+        selected_gainer_index: None,
+        selected_loser_code: None,
+        selected_loser_index: None,
         selected_constituent_code: None,
         selected_constituent_index: None,
         constituent_scroll_offset: 0,
@@ -178,6 +182,11 @@ fn tab_cycle_retains_constituent_selection_and_scroll() {
     app.apply(Action::TogglePanelFocus);
     assert_eq!(
         app.industry_detail.as_ref().unwrap().detail_focus,
+        IndustryDetailFocus::Losers
+    );
+    app.apply(Action::TogglePanelFocus);
+    assert_eq!(
+        app.industry_detail.as_ref().unwrap().detail_focus,
         IndustryDetailFocus::Constituents
     );
     app.apply(Action::MovePageDown);
@@ -212,6 +221,7 @@ fn constituents_focus_routes_up_down_and_page_keys_only_locally() {
     let mut app = detail_app(&["A", "B", "C", "D", "E", "F"]);
     let dashboard_focus = app.main_panel_focus;
     let dashboard_industry = app.selected_industry_code.clone();
+    app.apply(Action::TogglePanelFocus);
     app.apply(Action::TogglePanelFocus);
     app.apply(Action::MoveDown);
     assert_eq!(
@@ -366,6 +376,7 @@ fn enter_is_no_op_only_when_authoritative_selection_is_absent() {
 fn constituent_enter_opens_stock_detail_and_return_restores_selection() {
     let mut app = detail_app(&["A", "B", "C", "D"]);
     app.apply(Action::TogglePanelFocus);
+    app.apply(Action::TogglePanelFocus);
     app.apply(Action::MoveDown);
     let before = app.industry_detail.as_ref().unwrap().clone();
     app.apply(Action::EnterIndustryDetail);
@@ -393,6 +404,7 @@ fn constituent_enter_opens_stock_detail_and_return_restores_selection() {
 fn stock_return_reconciles_removed_and_empty_constituents() {
     let mut removed = detail_app(&["A", "B", "C"]);
     removed.apply(Action::TogglePanelFocus);
+    removed.apply(Action::TogglePanelFocus);
     removed.apply(Action::MovePageDown);
     removed.apply(Action::EnterIndustryDetail);
     removed
@@ -412,6 +424,7 @@ fn stock_return_reconciles_removed_and_empty_constituents() {
     );
 
     let mut empty = detail_app(&["A"]);
+    empty.apply(Action::TogglePanelFocus);
     empty.apply(Action::TogglePanelFocus);
     empty.apply(Action::EnterIndustryDetail);
     empty
@@ -549,4 +562,166 @@ fn reconnect_unsticks_refresh_and_schedules_retry() {
     assert!(state
         .next_refresh_at
         .is_some_and(|at| at <= std::time::Instant::now()));
+}
+
+#[test]
+fn mover_defaults_focus_movement_and_action_resolution_are_independent() {
+    let mut state = detail_state(&["C1", "C2", "C3"]);
+    let mut loaded = result(&["C1", "C2", "C3"]);
+    loaded.top_gainers = vec![quote("G1"), quote("G2"), quote("G3")];
+    loaded.top_losers = vec![quote("L1"), quote("L2"), quote("L3")];
+    state.replace_result(loaded, 3);
+    assert_eq!(state.detail_focus, IndustryDetailFocus::Gainers);
+    assert_eq!(state.selected_gainer_code.as_deref(), Some("G1"));
+    assert_eq!(state.selected_loser_code.as_deref(), Some("L1"));
+    assert_eq!(state.selected_constituent_code.as_deref(), Some("C1"));
+
+    state.move_gainer_selection(1);
+    assert_eq!(state.selected_gainer_code.as_deref(), Some("G2"));
+    assert_eq!(state.selected_loser_code.as_deref(), Some("L1"));
+    assert_eq!(state.selected_constituent_code.as_deref(), Some("C1"));
+    assert_eq!(
+        state.selected_industry_detail_security().unwrap(),
+        Security::new(Market::Us, "G2")
+    );
+
+    state.detail_focus = IndustryDetailFocus::Losers;
+    state.move_loser_selection(2);
+    state.move_loser_selection(20);
+    assert_eq!(state.selected_loser_code.as_deref(), Some("L3"));
+    assert_eq!(state.selected_gainer_code.as_deref(), Some("G2"));
+    assert_eq!(
+        state.selected_industry_detail_security().unwrap(),
+        Security::new(Market::Us, "L3")
+    );
+
+    state.detail_focus = IndustryDetailFocus::Constituents;
+    state.move_constituent_selection(1, 3);
+    assert_eq!(state.selected_constituent_code.as_deref(), Some("C2"));
+    assert_eq!(state.selected_gainer_code.as_deref(), Some("G2"));
+    assert_eq!(state.selected_loser_code.as_deref(), Some("L3"));
+    assert_eq!(
+        state.selected_industry_detail_security().unwrap(),
+        Security::new(Market::Us, "C2")
+    );
+}
+
+#[test]
+fn mover_empty_navigation_and_tab_cycle_are_safe() {
+    let mut app = detail_app(&["C1"]);
+    let state = app.industry_detail.as_ref().unwrap();
+    assert_eq!(state.selected_gainer_index, None);
+    assert_eq!(state.selected_loser_index, None);
+    assert_eq!(state.selected_industry_detail_security(), None);
+    app.apply(Action::MoveDown);
+    assert_eq!(
+        app.industry_detail.as_ref().unwrap().selected_gainer_index,
+        None
+    );
+    app.apply(Action::TogglePanelFocus);
+    assert_eq!(
+        app.industry_detail.as_ref().unwrap().detail_focus,
+        IndustryDetailFocus::Losers
+    );
+    app.apply(Action::MoveDown);
+    assert_eq!(
+        app.industry_detail.as_ref().unwrap().selected_loser_index,
+        None
+    );
+    app.apply(Action::TogglePanelFocus);
+    assert_eq!(
+        app.industry_detail.as_ref().unwrap().detail_focus,
+        IndustryDetailFocus::Constituents
+    );
+    app.apply(Action::TogglePanelFocus);
+    assert_eq!(
+        app.industry_detail.as_ref().unwrap().detail_focus,
+        IndustryDetailFocus::Gainers
+    );
+}
+
+#[test]
+fn mover_replacement_preserves_identity_reorder_and_clamps_without_cross_transfer() {
+    let mut state = detail_state(&["C1", "C2"]);
+    let mut initial = result(&["C1", "C2"]);
+    initial.top_gainers = vec![quote("G1"), quote("X"), quote("G3")];
+    initial.top_losers = vec![quote("L1"), quote("L2"), quote("Y")];
+    state.replace_result(initial, 2);
+    state.move_gainer_selection(1);
+    state.move_loser_selection(2);
+
+    let mut reordered = result(&["C2", "C1"]);
+    reordered.top_gainers = vec![quote("G3"), quote("G1"), quote("X")];
+    reordered.top_losers = vec![quote("Y"), quote("L1"), quote("L2")];
+    state.replace_result(reordered, 2);
+    assert_eq!(state.selected_gainer_code.as_deref(), Some("X"));
+    assert_eq!(state.selected_gainer_index, Some(2));
+    assert_eq!(state.selected_loser_code.as_deref(), Some("Y"));
+    assert_eq!(state.selected_loser_index, Some(0));
+
+    let mut migrated = result(&["C1", "C2"]);
+    migrated.top_gainers = vec![quote("G1")];
+    migrated.top_losers = vec![quote("X"), quote("L1")];
+    state.replace_result(migrated, 2);
+    assert_eq!(state.selected_gainer_code.as_deref(), Some("G1"));
+    assert_eq!(state.selected_loser_code.as_deref(), Some("X"));
+    assert_eq!(state.selected_constituent_code.as_deref(), Some("C1"));
+
+    state.replace_result(result(&["C1"]), 2);
+    assert_eq!(state.selected_gainer_index, None);
+    assert_eq!(state.selected_loser_index, None);
+    assert_eq!(state.selected_constituent_code.as_deref(), Some("C1"));
+}
+
+#[test]
+fn mover_keys_route_through_real_action_path_and_paging_is_constituent_only() {
+    let mut app = detail_app(&["C1", "C2", "C3", "C4", "C5"]);
+    let mut loaded = result(&["C1", "C2", "C3", "C4", "C5"]);
+    loaded.top_gainers = vec![quote("G1"), quote("G2")];
+    loaded.top_losers = vec![quote("L1"), quote("L2")];
+    app.industry_detail
+        .as_mut()
+        .unwrap()
+        .replace_result(loaded, 2);
+
+    apply_key(&mut app, KeyCode::Down);
+    assert_eq!(
+        app.selected_security_for_industry_detail_action()
+            .unwrap()
+            .code,
+        "G2"
+    );
+    apply_key(&mut app, KeyCode::PageDown);
+    assert_eq!(
+        app.selected_security_for_industry_detail_action()
+            .unwrap()
+            .code,
+        "G2"
+    );
+    apply_key(&mut app, KeyCode::Tab);
+    apply_key(&mut app, KeyCode::Down);
+    assert_eq!(
+        app.selected_security_for_industry_detail_action()
+            .unwrap()
+            .code,
+        "L2"
+    );
+    assert_eq!(
+        app.industry_detail
+            .as_ref()
+            .unwrap()
+            .selected_gainer_code
+            .as_deref(),
+        Some("G2")
+    );
+    apply_key(&mut app, KeyCode::Tab);
+    apply_key(&mut app, KeyCode::PageDown);
+    assert_eq!(
+        app.industry_detail
+            .as_ref()
+            .unwrap()
+            .selected_constituent_code
+            .as_deref(),
+        Some("C5")
+    );
 }

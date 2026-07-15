@@ -228,7 +228,11 @@ fn industry_detail_page_renders_20_gainers_and_20_losers_at_normal_geometry() {
         origin_focus: MainPanelFocus::Watchlist,
         origin_selected_code: None,
         origin_logical_index: None,
-        detail_focus: crate::tui::model::IndustryDetailFocus::TopMovers,
+        detail_focus: crate::tui::model::IndustryDetailFocus::Gainers,
+        selected_gainer_code: None,
+        selected_gainer_index: None,
+        selected_loser_code: None,
+        selected_loser_index: None,
         selected_constituent_code: None,
         selected_constituent_index: None,
         constituent_scroll_offset: 0,
@@ -423,6 +427,10 @@ fn industry_detail_test_app(
         origin_selected_code: Some("LIST2000".into()),
         origin_logical_index: Some(0),
         detail_focus: IndustryDetailFocus::Constituents,
+        selected_gainer_code: None,
+        selected_gainer_index: None,
+        selected_loser_code: None,
+        selected_loser_index: None,
         selected_constituent_code: None,
         selected_constituent_index: None,
         constituent_scroll_offset: 0,
@@ -530,7 +538,7 @@ fn focused_and_inactive_constituent_selection_are_distinct_and_theme_aware() {
             .any(|cell| cell.style().fg == expected));
 
         app.industry_detail.as_mut().unwrap().detail_focus =
-            crate::tui::model::IndustryDetailFocus::TopMovers;
+            crate::tui::model::IndustryDetailFocus::Losers;
         let inactive = render_detail(&app, 100, 40);
         assert!(!inactive
             .content()

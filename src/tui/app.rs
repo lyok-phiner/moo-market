@@ -40,6 +40,8 @@ mod app_detail;
 mod app_detail_scroll;
 #[path = "app_group_picker.rs"]
 mod app_group_picker;
+#[path = "app_industry_detail_actions.rs"]
+mod app_industry_detail_actions;
 #[path = "app_init.rs"]
 mod app_init;
 #[path = "app_live.rs"]

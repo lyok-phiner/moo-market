@@ -59,7 +59,9 @@ fn render_loaded(frame: &mut Frame<'_>, app: &App, area: Rect, result: &Industry
     render_top_movers(frame, app, chunks[2], result);
     render_constituents(frame, app, chunks[3], result);
     let state = app.industry_detail.as_ref().expect("loaded detail state");
-    let mut footer = "Esc/q Back  Tab Focus  ↑/↓ Move  PgUp/PgDn Page  d Refresh".to_string();
+    let mut footer =
+        "Tab Focus  ↑/↓ Move  PgUp/PgDn Page Constituents  z Add Selected  d Refresh  Esc/q Back"
+            .to_string();
     if state.is_refreshing {
         footer.push_str("  Refreshing...");
     }
@@ -144,22 +146,29 @@ fn render_header(
 }
 
 fn render_top_movers(frame: &mut Frame<'_>, app: &App, area: Rect, result: &IndustryDetailResult) {
-    let focused = app
-        .industry_detail
-        .as_ref()
-        .is_some_and(|state| state.detail_focus == IndustryDetailFocus::TopMovers);
-    let block = Block::default()
-        .title("Top Movers")
-        .borders(Borders::ALL)
-        .border_style(detail_border_style(app, focused));
-    let inner = block.inner(area);
-    frame.render_widget(block, area);
+    let state = app.industry_detail.as_ref().expect("loaded detail state");
     let columns = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
-        .split(inner);
-    render_mover_table(frame, app, columns[0], "Top Gainers", &result.top_gainers);
-    render_mover_table(frame, app, columns[1], "Top Losers", &result.top_losers);
+        .split(area);
+    render_mover_table(
+        frame,
+        app,
+        columns[0],
+        "Top Gainers",
+        &result.top_gainers,
+        state.selected_gainer_index,
+        state.detail_focus == IndustryDetailFocus::Gainers,
+    );
+    render_mover_table(
+        frame,
+        app,
+        columns[1],
+        "Top Losers",
+        &result.top_losers,
+        state.selected_loser_index,
+        state.detail_focus == IndustryDetailFocus::Losers,
+    );
 }
 
 fn render_mover_table(
@@ -168,22 +177,52 @@ fn render_mover_table(
     area: Rect,
     title: &str,
     entries: &[IndustryConstituentQuote],
+    selected_index: Option<usize>,
+    focused: bool,
 ) {
-    let visible = area.height.saturating_sub(1) as usize;
-    let rows = entries.iter().take(visible).map(|entry| {
-        Row::new(vec![
-            Cell::from(entry.symbol.as_str()).style(app.theme().symbol_style()),
-            Cell::from(truncate_name(
-                &entry.name,
-                area.width.saturating_sub(43).max(1) as usize,
-            ))
-            .style(app.theme().primary_text_style()),
-            Cell::from(format_last(entry.last))
-                .style(app.theme().change_style(finite_change(entry.change_rate))),
-            Cell::from(format_change(entry.change_rate))
-                .style(app.theme().change_style(finite_change(entry.change_rate))),
-        ])
-    });
+    let block = Block::default()
+        .title(title)
+        .borders(Borders::ALL)
+        .border_style(detail_border_style(app, focused));
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    if entries.is_empty() {
+        frame.render_widget(
+            Paragraph::new("No securities").style(app.theme().secondary_text_style()),
+            inner,
+        );
+        return;
+    }
+    let visible = inner.height.saturating_sub(1) as usize;
+    let rows = entries
+        .iter()
+        .take(visible)
+        .enumerate()
+        .map(|(index, entry)| {
+            let selected = selected_index == Some(index);
+            let row_style = if selected && focused {
+                app.theme()
+                    .selection_marker_style()
+                    .add_modifier(Modifier::REVERSED)
+            } else if selected {
+                app.theme().selection_marker_style()
+            } else {
+                Style::default()
+            };
+            Row::new(vec![
+                Cell::from(entry.symbol.as_str()).style(app.theme().symbol_style()),
+                Cell::from(truncate_name(
+                    &entry.name,
+                    inner.width.saturating_sub(42).max(1) as usize,
+                ))
+                .style(app.theme().primary_text_style()),
+                Cell::from(format_last(entry.last))
+                    .style(app.theme().change_style(finite_change(entry.change_rate))),
+                Cell::from(format_change(entry.change_rate))
+                    .style(app.theme().change_style(finite_change(entry.change_rate))),
+            ])
+            .style(row_style)
+        });
     let header = Row::new(vec!["Sym", "Name", "Last", "Chg%"])
         .style(Style::default().add_modifier(Modifier::BOLD));
     frame.render_widget(
@@ -196,9 +235,8 @@ fn render_mover_table(
                 Constraint::Length(10),
             ],
         )
-        .header(header)
-        .block(Block::default().title(title).borders(Borders::LEFT)),
-        area,
+        .header(header),
+        inner,
     );
 }
 

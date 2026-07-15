@@ -13,28 +13,6 @@ fn format_security(security: &crate::Security) -> String {
 }
 
 impl App {
-    fn apply_industry_detail_action(&mut self, action: Action) -> bool {
-        use crate::tui::model::IndustryDetailFocus;
-        let constituents_focused = self
-            .industry_detail
-            .as_ref()
-            .is_some_and(|state| state.detail_focus == IndustryDetailFocus::Constituents);
-        match action {
-            Action::Quit | Action::Back => self.restore_dashboard_from_detail(),
-            Action::EnterIndustryDetail if constituents_focused => {
-                self.open_stock_detail_from_current_selection()
-            }
-            Action::TogglePanelFocus => self.toggle_detail_focus(),
-            Action::MoveUp if constituents_focused => self.move_constituent_selection(-1),
-            Action::MoveDown if constituents_focused => self.move_constituent_selection(1),
-            Action::MovePageUp if constituents_focused => self.page_constituent_selection(-1),
-            Action::MovePageDown if constituents_focused => self.page_constituent_selection(1),
-            Action::ToggleDetail => self.refresh_industry_detail_manual(),
-            _ => {}
-        }
-        false
-    }
-
     pub fn apply(&mut self, action: Action) -> bool {
         if self.page == TuiPage::StockDetail {
             if matches!(action, Action::Quit | Action::Back) {
