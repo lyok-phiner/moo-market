@@ -16,20 +16,21 @@ impl App {
         if self.us_industry_monitor.refresh_in_flight {
             return;
         }
+        let old_index = self.industry_selected_index();
+        let old_selected = self.selected_industry_code.clone();
         self.us_industry_monitor.refresh_in_flight = true;
         let result = self.client.load_us_industry_movers();
         let completed_at = Instant::now();
         self.us_industry_monitor.refresh_in_flight = false;
         match result {
             Ok(result) => {
-                let old_selected = self.selected_industry_code.clone();
                 if self
                     .us_industry_monitor
                     .record_success(result, completed_at)
                 {
                     self.set_status(UiMessageSeverity::Success, "US Industry monitor recovered");
                 }
-                self.reconcile_industry_selection_after_refresh(old_selected);
+                self.reconcile_industry_selection_after_refresh(old_selected, old_index);
             }
             Err(error) => {
                 if self.us_industry_monitor.record_error(error, completed_at) {
@@ -102,7 +103,11 @@ impl App {
         }
     }
 
-    fn reconcile_industry_selection_after_refresh(&mut self, previous: Option<String>) {
+    fn reconcile_industry_selection_after_refresh(
+        &mut self,
+        previous: Option<String>,
+        previous_index: Option<usize>,
+    ) {
         let entries = self.flattened_industry_entries();
         if entries.is_empty() {
             self.selected_industry_code = None;
@@ -114,7 +119,10 @@ impl App {
                 return;
             }
         }
-        self.selected_industry_code = Some(entries[0].plate.code.clone());
+        let target = previous_index
+            .map(|idx| idx.min(entries.len().saturating_sub(1)))
+            .unwrap_or(0);
+        self.selected_industry_code = Some(entries[target].plate.code.clone());
     }
 
     fn ensure_industry_selection(&mut self) {
@@ -124,5 +132,171 @@ impl App {
         if let Some(first) = self.flattened_industry_entries().first() {
             self.selected_industry_code = Some(first.plate.code.clone());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        tui::model::MainPanelFocus,
+        IndustryMonitorEntry, Market, Security, UsIndustryDirectionalRankings,
+    };
+    use std::time::{Duration, Instant, UNIX_EPOCH};
+
+    fn entry(code: &str, name: &str, cr: f64) -> IndustryMonitorEntry {
+        IndustryMonitorEntry {
+            plate: Security::new(Market::Us, code),
+            plate_name: name.to_string(),
+            last_price: Some(100.0),
+            change_rate: cr,
+            change_value: Some(1.0),
+            raise_count: Some(1),
+            fall_count: Some(2),
+            equal_count: Some(3),
+            market_update_time: Some("2026-07-14 11:00:00".into()),
+        }
+    }
+
+    fn rankings_with(
+        codes: &[(&str, &str, f64)],
+        losers: &[(&str, &str, f64)],
+    ) -> UsIndustryDirectionalRankings {
+        UsIndustryDirectionalRankings {
+            gainers: codes.iter().map(|(c, n, r)| entry(c, n, *r)).collect(),
+            losers: losers.iter().map(|(c, n, r)| entry(c, n, *r)).collect(),
+            fetched_at: UNIX_EPOCH + Duration::from_secs(1),
+            source_count: 145,
+            valid_count: 145,
+            positive_count: codes.len(),
+            negative_count: losers.len(),
+        }
+    }
+
+    fn make_app(rankings: UsIndustryDirectionalRankings) -> App {
+        let client = crate::tui::ipc::TuiIpcClient::new("/tmp/test.sock");
+        let mut app = App::new(client);
+        let now = Instant::now();
+        app.us_industry_monitor.record_success(rankings, now);
+        app.selected_industry_code = app
+            .flattened_industry_entries()
+            .first()
+            .map(|e| e.plate.code.clone());
+        app
+    }
+
+    fn apply_new_data(app: &mut App, rankings: UsIndustryDirectionalRankings) {
+        let now = Instant::now();
+        let old_index = app.industry_selected_index();
+        let old_code = app.selected_industry_code.clone();
+        app.us_industry_monitor.record_success(rankings, now);
+        app.reconcile_industry_selection_after_refresh(old_code, old_index);
+    }
+
+    #[test]
+    fn same_code_survives_reorder() {
+        let initial = rankings_with(
+            &[("A", "Alpha", 3.0), ("B", "Beta", 2.0), ("C", "Gamma", 1.0)],
+            &[],
+        );
+        let mut app = make_app(initial);
+        assert_eq!(app.selected_industry_code.as_deref(), Some("A"));
+        // reorder: B, A, C
+        let reordered = rankings_with(
+            &[("B", "Beta", 4.0), ("A", "Alpha", 3.0), ("C", "Gamma", 1.0)],
+            &[],
+        );
+        let old = app.selected_industry_code.clone();
+        let old_idx = app.industry_selected_index();
+        app.us_industry_monitor
+            .record_success(reordered, Instant::now());
+        app.reconcile_industry_selection_after_refresh(old, old_idx);
+        assert_eq!(app.selected_industry_code.as_deref(), Some("A"));
+    }
+
+    #[test]
+    fn removed_code_uses_same_logical_index() {
+        let initial = rankings_with(
+            &[
+                ("A", "Alpha", 3.0),
+                ("B", "Beta", 2.0),
+                ("C", "Gamma", 1.0),
+                ("D", "Delta", 0.5),
+            ],
+            &[],
+        );
+        let mut app = make_app(initial);
+        // Select D (index 3)
+        app.selected_industry_code = Some("D".to_string());
+        app.move_industry_selection_next(); // stays at D
+        assert_eq!(app.industry_selected_index(), Some(3));
+        // Remove D and A (leaving B, C)
+        let reduced = rankings_with(&[("B", "Beta", 2.0), ("C", "Gamma", 1.0)], &[]);
+        apply_new_data(&mut app, reduced);
+        assert_eq!(app.selected_industry_code.as_deref(), Some("C")); // old index 3 clamped to 1
+        assert_eq!(app.industry_selected_index(), Some(1));
+    }
+
+    #[test]
+    fn removed_first_row_selects_new_first() {
+        let initial = rankings_with(&[("A", "Alpha", 3.0), ("B", "Beta", 2.0)], &[]);
+        let mut app = make_app(initial);
+        app.selected_industry_code = Some("A".to_string());
+        let removed = rankings_with(&[("B", "Beta", 2.0)], &[]);
+        apply_new_data(&mut app, removed);
+        assert_eq!(app.selected_industry_code.as_deref(), Some("B"));
+        assert_eq!(app.industry_selected_index(), Some(0));
+    }
+
+    #[test]
+    fn removed_last_row_clamps_to_new_last() {
+        let initial = rankings_with(
+            &[("A", "Alpha", 3.0), ("B", "Beta", 2.0), ("C", "Gamma", 1.0)],
+            &[],
+        );
+        let mut app = make_app(initial);
+        app.selected_industry_code = Some("C".to_string()); // index 2
+        let removed = rankings_with(&[("A", "Alpha", 3.0)], &[]); // len=1
+        apply_new_data(&mut app, removed);
+        assert_eq!(app.selected_industry_code.as_deref(), Some("A")); // clamped to 0
+        assert_eq!(app.industry_selected_index(), Some(0));
+    }
+
+    #[test]
+    fn empty_list_clears_selection() {
+        let initial = rankings_with(&[("A", "Alpha", 3.0)], &[]);
+        let mut app = make_app(initial);
+        let empty = rankings_with(&[], &[]);
+        apply_new_data(&mut app, empty);
+        assert_eq!(app.selected_industry_code, None);
+    }
+
+    #[test]
+    fn focus_round_trip_preserves_selection() {
+        let initial = rankings_with(&[("A", "Alpha", 3.0), ("B", "Beta", 2.0)], &[]);
+        let mut app = make_app(initial);
+        assert_eq!(app.selected_industry_code.as_deref(), Some("A"));
+        // Simulate: Tab to Industry, down, Tab away, Tab back
+        app.main_panel_focus = MainPanelFocus::Watchlist;
+        assert_eq!(app.selected_industry_code.as_deref(), Some("A"));
+        app.main_panel_focus = MainPanelFocus::Industry;
+        assert_eq!(app.selected_industry_code.as_deref(), Some("A"));
+    }
+
+    #[test]
+    fn cross_gainer_loser_removal_preserves_index() {
+        let initial = rankings_with(
+            &[("A", "Alpha", 3.0), ("B", "Beta", 2.0)],
+            &[("C", "Gamma", -1.0), ("D", "Delta", -2.0)],
+        );
+        let mut app = make_app(initial);
+        app.selected_industry_code = Some("C".to_string()); // first loser, index 2 in flattened [A,B,C,D]
+        assert_eq!(app.industry_selected_index(), Some(2));
+        // Remove B and C
+        let reduced = rankings_with(&[("A", "Alpha", 3.0)], &[("D", "Delta", -2.0)]);
+        apply_new_data(&mut app, reduced);
+        // old index 2 clamped to new last 1 => D (index 1)
+        assert_eq!(app.selected_industry_code.as_deref(), Some("D"));
+        assert_eq!(app.industry_selected_index(), Some(1));
     }
 }
