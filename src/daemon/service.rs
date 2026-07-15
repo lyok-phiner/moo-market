@@ -12,6 +12,8 @@ mod service_drainers_order_book;
 mod service_drainers_ticker;
 #[path = "service_drainers_timeline.rs"]
 mod service_drainers_timeline;
+#[path = "service_etf_bootstrap.rs"]
+mod service_etf_bootstrap;
 #[path = "service_fanout.rs"]
 mod service_fanout;
 #[path = "service_feed_leases.rs"]
@@ -53,6 +55,7 @@ mod us_industry_monitor;
 
 pub use service_core::DaemonService;
 pub(crate) use service_core::Inner;
+pub use service_etf_bootstrap::EtfBootstrapResult;
 pub use service_relative_strength_kline::{
     RelativeStrengthKlineInitResult, RelativeStrengthKlineInitStatus,
 };

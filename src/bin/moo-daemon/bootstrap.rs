@@ -63,6 +63,14 @@ pub(super) async fn run_generation_bootstrap(
     })
     .await;
 
+    retry_required_step("etf_group_quote", generation, || async {
+        service
+            .bootstrap_etf_remote_group(&runtime_config.etf_group_name)
+            .await
+            .map(|_| ())
+    })
+    .await;
+
     let persisted = moo::daemon::load_persisted_subscriptions_for_startup(
         &runtime_config.subscription_state_path,
     )
@@ -89,6 +97,21 @@ pub(super) async fn run_generation_bootstrap(
             generation,
             "watchlist remains unavailable after bounded bootstrap retries"
         );
+    }
+}
+
+async fn retry_required_step<F, Fut>(name: &'static str, generation: u64, mut operation: F)
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<(), moo::MooError>>,
+{
+    while !retry_step(name, generation, &mut operation).await {
+        tracing::error!(
+            bootstrap_step = name,
+            generation,
+            "required bootstrap source not ready"
+        );
+        tokio::time::sleep(Duration::from_secs(5)).await;
     }
 }
 

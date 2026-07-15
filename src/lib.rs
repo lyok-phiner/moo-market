@@ -3,6 +3,7 @@ pub mod client;
 pub mod config;
 pub mod daemon;
 pub mod error;
+pub mod etf_manifest;
 pub mod ipc;
 pub mod opend;
 pub mod proto;

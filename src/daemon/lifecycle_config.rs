@@ -45,6 +45,7 @@ pub struct DaemonRuntimeConfig {
     pub watchlist_max_groups: usize,
     pub watchlist_bootstrap_mode: WatchlistBootstrapMode,
     pub watchlist_group: Option<crate::WatchlistGroupName>,
+    pub etf_group_name: String,
     pub custom_group_cache_ttl_ms: u64,
     pub basic_quote_unsub_delay_ms: u64,
     pub basic_quote_unsub_drain_interval_ms: u64,
@@ -72,6 +73,7 @@ impl Default for DaemonRuntimeConfig {
             watchlist_max_groups: 10,
             watchlist_bootstrap_mode: WatchlistBootstrapMode::CustomGroupsOnly,
             watchlist_group: None,
+            etf_group_name: "ETF".to_string(),
             custom_group_cache_ttl_ms: 30_000,
             basic_quote_unsub_delay_ms: Self::DEFAULT_BASIC_QUOTE_UNSUB_DELAY_MS,
             basic_quote_unsub_drain_interval_ms: Self::DEFAULT_BASIC_QUOTE_UNSUB_DRAIN_INTERVAL_MS,
@@ -97,6 +99,7 @@ impl DaemonRuntimeConfig {
     pub const WATCHLIST_MAX_GROUPS_ENV: &'static str = "MOO_WATCHLIST_MAX_GROUPS";
     pub const BOOTSTRAP_MODE_ENV: &'static str = "MOO_WATCHLIST_BOOTSTRAP_MODE";
     pub const CUSTOM_GROUP_CACHE_TTL_ENV: &'static str = "MOO_CUSTOM_GROUP_CACHE_TTL_MS";
+    pub const ETF_GROUP_NAME_ENV: &'static str = "MOO_ETF_GROUP_NAME";
     pub const BASIC_QUOTE_UNSUB_DELAY_ENV: &'static str = "MOO_BASIC_QUOTE_UNSUB_DELAY_MS";
     pub const DEFAULT_BASIC_QUOTE_UNSUB_DELAY_MS: u64 = 30_000;
     pub const DEFAULT_BASIC_QUOTE_UNSUB_DELAY: Duration =
@@ -185,6 +188,16 @@ impl DaemonRuntimeConfig {
         }
         if let Ok(mode) = std::env::var(Self::BOOTSTRAP_MODE_ENV) {
             config.watchlist_bootstrap_mode = parse_bootstrap_mode(&mode)?;
+        }
+        if let Ok(value) = std::env::var(Self::ETF_GROUP_NAME_ENV) {
+            let trimmed = value.trim();
+            if trimmed.is_empty() {
+                return Err(MooError::InvalidConfig(format!(
+                    "{} is empty",
+                    Self::ETF_GROUP_NAME_ENV
+                )));
+            }
+            config.etf_group_name = trimmed.to_string();
         }
         if let Ok(ttl_str) = std::env::var(Self::CUSTOM_GROUP_CACHE_TTL_ENV) {
             config.custom_group_cache_ttl_ms = ttl_str.parse::<u64>().map_err(|err| {

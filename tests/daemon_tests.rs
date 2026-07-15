@@ -258,6 +258,7 @@ struct FakeQuoteClient {
     request_history_results: Mutex<Vec<moo::opend::request_history_kline::GetHistoryKlineResult>>,
     market_state_config: tokio::sync::Mutex<Option<Vec<moo::MarketState>>>,
     market_state_calls: Mutex<Vec<Vec<Security>>>,
+    subscription_status: Mutex<Option<moo::opend::SubscriptionStatus>>,
 }
 
 impl FakeQuoteClient {
@@ -458,6 +459,19 @@ impl DaemonQuoteClient for FakeQuoteClient {
         let (tx, rx) = tokio::sync::broadcast::channel(16);
         *self.push_packets.lock().unwrap() = Some(tx);
         BasicQuoteStream::from_packet_receiver(rx)
+    }
+
+    fn get_subscription_status<'a>(
+        &'a self,
+    ) -> Pin<Box<dyn Future<Output = Result<moo::opend::SubscriptionStatus, MooError>> + Send + 'a>>
+    {
+        Box::pin(async move {
+            self.subscription_status
+                .lock()
+                .await
+                .clone()
+                .ok_or_else(|| MooError::Internal("test subscription status unavailable".into()))
+        })
     }
 
     fn subscribe<'a>(
@@ -9125,4 +9139,87 @@ async fn failed_relative_strength_session_init_rolls_back_lease_and_interest() {
     service.remove_subscriber(subscriber).await.unwrap();
     service.drain_due_kline_unsubscribes().await;
     assert_eq!(fake.unsubscribe_call_count().await, 1);
+}
+
+#[tokio::test]
+async fn etf_bootstrap_uses_quote_only_deduplicates_and_retains_system_owner() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_watchlist(
+        vec![watchlist_group("ETF")],
+        vec![(
+            "ETF",
+            vec![
+                watchlist_item(Security::new(Market::Us, "IGV")),
+                watchlist_item(Security::new(Market::Us, "IGV")),
+                watchlist_item(Security::new(Market::Us, "GENZ")),
+            ],
+        )],
+    )
+    .await;
+    *fake.subscription_status.lock().await = Some(moo::opend::SubscriptionStatus {
+        total_used_quota: 1,
+        remain_quota: 99,
+        current_connection_used_quota: 1,
+        current_connection: vec![moo::opend::SubscriptionEntry {
+            sub_type: moo::proto::qot_common::SubType::Basic as i32,
+            securities: vec![Security::new(Market::Us, "IGV")],
+        }],
+    });
+    let service =
+        DaemonService::with_quote_client(fake.clone(), "/tmp/etf-bootstrap.json", Duration::ZERO);
+    let result = service.bootstrap_etf_remote_group("ETF").await.unwrap();
+    assert_eq!(result.authoritative_member_count, 3);
+    assert_eq!(result.unique_member_count, 2);
+    assert_eq!(result.overlap_count, 1);
+    assert_eq!(result.required_new, 1);
+    let calls = fake.subscribe_calls.lock().await;
+    assert_eq!(calls.len(), 2);
+    assert!(calls
+        .iter()
+        .all(|(_, subtypes)| subtypes == &[SubType::Basic]));
+    drop(calls);
+    service
+        .ensure_symbol_feeds_for(
+            moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(9)),
+            Security::new(Market::Us, "GENZ"),
+            vec![MarketDataFeed::BasicQuote],
+        )
+        .await
+        .unwrap();
+    assert_eq!(fake.subscribe_calls.lock().await.len(), 2);
+    service
+        .release_symbol_feeds_for(
+            moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(9)),
+            Security::new(Market::Us, "GENZ"),
+            vec![MarketDataFeed::BasicQuote],
+        )
+        .await
+        .unwrap();
+    assert_eq!(fake.unsubscribe_calls.lock().await.len(), 0);
+}
+
+#[tokio::test]
+async fn etf_bootstrap_quota_failure_prevents_all_subscription_calls() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_watchlist(
+        vec![watchlist_group("ETF")],
+        vec![(
+            "ETF",
+            vec![
+                watchlist_item(Security::new(Market::Us, "IGV")),
+                watchlist_item(Security::new(Market::Us, "GENZ")),
+            ],
+        )],
+    )
+    .await;
+    *fake.subscription_status.lock().await = Some(moo::opend::SubscriptionStatus {
+        total_used_quota: 100,
+        remain_quota: 1,
+        current_connection_used_quota: 0,
+        current_connection: vec![],
+    });
+    let service =
+        DaemonService::with_quote_client(fake.clone(), "/tmp/etf-quota.json", Duration::ZERO);
+    assert!(service.bootstrap_etf_remote_group("ETF").await.is_err());
+    assert!(fake.subscribe_calls.lock().await.is_empty());
 }

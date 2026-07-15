@@ -41,6 +41,7 @@ pub enum BasicQuoteFeedPolicyState {
 pub enum FeedLeaseOwner {
     Session(SubscriberId),
     CoreSymbols,
+    EtfRemoteGroup,
     RelativeStrength,
     RelativeStrengthSession(SubscriberId),
 }

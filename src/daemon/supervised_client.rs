@@ -63,6 +63,13 @@ impl DaemonQuoteClient for SupervisedOpendClient {
         SupervisedOpendClient::subscribe_push_stream(self)
     }
 
+    fn get_subscription_status<'a>(
+        &'a self,
+    ) -> Pin<Box<dyn Future<Output = Result<crate::opend::SubscriptionStatus, MooError>> + Send + 'a>>
+    {
+        Box::pin(async move { self.current().await?.get_subscription_status().await })
+    }
+
     fn subscribe<'a>(
         &'a self,
         securities: Vec<Security>,

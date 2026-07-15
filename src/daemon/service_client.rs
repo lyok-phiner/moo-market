@@ -95,6 +95,13 @@ pub trait DaemonWatchlistClient: Send + Sync {
 pub trait DaemonQuoteClient: DaemonWatchlistClient + Send + Sync {
     fn subscribe_push_stream(&self) -> BasicQuoteStream;
 
+    fn get_subscription_status<'a>(
+        &'a self,
+    ) -> Pin<Box<dyn Future<Output = Result<crate::opend::SubscriptionStatus, MooError>> + Send + 'a>>
+    {
+        Box::pin(async { Err(MooError::Internal("subscription status unavailable".into())) })
+    }
+
     fn subscribe<'a>(
         &'a self,
         securities: Vec<Security>,
@@ -250,6 +257,13 @@ impl DaemonWatchlistClient for MooClient {
 impl DaemonQuoteClient for MooClient {
     fn subscribe_push_stream(&self) -> BasicQuoteStream {
         MooClient::subscribe_push_stream(self)
+    }
+
+    fn get_subscription_status<'a>(
+        &'a self,
+    ) -> Pin<Box<dyn Future<Output = Result<crate::opend::SubscriptionStatus, MooError>> + Send + 'a>>
+    {
+        Box::pin(MooClient::get_subscription_status(self))
     }
 
     fn subscribe<'a>(

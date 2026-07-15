@@ -243,6 +243,10 @@ impl MooClient {
         opend::modify_user_security(&self.requester, group_name, op, securities).await
     }
 
+    pub async fn get_subscription_status(&self) -> Result<opend::SubscriptionStatus, MooError> {
+        opend::get_subscription_status(&self.requester).await
+    }
+
     pub async fn subscribe(
         &self,
         securities: Vec<Security>,
