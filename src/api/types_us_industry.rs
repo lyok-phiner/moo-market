@@ -100,7 +100,7 @@ pub fn classify_constituents(
             .total_cmp(&b.change_rate)
             .then_with(|| a.symbol.cmp(&b.symbol))
     });
-    gainers.truncate(5);
-    losers.truncate(5);
+    gainers.truncate(20);
+    losers.truncate(20);
     (gainers, losers)
 }

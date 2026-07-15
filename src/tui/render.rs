@@ -117,46 +117,203 @@ fn main_panel_rects(
 }
 fn render_industry_detail_page(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::Rect) {
     use crate::tui::model::IndustryDetailLoadState;
-    let (title, body) = match &app.industry_detail {
-        None => ("Industry Detail".into(), "No data.".into()),
-        Some(state) => match &state.load_state {
-            IndustryDetailLoadState::Loading => (
-                format!("Industry Detail — {}", state.industry_name),
-                format!(
-                    "\nCode: {}\n\nLoading industry details...",
-                    state.industry_code
-                ),
-            ),
-            IndustryDetailLoadState::Loaded(result) => (
-                format!("{}  [{}]", result.industry_name, result.industry_code),
-                format!(
-                    "\nChange: {:+.2}%\nConstituents: {}\nUp: {}  Down: {}  Flat: {}",
-                    result.change_pct.unwrap_or(0.0),
-                    result.constituent_count,
-                    result.up_count,
-                    result.down_count,
-                    result.flat_count
-                ),
-            ),
-            IndustryDetailLoadState::Error(error) => (
-                format!("Industry Detail — {}", state.industry_name),
-                format!("\nIndustry detail unavailable: {error}"),
-            ),
-        },
-    };
     let block = ratatui::widgets::Block::default()
-        .title(title)
+        .title("Industry Detail")
         .borders(ratatui::widgets::Borders::ALL)
         .border_style(app.theme().border_style());
-    let text = vec![
-        ratatui::text::Line::from(body),
-        ratatui::text::Line::from(""),
-        ratatui::text::Line::from("Esc/q Back"),
+    let inner = block.inner(area);
+    frame.render_widget(&block, area);
+    match &app.industry_detail {
+        None => {
+            let text = ratatui::widgets::Paragraph::new("No data.")
+                .style(app.theme().primary_text_style());
+            frame.render_widget(text, inner);
+        }
+        Some(state) => match &state.load_state {
+            IndustryDetailLoadState::Loading => {
+                let text = ratatui::widgets::Paragraph::new(format!(
+                    "{}\nCode: {}\n\nLoading industry details...\n\nEsc/q Back",
+                    state.industry_name, state.industry_code
+                ))
+                .style(app.theme().primary_text_style());
+                frame.render_widget(text, inner);
+            }
+            IndustryDetailLoadState::Error(error) => {
+                let text = ratatui::widgets::Paragraph::new(format!(
+                    "{}\nCode: {}\n\nIndustry detail unavailable: {error}\n\nEsc/q Back",
+                    state.industry_name, state.industry_code
+                ))
+                .style(app.theme().error_style());
+                frame.render_widget(text, inner);
+            }
+            IndustryDetailLoadState::Loaded(result) => {
+                render_industry_detail_loaded(frame, app, inner, result);
+            }
+        },
+    }
+}
+
+fn render_industry_detail_loaded(
+    frame: &mut Frame<'_>,
+    app: &App,
+    area: ratatui::layout::Rect,
+    result: &crate::api::IndustryDetailResult,
+) {
+    let chunks = ratatui::layout::Layout::default()
+        .direction(ratatui::layout::Direction::Vertical)
+        .constraints([
+            ratatui::layout::Constraint::Length(3), // header
+            ratatui::layout::Constraint::Length(5), // summary
+            ratatui::layout::Constraint::Min(10),   // mover tables
+            ratatui::layout::Constraint::Length(1), // footer
+        ])
+        .split(area);
+    // Header: name, code, change
+    let change_str = match result.change_pct {
+        Some(pct) if pct > 0.0 => format!("+{:.2}%", pct),
+        Some(pct) => format!("{:.2}%", pct),
+        None => "--".to_string(),
+    };
+    let header_style = app.theme().change_style(result.change_pct);
+    let header_text = format!(
+        "{}  [{}]  {}",
+        result.industry_name, result.industry_code, change_str
+    );
+    let header_para = ratatui::widgets::Paragraph::new(header_text)
+        .style(header_style)
+        .block(ratatui::widgets::Block::default().borders(ratatui::widgets::Borders::BOTTOM));
+    frame.render_widget(header_para, chunks[0]);
+    // Summary: change, up, down, flat, valid, total
+    let summary_text = format!(
+        "Change: {}  Up: {}  Down: {}  Flat: {}  Valid: {}  Total: {}",
+        change_str,
+        result.up_count,
+        result.down_count,
+        result.flat_count,
+        result.valid_count,
+        result.constituent_count
+    );
+    let summary_para = ratatui::widgets::Paragraph::new(summary_text)
+        .style(app.theme().primary_text_style())
+        .block(ratatui::widgets::Block::default().borders(ratatui::widgets::Borders::BOTTOM));
+    frame.render_widget(summary_para, chunks[1]);
+    // Top Gainers (left) and Top Losers (right)
+    let mover_chunks = ratatui::layout::Layout::default()
+        .direction(ratatui::layout::Direction::Horizontal)
+        .constraints([
+            ratatui::layout::Constraint::Percentage(50),
+            ratatui::layout::Constraint::Percentage(50),
+        ])
+        .split(chunks[2]);
+    render_mover_table(
+        frame,
+        app,
+        mover_chunks[0],
+        "Top Gainers",
+        &result.top_gainers,
+        true,
+    );
+    render_mover_table(
+        frame,
+        app,
+        mover_chunks[1],
+        "Top Losers",
+        &result.top_losers,
+        false,
+    );
+    // Footer
+    let footer =
+        ratatui::widgets::Paragraph::new("Esc/q Back").style(app.theme().secondary_text_style());
+    frame.render_widget(footer, chunks[3]);
+}
+
+fn render_mover_table(
+    frame: &mut Frame<'_>,
+    app: &App,
+    area: ratatui::layout::Rect,
+    title: &str,
+    entries: &[crate::api::IndustryConstituentQuote],
+    _is_gainers: bool,
+) {
+    let visible = area.height.saturating_sub(2) as usize;
+    let rows: Vec<_> = entries
+        .iter()
+        .take(visible)
+        .map(|entry| {
+            ratatui::widgets::Row::new(vec![
+                ratatui::widgets::Cell::from(entry.symbol.as_str())
+                    .style(app.theme().symbol_style()),
+                ratatui::widgets::Cell::from(us_industry_truncate_name(
+                    &entry.name,
+                    (area.width.saturating_sub(25).max(1)) as usize,
+                ))
+                .style(app.theme().primary_text_style()),
+                ratatui::widgets::Cell::from(format_last(entry.last))
+                    .style(app.theme().change_style(Some(entry.change_rate))),
+                ratatui::widgets::Cell::from(us_industry_format_change(entry.change_rate))
+                    .style(app.theme().change_style(Some(entry.change_rate))),
+            ])
+        })
+        .collect();
+    if rows.is_empty() {
+        let text =
+            ratatui::widgets::Paragraph::new("No data").style(app.theme().secondary_text_style());
+        frame.render_widget(text, area);
+        return;
+    }
+    let widths = [
+        ratatui::layout::Constraint::Length(10),
+        ratatui::layout::Constraint::Min(5),
+        ratatui::layout::Constraint::Length(10),
+        ratatui::layout::Constraint::Length(10),
     ];
-    let paragraph = ratatui::widgets::Paragraph::new(ratatui::text::Text::from(text))
-        .block(block)
-        .style(app.theme().primary_text_style());
-    frame.render_widget(paragraph, area);
+    let header = ratatui::widgets::Row::new(vec![
+        ratatui::widgets::Cell::from("Sym"),
+        ratatui::widgets::Cell::from("Name"),
+        ratatui::widgets::Cell::from("Last"),
+        ratatui::widgets::Cell::from("Chg%"),
+    ])
+    .style(ratatui::style::Style::default().add_modifier(ratatui::style::Modifier::BOLD));
+    let table = ratatui::widgets::Table::new(rows, widths)
+        .header(header)
+        .block(
+            ratatui::widgets::Block::default()
+                .title(title)
+                .borders(ratatui::widgets::Borders::LEFT),
+        );
+    frame.render_widget(table, area);
+}
+
+fn us_industry_truncate_name(value: &str, width: usize) -> String {
+    if width == 0 {
+        return String::new();
+    }
+    let count = value.chars().count();
+    if count <= width {
+        return value.to_string();
+    }
+    if width == 1 {
+        return "…".into();
+    }
+    let mut result: String = value.chars().take(width - 1).collect();
+    result.push('…');
+    result
+}
+
+fn us_industry_format_change(value: f64) -> String {
+    if value > 0.0 {
+        format!("+{value:.2}%")
+    } else {
+        format!("{value:.2}%")
+    }
+}
+
+fn format_last(value: f64) -> String {
+    if value < 1.0 && value > -1.0 {
+        format!("{:.4}", value)
+    } else {
+        format!("{:.2}", value)
+    }
 }
 
 pub fn draw(frame: &mut Frame<'_>, app: &App) {
