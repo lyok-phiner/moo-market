@@ -112,6 +112,10 @@ membership load
 
 Selection uses market-qualified `Security` identity. Rank refresh is single-flight and selection reconciliation never trusts a stale index.
 
+## Industry Detail path
+
+The completed Industry Detail architecture and request budget are documented in `docs/industry-detail-architecture.md`. In summary, Dashboard canonical Industry selection issues typed daemon IPC; the daemon cache performs a cold/forced `Qot_GetPlateSecurity` 3205 plus one batched `Qot_GetSecuritySnapshot` 3203, while fresh cache hits issue no OpenD requests. TUI worker completion is fenced by page, canonical code, request generation, and connection generation before updating last-good presentation state.
+
 ## Persistence flow
 
 The daemon loads persisted subscription intent during startup and persists current intent during orderly shutdown. Persistence does not own live feed state; effective subscriptions remain governed by feed leases and startup policy.

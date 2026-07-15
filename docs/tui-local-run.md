@@ -18,7 +18,7 @@ Interactive mode does not use `GetSnapshot` or snapshot-backed `GetWatchlistMark
 
 Non-interactive probe mode remains a separate compatibility path for connection/status checks and may use one-shot watchlist market-data IPC.
 
-The main Watchlist table uses live BasicQuote events. The removed detail panel and its on-demand OrderBook/Ticker/Timeline refresh key are no longer part of the TUI.
+The main Watchlist table uses live BasicQuote events. The old selected-symbol side panel and its on-demand OrderBook/Ticker/Timeline refresh path are no longer part of the TUI. The separate Industry Detail page is available from the Dashboard Industry panel and uses typed daemon IPC as documented in `docs/industry-detail-architecture.md`.
 
 ## Compact default layout
 
@@ -36,6 +36,10 @@ Diagnostics are hidden by default and reserve no layout height until explicitly 
 The request-driven `US 5m Top50 · Price >= $10` panel beside the Watchlist uses official `Qot_GetPeriodChangeRank` protocol `3416`, fixed to US / 5 minutes / descending / count 50 / offset 0. OpenD applies exactly one server-side Price indicator whose interval has an inclusive USD 10.00 lower boundary and no upper boundary; there is no client-side price filter, overfetch/refill, Snapshot, or BasicQuote filtering request. `Showing: 50 / <all_count>` uses the official filtered response count. The minimum addresses misleading percentage spikes caused by tiny moves in very low-priced stocks; it is not a complete quality, liquidity, or tradability screen. The panel refreshes every 5 seconds and reports `Updated: HH:MM:SS`. Movement shows previous and current positions with delta, for example `5 → 2 ↑3`; only the previous successful filtered response is retained. Rank selection follows the full market-qualified Security across reorder, clamps deterministically if it disappears, and clears for a successful empty response. Refresh is single-flight, so an overlapping tick cannot issue a second request or regress accepted state. Transient failure preserves rows, count, timestamp, movement baseline, and selection. `W` means configured-Watchlist membership and `LIVE` means that Watchlist quote data is active. Rank-only symbols remain outside the RS universe. Use Tab (or `w`/`m`) to focus Watchlist/Top50, `z` to add the focused selection, and `/` to manually enter a symbol. Add success, duplicate, invalid-selection, and failure feedback is shown clearly; authoritative membership refresh updates the Watchlist and starts the normal Watchlist Live-First/RS flow.
 
 Small terminals use the same adaptive layout: Watchlist receives the flexible area; very small screens degrade by clipping content rather than panicking.
+
+## Industry Detail workflow
+
+On Dashboard, press `Tab` to focus Industry, use `Up`/`Down`, and press `Enter` to open Industry Detail. The page shows the authoritative Industry name, signed change and breadth, Top20 Gainers/Losers, and constituents. `Tab` switches detail focus; `Up`/`Down` and `PageUp`/`PageDown` navigate constituents; `d` forces refresh; `Esc` or `q` returns to Dashboard. Automatic refresh and daemon fresh-cache TTL are seven seconds. The daemon can retain stale last-good data for up to one hour and keeps at most 32 Industry Detail cache entries; authoritative constants are linked from `docs/project-status.md`.
 
 ## Configuration and startup
 

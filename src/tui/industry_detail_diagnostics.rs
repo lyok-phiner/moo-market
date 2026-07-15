@@ -11,11 +11,17 @@ fn timestamp() -> f64 {
 }
 
 fn append(line: &str) {
+    const MAX_FILE_BYTES: u64 = 1024 * 1024;
+    const MAX_LINE_CHARS: usize = 1024;
     let Ok(path) = std::env::var("MOO_TUI_DIAGNOSTICS_PATH") else {
         return;
     };
+    if std::fs::metadata(&path).is_ok_and(|metadata| metadata.len() >= MAX_FILE_BYTES) {
+        return;
+    }
     if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
-        let _ = writeln!(file, "{line}");
+        let bounded: String = line.chars().take(MAX_LINE_CHARS).collect();
+        let _ = writeln!(file, "{bounded}");
     }
 }
 
@@ -77,4 +83,26 @@ pub(super) fn record_discard(app: &App, event: DiscardEvent<'_>) {
         event.current_industry_code.unwrap_or("<none>"),
         event.current_generation.map_or_else(|| "<none>".to_string(), |value| value.to_string()),
     ));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{env, fs};
+
+    #[test]
+    fn diagnostics_are_disabled_without_env_and_stop_at_size_cap() {
+        let path = env::temp_dir().join(format!("moo-diagnostics-{}", std::process::id()));
+        let _ = fs::remove_file(&path);
+        unsafe { env::remove_var("MOO_TUI_DIAGNOSTICS_PATH") };
+        append("disabled");
+        assert!(!path.exists());
+
+        fs::write(&path, vec![b'x'; (1024 * 1024) as usize]).unwrap();
+        unsafe { env::set_var("MOO_TUI_DIAGNOSTICS_PATH", &path) };
+        append("must not grow");
+        assert_eq!(fs::metadata(&path).unwrap().len(), 1024 * 1024);
+        unsafe { env::remove_var("MOO_TUI_DIAGNOSTICS_PATH") };
+        fs::remove_file(path).unwrap();
+    }
 }

@@ -166,7 +166,7 @@ pub(super) fn render_help_text() -> String {
     vec![
         "===== moo-tui Help / Controls =====".to_string(),
         String::new(),
-        "q      quit".to_string(),
+        "q      Dashboard: quit; Industry Detail: back".to_string(),
         "r      reload current group read-only".to_string(),
         "u      refresh configured watchlist membership".to_string(),
         "s      toggle diagnostics (hidden by default)".to_string(),
@@ -182,7 +182,7 @@ pub(super) fn render_help_text() -> String {
         "z      add selected symbol to configured watchlist".to_string(),
         "x      remove selected symbol from configured watchlist".to_string(),
         "a      add selected rank symbol to active custom group".to_string(),
-        "Enter  apply selected group / submit symbol".to_string(),
+        "Enter  Dashboard Industry: open Detail; picker: apply group; symbol input: submit".to_string(),
         "Esc    cancel picker / close help / cancel symbol input / back from Industry Detail".to_string(),
         "h/?    show/hide help".to_string(),
         String::new(),

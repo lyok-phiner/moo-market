@@ -6,13 +6,13 @@ use ratatui::style::Modifier;
 #[test]
 fn help_text_contains_controls() {
     let text = render_help_text();
-    assert!(text.contains("q      quit"));
+    assert!(text.contains("q      Dashboard: quit; Industry Detail: back"));
     assert!(text.contains("r      reload current group read-only"));
     assert!(text.contains("s      toggle diagnostics (hidden by default)"));
     assert!(text.contains("g      open group picker"));
     assert!(text.contains("move selection"));
     assert!(text.contains("Industry Detail: Top Movers ↔ Constituents"));
-    assert!(text.contains("Enter  apply selected group / submit symbol"));
+    assert!(text.contains("Enter  Dashboard Industry: open Detail"));
     assert!(text.contains("Esc    cancel picker / close help / cancel symbol input"));
     assert!(text.contains("h/?    show/hide help"));
     assert!(text.contains("/      add symbol manually"));
