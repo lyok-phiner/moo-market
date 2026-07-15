@@ -166,3 +166,83 @@ fn price_flash_uses_directional_underline_on_exact_price_span() {
         .add_modifier
         .contains(Modifier::UNDERLINED));
 }
+
+#[test]
+fn industry_detail_page_renders_20_gainers_and_20_losers_at_normal_geometry() {
+    use crate::{
+        api::{IndustryConstituentQuote, IndustryDetailResult},
+        tui::app::App,
+        tui::ipc::TuiIpcClient,
+        tui::model::{IndustryDetailLoadState, IndustryDetailPageState, MainPanelFocus, TuiPage},
+    };
+    let mut gainers = Vec::new();
+    let mut losers = Vec::new();
+    for i in 0..25 {
+        gainers.push(IndustryConstituentQuote {
+            symbol: format!("G{i:02}"),
+            name: format!("Gainer {i}"),
+            last: 100.0 + i as f64,
+            change_rate: (25 - i) as f64,
+        });
+        losers.push(IndustryConstituentQuote {
+            symbol: format!("L{i:02}"),
+            name: format!("Loser {i}"),
+            last: 100.0 - i as f64,
+            change_rate: -(25 - i) as f64,
+        });
+    }
+    let (gainers20, losers20) = crate::api::classify_constituents(
+        &gainers
+            .iter()
+            .chain(losers.iter())
+            .cloned()
+            .collect::<Vec<_>>(),
+    );
+    assert_eq!(gainers20.len(), 20);
+    assert_eq!(losers20.len(), 20);
+    let result = IndustryDetailResult {
+        industry_code: "TEST.CODE".into(),
+        industry_name: "Test Industry Name For Full Width".into(),
+        change_pct: Some(3.4567),
+        up_count: 20,
+        down_count: 20,
+        flat_count: 0,
+        valid_count: 40,
+        constituent_count: 40,
+        top_gainers: gainers20,
+        top_losers: losers20,
+        constituents: Vec::new(),
+        fetched_at: std::time::SystemTime::now(),
+        stale: false,
+    };
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.page = TuiPage::IndustryDetail;
+    app.industry_detail = Some(IndustryDetailPageState {
+        industry_code: "TEST.CODE".into(),
+        industry_name: "Test Industry Name For Full Width".into(),
+        load_state: IndustryDetailLoadState::Loaded(result),
+        request_generation: 1,
+        origin_focus: MainPanelFocus::Watchlist,
+        origin_selected_code: None,
+        origin_logical_index: None,
+    });
+    let backend = ratatui::backend::TestBackend::new(160, 60);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| crate::tui::render::draw(frame, &app))
+        .unwrap();
+    let buffer = terminal.backend().buffer();
+    let mut full = String::new();
+    for cell in buffer.content.iter() {
+        full.push_str(cell.symbol());
+    }
+    assert!(full.contains("G19"), "20th gainer G19 should appear");
+    assert!(full.contains("L19"), "20th loser L19 should appear");
+    assert!(
+        full.contains("Test Industry Name For Full Width"),
+        "full industry name should appear"
+    );
+    assert!(full.contains("+3.46%"), "change should appear");
+    assert!(full.contains("Last Updated"), "Last Updated should appear");
+    assert!(full.contains("Esc/q Back"), "footer should appear");
+}

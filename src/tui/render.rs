@@ -125,8 +125,8 @@ fn render_industry_detail_page(frame: &mut Frame<'_>, app: &App, area: ratatui::
     frame.render_widget(&block, area);
     match &app.industry_detail {
         None => {
-            let text = ratatui::widgets::Paragraph::new("No data.")
-                .style(app.theme().primary_text_style());
+            let text = ratatui::widgets::Paragraph::new("Industry detail unavailable")
+                .style(app.theme().error_style());
             frame.render_widget(text, inner);
         }
         Some(state) => match &state.load_state {
