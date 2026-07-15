@@ -47,6 +47,7 @@ impl App {
         let wl_cmd_tx =
             crate::tui::watchlist_mutation::start_mutation_worker(wl_tx, request_timeout);
         let (reorder_cmd_tx, reorder_rx) = crate::tui::reorder_worker::start_worker();
+        let (detail_tx, detail_rx) = ::std::sync::mpsc::channel();
         Self {
             client,
             show_status: false,
@@ -97,6 +98,8 @@ impl App {
             page: TuiPage::Dashboard,
             industry_detail: None,
             detail_request_generation: 0,
+            detail_tx,
+            detail_rx,
         }
     }
 }

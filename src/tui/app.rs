@@ -127,6 +127,8 @@ pub struct App {
     pub page: TuiPage,
     pub industry_detail: Option<IndustryDetailPageState>,
     detail_request_generation: u64,
+    detail_tx: ::std::sync::mpsc::Sender<app_detail::IndustryDetailEvent>,
+    detail_rx: ::std::sync::mpsc::Receiver<app_detail::IndustryDetailEvent>,
 }
 impl App {
     pub fn theme(&self) -> &'static TuiTheme {

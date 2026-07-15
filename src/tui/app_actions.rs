@@ -28,7 +28,7 @@ impl App {
         match action {
             Action::Quit => {
                 if self.page != TuiPage::Dashboard {
-                    self.page = TuiPage::Dashboard;
+                    self.restore_dashboard_from_detail();
                     return false;
                 }
                 true
