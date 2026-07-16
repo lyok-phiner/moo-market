@@ -131,6 +131,7 @@ async fn live_session_reconnects_and_reensures_visible_basic_quote_leases() {
         vec![us_aapl()],
         vec![us_aapl()],
         Security::new(Market::Us, "QQQ"),
+        String::new(),
     );
 
     let (mut first, _) = listener.accept().await.expect("first accept");
@@ -234,6 +235,7 @@ async fn live_session_ensures_each_visible_symbol_once_per_connection() {
         vec![us_aapl(), us_nvda()],
         vec![us_aapl(), us_nvda()],
         Security::new(Market::Us, "QQQ"),
+        String::new(),
     );
 
     let (mut stream, _) = listener.accept().await.expect("accept");

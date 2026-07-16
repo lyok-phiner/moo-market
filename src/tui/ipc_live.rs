@@ -62,6 +62,7 @@ pub fn start_live_watchlist_updates(
     quote_securities: Vec<Security>,
     rs_securities: Vec<Security>,
     benchmark: Security,
+    diag_path: String,
 ) -> TuiLiveUpdates {
     let (tx, rx) = mpsc::channel();
     let stop = Arc::new(AtomicBool::new(false));
@@ -86,6 +87,7 @@ pub fn start_live_watchlist_updates(
                 quote_securities,
                 rs_securities,
                 benchmark,
+                diag_path,
                 tx,
                 thread_stop,
             )
@@ -100,12 +102,14 @@ pub fn start_live_watchlist_updates(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn live_watchlist_reconnect_loop(
     socket_path: String,
     codec: JsonIpcCodec,
     quote_securities: Vec<Security>,
     rs_securities: Vec<Security>,
     benchmark: Security,
+    diag_path: String,
     tx: mpsc::Sender<TuiLiveUpdate>,
     stop: Arc<AtomicBool>,
 ) {
@@ -118,6 +122,7 @@ async fn live_watchlist_reconnect_loop(
             quote_securities.clone(),
             rs_securities.clone(),
             benchmark.clone(),
+            diag_path.clone(),
             tx.clone(),
             Arc::clone(&stop),
         )
@@ -155,12 +160,14 @@ async fn wait_before_reconnect(stop: &AtomicBool) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn live_watchlist_update_loop(
     socket_path: String,
     codec: JsonIpcCodec,
     quote_securities: Vec<Security>,
     rs_securities: Vec<Security>,
     benchmark: Security,
+    diag_path: String,
     tx: mpsc::Sender<TuiLiveUpdate>,
     stop: Arc<AtomicBool>,
 ) -> Result<(), String> {
@@ -192,7 +199,7 @@ async fn live_watchlist_update_loop(
     // Emit RequestIssued for benchmark and all RS securities.
     {
         use std::io::Write;
-        let path = std::env::var("MOO_BENCHMARK_DIAGNOSTIC_PATH").unwrap_or_default();
+        let path = diag_path.clone();
         if let Ok(mut f) = std::fs::OpenOptions::new()
             .create(true)
             .append(true)

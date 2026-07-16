@@ -161,6 +161,7 @@ impl TuiIpcClient {
         rs_securities: Vec<Security>,
         benchmark: Security,
     ) -> TuiLiveUpdates {
+        let diag_path = std::env::var("MOO_BENCHMARK_DIAGNOSTIC_PATH").unwrap_or_default();
         for security in core_securities {
             if !quote_securities.contains(&security) {
                 quote_securities.push(security);
@@ -173,6 +174,7 @@ impl TuiIpcClient {
             quote_securities,
             rs_securities,
             benchmark,
+            diag_path,
         )
     }
     pub fn load_cached_symbol_view(&self, symbol: Security) -> Result<crate::SymbolView, String> {
