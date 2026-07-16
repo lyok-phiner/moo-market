@@ -84,6 +84,8 @@ impl App {
             group_refresh_generation: 0,
             group_refresh_in_flight: false,
             group_refresh_last_attempt: None,
+            benchmark_validation_generation: 0,
+            benchmark_validation_in_flight: false,
             group_activation_worker: crate::tui::group_activation::GroupActivationWorker::start(
                 request_timeout,
             ),
@@ -99,6 +101,8 @@ impl App {
                         default_benchmark: crate::Security::new(crate::Market::Us, "QQQ"),
                         overrides: std::collections::BTreeMap::new(),
                         config_generation: 0,
+                        membership_version: 0,
+                        validation_generation: 0,
                         validated_at: std::time::Instant::now(),
                     },
                 },

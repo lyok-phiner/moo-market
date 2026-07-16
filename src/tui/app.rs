@@ -141,6 +141,8 @@ pub struct App {
     group_refresh_generation: u64,
     group_refresh_in_flight: bool,
     group_refresh_last_attempt: Option<Instant>,
+    benchmark_validation_generation: u64,
+    benchmark_validation_in_flight: bool,
     daemon_status: Option<crate::daemon::DaemonStatus>,
     live_session_generation: u64,
     market_breadth: MarketBreadthWorkflow,
@@ -272,6 +274,9 @@ impl App {
     }
     /// Re-validate benchmark config against current ETF membership.
     fn revalidate_benchmark_config(&mut self) {
+        if self.benchmark_validation_in_flight {
+            return;
+        }
         let cfg = BenchmarkConfig {
             default_benchmark: crate::Security::new(crate::Market::Us, "QQQ"),
             overrides: std::collections::BTreeMap::new(),
@@ -284,28 +289,48 @@ impl App {
         } else {
             BenchmarkMembershipState::Ready { members, version }
         };
+        self.benchmark_validation_generation =
+            self.benchmark_validation_generation.wrapping_add(1).max(1);
+        let validation_gen = self.benchmark_validation_generation;
+        self.benchmark_validation_in_flight = true;
         let current_gen = match &self.benchmark_validation_status {
             BenchmarkValidationStatus::Valid { snapshot } => snapshot.config_generation + 1,
-            BenchmarkValidationStatus::WaitingForMembership {
-                config_generation, ..
-            }
-            | BenchmarkValidationStatus::Invalid {
-                config_generation, ..
-            } => *config_generation + 1,
+            s => match s {
+                BenchmarkValidationStatus::WaitingForMembership {
+                    config_generation, ..
+                }
+                | BenchmarkValidationStatus::Invalid {
+                    config_generation, ..
+                } => *config_generation + 1,
+                _ => 1,
+            },
         };
-        let new_status = compute_validation_status(&cfg, current_gen, &mstate);
-        // Only update if new generation, or if waiting and membership arrived.
-        let should_update = match (&self.benchmark_validation_status, &new_status) {
+        let new_status = compute_validation_status(&cfg, current_gen, &mstate, validation_gen);
+        if validation_gen != self.benchmark_validation_generation {
+            self.benchmark_validation_in_flight = false;
+            return;
+        }
+        self.benchmark_validation_in_flight = false;
+        let prev_gen = match &self.benchmark_validation_status {
+            BenchmarkValidationStatus::Valid { snapshot } => snapshot.config_generation,
+            s => match s {
+                BenchmarkValidationStatus::WaitingForMembership {
+                    config_generation, ..
+                }
+                | BenchmarkValidationStatus::Invalid {
+                    config_generation, ..
+                } => *config_generation,
+                _ => 0,
+            },
+        };
+        let ready_transition = matches!(
+            (&self.benchmark_validation_status, &new_status),
             (
                 BenchmarkValidationStatus::WaitingForMembership { .. },
-                BenchmarkValidationStatus::Valid { .. },
-            ) => true,
-            (_, BenchmarkValidationStatus::Valid { snapshot: s }) => {
-                s.config_generation > current_gen - 1
-            }
-            _ => true,
-        };
-        if should_update {
+                BenchmarkValidationStatus::Valid { .. }
+            )
+        );
+        if ready_transition || current_gen > prev_gen {
             self.benchmark_validation_status = new_status;
         }
     }
