@@ -203,3 +203,11 @@ fn picker_with_metadata_unavailable() {
         Some("Group metadata unavailable")
     );
 }
+
+#[test]
+fn active_group_title_uses_local_selection_not_daemon_default() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.current_group = Some("RustTest".into());
+    app.daemon_status = Some(load_result(&["AAPL"], None, true).status);
+    assert_eq!(app.current_group_label(), "RustTest");
+}

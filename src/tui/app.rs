@@ -339,12 +339,7 @@ impl App {
         self.current_group.as_deref()
     }
     pub fn current_group_label(&self) -> &str {
-        self.daemon_status
-            .as_ref()
-            .and_then(|status| status.diagnostics.configured_watchlist_group.as_ref())
-            .map(|group| group.as_str())
-            .or(self.current_group.as_deref())
-            .unwrap_or("All")
+        self.current_group.as_deref().unwrap_or("All")
     }
     pub(super) fn main_poll_timeout_at(&self, _now: Instant) -> Duration {
         LIVE_UPDATE_POLL_INTERVAL

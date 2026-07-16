@@ -1,0 +1,76 @@
+use crate::{client::send_recv, JsonIpcCodec, WatchlistGroupName, WatchlistView};
+
+pub(super) async fn load_group(
+    socket: &str,
+    codec: &JsonIpcCodec,
+    group: &str,
+    request_id: u64,
+) -> Result<WatchlistView, String> {
+    let name = WatchlistGroupName::new(group.to_string())
+        .map_err(|_| format!("invalid Watchlist group: {group}"))?;
+    match send_recv(
+        socket,
+        codec,
+        crate::IpcRequest::GetWatchlistSecurities {
+            request_id: Some(request_id),
+            group_name: name,
+        },
+    )
+    .await?
+    {
+        crate::IpcResponse::WatchlistSecurities {
+            group_name,
+            securities,
+            ..
+        } => Ok(view(group_name.as_str(), securities)),
+        crate::IpcResponse::WatchlistError { message, .. } => Err(message),
+        other => Err(format!(
+            "unexpected GetWatchlistSecurities response: {other:?}"
+        )),
+    }
+}
+
+fn view(group: &str, items: Vec<crate::WatchlistItem>) -> WatchlistView {
+    let symbols: Vec<_> = items
+        .into_iter()
+        .map(|item| crate::WatchlistSymbolView {
+            symbol: item.security.clone(),
+            display: crate::SymbolDisplay {
+                market: market_label(&item.security.market),
+                code: item.security.code.clone(),
+                name: item.name,
+                label: crate::api::helpers::format_symbol(&item.security),
+            },
+            subscribed: false,
+            quote_status: crate::FeedDataStatus::NotRequested,
+            freshness: None,
+        })
+        .collect();
+    let count = symbols.len();
+    WatchlistView {
+        source: crate::WatchlistSource::SelectedCustomGroups,
+        load_status: if symbols.is_empty() {
+            crate::WatchlistLoadStatus::Empty
+        } else {
+            crate::WatchlistLoadStatus::Complete
+        },
+        groups: vec![crate::WatchlistGroupView {
+            name: group.to_string(),
+            group_type: crate::WatchlistGroupType::Custom,
+            symbols,
+            symbol_count: count,
+        }],
+        total_symbols: count,
+        subscribed_count: 0,
+        warnings: Vec::new(),
+    }
+}
+
+fn market_label(market: &crate::Market) -> String {
+    match market {
+        crate::Market::Us => "US".into(),
+        crate::Market::Hk => "HK".into(),
+        crate::Market::Cn => "CN".into(),
+        crate::Market::Unknown(value) => value.clone(),
+    }
+}

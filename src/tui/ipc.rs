@@ -8,11 +8,8 @@ use crate::{
 pub use ipc_live::{
     build_ensure_basic_quote_request, build_subscribe_events_request, TuiLiveUpdate, TuiLiveUpdates,
 };
-const DEFAULT_IPC_SOCKET_PATH: &str = "/tmp/moo.sock";
-const REQUEST_ID_STATUS: u64 = 1001;
 const REQUEST_ID_WATCHLIST: u64 = 1002;
 const REQUEST_ID_WATCHLIST_VIEW: u64 = 1004;
-const REQUEST_ID_GROUPS: u64 = 1003;
 const REQUEST_ID_ORDER_BOOK: u64 = 2001;
 const REQUEST_ID_TICKER: u64 = 2002;
 const REQUEST_ID_TIMELINE: u64 = 2003;
@@ -142,7 +139,6 @@ impl TuiIpcClient {
             })
         })
     }
-
     /// Fetch US market breadth via IPC.
     pub fn load_market_breadth(&self) -> Result<MarketBreadthSnapshot, String> {
         let socket_path = self.socket_path.clone();
@@ -212,13 +208,22 @@ impl TuiIpcClient {
                     IpcResponse::Status { status, .. } => status,
                     other => return Err(format!("unexpected GetStatus response: {other:?}")),
                 };
-                let watchlist =
+                let watchlist = if let Some(group) = group_name.as_deref() {
+                    super::ipc_group_membership::load_group(
+                        &socket_path,
+                        &codec,
+                        group,
+                        REQUEST_ID_WATCHLIST_VIEW,
+                    )
+                    .await?
+                } else {
                     match send_recv(&socket_path, &codec, build_watchlist_view_request()).await? {
                         IpcResponse::WatchlistView { view, .. } => view,
                         other => {
                             return Err(format!("unexpected GetWatchlistView response: {other:?}"))
                         }
-                    };
+                    }
+                };
                 let (groups, groups_error) =
                     match Self::fetch_groups_inner(&socket_path, &codec).await {
                         Ok(view) => (Some(view), None),
@@ -278,14 +283,11 @@ impl TuiIpcClient {
     }
 }
 pub fn default_socket_path() -> String {
-    std::env::var("MOO_IPC_SOCKET_PATH").unwrap_or_else(|_| DEFAULT_IPC_SOCKET_PATH.to_string())
-}
-pub fn default_periods() -> Vec<KlinePeriod> {
-    vec![KlinePeriod::Min3, KlinePeriod::Min15, KlinePeriod::Min60]
+    std::env::var("MOO_IPC_SOCKET_PATH").unwrap_or_else(|_| "/tmp/moo.sock".to_string())
 }
 pub fn build_status_request() -> IpcRequest {
     IpcRequest::GetStatus {
-        request_id: Some(REQUEST_ID_STATUS),
+        request_id: Some(1001),
     }
 }
 pub fn build_watchlist_view_request() -> IpcRequest {
@@ -297,12 +299,12 @@ pub fn build_watchlist_request(group_name: Option<String>) -> IpcRequest {
     IpcRequest::GetWatchlistMarketDataView {
         request_id: Some(REQUEST_ID_WATCHLIST),
         group_name,
-        periods: default_periods(),
+        periods: vec![KlinePeriod::Min3, KlinePeriod::Min15, KlinePeriod::Min60],
     }
 }
 pub fn build_groups_request() -> IpcRequest {
     IpcRequest::GetWatchlistGroups {
-        request_id: Some(REQUEST_ID_GROUPS),
+        request_id: Some(1003),
     }
 }
 pub fn build_us_five_minute_gainers_request() -> IpcRequest {
@@ -310,7 +312,6 @@ pub fn build_us_five_minute_gainers_request() -> IpcRequest {
         request_id: Some(REQUEST_ID_US_5M_GAINERS),
     }
 }
-
 pub fn build_market_breadth_request() -> IpcRequest {
     IpcRequest::GetMarketBreadth {
         request_id: Some(REQUEST_ID_MARKET_BREADTH),
@@ -352,7 +353,10 @@ mod tests {
                 ..
             } => {
                 assert_eq!(group_name.as_deref(), Some("Tech"));
-                assert_eq!(periods, default_periods());
+                assert_eq!(
+                    periods,
+                    vec![KlinePeriod::Min3, KlinePeriod::Min15, KlinePeriod::Min60]
+                );
             }
             other => panic!("unexpected watchlist request: {other:?}"),
         }

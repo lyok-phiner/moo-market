@@ -5,6 +5,7 @@ pub mod display_code;
 mod industry_detail_diagnostics;
 pub mod input;
 pub mod ipc;
+mod ipc_group_membership;
 pub mod ipc_live;
 mod ipc_reorder;
 mod ipc_stock_detail;

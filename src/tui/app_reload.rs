@@ -197,12 +197,8 @@ fn pending_empty_message(
     watchlist: &crate::WatchlistView,
     requested_group: Option<&str>,
 ) -> Option<String> {
-    if let Some(group) = requested_group {
-        if membership_symbols(watchlist, requested_group).is_empty() {
-            return Some(format!(
-                "Watchlist group has no symbols or was not found: {group}"
-            ));
-        }
+    if requested_group.is_some() && membership_symbols(watchlist, requested_group).is_empty() {
+        return Some("No symbols in this group".to_string());
     }
     if watchlist.total_symbols == 0 {
         Some("No watchlist symbols available".to_string())

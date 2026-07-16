@@ -254,7 +254,7 @@ pub(super) async fn handle_get_watchlist_securities(
     group_name: crate::WatchlistGroupName,
 ) -> Result<(), MooError> {
     match service
-        .get_watchlist_securities_from_opend(group_name)
+        .get_exact_custom_watchlist_securities(group_name)
         .await
     {
         Ok(result) => {
@@ -333,12 +333,14 @@ pub(super) async fn handle_get_watchlist_groups(
     request_id: Option<u64>,
 ) -> Result<(), MooError> {
     tracing::info!(?request_id, "IPC GetWatchlistGroups request");
-    let view = service.get_watchlist_groups().await;
-    outbound
-        .send(IpcMessage::Response(IpcResponse::WatchlistGroupsResult {
-            request_id,
-            view,
-        }))
-        .await
-        .map_err(|_| MooError::Internal("outbound channel closed".into()))
+    match service.get_remote_custom_watchlist_groups().await {
+        Ok(view) => outbound
+            .send(IpcMessage::Response(IpcResponse::WatchlistGroupsResult {
+                request_id,
+                view,
+            }))
+            .await
+            .map_err(|_| MooError::Internal("outbound channel closed".into())),
+        Err(error) => send_watchlist_error(outbound, request_id, error).await,
+    }
 }
