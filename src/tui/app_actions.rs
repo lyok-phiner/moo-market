@@ -135,15 +135,15 @@ impl App {
                 false
             }
             Action::TogglePanelFocus => {
-                if self.main_panel_focus == MainPanelFocus::Watchlist {
-                    self.toggle_visible_group_focus();
-                } else {
-                    self.toggle_panel_focus();
-                }
+                self.toggle_panel_focus();
                 false
             }
             Action::FocusWatchlistPanel => {
-                self.main_panel_focus = MainPanelFocus::Watchlist;
+                if self.main_panel_focus == MainPanelFocus::Watchlist {
+                    self.toggle_visible_group_focus();
+                } else {
+                    self.main_panel_focus = MainPanelFocus::Watchlist;
+                }
                 false
             }
             Action::FocusRankPanel => {

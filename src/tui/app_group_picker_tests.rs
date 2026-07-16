@@ -222,7 +222,7 @@ fn visible_selector_focus_navigation_and_activation_are_independent() {
         crate::tui::model::VisibleWatchlistFocus::Symbols
     );
     let symbol = app.selected();
-    app.apply(Action::TogglePanelFocus);
+    app.apply(Action::FocusWatchlistPanel);
     assert_eq!(
         app.visible_watchlist_focus(),
         crate::tui::model::VisibleWatchlistFocus::Groups
@@ -268,7 +268,7 @@ fn visible_selector_renders_all_groups_without_opening_modal() {
 fn tab_navigation_uses_left_right_and_vertical_keys_do_not_move_either_cursor() {
     let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
     app.apply_load_result(Ok(load_result(&["AAPL", "MSFT"], None, true)), None);
-    app.apply(Action::TogglePanelFocus);
+    app.apply(Action::FocusWatchlistPanel);
     let symbol = app.selected();
     app.apply(Action::MoveDown);
     app.apply(Action::MoveUp);

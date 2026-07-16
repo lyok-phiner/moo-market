@@ -333,7 +333,7 @@ start_daemon_if_needed() {
 
 launch_tui() {
     log "[tui] launching"
-    log "[tui] controls: q quit | d refresh detail feeds | Tab toggle logical watchlist focus | h/? help"
+    log "[tui] controls: q quit | d refresh detail feeds | Tab cycle panels | w toggle Tabs/Symbols | h/? help"
     "$TUI_BIN" --socket "$MOO_IPC_SOCKET_PATH"
 }
 

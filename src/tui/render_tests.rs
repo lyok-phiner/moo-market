@@ -11,7 +11,9 @@ fn help_text_contains_controls() {
     assert!(text.contains("s      toggle diagnostics (hidden by default)"));
     assert!(text.contains("g      open group picker"));
     assert!(text.contains("move selection"));
-    assert!(text.contains("Industry Detail: Top Movers ↔ Constituents"));
+    assert!(text.contains("Tab    Dashboard: cycle Watchlist ↔ Industry ↔ Rank"));
+    assert!(text.contains("w      focus Watchlist; from Watchlist: toggle Tabs/Symbols"));
+    assert!(text.contains("m      focus US 5m Gainers (Rank)"));
     assert!(text.contains("Enter  selected stock: Stock Detail"));
     assert!(text.contains("Esc    cancel picker/help/input"));
     assert!(text.contains("h/?    show/hide help"));

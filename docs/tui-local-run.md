@@ -39,7 +39,7 @@ Small terminals use the same adaptive layout: Watchlist receives the flexible ar
 
 ## Industry Detail workflow
 
-On Dashboard, press `Tab` to focus Industry, use `Up`/`Down`, and press `Enter` to open Industry Detail. The page shows the authoritative Industry name, signed change and breadth, Top20 Gainers/Losers, and constituents. `Tab` switches detail focus; `Up`/`Down` and `PageUp`/`PageDown` navigate constituents; `d` forces refresh; `Esc` or `q` returns to Dashboard. Automatic refresh and daemon fresh-cache TTL are seven seconds. The daemon can retain stale last-good data for up to one hour and keeps at most 32 Industry Detail cache entries; authoritative constants are linked from `docs/project-status.md`.
+On Dashboard, press `Tab` to cycle panels (Watchlist → Industry → Rank), use `Up`/`Down` to select, and press `Enter` to open Industry Detail. Press `w` to toggle Watchlist Tabs/Symbols local focus. The Industry Detail page shows the authoritative Industry name, signed change and breadth, Top20 Gainers/Losers, and constituents. Inside Industry Detail, `Tab` switches detail focus; `Up`/`Down` and `PageUp`/`PageDown` navigate constituents; `d` forces refresh; `Esc` or `q` returns to Dashboard. Automatic refresh and daemon fresh-cache TTL are seven seconds. The daemon can retain stale last-good data for up to one hour and keeps at most 32 Industry Detail cache entries; authoritative constants are linked from `docs/project-status.md`.
 
 ## Configuration and startup
 
@@ -194,7 +194,7 @@ MOO_DEV_KEEP_DAEMON=1 ./scripts/run-tui.sh
 The script prints a short reminder before launch:
 
 ```text
-q quit | s diagnostics | Tab toggle logical watchlist focus | h/? help
+q quit | s diagnostics | Tab cycle panels | w toggle Tabs/Symbols | h/? help
 ```
 
 ## Troubleshooting OpenD connectivity
