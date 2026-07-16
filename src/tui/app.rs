@@ -18,7 +18,8 @@ use super::{
     relative_strength::{
         benchmark_config_from_indicator, compute_membership_version, compute_plan_input_identity,
         compute_validation_status, plan_rs_requests, BenchmarkConfig, BenchmarkMembershipState,
-        BenchmarkValidationStatus, RsPlanInputIdentity, RsRequestPlan, RsRequestPlanningStatus,
+        BenchmarkSeriesCache, BenchmarkValidationStatus, RsPlanInputIdentity, RsRequestPlan,
+        RsRequestPlanningStatus,
     },
     render,
     reorder_worker::{PendingReorder, ReorderCommand, ReorderOutcome},
@@ -151,6 +152,7 @@ pub struct App {
     pub etf_market: EtfMarketState,
     pub benchmark_config: Option<BenchmarkConfig>,
     pub benchmark_validation_status: BenchmarkValidationStatus,
+    pub benchmark_series_cache: BenchmarkSeriesCache,
     pub rs_plan_status: RsRequestPlanningStatus,
     pub rs_active_plan: Option<RsRequestPlan>,
     #[allow(dead_code)]

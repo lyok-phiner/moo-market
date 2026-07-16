@@ -49,11 +49,29 @@ impl App {
         rs_securities.retain(|s| !etf_set.contains(s));
         self.relative_strength
             .request_universe(rs_securities.clone());
+        // Add plan unique benchmarks to kline subscription for series caching.
+        let mut kline_securities = rs_securities.clone();
+        if let Some(ref plan) = self.rs_active_plan {
+            for bench in &plan.unique_benchmarks {
+                if !kline_securities.contains(bench) {
+                    kline_securities.push(bench.clone());
+                }
+            }
+        }
+        // Sync cache with required benchmarks.
+        if let Some(ref plan) = self.rs_active_plan.clone() {
+            let diff = self
+                .benchmark_series_cache
+                .compute_request_diff(&plan.unique_benchmarks);
+            for sec in &diff.to_request {
+                self.benchmark_series_cache.mark_loading(sec);
+            }
+        }
         self.live_updates = Some(self.client.start_live_watchlist_updates(
             self.live_session_generation,
             quote_securities,
             self.core_symbols.clone(),
-            rs_securities,
+            kline_securities,
             self.relative_strength.engine.benchmark.clone(),
         ));
         // Rebuild RS plan after subject universe change.
@@ -187,7 +205,10 @@ impl App {
                 }
                 self.apply_symbol_view_update(&view)
             }
-            TuiLiveUpdate::KlineHistory(results) => self.relative_strength.ingest_results(results),
+            TuiLiveUpdate::KlineHistory(results) => {
+                let _bench_changed = self.ingest_benchmark_kline(&results);
+                self.relative_strength.ingest_results(results)
+            }
             TuiLiveUpdate::Event(IpcEvent::KlineUpdated { candle }) => {
                 self.relative_strength.ingest_update(&candle)
             }
@@ -230,6 +251,49 @@ impl App {
         current.last_price = new_price;
         current.change_percent = new_pct;
         current.live = new_live;
+        changed
+    }
+
+    /// Route kline results for benchmark securities to the series cache.
+    fn ingest_benchmark_kline(&mut self, results: &[crate::ipc::KlineHistoryResult]) -> bool {
+        let mut changed = false;
+        for result in results {
+            if self
+                .benchmark_series_cache
+                .entries
+                .contains_key(&result.security)
+            {
+                match &result.status {
+                    crate::ipc::KlineHistoryStatus::Ready
+                    | crate::ipc::KlineHistoryStatus::AlreadyReady => {
+                        if let Some(entry) = self
+                            .benchmark_series_cache
+                            .entries
+                            .get_mut(&result.security)
+                        {
+                            entry.status =
+                                crate::tui::relative_strength::BenchmarkSeriesStatus::Ready;
+                            entry.updated_at = std::time::Instant::now();
+                            changed = true;
+                        }
+                    }
+                    _ => {
+                        if let Some(entry) = self
+                            .benchmark_series_cache
+                            .entries
+                            .get_mut(&result.security)
+                        {
+                            entry.status =
+                                crate::tui::relative_strength::BenchmarkSeriesStatus::Error(
+                                    crate::tui::relative_strength::BenchmarkSeriesError::TemporaryUnavailable,
+                                );
+                            entry.updated_at = std::time::Instant::now();
+                            changed = true;
+                        }
+                    }
+                }
+            }
+        }
         changed
     }
 
