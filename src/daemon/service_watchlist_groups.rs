@@ -1,20 +1,19 @@
 use std::collections::HashSet;
 
 use super::DaemonService;
+use crate::daemon::watchlist_cache::GroupMembershipCacheEntry;
 
 impl DaemonService {
     pub async fn get_remote_custom_watchlist_groups(
         &self,
     ) -> Result<crate::WatchlistGroupsView, crate::MooError> {
-        let remote = self
-            .fetch_watchlist_groups_from_opend(crate::WatchlistGroupFilter::Custom)
-            .await?;
-        let mut groups = Vec::with_capacity(remote.groups.len());
-        for group in remote.groups {
+        let remote = self.list_custom_groups_cached(false).await?;
+        let mut groups = Vec::with_capacity(remote.len());
+        for group in remote {
             let name = crate::WatchlistGroupName::new(group.name.clone())
                 .map_err(|_| crate::MooError::UnexpectedResponse("invalid group name".into()))?;
             let count = self
-                .get_watchlist_securities_from_opend(name)
+                .get_exact_custom_watchlist_securities(name)
                 .await?
                 .securities
                 .len();
@@ -31,11 +30,26 @@ impl DaemonService {
         &self,
         group_name: crate::WatchlistGroupName,
     ) -> Result<crate::GetWatchlistSecuritiesResult, crate::MooError> {
-        let remote = self
-            .fetch_watchlist_groups_from_opend(crate::WatchlistGroupFilter::Custom)
-            .await?;
-        let count = remote
-            .groups
+        let started = std::time::Instant::now();
+        let ttl = self.inner.lock().await.custom_group_cache_ttl;
+        if let Some(cached) = self
+            .inner
+            .lock()
+            .await
+            .custom_group_membership_cache
+            .get(group_name.as_str())
+            .and_then(|entry| entry.fresh_result(ttl))
+        {
+            tracing::debug!(
+                group_name = group_name.as_str(),
+                daemon_cache_latency_ms = started.elapsed().as_millis(),
+                cache_hit = true,
+                "Watchlist group membership cache lookup"
+            );
+            return Ok(cached);
+        }
+        let groups = self.list_custom_groups_cached(false).await?;
+        let count = groups
             .iter()
             .filter(|group| group.name == group_name.as_str())
             .count();
@@ -44,7 +58,29 @@ impl DaemonService {
                 "Watchlist group not found: {}",
                 group_name.as_str()
             ))),
-            1 => self.get_watchlist_securities_from_opend(group_name).await,
+            1 => {
+                let opend_started = std::time::Instant::now();
+                let result = self
+                    .get_watchlist_securities_from_opend(group_name.clone())
+                    .await?;
+                let opend_latency = opend_started.elapsed();
+                self.inner
+                    .lock()
+                    .await
+                    .custom_group_membership_cache
+                    .insert(
+                        group_name.as_str().to_string(),
+                        GroupMembershipCacheEntry::new(result.clone()),
+                    );
+                tracing::debug!(
+                    group_name = group_name.as_str(),
+                    daemon_cache_latency_ms = started.elapsed().as_millis(),
+                    opend_latency_ms = opend_latency.as_millis(),
+                    cache_hit = false,
+                    "Watchlist group membership fetched and cached"
+                );
+                Ok(result)
+            }
             _ => Err(crate::MooError::InvalidConfig(format!(
                 "Watchlist group is ambiguous: {}",
                 group_name.as_str()

@@ -94,7 +94,7 @@ pub struct App {
     visible_watchlist_focus: crate::tui::model::VisibleWatchlistFocus,
     visible_group_index: usize,
     visible_group_scroll_offset: usize,
-    visible_group_rows: std::cell::Cell<usize>,
+    visible_group_viewport_width: std::cell::Cell<usize>,
     current_group: Option<String>,
     group_picker: Option<GroupPickerState>,
     state: ScreenState,
@@ -128,6 +128,11 @@ pub struct App {
     membership_pending: Option<PendingWatchlistMembershipRequest>,
     membership_refresh_queued: bool,
     membership_worker: MembershipRefreshWorker,
+    group_activation_generation: u64,
+    group_activation_pending: Option<crate::tui::group_activation::PendingGroupActivation>,
+    group_activation_error: Option<String>,
+    group_activation_inflight: std::collections::HashMap<Option<String>, u64>,
+    group_activation_worker: crate::tui::group_activation::GroupActivationWorker,
     membership_generation: u64,
     membership_ttl: Duration,
     daemon_status: Option<crate::daemon::DaemonStatus>,
@@ -256,6 +261,7 @@ impl App {
             self.sync_status_to_last_error(Instant::now());
             self.clear_expired_status(Instant::now());
             self.drain_membership_refresh();
+            self.drain_group_activation();
             self.drain_live_updates();
             terminal.draw(|frame| render::draw(frame, self))?;
             let poll_timeout = self.main_poll_timeout_at(Instant::now());
@@ -356,8 +362,8 @@ impl App {
     pub fn visible_group_scroll_offset(&self) -> usize {
         self.visible_group_scroll_offset
     }
-    pub fn set_visible_group_rows(&self, rows: usize) {
-        self.visible_group_rows.set(rows.max(1));
+    pub fn set_visible_group_viewport_width(&self, width: usize) {
+        self.visible_group_viewport_width.set(width.max(1));
     }
     pub fn visible_group_items(&self) -> &[crate::tui::model::GroupPickerItem] {
         self.group_picker

@@ -11,6 +11,8 @@ pub enum Action {
     CycleTheme,
     MoveUp,
     MoveDown,
+    MoveLeft,
+    MoveRight,
     ReorderUp,
     ReorderDown,
     MovePageUp,
@@ -100,6 +102,8 @@ pub fn map_key_event(
         (KeyCode::Tab, _) => Some(Action::TogglePanelFocus),
         (KeyCode::Up, _) => Some(Action::MoveUp),
         (KeyCode::Down, _) => Some(Action::MoveDown),
+        (KeyCode::Left, _) => Some(Action::MoveLeft),
+        (KeyCode::Right, _) => Some(Action::MoveRight),
         (KeyCode::PageUp, _) => Some(Action::MovePageUp),
         (KeyCode::PageDown, _) => Some(Action::MovePageDown),
         (KeyCode::Home, _) => Some(Action::MoveFirst),
@@ -153,6 +157,14 @@ mod tests {
         assert_eq!(
             map_key_event(press(KeyCode::Esc), false, false, false),
             Some(Action::Back)
+        );
+        assert_eq!(
+            map_key_event(press(KeyCode::Left), false, false, false),
+            Some(Action::MoveLeft)
+        );
+        assert_eq!(
+            map_key_event(press(KeyCode::Right), false, false, false),
+            Some(Action::MoveRight)
         );
     }
     #[test]

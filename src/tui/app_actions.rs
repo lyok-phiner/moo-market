@@ -83,9 +83,9 @@ impl App {
                     self.move_industry_selection_previous();
                 } else if self.main_panel_focus == MainPanelFocus::PeriodRank {
                     self.move_rank_selection_previous();
-                } else if self.visible_groups_focused() {
-                    self.move_visible_group(-1);
-                } else if self.watchlist_context.move_active_previous(self.rows_len()) {
+                } else if !self.visible_groups_focused()
+                    && self.watchlist_context.move_active_previous(self.rows_len())
+                {
                     self.detail_scroll.reset();
                 }
                 false
@@ -109,10 +109,16 @@ impl App {
                     self.move_industry_selection_next();
                 } else if self.main_panel_focus == MainPanelFocus::PeriodRank {
                     self.move_rank_selection_next();
-                } else if self.visible_groups_focused() {
-                    self.move_visible_group(1);
-                } else if self.watchlist_context.move_active_next(self.rows_len()) {
+                } else if !self.visible_groups_focused()
+                    && self.watchlist_context.move_active_next(self.rows_len())
+                {
                     self.detail_scroll.reset();
+                }
+                false
+            }
+            direction @ (Action::MoveLeft | Action::MoveRight) => {
+                if self.visible_groups_focused() {
+                    self.move_visible_group(if direction == Action::MoveLeft { -1 } else { 1 });
                 }
                 false
             }

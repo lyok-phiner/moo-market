@@ -99,18 +99,28 @@ impl App {
 
     fn reconcile_group_scroll(&mut self) {
         let len = self.visible_group_items().len();
-        let visible = self.visible_group_rows.get().max(1);
-        let max_offset = len.saturating_sub(visible);
+        if len == 0 {
+            self.visible_group_scroll_offset = 0;
+            return;
+        }
+        self.visible_group_scroll_offset = self.visible_group_scroll_offset.min(len - 1);
         if self.visible_group_index < self.visible_group_scroll_offset {
             self.visible_group_scroll_offset = self.visible_group_index;
-        } else if self.visible_group_index
-            >= self.visible_group_scroll_offset.saturating_add(visible)
-        {
-            self.visible_group_scroll_offset = self
-                .visible_group_index
-                .saturating_sub(visible.saturating_sub(1));
         }
-        self.visible_group_scroll_offset = self.visible_group_scroll_offset.min(max_offset);
+        let viewport = self.visible_group_viewport_width.get().max(1);
+        while self.visible_group_scroll_offset < self.visible_group_index
+            && self.tab_width_between(self.visible_group_scroll_offset, self.visible_group_index)
+                > viewport
+        {
+            self.visible_group_scroll_offset += 1;
+        }
+    }
+
+    fn tab_width_between(&self, start: usize, end: usize) -> usize {
+        self.visible_group_items()[start..=end]
+            .iter()
+            .map(|item| item.label.chars().count().saturating_add(3))
+            .sum()
     }
 
     pub(super) fn reconcile_group_list_after_refresh(&mut self) {
@@ -129,6 +139,102 @@ impl App {
             .visible_group_items()
             .get(self.visible_group_index)
             .and_then(|item| item.group_name.clone());
-        self.reload_for_group(group);
+        self.group_activation_error = None;
+        if let Some(generation) = self.group_activation_inflight.get(&group).copied() {
+            self.group_activation_generation = generation;
+            self.current_group = group.clone();
+            self.group_activation_pending =
+                Some(crate::tui::group_activation::PendingGroupActivation {
+                    generation,
+                    group_name: group,
+                    started_at: std::time::Instant::now(),
+                });
+            return;
+        }
+        self.group_activation_generation = self.group_activation_generation.wrapping_add(1).max(1);
+        let pending = crate::tui::group_activation::PendingGroupActivation {
+            generation: self.group_activation_generation,
+            group_name: group.clone(),
+            started_at: std::time::Instant::now(),
+        };
+        if self
+            .group_activation_worker
+            .dispatch(self.client.socket_path().to_string(), pending.clone())
+        {
+            self.group_activation_inflight
+                .insert(group.clone(), pending.generation);
+            self.current_group = group.clone();
+            self.group_activation_pending = Some(pending);
+            tracing::debug!(
+                group_activation_generation = self.group_activation_generation,
+                group_name = ?group,
+                "Watchlist group activation dispatched"
+            );
+        }
+    }
+
+    pub(super) fn drain_group_activation(&mut self) -> bool {
+        let mut changed = false;
+        while let Ok(response) = self.group_activation_worker.try_recv() {
+            if self.group_activation_inflight.get(&response.group_name)
+                == Some(&response.generation)
+            {
+                self.group_activation_inflight.remove(&response.group_name);
+            }
+            if !self.group_activation_response_is_current(
+                response.generation,
+                response.group_name.as_deref(),
+            ) {
+                tracing::debug!(
+                    response_generation = response.generation,
+                    current_generation = self.group_activation_generation,
+                    group_name = ?response.group_name,
+                    "discarded stale Watchlist group activation"
+                );
+                continue;
+            }
+            let pending = self
+                .group_activation_pending
+                .take()
+                .expect("checked pending");
+            let elapsed = pending.started_at.elapsed();
+            match response.result {
+                Ok(view) => self.apply_group_activation_view(view, response.group_name.clone()),
+                Err(message) => {
+                    self.group_activation_error = Some(message.clone());
+                    self.apply_group_activation_error(message);
+                }
+            }
+            tracing::debug!(
+                group_activation_generation = response.generation,
+                group_name = ?response.group_name,
+                total_latency_ms = elapsed.as_millis(),
+                "Watchlist group activation applied"
+            );
+            changed = true;
+        }
+        changed
+    }
+
+    pub(super) fn group_activation_response_is_current(
+        &self,
+        generation: u64,
+        group_name: Option<&str>,
+    ) -> bool {
+        generation == self.group_activation_generation
+            && self
+                .group_activation_pending
+                .as_ref()
+                .is_some_and(|pending| pending.group_name.as_deref() == group_name)
+    }
+
+    pub fn group_activation_error(&self) -> Option<&str> {
+        self.group_activation_error.as_deref()
+    }
+
+    pub fn group_activation_pending_label(&self) -> Option<&str> {
+        self.group_activation_pending
+            .as_ref()
+            .map(|pending| pending.group_name.as_deref().unwrap_or("All"))
     }
 }

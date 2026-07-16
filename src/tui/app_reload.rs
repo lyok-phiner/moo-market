@@ -8,6 +8,44 @@ use crate::{
 };
 
 impl App {
+    pub(super) fn apply_group_activation_view(
+        &mut self,
+        watchlist: crate::WatchlistView,
+        requested_group: Option<String>,
+    ) {
+        let Some(status) = self.daemon_status.clone() else {
+            self.apply_group_activation_error("daemon status unavailable".into());
+            return;
+        };
+        let load = TuiMembershipResult {
+            status,
+            watchlist,
+            groups: None,
+            groups_error: None,
+            requested_group: requested_group.clone(),
+        };
+        let model = build_pending_live_model("Connected", &load);
+        self.stop_live_updates();
+        self.price_flash.clear();
+        self.watchlist_context
+            .clamp_active_selection_to_len(model.rows.len());
+        self.current_group = requested_group;
+        self.state = ScreenState::Loaded {
+            model,
+            last_error: None,
+        };
+        self.clamp_selection_to_rows();
+        self.restart_live_updates_for_current_model();
+    }
+
+    pub(super) fn apply_group_activation_error(&mut self, message: String) {
+        self.publish_status(
+            super::UiMessageSeverity::Error,
+            super::UiMessageSource::System,
+            message,
+        );
+    }
+
     pub fn reload(&mut self) {
         self.reload_for_group(self.current_group.clone());
     }

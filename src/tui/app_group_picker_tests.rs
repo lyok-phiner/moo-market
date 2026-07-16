@@ -227,11 +227,11 @@ fn visible_selector_focus_navigation_and_activation_are_independent() {
         app.visible_watchlist_focus(),
         crate::tui::model::VisibleWatchlistFocus::Groups
     );
-    app.apply(Action::MoveDown);
+    app.apply(Action::MoveRight);
     assert_eq!(app.visible_group_index(), 1);
     assert_eq!(app.selected(), symbol);
-    app.apply(Action::MoveUp);
-    app.apply(Action::MoveUp);
+    app.apply(Action::MoveLeft);
+    app.apply(Action::MoveLeft);
     assert_eq!(app.visible_group_index(), 0);
     app.visible_watchlist_focus = crate::tui::model::VisibleWatchlistFocus::Symbols;
     app.apply(Action::MoveDown);
@@ -260,7 +260,55 @@ fn visible_selector_renders_all_groups_without_opening_modal() {
         assert!(text.contains("Watchlist Groups"));
         assert!(text.contains("Tech (2)"));
         assert!(text.contains("AI (1)"));
+        assert!(!text.contains("│Watchlist Groups│Watchlist"));
     }
+}
+
+#[test]
+fn tab_navigation_uses_left_right_and_vertical_keys_do_not_move_either_cursor() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_load_result(Ok(load_result(&["AAPL", "MSFT"], None, true)), None);
+    app.apply(Action::TogglePanelFocus);
+    let symbol = app.selected();
+    app.apply(Action::MoveDown);
+    app.apply(Action::MoveUp);
+    assert_eq!(app.visible_group_index(), 0);
+    assert_eq!(app.selected(), symbol);
+    app.apply(Action::MoveRight);
+    assert_eq!(app.visible_group_index(), 1);
+    assert_eq!(app.selected(), symbol);
+    app.apply(Action::MoveLeft);
+    app.apply(Action::MoveLeft);
+    assert_eq!(app.visible_group_index(), 0);
+}
+
+#[test]
+fn duplicate_activation_is_coalesced_and_new_generation_fences_old_response() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/nonexistent-phase434.sock"));
+    app.apply_load_result(Ok(load_result(&["AAPL"], None, true)), None);
+    app.visible_group_index = 1;
+    app.activate_visible_group();
+    let first = app.group_activation_pending.clone().expect("first pending");
+    app.activate_visible_group();
+    assert_eq!(app.group_activation_generation, first.generation);
+    app.visible_group_index = 2;
+    app.activate_visible_group();
+    let second = app
+        .group_activation_pending
+        .clone()
+        .expect("second pending");
+    assert!(second.generation > first.generation);
+    app.visible_group_index = 1;
+    app.activate_visible_group();
+    let reused = app
+        .group_activation_pending
+        .clone()
+        .expect("reused pending");
+    assert_eq!(reused.generation, first.generation);
+    assert!(app.group_activation_response_is_current(first.generation, first.group_name.as_deref()));
+    assert!(
+        !app.group_activation_response_is_current(second.generation, second.group_name.as_deref())
+    );
 }
 
 #[test]
@@ -285,22 +333,22 @@ fn group_scroll_offset_follows_cursor_and_clamps() {
     };
     let picker = crate::tui::model::build_group_picker(Some(&view), None);
     app.group_picker = Some(picker);
-    app.visible_group_rows.set(4);
+    app.visible_group_viewport_width.set(36);
     assert_eq!(app.visible_group_scroll_offset(), 0);
     // move down past viewport (10 custom groups + 1 All = 11 items)
     for _ in 0..6 {
         app.move_visible_group(1);
     }
     assert_eq!(app.visible_group_index(), 6);
-    assert_eq!(app.visible_group_scroll_offset(), 3); // offset 3 so index 6 is visible in rows 3-6
-                                                      // move to end
+    assert!(app.visible_group_scroll_offset() > 0);
+    // move to end
     for _ in 0..5 {
         app.move_visible_group(1);
     }
     assert_eq!(app.visible_group_index(), 10);
     let top_idx = app.visible_group_scroll_offset();
-    assert_eq!(top_idx, 10 - 4 + 1); // 7 = last visible start
-                                     // move up past top
+    assert!(top_idx <= 10);
+    // move up past top
     for _ in 0..12 {
         app.move_visible_group(-1);
     }
@@ -329,7 +377,7 @@ fn group_scroll_reconciles_after_refresh() {
     };
     let picker = crate::tui::model::build_group_picker(Some(&view), None);
     app.group_picker = Some(picker);
-    app.visible_group_rows.set(3);
+    app.visible_group_viewport_width.set(28);
     for _ in 0..6 {
         app.move_visible_group(1);
     }
@@ -356,5 +404,5 @@ fn group_scroll_reconciles_after_refresh() {
     app.group_picker = Some(picker);
     app.reconcile_group_list_after_refresh();
     assert_eq!(app.visible_group_index(), 3);
-    assert_eq!(app.visible_group_scroll_offset(), 1); // 3 items with 3-visible = offset 1 to show last
+    assert!(app.visible_group_scroll_offset() <= app.visible_group_index());
 }

@@ -1,6 +1,7 @@
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
+    text::{Line, Span},
     widgets::{Block, Borders, Cell, Paragraph, Row, Table, Wrap},
     Frame,
 };
@@ -267,21 +268,30 @@ fn render_loaded_content(
         }
     }
 
-    let watchlist_parts = if watchlist_rect.width >= 46 {
-        Layout::default()
-            .direction(Direction::Horizontal)
-            .constraints([Constraint::Length(18), Constraint::Min(20)])
-            .split(watchlist_rect)
-    } else {
-        Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([Constraint::Length(5), Constraint::Min(3)])
-            .split(watchlist_rect)
-    };
-    render_visible_group_selector(frame, app, watchlist_parts[0]);
+    let watchlist_parts = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Length(3), Constraint::Min(3)])
+        .split(watchlist_rect);
+    render_visible_group_tabs(frame, app, watchlist_parts[0]);
     let symbols_rect = watchlist_parts[1];
     let rs_columns = watchlist_rs_columns(symbols_rect.width);
-    if let Some(message) = &model.empty_message {
+    if let Some(group) = app.group_activation_pending_label() {
+        let loading = Paragraph::new(format!("Loading Watchlist group: {group}")).block(
+            Block::default()
+                .title(format!("Watchlist ({})", app.current_group_label()))
+                .borders(Borders::ALL)
+                .border_style(panel_border_style(app, MainPanelFocus::Watchlist)),
+        );
+        frame.render_widget(loading, symbols_rect);
+    } else if let Some(message) = app.group_activation_error() {
+        let error = Paragraph::new(message).block(
+            Block::default()
+                .title(format!("Watchlist ({})", app.current_group_label()))
+                .borders(Borders::ALL)
+                .border_style(panel_border_style(app, MainPanelFocus::Watchlist)),
+        );
+        frame.render_widget(error, symbols_rect);
+    } else if let Some(message) = &model.empty_message {
         let empty = Paragraph::new(message.as_str()).block(
             Block::default()
                 .title(format!("Watchlist ({})", app.current_group_label()))
@@ -350,39 +360,55 @@ fn render_loaded_content(
     }
 }
 
-fn render_visible_group_selector(frame: &mut Frame<'_>, app: &App, area: Rect) {
+fn render_visible_group_tabs(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let focused = app.main_panel_focus() == MainPanelFocus::Watchlist
         && app.visible_watchlist_focus() == super::model::VisibleWatchlistFocus::Groups;
-    let visible = area.height.saturating_sub(1) as usize;
-    app.set_visible_group_rows(visible);
-    let offset = app.visible_group_scroll_offset();
-    let rows = app
-        .visible_group_items()
-        .iter()
-        .enumerate()
-        .skip(offset)
-        .take(visible)
-        .map(|(index, item)| {
-            let selected = index == app.visible_group_index();
-            let active = item.group_name.as_deref() == app.current_group();
-            let marker = if selected {
-                ">"
-            } else if active {
-                "*"
-            } else {
-                " "
-            };
-            let style = if selected && focused {
-                app.theme()
-                    .selection_marker_style()
-                    .add_modifier(Modifier::REVERSED)
-            } else if active {
-                app.theme().selection_marker_style()
-            } else {
-                app.theme().primary_text_style()
-            };
-            Row::new(vec![Cell::from(marker), Cell::from(item.label.clone())]).style(style)
-        });
+    let viewport = area.width.saturating_sub(2) as usize;
+    app.set_visible_group_viewport_width(viewport);
+    let items = app.visible_group_items();
+    let offset = app
+        .visible_group_scroll_offset()
+        .min(items.len().saturating_sub(1));
+    let mut used = usize::from(offset > 0);
+    let mut spans = Vec::new();
+    if offset > 0 {
+        spans.push(Span::styled("‹", app.theme().selection_marker_style()));
+    }
+    for (index, item) in items.iter().enumerate().skip(offset) {
+        let available = viewport.saturating_sub(used);
+        if available < 4 {
+            break;
+        }
+        let selected = index == app.visible_group_index();
+        let active = item.group_name.as_deref() == app.current_group();
+        let max_label = available.saturating_sub(3).min(24);
+        let mut label: String = item.label.chars().take(max_label).collect();
+        if item.label.chars().count() > max_label && max_label > 1 {
+            label.pop();
+            label.push('…');
+        }
+        let text = format!("[{label}] ");
+        let width = text.chars().count();
+        if used.saturating_add(width) > viewport {
+            break;
+        }
+        let style = if selected && focused {
+            app.theme()
+                .selection_marker_style()
+                .add_modifier(Modifier::REVERSED)
+        } else if active {
+            app.theme()
+                .selection_marker_style()
+                .add_modifier(Modifier::BOLD)
+        } else {
+            app.theme().primary_text_style()
+        };
+        spans.push(Span::styled(text, style));
+        used += width;
+    }
+    if offset.saturating_add(spans.len()) < items.len() && used < viewport {
+        spans.push(Span::styled("›", app.theme().selection_marker_style()));
+    }
     let block = Block::default()
         .title("Watchlist Groups")
         .borders(Borders::ALL)
@@ -391,10 +417,7 @@ fn render_visible_group_selector(frame: &mut Frame<'_>, app: &App, area: Rect) {
         } else {
             app.theme().border_style()
         });
-    frame.render_widget(
-        Table::new(rows, [Constraint::Length(1), Constraint::Min(1)]).block(block),
-        area,
-    );
+    frame.render_widget(Paragraph::new(Line::from(spans)).block(block), area);
 }
 
 #[cfg(test)]

@@ -25,6 +25,7 @@ use crate::{
         stats::DaemonStats,
         subscription_table::{SubscriberId, SubscriptionKey, SubscriptionTable},
         watchlist::CustomGroupCache,
+        watchlist_cache::GroupMembershipCacheEntry,
     },
     IpcEvent,
 };
@@ -74,6 +75,7 @@ impl Default for Inner {
             watchlist_max_groups: 10,
             watchlist_bootstrap_mode: WatchlistBootstrapMode::CustomGroupsOnly,
             custom_group_cache: None,
+            custom_group_membership_cache: HashMap::new(),
             custom_group_cache_ttl: Duration::from_millis(30_000),
             feed_leases: FeedLeaseTable::default(),
             order_books: HashMap::new(),
@@ -142,6 +144,7 @@ pub(crate) struct Inner {
     pub(super) watchlist_max_groups: usize,
     pub(super) watchlist_bootstrap_mode: WatchlistBootstrapMode,
     pub(super) custom_group_cache: Option<CustomGroupCache>,
+    pub(super) custom_group_membership_cache: HashMap<String, GroupMembershipCacheEntry>,
     pub(super) custom_group_cache_ttl: Duration,
     pub(super) feed_leases: FeedLeaseTable,
     pub(super) order_books: HashMap<Security, OrderBookSnapshot>,

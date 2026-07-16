@@ -8117,6 +8117,77 @@ async fn get_watchlist_market_data_view_receives_market_snapshot_quote_data() {
 // --- GetWatchlistGroups service tests ---
 
 #[tokio::test]
+async fn exact_group_membership_is_cached_without_repeat_enumeration_or_read() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.watchlist_groups
+        .lock()
+        .await
+        .push(watchlist_group("Tech"));
+    fake.watchlist_items.lock().await.insert(
+        "Tech".into(),
+        vec![watchlist_item_in_groups(us_aapl(), vec!["Tech"])],
+    );
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+    let group = moo::WatchlistGroupName::new("Tech").unwrap();
+
+    let cold = service
+        .get_exact_custom_watchlist_securities(group.clone())
+        .await
+        .unwrap();
+    let warm = service
+        .get_exact_custom_watchlist_securities(group)
+        .await
+        .unwrap();
+
+    assert_eq!(cold, warm);
+    assert_eq!(fake.group_type_calls.lock().await.len(), 1);
+    assert_eq!(fake.security_reads.lock().await.as_slice(), &["Tech"]);
+    assert!(fake.modify_calls.lock().await.is_empty());
+}
+
+#[tokio::test]
+async fn group_summary_refresh_populates_membership_cache_for_fast_activation() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.watchlist_groups
+        .lock()
+        .await
+        .extend([watchlist_group("Tech"), watchlist_group("AI")]);
+    fake.watchlist_items.lock().await.insert(
+        "Tech".into(),
+        vec![watchlist_item_in_groups(us_aapl(), vec!["Tech"])],
+    );
+    fake.watchlist_items.lock().await.insert(
+        "AI".into(),
+        vec![watchlist_item_in_groups(us_nvda(), vec!["AI"])],
+    );
+    let service = DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    );
+
+    let summaries = service.get_remote_custom_watchlist_groups().await.unwrap();
+    let reads_after_summary = fake.security_reads.lock().await.len();
+    let groups_after_summary = fake.group_type_calls.lock().await.len();
+    let result = service
+        .get_exact_custom_watchlist_securities(moo::WatchlistGroupName::new("AI").unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(summaries.groups.len(), 2);
+    assert_eq!(result.securities.len(), 1);
+    assert_eq!(fake.security_reads.lock().await.len(), reads_after_summary);
+    assert_eq!(
+        fake.group_type_calls.lock().await.len(),
+        groups_after_summary
+    );
+}
+
+#[tokio::test]
 async fn watchlist_groups_empty_returns_success_empty() {
     let fake = Arc::new(FakeQuoteClient::default());
     let service = std::sync::Arc::new(DaemonService::with_quote_client(

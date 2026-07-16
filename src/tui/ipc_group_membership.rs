@@ -30,7 +30,7 @@ pub(super) async fn load_group(
     }
 }
 
-fn view(group: &str, items: Vec<crate::WatchlistItem>) -> WatchlistView {
+pub(super) fn view(group: &str, items: Vec<crate::WatchlistItem>) -> WatchlistView {
     let symbols: Vec<_> = items
         .into_iter()
         .map(|item| crate::WatchlistSymbolView {
