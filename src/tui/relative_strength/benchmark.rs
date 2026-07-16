@@ -1060,7 +1060,7 @@ pub struct BenchmarkReadySeries {
 pub struct BenchmarkRetryState {
     pub attempt_count: u32,
     pub next_retry_at: std::time::Instant,
-    pub last_error: Option<String>,
+    pub last_err: Option<String>,
 }
 
 impl Default for BenchmarkRetryState {
@@ -1068,7 +1068,7 @@ impl Default for BenchmarkRetryState {
         Self {
             attempt_count: 0,
             next_retry_at: std::time::Instant::now(),
-            last_error: None,
+            last_err: None,
         }
     }
 }

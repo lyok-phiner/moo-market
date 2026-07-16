@@ -307,7 +307,7 @@ impl App {
                         2u64.saturating_pow(entry.retry.attempt_count.min(4)),
                     );
                     entry.retry.next_retry_at = std::time::Instant::now() + delay;
-                    entry.retry.last_error = result.message.clone();
+                    entry.retry.last_err = result.message.clone();
                     entry.updated_at = std::time::Instant::now();
                     changed = true;
                 }
