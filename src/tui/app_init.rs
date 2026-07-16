@@ -90,7 +90,9 @@ impl App {
             rs_plan_status: RsRequestPlanningStatus::WaitingForValidatedConfig,
             rs_active_plan: None,
             rs_subject_universe_generation: 0,
-            rs_plan_generation: 0,
+            did_emit_request_planned_qqq: false,
+            last_ipc_plan_generation: 0,
+            rs_plan_generation: 1,
             rs_plan_in_flight: false,
             rs_plan_last_identity: None,
             group_activation_worker: crate::tui::group_activation::GroupActivationWorker::start(

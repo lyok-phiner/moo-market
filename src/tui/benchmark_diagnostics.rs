@@ -49,39 +49,37 @@ pub enum BenchmarkDiagEvent {
 
 /// Simple JSONL diagnostic sink, enabled by env var.
 pub struct BenchmarkDiagSink {
-    writer: Mutex<Option<Box<dyn Write + Send>>>,
+    path: Mutex<Option<String>>,
 }
 
 impl BenchmarkDiagSink {
     pub fn new() -> Self {
         let path = std::env::var("MOO_BENCHMARK_DIAGNOSTIC_PATH").ok();
-        let writer: Option<Box<dyn Write + Send>> = match path {
-            Some(p) => match std::fs::File::create(&p) {
-                Ok(f) => {
-                    eprintln!("[diag] benchmark diagnostics enabled -> {p}");
-                    Some(Box::new(f))
-                }
-                Err(e) => {
-                    eprintln!("[diag] WARNING: cannot open {p}: {e}");
-                    None
-                }
-            },
-            None => None,
-        };
+        if let Some(ref p) = path {
+            eprintln!("[diag] benchmark diagnostics enabled -> {p}");
+        }
         Self {
-            writer: Mutex::new(writer),
+            path: Mutex::new(path),
         }
     }
 
     pub fn emit(&self, event: &BenchmarkDiagEvent) {
-        let mut guard = match self.writer.lock() {
+        let guard = match self.path.lock() {
             Ok(g) => g,
             Err(_) => return,
         };
-        let Some(ref mut w) = *guard else { return };
+        let Some(ref path) = *guard else { return };
+        let mut f = match std::fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(path)
+        {
+            Ok(f) => f,
+            Err(_) => return,
+        };
         if let Ok(line) = serde_json::to_string(event) {
-            let _ = writeln!(w, "{line}");
-            let _ = w.flush();
+            let _ = writeln!(f, "{line}");
+            let _ = f.flush();
         }
     }
 }

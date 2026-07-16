@@ -144,6 +144,8 @@ pub struct App {
     group_refresh_generation: u64,
     group_refresh_in_flight: bool,
     group_refresh_last_attempt: Option<Instant>,
+    did_emit_request_planned_qqq: bool,
+    last_ipc_plan_generation: u64,
     benchmark_validation_generation: u64,
     benchmark_validation_in_flight: bool,
     daemon_status: Option<crate::daemon::DaemonStatus>,
@@ -339,7 +341,6 @@ impl App {
         self.rs_subject_universe_generation =
             self.rs_subject_universe_generation.wrapping_add(1).max(1);
 
-        self.rs_plan_generation = self.rs_plan_generation.wrapping_add(1).max(1);
         let plan_gen = self.rs_plan_generation;
         self.rs_plan_in_flight = true;
 
@@ -385,13 +386,18 @@ impl App {
             .as_ref()
             .map(|p| p.unique_benchmarks.clone())
             .unwrap_or_default();
-        // Emit RequestPlanned for currently required benchmarks.
-        if required.is_empty() {
-            // QQQ is always requested via benchmark param.
+        // Emit RequestPlanned for QQQ (default benchmark) exactly once.
+        if !self.did_emit_request_planned_qqq {
+            self.did_emit_request_planned_qqq = true;
+            let plan_generation = if self.last_ipc_plan_generation > 0 {
+                self.last_ipc_plan_generation
+            } else {
+                self.rs_plan_generation.max(1)
+            };
             self.benchmark_diag
                 .emit(&BenchmarkDiagEvent::RequestPlanned {
                     security: "US.QQQ".to_string(),
-                    plan_generation: self.rs_plan_generation,
+                    plan_generation,
                 });
         }
         for sec in &required {
@@ -511,6 +517,7 @@ impl App {
         if ready_transition || current_gen > prev_gen {
             self.benchmark_validation_status = new_status;
         }
+        self.rs_plan_generation = self.rs_plan_generation.wrapping_add(1).max(1);
         self.rebuild_rs_plan();
     }
 

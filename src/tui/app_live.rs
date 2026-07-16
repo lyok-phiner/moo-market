@@ -30,6 +30,7 @@ impl App {
         self.data_integrity
             .begin_session(self.live_session_generation);
         self.live_updates = None;
+        self.rs_plan_generation = self.rs_plan_generation.wrapping_add(1).max(1);
         let mut quote_securities = self
             .current_model()
             .map(|model| securities_from_details(&model.details))
@@ -81,6 +82,7 @@ impl App {
             self.relative_strength.engine.benchmark.clone(),
             self.rs_plan_generation,
         ));
+        self.last_ipc_plan_generation = self.rs_plan_generation;
         // Rebuild RS plan after subject universe change.
         self.rebuild_rs_plan();
     }
