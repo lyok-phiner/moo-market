@@ -365,6 +365,51 @@ impl App {
         self.rs_plan_status = status;
     }
 
+    /// Timer-driven retry for benchmark history requests.
+    pub fn retry_benchmark_requests(&mut self) {
+        let now = Instant::now();
+        let required: std::collections::BTreeSet<crate::Security> = self
+            .rs_active_plan
+            .as_ref()
+            .map(|p| p.unique_benchmarks.clone())
+            .unwrap_or_default();
+        let mut to_retry = Vec::new();
+        for (sec, entry) in &self.benchmark_series_cache.entries {
+            if !required.contains(sec) {
+                continue;
+            }
+            match &entry.status {
+                e if matches!(
+                    e,
+                    crate::tui::relative_strength::BenchmarkSeriesStatus::Error(
+                        crate::tui::relative_strength::BenchmarkSeriesError::TemporaryUnavailable
+                            | crate::tui::relative_strength::BenchmarkSeriesError::NoData
+                    )
+                ) && now >= entry.retry.next_retry_at =>
+                {
+                    to_retry.push(sec.clone());
+                }
+                _ => {}
+            }
+        }
+        let has_retry = !to_retry.is_empty();
+        for sec in to_retry {
+            self.benchmark_series_cache.mark_loading(&sec);
+        }
+        if has_retry {
+            // Trigger a kline request refresh by restarting live updates.
+            if let Some(ref plan) = self.rs_active_plan.clone() {
+                let diff = self
+                    .benchmark_series_cache
+                    .compute_request_diff(&plan.unique_benchmarks);
+                for s in &diff.to_request {
+                    self.benchmark_series_cache.mark_loading(s);
+                }
+            }
+            self.restart_live_updates_for_current_model();
+        }
+    }
+
     /// Re-validate benchmark config against current ETF membership.
     pub fn revalidate_benchmark_config(&mut self) {
         if self.benchmark_validation_in_flight {
@@ -485,6 +530,7 @@ impl App {
             self.drain_membership_refresh();
             self.drain_group_activation();
             self.drain_live_updates();
+            self.retry_benchmark_requests();
             self.refresh_groups_if_empty();
             terminal.draw(|frame| render::draw(frame, self))?;
             let poll_timeout = self.main_poll_timeout_at(Instant::now());

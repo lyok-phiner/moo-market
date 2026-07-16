@@ -286,15 +286,22 @@ impl App {
                         .last()
                         .map(|c| c.time_key.clone())
                         .unwrap_or_default();
-                    entry.status = crate::tui::relative_strength::BenchmarkSeriesStatus::Ready;
-                    entry.ready_series =
-                        Some(crate::tui::relative_strength::BenchmarkReadySeries {
-                            bar_count,
-                            first_timestamp: first_ts,
-                            last_timestamp: last_ts,
-                            received_at: std::time::Instant::now(),
-                        });
-                    entry.retry.attempt_count = 0;
+                    if bar_count == 0 {
+                        entry.status = crate::tui::relative_strength::BenchmarkSeriesStatus::Error(
+                            crate::tui::relative_strength::BenchmarkSeriesError::NoData,
+                        );
+                    } else {
+                        entry.status = crate::tui::relative_strength::BenchmarkSeriesStatus::Ready;
+                        entry.ready_series =
+                            Some(crate::tui::relative_strength::BenchmarkReadySeries {
+                                bar_count,
+                                first_timestamp: first_ts,
+                                last_timestamp: last_ts,
+                                received_at: std::time::Instant::now(),
+                                candles: result.candles.clone(),
+                            });
+                        entry.retry.attempt_count = 0;
+                    }
                     entry.updated_at = std::time::Instant::now();
                     changed = true;
                 }

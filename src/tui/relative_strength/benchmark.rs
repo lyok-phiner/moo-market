@@ -1053,6 +1053,8 @@ pub struct BenchmarkReadySeries {
     pub first_timestamp: String,
     pub last_timestamp: String,
     pub received_at: std::time::Instant,
+    /// Actual candle data (open/close/high/low).
+    pub candles: Vec<crate::ipc::KlineCandleView>,
 }
 
 /// Retry state for a benchmark series entry.
