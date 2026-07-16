@@ -1,9 +1,6 @@
 use std::{fs, path::PathBuf};
 
-use moo::{
-    config::ThemeName,
-    tui::theme::{theme_by_name, CLASSIC, COLORBLIND_SAFE, HIGH_CONTRAST},
-};
+use moo::tui::theme::{active_theme, ACTIVE_PALETTE_COUNT, FABLE};
 use ratatui::style::Color;
 
 fn root() -> PathBuf {
@@ -11,108 +8,91 @@ fn root() -> PathBuf {
 }
 
 #[test]
-fn theme_names_and_registry_are_stable() {
-    assert_eq!(
-        ThemeName::parse("high_contrast").unwrap(),
-        ThemeName::HighContrast
-    );
-    assert_eq!(ThemeName::parse("classic").unwrap(), ThemeName::Classic);
-    assert_eq!(
-        ThemeName::parse("colorblind_safe").unwrap(),
-        ThemeName::ColorblindSafe
-    );
-    assert_eq!(theme_by_name(ThemeName::HighContrast), &HIGH_CONTRAST);
-    assert_eq!(theme_by_name(ThemeName::Classic), &CLASSIC);
-    assert_eq!(theme_by_name(ThemeName::ColorblindSafe), &COLORBLIND_SAFE);
-    assert_eq!(ThemeName::HighContrast.next(), ThemeName::Classic);
-    assert_eq!(ThemeName::Classic.next(), ThemeName::ColorblindSafe);
-    assert_eq!(ThemeName::ColorblindSafe.next(), ThemeName::HighContrast);
+fn fable_palette_has_exact_approved_rgb_values_and_is_the_only_active_palette() {
+    assert_eq!(ACTIVE_PALETTE_COUNT, 1);
+    assert_eq!(active_theme(), &FABLE);
+    assert_eq!(FABLE.name, "Fable");
+    assert_eq!(FABLE.background, Color::Rgb(11, 19, 32));
+    assert_eq!(FABLE.surface, Color::Rgb(17, 28, 44));
+    assert_eq!(FABLE.border, Color::Rgb(41, 54, 75));
+    assert_eq!(FABLE.primary_text, Color::Rgb(240, 241, 242));
+    assert_eq!(FABLE.secondary_text, Color::Rgb(151, 155, 162));
+    assert_eq!(FABLE.muted_text, Color::Rgb(110, 120, 135));
+    assert_eq!(FABLE.accent, Color::Rgb(90, 159, 232));
+    assert_eq!(FABLE.positive, Color::Rgb(56, 201, 148));
+    assert_eq!(FABLE.negative, Color::Rgb(240, 107, 117));
+    assert_eq!(FABLE.warning, Color::Rgb(215, 181, 109));
 }
 
 #[test]
-fn all_builtin_themes_define_every_semantic_role() {
-    for theme in [&HIGH_CONTRAST, &CLASSIC, &COLORBLIND_SAFE] {
-        assert_eq!(theme.symbol_style().fg, Some(theme.symbol));
-        assert_eq!(theme.change_style(Some(1.0)).fg, Some(theme.positive));
-        assert_eq!(theme.change_style(Some(-1.0)).fg, Some(theme.negative));
-        assert_eq!(theme.change_style(Some(0.0)).fg, Some(theme.neutral));
-        assert_eq!(theme.change_style(None).fg, Some(theme.pending));
-        assert_eq!(
-            theme.selection_marker_style().fg,
-            Some(theme.selection_marker)
+fn semantic_roles_map_to_fable_and_selection_uses_surface() {
+    assert_eq!(FABLE.application_style().bg, Some(FABLE.background));
+    assert_eq!(FABLE.surface_style().bg, Some(FABLE.surface));
+    assert_eq!(FABLE.selected_style().bg, Some(FABLE.surface));
+    assert_eq!(FABLE.focused_border_style().fg, Some(FABLE.accent));
+    assert_eq!(FABLE.title_style().fg, Some(FABLE.accent));
+    assert_eq!(FABLE.change_style(Some(1.0)).fg, Some(FABLE.positive));
+    assert_eq!(FABLE.change_style(Some(-1.0)).fg, Some(FABLE.negative));
+    assert_eq!(FABLE.change_style(Some(0.0)).fg, Some(FABLE.secondary_text));
+    assert_eq!(FABLE.change_style(None).fg, Some(FABLE.warning));
+    assert_eq!(FABLE.error_style().fg, Some(FABLE.negative));
+}
+
+#[test]
+fn legacy_theme_runtime_and_feature_color_literals_are_removed() {
+    let production = [
+        "src/tui/app.rs",
+        "src/tui/app_actions.rs",
+        "src/tui/app_init.rs",
+        "src/tui/input.rs",
+        "src/tui/render.rs",
+        "src/tui/render_core_symbols.rs",
+        "src/tui/render_industry_detail.rs",
+        "src/tui/render_market_breadth.rs",
+        "src/tui/render_rank.rs",
+        "src/tui/render_selected_detail.rs",
+        "src/tui/render_stock_detail.rs",
+        "src/tui/render_us_industry.rs",
+    ];
+    for path in production {
+        let source = fs::read_to_string(root().join(path)).unwrap();
+        assert!(
+            !source.contains("CycleTheme"),
+            "legacy action remains in {path}"
         );
-    }
-}
-
-#[test]
-fn tui_theme_document_lists_builtin_themes_and_roles() {
-    let doc = fs::read_to_string(root().join("docs/tui-theme.md")).expect("theme document");
-    for name in ["high_contrast", "classic", "colorblind_safe"] {
-        assert!(doc.contains(name), "missing theme {name}");
-    }
-    for role in [
-        "symbol",
-        "positive",
-        "negative",
-        "neutral",
-        "primary_text",
-        "secondary_text",
-        "pending",
-        "border",
-        "title",
-        "selection_marker",
-        "warning",
-        "error",
-        "live",
-        "membership",
-        "new_item",
-    ] {
-        assert!(doc.contains(role), "missing role {role}");
-    }
-}
-
-#[test]
-fn example_config_uses_valid_theme() {
-    let example = fs::read_to_string(root().join("config/moo.example.toml")).unwrap();
-    let config: moo::config::AppConfig = toml::from_str(&example).unwrap();
-    assert_eq!(config.tui.theme, ThemeName::HighContrast);
-}
-
-#[test]
-fn render_modules_use_active_theme_without_concrete_colors_or_theme_variants() {
-    for entry in fs::read_dir(root().join("src/tui")).expect("tui directory") {
-        let path = entry.expect("entry").path();
-        let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
-            continue;
-        };
-        if !name.starts_with("render")
-            || name.ends_with("_tests.rs")
-            || name == "render_tests.rs"
-            || path.extension().and_then(|ext| ext.to_str()) != Some("rs")
-        {
-            continue;
-        }
-        let source = fs::read_to_string(&path).expect("render source");
+        assert!(
+            !source.contains("ThemeName"),
+            "theme selection remains in {path}"
+        );
         assert!(
             !source.contains("Color::"),
-            "{name} contains concrete Color"
-        );
-        assert!(
-            !source.contains("ThemeName::"),
-            "{name} selects a concrete theme"
+            "direct product color remains in {path}"
         );
     }
-    let render = fs::read_to_string(root().join("src/tui/render.rs")).unwrap();
-    assert!(render.contains("app.theme()"));
-    let input = fs::read_to_string(root().join("src/tui/input.rs")).unwrap();
-    assert!(!input.contains("Color::"));
-    let app = fs::read_to_string(root().join("src/tui/app.rs")).unwrap();
-    assert!(!app.contains("std::fs::write"));
+    let theme = fs::read_to_string(root().join("src/tui/theme.rs")).unwrap();
+    for legacy in [
+        "HIGH_CONTRAST",
+        "COLORBLIND_SAFE",
+        "pub static CLASSIC",
+        "theme_by_name",
+    ] {
+        assert!(
+            !theme.contains(legacy),
+            "legacy theme table remains: {legacy}"
+        );
+    }
 }
 
 #[test]
-fn colorblind_safe_uses_non_red_green_gain_loss_pair() {
-    assert_eq!(COLORBLIND_SAFE.positive, Color::LightCyan);
-    assert_eq!(COLORBLIND_SAFE.negative, Color::LightMagenta);
-    assert_ne!(COLORBLIND_SAFE.positive, COLORBLIND_SAFE.negative);
+fn fable_heat_levels_are_ordered_and_end_at_semantic_colors() {
+    assert_eq!(FABLE.positive_levels[3], FABLE.positive);
+    assert_eq!(FABLE.negative_levels[3], FABLE.negative);
+    assert_eq!(FABLE.positive_levels.len(), 4);
+    assert_eq!(FABLE.negative_levels.len(), 4);
+    for pair in FABLE.positive_levels.windows(2) {
+        assert_ne!(pair[0], pair[1]);
+    }
+    for pair in FABLE.negative_levels.windows(2) {
+        assert_ne!(pair[0], pair[1]);
+    }
 }

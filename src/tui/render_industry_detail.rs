@@ -20,9 +20,9 @@ const CHANGE_WIDTH: u16 = 11;
 
 pub(super) fn render_industry_detail_page(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let outer = Block::default()
-        .title("Industry Detail")
+        .title(ratatui::text::Line::from("Industry Detail").style(app.theme().title_style()))
         .borders(Borders::ALL)
-        .border_style(app.theme().border_style());
+        .border_style(app.theme().focused_border_style());
     let inner = outer.inner(area);
     frame.render_widget(outer, area);
     let Some(state) = &app.industry_detail else {
@@ -181,7 +181,11 @@ fn render_mover_table(
     focused: bool,
 ) {
     let block = Block::default()
-        .title(title)
+        .title(ratatui::text::Line::from(title).style(if focused {
+            app.theme().title_style()
+        } else {
+            app.theme().secondary_text_style()
+        }))
         .borders(Borders::ALL)
         .border_style(detail_border_style(app, focused));
     let inner = block.inner(area);
@@ -201,13 +205,11 @@ fn render_mover_table(
         .map(|(index, entry)| {
             let selected = selected_index == Some(index);
             let row_style = if selected && focused {
-                app.theme()
-                    .selection_marker_style()
-                    .add_modifier(Modifier::REVERSED)
+                app.theme().selected_style()
             } else if selected {
-                app.theme().selection_marker_style()
+                app.theme().surface_style()
             } else {
-                Style::default()
+                app.theme().primary_text_style()
             };
             Row::new(vec![
                 Cell::from(entry.symbol.as_str()).style(app.theme().symbol_style()),
@@ -249,7 +251,11 @@ fn render_constituents(
     let state = app.industry_detail.as_ref().expect("loaded detail state");
     let focused = state.detail_focus == IndustryDetailFocus::Constituents;
     let block = Block::default()
-        .title("Constituents")
+        .title(ratatui::text::Line::from("Constituents").style(if focused {
+            app.theme().title_style()
+        } else {
+            app.theme().secondary_text_style()
+        }))
         .borders(Borders::ALL)
         .border_style(detail_border_style(app, focused));
     let inner = block.inner(area);
@@ -286,11 +292,9 @@ fn render_constituents(
         .map(|(index, entry)| {
             let selected = state.selected_constituent_index == Some(index);
             let row_style = if selected && focused {
-                app.theme()
-                    .selection_marker_style()
-                    .add_modifier(Modifier::REVERSED)
+                app.theme().selected_style()
             } else if selected {
-                app.theme().selection_marker_style()
+                app.theme().surface_style()
             } else {
                 app.theme().primary_text_style()
             };
@@ -327,7 +331,7 @@ fn render_constituents(
 
 fn detail_border_style(app: &App, focused: bool) -> Style {
     if focused {
-        app.theme().selection_marker_style()
+        app.theme().focused_border_style()
     } else {
         app.theme().border_style()
     }

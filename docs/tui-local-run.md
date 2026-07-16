@@ -51,7 +51,7 @@ MOO_CONFIG_PATH=/tmp/moo.toml cargo run --bin moo-daemon
 cargo run --bin moo-tui -- --socket /tmp/moo.sock
 ```
 
-Daemon configuration changes require daemon restart. The configured TUI startup theme comes from `[tui].theme` (`high_contrast`, `classic`, or `colorblind_safe`) and can be overridden with `MOO_TUI_THEME`. Press `t` to cycle the active theme immediately for the current session; this does not rewrite config, and restart returns to the configured startup theme. Phase completion and milestone reports are stored in the project-root `reports/` directory, not `code/reports/`.
+Daemon configuration changes require daemon restart. The TUI always uses the single true-color Fable palette; theme selection and runtime switching are not supported. An old `[tui].theme` field is inert when deserializing legacy configuration. Phase completion and milestone reports are stored in the project-root `reports/` directory, not `code/reports/`.
 
 ## Configurable core symbols
 
@@ -194,7 +194,7 @@ MOO_DEV_KEEP_DAEMON=1 ./scripts/run-tui.sh
 The script prints a short reminder before launch:
 
 ```text
-q quit | s diagnostics | t cycle theme | Tab toggle logical watchlist focus | h/? help
+q quit | s diagnostics | Tab toggle logical watchlist focus | h/? help
 ```
 
 ## Troubleshooting OpenD connectivity

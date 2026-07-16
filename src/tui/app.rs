@@ -17,8 +17,7 @@ use super::{
     render,
     reorder_worker::{PendingReorder, ReorderCommand, ReorderOutcome},
     status_arbitration::{StatusArbitrator, UiMessageSeverity, UiMessageSource},
-    theme::{ThemeState, TuiTheme},
-    theme_feedback::ThemeFeedback,
+    theme::TuiTheme,
     us_industry_monitor::{IndustryMonitorState, IndustryMonitorWorkflow},
     watchlist_membership::{
         MembershipView, PendingWatchlistMembershipRequest, WatchlistMembershipState,
@@ -113,8 +112,7 @@ pub struct App {
     core_symbols: Vec<crate::Security>,
     core_quotes:
         std::collections::HashMap<crate::Security, crate::tui::core_symbols::CoreSymbolQuoteView>,
-    theme_state: ThemeState,
-    theme_feedback: Option<ThemeFeedback>,
+
     relative_strength: RelativeStrengthFeatureState,
     wl_pending: Option<PendingWatchlistMutation>,
     wl_rx: ::std::sync::mpsc::Receiver<WatchlistMutationOutcome>,
@@ -153,25 +151,7 @@ pub struct App {
 }
 impl App {
     pub fn theme(&self) -> &'static TuiTheme {
-        self.theme_state.theme
-    }
-    pub fn configured_theme_name(&self) -> crate::config::ThemeName {
-        self.theme_state.configured
-    }
-    pub fn active_theme_name(&self) -> crate::config::ThemeName {
-        self.theme_state.active
-    }
-    pub fn cycle_theme(&mut self) {
-        self.theme_state.cycle();
-        self.theme_feedback = Some(ThemeFeedback::new(format!(
-            "Theme: {}",
-            self.theme_state.active.as_str()
-        )));
-    }
-    pub fn theme_feedback(&self) -> Option<&str> {
-        self.theme_feedback
-            .as_ref()
-            .and_then(ThemeFeedback::visible_message)
+        crate::tui::theme::active_theme()
     }
     pub fn price_flash_direction(&self, symbol: &str, now: Instant) -> Option<PriceFlashDirection> {
         self.price_flash.direction_for(symbol, now)

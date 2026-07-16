@@ -1,6 +1,6 @@
 use std::{fs, path::PathBuf};
 
-use moo::{config::ThemeName, load_app_config_from, AppConfigOverrides};
+use moo::{load_app_config_from, AppConfigOverrides};
 
 fn temp_file(name: &str, contents: &str) -> PathBuf {
     let path = std::env::temp_dir().join(format!(
@@ -19,7 +19,7 @@ fn temp_file(name: &str, contents: &str) -> PathBuf {
 fn built_in_defaults_used_when_no_file_or_env() {
     let config = load_app_config_from(None, false, AppConfigOverrides::default()).unwrap();
     assert_eq!(config.daemon.opend_port, 11111);
-    assert_eq!(config.tui.theme, ThemeName::HighContrast);
+    assert_eq!(config.tui.deprecated_theme, None);
     assert_eq!(config.market_data.core_symbols.len(), 4);
 }
 
@@ -38,18 +38,17 @@ theme = "classic"
     let from_file = load_app_config_from(Some(&path), true, AppConfigOverrides::default()).unwrap();
     assert_eq!(from_file.daemon.opend_port, 22222);
     assert_eq!(from_file.market_data.core_symbols, ["US.AAPL"]);
-    assert_eq!(from_file.tui.theme, ThemeName::Classic);
+    assert_eq!(from_file.tui.deprecated_theme.as_deref(), Some("classic"));
 
     let overrides = AppConfigOverrides {
         opend_port: Some("33333".into()),
         core_symbols: Some("US.IWM,US.IWB".into()),
-        tui_theme: Some("colorblind_safe".into()),
         ..Default::default()
     };
     let resolved = load_app_config_from(Some(&path), true, overrides).unwrap();
     assert_eq!(resolved.daemon.opend_port, 33333);
     assert_eq!(resolved.market_data.core_symbols, ["US.IWM", "US.IWB"]);
-    assert_eq!(resolved.tui.theme, ThemeName::ColorblindSafe);
+    assert_eq!(resolved.tui.deprecated_theme.as_deref(), Some("classic"));
     fs::remove_file(path).unwrap();
 }
 
@@ -66,25 +65,12 @@ fn environment_overrides_builtins_and_empty_disables() {
 }
 
 #[test]
-fn invalid_tui_theme_fails_clearly() {
-    let path = temp_file("invalid-theme", "[tui]\ntheme = \"unknown\"\n");
-    let error = load_app_config_from(Some(&path), true, Default::default()).unwrap_err();
-    let message = error.to_string();
-    assert!(message.contains("high_contrast"));
-    assert!(message.contains("classic"));
-    assert!(message.contains("colorblind_safe"));
+fn legacy_tui_theme_field_is_inert_for_backward_deserialization() {
+    let path = temp_file("legacy-theme", "[tui]\ntheme = \"unknown\"\n");
+    let config = load_app_config_from(Some(&path), true, Default::default()).unwrap();
+    assert_eq!(config.tui.deprecated_theme.as_deref(), Some("unknown"));
+    assert_eq!(moo::tui::theme::active_theme().name, "Fable");
     fs::remove_file(path).unwrap();
-
-    let error = load_app_config_from(
-        None,
-        false,
-        AppConfigOverrides {
-            tui_theme: Some("unknown".into()),
-            ..Default::default()
-        },
-    )
-    .unwrap_err();
-    assert!(error.to_string().contains("colorblind_safe"));
 }
 
 #[test]

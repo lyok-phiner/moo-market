@@ -9,37 +9,22 @@ use crate::tui::period_rank::PeriodRankWorkflow;
 use crate::tui::price_flash::PriceFlashState;
 use crate::tui::relative_strength::RelativeStrengthFeatureState;
 use crate::tui::status_arbitration::{StatusArbitrator, UiStatusDurations};
-use crate::tui::theme::ThemeState;
 use crate::tui::us_industry_monitor::IndustryMonitorWorkflow;
 use crate::tui::watchlist_membership::{WatchlistMembershipState, DEFAULT_MEMBERSHIP_TTL};
 use crate::tui::watchlist_mutation::RequestIdAllocator;
 
 impl App {
     pub fn new(client: TuiIpcClient) -> Self {
-        Self::with_theme(client, crate::config::ThemeName::HighContrast)
-    }
-    pub fn with_theme(client: TuiIpcClient, theme_name: crate::config::ThemeName) -> Self {
-        Self::with_theme_and_rs_benchmark(
+        Self::with_rs_benchmark(
             client,
-            theme_name,
             crate::tui::relative_strength::RelativeStrengthConfig::default().benchmark,
         )
     }
-    pub fn with_theme_and_rs_benchmark(
-        client: TuiIpcClient,
-        theme_name: crate::config::ThemeName,
-        benchmark: crate::Security,
-    ) -> Self {
-        Self::with_theme_benchmark_timeout(
-            client,
-            theme_name,
-            benchmark,
-            std::time::Duration::from_millis(10_000),
-        )
+    pub fn with_rs_benchmark(client: TuiIpcClient, benchmark: crate::Security) -> Self {
+        Self::with_benchmark_timeout(client, benchmark, std::time::Duration::from_millis(10_000))
     }
-    pub fn with_theme_benchmark_timeout(
+    pub fn with_benchmark_timeout(
         client: TuiIpcClient,
-        theme_name: crate::config::ThemeName,
         benchmark: crate::Security,
         request_timeout: std::time::Duration,
     ) -> Self {
@@ -79,8 +64,6 @@ impl App {
             main_panel_focus: MainPanelFocus::Watchlist,
             core_symbols: Vec::new(),
             core_quotes: std::collections::HashMap::new(),
-            theme_state: ThemeState::new(theme_name),
-            theme_feedback: None,
             relative_strength: RelativeStrengthFeatureState::new(benchmark),
             wl_pending: None,
             wl_cmd_tx,

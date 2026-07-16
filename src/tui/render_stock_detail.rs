@@ -72,7 +72,12 @@ fn render_stock_detail_header(frame: &mut Frame<'_>, app: &App, area: Rect) {
         )),
     ];
     frame.render_widget(
-        Paragraph::new(text).block(Block::default().title("Stock Detail").borders(Borders::ALL)),
+        Paragraph::new(text).block(
+            Block::default()
+                .title(Line::from("Stock Detail").style(app.theme().title_style()))
+                .borders(Borders::ALL)
+                .border_style(app.theme().focused_border_style()),
+        ),
         area,
     );
 }
@@ -108,7 +113,12 @@ fn render_stock_detail_quote_summary(
     frame.render_widget(
         Paragraph::new(vec![price_line, Line::from(stats.0), Line::from(stats.1)])
             .wrap(Wrap { trim: true })
-            .block(Block::default().title("Snapshot").borders(Borders::ALL)),
+            .block(
+                Block::default()
+                    .title(Line::from("Snapshot").style(app.theme().title_style()))
+                    .borders(Borders::ALL)
+                    .border_style(app.theme().border_style()),
+            ),
         area,
     );
 }

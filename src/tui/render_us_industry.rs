@@ -23,12 +23,16 @@ pub(super) fn render_us_industry_panel(
     let title = app.us_industry_title_suffix(std::time::Instant::now());
     let focused = app.main_panel_focus() == crate::tui::model::MainPanelFocus::Industry;
     let border_style = if focused {
-        app.theme().selection_marker_style()
+        app.theme().focused_border_style()
     } else {
         app.theme().border_style()
     };
     let block = Block::default()
-        .title(title)
+        .title(ratatui::text::Line::from(title).style(if focused {
+            app.theme().title_style()
+        } else {
+            app.theme().secondary_text_style()
+        }))
         .borders(Borders::ALL)
         .border_style(border_style);
     match app.us_industry_state() {
@@ -88,7 +92,7 @@ fn render_rows(
         let is_selected =
             is_focused && selected.is_some_and(|selected| selected.plate.code == entry.plate.code);
         let base_style = if is_selected {
-            app.theme().selection_marker_style()
+            app.theme().selected_style()
         } else {
             app.theme().primary_text_style()
         };

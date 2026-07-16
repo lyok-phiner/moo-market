@@ -15,42 +15,6 @@ pub struct AppConfig {
     #[serde(default)]
     pub tui: TuiConfig,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum ThemeName {
-    #[default]
-    HighContrast,
-    Classic,
-    ColorblindSafe,
-}
-impl ThemeName {
-    pub const SUPPORTED: &'static str = "high_contrast, classic, colorblind_safe";
-    pub fn next(self) -> Self {
-        match self {
-            Self::HighContrast => Self::Classic,
-            Self::Classic => Self::ColorblindSafe,
-            Self::ColorblindSafe => Self::HighContrast,
-        }
-    }
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::HighContrast => "high_contrast",
-            Self::Classic => "classic",
-            Self::ColorblindSafe => "colorblind_safe",
-        }
-    }
-    pub fn parse(value: &str) -> Result<Self, MooError> {
-        match value.trim() {
-            "high_contrast" => Ok(Self::HighContrast),
-            "classic" => Ok(Self::Classic),
-            "colorblind_safe" => Ok(Self::ColorblindSafe),
-            other => Err(MooError::InvalidConfig(format!(
-                "invalid TUI theme {other:?}: expected {}",
-                Self::SUPPORTED
-            ))),
-        }
-    }
-}
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct IndicatorsConfig {
@@ -71,10 +35,10 @@ impl Default for RelativeStrengthIndicatorConfig {
     }
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[serde(deny_unknown_fields)]
 pub struct TuiConfig {
-    #[serde(default)]
-    pub theme: ThemeName,
+    /// Deprecated and inert. Retained only so older config files deserialize.
+    #[serde(default, rename = "theme", skip_serializing)]
+    pub deprecated_theme: Option<String>,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -196,7 +160,6 @@ pub struct AppConfigOverrides {
     pub log_level: Option<String>,
     pub core_symbols: Option<String>,
     pub rs_benchmark: Option<String>,
-    pub tui_theme: Option<String>,
 }
 impl AppConfigOverrides {
     fn from_env() -> Self {
@@ -213,7 +176,6 @@ impl AppConfigOverrides {
                 .ok(),
             core_symbols: std::env::var("MOO_CORE_SYMBOLS").ok(),
             rs_benchmark: std::env::var("MOO_RS_BENCHMARK").ok(),
-            tui_theme: std::env::var("MOO_TUI_THEME").ok(),
         }
     }
 }
@@ -303,9 +265,6 @@ fn apply_overrides(config: &mut AppConfig, values: AppConfigOverrides) -> Result
     }
     if let Some(value) = values.rs_benchmark {
         config.indicators.relative_strength.benchmark = value;
-    }
-    if let Some(value) = values.tui_theme {
-        config.tui.theme = ThemeName::parse(&value)?;
     }
     Ok(())
 }

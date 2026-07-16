@@ -203,7 +203,7 @@ pub fn render_market_breadth_panel(
     match &workflow.state {
         MarketBreadthState::Loading => {
             let block = Block::default()
-                .title(title)
+                .title(Line::from(title).style(theme.title_style()))
                 .borders(Borders::ALL)
                 .border_style(theme.border_style());
             let inner = block.inner(area);
@@ -222,7 +222,7 @@ pub fn render_market_breadth_panel(
             let lines = build_breadth_lines(snapshot, &percentages, theme, area.width);
             let paragraph = Paragraph::new(ratatui::text::Text::from(lines)).block(
                 Block::default()
-                    .title(title.to_string())
+                    .title(Line::from(title.to_string()).style(theme.title_style()))
                     .borders(Borders::ALL)
                     .border_style(border_style),
             );
@@ -231,7 +231,7 @@ pub fn render_market_breadth_panel(
         }
         MarketBreadthState::Error(msg) => {
             let block = Block::default()
-                .title(title)
+                .title(Line::from(title).style(theme.title_style()))
                 .borders(Borders::ALL)
                 .border_style(theme.error_style());
             let inner = block.inner(area);

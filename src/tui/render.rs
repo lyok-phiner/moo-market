@@ -121,6 +121,10 @@ fn main_panel_rects(
     }
 }
 pub fn draw(frame: &mut Frame<'_>, app: &App) {
+    frame.render_widget(
+        Block::default().style(app.theme().application_style()),
+        frame.area(),
+    );
     let mut constraints = Vec::new();
     if app.picker_open() {
         constraints.push(Constraint::Length(5));
@@ -141,8 +145,14 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
     let mut index = 0;
     if app.picker_open() {
         let picker = Paragraph::new(render_picker_text(app))
+            .style(app.theme().surface_style())
             .wrap(Wrap { trim: true })
-            .block(Block::default().title("Group Picker").borders(Borders::ALL));
+            .block(
+                Block::default()
+                    .title(Line::from("Group Picker").style(app.theme().title_style()))
+                    .borders(Borders::ALL)
+                    .border_style(app.theme().focused_border_style()),
+            );
         frame.render_widget(picker, chunks[index]);
         index += 1;
     }
@@ -151,7 +161,13 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
             "Add Symbol: {}   Enter: Add   Esc: Cancel   Ctrl+U: Clear",
             app.manual_add_value().unwrap_or("")
         ))
-        .block(Block::default().title("Add Symbol").borders(Borders::ALL));
+        .style(app.theme().surface_style())
+        .block(
+            Block::default()
+                .title(Line::from("Add Symbol").style(app.theme().title_style()))
+                .borders(Borders::ALL)
+                .border_style(app.theme().focused_border_style()),
+        );
         frame.render_widget(input, chunks[index]);
         index += 1;
     }
@@ -278,7 +294,15 @@ fn render_loaded_content(
     if let Some(group) = app.group_activation_pending_label() {
         let loading = Paragraph::new(format!("Loading Watchlist group: {group}")).block(
             Block::default()
-                .title(format!("Watchlist ({})", app.current_group_label()))
+                .title(
+                    Line::from(format!("Watchlist ({})", app.current_group_label())).style(
+                        if app.main_panel_focus() == MainPanelFocus::Watchlist {
+                            app.theme().title_style()
+                        } else {
+                            app.theme().secondary_text_style()
+                        },
+                    ),
+                )
                 .borders(Borders::ALL)
                 .border_style(panel_border_style(app, MainPanelFocus::Watchlist)),
         );
@@ -286,7 +310,15 @@ fn render_loaded_content(
     } else if let Some(message) = app.group_activation_error() {
         let error = Paragraph::new(message).block(
             Block::default()
-                .title(format!("Watchlist ({})", app.current_group_label()))
+                .title(
+                    Line::from(format!("Watchlist ({})", app.current_group_label())).style(
+                        if app.main_panel_focus() == MainPanelFocus::Watchlist {
+                            app.theme().title_style()
+                        } else {
+                            app.theme().secondary_text_style()
+                        },
+                    ),
+                )
                 .borders(Borders::ALL)
                 .border_style(panel_border_style(app, MainPanelFocus::Watchlist)),
         );
@@ -294,7 +326,15 @@ fn render_loaded_content(
     } else if let Some(message) = &model.empty_message {
         let empty = Paragraph::new(message.as_str()).block(
             Block::default()
-                .title(format!("Watchlist ({})", app.current_group_label()))
+                .title(
+                    Line::from(format!("Watchlist ({})", app.current_group_label())).style(
+                        if app.main_panel_focus() == MainPanelFocus::Watchlist {
+                            app.theme().title_style()
+                        } else {
+                            app.theme().secondary_text_style()
+                        },
+                    ),
+                )
                 .borders(Borders::ALL)
                 .border_style(panel_border_style(app, MainPanelFocus::Watchlist)),
         );
@@ -347,7 +387,15 @@ fn render_loaded_content(
         );
         let table = Table::new(rows, constraints).header(header).block(
             Block::default()
-                .title(format!("Watchlist ({})", app.current_group_label()))
+                .title(
+                    Line::from(format!("Watchlist ({})", app.current_group_label())).style(
+                        if app.main_panel_focus() == MainPanelFocus::Watchlist {
+                            app.theme().title_style()
+                        } else {
+                            app.theme().secondary_text_style()
+                        },
+                    ),
+                )
                 .borders(Borders::ALL)
                 .border_style(panel_border_style(app, MainPanelFocus::Watchlist)),
         );
@@ -393,15 +441,11 @@ fn render_visible_group_tabs(frame: &mut Frame<'_>, app: &App, area: Rect) {
             break;
         }
         let style = if selected && focused {
-            app.theme()
-                .selection_marker_style()
-                .add_modifier(Modifier::REVERSED)
+            app.theme().selected_style().fg(app.theme().accent)
         } else if active {
-            app.theme()
-                .selection_marker_style()
-                .add_modifier(Modifier::BOLD)
+            app.theme().selected_style()
         } else {
-            app.theme().primary_text_style()
+            app.theme().secondary_text_style()
         };
         spans.push(Span::styled(text, style));
         used += width;
@@ -410,7 +454,11 @@ fn render_visible_group_tabs(frame: &mut Frame<'_>, app: &App, area: Rect) {
         spans.push(Span::styled("›", app.theme().selection_marker_style()));
     }
     let block = Block::default()
-        .title("Watchlist Groups")
+        .title(Line::from("Watchlist Groups").style(if focused {
+            app.theme().title_style()
+        } else {
+            app.theme().secondary_text_style()
+        }))
         .borders(Borders::ALL)
         .border_style(if focused {
             app.theme().selection_marker_style()
@@ -507,7 +555,7 @@ mod panel_layout_tests {
 
 fn panel_border_style(app: &App, focus: MainPanelFocus) -> Style {
     if app.main_panel_focus() == focus {
-        app.theme().selection_marker_style()
+        app.theme().focused_border_style()
     } else {
         app.theme().border_style()
     }

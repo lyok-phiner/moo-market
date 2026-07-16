@@ -48,7 +48,7 @@ built-in defaults
   -> daemon composition
 ```
 
-`AppConfig` is the single resolved configuration authority. TOML/default/environment precedence and environment reads occur in `config::app_config`; ThemeName parsing, the market-qualified RS benchmark parser, and core-symbol parsing each have one owner there. Core-symbol defaults, validation, canonicalization, and deduplication are also owned by that module. `DaemonRuntimeConfig` retains only legacy runtime settings that are not part of the TOML schema; it does not parse core symbols.
+`AppConfig` is the single resolved configuration authority. TOML/default/environment precedence and environment reads occur in `config::app_config`; the market-qualified RS benchmark parser and core-symbol parsing each have one owner there. TUI colors are not configurable: the single Fable palette is owned by `tui::theme`. Core-symbol defaults, validation, canonicalization, and deduplication are owned by the config module. `DaemonRuntimeConfig` retains only legacy runtime settings that are not part of the TOML schema; it does not parse core symbols.
 
 ## State ownership
 

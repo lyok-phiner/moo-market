@@ -12,13 +12,13 @@ use crate::{
         market_breadth::{
             calculate_percentages, BreadthIntensity, MarketBreadthState, MarketBreadthWorkflow,
         },
-        theme::{TuiTheme, CLASSIC, COLORBLIND_SAFE, HIGH_CONTRAST},
+        theme::TuiTheme,
     },
     Market, MarketBreadthSnapshot, RiseFallDistributionType, RiseFallRange, Security,
 };
 
 fn test_theme() -> &'static TuiTheme {
-    &crate::tui::theme::CLASSIC
+    crate::tui::theme::active_theme()
 }
 
 fn range(
@@ -390,38 +390,38 @@ fn exact_style_mapping_increases_with_magnitude() {
             &range(RiseFallDistributionType::NormalRange, left, right, 1),
         )
     };
-    // Classic positive ladder: Level1=pale, Level2=medium, Level3=dark, Level4=intense
+    // Fable positive ladder: Level1=pale, Level2=medium, Level3=dark, Level4=intense
     assert_eq!(
         style(Some(0), Some(3)),
-        Style::default().fg(Color::Rgb(144, 238, 144))
+        Style::default().fg(Color::Rgb(79, 129, 113))
     );
     assert_eq!(
         style(Some(3), Some(5)),
-        Style::default().fg(Color::Rgb(76, 175, 80))
+        Style::default().fg(Color::Rgb(70, 153, 123))
     );
     assert_eq!(
         style(Some(5), Some(7)),
-        Style::default().fg(Color::Rgb(56, 142, 60))
+        Style::default().fg(Color::Rgb(63, 177, 136))
     );
     assert_eq!(
         range_style(
             theme,
             &range(RiseFallDistributionType::PositiveInfinity, Some(7), None, 1)
         ),
-        Style::default().fg(Color::Rgb(0, 200, 83))
+        Style::default().fg(Color::Rgb(56, 201, 148))
     );
-    // Classic negative ladder: Level1=pale, Level2=medium, Level3=dark, Level4=intense
+    // Fable negative ladder: Level1=pale, Level2=medium, Level3=dark, Level4=intense
     assert_eq!(
         style(Some(-3), Some(0)),
-        Style::default().fg(Color::Rgb(239, 154, 154))
+        Style::default().fg(Color::Rgb(129, 85, 91))
     );
     assert_eq!(
         style(Some(-5), Some(-3)),
-        Style::default().fg(Color::Rgb(229, 115, 115))
+        Style::default().fg(Color::Rgb(166, 92, 100))
     );
     assert_eq!(
         style(Some(-7), Some(-5)),
-        Style::default().fg(Color::Rgb(211, 47, 47))
+        Style::default().fg(Color::Rgb(203, 100, 108))
     );
 }
 
@@ -438,14 +438,13 @@ fn color_depth_score(color: Color) -> i32 {
 
 #[test]
 fn accepted_palette_has_deterministic_metric_values() {
-    for theme in [&HIGH_CONTRAST, &CLASSIC, &COLORBLIND_SAFE] {
-        let positive: Vec<_> = theme.positive_levels.map(color_depth_score).to_vec();
-        let negative: Vec<_> = theme.negative_levels.map(color_depth_score).to_vec();
-        assert_eq!(positive.len(), 4);
-        assert_eq!(negative.len(), 4);
-        assert!(positive.windows(2).all(|pair| pair[0] != pair[1]));
-        assert!(negative.windows(2).all(|pair| pair[0] != pair[1]));
-    }
+    let theme = crate::tui::theme::active_theme();
+    let positive: Vec<_> = theme.positive_levels.map(color_depth_score).to_vec();
+    let negative: Vec<_> = theme.negative_levels.map(color_depth_score).to_vec();
+    assert_eq!(positive.len(), 4);
+    assert_eq!(negative.len(), 4);
+    assert!(positive.windows(2).all(|pair| pair[0] != pair[1]));
+    assert!(negative.windows(2).all(|pair| pair[0] != pair[1]));
 }
 
 #[test]
@@ -468,20 +467,20 @@ fn negative_levels_4_3_2_1_are_all_distinct() {
 
 #[test]
 fn all_themes_have_distinct_positive_and_negative_ladders() {
-    for theme in [&HIGH_CONTRAST, &CLASSIC, &COLORBLIND_SAFE] {
+    for theme in [crate::tui::theme::active_theme()] {
         for i in 0..3 {
             assert_ne!(
                 theme.positive_levels[i],
                 theme.positive_levels[i + 1],
                 "{} positive_levels[{i}] == positive_levels[{}]",
-                theme.name.as_str(),
+                theme.name,
                 i + 1
             );
             assert_ne!(
                 theme.negative_levels[i],
                 theme.negative_levels[i + 1],
                 "{} negative_levels[{i}] == negative_levels[{}]",
-                theme.name.as_str(),
+                theme.name,
                 i + 1
             );
         }
@@ -524,7 +523,7 @@ fn fractional_bar_uses_the_same_semantic_style_as_its_row() {
     }
     let theme = test_theme();
     assert_eq!(lines[0].spans[0].style.fg, Some(theme.positive_levels[3]));
-    assert_eq!(lines[1].spans[0].style.fg, Some(theme.breadth_neutral));
+    assert_eq!(lines[1].spans[0].style.fg, Some(theme.muted_text));
     assert_eq!(lines[2].spans[0].style.fg, Some(theme.negative_levels[3]));
 }
 
@@ -537,7 +536,12 @@ fn rendered_terminal(
     let mut terminal = Terminal::new(backend).expect("terminal");
     terminal
         .draw(|frame| {
-            render_market_breadth_panel(frame, frame.area(), workflow, &crate::tui::theme::CLASSIC);
+            render_market_breadth_panel(
+                frame,
+                frame.area(),
+                workflow,
+                crate::tui::theme::active_theme(),
+            );
         })
         .expect("draw");
     terminal
@@ -595,26 +599,26 @@ fn rendered_cells_use_distinct_ladder_colors_without_modifiers() {
 
     // Positive Level 4 (>+7%) at (1,1) uses positive_levels[3].
     let level4_pos = cell(1, 1);
-    assert_eq!(level4_pos.fg, Some(Color::Rgb(0, 200, 83)));
+    assert_eq!(level4_pos.fg, Some(Color::Rgb(56, 201, 148)));
 
     // Positive Level 3 (+5~+7%) at (1,2) uses positive_levels[2].
     let level3_pos = cell(1, 2);
-    assert_eq!(level3_pos.fg, Some(Color::Rgb(56, 142, 60)));
+    assert_eq!(level3_pos.fg, Some(Color::Rgb(63, 177, 136)));
     assert_ne!(level4_pos, level3_pos);
 
-    // Neutral (0%) at (1,3) uses breadth_neutral.
+    // Neutral (0%) at (1,3) uses Fable muted text.
     let neutral_cell = cell(1, 3);
-    assert_eq!(neutral_cell.fg, Some(Color::DarkGray));
+    assert_eq!(neutral_cell.fg, Some(Color::Rgb(110, 120, 135)));
     assert_ne!(level4_pos, neutral_cell);
 
     // Negative Level 4 (<-7%) at (1,5) uses negative_levels[3].
     let level4_neg = cell(1, 5);
-    assert_eq!(level4_neg.fg, Some(Color::Rgb(244, 67, 54)));
+    assert_eq!(level4_neg.fg, Some(Color::Rgb(240, 107, 117)));
     assert_ne!(level4_pos.fg, level4_neg.fg);
 
     // Negative Level 3 (-7~-5%) at (1,4) uses negative_levels[2].
     let level3_neg = cell(1, 4);
-    assert_eq!(level3_neg.fg, Some(Color::Rgb(211, 47, 47)));
+    assert_eq!(level3_neg.fg, Some(Color::Rgb(203, 100, 108)));
     assert_ne!(level4_neg, level3_neg);
 }
 
@@ -727,6 +731,6 @@ fn negative_zero_positive_colors_correct() {
         stock_count: 1,
     };
     assert_eq!(range_style(theme, &neg).fg, Some(theme.negative_levels[3]));
-    assert_eq!(range_style(theme, &zero).fg, Some(theme.breadth_neutral));
+    assert_eq!(range_style(theme, &zero).fg, Some(theme.muted_text));
     assert_eq!(range_style(theme, &pos).fg, Some(theme.positive_levels[3]));
 }

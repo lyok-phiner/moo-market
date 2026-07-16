@@ -105,7 +105,7 @@ fn constraints() -> Vec<Constraint> {
 
 fn block(app: &App, title: impl Into<String>) -> Block<'static> {
     let border = if app.main_panel_focus() == crate::tui::model::MainPanelFocus::PeriodRank {
-        app.theme().selection_marker_style()
+        app.theme().focused_border_style()
     } else {
         app.theme().border_style()
     };

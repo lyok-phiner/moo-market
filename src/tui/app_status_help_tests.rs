@@ -1,6 +1,5 @@
 use super::{app_test_fixtures::*, *};
 use crate::{
-    config::ThemeName,
     tui::{input::Action, ipc_live::TuiLiveUpdate, render, theme},
     FeedDataStatus, IpcEvent, Market, QuoteView, Security, SymbolDisplay, SymbolFeedStatus,
     SymbolView,
@@ -39,28 +38,15 @@ fn rendered_fg_colors(app: &App, width: u16, height: u16) -> Vec<ratatui::style:
 }
 
 #[test]
-fn interactive_theme_cycle_changes_rendered_styles() {
-    let client = TuiIpcClient::new("/tmp/test.sock");
-    let mut app = App::with_theme(client, ThemeName::HighContrast);
+fn rendered_styles_use_only_fable_product_colors() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
     app.set_core_symbols(vec![crate::Security::new(crate::Market::Us, "SPY")]);
     app.apply_load_result(Ok(load_result(&["AAPL"], None, true)), None);
-
-    let colors_before = rendered_fg_colors(&app, 120, 36);
-    // Apply three theme cycles and check that rendered foregrounds change
-    app.apply(Action::CycleTheme);
-    let colors_after = rendered_fg_colors(&app, 120, 36);
-    // The set of foreground colors should differ between themes
-    let before_set: std::collections::HashSet<_> = colors_before.iter().collect();
-    let after_set: std::collections::HashSet<_> = colors_after.iter().collect();
-    assert_ne!(
-        before_set, after_set,
-        "rendered foreground colors must change when theme cycles"
-    );
-    // Classic theme uses DarkGray borders while high_contrast uses Gray
-    assert!(
-        after_set.contains(&ratatui::style::Color::DarkGray),
-        "classic theme must include DarkGray"
-    );
+    let colors: std::collections::HashSet<_> =
+        rendered_fg_colors(&app, 120, 36).into_iter().collect();
+    let palette = theme::active_theme();
+    assert!(colors.contains(&palette.primary_text));
+    assert!(colors.contains(&palette.border) || colors.contains(&palette.accent));
 }
 
 #[allow(dead_code)]
@@ -86,16 +72,7 @@ fn render_core_fg_set(
 }
 
 fn app_with_core_quote(symbol: &str, price: &str, change: &str) -> App {
-    app_with_core_quote_theme(symbol, price, change, ThemeName::HighContrast)
-}
-
-fn app_with_core_quote_theme(
-    symbol: &str,
-    price: &str,
-    change: &str,
-    theme_name: ThemeName,
-) -> App {
-    let mut app = App::with_theme(TuiIpcClient::new("/tmp/test.sock"), theme_name);
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
     let sec = Security::new(Market::Us, symbol);
     app.set_core_symbols(vec![sec.clone()]);
     let sv = SymbolView {
@@ -138,7 +115,7 @@ fn app_with_core_quote_theme(
 #[test]
 fn core_etf_positive_value_uses_active_theme_positive() {
     let app = app_with_core_quote("SPY", "754.95", "0.43");
-    let t = theme::theme_by_name(ThemeName::HighContrast);
+    let t = theme::active_theme();
     let fgs = render_core_fg_set(&app, 120, 36);
     assert!(
         fgs.contains(&t.positive),
@@ -150,7 +127,7 @@ fn core_etf_positive_value_uses_active_theme_positive() {
 #[test]
 fn core_etf_negative_value_uses_active_theme_negative() {
     let app = app_with_core_quote("IWM", "295.99", "-0.42");
-    let t = theme::theme_by_name(ThemeName::HighContrast);
+    let t = theme::active_theme();
     let fgs = render_core_fg_set(&app, 120, 36);
     assert!(
         fgs.contains(&t.negative),
@@ -162,10 +139,10 @@ fn core_etf_negative_value_uses_active_theme_negative() {
 #[test]
 fn core_etf_zero_value_uses_neutral() {
     let app = app_with_core_quote("SPY", "100.00", "0.00");
-    let t = theme::theme_by_name(ThemeName::HighContrast);
+    let t = theme::active_theme();
     let fgs = render_core_fg_set(&app, 120, 36);
     assert!(
-        fgs.contains(&t.neutral),
+        fgs.contains(&t.secondary_text),
         "zero ETF must use neutral color, got {:?}",
         fgs
     );
@@ -175,10 +152,10 @@ fn core_etf_zero_value_uses_neutral() {
 fn core_etf_missing_value_uses_pending() {
     let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
     app.set_core_symbols(vec![Security::new(Market::Us, "SPY")]);
-    let t = theme::theme_by_name(ThemeName::HighContrast);
+    let t = theme::active_theme();
     let fgs = render_core_fg_set(&app, 120, 36);
     assert!(
-        fgs.contains(&t.pending),
+        fgs.contains(&t.warning),
         "pending ETF must use pending color, got {:?}",
         fgs
     );
@@ -187,61 +164,27 @@ fn core_etf_missing_value_uses_pending() {
 #[test]
 fn core_etf_symbol_remains_symbol_color() {
     let app = app_with_core_quote("SPY", "754.95", "0.43");
-    let t = theme::theme_by_name(ThemeName::HighContrast);
+    let t = theme::active_theme();
     let fgs = render_core_fg_set(&app, 120, 36);
     assert!(
-        fgs.contains(&t.symbol),
+        fgs.contains(&t.primary_text),
         "symbol must remain yellow, got {:?}",
         fgs
     );
 }
 
 #[test]
-fn core_etf_gain_loss_uses_selected_theme() {
-    for name in [
-        ThemeName::HighContrast,
-        ThemeName::Classic,
-        ThemeName::ColorblindSafe,
-    ] {
-        let app_pos = app_with_core_quote_theme("SPY", "754.95", "0.43", name);
-        let app_neg = app_with_core_quote_theme("IWM", "295.99", "-0.42", name);
-        let t = theme::theme_by_name(name);
-        let fgs_pos = render_core_fg_set(&app_pos, 120, 36);
-        let fgs_neg = render_core_fg_set(&app_neg, 120, 36);
-        assert!(
-            fgs_pos.contains(&t.positive),
-            "{:?} positive must use {:?}, got {:?}",
-            name,
-            t.positive,
-            fgs_pos
-        );
-        assert!(
-            fgs_neg.contains(&t.negative),
-            "{:?} negative must use {:?}, got {:?}",
-            name,
-            t.negative,
-            fgs_neg
-        );
-    }
-}
-
-#[test]
-fn cycle_theme_is_session_only_and_preserves_state() {
-    let client = TuiIpcClient::new("/tmp/test.sock");
-    let mut app = App::with_theme(client, ThemeName::HighContrast);
-    app.set_core_symbols(vec![crate::Security::new(crate::Market::Us, "SPY")]);
-    let configured = app.configured_theme_name();
-    let core_symbols = app.core_symbols().to_vec();
-
-    assert!(!app.apply(Action::CycleTheme));
-    assert_eq!(app.active_theme_name(), ThemeName::Classic);
-    assert_eq!(app.configured_theme_name(), configured);
-    assert_eq!(app.core_symbols(), core_symbols);
-    assert_eq!(app.theme_feedback(), Some("Theme: classic"));
-    app.apply(Action::CycleTheme);
-    assert_eq!(app.active_theme_name(), ThemeName::ColorblindSafe);
-    app.apply(Action::CycleTheme);
-    assert_eq!(app.active_theme_name(), ThemeName::HighContrast);
+fn former_theme_key_is_unbound() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    assert_eq!(
+        crate::tui::input::map_key_event(
+            KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE),
+            false,
+            false,
+            false,
+        ),
+        None
+    );
 }
 
 #[test]

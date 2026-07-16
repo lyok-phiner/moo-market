@@ -88,7 +88,7 @@ pub fn render_selected_detail(frame: &mut Frame<'_>, app: &App, area: ratatui::l
     };
 
     let border_style = if app.main_panel_focus() == MainPanelFocus::DetailPanel {
-        app.theme().selection_marker_style()
+        app.theme().focused_border_style()
     } else {
         app.theme().border_style()
     };

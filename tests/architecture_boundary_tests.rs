@@ -171,12 +171,10 @@ fn rs_session_times_have_single_production_authority() {
 }
 
 #[test]
-fn rank_refresh_and_theme_feedback_durations_have_single_authorities() {
+fn rank_refresh_duration_has_single_authority_and_theme_feedback_is_removed() {
     let rank = read("src/tui/period_rank.rs");
     let rank_app = read("src/tui/app_rank.rs");
-    let feedback = read("src/tui/theme_feedback.rs");
     assert!(rank.contains("pub const RANK_REFRESH_INTERVAL: Duration"));
     assert!(!rank_app.contains("Duration::from_secs(5)"));
-    assert!(feedback.contains("const THEME_FEEDBACK_TTL: Duration"));
-    assert_eq!(feedback.matches("Duration::from_secs(2)").count(), 1);
+    assert!(!root().join("src/tui/theme_feedback.rs").exists());
 }

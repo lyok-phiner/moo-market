@@ -47,8 +47,4 @@ core_symbols = ["US.SPY", "US.QQQ", "US.IWM", "US.IWB"]
 # Missing benchmark data leaves RS pending; there is no SPY fallback.
 benchmark = "US.QQQ"
 
-[tui]
-# Built-in theme: high_contrast, classic, or colorblind_safe.
-# Environment override: MOO_TUI_THEME
-# Changes take effect when moo-tui restarts.
-theme = "high_contrast"
+# The TUI uses the single true-color Fable palette. There is no theme setting.

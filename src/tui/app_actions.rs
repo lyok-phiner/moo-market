@@ -72,10 +72,6 @@ impl App {
                 self.open_detail_panel();
                 false
             }
-            Action::CycleTheme => {
-                self.cycle_theme();
-                false
-            }
             Action::MoveUp => {
                 if self.picker_open() {
                     self.move_picker_up();

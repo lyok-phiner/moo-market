@@ -111,34 +111,34 @@ fn watchlist_source_uses_high_density_default_columns() {
 
 #[test]
 fn watchlist_scanner_uses_price_colors() {
-    let theme = theme::theme_by_name(crate::config::ThemeName::HighContrast);
+    let theme = theme::active_theme();
     assert_eq!(change_color(theme, "+1.23%"), theme.positive);
     assert_eq!(change_color(theme, "-1.23%"), theme.negative);
-    assert_eq!(change_color(theme, "0.00%"), theme.neutral);
+    assert_eq!(change_color(theme, "0.00%"), theme.secondary_text);
 }
 
 #[test]
 fn watchlist_symbol_is_visually_emphasized() {
-    let theme = theme::theme_by_name(crate::config::ThemeName::HighContrast);
+    let theme = theme::active_theme();
     let style = theme.symbol_style();
-    assert_eq!(style.fg, Some(theme.symbol));
+    assert_eq!(style.fg, Some(theme.primary_text));
     assert!(style.add_modifier.contains(Modifier::BOLD));
 }
 
 #[test]
 fn selected_direction_styles_preserve_price_direction() {
-    let theme = theme::theme_by_name(crate::config::ThemeName::HighContrast);
+    let theme = theme::active_theme();
     let positive = direction_style(theme, theme.positive);
     let negative = direction_style(theme, theme.negative);
-    let neutral = direction_style(theme, theme.neutral);
+    let neutral = direction_style(theme, theme.secondary_text);
     assert_eq!(positive.fg, Some(theme.positive));
     assert_eq!(negative.fg, Some(theme.negative));
-    assert_eq!(neutral.fg, Some(theme.neutral));
+    assert_eq!(neutral.fg, Some(theme.secondary_text));
 }
 
 #[test]
 fn price_flash_uses_directional_underline_on_exact_price_span() {
-    let theme = theme::theme_by_name(crate::config::ThemeName::HighContrast);
+    let theme = theme::active_theme();
     let up = price_cell(
         theme,
         theme.negative,
@@ -264,17 +264,14 @@ fn industry_detail_page_renders_20_gainers_and_20_losers_at_normal_geometry() {
     assert!(full.contains("Esc/q Back"), "footer should appear");
 }
 
-fn stock_detail_test_app(
-    theme_name: crate::config::ThemeName,
-    state: crate::tui::model::StockDetailLoadState,
-) -> crate::tui::app::App {
+fn stock_detail_test_app(state: crate::tui::model::StockDetailLoadState) -> crate::tui::app::App {
     use crate::tui::{
         app::App,
         ipc::TuiIpcClient,
         model::{StockDetailOrigin, StockDetailPageState, TuiPage},
     };
     let security = crate::Security::new(crate::Market::Us, "AAPL");
-    let mut app = App::with_theme(TuiIpcClient::new("/tmp/test.sock"), theme_name);
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
     app.page = TuiPage::StockDetail;
     app.stock_detail = Some(StockDetailPageState {
         security: security.clone(),
@@ -328,25 +325,19 @@ fn stock_detail_loading_loaded_error_and_geometry_are_safe() {
         update_time: Some("2026-07-15 12:00:00".into()),
         update_timestamp: Some(1.0),
     };
-    for theme in [
-        crate::config::ThemeName::HighContrast,
-        crate::config::ThemeName::Classic,
-        crate::config::ThemeName::ColorblindSafe,
-    ] {
-        let loading =
-            stock_detail_test_app(theme, crate::tui::model::StockDetailLoadState::Loading);
+    {
+        let loading = stock_detail_test_app(crate::tui::model::StockDetailLoadState::Loading);
         let text = render_app_text(&loading, 80, 20);
         assert!(text.contains("Apple Inc."));
         assert!(text.contains("Loading stock snapshot"));
 
-        let loaded = stock_detail_test_app(
-            theme,
-            crate::tui::model::StockDetailLoadState::Loaded(Box::new(GetSnapshotResult {
+        let loaded = stock_detail_test_app(crate::tui::model::StockDetailLoadState::Loaded(
+            Box::new(GetSnapshotResult {
                 security: security.clone(),
                 quote: Some(quote.clone()),
                 source: GetSnapshotSource::OpenD,
-            })),
-        );
+            }),
+        ));
         for (width, height) in [(120, 30), (45, 12), (30, 8)] {
             let text = render_app_text(&loaded, width, height);
             assert!(text.contains("Stock Detail"));
@@ -368,24 +359,21 @@ fn stock_detail_loading_loaded_error_and_geometry_are_safe() {
             assert!(text.contains(expected), "missing {expected}");
         }
     }
-    let missing = stock_detail_test_app(
-        crate::config::ThemeName::HighContrast,
-        crate::tui::model::StockDetailLoadState::Loaded(Box::new(GetSnapshotResult {
+    let missing = stock_detail_test_app(crate::tui::model::StockDetailLoadState::Loaded(Box::new(
+        GetSnapshotResult {
             security: security.clone(),
             quote: None,
             source: GetSnapshotSource::Cache,
-        })),
-    );
+        },
+    )));
     assert!(render_app_text(&missing, 60, 12).contains("no quote fields"));
-    let error = stock_detail_test_app(
-        crate::config::ThemeName::HighContrast,
-        crate::tui::model::StockDetailLoadState::Error("bounded".into()),
-    );
+    let error = stock_detail_test_app(crate::tui::model::StockDetailLoadState::Error(
+        "bounded".into(),
+    ));
     assert!(render_app_text(&error, 60, 12).contains("Stock snapshot unavailable"));
 }
 
 fn industry_detail_test_app(
-    theme_name: crate::config::ThemeName,
     constituents: Vec<crate::api::IndustryConstituentQuote>,
 ) -> crate::tui::app::App {
     use crate::{
@@ -442,7 +430,7 @@ fn industry_detail_test_app(
         active_connection_generation: 0,
     };
     state.replace_result(result, 10);
-    let mut app = App::with_theme(TuiIpcClient::new("/tmp/test.sock"), theme_name);
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
     app.page = TuiPage::IndustryDetail;
     app.industry_detail = Some(state);
     app
@@ -473,8 +461,38 @@ fn rendered_text(buffer: &ratatui::buffer::Buffer) -> String {
 }
 
 #[test]
+fn rendered_buffers_use_fable_background_focus_surface_and_market_roles() {
+    let mut app = industry_detail_test_app(detail_quotes(3));
+    let buffer = render_detail(&app, 100, 40);
+    let palette = app.theme();
+    assert!(buffer
+        .content()
+        .iter()
+        .any(|cell| cell.bg == palette.background));
+    assert!(buffer
+        .content()
+        .iter()
+        .any(|cell| cell.fg == palette.accent));
+    assert!(buffer
+        .content()
+        .iter()
+        .any(|cell| cell.bg == palette.surface));
+    assert!(buffer
+        .content()
+        .iter()
+        .any(|cell| cell.fg == palette.positive));
+    app.industry_detail.as_mut().unwrap().detail_focus =
+        crate::tui::model::IndustryDetailFocus::Losers;
+    let inactive = render_detail(&app, 100, 40);
+    assert!(inactive
+        .content()
+        .iter()
+        .any(|cell| cell.bg == palette.surface));
+}
+
+#[test]
 fn constituent_table_renders_columns_selection_footer_and_first_page() {
-    let app = industry_detail_test_app(crate::config::ThemeName::HighContrast, detail_quotes(40));
+    let app = industry_detail_test_app(detail_quotes(40));
     let buffer = render_detail(&app, 160, 60);
     let text = rendered_text(&buffer);
     for label in [
@@ -494,13 +512,12 @@ fn constituent_table_renders_columns_selection_footer_and_first_page() {
     assert!(buffer
         .content()
         .iter()
-        .any(|cell| cell.style().add_modifier.contains(Modifier::REVERSED)));
+        .any(|cell| cell.style().bg == Some(app.theme().surface)));
 }
 
 #[test]
 fn constituent_middle_and_final_pages_follow_scroll_state() {
-    let mut app =
-        industry_detail_test_app(crate::config::ThemeName::HighContrast, detail_quotes(40));
+    let mut app = industry_detail_test_app(detail_quotes(40));
     {
         let state = app.industry_detail.as_mut().unwrap();
         state.set_constituent_selection(Some(20), 8);
@@ -520,17 +537,13 @@ fn constituent_middle_and_final_pages_follow_scroll_state() {
 
 #[test]
 fn focused_and_inactive_constituent_selection_are_distinct_and_theme_aware() {
-    for theme_name in [
-        crate::config::ThemeName::HighContrast,
-        crate::config::ThemeName::Classic,
-        crate::config::ThemeName::ColorblindSafe,
-    ] {
-        let mut app = industry_detail_test_app(theme_name, detail_quotes(3));
+    {
+        let mut app = industry_detail_test_app(detail_quotes(3));
         let focused = render_detail(&app, 100, 40);
         assert!(focused
             .content()
             .iter()
-            .any(|cell| cell.style().add_modifier.contains(Modifier::REVERSED)));
+            .any(|cell| cell.style().bg == Some(app.theme().surface)));
         let expected = app.theme().selection_marker_style().fg;
         assert!(focused
             .content()
@@ -540,10 +553,10 @@ fn focused_and_inactive_constituent_selection_are_distinct_and_theme_aware() {
         app.industry_detail.as_mut().unwrap().detail_focus =
             crate::tui::model::IndustryDetailFocus::Losers;
         let inactive = render_detail(&app, 100, 40);
-        assert!(!inactive
+        assert!(inactive
             .content()
             .iter()
-            .any(|cell| cell.style().add_modifier.contains(Modifier::REVERSED)));
+            .any(|cell| cell.style().bg == Some(app.theme().surface)));
         assert!(inactive
             .content()
             .iter()
@@ -556,15 +569,11 @@ fn constituent_missing_values_and_empty_state_use_explicit_placeholders() {
     let mut quotes = detail_quotes(1);
     quotes[0].last = f64::NAN;
     quotes[0].change_rate = f64::NAN;
-    let missing = rendered_text(&render_detail(
-        &industry_detail_test_app(crate::config::ThemeName::HighContrast, quotes),
-        100,
-        40,
-    ));
+    let missing = rendered_text(&render_detail(&industry_detail_test_app(quotes), 100, 40));
     assert!(missing.matches("--").count() >= 2, "rendered={missing}");
 
     let empty = rendered_text(&render_detail(
-        &industry_detail_test_app(crate::config::ThemeName::HighContrast, Vec::new()),
+        &industry_detail_test_app(Vec::new()),
         100,
         40,
     ));
@@ -573,7 +582,7 @@ fn constituent_missing_values_and_empty_state_use_explicit_placeholders() {
 
 #[test]
 fn detail_render_is_safe_at_short_and_narrow_geometry() {
-    let app = industry_detail_test_app(crate::config::ThemeName::HighContrast, detail_quotes(30));
+    let app = industry_detail_test_app(detail_quotes(30));
     for (width, height) in [(160, 60), (80, 24), (30, 10), (10, 5), (1, 1)] {
         let buffer = render_detail(&app, width, height);
         assert_eq!(buffer.area.width, width);
@@ -583,8 +592,7 @@ fn detail_render_is_safe_at_short_and_narrow_geometry() {
 
 #[test]
 fn industry_detail_refreshing_stale_and_error_metadata_render_with_data() {
-    let mut app =
-        industry_detail_test_app(crate::config::ThemeName::HighContrast, detail_quotes(30));
+    let mut app = industry_detail_test_app(detail_quotes(30));
     {
         let state = app.industry_detail.as_mut().unwrap();
         state.is_refreshing = true;
@@ -606,12 +614,8 @@ fn industry_detail_refreshing_stale_and_error_metadata_render_with_data() {
 
 #[test]
 fn stale_and_refresh_indicators_are_theme_aware_and_safe_when_narrow() {
-    for theme_name in [
-        crate::config::ThemeName::HighContrast,
-        crate::config::ThemeName::Classic,
-        crate::config::ThemeName::ColorblindSafe,
-    ] {
-        let mut app = industry_detail_test_app(theme_name, detail_quotes(5));
+    {
+        let mut app = industry_detail_test_app(detail_quotes(5));
         let state = app.industry_detail.as_mut().unwrap();
         state.is_refreshing = true;
         let crate::tui::model::IndustryDetailLoadState::Loaded(result) = &mut state.load_state

@@ -27,7 +27,6 @@ pub mod render_selected_detail;
 mod reorder_worker;
 pub mod status_arbitration;
 pub mod theme;
-mod theme_feedback;
 pub mod us_industry_monitor;
 pub mod watchlist_membership;
 mod watchlist_mutation;

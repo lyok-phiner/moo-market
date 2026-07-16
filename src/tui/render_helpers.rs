@@ -32,7 +32,7 @@ pub(super) fn change_color(theme: &theme::TuiTheme, value: &str) -> Color {
     theme
         .change_style_from_text(value)
         .fg
-        .unwrap_or(theme.pending)
+        .unwrap_or(theme.warning)
 }
 pub(super) fn direction_style(_theme: &theme::TuiTheme, color: Color) -> Style {
     Style::default().fg(color)
@@ -77,13 +77,6 @@ pub(super) fn render_picker_text(app: &App) -> String {
 pub(super) fn render_bottom_status_bar(app: &App) -> Line<'static> {
     let now = std::time::Instant::now();
     let style = app.theme();
-    // Priority: theme feedback, arbitrator message, idle.
-    if let Some(feedback) = app.theme_feedback() {
-        return Line::from(Span::styled(
-            feedback.to_string(),
-            style.primary_text_style(),
-        ));
-    }
     if let Some(status) = app.active_status(now) {
         let (prefix, fg) = match status.severity {
             UiMessageSeverity::Info => ("INFO", style.primary_text_style().fg),
@@ -171,7 +164,6 @@ pub(super) fn render_help_text() -> String {
         "u      refresh configured watchlist membership".to_string(),
         "s      toggle diagnostics (hidden by default)".to_string(),
         "d      Dashboard: toggle selected-symbol detail; Industry Detail: refresh".to_string(),
-        "t      cycle theme (session only)".to_string(),
         "g      open group picker".to_string(),
         "/      add symbol manually".to_string(),
         "\u{2191}/\u{2193}    move selection / scroll detail when focused".to_string(),
