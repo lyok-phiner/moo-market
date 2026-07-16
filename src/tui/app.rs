@@ -271,11 +271,11 @@ impl App {
         if self.group_refresh_in_flight {
             return;
         }
-        let has_groups = self
+        if self
             .group_picker
             .as_ref()
-            .is_some_and(|p| p.items.len() > 1);
-        if has_groups {
+            .is_some_and(|p| p.items.len() > 1)
+        {
             return;
         }
         let now = Instant::now();
@@ -296,6 +296,7 @@ impl App {
         let gen = self.group_refresh_generation;
         let result = self.client.fetch_groups();
         if gen != self.group_refresh_generation {
+            self.group_refresh_in_flight = false;
             return;
         }
         self.group_refresh_in_flight = false;
