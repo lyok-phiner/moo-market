@@ -363,6 +363,16 @@ impl App {
                 self.rs_active_plan = None;
             }
         }
+        if let crate::tui::relative_strength::RsRequestPlanningStatus::Ready(ref plan) = status {
+            use crate::tui::benchmark_diagnostics::BenchmarkDiagEvent;
+            for bench in &plan.unique_benchmarks {
+                self.benchmark_diag
+                    .emit(&BenchmarkDiagEvent::RequestPlanned {
+                        security: crate::api::helpers::format_symbol(bench),
+                        generation: plan.plan_generation,
+                    });
+            }
+        }
         self.rs_plan_status = status;
     }
 

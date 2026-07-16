@@ -13,6 +13,24 @@ pub(crate) async fn handle_ensure_relative_strength_k1m(
     request_id: Option<u64>,
     securities: Vec<Security>,
 ) -> Result<(), MooError> {
+    // Emit daemon receipt diagnostic.
+    for sec in &securities {
+        let _ = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(std::env::var("MOO_BENCHMARK_DIAGNOSTIC_PATH").unwrap_or_default())
+            .and_then(|mut f| {
+                use std::io::Write;
+                let line = serde_json::json!({
+                    "event": "DaemonRequestReceived",
+                    "ipc": "EnsureRelativeStrengthK1m",
+                    "security": crate::api::helpers::format_symbol(sec),
+                    "request_id": request_id,
+                })
+                .to_string();
+                writeln!(f, "{line}")
+            });
+    }
     tracing::info!(
         ?request_id,
         securities = securities.len(),

@@ -189,6 +189,27 @@ async fn live_watchlist_update_loop(
         }
     }
 
+    // Emit RequestIssued for benchmark and all RS securities.
+    {
+        use std::io::Write;
+        let path = std::env::var("MOO_BENCHMARK_DIAGNOSTIC_PATH").unwrap_or_default();
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+        {
+            for sec in std::iter::once(&benchmark).chain(rs_securities.iter()) {
+                let line = serde_json::json!({
+                    "event": "RequestIssued",
+                    "security": crate::api::helpers::format_symbol(sec),
+                    "generation": 1,
+                })
+                .to_string();
+                let _ = writeln!(f, "{line}");
+            }
+            let _ = f.flush();
+        }
+    }
     write_request(
         &mut writer,
         &codec,
