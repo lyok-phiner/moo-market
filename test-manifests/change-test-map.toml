@@ -1,0 +1,57 @@
+version = 1
+
+[[rules]]
+paths = ["src/tui/benchmark_diagnostics.rs"]
+focused_tests = ["tui_live_lifecycle_tests"]
+component_tests = []
+integration_tests = []
+requires_live = false
+requires_full_regression = false
+reason = "Localized benchmark diagnostic serialization and file output."
+
+[[rules]]
+paths = ["src/tui/ipc_live.rs", "src/tui/ipc.rs", "src/tui/app_live.rs", "src/tui/app.rs"]
+focused_tests = ["tui_live_lifecycle_tests"]
+component_tests = ["tui_architecture_tests", "tui_live_refresh_tests"]
+integration_tests = ["tui_live_lifecycle_tests", "ipc_tests"]
+live_profile = "benchmark-history-qqq-request"
+requires_live = true
+requires_full_regression = false
+reason = "TUI IPC lifecycle and request-correlation changes cross process boundaries."
+
+[[rules]]
+paths = ["src/ipc/handlers_kline.rs", "src/ipc/message.rs"]
+focused_tests = ["ipc_tests", "daemon_tests"]
+component_tests = ["daemon_tests", "frame_codec_tests"]
+integration_tests = ["ipc_tests", "tui_live_lifecycle_tests"]
+requires_live = true
+live_profile = "benchmark-history-qqq-request"
+requires_full_regression = true
+reason = "IPC schema or daemon kline handler changes can cross serialization boundaries."
+
+[[rules]]
+paths = ["src/tui/relative_strength/**"]
+focused_tests = ["phase320_rs_benchmark_tests", "phase322_rs_cache_readiness_tests", "phase327_tui_relative_strength_ingestion_tests"]
+component_tests = ["phase323_rs_session_freshness_tests", "phase324_rs_auction_boundary_tests", "phase328_relative_strength_render_tests"]
+integration_tests = ["tui_live_lifecycle_tests"]
+requires_live = false
+requires_full_regression = false
+reason = "Relative-strength domain, cache, ingestion, and rendering tests."
+
+[[rules]]
+paths = ["scripts/**", "test-manifests/**", "docs/testing-strategy.md", "docs/live-acceptance-harness.md"]
+focused_tests = ["run_tui_script_tests", "diagnose_runtime_script_tests"]
+component_tests = []
+integration_tests = []
+requires_live = false
+requires_full_regression = false
+reason = "Developer tooling and documentation do not require product regressions by default."
+
+[[rules]]
+paths = ["Cargo.toml", "Cargo.lock", "build.rs", "proto/**", "src/proto/**", "src/ipc/message.rs", "src/api/types.rs"]
+focused_tests = ["proto_baseline_tests", "protocol_mapping_tests", "frame_codec_tests"]
+component_tests = ["ipc_tests", "api_boundary_tests"]
+integration_tests = ["daemon_tests", "tui_live_lifecycle_tests"]
+requires_live = false
+requires_full_regression = true
+reason = "Dependency, build, protocol, or shared public type changes require full regression."

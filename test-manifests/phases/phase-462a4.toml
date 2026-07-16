@@ -1,0 +1,7 @@
+name = "benchmark-history-request-correlation"
+tier = "integration"
+changed = ["src/tui/benchmark_diagnostics.rs", "src/tui/ipc_live.rs", "src/tui/app_live.rs"]
+tests = ["tui_live_lifecycle_tests", "governance_line_count_tests"]
+live_profile = "benchmark-history-qqq-request"
+full_regression_required = false
+reason = "Correlates QQQ planning, IPC issuance, and daemon receipt."

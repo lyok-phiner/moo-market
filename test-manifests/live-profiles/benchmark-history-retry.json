@@ -1,0 +1,7 @@
+{
+  "name": "benchmark-history-retry",
+  "retry_sequence": ["RetryScheduled", "RetryIssued"],
+  "timeout": 90,
+  "cooldown": 5,
+  "environment": {}
+}

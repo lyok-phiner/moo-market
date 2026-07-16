@@ -1,0 +1,34 @@
+{
+  "name": "benchmark-history-qqq-request",
+  "gate": {"source": "daemon", "event": "DaemonRequestReceived", "security": "US.QQQ", "count": 1},
+  "counts": [
+    {"source": "tui", "event": "RequestPlanned", "security": "US.QQQ", "count": 1},
+    {"source": "tui", "event": "RequestIssued", "security": "US.QQQ", "count": 1},
+    {"source": "daemon", "event": "DaemonRequestReceived", "security": "US.QQQ", "count": 1}
+  ],
+  "selectors": {
+    "planned": {"source": "tui", "event": "RequestPlanned", "security": "US.QQQ"},
+    "issued": {"source": "tui", "event": "RequestIssued", "security": "US.QQQ"},
+    "received": {"source": "daemon", "event": "DaemonRequestReceived", "security": "US.QQQ"}
+  },
+  "equalities": [
+    {"left": "planned.plan_generation", "right": "issued.request_generation"},
+    {"left": "issued.batch_id", "right": "issued.request_generation"},
+    {"left": "issued.ipc_request_id", "right": "received.request_id"}
+  ],
+  "no_duplicates": [
+    {"source": "tui", "event": "RequestPlanned", "security": "US.QQQ"},
+    {"source": "tui", "event": "RequestIssued", "security": "US.QQQ"},
+    {"source": "daemon", "event": "DaemonRequestReceived", "security": "US.QQQ"}
+  ],
+  "ordered": [
+    {"source": "tui", "events": [
+      {"event": "RequestIssued", "security": "US.QQQ"},
+      {"event": "RequestPlanned", "security": "US.QQQ"}
+    ]}
+  ],
+  "timeout": 45,
+  "cooldown": 10,
+  "environment": {},
+  "required_artifacts": ["tui-diagnostic.jsonl", "daemon-diagnostic.jsonl", "validation.json"]
+}

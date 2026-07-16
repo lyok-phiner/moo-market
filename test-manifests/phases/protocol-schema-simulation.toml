@@ -1,0 +1,6 @@
+name = "protocol-schema-simulation"
+tier = "full"
+changed = ["src/ipc/message.rs", "proto/Qot_Common.proto"]
+tests = ["proto_baseline_tests", "protocol_mapping_tests", "frame_codec_tests"]
+full_regression_required = true
+reason = "Dry-run demonstration of mandatory Tier 5 selection for protocol/schema changes."

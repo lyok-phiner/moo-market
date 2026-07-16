@@ -1,0 +1,6 @@
+name = "diagnostic-only"
+tier = "focused"
+changed = ["src/tui/benchmark_diagnostics.rs"]
+tests = ["tui_live_lifecycle_tests"]
+full_regression_required = false
+reason = "Localized diagnostic serialization and file output change."

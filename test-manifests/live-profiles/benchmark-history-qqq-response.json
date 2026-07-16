@@ -1,0 +1,9 @@
+{
+  "name": "benchmark-history-qqq-response",
+  "counts": [{"source": "tui", "event": "ResponseReceived", "security": "US.QQQ", "count": 1}],
+  "selectors": {"response": {"source": "tui", "event": "ResponseReceived", "security": "US.QQQ"}},
+  "legal_cache_transitions": [["Loading", "Ready"], ["Loading", "Error"]],
+  "timeout": 60,
+  "cooldown": 5,
+  "environment": {}
+}

@@ -1,0 +1,10 @@
+{
+  "name": "benchmark-history-multi",
+  "counts": [
+    {"source": "tui", "event": "RequestIssued", "security": "US.QQQ", "count": 1},
+    {"source": "tui", "event": "RequestIssued", "security": "US.CIBR", "count": 1}
+  ],
+  "timeout": 60,
+  "cooldown": 5,
+  "environment": {}
+}

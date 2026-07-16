@@ -1,0 +1,9 @@
+{
+  "name": "benchmark-history-etf-response",
+  "counts": [{"source": "tui", "event": "ResponseReceived", "security": "US.CIBR", "count": 1}],
+  "selectors": {"response": {"source": "tui", "event": "ResponseReceived", "security": "US.CIBR"}},
+  "legal_cache_transitions": [["Loading", "Ready"], ["Loading", "Error"]],
+  "timeout": 60,
+  "cooldown": 5,
+  "environment": {}
+}
