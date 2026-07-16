@@ -572,23 +572,60 @@ pub fn validate_benchmark_config(
     }
 }
 
+/// A typed error from benchmark config conversion.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BenchmarkConfigError {
+    InvalidSubjectKey { raw: String },
+    InvalidBenchmarkValue { subject_key: String, raw: String },
+    DuplicateSubject { subject_key: String },
+    UnsupportedGlobalBenchmark { raw: String },
+}
+
 /// Convert a parsed RelativeStrengthIndicatorConfig into a BenchmarkConfig.
+/// Returns Err with all conversion errors if any override is invalid.
 pub fn benchmark_config_from_indicator(
     indicator: &crate::config::RelativeStrengthIndicatorConfig,
-) -> BenchmarkConfig {
+) -> Result<BenchmarkConfig, Vec<BenchmarkConfigError>> {
     let qqq = Security::new(Market::Us, "QQQ");
+    let mut errors = Vec::new();
     let mut overrides = BTreeMap::new();
     if let Some(ref ov) = indicator.benchmark_overrides {
         for (subject_key, benchmark_str) in ov {
-            if let Some(benchmark) = parse_security_str(benchmark_str) {
-                overrides.insert(subject_key.clone(), benchmark);
+            // Validate subject key
+            if parse_security_str(subject_key).is_none() {
+                errors.push(BenchmarkConfigError::InvalidSubjectKey {
+                    raw: subject_key.clone(),
+                });
+                continue;
+            }
+            // Duplicate check
+            if overrides.contains_key(subject_key) {
+                errors.push(BenchmarkConfigError::DuplicateSubject {
+                    subject_key: subject_key.clone(),
+                });
+                continue;
+            }
+            // Validate benchmark value
+            match parse_security_str(benchmark_str) {
+                Some(benchmark) => {
+                    overrides.insert(subject_key.clone(), benchmark);
+                }
+                None => {
+                    errors.push(BenchmarkConfigError::InvalidBenchmarkValue {
+                        subject_key: subject_key.clone(),
+                        raw: benchmark_str.clone(),
+                    });
+                }
             }
         }
     }
-    BenchmarkConfig {
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+    Ok(BenchmarkConfig {
         default_benchmark: qqq,
         overrides,
-    }
+    })
 }
 
 fn parse_security_str(s: &str) -> Option<Security> {

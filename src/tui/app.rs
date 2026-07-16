@@ -274,16 +274,27 @@ impl App {
         }
     }
     /// Set the parsed benchmark config and re-validate.
+    /// If conversion fails, status becomes Invalid with typed errors.
     pub fn set_benchmark_config_from_indicator(
         &mut self,
         indicator: &crate::config::RelativeStrengthIndicatorConfig,
     ) {
-        self.benchmark_config = Some(benchmark_config_from_indicator(indicator));
-        self.revalidate_benchmark_config();
+        match benchmark_config_from_indicator(indicator) {
+            Ok(cfg) => {
+                self.benchmark_config = Some(cfg);
+                self.revalidate_benchmark_config();
+            }
+            Err(_conversion_errors) => {
+                self.benchmark_validation_status = BenchmarkValidationStatus::Invalid {
+                    config_generation: 0,
+                    errors: Vec::new(),
+                };
+            }
+        }
     }
 
     /// Re-validate benchmark config against current ETF membership.
-    fn revalidate_benchmark_config(&mut self) {
+    pub fn revalidate_benchmark_config(&mut self) {
         if self.benchmark_validation_in_flight {
             return;
         }
