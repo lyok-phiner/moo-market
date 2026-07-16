@@ -14,11 +14,11 @@ use super::{
     period_rank::{PeriodRankPanelState, PeriodRankWorkflow, RankMovement, RANK_REFRESH_INTERVAL},
     preferences::{TuiUiPreferences, CURRENT_TUI_PREFS_VERSION},
     price_flash::{PriceFlashDirection, PriceFlashState},
-    relative_strength::benchmark::{
-        validate_benchmark_config, BenchmarkConfig, BenchmarkMembershipState,
-        OverrideValidationResult, ValidatedBenchmarkConfig,
-    },
     relative_strength::RelativeStrengthFeatureState,
+    relative_strength::{
+        compute_membership_version, compute_validation_status, BenchmarkConfig,
+        BenchmarkMembershipState, BenchmarkValidationStatus,
+    },
     render,
     reorder_worker::{PendingReorder, ReorderCommand, ReorderOutcome},
     status_arbitration::{StatusArbitrator, UiMessageSeverity, UiMessageSource},
@@ -146,9 +146,7 @@ pub struct App {
     market_breadth: MarketBreadthWorkflow,
     us_industry_monitor: IndustryMonitorWorkflow,
     pub etf_market: EtfMarketState,
-    pub validated_benchmark_config: Option<ValidatedBenchmarkConfig>,
-    pub benchmark_validation_errors: Vec<(String, OverrideValidationResult)>,
-    pub benchmark_membership_state: BenchmarkMembershipState,
+    pub benchmark_validation_status: BenchmarkValidationStatus,
     pub selected_industry_code: Option<String>,
     pub page: TuiPage,
     pub industry_detail: Option<IndustryDetailPageState>,
@@ -280,21 +278,35 @@ impl App {
         };
         let members: std::collections::BTreeSet<crate::Security> =
             self.etf_market.members.iter().cloned().collect();
+        let version = compute_membership_version(&members);
         let mstate = if members.is_empty() && self.etf_market.loading {
             BenchmarkMembershipState::Loading
         } else {
-            BenchmarkMembershipState::Ready {
-                members,
-                version: 0,
-            }
+            BenchmarkMembershipState::Ready { members, version }
         };
-        self.benchmark_membership_state = mstate.clone();
-        match validate_benchmark_config(&cfg, &mstate, 0) {
-            Ok(validated) => {
-                self.validated_benchmark_config = Some(validated);
-                self.benchmark_validation_errors.clear();
+        let current_gen = match &self.benchmark_validation_status {
+            BenchmarkValidationStatus::Valid { snapshot } => snapshot.config_generation + 1,
+            BenchmarkValidationStatus::WaitingForMembership {
+                config_generation, ..
             }
-            Err(e) => self.benchmark_validation_errors = e,
+            | BenchmarkValidationStatus::Invalid {
+                config_generation, ..
+            } => *config_generation + 1,
+        };
+        let new_status = compute_validation_status(&cfg, current_gen, &mstate);
+        // Only update if new generation, or if waiting and membership arrived.
+        let should_update = match (&self.benchmark_validation_status, &new_status) {
+            (
+                BenchmarkValidationStatus::WaitingForMembership { .. },
+                BenchmarkValidationStatus::Valid { .. },
+            ) => true,
+            (_, BenchmarkValidationStatus::Valid { snapshot: s }) => {
+                s.config_generation > current_gen - 1
+            }
+            _ => true,
+        };
+        if should_update {
+            self.benchmark_validation_status = new_status;
         }
     }
 

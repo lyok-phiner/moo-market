@@ -93,10 +93,15 @@ impl App {
             live_session_generation: 0,
             market_breadth: MarketBreadthWorkflow::default(),
             etf_market: crate::tui::etf_market::EtfMarketState::default(),
-            validated_benchmark_config: None,
-            benchmark_validation_errors: Vec::new(),
-            benchmark_membership_state:
-                crate::tui::relative_strength::benchmark::BenchmarkMembershipState::Unavailable,
+            benchmark_validation_status:
+                crate::tui::relative_strength::benchmark::BenchmarkValidationStatus::Valid {
+                    snapshot: crate::tui::relative_strength::benchmark::ValidatedBenchmarkConfig {
+                        default_benchmark: crate::Security::new(crate::Market::Us, "QQQ"),
+                        overrides: std::collections::BTreeMap::new(),
+                        config_generation: 0,
+                        validated_at: std::time::Instant::now(),
+                    },
+                },
             us_industry_monitor: IndustryMonitorWorkflow::default(),
             selected_industry_code: None,
             page: TuiPage::Dashboard,
