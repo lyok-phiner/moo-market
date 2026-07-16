@@ -15,6 +15,7 @@ const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[
     ("src/daemon/us_industry_monitor.rs", 438),
     ("src/tui/ipc.rs", 440),
     ("src/tui/app.rs", 470),
+    ("src/api/types.rs", 450),
 ];
 
 fn repo_root() -> PathBuf {

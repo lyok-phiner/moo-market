@@ -1,4 +1,9 @@
+pub mod benchmark;
 pub mod calculator;
+pub use benchmark::{
+    resolve_benchmark, BenchmarkConfig, BenchmarkResolutionError, BenchmarkSource,
+    EtfMembershipView, ResolvedBenchmark,
+};
 pub mod config;
 pub mod engine;
 pub mod ingestion;

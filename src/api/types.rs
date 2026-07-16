@@ -30,6 +30,30 @@ pub struct Security {
     pub code: String,
     pub security_type: SecurityType,
 }
+
+fn market_order(m: &Market) -> u8 {
+    match m {
+        Market::Us => 0,
+        Market::Hk => 1,
+        Market::Cn => 2,
+        Market::Unknown(_) => 3,
+    }
+}
+
+impl PartialOrd for Security {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Security {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        market_order(&self.market)
+            .cmp(&market_order(&other.market))
+            .then_with(|| self.code.cmp(&other.code))
+    }
+}
+
 impl Security {
     /// Construct a Security with the given market and code using default SecurityType.
     pub fn new(market: Market, code: impl Into<String>) -> Self {

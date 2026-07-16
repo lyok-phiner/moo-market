@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use crate::{Market, MooError, Security};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -26,11 +28,16 @@ pub struct IndicatorsConfig {
 pub struct RelativeStrengthIndicatorConfig {
     #[serde(default = "default_rs_benchmark")]
     pub benchmark: String,
+    /// Optional explicit per-subject benchmark overrides.
+    /// Validated in Phase 443+. Runtime integration deferred.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub benchmark_overrides: Option<BTreeMap<String, String>>,
 }
 impl Default for RelativeStrengthIndicatorConfig {
     fn default() -> Self {
         Self {
             benchmark: default_rs_benchmark(),
+            benchmark_overrides: None,
         }
     }
 }
