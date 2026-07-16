@@ -134,6 +134,7 @@ pub struct App {
     group_activation_worker: crate::tui::group_activation::GroupActivationWorker,
     membership_generation: u64,
     membership_ttl: Duration,
+    last_groups_refresh: Option<Instant>,
     daemon_status: Option<crate::daemon::DaemonStatus>,
     live_session_generation: u64,
     market_breadth: MarketBreadthWorkflow,
@@ -261,6 +262,40 @@ impl App {
             }
         }
     }
+    /// Refresh the Watchlist group list if empty and daemon is expected to have data now.
+    /// Called from the main event loop after initial load.
+    pub(super) fn refresh_groups_if_empty(&mut self) {
+        let picker = match &self.group_picker {
+            Some(p) => p,
+            None => return,
+        };
+        // Refresh if picker has only the All alias (no real groups).
+        if picker.items.len() > 1 {
+            return; // Already has groups
+        }
+        let now = Instant::now();
+        if self
+            .last_groups_refresh
+            .is_some_and(|last| now.duration_since(last) < Duration::from_secs(5))
+        {
+            return;
+        }
+        self.last_groups_refresh = Some(now);
+        if let Ok(load) = self
+            .client
+            .load_watchlist_membership(self.current_group.clone())
+        {
+            let picker = crate::tui::model::build_group_picker(
+                load.groups.as_ref(),
+                load.groups_error.as_deref(),
+            );
+            if picker.items.len() > 1 {
+                self.group_picker = Some(picker);
+                self.reconcile_group_list_after_refresh();
+            }
+        }
+    }
+
     pub fn run<B: Backend>(&mut self, terminal: &mut Terminal<B>) -> ::std::io::Result<()> {
         self.load_initial();
         loop {
@@ -269,6 +304,7 @@ impl App {
             self.drain_membership_refresh();
             self.drain_group_activation();
             self.drain_live_updates();
+            self.refresh_groups_if_empty();
             terminal.draw(|frame| render::draw(frame, self))?;
             let poll_timeout = self.main_poll_timeout_at(Instant::now());
             if event::poll(poll_timeout)? {
