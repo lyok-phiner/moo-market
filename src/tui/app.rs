@@ -368,12 +368,29 @@ impl App {
 
     /// Timer-driven retry for benchmark history requests.
     pub fn retry_benchmark_requests(&mut self) {
+        use crate::tui::benchmark_diagnostics::BenchmarkDiagEvent;
         let now = Instant::now();
         let required: std::collections::BTreeSet<crate::Security> = self
             .rs_active_plan
             .as_ref()
             .map(|p| p.unique_benchmarks.clone())
             .unwrap_or_default();
+        // Emit RequestPlanned for currently required benchmarks.
+        if required.is_empty() {
+            // QQQ is always requested via benchmark param.
+            self.benchmark_diag
+                .emit(&BenchmarkDiagEvent::RequestPlanned {
+                    security: "US.QQQ".to_string(),
+                    generation: self.rs_plan_generation,
+                });
+        }
+        for sec in &required {
+            self.benchmark_diag
+                .emit(&BenchmarkDiagEvent::RequestPlanned {
+                    security: crate::api::helpers::format_symbol(sec),
+                    generation: self.rs_plan_generation,
+                });
+        }
         let mut to_retry = Vec::new();
         for (sec, entry) in &self.benchmark_series_cache.entries {
             if !required.contains(sec) {
