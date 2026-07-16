@@ -81,7 +81,9 @@ impl App {
             group_activation_pending: None,
             group_activation_error: None,
             group_activation_inflight: std::collections::HashMap::new(),
-            last_groups_refresh: None,
+            group_refresh_generation: 0,
+            group_refresh_in_flight: false,
+            group_refresh_last_attempt: None,
             group_activation_worker: crate::tui::group_activation::GroupActivationWorker::start(
                 request_timeout,
             ),

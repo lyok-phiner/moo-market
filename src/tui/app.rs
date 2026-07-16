@@ -134,7 +134,9 @@ pub struct App {
     group_activation_worker: crate::tui::group_activation::GroupActivationWorker,
     membership_generation: u64,
     membership_ttl: Duration,
-    last_groups_refresh: Option<Instant>,
+    group_refresh_generation: u64,
+    group_refresh_in_flight: bool,
+    group_refresh_last_attempt: Option<Instant>,
     daemon_status: Option<crate::daemon::DaemonStatus>,
     live_session_generation: u64,
     market_breadth: MarketBreadthWorkflow,
@@ -263,32 +265,42 @@ impl App {
         }
     }
     /// Refresh the Watchlist group list if empty and daemon is expected to have data now.
-    /// Called from the main event loop after initial load.
+    /// Uses a dedicated groups-only IPC call (does not load membership).
+    /// Runs from the main event loop with bounded retry.
     pub(super) fn refresh_groups_if_empty(&mut self) {
-        let picker = match &self.group_picker {
-            Some(p) => p,
-            None => return,
-        };
-        // Refresh if picker has only the All alias (no real groups).
-        if picker.items.len() > 1 {
-            return; // Already has groups
+        if self.group_refresh_in_flight {
+            return;
+        }
+        let has_groups = self
+            .group_picker
+            .as_ref()
+            .is_some_and(|p| p.items.len() > 1);
+        if has_groups {
+            return;
         }
         let now = Instant::now();
+        let backoff = if self.group_refresh_generation == 0 {
+            Duration::ZERO
+        } else {
+            Duration::from_secs(2)
+        };
         if self
-            .last_groups_refresh
-            .is_some_and(|last| now.duration_since(last) < Duration::from_secs(5))
+            .group_refresh_last_attempt
+            .is_some_and(|last| now.duration_since(last) < backoff)
         {
             return;
         }
-        self.last_groups_refresh = Some(now);
-        if let Ok(load) = self
-            .client
-            .load_watchlist_membership(self.current_group.clone())
-        {
-            let picker = crate::tui::model::build_group_picker(
-                load.groups.as_ref(),
-                load.groups_error.as_deref(),
-            );
+        self.group_refresh_generation = self.group_refresh_generation.wrapping_add(1).max(1);
+        self.group_refresh_in_flight = true;
+        self.group_refresh_last_attempt = Some(now);
+        let gen = self.group_refresh_generation;
+        let result = self.client.fetch_groups();
+        if gen != self.group_refresh_generation {
+            return;
+        }
+        self.group_refresh_in_flight = false;
+        if let Ok(view) = result {
+            let picker = crate::tui::model::build_group_picker(Some(&view), None);
             if picker.items.len() > 1 {
                 self.group_picker = Some(picker);
                 self.reconcile_group_list_after_refresh();

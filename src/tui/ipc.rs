@@ -282,6 +282,11 @@ impl TuiIpcClient {
             })
         })
     }
+    pub fn fetch_groups(&self) -> Result<WatchlistGroupsView, String> {
+        let socket_path = self.socket_path.clone();
+        let codec = self.codec;
+        with_ipc_runtime(|rt| rt.block_on(Self::fetch_groups_inner(&socket_path, &codec)))
+    }
     async fn fetch_groups_inner(
         socket_path: &str,
         codec: &JsonIpcCodec,
