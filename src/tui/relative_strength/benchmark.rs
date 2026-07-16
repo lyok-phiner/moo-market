@@ -972,6 +972,31 @@ mod fencing_tests {
     }
 }
 
+/// Deterministic identity for plan cache/no-op detection.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RsPlanInputIdentity {
+    pub subject_universe_hash: u64,
+    pub config_generation: u64,
+    pub membership_version: u64,
+}
+
+/// Compute input identity from subjects and validated config.
+pub fn compute_plan_input_identity(
+    subjects: &BTreeSet<Security>,
+    config: &ValidatedBenchmarkConfig,
+) -> RsPlanInputIdentity {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    for s in subjects {
+        s.hash(&mut hasher);
+    }
+    RsPlanInputIdentity {
+        subject_universe_hash: hasher.finish(),
+        config_generation: config.config_generation,
+        membership_version: config.membership_version,
+    }
+}
+
 #[cfg(test)]
 mod planner_tests {
     use super::*;

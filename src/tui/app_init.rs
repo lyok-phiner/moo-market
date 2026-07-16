@@ -7,7 +7,7 @@ use crate::tui::membership_refresh::MembershipRefreshWorker;
 use crate::tui::model::{DetailScroll, MainPanelFocus, TuiPage, WatchlistContext};
 use crate::tui::period_rank::PeriodRankWorkflow;
 use crate::tui::price_flash::PriceFlashState;
-use crate::tui::relative_strength::RelativeStrengthFeatureState;
+use crate::tui::relative_strength::{RelativeStrengthFeatureState, RsRequestPlanningStatus};
 use crate::tui::status_arbitration::{StatusArbitrator, UiStatusDurations};
 use crate::tui::us_industry_monitor::IndustryMonitorWorkflow;
 use crate::tui::watchlist_membership::{WatchlistMembershipState, DEFAULT_MEMBERSHIP_TTL};
@@ -86,6 +86,12 @@ impl App {
             group_refresh_last_attempt: None,
             benchmark_validation_generation: 0,
             benchmark_validation_in_flight: false,
+            rs_plan_status: RsRequestPlanningStatus::WaitingForValidatedConfig,
+            rs_active_plan: None,
+            rs_subject_universe_generation: 0,
+            rs_plan_generation: 0,
+            rs_plan_in_flight: false,
+            rs_plan_last_identity: None,
             group_activation_worker: crate::tui::group_activation::GroupActivationWorker::start(
                 request_timeout,
             ),

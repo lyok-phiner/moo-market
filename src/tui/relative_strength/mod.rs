@@ -1,13 +1,13 @@
 pub mod benchmark;
 pub mod calculator;
 pub use benchmark::{
-    benchmark_config_from_indicator, compute_membership_version, compute_validation_status,
-    plan_rs_requests, resolve_benchmark, security_key, validate_benchmark_config, BenchmarkConfig,
-    BenchmarkConfigError, BenchmarkMembershipError, BenchmarkMembershipState,
-    BenchmarkResolutionError, BenchmarkSource, BenchmarkValidationError, BenchmarkValidationStatus,
-    BenchmarkWaitingReason, EtfMembershipView, OverrideValidationResultKind,
-    PlannedSubjectBenchmark, ResolvedBenchmark, RsRequestPlan, RsRequestPlanningStatus,
-    ValidatedBenchmarkConfig,
+    benchmark_config_from_indicator, compute_membership_version, compute_plan_input_identity,
+    compute_validation_status, plan_rs_requests, resolve_benchmark, security_key,
+    validate_benchmark_config, BenchmarkConfig, BenchmarkConfigError, BenchmarkMembershipError,
+    BenchmarkMembershipState, BenchmarkResolutionError, BenchmarkSource, BenchmarkValidationError,
+    BenchmarkValidationStatus, BenchmarkWaitingReason, EtfMembershipView,
+    OverrideValidationResultKind, PlannedSubjectBenchmark, ResolvedBenchmark, RsPlanInputIdentity,
+    RsRequestPlan, RsRequestPlanningStatus, ValidatedBenchmarkConfig,
 };
 pub mod config;
 pub mod engine;

@@ -16,8 +16,9 @@ use super::{
     price_flash::{PriceFlashDirection, PriceFlashState},
     relative_strength::RelativeStrengthFeatureState,
     relative_strength::{
-        benchmark_config_from_indicator, compute_membership_version, compute_validation_status,
-        BenchmarkConfig, BenchmarkMembershipState, BenchmarkValidationStatus,
+        benchmark_config_from_indicator, compute_membership_version, compute_plan_input_identity,
+        compute_validation_status, plan_rs_requests, BenchmarkConfig, BenchmarkMembershipState,
+        BenchmarkValidationStatus, RsPlanInputIdentity, RsRequestPlan, RsRequestPlanningStatus,
     },
     render,
     reorder_worker::{PendingReorder, ReorderCommand, ReorderOutcome},
@@ -150,6 +151,13 @@ pub struct App {
     pub etf_market: EtfMarketState,
     pub benchmark_config: Option<BenchmarkConfig>,
     pub benchmark_validation_status: BenchmarkValidationStatus,
+    pub rs_plan_status: RsRequestPlanningStatus,
+    pub rs_active_plan: Option<RsRequestPlan>,
+    #[allow(dead_code)]
+    rs_subject_universe_generation: u64,
+    rs_plan_generation: u64,
+    rs_plan_in_flight: bool,
+    rs_plan_last_identity: Option<RsPlanInputIdentity>,
     pub selected_industry_code: Option<String>,
     pub page: TuiPage,
     pub industry_detail: Option<IndustryDetailPageState>,
@@ -293,6 +301,58 @@ impl App {
         }
     }
 
+    /// Rebuild the RS request plan from current benchmark validation state.
+    pub fn rebuild_rs_plan(&mut self) {
+        if self.rs_plan_in_flight {
+            return;
+        }
+        // Get eligible subjects (non-ETF RS universe).
+        let subjects: std::collections::BTreeSet<crate::Security> = self
+            .membership
+            .ready_symbols()
+            .map(|s| s.into_iter().collect())
+            .unwrap_or_default();
+        let etf_set = self.etf_market.member_set();
+        let subjects: std::collections::BTreeSet<_> = subjects
+            .into_iter()
+            .filter(|s| !etf_set.contains(s))
+            .collect();
+
+        let validated = match &self.benchmark_validation_status {
+            BenchmarkValidationStatus::Valid { snapshot } => Some(snapshot),
+            _ => None,
+        };
+
+        // Check cache identity
+        if let (Some(validated), Some(ref identity)) = (validated, &self.rs_plan_last_identity) {
+            let new_identity = compute_plan_input_identity(&subjects, validated);
+            if new_identity == *identity {
+                return; // Cache hit, no rebuild needed
+            }
+        }
+
+        self.rs_plan_generation = self.rs_plan_generation.wrapping_add(1).max(1);
+        let plan_gen = self.rs_plan_generation;
+        self.rs_plan_in_flight = true;
+
+        let status = plan_rs_requests(&subjects, validated, plan_gen);
+
+        self.rs_plan_in_flight = false;
+        match &status {
+            RsRequestPlanningStatus::Ready(plan) => {
+                if let Some(validated) = validated {
+                    self.rs_plan_last_identity =
+                        Some(compute_plan_input_identity(&subjects, validated));
+                }
+                self.rs_active_plan = Some(plan.clone());
+            }
+            _ => {
+                self.rs_active_plan = None;
+            }
+        }
+        self.rs_plan_status = status;
+    }
+
     /// Re-validate benchmark config against current ETF membership.
     pub fn revalidate_benchmark_config(&mut self) {
         if self.benchmark_validation_in_flight {
@@ -357,6 +417,7 @@ impl App {
         if ready_transition || current_gen > prev_gen {
             self.benchmark_validation_status = new_status;
         }
+        self.rebuild_rs_plan();
     }
 
     /// Refresh the Watchlist group list if empty and daemon is expected to have data now.
