@@ -302,6 +302,7 @@ impl App {
     }
 
     /// Rebuild the RS request plan from current benchmark validation state.
+    /// Rebuild the RS request plan with publication-time fencing.
     pub fn rebuild_rs_plan(&mut self) {
         if self.rs_plan_in_flight {
             return;
@@ -323,13 +324,17 @@ impl App {
             _ => None,
         };
 
-        // Check cache identity
-        if let (Some(validated), Some(ref identity)) = (validated, &self.rs_plan_last_identity) {
-            let new_identity = compute_plan_input_identity(&subjects, validated);
-            if new_identity == *identity {
-                return; // Cache hit, no rebuild needed
-            }
+        // Capture input identity BEFORE planning for publication-time fencing.
+        let captured_identity = validated.map(|v| compute_plan_input_identity(&subjects, v));
+
+        // Check cache: same identity as last published -> no-op.
+        if captured_identity.is_some() && captured_identity == self.rs_plan_last_identity {
+            return;
         }
+
+        // Subject universe or effective inputs changed.
+        self.rs_subject_universe_generation =
+            self.rs_subject_universe_generation.wrapping_add(1).max(1);
 
         self.rs_plan_generation = self.rs_plan_generation.wrapping_add(1).max(1);
         let plan_gen = self.rs_plan_generation;
@@ -338,12 +343,17 @@ impl App {
         let status = plan_rs_requests(&subjects, validated, plan_gen);
 
         self.rs_plan_in_flight = false;
+
+        // Publication-time fencing: only publish if identity still matches.
+        let current_identity = validated.map(|v| compute_plan_input_identity(&subjects, v));
+        if current_identity != captured_identity {
+            // Stale: identity changed during planning. Discard.
+            return;
+        }
+
         match &status {
             RsRequestPlanningStatus::Ready(plan) => {
-                if let Some(validated) = validated {
-                    self.rs_plan_last_identity =
-                        Some(compute_plan_input_identity(&subjects, validated));
-                }
+                self.rs_plan_last_identity = captured_identity;
                 self.rs_active_plan = Some(plan.clone());
             }
             _ => {

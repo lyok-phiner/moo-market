@@ -56,6 +56,8 @@ impl App {
             rs_securities,
             self.relative_strength.engine.benchmark.clone(),
         ));
+        // Rebuild RS plan after subject universe change.
+        self.rebuild_rs_plan();
     }
 
     pub(super) fn stop_live_updates(&mut self) {
