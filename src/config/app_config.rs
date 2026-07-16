@@ -29,7 +29,7 @@ pub struct RelativeStrengthIndicatorConfig {
     #[serde(default = "default_rs_benchmark")]
     pub benchmark: String,
     /// Optional explicit per-subject benchmark overrides.
-    /// Validated in Phase 443+. Runtime integration deferred.
+    /// TOML: [indicators.relative_strength.benchmark_overrides]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub benchmark_overrides: Option<BTreeMap<String, String>>,
 }

@@ -95,6 +95,7 @@ impl App {
             live_session_generation: 0,
             market_breadth: MarketBreadthWorkflow::default(),
             etf_market: crate::tui::etf_market::EtfMarketState::default(),
+            benchmark_config: None,
             benchmark_validation_status:
                 crate::tui::relative_strength::benchmark::BenchmarkValidationStatus::Valid {
                     snapshot: crate::tui::relative_strength::benchmark::ValidatedBenchmarkConfig {

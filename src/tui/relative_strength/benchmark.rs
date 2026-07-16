@@ -572,6 +572,39 @@ pub fn validate_benchmark_config(
     }
 }
 
+/// Convert a parsed RelativeStrengthIndicatorConfig into a BenchmarkConfig.
+pub fn benchmark_config_from_indicator(
+    indicator: &crate::config::RelativeStrengthIndicatorConfig,
+) -> BenchmarkConfig {
+    let qqq = Security::new(Market::Us, "QQQ");
+    let mut overrides = BTreeMap::new();
+    if let Some(ref ov) = indicator.benchmark_overrides {
+        for (subject_key, benchmark_str) in ov {
+            if let Some(benchmark) = parse_security_str(benchmark_str) {
+                overrides.insert(subject_key.clone(), benchmark);
+            }
+        }
+    }
+    BenchmarkConfig {
+        default_benchmark: qqq,
+        overrides,
+    }
+}
+
+fn parse_security_str(s: &str) -> Option<Security> {
+    let parts: Vec<&str> = s.splitn(2, '.').collect();
+    if parts.len() != 2 || parts[0].is_empty() || parts[1].is_empty() {
+        return None;
+    }
+    let market = match parts[0] {
+        "US" => Market::Us,
+        "HK" => Market::Hk,
+        "CN" => Market::Cn,
+        other => Market::Unknown(other.to_string()),
+    };
+    Some(Security::new(market, parts[1]))
+}
+
 /// Compute a deterministic version for a set of ETF members.
 pub fn compute_membership_version(members: &BTreeSet<Security>) -> u64 {
     use std::hash::{Hash, Hasher};

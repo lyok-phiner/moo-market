@@ -16,8 +16,8 @@ use super::{
     price_flash::{PriceFlashDirection, PriceFlashState},
     relative_strength::RelativeStrengthFeatureState,
     relative_strength::{
-        compute_membership_version, compute_validation_status, BenchmarkConfig,
-        BenchmarkMembershipState, BenchmarkValidationStatus,
+        benchmark_config_from_indicator, compute_membership_version, compute_validation_status,
+        BenchmarkConfig, BenchmarkMembershipState, BenchmarkValidationStatus,
     },
     render,
     reorder_worker::{PendingReorder, ReorderCommand, ReorderOutcome},
@@ -148,6 +148,7 @@ pub struct App {
     market_breadth: MarketBreadthWorkflow,
     us_industry_monitor: IndustryMonitorWorkflow,
     pub etf_market: EtfMarketState,
+    pub benchmark_config: Option<BenchmarkConfig>,
     pub benchmark_validation_status: BenchmarkValidationStatus,
     pub selected_industry_code: Option<String>,
     pub page: TuiPage,
@@ -272,15 +273,27 @@ impl App {
             }
         }
     }
+    /// Set the parsed benchmark config and re-validate.
+    pub fn set_benchmark_config_from_indicator(
+        &mut self,
+        indicator: &crate::config::RelativeStrengthIndicatorConfig,
+    ) {
+        self.benchmark_config = Some(benchmark_config_from_indicator(indicator));
+        self.revalidate_benchmark_config();
+    }
+
     /// Re-validate benchmark config against current ETF membership.
     fn revalidate_benchmark_config(&mut self) {
         if self.benchmark_validation_in_flight {
             return;
         }
-        let cfg = BenchmarkConfig {
-            default_benchmark: crate::Security::new(crate::Market::Us, "QQQ"),
-            overrides: std::collections::BTreeMap::new(),
-        };
+        let cfg = self
+            .benchmark_config
+            .clone()
+            .unwrap_or_else(|| BenchmarkConfig {
+                default_benchmark: crate::Security::new(crate::Market::Us, "QQQ"),
+                overrides: std::collections::BTreeMap::new(),
+            });
         let members: std::collections::BTreeSet<crate::Security> =
             self.etf_market.members.iter().cloned().collect();
         let version = compute_membership_version(&members);
