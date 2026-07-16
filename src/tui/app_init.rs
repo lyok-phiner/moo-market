@@ -50,6 +50,7 @@ impl App {
             current_group: None,
             group_picker: None,
             state: ScreenState::Loading,
+            benchmark_diag: crate::tui::benchmark_diagnostics::BenchmarkDiagSink::new(),
             manual_add_input: None,
             manual_add_restore_focus: None,
             live_updates: None,

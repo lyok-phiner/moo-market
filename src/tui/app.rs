@@ -89,6 +89,7 @@ pub enum ScreenState {
     },
 }
 pub struct App {
+    pub benchmark_diag: crate::tui::benchmark_diagnostics::BenchmarkDiagSink,
     client: TuiIpcClient,
     show_status: bool,
     show_detail: bool,
@@ -393,8 +394,17 @@ impl App {
             }
         }
         let has_retry = !to_retry.is_empty();
-        for sec in to_retry {
-            self.benchmark_series_cache.mark_loading(&sec);
+        for sec in &to_retry {
+            use crate::tui::benchmark_diagnostics::BenchmarkDiagEvent;
+            self.benchmark_diag.emit(&BenchmarkDiagEvent::RetryIssued {
+                security: crate::api::helpers::format_symbol(sec),
+                generation: self
+                    .benchmark_series_cache
+                    .request_generation
+                    .wrapping_add(1)
+                    .max(1),
+            });
+            self.benchmark_series_cache.mark_loading(sec);
         }
         if has_retry {
             // Trigger a kline request refresh by restarting live updates.

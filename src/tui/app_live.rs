@@ -64,6 +64,16 @@ impl App {
                 .benchmark_series_cache
                 .compute_request_diff(&plan.unique_benchmarks);
             for sec in &diff.to_request {
+                use crate::tui::benchmark_diagnostics::BenchmarkDiagEvent;
+                self.benchmark_diag
+                    .emit(&BenchmarkDiagEvent::RequestPlanned {
+                        security: crate::api::helpers::format_symbol(sec),
+                        generation: self
+                            .benchmark_series_cache
+                            .request_generation
+                            .wrapping_add(1)
+                            .max(1),
+                    });
                 self.benchmark_series_cache.mark_loading(sec);
             }
         }
@@ -256,6 +266,7 @@ impl App {
 
     /// Route kline results for benchmark securities to the series cache.
     fn ingest_benchmark_kline(&mut self, results: &[crate::ipc::KlineHistoryResult]) -> bool {
+        use crate::tui::benchmark_diagnostics::BenchmarkDiagEvent;
         use std::hash::{Hash, Hasher};
         let mut changed = false;
         for result in results {
@@ -272,6 +283,12 @@ impl App {
             if !entry.matches_request(&result.security, entry.request_generation, params_hash) {
                 continue;
             }
+            self.benchmark_diag
+                .emit(&BenchmarkDiagEvent::ResponseReceived {
+                    security: crate::api::helpers::format_symbol(&result.security),
+                    status: format!("{:?}", result.status),
+                    bar_count: result.candles.len(),
+                });
             match &result.status {
                 crate::ipc::KlineHistoryStatus::Ready
                 | crate::ipc::KlineHistoryStatus::AlreadyReady => {
@@ -299,6 +316,12 @@ impl App {
                         );
                     } else {
                         entry.status = crate::tui::relative_strength::BenchmarkSeriesStatus::Ready;
+                        self.benchmark_diag
+                            .emit(&BenchmarkDiagEvent::ResponseAccepted {
+                                security: crate::api::helpers::format_symbol(&result.security),
+                                generation: entry.request_generation,
+                                bar_count,
+                            });
                         entry.ready_series =
                             Some(crate::tui::relative_strength::BenchmarkReadySeries {
                                 bar_count,
