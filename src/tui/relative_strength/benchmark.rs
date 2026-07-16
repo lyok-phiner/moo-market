@@ -396,3 +396,132 @@ mod tests {
         assert_eq!(config, decoded);
     }
 }
+
+/// A validated snapshot of benchmark configuration.
+#[derive(Debug, Clone)]
+pub struct ValidatedBenchmarkConfig {
+    pub default_benchmark: Security,
+    pub overrides: BTreeMap<String, Security>,
+    pub config_generation: u64,
+    pub validated_at: std::time::Instant,
+}
+
+/// Membership state for benchmark validation.
+#[derive(Debug, Clone)]
+pub enum BenchmarkMembershipState {
+    Unavailable,
+    Loading,
+    Ready {
+        members: BTreeSet<Security>,
+        version: u64,
+    },
+    Error(String),
+}
+
+/// Validation result for a single override entry.
+#[derive(Debug, Clone)]
+pub enum OverrideValidationResult {
+    Valid,
+    ExplicitQqqWithoutMembership,
+    ExplicitBenchmarkNotInEtfGroup { benchmark: Security },
+    EtfMembershipUnavailable,
+    InvalidBenchmark { benchmark: Security },
+    SelfBenchmark,
+}
+
+/// Validate a BenchmarkConfig against ETF membership and produce a validated snapshot.
+pub fn validate_benchmark_config(
+    config: &BenchmarkConfig,
+    etf_membership: &BenchmarkMembershipState,
+    config_generation: u64,
+) -> Result<ValidatedBenchmarkConfig, Vec<(String, OverrideValidationResult)>> {
+    use std::collections::BTreeSet as BSet;
+    let qqq = Security::new(Market::Us, "QQQ");
+    let mut errors: Vec<(String, OverrideValidationResult)> = Vec::new();
+    let mut valid_overrides: BTreeMap<String, Security> = BTreeMap::new();
+
+    let members: Option<BSet<Security>> = match etf_membership {
+        BenchmarkMembershipState::Ready { members, .. } => Some(members.clone()),
+        _ => None,
+    };
+
+    for (subject_key, benchmark) in &config.overrides {
+        // Self-benchmark check
+        let subject_parts: Vec<&str> = subject_key.splitn(2, '.').collect();
+        if subject_parts.len() == 2 {
+            let market = match subject_parts[0] {
+                "US" => Market::Us,
+                "HK" => Market::Hk,
+                "CN" => Market::Cn,
+                _ => Market::Unknown(subject_parts[0].to_string()),
+            };
+            let subj = Security::new(market, subject_parts[1]);
+            if subj == *benchmark {
+                errors.push((subject_key.clone(), OverrideValidationResult::SelfBenchmark));
+                continue;
+            }
+        }
+
+        // Benchmark validation
+        if matches!(benchmark.market, Market::Unknown(_)) || benchmark.code.is_empty() {
+            errors.push((
+                subject_key.clone(),
+                OverrideValidationResult::InvalidBenchmark {
+                    benchmark: benchmark.clone(),
+                },
+            ));
+            continue;
+        }
+
+        // Explicit QQQ
+        if *benchmark == qqq {
+            valid_overrides.insert(subject_key.clone(), benchmark.clone());
+            continue;
+        }
+
+        // Explicit non-QQQ requires membership
+        match &members {
+            Some(m) => {
+                if m.contains(benchmark) {
+                    valid_overrides.insert(subject_key.clone(), benchmark.clone());
+                } else {
+                    errors.push((
+                        subject_key.clone(),
+                        OverrideValidationResult::ExplicitBenchmarkNotInEtfGroup {
+                            benchmark: benchmark.clone(),
+                        },
+                    ));
+                }
+            }
+            None => {
+                errors.push((
+                    subject_key.clone(),
+                    OverrideValidationResult::EtfMembershipUnavailable,
+                ));
+            }
+        }
+    }
+
+    if errors.is_empty() {
+        Ok(ValidatedBenchmarkConfig {
+            default_benchmark: config.default_benchmark.clone(),
+            overrides: valid_overrides,
+            config_generation,
+            validated_at: std::time::Instant::now(),
+        })
+    } else {
+        Err(errors)
+    }
+}
+
+/// Check if an unsupported global benchmark is configured (only US.QQQ accepted).
+pub fn check_global_benchmark(config: &BenchmarkConfig) -> Result<(), String> {
+    let qqq = Security::new(Market::Us, "QQQ");
+    if config.default_benchmark != qqq {
+        return Err(format!(
+            "unsupported global benchmark: expected US.QQQ, got {}",
+            crate::api::helpers::format_symbol(&config.default_benchmark)
+        ));
+    }
+    Ok(())
+}

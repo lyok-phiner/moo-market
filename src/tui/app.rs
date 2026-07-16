@@ -14,6 +14,10 @@ use super::{
     period_rank::{PeriodRankPanelState, PeriodRankWorkflow, RankMovement, RANK_REFRESH_INTERVAL},
     preferences::{TuiUiPreferences, CURRENT_TUI_PREFS_VERSION},
     price_flash::{PriceFlashDirection, PriceFlashState},
+    relative_strength::benchmark::{
+        validate_benchmark_config, BenchmarkConfig, BenchmarkMembershipState,
+        OverrideValidationResult, ValidatedBenchmarkConfig,
+    },
     relative_strength::RelativeStrengthFeatureState,
     render,
     reorder_worker::{PendingReorder, ReorderCommand, ReorderOutcome},
@@ -142,6 +146,9 @@ pub struct App {
     market_breadth: MarketBreadthWorkflow,
     us_industry_monitor: IndustryMonitorWorkflow,
     pub etf_market: EtfMarketState,
+    pub validated_benchmark_config: Option<ValidatedBenchmarkConfig>,
+    pub benchmark_validation_errors: Vec<(String, OverrideValidationResult)>,
+    pub benchmark_membership_state: BenchmarkMembershipState,
     pub selected_industry_code: Option<String>,
     pub page: TuiPage,
     pub industry_detail: Option<IndustryDetailPageState>,
@@ -240,6 +247,7 @@ impl App {
         self.refresh_us_industry_now();
         self.refresh_membership(crate::tui::watchlist_membership::MembershipRefreshReason::Startup);
         self.load_etf_membership();
+        self.revalidate_benchmark_config();
     }
 
     fn load_etf_membership(&mut self) {
@@ -264,6 +272,32 @@ impl App {
             }
         }
     }
+    /// Re-validate benchmark config against current ETF membership.
+    fn revalidate_benchmark_config(&mut self) {
+        let cfg = BenchmarkConfig {
+            default_benchmark: crate::Security::new(crate::Market::Us, "QQQ"),
+            overrides: std::collections::BTreeMap::new(),
+        };
+        let members: std::collections::BTreeSet<crate::Security> =
+            self.etf_market.members.iter().cloned().collect();
+        let mstate = if members.is_empty() && self.etf_market.loading {
+            BenchmarkMembershipState::Loading
+        } else {
+            BenchmarkMembershipState::Ready {
+                members,
+                version: 0,
+            }
+        };
+        self.benchmark_membership_state = mstate.clone();
+        match validate_benchmark_config(&cfg, &mstate, 0) {
+            Ok(validated) => {
+                self.validated_benchmark_config = Some(validated);
+                self.benchmark_validation_errors.clear();
+            }
+            Err(e) => self.benchmark_validation_errors = e,
+        }
+    }
+
     /// Refresh the Watchlist group list if empty and daemon is expected to have data now.
     /// Uses a dedicated groups-only IPC call (does not load membership).
     /// Runs from the main event loop with bounded retry.

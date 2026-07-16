@@ -47,62 +47,37 @@ impl Default for EtfMarketState {
 }
 
 impl EtfMarketState {
-    /// Compute the sorted gainers list.
-    pub fn gainers(&self) -> Vec<EtfMarketRow> {
+    /// Compute the unified ranking list, sorted descending by change_percent.
+    /// Positive, zero, and negative values share one list. Missing changes placed last.
+    pub fn unified(&self) -> Vec<EtfMarketRow> {
         let mut rows: Vec<EtfMarketRow> = self
             .members
             .iter()
             .filter_map(|security| {
                 let qv = self.quotes.get(security)?;
-                let cr_f64 = qv.change_rate_f64.filter(|v| v.is_finite())?;
-                if cr_f64 <= 0.0 {
-                    return None;
-                }
                 Some(EtfMarketRow {
                     security: security.clone(),
                     symbol: crate::tui::display_code::display_security(security),
                     last_price: qv.last_price.clone().unwrap_or_else(|| "--".to_string()),
                     change_rate: qv.change_rate.clone().unwrap_or_else(|| "--".to_string()),
-                    change_rate_f64: cr_f64,
+                    change_rate_f64: qv.change_rate_f64.unwrap_or(f64::NAN),
                     name: qv.name.clone().unwrap_or_else(|| security.code.clone()),
                 })
             })
             .collect();
         rows.sort_by(|a, b| {
-            b.change_rate_f64
-                .partial_cmp(&a.change_rate_f64)
-                .unwrap_or(std::cmp::Ordering::Equal)
-                .then_with(|| a.security.code.cmp(&b.security.code))
-        });
-        rows
-    }
-
-    /// Compute the sorted losers list.
-    pub fn losers(&self) -> Vec<EtfMarketRow> {
-        let mut rows: Vec<EtfMarketRow> = self
-            .members
-            .iter()
-            .filter_map(|security| {
-                let qv = self.quotes.get(security)?;
-                let cr_f64 = qv.change_rate_f64.filter(|v| v.is_finite())?;
-                if cr_f64 >= 0.0 {
-                    return None;
-                }
-                Some(EtfMarketRow {
-                    security: security.clone(),
-                    symbol: crate::tui::display_code::display_security(security),
-                    last_price: qv.last_price.clone().unwrap_or_else(|| "--".to_string()),
-                    change_rate: qv.change_rate.clone().unwrap_or_else(|| "--".to_string()),
-                    change_rate_f64: cr_f64,
-                    name: qv.name.clone().unwrap_or_else(|| security.code.clone()),
-                })
-            })
-            .collect();
-        rows.sort_by(|a, b| {
-            a.change_rate_f64
-                .partial_cmp(&b.change_rate_f64)
-                .unwrap_or(std::cmp::Ordering::Equal)
-                .then_with(|| a.security.code.cmp(&b.security.code))
+            let a_valid = a.change_rate_f64.is_finite();
+            let b_valid = b.change_rate_f64.is_finite();
+            match (a_valid, b_valid) {
+                (true, true) => b
+                    .change_rate_f64
+                    .partial_cmp(&a.change_rate_f64)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+                    .then_with(|| a.security.code.cmp(&b.security.code)),
+                (true, false) => std::cmp::Ordering::Less,
+                (false, true) => std::cmp::Ordering::Greater,
+                (false, false) => a.security.code.cmp(&b.security.code),
+            }
         });
         rows
     }
