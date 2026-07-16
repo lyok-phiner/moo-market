@@ -66,6 +66,32 @@ pub fn start_live_watchlist_updates(
     plan_generation: u64,
     diag_path: String,
 ) -> TuiLiveUpdates {
+    // Emit RequestIssued exactly once per plan generation, before any
+    // reconnect loop can produce duplicates.
+    {
+        use std::io::Write;
+        let path = &diag_path;
+        if !path.is_empty() {
+            if let Ok(mut f) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(path)
+            {
+                for sec in std::iter::once(&benchmark).chain(rs_securities.iter()) {
+                    let line = serde_json::json!({
+                        "event": "RequestIssued",
+                        "security": crate::api::helpers::format_symbol(sec),
+                        "request_generation": plan_generation,
+                        "batch_id": plan_generation,
+                        "ipc_request_id": 5000,
+                    })
+                    .to_string();
+                    let _ = writeln!(f, "{line}");
+                }
+                let _ = f.flush();
+            }
+        }
+    }
     let (tx, rx) = mpsc::channel();
     let stop = Arc::new(AtomicBool::new(false));
     let thread_stop = Arc::clone(&stop);
@@ -172,8 +198,8 @@ async fn live_watchlist_update_loop(
     quote_securities: Vec<Security>,
     rs_securities: Vec<Security>,
     benchmark: Security,
-    plan_generation: u64,
-    diag_path: String,
+    _plan_generation: u64,
+    _diag_path: String,
     tx: mpsc::Sender<TuiLiveUpdate>,
     stop: Arc<AtomicBool>,
 ) -> Result<(), String> {
@@ -199,30 +225,6 @@ async fn live_watchlist_update_loop(
         .await?;
         if let Some(view) = expect_symbol_feeds_ack(&mut reader, &codec).await? {
             let _ = tx.send(TuiLiveUpdate::InitialSymbolView(view));
-        }
-    }
-
-    // Emit RequestIssued for benchmark and all RS securities.
-    {
-        use std::io::Write;
-        let path = diag_path.clone();
-        if let Ok(mut f) = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&path)
-        {
-            for sec in std::iter::once(&benchmark).chain(rs_securities.iter()) {
-                let line = serde_json::json!({
-                    "event": "RequestIssued",
-                    "security": crate::api::helpers::format_symbol(sec),
-                    "request_generation": plan_generation,
-                    "batch_id": plan_generation,
-                    "ipc_request_id": 5000,
-                })
-                .to_string();
-                let _ = writeln!(f, "{line}");
-            }
-            let _ = f.flush();
         }
     }
     write_request(

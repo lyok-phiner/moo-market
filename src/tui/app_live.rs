@@ -67,7 +67,7 @@ impl App {
         }
         // Sync cache with required benchmarks (includes QQQ).
         let mut required_benchmarks: std::collections::BTreeSet<crate::Security> =
-            std::iter::once(rs_benchmark).collect();
+            std::iter::once(rs_benchmark.clone()).collect();
         if let Some(ref plan) = self.rs_active_plan {
             required_benchmarks.extend(plan.unique_benchmarks.iter().cloned());
         }
@@ -82,12 +82,16 @@ impl App {
                     plan_generation: self.rs_plan_generation,
                 });
             self.benchmark_series_cache.mark_loading(sec);
+            if *sec == rs_benchmark {
+                self.did_emit_request_planned_qqq = true;
+            }
         }
+        // Pass RS subjects (without benchmark) so RequestIssued does not duplicate QQQ.
         self.live_updates = Some(self.client.start_live_watchlist_updates(
             self.live_session_generation,
             quote_securities,
             self.core_symbols.clone(),
-            kline_securities,
+            rs_securities,
             self.relative_strength.engine.benchmark.clone(),
             self.rs_plan_generation,
         ));
