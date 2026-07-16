@@ -998,7 +998,7 @@ pub fn compute_plan_input_identity(
 }
 
 /// History period/interval constants matching existing RS requirements.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct BenchmarkHistoryParams {
     pub kline_period: u8, // 1 = K_1M
     pub lookback_minutes: u16,
@@ -1040,6 +1040,37 @@ pub struct BenchmarkSeriesEntry {
     pub request_generation: u64,
     pub params: BenchmarkHistoryParams,
     pub updated_at: std::time::Instant,
+    /// Normalized series data, populated when Ready.
+    pub ready_series: Option<BenchmarkReadySeries>,
+    /// Retry state for error entries.
+    pub retry: BenchmarkRetryState,
+}
+
+/// Normalized bar data for a Ready benchmark series.
+#[derive(Debug, Clone)]
+pub struct BenchmarkReadySeries {
+    pub bar_count: usize,
+    pub first_timestamp: String,
+    pub last_timestamp: String,
+    pub received_at: std::time::Instant,
+}
+
+/// Retry state for a benchmark series entry.
+#[derive(Debug, Clone)]
+pub struct BenchmarkRetryState {
+    pub attempt_count: u32,
+    pub next_retry_at: std::time::Instant,
+    pub last_error: Option<String>,
+}
+
+impl Default for BenchmarkRetryState {
+    fn default() -> Self {
+        Self {
+            attempt_count: 0,
+            next_retry_at: std::time::Instant::now(),
+            last_error: None,
+        }
+    }
 }
 
 impl BenchmarkSeriesEntry {
@@ -1050,7 +1081,19 @@ impl BenchmarkSeriesEntry {
             request_generation: 0,
             params,
             updated_at: std::time::Instant::now(),
+            ready_series: None,
+            retry: BenchmarkRetryState::default(),
         }
+    }
+
+    /// Check whether an incoming result matches this entry for strict routing.
+    pub fn matches_request(&self, security: &Security, request_gen: u64, params_hash: u64) -> bool {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        self.params.hash(&mut h);
+        &self.security == security
+            && self.request_generation == request_gen
+            && h.finish() == params_hash
     }
 }
 
@@ -1332,6 +1375,8 @@ mod cache_tests {
                 request_generation: 1,
                 params: BenchmarkHistoryParams::default(),
                 updated_at: std::time::Instant::now(),
+                ready_series: None,
+                retry: BenchmarkRetryState::default(),
             },
         );
         let mut required = std::collections::BTreeSet::new();
@@ -1393,6 +1438,8 @@ mod cache_tests {
                 request_generation: 0,
                 params: BenchmarkHistoryParams::default(),
                 updated_at: std::time::Instant::now(),
+                ready_series: None,
+                retry: BenchmarkRetryState::default(),
             },
         );
         let mut required = std::collections::BTreeSet::new();

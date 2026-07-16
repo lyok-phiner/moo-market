@@ -256,41 +256,60 @@ impl App {
 
     /// Route kline results for benchmark securities to the series cache.
     fn ingest_benchmark_kline(&mut self, results: &[crate::ipc::KlineHistoryResult]) -> bool {
+        use std::hash::{Hash, Hasher};
         let mut changed = false;
         for result in results {
-            if self
+            let Some(entry) = self
                 .benchmark_series_cache
                 .entries
-                .contains_key(&result.security)
-            {
-                match &result.status {
-                    crate::ipc::KlineHistoryStatus::Ready
-                    | crate::ipc::KlineHistoryStatus::AlreadyReady => {
-                        if let Some(entry) = self
-                            .benchmark_series_cache
-                            .entries
-                            .get_mut(&result.security)
-                        {
-                            entry.status =
-                                crate::tui::relative_strength::BenchmarkSeriesStatus::Ready;
-                            entry.updated_at = std::time::Instant::now();
-                            changed = true;
-                        }
-                    }
-                    _ => {
-                        if let Some(entry) = self
-                            .benchmark_series_cache
-                            .entries
-                            .get_mut(&result.security)
-                        {
-                            entry.status =
-                                crate::tui::relative_strength::BenchmarkSeriesStatus::Error(
-                                    crate::tui::relative_strength::BenchmarkSeriesError::TemporaryUnavailable,
-                                );
-                            entry.updated_at = std::time::Instant::now();
-                            changed = true;
-                        }
-                    }
+                .get_mut(&result.security)
+            else {
+                continue;
+            };
+            let mut ph = std::collections::hash_map::DefaultHasher::new();
+            entry.params.hash(&mut ph);
+            let params_hash = ph.finish();
+            if !entry.matches_request(&result.security, entry.request_generation, params_hash) {
+                continue;
+            }
+            match &result.status {
+                crate::ipc::KlineHistoryStatus::Ready
+                | crate::ipc::KlineHistoryStatus::AlreadyReady => {
+                    let bar_count = result.candles.len();
+                    let first_ts = result
+                        .candles
+                        .first()
+                        .map(|c| c.time_key.clone())
+                        .unwrap_or_default();
+                    let last_ts = result
+                        .candles
+                        .last()
+                        .map(|c| c.time_key.clone())
+                        .unwrap_or_default();
+                    entry.status = crate::tui::relative_strength::BenchmarkSeriesStatus::Ready;
+                    entry.ready_series =
+                        Some(crate::tui::relative_strength::BenchmarkReadySeries {
+                            bar_count,
+                            first_timestamp: first_ts,
+                            last_timestamp: last_ts,
+                            received_at: std::time::Instant::now(),
+                        });
+                    entry.retry.attempt_count = 0;
+                    entry.updated_at = std::time::Instant::now();
+                    changed = true;
+                }
+                _ => {
+                    entry.status = crate::tui::relative_strength::BenchmarkSeriesStatus::Error(
+                        crate::tui::relative_strength::BenchmarkSeriesError::TemporaryUnavailable,
+                    );
+                    entry.retry.attempt_count = entry.retry.attempt_count.saturating_add(1);
+                    let delay = std::time::Duration::from_secs(
+                        2u64.saturating_pow(entry.retry.attempt_count.min(4)),
+                    );
+                    entry.retry.next_retry_at = std::time::Instant::now() + delay;
+                    entry.retry.last_error = result.message.clone();
+                    entry.updated_at = std::time::Instant::now();
+                    changed = true;
                 }
             }
         }

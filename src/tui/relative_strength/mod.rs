@@ -4,11 +4,12 @@ pub use benchmark::{
     benchmark_config_from_indicator, compute_membership_version, compute_plan_input_identity,
     compute_validation_status, plan_rs_requests, resolve_benchmark, security_key,
     validate_benchmark_config, BenchmarkConfig, BenchmarkConfigError, BenchmarkHistoryParams,
-    BenchmarkMembershipError, BenchmarkMembershipState, BenchmarkResolutionError,
-    BenchmarkSeriesCache, BenchmarkSeriesEntry, BenchmarkSeriesError, BenchmarkSeriesStatus,
-    BenchmarkSource, BenchmarkValidationError, BenchmarkValidationStatus, BenchmarkWaitingReason,
-    EtfMembershipView, OverrideValidationResultKind, PlannedSubjectBenchmark, ResolvedBenchmark,
-    RsPlanInputIdentity, RsRequestPlan, RsRequestPlanningStatus, ValidatedBenchmarkConfig,
+    BenchmarkMembershipError, BenchmarkMembershipState, BenchmarkReadySeries,
+    BenchmarkResolutionError, BenchmarkRetryState, BenchmarkSeriesCache, BenchmarkSeriesEntry,
+    BenchmarkSeriesError, BenchmarkSeriesStatus, BenchmarkSource, BenchmarkValidationError,
+    BenchmarkValidationStatus, BenchmarkWaitingReason, EtfMembershipView,
+    OverrideValidationResultKind, PlannedSubjectBenchmark, ResolvedBenchmark, RsPlanInputIdentity,
+    RsRequestPlan, RsRequestPlanningStatus, ValidatedBenchmarkConfig,
 };
 pub mod config;
 pub mod engine;
