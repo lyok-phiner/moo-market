@@ -30,14 +30,23 @@ impl App {
         self.data_integrity
             .begin_session(self.live_session_generation);
         self.live_updates = None;
-        let quote_securities = self
+        let mut quote_securities = self
             .current_model()
             .map(|model| securities_from_details(&model.details))
             .unwrap_or_default();
-        let rs_securities = self
+        // Add ETF members to the subscription so ETF ranking receives quote updates.
+        for security in &self.etf_market.members {
+            if !quote_securities.contains(security) {
+                quote_securities.push(security.clone());
+            }
+        }
+        let mut rs_securities = self
             .membership
             .ready_symbols()
             .unwrap_or_else(|| quote_securities.clone());
+        // Exclude ETF ranking-source symbols from RS universe.
+        let etf_set = self.etf_market.member_set();
+        rs_securities.retain(|s| !etf_set.contains(s));
         self.relative_strength
             .request_universe(rs_securities.clone());
         self.live_updates = Some(self.client.start_live_watchlist_updates(
@@ -224,6 +233,23 @@ impl App {
 
     fn apply_symbol_view_update(&mut self, view: &crate::SymbolView) -> bool {
         let changed = self.update_core_quote(view);
+        // Update ETF ranking quote cache if this symbol is an ETF member.
+        if self.etf_market.members.contains(&view.symbol) {
+            self.etf_market.quotes.insert(
+                view.symbol.clone(),
+                crate::tui::etf_market::EtfQuoteView {
+                    last_price: view.quote.as_ref().and_then(|q| q.last_price.clone()),
+                    change_rate: view.quote.as_ref().and_then(|q| q.change_rate.clone()),
+                    change_rate_f64: view.quote.as_ref().and_then(|q| {
+                        q.change_rate
+                            .as_deref()
+                            .and_then(|s| s.trim_end_matches('%').parse::<f64>().ok())
+                            .filter(|v| v.is_finite())
+                    }),
+                    name: view.display.name.clone(),
+                },
+            );
+        }
         let ScreenState::Loaded { model, .. } = &mut self.state else {
             return changed;
         };

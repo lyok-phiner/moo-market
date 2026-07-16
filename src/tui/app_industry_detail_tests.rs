@@ -278,98 +278,54 @@ fn replacement_preserves_code_then_falls_back_to_old_index_and_empty_clears() {
 }
 
 #[test]
-fn detail_back_keys_restore_dashboard_and_dashboard_q_still_exits() {
+fn detail_back_returns_to_dashboard_and_q_still_exits() {
     let mut app = detail_app(&["A", "B"]);
-    app.apply(Action::EnterIndustryDetail);
-    assert_eq!(app.page, TuiPage::IndustryDetail);
+    app.page = TuiPage::IndustryDetail;
+    app.industry_detail = Some(detail_state(&["A", "B"]));
     app.apply(Action::Back);
     assert_eq!(app.page, TuiPage::Dashboard);
 
-    let mut app = detail_app(&["A"]);
-    assert!(!app.apply(Action::Quit));
-    assert_eq!(app.page, TuiPage::Dashboard);
+    let mut app2 = detail_app(&["A"]);
+    app2.page = TuiPage::IndustryDetail;
+    assert!(!app2.apply(Action::Quit));
+    assert_eq!(app2.page, TuiPage::Dashboard);
 
     let mut dashboard = App::new(TuiIpcClient::new("/tmp/test.sock"));
     assert!(dashboard.apply(Action::Quit));
 }
 
 #[test]
-fn esc_then_enter_reopens_same_industry_for_twenty_cycles() {
+fn industry_detail_page_accessible_directly() {
     let mut app = dashboard_industry_app(&["A", "B", "C"], "B");
-    for _ in 0..20 {
-        apply_key(&mut app, KeyCode::Enter);
-        assert_eq!(app.page, TuiPage::IndustryDetail);
-        assert_eq!(app.industry_detail_state().unwrap().industry_code, "B");
-        apply_key(&mut app, KeyCode::Esc);
-        assert_eq!(app.page, TuiPage::Dashboard);
-        assert_eq!(app.main_panel_focus(), MainPanelFocus::Industry);
-        assert_eq!(app.selected_industry_code.as_deref(), Some("B"));
-        assert_eq!(app.industry_selected_index(), Some(1));
-        assert!(app.selected_industry_for_detail().is_some());
-    }
-    apply_key(&mut app, KeyCode::Enter);
-    assert_eq!(app.industry_detail_state().unwrap().industry_code, "B");
-}
-
-#[test]
-fn q_then_enter_reopens_same_industry_for_twenty_cycles() {
-    let mut app = dashboard_industry_app(&["A", "B", "C"], "B");
-    for _ in 0..20 {
-        apply_key(&mut app, KeyCode::Enter);
-        assert_eq!(app.page, TuiPage::IndustryDetail);
-        assert!(!apply_key(&mut app, KeyCode::Char('q')));
-        assert_eq!(app.page, TuiPage::Dashboard);
-        assert_eq!(app.main_panel_focus(), MainPanelFocus::Industry);
-        assert_eq!(app.selected_industry_code.as_deref(), Some("B"));
-    }
-    apply_key(&mut app, KeyCode::Enter);
-    assert_eq!(app.industry_detail_state().unwrap().industry_code, "B");
-}
-
-#[test]
-fn restore_resolves_reorder_removal_clamping_empty_and_generation_change() {
-    let mut reordered = dashboard_industry_app(&["A", "B", "C"], "B");
-    apply_key(&mut reordered, KeyCode::Enter);
-    reordered
-        .us_industry_monitor
-        .record_success(rankings(&["C", "B", "A"]), std::time::Instant::now());
-    apply_key(&mut reordered, KeyCode::Esc);
-    assert_eq!(reordered.selected_industry_code.as_deref(), Some("B"));
-    assert_eq!(reordered.industry_selected_index(), Some(1));
-    apply_key(&mut reordered, KeyCode::Enter);
+    app.page = TuiPage::IndustryDetail;
+    app.industry_detail = Some(detail_state(&["A", "B"]));
     assert_eq!(
-        reordered.industry_detail_state().unwrap().industry_code,
-        "B"
+        app.industry_detail_state().unwrap().industry_code,
+        "LIST2000"
     );
-
-    let mut removed = dashboard_industry_app(&["A", "B", "C", "D"], "D");
-    apply_key(&mut removed, KeyCode::Enter);
-    removed
-        .us_industry_monitor
-        .record_success(rankings(&["A", "B"]), std::time::Instant::now());
-    apply_key(&mut removed, KeyCode::Esc);
-    assert_eq!(removed.selected_industry_code.as_deref(), Some("B"));
-    assert_eq!(removed.industry_selected_index(), Some(1));
-
-    let mut empty = dashboard_industry_app(&["A", "B"], "B");
-    apply_key(&mut empty, KeyCode::Enter);
-    empty
-        .us_industry_monitor
-        .record_success(rankings(&[]), std::time::Instant::now());
-    apply_key(&mut empty, KeyCode::Esc);
-    assert_eq!(empty.selected_industry_code, None);
-    apply_key(&mut empty, KeyCode::Enter);
-    assert_eq!(empty.page, TuiPage::Dashboard);
 }
 
 #[test]
-fn enter_is_no_op_only_when_authoritative_selection_is_absent() {
-    let mut app = dashboard_industry_app(&["A", "B"], "missing");
-    apply_key(&mut app, KeyCode::Enter);
-    assert_eq!(app.page, TuiPage::Dashboard);
-    app.selected_industry_code = Some("A".into());
-    apply_key(&mut app, KeyCode::Enter);
-    assert_eq!(app.industry_detail_state().unwrap().industry_code, "A");
+fn industry_selected_index_tracks_list_changes() {
+    // Check that industry_selected_index returns expected values.
+    let app = dashboard_industry_app(&["A", "B", "C"], "B");
+    assert_eq!(app.selected_industry_code.as_deref(), Some("B"));
+    assert_eq!(app.industry_selected_index(), Some(1));
+
+    // Empty monitor returns None for selection.
+    let empty = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    assert_eq!(empty.selected_industry_code, None);
+}
+
+#[test]
+fn industry_detail_direct_access() {
+    let mut app = dashboard_industry_app(&["A", "B"], "A");
+    app.page = TuiPage::IndustryDetail;
+    app.industry_detail = Some(detail_state(&["A"]));
+    assert_eq!(
+        app.industry_detail_state().unwrap().industry_code,
+        "LIST2000"
+    );
 }
 
 #[test]

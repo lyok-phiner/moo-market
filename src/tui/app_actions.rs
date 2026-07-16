@@ -56,10 +56,6 @@ impl App {
                     && self.visible_groups_focused()
                 {
                     self.activate_visible_group();
-                } else if self.main_panel_focus == MainPanelFocus::Industry
-                    && self.selected_industry_for_detail().is_some()
-                {
-                    self.open_industry_detail();
                 } else if matches!(
                     self.main_panel_focus,
                     MainPanelFocus::Watchlist | MainPanelFocus::PeriodRank
@@ -75,8 +71,6 @@ impl App {
             Action::MoveUp => {
                 if self.picker_open() {
                     self.move_picker_up();
-                } else if self.main_panel_focus == MainPanelFocus::Industry {
-                    self.move_industry_selection_previous();
                 } else if self.main_panel_focus == MainPanelFocus::PeriodRank {
                     self.move_rank_selection_previous();
                 } else if !self.visible_groups_focused()
@@ -87,22 +81,16 @@ impl App {
                 false
             }
             Action::ReorderUp => {
-                if self.main_panel_focus != MainPanelFocus::Industry {
-                    self.reorder_selected_watchlist(crate::WatchlistMoveDirection::Up);
-                }
+                self.reorder_selected_watchlist(crate::WatchlistMoveDirection::Up);
                 false
             }
             Action::ReorderDown => {
-                if self.main_panel_focus != MainPanelFocus::Industry {
-                    self.reorder_selected_watchlist(crate::WatchlistMoveDirection::Down);
-                }
+                self.reorder_selected_watchlist(crate::WatchlistMoveDirection::Down);
                 false
             }
             Action::MoveDown => {
                 if self.picker_open() {
                     self.move_picker_down();
-                } else if self.main_panel_focus == MainPanelFocus::Industry {
-                    self.move_industry_selection_next();
                 } else if self.main_panel_focus == MainPanelFocus::PeriodRank {
                     self.move_rank_selection_next();
                 } else if !self.visible_groups_focused()
@@ -441,7 +429,7 @@ impl App {
 
     pub(super) fn toggle_panel_focus(&mut self) {
         self.main_panel_focus = match self.main_panel_focus {
-            MainPanelFocus::Watchlist => MainPanelFocus::Industry,
+            MainPanelFocus::Watchlist => MainPanelFocus::PeriodRank,
             MainPanelFocus::Industry => MainPanelFocus::PeriodRank,
             MainPanelFocus::PeriodRank => {
                 if self.show_detail {

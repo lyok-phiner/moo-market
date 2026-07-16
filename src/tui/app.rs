@@ -1,5 +1,6 @@
 use super::{
     data_integrity::{DataIntegrity, DataIntegritySnapshot},
+    etf_market::EtfMarketState,
     input::map_key_event,
     ipc::{TuiIpcClient, TuiLiveUpdates},
     live_diagnostics::{LiveEventDiagnostics, LiveEventDiagnosticsSnapshot},
@@ -137,6 +138,7 @@ pub struct App {
     live_session_generation: u64,
     market_breadth: MarketBreadthWorkflow,
     us_industry_monitor: IndustryMonitorWorkflow,
+    pub etf_market: EtfMarketState,
     pub selected_industry_code: Option<String>,
     pub page: TuiPage,
     pub industry_detail: Option<IndustryDetailPageState>,
@@ -234,6 +236,30 @@ impl App {
         self.refresh_market_breadth_now();
         self.refresh_us_industry_now();
         self.refresh_membership(crate::tui::watchlist_membership::MembershipRefreshReason::Startup);
+        self.load_etf_membership();
+    }
+
+    fn load_etf_membership(&mut self) {
+        if !self.etf_market.members.is_empty() {
+            return;
+        }
+        let group = Some("ETF".to_string());
+        match self.client.load_watchlist_membership(group) {
+            Ok(result) => {
+                let mut members = Vec::new();
+                for group_view in &result.watchlist.groups {
+                    for sv in &group_view.symbols {
+                        members.push(sv.symbol.clone());
+                    }
+                }
+                self.etf_market.members = members;
+                self.etf_market.loading = false;
+            }
+            Err(e) => {
+                self.etf_market.error = Some(e);
+                self.etf_market.loading = false;
+            }
+        }
     }
     pub fn run<B: Backend>(&mut self, terminal: &mut Terminal<B>) -> ::std::io::Result<()> {
         self.load_initial();

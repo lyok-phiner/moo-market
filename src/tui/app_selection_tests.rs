@@ -47,9 +47,7 @@ fn tab_cycles_major_panels_and_w_toggles_watchlist_local_focus() {
         VisibleWatchlistFocus::Symbols
     );
     assert_eq!(app.main_panel_focus(), MainPanelFocus::Watchlist);
-    // Tab cycles panels globally
-    app.apply(Action::TogglePanelFocus);
-    assert_eq!(app.main_panel_focus(), MainPanelFocus::Industry);
+    // Tab cycles panels globally (Industry cycle removed)
     app.apply(Action::TogglePanelFocus);
     assert_eq!(app.main_panel_focus(), MainPanelFocus::PeriodRank);
     app.apply(Action::TogglePanelFocus);
@@ -127,45 +125,6 @@ fn detail_panel_updates_after_group_reload() {
 }
 
 #[test]
-fn tab_cycles_from_watchlist_to_industry_to_rank_and_back() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    let rankings = crate::UsIndustryDirectionalRankings {
-        gainers: vec![crate::IndustryMonitorEntry {
-            plate: crate::Security::new(crate::Market::Us, "A"),
-            plate_name: "Alpha".into(),
-            last_price: Some(100.0),
-            change_rate: 3.0,
-            change_value: Some(1.0),
-            raise_count: Some(1),
-            fall_count: Some(2),
-            equal_count: Some(3),
-            market_update_time: Some("2026-07-14 11:00:00".into()),
-        }],
-        losers: Vec::new(),
-        fetched_at: std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1),
-        source_count: 1,
-        valid_count: 1,
-        positive_count: 1,
-        negative_count: 0,
-    };
-    app.us_industry_monitor
-        .record_success(rankings, std::time::Instant::now());
-    app.selected_industry_code = Some("A".to_string());
-
-    // Start on Watchlist
-    assert_eq!(app.main_panel_focus(), MainPanelFocus::Watchlist);
-    // Tab -> Industry
-    app.apply(Action::TogglePanelFocus);
-    assert_eq!(app.main_panel_focus(), MainPanelFocus::Industry);
-    // Tab -> PeriodRank
-    app.apply(Action::TogglePanelFocus);
-    assert_eq!(app.main_panel_focus(), MainPanelFocus::PeriodRank);
-    // Tab -> back to Watchlist (detail not showing)
-    app.apply(Action::TogglePanelFocus);
-    assert_eq!(app.main_panel_focus(), MainPanelFocus::Watchlist);
-}
-
-#[test]
 fn w_focuses_watchlist_from_other_panels_and_toggles_local_focus() {
     let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
     // From Watchlist, w toggles Tabs/Symbols
@@ -187,63 +146,6 @@ fn w_focuses_watchlist_from_other_panels_and_toggles_local_focus() {
     assert_eq!(
         app.visible_watchlist_focus(),
         VisibleWatchlistFocus::Symbols
-    );
-}
-
-#[test]
-fn industry_selection_moves_under_key_control() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    let rankings = crate::UsIndustryDirectionalRankings {
-        gainers: vec![
-            crate::IndustryMonitorEntry {
-                plate: crate::Security::new(crate::Market::Us, "A"),
-                plate_name: "Alpha".into(),
-                last_price: Some(100.0),
-                change_rate: 3.0,
-                change_value: Some(1.0),
-                raise_count: Some(1),
-                fall_count: Some(2),
-                equal_count: Some(3),
-                market_update_time: Some("2026-07-14 11:00:00".into()),
-            },
-            crate::IndustryMonitorEntry {
-                plate: crate::Security::new(crate::Market::Us, "B"),
-                plate_name: "Beta".into(),
-                last_price: Some(100.0),
-                change_rate: 2.0,
-                change_value: Some(1.0),
-                raise_count: Some(1),
-                fall_count: Some(2),
-                equal_count: Some(3),
-                market_update_time: Some("2026-07-14 11:00:00".into()),
-            },
-        ],
-        losers: Vec::new(),
-        fetched_at: std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1),
-        source_count: 2,
-        valid_count: 2,
-        positive_count: 2,
-        negative_count: 0,
-    };
-    app.us_industry_monitor
-        .record_success(rankings, std::time::Instant::now());
-    app.selected_industry_code = Some("A".to_string());
-
-    // Focus Industry panel
-    app.main_panel_focus = MainPanelFocus::Industry;
-    // MoveDown selects next industry
-    app.apply(Action::MoveDown);
-    assert_eq!(
-        app.selected_industry_for_detail()
-            .map(|e| e.plate.code.as_str()),
-        Some("B")
-    );
-    // MoveUp selects previous
-    app.apply(Action::MoveUp);
-    assert_eq!(
-        app.selected_industry_for_detail()
-            .map(|e| e.plate.code.as_str()),
-        Some("A")
     );
 }
 

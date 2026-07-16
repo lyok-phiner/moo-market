@@ -52,7 +52,7 @@ fn legacy_theme_runtime_and_feature_color_literals_are_removed() {
         "src/tui/render_rank.rs",
         "src/tui/render_selected_detail.rs",
         "src/tui/render_stock_detail.rs",
-        "src/tui/render_us_industry.rs",
+        "src/tui/render_etf_market.rs",
     ];
     for path in production {
         let source = fs::read_to_string(root().join(path)).unwrap();

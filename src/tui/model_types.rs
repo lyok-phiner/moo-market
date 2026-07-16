@@ -413,6 +413,10 @@ pub fn build_group_picker(
         }
 
         for group in &view.groups {
+            // Exclude the reserved ETF group from Watchlist UI.
+            if group.name == "ETF" {
+                continue;
+            }
             items.push(GroupPickerItem {
                 label: format!("{} ({})", group.name, group.symbol_count),
                 group_name: Some(group.name.clone()),

@@ -89,6 +89,7 @@ impl App {
             daemon_status: None,
             live_session_generation: 0,
             market_breadth: MarketBreadthWorkflow::default(),
+            etf_market: crate::tui::etf_market::EtfMarketState::default(),
             us_industry_monitor: IndustryMonitorWorkflow::default(),
             selected_industry_code: None,
             page: TuiPage::Dashboard,

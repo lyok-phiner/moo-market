@@ -3,6 +3,7 @@ use std::time::Instant;
 use super::{App, IndustryMonitorState};
 use crate::tui::status_arbitration::UiMessageSeverity;
 
+#[allow(dead_code)]
 impl App {
     pub fn us_industry_state(&self) -> &IndustryMonitorState {
         &self.us_industry_monitor.state

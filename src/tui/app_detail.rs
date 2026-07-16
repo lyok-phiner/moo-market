@@ -59,6 +59,7 @@ pub(super) fn start_detail_worker(
 }
 
 impl App {
+    #[allow(dead_code)]
     pub(super) fn open_industry_detail(&mut self) {
         let Some(selected) = self.selected_industry_for_detail() else {
             return;

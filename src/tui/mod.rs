@@ -2,6 +2,7 @@ pub mod app;
 pub mod core_symbols;
 pub mod data_integrity;
 pub mod display_code;
+mod etf_market;
 mod group_activation;
 mod industry_detail_diagnostics;
 pub mod input;

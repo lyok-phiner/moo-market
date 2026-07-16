@@ -7,6 +7,8 @@ use ratatui::{
 };
 #[path = "render_core_symbols.rs"]
 mod render_core_symbols;
+#[path = "render_etf_market.rs"]
+mod render_etf_market;
 #[path = "render_industry_detail.rs"]
 mod render_industry_detail;
 #[path = "render_market_breadth.rs"]
@@ -20,10 +22,9 @@ mod render_rank;
 mod render_rs_windows;
 #[path = "render_stock_detail.rs"]
 mod render_stock_detail;
-#[path = "render_us_industry.rs"]
-mod render_us_industry;
 use super::app::{App, ScreenState};
 use super::model::MainPanelFocus;
+
 use render_rs_windows::{format_rs_window, watchlist_rs_columns};
 const LAST_WIDTH: usize = 10;
 const CHANGE_RATE_WIDTH: usize = 10;
@@ -272,15 +273,15 @@ fn render_loaded_content(
     let (breadth_rect, rank_rect, watchlist_rect) = main_panel_rects(chunks[0]);
 
     if let Some(left_area) = breadth_rect {
-        let (breadth_area, industry_area) = left_panel_rects(left_area);
+        let (breadth_area, etf_area) = left_panel_rects(left_area);
         render_market_breadth::render_market_breadth_panel(
             frame,
             breadth_area,
             app.market_breadth(),
             app.theme(),
         );
-        if let Some(industry_area) = industry_area {
-            render_us_industry::render_us_industry_panel(frame, app, industry_area);
+        if let Some(etf_area) = etf_area {
+            render_etf_market::render_etf_market_panel(frame, app, etf_area);
         }
     }
 
