@@ -50,8 +50,14 @@ impl App {
         rs_securities.retain(|s| !etf_set.contains(s));
         self.relative_strength
             .request_universe(rs_securities.clone());
-        // Add plan unique benchmarks to kline subscription for series caching.
+        // Build the set of benchmarks that need kline subscription and caching.
         let mut kline_securities = rs_securities.clone();
+        // Always include the RS benchmark (QQQ) so its response is cached.
+        let rs_benchmark = self.relative_strength.engine.benchmark.clone();
+        if !kline_securities.contains(&rs_benchmark) {
+            kline_securities.push(rs_benchmark.clone());
+        }
+        // Add any plan unique benchmarks that aren't already covered.
         if let Some(ref plan) = self.rs_active_plan {
             for bench in &plan.unique_benchmarks {
                 if !kline_securities.contains(bench) {
@@ -59,20 +65,23 @@ impl App {
                 }
             }
         }
-        // Sync cache with required benchmarks.
-        if let Some(ref plan) = self.rs_active_plan.clone() {
-            let diff = self
-                .benchmark_series_cache
-                .compute_request_diff(&plan.unique_benchmarks);
-            for sec in &diff.to_request {
-                use crate::tui::benchmark_diagnostics::BenchmarkDiagEvent;
-                self.benchmark_diag
-                    .emit(&BenchmarkDiagEvent::RequestPlanned {
-                        security: crate::api::helpers::format_symbol(sec),
-                        plan_generation: self.rs_plan_generation,
-                    });
-                self.benchmark_series_cache.mark_loading(sec);
-            }
+        // Sync cache with required benchmarks (includes QQQ).
+        let mut required_benchmarks: std::collections::BTreeSet<crate::Security> =
+            std::iter::once(rs_benchmark).collect();
+        if let Some(ref plan) = self.rs_active_plan {
+            required_benchmarks.extend(plan.unique_benchmarks.iter().cloned());
+        }
+        let diff = self
+            .benchmark_series_cache
+            .compute_request_diff(&required_benchmarks);
+        for sec in &diff.to_request {
+            use crate::tui::benchmark_diagnostics::BenchmarkDiagEvent;
+            self.benchmark_diag
+                .emit(&BenchmarkDiagEvent::RequestPlanned {
+                    security: crate::api::helpers::format_symbol(sec),
+                    plan_generation: self.rs_plan_generation,
+                });
+            self.benchmark_series_cache.mark_loading(sec);
         }
         self.live_updates = Some(self.client.start_live_watchlist_updates(
             self.live_session_generation,

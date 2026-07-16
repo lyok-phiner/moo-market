@@ -1,9 +1,30 @@
 {
   "name": "benchmark-history-qqq-response",
-  "counts": [{"source": "tui", "event": "ResponseReceived", "security": "US.QQQ", "count": 1}],
-  "selectors": {"response": {"source": "tui", "event": "ResponseReceived", "security": "US.QQQ"}},
+  "gate": {"source": "tui", "event": "ResponseReceived", "security": "US.QQQ", "count": 1},
+  "counts": [
+    {"source": "tui", "event": "ResponseAccepted", "security": "US.QQQ", "count": 1},
+    {"source": "daemon", "event": "DaemonRequestReceived", "security": "US.QQQ", "count": 1}
+  ],
+  "selectors": {
+    "accepted": {"source": "tui", "event": "ResponseAccepted", "security": "US.QQQ"},
+    "received": {"source": "daemon", "event": "DaemonRequestReceived", "security": "US.QQQ"},
+    "response": {"source": "tui", "event": "ResponseReceived", "security": "US.QQQ"}
+  },
+  "equalities": [
+    {"left": "accepted.bar_count", "right": "response.bar_count"}
+  ],
+  "no_duplicates": [
+    {"source": "daemon", "event": "DaemonRequestReceived", "security": "US.QQQ"}
+  ],
   "legal_cache_transitions": [["Loading", "Ready"], ["Loading", "Error"]],
-  "timeout": 60,
+  "ordered": [
+    {"source": "tui", "events": [
+      {"event": "RequestIssued", "security": "US.QQQ"},
+      {"event": "ResponseReceived", "security": "US.QQQ"},
+      {"event": "ResponseAccepted", "security": "US.QQQ"}
+    ]}
+  ],
+  "timeout": 120,
   "cooldown": 5,
   "environment": {}
 }
