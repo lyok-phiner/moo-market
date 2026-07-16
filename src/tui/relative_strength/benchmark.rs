@@ -1023,13 +1023,26 @@ pub enum BenchmarkSeriesStatus {
     Error(BenchmarkSeriesError),
 }
 
+/// Specific payload validation failure.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BenchmarkPayloadError {
+    InvalidTimestamp,
+    InvalidOhlc,
+    NonFiniteValue,
+    OutOfOrder,
+    DuplicateTimestamp,
+    UnsupportedPeriod,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BenchmarkSeriesError {
+    NoData,
+    InsufficientHistory { actual: usize, required: usize },
+    InvalidPayload { reason: BenchmarkPayloadError },
     TemporaryUnavailable,
+    IpcFailure,
     InvalidSecurity,
     UnsupportedMarket,
-    NoData,
-    IpcFailure,
 }
 
 /// One cache entry for a benchmark Security's history series.

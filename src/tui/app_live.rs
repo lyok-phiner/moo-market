@@ -290,6 +290,13 @@ impl App {
                         entry.status = crate::tui::relative_strength::BenchmarkSeriesStatus::Error(
                             crate::tui::relative_strength::BenchmarkSeriesError::NoData,
                         );
+                    } else if bar_count < 2 {
+                        entry.status = crate::tui::relative_strength::BenchmarkSeriesStatus::Error(
+                            crate::tui::relative_strength::BenchmarkSeriesError::InsufficientHistory {
+                                actual: bar_count,
+                                required: 2,
+                            },
+                        );
                     } else {
                         entry.status = crate::tui::relative_strength::BenchmarkSeriesStatus::Ready;
                         entry.ready_series =

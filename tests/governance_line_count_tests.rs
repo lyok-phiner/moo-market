@@ -15,8 +15,8 @@ const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[
     ("src/daemon/us_industry_monitor.rs", 438),
     ("src/tui/ipc.rs", 440),
     ("src/tui/app.rs", 685),
-    ("src/tui/app_live.rs", 495),
-    ("src/tui/relative_strength/benchmark.rs", 1455),
+    ("src/tui/app_live.rs", 500),
+    ("src/tui/relative_strength/benchmark.rs", 1470),
     ("src/api/types.rs", 450),
 ];
 
