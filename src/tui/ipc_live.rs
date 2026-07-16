@@ -55,6 +55,7 @@ impl Drop for TuiLiveUpdates {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn start_live_watchlist_updates(
     socket_path: String,
     codec: JsonIpcCodec,
@@ -62,6 +63,7 @@ pub fn start_live_watchlist_updates(
     quote_securities: Vec<Security>,
     rs_securities: Vec<Security>,
     benchmark: Security,
+    plan_generation: u64,
     diag_path: String,
 ) -> TuiLiveUpdates {
     let (tx, rx) = mpsc::channel();
@@ -87,6 +89,7 @@ pub fn start_live_watchlist_updates(
                 quote_securities,
                 rs_securities,
                 benchmark,
+                plan_generation,
                 diag_path,
                 tx,
                 thread_stop,
@@ -109,6 +112,7 @@ async fn live_watchlist_reconnect_loop(
     quote_securities: Vec<Security>,
     rs_securities: Vec<Security>,
     benchmark: Security,
+    plan_generation: u64,
     diag_path: String,
     tx: mpsc::Sender<TuiLiveUpdate>,
     stop: Arc<AtomicBool>,
@@ -122,6 +126,7 @@ async fn live_watchlist_reconnect_loop(
             quote_securities.clone(),
             rs_securities.clone(),
             benchmark.clone(),
+            plan_generation,
             diag_path.clone(),
             tx.clone(),
             Arc::clone(&stop),
@@ -167,6 +172,7 @@ async fn live_watchlist_update_loop(
     quote_securities: Vec<Security>,
     rs_securities: Vec<Security>,
     benchmark: Security,
+    plan_generation: u64,
     diag_path: String,
     tx: mpsc::Sender<TuiLiveUpdate>,
     stop: Arc<AtomicBool>,
@@ -209,7 +215,9 @@ async fn live_watchlist_update_loop(
                 let line = serde_json::json!({
                     "event": "RequestIssued",
                     "security": crate::api::helpers::format_symbol(sec),
-                    "generation": 1,
+                    "request_generation": plan_generation,
+                    "batch_id": plan_generation,
+                    "ipc_request_id": 5000,
                 })
                 .to_string();
                 let _ = writeln!(f, "{line}");

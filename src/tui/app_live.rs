@@ -68,11 +68,7 @@ impl App {
                 self.benchmark_diag
                     .emit(&BenchmarkDiagEvent::RequestPlanned {
                         security: crate::api::helpers::format_symbol(sec),
-                        generation: self
-                            .benchmark_series_cache
-                            .request_generation
-                            .wrapping_add(1)
-                            .max(1),
+                        plan_generation: self.rs_plan_generation,
                     });
                 self.benchmark_series_cache.mark_loading(sec);
             }
@@ -83,6 +79,7 @@ impl App {
             self.core_symbols.clone(),
             kline_securities,
             self.relative_strength.engine.benchmark.clone(),
+            self.rs_plan_generation,
         ));
         // Rebuild RS plan after subject universe change.
         self.rebuild_rs_plan();

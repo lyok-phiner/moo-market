@@ -160,6 +160,7 @@ impl TuiIpcClient {
         core_securities: Vec<Security>,
         rs_securities: Vec<Security>,
         benchmark: Security,
+        plan_generation: u64,
     ) -> TuiLiveUpdates {
         let diag_path = std::env::var("MOO_BENCHMARK_DIAGNOSTIC_PATH").unwrap_or_default();
         for security in core_securities {
@@ -174,6 +175,7 @@ impl TuiIpcClient {
             quote_securities,
             rs_securities,
             benchmark,
+            plan_generation,
             diag_path,
         )
     }

@@ -131,6 +131,7 @@ async fn live_session_reconnects_and_reensures_visible_basic_quote_leases() {
         vec![us_aapl()],
         vec![us_aapl()],
         Security::new(Market::Us, "QQQ"),
+        0,
         String::new(),
     );
 
@@ -235,6 +236,7 @@ async fn live_session_ensures_each_visible_symbol_once_per_connection() {
         vec![us_aapl(), us_nvda()],
         vec![us_aapl(), us_nvda()],
         Security::new(Market::Us, "QQQ"),
+        0,
         String::new(),
     );
 

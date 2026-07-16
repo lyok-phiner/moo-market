@@ -9,11 +9,13 @@ use serde::Serialize;
 pub enum BenchmarkDiagEvent {
     RequestPlanned {
         security: String,
-        generation: u64,
+        plan_generation: u64,
     },
     RequestIssued {
         security: String,
-        generation: u64,
+        request_generation: u64,
+        batch_id: u64,
+        ipc_request_id: u64,
     },
     ResponseReceived {
         security: String,

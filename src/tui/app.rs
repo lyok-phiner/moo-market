@@ -369,7 +369,7 @@ impl App {
                 self.benchmark_diag
                     .emit(&BenchmarkDiagEvent::RequestPlanned {
                         security: crate::api::helpers::format_symbol(bench),
-                        generation: plan.plan_generation,
+                        plan_generation: plan.plan_generation,
                     });
             }
         }
@@ -391,14 +391,14 @@ impl App {
             self.benchmark_diag
                 .emit(&BenchmarkDiagEvent::RequestPlanned {
                     security: "US.QQQ".to_string(),
-                    generation: self.rs_plan_generation,
+                    plan_generation: self.rs_plan_generation,
                 });
         }
         for sec in &required {
             self.benchmark_diag
                 .emit(&BenchmarkDiagEvent::RequestPlanned {
                     security: crate::api::helpers::format_symbol(sec),
-                    generation: self.rs_plan_generation,
+                    plan_generation: self.rs_plan_generation,
                 });
         }
         let mut to_retry = Vec::new();
