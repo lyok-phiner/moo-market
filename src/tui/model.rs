@@ -18,8 +18,8 @@ pub use model_stock_detail::{StockDetailLoadState, StockDetailOrigin, StockDetai
 pub use model_types::{
     build_group_picker, max_detail_scroll_offset, CandleDetailRow, DataState, DetailScroll,
     GroupPickerItem, GroupPickerState, LiveRowState, LoadedViewModel, MainPanelFocus,
-    SelectedSymbolDetail, StatusSummary, TuiPage, TuiSecondaryFeedDetail, WatchlistContext,
-    WatchlistFocus, WatchlistSelection, WatchlistTableRow,
+    SelectedSymbolDetail, StatusSummary, TuiPage, TuiSecondaryFeedDetail, VisibleWatchlistFocus,
+    WatchlistContext, WatchlistFocus, WatchlistSelection, WatchlistTableRow,
 };
 
 #[cfg(test)]

@@ -1,5 +1,8 @@
 use super::{app_test_fixtures::*, *};
-use crate::{tui::input::Action, tui::model::WatchlistFocus};
+use crate::{
+    tui::input::Action,
+    tui::model::{VisibleWatchlistFocus, WatchlistFocus},
+};
 
 #[test]
 fn selection_remains_in_bounds_after_group_reload() {
@@ -31,16 +34,25 @@ fn app_defaults_to_primary_watchlist_focus() {
 }
 
 #[test]
-fn tab_toggles_main_panel_focus() {
+fn tab_toggles_visible_watchlist_focus_before_main_panels() {
     let client = TuiIpcClient::new("/tmp/test.sock");
     let mut app = App::new(client);
     assert_eq!(app.main_panel_focus(), MainPanelFocus::Watchlist);
+    assert_eq!(
+        app.visible_watchlist_focus(),
+        VisibleWatchlistFocus::Symbols
+    );
     app.apply(Action::TogglePanelFocus);
-    assert_eq!(app.main_panel_focus(), MainPanelFocus::Industry);
+    assert_eq!(app.visible_watchlist_focus(), VisibleWatchlistFocus::Groups);
+    app.apply(Action::TogglePanelFocus);
+    assert_eq!(
+        app.visible_watchlist_focus(),
+        VisibleWatchlistFocus::Symbols
+    );
+    assert_eq!(app.main_panel_focus(), MainPanelFocus::Watchlist);
+    app.main_panel_focus = MainPanelFocus::Industry;
     app.apply(Action::TogglePanelFocus);
     assert_eq!(app.main_panel_focus(), MainPanelFocus::PeriodRank);
-    app.apply(Action::TogglePanelFocus);
-    assert_eq!(app.main_panel_focus(), MainPanelFocus::Watchlist);
 }
 
 #[test]

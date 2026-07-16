@@ -129,6 +129,13 @@ pub enum WatchlistFocus {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum VisibleWatchlistFocus {
+    Groups,
+    #[default]
+    Symbols,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum MainPanelFocus {
     #[default]
     Watchlist,

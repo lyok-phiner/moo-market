@@ -76,8 +76,30 @@ impl App {
     pub(super) fn apply_selected_picker_group(&mut self) {
         let selected_group = self.picker_selected_group_name();
         self.close_picker();
-        // Apply only if different from current, or if same but we still reload
-        // For simplicity, always reload with the selected group
         self.reload_for_group(selected_group);
+    }
+
+    pub(super) fn move_visible_group(&mut self, delta: isize) {
+        let len = self.visible_group_items().len();
+        if len == 0 {
+            self.visible_group_index = 0;
+            return;
+        }
+        self.visible_group_index = if delta.is_negative() {
+            self.visible_group_index
+                .saturating_sub(delta.unsigned_abs())
+        } else {
+            self.visible_group_index
+                .saturating_add(delta as usize)
+                .min(len - 1)
+        };
+    }
+
+    pub(super) fn activate_visible_group(&mut self) {
+        let group = self
+            .visible_group_items()
+            .get(self.visible_group_index)
+            .and_then(|item| item.group_name.clone());
+        self.reload_for_group(group);
     }
 }

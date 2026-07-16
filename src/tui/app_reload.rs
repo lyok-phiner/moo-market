@@ -35,9 +35,14 @@ impl App {
                 let model = build_pending_live_model("Connected", &load);
                 self.watchlist_context
                     .clamp_active_selection_to_len(model.rows.len());
-                self.current_group = requested_group;
+                self.current_group = requested_group.clone();
 
                 let picker = build_group_picker(load.groups.as_ref(), load.groups_error.as_deref());
+                self.visible_group_index = picker
+                    .items
+                    .iter()
+                    .position(|item| item.group_name == requested_group)
+                    .unwrap_or(0);
                 self.group_picker = Some(picker);
 
                 self.state = ScreenState::Loaded {
@@ -82,9 +87,14 @@ impl App {
                 let model = build_loaded_model("Connected", &load.status, &load.watchlist);
                 self.watchlist_context
                     .clamp_active_selection_to_len(model.rows.len());
-                self.current_group = requested_group;
+                self.current_group = requested_group.clone();
 
                 let picker = build_group_picker(load.groups.as_ref(), load.groups_error.as_deref());
+                self.visible_group_index = picker
+                    .items
+                    .iter()
+                    .position(|item| item.group_name == requested_group)
+                    .unwrap_or(0);
                 self.group_picker = Some(picker);
 
                 self.state = ScreenState::Loaded {

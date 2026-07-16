@@ -211,3 +211,54 @@ fn active_group_title_uses_local_selection_not_daemon_default() {
     app.daemon_status = Some(load_result(&["AAPL"], None, true).status);
     assert_eq!(app.current_group_label(), "RustTest");
 }
+
+#[test]
+fn visible_selector_focus_navigation_and_activation_are_independent() {
+    let client = TuiIpcClient::new("/tmp/test.sock");
+    let mut app = App::new(client);
+    app.apply_load_result(Ok(load_result(&["AAPL", "MSFT"], None, true)), None);
+    assert_eq!(
+        app.visible_watchlist_focus(),
+        crate::tui::model::VisibleWatchlistFocus::Symbols
+    );
+    let symbol = app.selected();
+    app.apply(Action::TogglePanelFocus);
+    assert_eq!(
+        app.visible_watchlist_focus(),
+        crate::tui::model::VisibleWatchlistFocus::Groups
+    );
+    app.apply(Action::MoveDown);
+    assert_eq!(app.visible_group_index(), 1);
+    assert_eq!(app.selected(), symbol);
+    app.apply(Action::MoveUp);
+    app.apply(Action::MoveUp);
+    assert_eq!(app.visible_group_index(), 0);
+    app.visible_watchlist_focus = crate::tui::model::VisibleWatchlistFocus::Symbols;
+    app.apply(Action::MoveDown);
+    assert_eq!(app.visible_group_index(), 0);
+    assert_eq!(app.selected(), 1);
+}
+
+#[test]
+fn visible_selector_renders_all_groups_without_opening_modal() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_load_result(Ok(load_result(&["AAPL"], None, true)), None);
+    assert!(!app.picker_open());
+    for (width, height) in [(150, 45), (80, 24), (50, 14)] {
+        let backend = ratatui::backend::TestBackend::new(width, height);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| crate::tui::render::draw(frame, &app))
+            .unwrap();
+        let text: String = terminal
+            .backend()
+            .buffer()
+            .content
+            .iter()
+            .map(|c| c.symbol())
+            .collect();
+        assert!(text.contains("Watchlist Groups"));
+        assert!(text.contains("Tech (2)"));
+        assert!(text.contains("AI (1)"));
+    }
+}

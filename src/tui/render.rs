@@ -1,5 +1,5 @@
 use ratatui::{
-    layout::{Constraint, Direction, Layout},
+    layout::{Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
     widgets::{Block, Borders, Cell, Paragraph, Row, Table, Wrap},
     Frame,
@@ -267,7 +267,20 @@ fn render_loaded_content(
         }
     }
 
-    let rs_columns = watchlist_rs_columns(watchlist_rect.width);
+    let watchlist_parts = if watchlist_rect.width >= 46 {
+        Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([Constraint::Length(18), Constraint::Min(20)])
+            .split(watchlist_rect)
+    } else {
+        Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([Constraint::Length(5), Constraint::Min(3)])
+            .split(watchlist_rect)
+    };
+    render_visible_group_selector(frame, app, watchlist_parts[0]);
+    let symbols_rect = watchlist_parts[1];
+    let rs_columns = watchlist_rs_columns(symbols_rect.width);
     if let Some(message) = &model.empty_message {
         let empty = Paragraph::new(message.as_str()).block(
             Block::default()
@@ -275,7 +288,7 @@ fn render_loaded_content(
                 .borders(Borders::ALL)
                 .border_style(panel_border_style(app, MainPanelFocus::Watchlist)),
         );
-        frame.render_widget(empty, watchlist_rect);
+        frame.render_widget(empty, symbols_rect);
     } else {
         let mut header_cells = vec![
             Cell::from(""),
@@ -328,13 +341,55 @@ fn render_loaded_content(
                 .borders(Borders::ALL)
                 .border_style(panel_border_style(app, MainPanelFocus::Watchlist)),
         );
-        frame.render_widget(table, watchlist_rect);
+        frame.render_widget(table, symbols_rect);
     }
     render_rank::render_rank_panel(frame, app, rank_rect);
 
     if detail_h > 0 {
         super::render_selected_detail::render_selected_detail(frame, app, chunks[1]);
     }
+}
+
+fn render_visible_group_selector(frame: &mut Frame<'_>, app: &App, area: Rect) {
+    let focused = app.main_panel_focus() == MainPanelFocus::Watchlist
+        && app.visible_watchlist_focus() == super::model::VisibleWatchlistFocus::Groups;
+    let rows = app
+        .visible_group_items()
+        .iter()
+        .enumerate()
+        .map(|(index, item)| {
+            let selected = index == app.visible_group_index();
+            let active = item.group_name.as_deref() == app.current_group();
+            let marker = if selected {
+                ">"
+            } else if active {
+                "*"
+            } else {
+                " "
+            };
+            let style = if selected && focused {
+                app.theme()
+                    .selection_marker_style()
+                    .add_modifier(Modifier::REVERSED)
+            } else if active {
+                app.theme().selection_marker_style()
+            } else {
+                app.theme().primary_text_style()
+            };
+            Row::new(vec![Cell::from(marker), Cell::from(item.label.clone())]).style(style)
+        });
+    let block = Block::default()
+        .title("Watchlist Groups")
+        .borders(Borders::ALL)
+        .border_style(if focused {
+            app.theme().selection_marker_style()
+        } else {
+            app.theme().border_style()
+        });
+    frame.render_widget(
+        Table::new(rows, [Constraint::Length(1), Constraint::Min(1)]).block(block),
+        area,
+    );
 }
 
 #[cfg(test)]

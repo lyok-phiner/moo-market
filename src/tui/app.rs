@@ -68,6 +68,8 @@ mod app_status;
 mod app_stock_detail;
 #[path = "app_us_industry.rs"]
 mod app_us_industry;
+#[path = "app_visible_groups.rs"]
+mod app_visible_groups;
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[allow(clippy::large_enum_variant)]
 pub enum ScreenState {
@@ -89,6 +91,8 @@ pub struct App {
     detail_visible_body_rows: std::cell::Cell<usize>,
     industry_constituent_visible_rows: std::cell::Cell<usize>,
     watchlist_context: WatchlistContext,
+    visible_watchlist_focus: crate::tui::model::VisibleWatchlistFocus,
+    visible_group_index: usize,
     current_group: Option<String>,
     group_picker: Option<GroupPickerState>,
     state: ScreenState,
@@ -340,6 +344,17 @@ impl App {
     }
     pub fn current_group_label(&self) -> &str {
         self.current_group.as_deref().unwrap_or("All")
+    }
+    pub fn visible_watchlist_focus(&self) -> crate::tui::model::VisibleWatchlistFocus {
+        self.visible_watchlist_focus
+    }
+    pub fn visible_group_index(&self) -> usize {
+        self.visible_group_index
+    }
+    pub fn visible_group_items(&self) -> &[crate::tui::model::GroupPickerItem] {
+        self.group_picker
+            .as_ref()
+            .map_or(&[], |picker| picker.items.as_slice())
     }
     pub(super) fn main_poll_timeout_at(&self, _now: Instant) -> Duration {
         LIVE_UPDATE_POLL_INTERVAL

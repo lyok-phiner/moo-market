@@ -52,7 +52,11 @@ impl App {
                 false
             }
             Action::EnterIndustryDetail => {
-                if self.main_panel_focus == MainPanelFocus::Industry
+                if self.main_panel_focus == MainPanelFocus::Watchlist
+                    && self.visible_groups_focused()
+                {
+                    self.activate_visible_group();
+                } else if self.main_panel_focus == MainPanelFocus::Industry
                     && self.selected_industry_for_detail().is_some()
                 {
                     self.open_industry_detail();
@@ -79,6 +83,8 @@ impl App {
                     self.move_industry_selection_previous();
                 } else if self.main_panel_focus == MainPanelFocus::PeriodRank {
                     self.move_rank_selection_previous();
+                } else if self.visible_groups_focused() {
+                    self.move_visible_group(-1);
                 } else if self.watchlist_context.move_active_previous(self.rows_len()) {
                     self.detail_scroll.reset();
                 }
@@ -103,6 +109,8 @@ impl App {
                     self.move_industry_selection_next();
                 } else if self.main_panel_focus == MainPanelFocus::PeriodRank {
                     self.move_rank_selection_next();
+                } else if self.visible_groups_focused() {
+                    self.move_visible_group(1);
                 } else if self.watchlist_context.move_active_next(self.rows_len()) {
                     self.detail_scroll.reset();
                 }
@@ -125,7 +133,11 @@ impl App {
                 false
             }
             Action::TogglePanelFocus => {
-                self.toggle_panel_focus();
+                if self.main_panel_focus == MainPanelFocus::Watchlist {
+                    self.toggle_visible_group_focus();
+                } else {
+                    self.toggle_panel_focus();
+                }
                 false
             }
             Action::FocusWatchlistPanel => {
@@ -137,11 +149,15 @@ impl App {
                 false
             }
             Action::AddSelectedSymbolToWatchlist => {
-                self.watchlist_mutation(crate::WatchlistModifyOperation::Add);
+                if self.visible_symbols_focused() {
+                    self.watchlist_mutation(crate::WatchlistModifyOperation::Add);
+                }
                 false
             }
             Action::RemoveSelectedSymbolFromWatchlist => {
-                self.watchlist_mutation(crate::WatchlistModifyOperation::MoveOut);
+                if self.visible_symbols_focused() {
+                    self.watchlist_mutation(crate::WatchlistModifyOperation::MoveOut);
+                }
                 false
             }
             Action::AddSelectedRankToWatchlist => {
