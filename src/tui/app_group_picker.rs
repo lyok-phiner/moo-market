@@ -83,6 +83,7 @@ impl App {
         let len = self.visible_group_items().len();
         if len == 0 {
             self.visible_group_index = 0;
+            self.visible_group_scroll_offset = 0;
             return;
         }
         self.visible_group_index = if delta.is_negative() {
@@ -93,6 +94,34 @@ impl App {
                 .saturating_add(delta as usize)
                 .min(len - 1)
         };
+        self.reconcile_group_scroll();
+    }
+
+    fn reconcile_group_scroll(&mut self) {
+        let len = self.visible_group_items().len();
+        let visible = self.visible_group_rows.get().max(1);
+        let max_offset = len.saturating_sub(visible);
+        if self.visible_group_index < self.visible_group_scroll_offset {
+            self.visible_group_scroll_offset = self.visible_group_index;
+        } else if self.visible_group_index
+            >= self.visible_group_scroll_offset.saturating_add(visible)
+        {
+            self.visible_group_scroll_offset = self
+                .visible_group_index
+                .saturating_sub(visible.saturating_sub(1));
+        }
+        self.visible_group_scroll_offset = self.visible_group_scroll_offset.min(max_offset);
+    }
+
+    pub(super) fn reconcile_group_list_after_refresh(&mut self) {
+        let len = self.visible_group_items().len();
+        if len == 0 {
+            self.visible_group_index = 0;
+            self.visible_group_scroll_offset = 0;
+            return;
+        }
+        self.visible_group_index = self.visible_group_index.min(len - 1);
+        self.reconcile_group_scroll();
     }
 
     pub(super) fn activate_visible_group(&mut self) {

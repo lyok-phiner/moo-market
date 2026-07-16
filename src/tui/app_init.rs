@@ -60,6 +60,8 @@ impl App {
             watchlist_context: WatchlistContext::default(),
             visible_watchlist_focus: crate::tui::model::VisibleWatchlistFocus::default(),
             visible_group_index: 0,
+            visible_group_scroll_offset: 0,
+            visible_group_rows: std::cell::Cell::new(1),
             current_group: None,
             group_picker: None,
             state: ScreenState::Loading,

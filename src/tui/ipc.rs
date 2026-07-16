@@ -239,6 +239,16 @@ impl TuiIpcClient {
             })
         })
     }
+    pub fn probe_status(&self) -> Result<(), String> {
+        let socket_path = self.socket_path.clone();
+        let codec = self.codec;
+        with_ipc_runtime(|rt| {
+            rt.block_on(async move {
+                super::ipc_group_membership::probe_status(&socket_path, &codec).await
+            })
+        })
+    }
+
     pub fn load_probe_snapshot(&self, group_name: Option<String>) -> Result<TuiLoadResult, String> {
         let socket_path = self.socket_path.clone();
         let codec = self.codec;

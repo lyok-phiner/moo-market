@@ -179,7 +179,7 @@ status_probe() {
         return $?
     fi
     [ -x "$TUI_BIN" ] || return 1
-    timeout 5 "$TUI_BIN" --socket "$MOO_IPC_SOCKET_PATH" --all >/dev/null 2>&1
+    timeout 5 "$TUI_BIN" --socket "$MOO_IPC_SOCKET_PATH" --probe >/dev/null 2>&1
 }
 
 process_executable() {
@@ -290,22 +290,45 @@ start_daemon_if_needed() {
     "$DAEMON_BIN" >"$MOO_DEV_DAEMON_LOG" 2>&1 &
     DAEMON_PID=$!
     DAEMON_STARTED=1
+    log "[daemon] started pid=$DAEMON_PID"
     printf '%s\n' "$DAEMON_PID" > "$MOO_DEV_DAEMON_PID_FILE"
-    local i=0
-    while [ "$i" -lt "${MOO_DEV_READY_ATTEMPTS:-50}" ]; do
+    local ready_timeout="${MOO_DAEMON_READY_TIMEOUT_SEC:-30}"
+    if ! is_numeric_pid "$ready_timeout" 2>/dev/null && ! [[ "$ready_timeout" =~ ^[0-9]+$ ]]; then
+        fail "MOO_DAEMON_READY_TIMEOUT_SEC must be a positive integer; got: $ready_timeout"
+    fi
+    if [ "$ready_timeout" -le 0 ]; then
+        fail "MOO_DAEMON_READY_TIMEOUT_SEC must be positive; got: $ready_timeout"
+    fi
+    local deadline
+    deadline=$(($(date +%s) + ready_timeout))
+    local report_interval=5
+    local next_report=$(( $(date +%s) + report_interval ))
+    log "[daemon] waiting for readiness (timeout=${ready_timeout}s)"
+    while true; do
         if status_probe; then
             log "[daemon] ready"
             return 0
         fi
         if ! pid_alive "$DAEMON_PID"; then
+            log "[daemon] exited before ready (exit status from wait)"
             break
         fi
-        sleep "${MOO_DEV_READY_SLEEP:-0.2}"
-        i=$((i + 1))
+        local now
+        now=$(date +%s)
+        if [ "$now" -ge "$deadline" ]; then
+            warn "daemon did not become ready within ${ready_timeout}s; log tail follows ($MOO_DEV_DAEMON_LOG)"
+            tail -n 80 "$MOO_DEV_DAEMON_LOG" >&2 || true
+            fail "daemon readiness timeout after ${ready_timeout}s"
+        fi
+        if [ "$now" -ge "$next_report" ]; then
+            log "[daemon] still waiting for readiness (elapsed ~$((ready_timeout - (deadline - now)))s)"
+            next_report=$((now + report_interval))
+        fi
+        sleep 0.5
     done
-    warn "daemon did not become ready; log tail follows ($MOO_DEV_DAEMON_LOG)"
+    warn "daemon exited before ready; log tail follows ($MOO_DEV_DAEMON_LOG)"
     tail -n 80 "$MOO_DEV_DAEMON_LOG" >&2 || true
-    fail "daemon readiness timeout"
+    fail "daemon exited before ready"
 }
 
 launch_tui() {

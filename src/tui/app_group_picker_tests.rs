@@ -262,3 +262,99 @@ fn visible_selector_renders_all_groups_without_opening_modal() {
         assert!(text.contains("AI (1)"));
     }
 }
+
+#[test]
+fn group_scroll_offset_follows_cursor_and_clamps() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    // create a group picker with 10 groups to exceed viewport
+    let groups: Vec<_> = (0..10_u32)
+        .map(|i| crate::WatchlistGroupSummary {
+            name: format!("Group{i}"),
+            symbol_count: i as usize,
+        })
+        .collect();
+    let view = crate::WatchlistGroupsView {
+        groups,
+        diagnostics: crate::WatchlistGroupsDiagnostics {
+            source: crate::WatchlistGroupsSource::CurrentDaemonWatchlistSnapshot,
+            total_groups: 10,
+            total_symbols: 10,
+            deduped_symbols: 10,
+            group_metadata_available: true,
+        },
+    };
+    let picker = crate::tui::model::build_group_picker(Some(&view), None);
+    app.group_picker = Some(picker);
+    app.visible_group_rows.set(4);
+    assert_eq!(app.visible_group_scroll_offset(), 0);
+    // move down past viewport (10 custom groups + 1 All = 11 items)
+    for _ in 0..6 {
+        app.move_visible_group(1);
+    }
+    assert_eq!(app.visible_group_index(), 6);
+    assert_eq!(app.visible_group_scroll_offset(), 3); // offset 3 so index 6 is visible in rows 3-6
+                                                      // move to end
+    for _ in 0..5 {
+        app.move_visible_group(1);
+    }
+    assert_eq!(app.visible_group_index(), 10);
+    let top_idx = app.visible_group_scroll_offset();
+    assert_eq!(top_idx, 10 - 4 + 1); // 7 = last visible start
+                                     // move up past top
+    for _ in 0..12 {
+        app.move_visible_group(-1);
+    }
+    assert_eq!(app.visible_group_index(), 0);
+    assert_eq!(app.visible_group_scroll_offset(), 0);
+}
+
+#[test]
+fn group_scroll_reconciles_after_refresh() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    let groups: Vec<_> = (0..8_u32)
+        .map(|i| crate::WatchlistGroupSummary {
+            name: format!("Group{i}"),
+            symbol_count: i as usize,
+        })
+        .collect();
+    let view = crate::WatchlistGroupsView {
+        groups,
+        diagnostics: crate::WatchlistGroupsDiagnostics {
+            source: crate::WatchlistGroupsSource::CurrentDaemonWatchlistSnapshot,
+            total_groups: 8,
+            total_symbols: 8,
+            deduped_symbols: 8,
+            group_metadata_available: true,
+        },
+    };
+    let picker = crate::tui::model::build_group_picker(Some(&view), None);
+    app.group_picker = Some(picker);
+    app.visible_group_rows.set(3);
+    for _ in 0..6 {
+        app.move_visible_group(1);
+    }
+    assert_eq!(app.visible_group_index(), 6); // 0 All + 6 custom groups
+    let _before_offset = app.visible_group_scroll_offset();
+    // simulate refresh with only 3 groups remaining
+    let small: Vec<_> = (0..3_u32)
+        .map(|i| crate::WatchlistGroupSummary {
+            name: format!("Group{i}"),
+            symbol_count: i as usize,
+        })
+        .collect();
+    let small_view = crate::WatchlistGroupsView {
+        groups: small,
+        diagnostics: crate::WatchlistGroupsDiagnostics {
+            source: crate::WatchlistGroupsSource::CurrentDaemonWatchlistSnapshot,
+            total_groups: 3,
+            total_symbols: 3,
+            deduped_symbols: 3,
+            group_metadata_available: true,
+        },
+    };
+    let picker = crate::tui::model::build_group_picker(Some(&small_view), None);
+    app.group_picker = Some(picker);
+    app.reconcile_group_list_after_refresh();
+    assert_eq!(app.visible_group_index(), 3);
+    assert_eq!(app.visible_group_scroll_offset(), 1); // 3 items with 3-visible = offset 1 to show last
+}

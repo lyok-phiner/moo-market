@@ -44,6 +44,7 @@ impl App {
                     .position(|item| item.group_name == requested_group)
                     .unwrap_or(0);
                 self.group_picker = Some(picker);
+                self.reconcile_group_list_after_refresh();
 
                 self.state = ScreenState::Loaded {
                     model,
@@ -96,6 +97,7 @@ impl App {
                     .position(|item| item.group_name == requested_group)
                     .unwrap_or(0);
                 self.group_picker = Some(picker);
+                self.reconcile_group_list_after_refresh();
 
                 self.state = ScreenState::Loaded {
                     model,

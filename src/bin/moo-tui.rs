@@ -17,6 +17,7 @@ struct TuiLaunchOptions {
     initial_group: Option<String>,
     live_probe: bool,
     live_soak_seconds: Option<u64>,
+    probe_only: bool,
 }
 
 fn print_usage() {
@@ -60,6 +61,7 @@ fn parse_flags(flags: &[&str]) -> Result<Option<TuiLaunchOptions>, String> {
     let mut all_flag: bool = false;
     let mut live_probe = false;
     let mut live_soak_seconds: Option<u64> = None;
+    let mut probe_only = false;
     let mut i = 0;
 
     while i < flags.len() {
@@ -71,6 +73,7 @@ fn parse_flags(flags: &[&str]) -> Result<Option<TuiLaunchOptions>, String> {
                     initial_group: None,
                     live_probe: false,
                     live_soak_seconds: None,
+                    probe_only: false,
                 }));
             }
             "--socket" => {
@@ -97,6 +100,9 @@ fn parse_flags(flags: &[&str]) -> Result<Option<TuiLaunchOptions>, String> {
             }
             "--live-probe" => {
                 live_probe = true;
+            }
+            "--probe" => {
+                probe_only = true;
             }
             "--live-soak-seconds" => {
                 i += 1;
@@ -128,6 +134,7 @@ fn parse_flags(flags: &[&str]) -> Result<Option<TuiLaunchOptions>, String> {
         initial_group,
         live_probe,
         live_soak_seconds,
+        probe_only,
     }))
 }
 
@@ -145,6 +152,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             initial_group: None,
             live_probe: false,
             live_soak_seconds: None,
+            probe_only: false,
         },
         Err(msg) => {
             eprintln!("{msg}");
@@ -225,6 +233,9 @@ fn run_non_interactive(options: TuiLaunchOptions) -> Result<(), Box<dyn Error>> 
         Some(path) => TuiIpcClient::new(path.clone()),
         None => TuiIpcClient::default(),
     };
+    if options.probe_only {
+        return client.probe_status().map_err(Into::into);
+    }
     if let Some(secs) = options.live_soak_seconds {
         return moo::tui::live_probe::run_live_soak(client, options.initial_group, secs)
             .map_err(Into::into);

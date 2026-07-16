@@ -93,6 +93,8 @@ pub struct App {
     watchlist_context: WatchlistContext,
     visible_watchlist_focus: crate::tui::model::VisibleWatchlistFocus,
     visible_group_index: usize,
+    visible_group_scroll_offset: usize,
+    visible_group_rows: std::cell::Cell<usize>,
     current_group: Option<String>,
     group_picker: Option<GroupPickerState>,
     state: ScreenState,
@@ -350,6 +352,12 @@ impl App {
     }
     pub fn visible_group_index(&self) -> usize {
         self.visible_group_index
+    }
+    pub fn visible_group_scroll_offset(&self) -> usize {
+        self.visible_group_scroll_offset
+    }
+    pub fn set_visible_group_rows(&self, rows: usize) {
+        self.visible_group_rows.set(rows.max(1));
     }
     pub fn visible_group_items(&self) -> &[crate::tui::model::GroupPickerItem] {
         self.group_picker

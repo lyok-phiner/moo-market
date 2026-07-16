@@ -74,3 +74,19 @@ fn market_label(market: &crate::Market) -> String {
         crate::Market::Unknown(value) => value.clone(),
     }
 }
+
+/// Lightweight status-only probe used by the launcher.
+pub(super) async fn probe_status(socket: &str, codec: &crate::JsonIpcCodec) -> Result<(), String> {
+    let resp = send_recv(
+        socket,
+        codec,
+        crate::IpcRequest::GetStatus {
+            request_id: Some(9999),
+        },
+    )
+    .await?;
+    match resp {
+        crate::IpcResponse::Status { .. } => Ok(()),
+        other => Err(format!("unexpected GetStatus response: {other:?}")),
+    }
+}

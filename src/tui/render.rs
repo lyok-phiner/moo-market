@@ -353,10 +353,15 @@ fn render_loaded_content(
 fn render_visible_group_selector(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let focused = app.main_panel_focus() == MainPanelFocus::Watchlist
         && app.visible_watchlist_focus() == super::model::VisibleWatchlistFocus::Groups;
+    let visible = area.height.saturating_sub(1) as usize;
+    app.set_visible_group_rows(visible);
+    let offset = app.visible_group_scroll_offset();
     let rows = app
         .visible_group_items()
         .iter()
         .enumerate()
+        .skip(offset)
+        .take(visible)
         .map(|(index, item)| {
             let selected = index == app.visible_group_index();
             let active = item.group_name.as_deref() == app.current_group();
