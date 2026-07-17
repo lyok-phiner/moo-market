@@ -1,4 +1,7 @@
-use crate::tui::theme::{BorderRole, SelectionRole, StatusRole, SurfaceRole, TextRole};
+use crate::tui::{
+    components::{panel_block, popup_block, table_header},
+    theme::{BorderRole, SelectionRole, StatusRole, SurfaceRole, TextRole},
+};
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::Style,
@@ -149,14 +152,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
         let picker = Paragraph::new(render_picker_text(app))
             .style(app.theme().surface_style(SurfaceRole::Popup))
             .wrap(Wrap { trim: true })
-            .block(
-                Block::default()
-                    .title(
-                        Line::from("Group Picker").style(app.theme().text_style(TextRole::Title)),
-                    )
-                    .borders(Borders::ALL)
-                    .border_style(app.theme().border_style(BorderRole::Focused)),
-            );
+            .block(popup_block(app.theme(), "Group Picker"));
         frame.render_widget(picker, chunks[index]);
         index += 1;
     }
@@ -166,12 +162,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
             app.manual_add_value().unwrap_or("")
         ))
         .style(app.theme().surface_style(SurfaceRole::Popup))
-        .block(
-            Block::default()
-                .title(Line::from("Add Symbol").style(app.theme().text_style(TextRole::Title)))
-                .borders(Borders::ALL)
-                .border_style(app.theme().border_style(BorderRole::Focused)),
-        );
+        .block(popup_block(app.theme(), "Add Symbol"));
         frame.render_widget(input, chunks[index]);
         index += 1;
     }
@@ -189,12 +180,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
         };
         let status = Paragraph::new(status_text)
             .style(app.theme().surface_style(SurfaceRole::Panel))
-            .block(
-                Block::default()
-                    .title(Line::from("Diagnostics").style(app.theme().text_style(TextRole::Title)))
-                    .borders(Borders::ALL)
-                    .border_style(app.theme().border_style(BorderRole::Normal)),
-            );
+            .block(panel_block(app.theme(), "Diagnostics", BorderRole::Normal));
         frame.render_widget(status, chunks[index]);
         index += 1;
     }
@@ -206,15 +192,7 @@ fn render_main_content(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::
     if app.show_help() {
         let help = Paragraph::new(render_help_text())
             .style(app.theme().surface_style(SurfaceRole::Popup))
-            .block(
-                Block::default()
-                    .title(
-                        Line::from("Help / Controls")
-                            .style(app.theme().text_style(TextRole::Title)),
-                    )
-                    .borders(Borders::ALL)
-                    .border_style(app.theme().border_style(BorderRole::Focused)),
-            )
+            .block(popup_block(app.theme(), "Help / Controls"))
             .wrap(Wrap { trim: true });
         frame.render_widget(help, area);
         return;
@@ -362,7 +340,7 @@ fn render_loaded_content(
             Cell::from("Last"),
         ];
         header_cells.extend(rs_columns.iter().map(|window| Cell::from(window.header())));
-        let header = Row::new(header_cells).style(app.theme().text_style(TextRole::Header));
+        let header = table_header(app.theme(), header_cells);
         let visible_rows = app.visible_rows();
         let now = std::time::Instant::now();
         let rows = visible_rows.iter().enumerate().map(|(index, row)| {

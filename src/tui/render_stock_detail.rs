@@ -1,8 +1,7 @@
-use crate::tui::theme::{BorderRole, StatusRole, TextRole};
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     text::{Line, Span},
-    widgets::{Block, Borders, Paragraph, Wrap},
+    widgets::{Paragraph, Wrap},
     Frame,
 };
 
@@ -10,8 +9,10 @@ use crate::{
     api::BasicQuote,
     tui::{
         app::App,
+        components::{bordered_block, panel_block},
         formatter::{format_decimal_2, format_signed_decimal_2, format_signed_percent},
         model::StockDetailLoadState,
+        theme::{BorderRole, StatusRole, TextRole},
     },
 };
 
@@ -33,7 +34,7 @@ pub(super) fn render_stock_detail_page(frame: &mut Frame<'_>, app: &App, area: R
         StockDetailLoadState::Loading => frame.render_widget(
             Paragraph::new("Loading stock snapshot...")
                 .style(app.theme().status_style(StatusRole::Pending))
-                .block(Block::default().borders(Borders::ALL)),
+                .block(bordered_block()),
             chunks[1],
         ),
         StockDetailLoadState::Loaded(result) => {
@@ -43,7 +44,7 @@ pub(super) fn render_stock_detail_page(frame: &mut Frame<'_>, app: &App, area: R
                 frame.render_widget(
                     Paragraph::new("Stock snapshot returned no quote fields")
                         .style(app.theme().status_style(StatusRole::Pending))
-                        .block(Block::default().borders(Borders::ALL)),
+                        .block(bordered_block()),
                     chunks[1],
                 );
             }
@@ -52,7 +53,7 @@ pub(super) fn render_stock_detail_page(frame: &mut Frame<'_>, app: &App, area: R
             Paragraph::new(format!("Stock snapshot unavailable: {error}"))
                 .style(app.theme().status_style(StatusRole::Error))
                 .wrap(Wrap { trim: true })
-                .block(Block::default().borders(Borders::ALL)),
+                .block(bordered_block()),
             chunks[1],
         ),
     }
@@ -77,12 +78,11 @@ fn render_stock_detail_header(frame: &mut Frame<'_>, app: &App, area: Rect) {
         )),
     ];
     frame.render_widget(
-        Paragraph::new(text).block(
-            Block::default()
-                .title(Line::from("Stock Detail").style(app.theme().text_style(TextRole::Title)))
-                .borders(Borders::ALL)
-                .border_style(app.theme().border_style(BorderRole::Focused)),
-        ),
+        Paragraph::new(text).block(panel_block(
+            app.theme(),
+            "Stock Detail",
+            BorderRole::Focused,
+        )),
         area,
     );
 }
@@ -118,12 +118,7 @@ fn render_stock_detail_quote_summary(
     frame.render_widget(
         Paragraph::new(vec![price_line, Line::from(stats.0), Line::from(stats.1)])
             .wrap(Wrap { trim: true })
-            .block(
-                Block::default()
-                    .title(Line::from("Snapshot").style(app.theme().text_style(TextRole::Title)))
-                    .borders(Borders::ALL)
-                    .border_style(app.theme().border_style(BorderRole::Normal)),
-            ),
+            .block(panel_block(app.theme(), "Snapshot", BorderRole::Normal)),
         area,
     );
 }

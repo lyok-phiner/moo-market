@@ -1,11 +1,15 @@
 use ratatui::{
     layout::Constraint,
-    widgets::{Block, Borders, Cell, Row, Table},
+    widgets::{Cell, Row, Table},
     Frame,
 };
 
 use crate::tui::theme::{BorderRole, StatusRole, TextRole};
-use crate::tui::{app::App, formatter::format_signed_percent};
+use crate::tui::{
+    app::App,
+    components::{panel_block, table_header},
+    formatter::format_signed_percent,
+};
 
 pub(super) fn render_etf_market_panel(
     frame: &mut Frame<'_>,
@@ -18,10 +22,11 @@ pub(super) fn render_etf_market_panel(
     let state = &app.etf_market;
     let total_etf = state.members.len();
     if total_etf == 0 {
-        let block = Block::default()
-            .title("ETF Benchmark (loading...)")
-            .borders(Borders::ALL)
-            .border_style(app.theme().border_style(BorderRole::Normal));
+        let block = panel_block(
+            app.theme(),
+            "ETF Benchmark (loading...)",
+            BorderRole::Normal,
+        );
         frame.render_widget(
             ratatui::widgets::Paragraph::new("Loading ETF group...")
                 .style(app.theme().status_style(StatusRole::Pending))
@@ -31,10 +36,7 @@ pub(super) fn render_etf_market_panel(
         return;
     }
     let title = format!("ETF Benchmark ({total_etf})");
-    let block = Block::default()
-        .title(ratatui::text::Line::from(title).style(app.theme().text_style(TextRole::Title)))
-        .borders(Borders::ALL)
-        .border_style(app.theme().border_style(BorderRole::Normal));
+    let block = panel_block(app.theme(), title, BorderRole::Normal);
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
@@ -56,7 +58,7 @@ pub(super) fn render_etf_market_panel(
             Cell::from(change_percent).style(app.theme().change_style(Some(entry.change_rate_f64))),
         ])
     });
-    let header = Row::new(vec!["Sym", "Chg%"]).style(app.theme().text_style(TextRole::Header));
+    let header = table_header(app.theme(), ["Sym", "Chg%"]);
     frame.render_widget(
         Table::new(table_rows, [Constraint::Length(10), Constraint::Length(10)]).header(header),
         inner,

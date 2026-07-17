@@ -1,16 +1,17 @@
 use ratatui::{
     layout::Constraint,
     text::{Line, Span},
-    widgets::{Block, Borders, Cell, Row, Table},
+    widgets::{Block, Cell, Row, Table},
     Frame,
 };
 
-use crate::tui::theme::{BorderRole, SelectionRole, StatusRole, TextRole};
 use crate::{
     tui::{
         app::App,
+        components::{table_header, titled_block},
         formatter::format_decimal_2,
         period_rank::{PeriodRankPanelState, RankMovement},
+        theme::{BorderRole, SelectionRole, StatusRole, TextRole},
     },
     PeriodRankResult,
 };
@@ -85,14 +86,7 @@ fn render_rows(
 }
 
 fn header(app: &App) -> Row<'static> {
-    Row::new(vec![
-        Cell::from(""),
-        Cell::from("Move"),
-        Cell::from("5m%"),
-        Cell::from("Symbol"),
-        Cell::from("Last"),
-    ])
-    .style(app.theme().text_style(TextRole::Header))
+    table_header(app.theme(), ["", "Move", "5m%", "Symbol", "Last"])
 }
 
 fn constraints() -> Vec<Constraint> {
@@ -107,16 +101,11 @@ fn constraints() -> Vec<Constraint> {
 
 fn block(app: &App, title: impl Into<String>) -> Block<'static> {
     let border = if app.main_panel_focus() == crate::tui::model::MainPanelFocus::PeriodRank {
-        app.theme().border_style(BorderRole::Focused)
+        BorderRole::Focused
     } else {
-        app.theme().border_style(BorderRole::Normal)
+        BorderRole::Normal
     };
-    Block::default()
-        .title(
-            ratatui::text::Line::from(title.into()).style(app.theme().text_style(TextRole::Title)),
-        )
-        .borders(Borders::ALL)
-        .border_style(border)
+    titled_block(app.theme(), title, TextRole::Title, border)
 }
 
 fn format_percent(value: f64) -> String {
@@ -152,14 +141,10 @@ mod tests {
         let source = include_str!("render_rank.rs");
         let header_start = source.find("fn header(app: &App)").unwrap();
         let header_body = &source[header_start..];
-        assert!(header_body.contains("Cell::from(\"\")"));
-        assert!(header_body.contains("Cell::from(\"Move\")"));
-        assert!(header_body.contains("Cell::from(\"5m%\")"));
-        assert!(header_body.contains("Cell::from(\"Symbol\")"));
-        assert!(header_body.contains("Cell::from(\"Last\")"));
-        // Verify rank and LIVE columns are gone from header
-        assert!(!header_body.contains("Cell::from(\"#\")"));
-        assert!(!header_body.contains("Cell::from(\"LIVE\")"));
+        assert!(header_body.contains("[\"\", \"Move\", \"5m%\", \"Symbol\", \"Last\"]"));
+        // Verify rank and LIVE columns are gone from header.
+        assert!(!header_body.contains("[\"#\""));
+        assert!(!header_body.contains("\"LIVE\""));
     }
 
     #[test]

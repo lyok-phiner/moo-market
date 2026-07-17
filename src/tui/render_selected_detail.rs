@@ -1,13 +1,16 @@
 use ratatui::{
     layout::Constraint,
-    widgets::{Block, Borders, Cell, Paragraph, Row, Table},
+    widgets::{Paragraph, Row, Table},
     Frame,
 };
 
 use super::app::App;
 use super::model::MainPanelFocus;
-use crate::tui::model::max_detail_scroll_offset;
-use crate::tui::theme::{BorderRole, TextRole};
+use crate::tui::{
+    components::{panel_block, table_header},
+    model::max_detail_scroll_offset,
+    theme::BorderRole,
+};
 
 const DETAIL_MIN_HEIGHT: u16 = 6;
 const HEADER_ROWS: u16 = 1;
@@ -46,11 +49,11 @@ pub fn render_selected_detail(frame: &mut Frame<'_>, app: &App, area: ratatui::l
     let detail = match app.current_detail() {
         Some(d) => d,
         None => {
-            let no_selection = Paragraph::new("No symbol selected").block(
-                Block::default()
-                    .title("Symbol Detail")
-                    .borders(Borders::ALL),
-            );
+            let no_selection = Paragraph::new("No symbol selected").block(panel_block(
+                app.theme(),
+                "Symbol Detail",
+                BorderRole::Normal,
+            ));
             frame.render_widget(no_selection, area);
             return;
         }
@@ -87,16 +90,15 @@ pub fn render_selected_detail(frame: &mut Frame<'_>, app: &App, area: ratatui::l
         format!(" {} ", detail.symbol)
     };
 
-    let border_style = if app.main_panel_focus() == MainPanelFocus::DetailPanel {
-        app.theme().border_style(BorderRole::Focused)
+    let border = if app.main_panel_focus() == MainPanelFocus::DetailPanel {
+        BorderRole::Focused
     } else {
-        app.theme().border_style(BorderRole::Normal)
+        BorderRole::Normal
     };
 
     let constraints = vec![Constraint::Length(14), Constraint::Min(20)];
 
-    let header_row = Row::new(vec![Cell::from("Field"), Cell::from("Value")])
-        .style(app.theme().text_style(TextRole::Header));
+    let header_row = table_header(app.theme(), ["Field", "Value"]);
 
     let mut rendered_rows: Vec<Row<'_>> = vec![header_row];
     let mut row_index: usize = 0;
@@ -151,12 +153,8 @@ pub fn render_selected_detail(frame: &mut Frame<'_>, app: &App, area: ratatui::l
         }
     }
 
-    let table = Table::new(rendered_rows, constraints).block(
-        Block::default()
-            .title(title)
-            .borders(Borders::ALL)
-            .border_style(border_style),
-    );
+    let table =
+        Table::new(rendered_rows, constraints).block(panel_block(app.theme(), title, border));
 
     frame.render_widget(table, area);
 }

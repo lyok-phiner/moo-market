@@ -183,8 +183,48 @@ fn renderer_style_entry_points_are_owned_by_theme() {
     let render = fs::read_to_string(root().join("src/tui/render.rs")).unwrap();
     assert!(render.contains("surface_style(SurfaceRole::Popup)"));
     assert!(render.contains("surface_style(SurfaceRole::Application)"));
-    assert!(render.contains("text_style(TextRole::Header)"));
+    assert!(render.contains("table_header(app.theme(), header_cells)"));
     assert!(render.contains("change_style_from_text(&row.change_rate)"));
+}
+
+#[test]
+fn reusable_component_styles_are_standardized() {
+    let components = fs::read_to_string(root().join("src/tui/components.rs")).unwrap();
+    for component in [
+        "pub(crate) fn panel_block",
+        "pub(crate) fn popup_block",
+        "pub(crate) fn bordered_block",
+        "pub(crate) fn bottom_rule",
+        "pub(crate) fn table_header",
+        "pub(crate) fn titled_block",
+    ] {
+        assert!(
+            components.contains(component),
+            "missing standard component: {component}"
+        );
+    }
+
+    let renderers = renderer_sources();
+    for path in renderers {
+        let source = fs::read_to_string(&path).unwrap();
+        assert!(
+            !source.contains("text_style(TextRole::Header)"),
+            "renderer builds a table header instead of using table_header in {path:?}"
+        );
+        assert!(
+            !source.contains("Block::default().borders(Borders::ALL)"),
+            "renderer builds a standard border instead of using bordered_block in {path:?}"
+        );
+        assert!(
+            !source.contains(".borders(Borders::BOTTOM)"),
+            "renderer builds a standard divider instead of using bottom_rule in {path:?}"
+        );
+    }
+
+    let render = fs::read_to_string(root().join("src/tui/render.rs")).unwrap();
+    assert!(render.contains("popup_block(app.theme(), \"Group Picker\")"));
+    assert!(render.contains("popup_block(app.theme(), \"Add Symbol\")"));
+    assert!(render.contains("popup_block(app.theme(), \"Help / Controls\")"));
 }
 
 #[test]

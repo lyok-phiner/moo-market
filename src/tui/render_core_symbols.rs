@@ -1,12 +1,15 @@
-use crate::tui::theme::{BorderRole, StatusRole, TextRole};
 use ratatui::{
     layout::Constraint,
     text::Line,
-    widgets::{Block, Borders, Cell, Row, Table},
+    widgets::{Cell, Row, Table},
     Frame,
 };
 
-use crate::tui::app::App;
+use crate::tui::{
+    app::App,
+    components::panel_block,
+    theme::{BorderRole, StatusRole, TextRole},
+};
 
 // Tier A cell width: code(5) + gap(1) + price(7) + gap(1) + change(7) = 21
 // Tier B: code(5) + gap(1) + price(7) + gap(1) + change(6) = 20
@@ -51,10 +54,7 @@ pub(super) fn render_core_symbols_panel(
         "Core Symbols".to_string()
     };
 
-    let block = Block::default()
-        .title(Line::from(title).style(app.theme().text_style(TextRole::Title)))
-        .borders(Borders::ALL)
-        .border_style(app.theme().border_style(BorderRole::Normal));
+    let block = panel_block(app.theme(), title, BorderRole::Normal);
     let inner = block.inner(area);
     frame.render_widget(block, area);
 

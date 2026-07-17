@@ -1,16 +1,16 @@
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
-    style::Style,
-    widgets::{Block, Borders, Cell, Paragraph, Row, Table},
+    widgets::{Cell, Paragraph, Row, Table},
     Frame,
 };
 
-use crate::tui::theme::{BorderRole, SelectionRole, StatusRole, SurfaceRole, TextRole};
 use crate::{
     api::{IndustryConstituentQuote, IndustryDetailResult},
     tui::{
         app::App,
+        components::{bottom_rule, panel_block, table_header, titled_block},
         model::{IndustryDetailFocus, IndustryDetailLoadState},
+        theme::{BorderRole, SelectionRole, StatusRole, SurfaceRole, TextRole},
     },
 };
 
@@ -20,13 +20,7 @@ const PRICE_WIDTH: u16 = 12;
 const CHANGE_WIDTH: u16 = 11;
 
 pub(super) fn render_industry_detail_page(frame: &mut Frame<'_>, app: &App, area: Rect) {
-    let outer = Block::default()
-        .title(
-            ratatui::text::Line::from("Industry Detail")
-                .style(app.theme().text_style(TextRole::Title)),
-        )
-        .borders(Borders::ALL)
-        .border_style(app.theme().border_style(BorderRole::Focused));
+    let outer = panel_block(app.theme(), "Industry Detail", BorderRole::Focused);
     let inner = outer.inner(area);
     frame.render_widget(outer, area);
     let Some(state) = &app.industry_detail else {
@@ -144,10 +138,7 @@ fn render_header(
             .style(app.theme().text_style(TextRole::Secondary)),
         columns[1],
     );
-    frame.render_widget(
-        Paragraph::new("").block(Block::default().borders(Borders::BOTTOM)),
-        summary_area,
-    );
+    frame.render_widget(Paragraph::new("").block(bottom_rule()), summary_area);
 }
 
 fn render_top_movers(frame: &mut Frame<'_>, app: &App, area: Rect, result: &IndustryDetailResult) {
@@ -185,14 +176,16 @@ fn render_mover_table(
     selected_index: Option<usize>,
     focused: bool,
 ) {
-    let block = Block::default()
-        .title(ratatui::text::Line::from(title).style(if focused {
-            app.theme().text_style(TextRole::Title)
+    let block = titled_block(
+        app.theme(),
+        title,
+        if focused {
+            TextRole::Title
         } else {
-            app.theme().text_style(TextRole::Secondary)
-        }))
-        .borders(Borders::ALL)
-        .border_style(detail_border_style(app, focused));
+            TextRole::Secondary
+        },
+        detail_border_role(focused),
+    );
     let inner = block.inner(area);
     frame.render_widget(block, area);
     if entries.is_empty() {
@@ -230,8 +223,7 @@ fn render_mover_table(
             ])
             .style(row_style)
         });
-    let header = Row::new(vec!["Sym", "Name", "Last", "Chg%"])
-        .style(app.theme().text_style(TextRole::Header));
+    let header = table_header(app.theme(), ["Sym", "Name", "Last", "Chg%"]);
     frame.render_widget(
         Table::new(
             rows,
@@ -255,14 +247,16 @@ fn render_constituents(
 ) {
     let state = app.industry_detail.as_ref().expect("loaded detail state");
     let focused = state.detail_focus == IndustryDetailFocus::Constituents;
-    let block = Block::default()
-        .title(ratatui::text::Line::from("Constituents").style(if focused {
-            app.theme().text_style(TextRole::Title)
+    let block = titled_block(
+        app.theme(),
+        "Constituents",
+        if focused {
+            TextRole::Title
         } else {
-            app.theme().text_style(TextRole::Secondary)
-        }))
-        .borders(Borders::ALL)
-        .border_style(detail_border_style(app, focused));
+            TextRole::Secondary
+        },
+        detail_border_role(focused),
+    );
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let visible_rows = inner.height.saturating_sub(1) as usize;
@@ -317,8 +311,7 @@ fn render_constituents(
             ])
             .style(row_style)
         });
-    let header = Row::new(vec!["Symbol", "Name", "Last", "Change %"])
-        .style(app.theme().text_style(TextRole::Header));
+    let header = table_header(app.theme(), ["Symbol", "Name", "Last", "Change %"]);
     frame.render_widget(
         Table::new(
             rows,
@@ -334,11 +327,11 @@ fn render_constituents(
     );
 }
 
-fn detail_border_style(app: &App, focused: bool) -> Style {
+fn detail_border_role(focused: bool) -> BorderRole {
     if focused {
-        app.theme().border_style(BorderRole::Focused)
+        BorderRole::Focused
     } else {
-        app.theme().border_style(BorderRole::Normal)
+        BorderRole::Normal
     }
 }
 

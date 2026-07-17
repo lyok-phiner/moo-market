@@ -74,8 +74,7 @@ fn render_source_hides_header_and_default_diagnostics() {
     let source = format!("{render}\n{helpers}");
     assert!(!source.contains("title(\"Header\")"));
     assert!(source.contains("app.show_status()"));
-    assert!(source
-        .contains("Line::from(\"Diagnostics\").style(app.theme().text_style(TextRole::Title))"));
+    assert!(source.contains("panel_block(app.theme(), \"Diagnostics\", BorderRole::Normal)"));
     assert!(source.contains("INTEGRITY_ALARM"));
 }
 

@@ -1,5 +1,6 @@
 pub mod app;
 pub mod benchmark_diagnostics;
+mod components;
 pub mod core_symbols;
 pub mod data_integrity;
 pub mod display_code;
