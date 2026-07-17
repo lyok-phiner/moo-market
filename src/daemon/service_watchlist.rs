@@ -100,7 +100,31 @@ impl DaemonService {
         &self,
         filter: crate::WatchlistGroupFilter,
     ) -> Result<crate::GetWatchlistGroupsResult, MooError> {
-        self.client.get_watchlist_groups(filter).await
+        // Check rate-limit state for group-discovery (3222) requests.
+        let group_key = format!("watchlist_groups:{filter:?}");
+        {
+            let state = self.rate_limit_state.lock().await;
+            if state.is_rate_limited(&group_key, std::time::Instant::now()) {
+                tracing::warn!(
+                    filter = ?filter,
+                    "fetch_watchlist_groups_from_opend blocked by active rate limit"
+                );
+                return Err(MooError::RateLimited(
+                    "GetUserSecurityGroup rate-limited; retry after quiet window".to_string(),
+                ));
+            }
+        }
+        let result = self.client.get_watchlist_groups(filter).await;
+        if let Err(ref err) = result {
+            let msg = format!("{err}");
+            if msg.contains("high frequency") || msg.contains("rate limit") {
+                self.rate_limit_state
+                    .lock()
+                    .await
+                    .record_rate_limit(&group_key, std::time::Instant::now());
+            }
+        }
+        result
     }
 
     pub async fn get_watchlist_securities_from_opend(
@@ -124,20 +148,19 @@ impl DaemonService {
             );
             return Ok(cached);
         }
-        // Check if this group was previously rate-limited.
-        if self
-            .rate_limited_groups
-            .lock()
-            .await
-            .contains(group_name.as_str())
+        // Check if this group is currently rate-limited (with timing).
         {
-            tracing::warn!(
-                group_name = group_name.as_str(),
-                "get_watchlist_securities_from_opend blocked by prior rate limit"
-            );
-            return Err(MooError::RateLimited(
-                "GetUserSecurity previously rate-limited".to_string(),
-            ));
+            let state = self.rate_limit_state.lock().await;
+            let now = std::time::Instant::now();
+            if state.is_rate_limited(group_name.as_str(), now) {
+                tracing::warn!(
+                    group_name = group_name.as_str(),
+                    "get_watchlist_securities_from_opend blocked by active rate limit"
+                );
+                return Err(MooError::RateLimited(
+                    "GetUserSecurity rate-limited; retry after quiet window".to_string(),
+                ));
+            }
         }
         let result = self
             .client
@@ -157,10 +180,10 @@ impl DaemonService {
             Err(err) => {
                 let msg = format!("{err}");
                 if msg.contains("high frequency") || msg.contains("rate limit") {
-                    self.rate_limited_groups
+                    self.rate_limit_state
                         .lock()
                         .await
-                        .insert(group_name.as_str().to_string());
+                        .record_rate_limit(group_name.as_str(), std::time::Instant::now());
                 }
             }
         }

@@ -44,6 +44,18 @@ impl DaemonService {
                 "MOO_ETF_GROUP_NAME is empty".into(),
             ));
         }
+        // Check rate-limit state before remote group calls.
+        {
+            let state = self.rate_limit_state.lock().await;
+            let now = std::time::Instant::now();
+            if state.is_rate_limited(&format!("etf_groups:{configured_group}"), now)
+                || state.is_rate_limited("watchlist_groups:Custom", now)
+            {
+                return Err(MooError::RateLimited(
+                    "ETF bootstrap rate-limited".to_string(),
+                ));
+            }
+        }
         let groups = self
             .client
             .get_watchlist_groups(WatchlistGroupFilter::Custom)
@@ -56,7 +68,19 @@ impl DaemonService {
                 .collect::<Vec<_>>(),
             configured_group,
         )?;
-        let membership = self.client.get_user_securities(configured_group).await?;
+        let membership = match self.client.get_user_securities(configured_group).await {
+            Ok(m) => m,
+            Err(err) => {
+                let msg = format!("{err}");
+                if msg.contains("high frequency") || msg.contains("rate limit") {
+                    self.rate_limit_state.lock().await.record_rate_limit(
+                        &format!("etf_groups:{configured_group}"),
+                        std::time::Instant::now(),
+                    );
+                }
+                return Err(err);
+            }
+        };
         let authoritative_member_count = membership.len();
         let unique: HashSet<Security> = membership.into_iter().map(|item| item.security).collect();
         for security in &unique {
