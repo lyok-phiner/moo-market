@@ -7,7 +7,11 @@ use ratatui::{
 
 use crate::{
     api::BasicQuote,
-    tui::{app::App, model::StockDetailLoadState},
+    tui::{
+        app::App,
+        formatter::{format_decimal_2, format_signed_decimal_2, format_signed_percent},
+        model::StockDetailLoadState,
+    },
 };
 
 pub(super) fn render_stock_detail_page(frame: &mut Frame<'_>, app: &App, area: Rect) {
@@ -95,17 +99,17 @@ fn render_stock_detail_quote_summary(
     let price_line = Line::from(vec![
         Span::raw("Last "),
         Span::styled(
-            format_number(quote.cur_price),
+            format_decimal_2(quote.cur_price),
             app.theme().change_style(Some(change)),
         ),
         Span::raw("   Change "),
         Span::styled(
-            format_signed(change),
+            format_signed_decimal_2(change),
             app.theme().change_style(Some(change)),
         ),
         Span::raw("   Change % "),
         Span::styled(
-            change_pct.map_or_else(|| "-".into(), |value| format!("{value:+.2}%")),
+            change_pct.map_or_else(|| "-".into(), format_signed_percent),
             app.theme().change_style(change_pct),
         ),
     ]);
@@ -127,34 +131,18 @@ fn render_stock_detail_session_stats(quote: &BasicQuote) -> (String, String) {
     (
         format!(
             "Open {}   High {}   Low {}   Prev Close {}",
-            format_number(quote.open_price),
-            format_number(quote.high_price),
-            format_number(quote.low_price),
-            format_number(quote.last_close_price),
+            format_decimal_2(quote.open_price),
+            format_decimal_2(quote.high_price),
+            format_decimal_2(quote.low_price),
+            format_decimal_2(quote.last_close_price),
         ),
         format!(
             "Volume {}   Turnover {}   Last Updated {}",
             format_integer(quote.volume),
-            format_number(quote.turnover),
+            format_decimal_2(quote.turnover),
             quote.update_time.as_deref().unwrap_or("-"),
         ),
     )
-}
-
-fn format_number(value: f64) -> String {
-    if value.is_finite() {
-        format!("{value:.2}")
-    } else {
-        "-".into()
-    }
-}
-
-fn format_signed(value: f64) -> String {
-    if value.is_finite() {
-        format!("{value:+.2}")
-    } else {
-        "-".into()
-    }
 }
 
 fn format_integer(value: i64) -> String {

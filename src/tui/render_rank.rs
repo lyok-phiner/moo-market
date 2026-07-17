@@ -8,6 +8,7 @@ use ratatui::{
 use crate::{
     tui::{
         app::App,
+        formatter::format_decimal_2,
         period_rank::{PeriodRankPanelState, RankMovement},
     },
     PeriodRankResult,
@@ -72,7 +73,8 @@ fn render_rows(
                     Span::styled(display_symbol, app.theme().symbol_style()),
                 ]
             })),
-            Cell::from(format_price(entry.current_price)).style(app.theme().primary_text_style()),
+            Cell::from(format_decimal_2(entry.current_price))
+                .style(app.theme().primary_text_style()),
         ])
     });
     let table = Table::new(rows, constraints())
@@ -112,14 +114,6 @@ fn block(app: &App, title: impl Into<String>) -> Block<'static> {
         .title(ratatui::text::Line::from(title.into()).style(app.theme().title_style()))
         .borders(Borders::ALL)
         .border_style(border)
-}
-
-fn format_price(value: f64) -> String {
-    if value.is_finite() {
-        format!("{value:.2}")
-    } else {
-        "-".into()
-    }
 }
 
 fn format_percent(value: f64) -> String {
@@ -248,21 +242,14 @@ mod tests {
     #[test]
     fn values_are_left_aligned() {
         for value in [
-            format_price(f64::NAN),
-            format_price(123.456),
+            format_decimal_2(f64::NAN),
+            format_decimal_2(123.456),
             format_percent(1.5),
             format_percent(-1.5),
             format_movement(RankMovement::New { current: 1 }),
         ] {
             assert!(!value.starts_with(' '));
         }
-    }
-
-    #[test]
-    fn format_price_dash_for_missing() {
-        assert_eq!(format_price(f64::NAN), "-");
-        assert_eq!(format_price(f64::INFINITY), "-");
-        assert_eq!(format_price(f64::NEG_INFINITY), "-");
     }
 
     #[test]

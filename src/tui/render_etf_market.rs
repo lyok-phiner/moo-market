@@ -4,7 +4,7 @@ use ratatui::{
     Frame,
 };
 
-use crate::tui::app::App;
+use crate::tui::{app::App, formatter::format_signed_percent};
 
 pub(super) fn render_etf_market_panel(
     frame: &mut Frame<'_>,
@@ -49,14 +49,10 @@ pub(super) fn render_etf_market_panel(
 
     let visible = inner.height.saturating_sub(1) as usize;
     let table_rows = rows.iter().take(visible).map(|entry| {
-        let cr = if entry.change_rate_f64.is_finite() {
-            entry.change_rate.as_str()
-        } else {
-            "--"
-        };
+        let change_percent = format_signed_percent(entry.change_rate_f64);
         Row::new(vec![
             Cell::from(entry.symbol.as_str()).style(app.theme().symbol_style()),
-            Cell::from(cr).style(app.theme().change_style(Some(entry.change_rate_f64))),
+            Cell::from(change_percent).style(app.theme().change_style(Some(entry.change_rate_f64))),
         ])
     });
     let header = Row::new(vec!["Sym", "Chg%"]).style(app.theme().header_style());

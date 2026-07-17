@@ -27,11 +27,7 @@ pub(super) fn format_symbol(market: &Market, code: &str) -> String {
 }
 
 pub(super) fn format_price(price: f64) -> String {
-    if price.is_finite() {
-        format!("{price:.2}")
-    } else {
-        "-".to_string()
-    }
+    crate::tui::formatter::format_decimal_2(price)
 }
 
 pub(super) fn format_display_price(value: &str) -> String {

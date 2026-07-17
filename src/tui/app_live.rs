@@ -514,8 +514,7 @@ fn format_display_price(value: &str) -> String {
     value
         .parse::<f64>()
         .ok()
-        .filter(|value| value.is_finite())
-        .map(|value| format!("{value:.2}"))
+        .map(crate::tui::formatter::format_decimal_2)
         .unwrap_or_else(|| "-".to_string())
 }
 
