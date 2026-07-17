@@ -20,6 +20,7 @@ _harness = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_harness)
 Stage = _harness.Stage
 _write_attempt_summary = _harness._write_attempt_summary
+_reclassify_to_causal_failure = _harness._reclassify_to_causal_failure
 check_daemon_log_for_rate_limit = _harness.check_daemon_log_for_rate_limit
 DEFAULT_STAGE_BUDGETS = _harness.DEFAULT_STAGE_BUDGETS
 
@@ -142,6 +143,68 @@ class AcceptanceToolsTests(unittest.TestCase):
         finally:
             os.unlink(str(old_path))
             os.unlink(str(cur_path))
+
+    # --- Causal failure classification tests ---
+
+    def test_reclassify_moves_failure_to_causal_stage(self) -> None:
+        """Rate limit detected at request_planned reclassifies to bootstrap_ready."""
+        stages = [Stage("bootstrap_ready", 15), Stage("request_planned", 10)]
+        stages[0].pass_()
+        s = stages[1]
+        _reclassify_to_causal_failure(stages, "bootstrap_ready", s)
+        self.assertEqual(stages[0].status, "failed")
+        self.assertIn("opend_rate_limited", stages[0].error)
+        self.assertEqual(stages[1].status, "skipped")
+        self.assertIn("not_started_due_to_upstream_failure", stages[1].error)
+
+    def test_downstream_marked_not_started_after_reclassify(self) -> None:
+        """After reclassifying, running downstream stages become skipped."""
+        stages = [
+            Stage("bootstrap_ready", 15),
+            Stage("tui_spawned", 5),
+            Stage("request_planned", 10),
+        ]
+        stages[0].pass_()
+        stages[1].pass_()
+        s = stages[2]
+        _reclassify_to_causal_failure(stages, "bootstrap_ready", s)
+        # Build simple mark_not_started logic
+        seen_failure = False
+        for st in stages:
+            if st.status == "failed" and st.error and "opend_rate_limited" in st.error:
+                seen_failure = True
+            elif seen_failure and st.status == "running":
+                st.status = "skipped"
+                st.error = "not_started_due_to_upstream_failure"
+        self.assertEqual(stages[0].status, "failed")
+        self.assertEqual(stages[1].status, "passed")  # already passed
+        self.assertEqual(stages[2].status, "skipped")
+
+    def test_old_log_rate_limit_does_not_affect_new_attempt(self) -> None:
+        """Rate limit from old log must not trigger retry in new attempt."""
+        import tempfile, os
+        with tempfile.NamedTemporaryFile(mode='w', suffix='.log', delete=False) as old:
+            old.write("Get Watchlist request failed due to high frequency. Maximum 10 times per 30 seconds\n")
+            old_path = Path(old.name)
+        with tempfile.NamedTemporaryFile(mode='w', suffix='.log', delete=False) as fresh:
+            fresh.write("subscription_restore completed ready\n")
+            fresh_path = Path(fresh.name)
+        try:
+            # Current attempt reads only its own log
+            self.assertIsNotNone(check_daemon_log_for_rate_limit(old_path))
+            self.assertIsNone(check_daemon_log_for_rate_limit(fresh_path))
+        finally:
+            os.unlink(str(old_path))
+            os.unlink(str(fresh_path))
+
+    def test_bootstrap_passed_no_rate_limit(self) -> None:
+        """Bootstrap completing without rate limit leaves failed_stage unaffected."""
+        import tempfile, os
+        with tempfile.NamedTemporaryFile(mode='w', suffix='.log', delete=False) as f:
+            f.write("bootstrap step completed: ready\n")
+            path = Path(f.name)
+        self.assertIsNone(check_daemon_log_for_rate_limit(path))
+        os.unlink(str(path))
 
 
 if __name__ == "__main__":

@@ -169,6 +169,18 @@ def run_attempt(profile: dict, args: argparse.Namespace, attempt_dir: Path,
 
     stages: list[Stage] = []
     attempt_summary_path = attempt_dir / "attempt-summary.json"
+    causal_stage: str | None = None  # tracks earliest causal failure
+    def mark_not_started_downstream():
+        """Mark all stages after the causal failure as not started."""
+        seen_failure = False
+        for st in stages:
+            if st.status == "failed" and st.error and "opend_rate_limited" in st.error:
+                seen_failure = True
+            elif seen_failure and st.status == "running":
+                st.status = "skipped"
+                st.error = "not_started_due_to_upstream_failure"
+                st.completed_at = now_ms()
+                st.duration_seconds = 0.0
     def add_stage(name: str, b: float | None = None) -> Stage:
         if b is None:
             b = stage_budgets.get(name, 5)
@@ -270,6 +282,11 @@ def run_attempt(profile: dict, args: argparse.Namespace, attempt_dir: Path,
                 raise RuntimeError("RATE_LIMITED")
             s.fail("bootstrap_timeout")
             raise RuntimeError(s.error)
+        # After bootstrap (passed or exhausted), check for rate limit.
+        if check_daemon_log_for_rate_limit(daemon_log):
+            rate_limited = True
+            s.fail("opend_rate_limited")
+            raise RuntimeError("RATE_LIMITED")
 
         # --- tui_spawned ---
         s = add_stage("tui_spawned")
@@ -319,13 +336,17 @@ def run_attempt(profile: dict, args: argparse.Namespace, attempt_dir: Path,
                 break
             if check_daemon_log_for_rate_limit(daemon_log):
                 rate_limited = True
-                s.fail("opend_rate_limited")
+                _reclassify_to_causal_failure(stages, "bootstrap_ready", s)
+                causal_stage = "bootstrap_ready"
+                mark_not_started_downstream()
                 raise RuntimeError("RATE_LIMITED")
             time.sleep(0.2)
         if not found:
             if check_daemon_log_for_rate_limit(daemon_log):
                 rate_limited = True
-                s.fail("opend_rate_limited")
+                _reclassify_to_causal_failure(stages, "bootstrap_ready", s)
+                causal_stage = "bootstrap_ready"
+                mark_not_started_downstream()
                 raise RuntimeError("RATE_LIMITED")
             s.fail("request_planned_not_found")
             raise RuntimeError(s.error)
@@ -440,11 +461,13 @@ def run_attempt(profile: dict, args: argparse.Namespace, attempt_dir: Path,
         error = str(exc)
         if "RATE_LIMITED" in str(exc):
             rate_limited = True
-        _write_attempt_summary(attempt_summary_path, stages, error, time.monotonic() - run_start, attempted_build, rate_limited)
+        _write_attempt_summary(attempt_summary_path, stages, error, time.monotonic() - run_start,
+                               attempted_build, rate_limited, causal_stage)
         raise
     except Exception as exc:
         error = str(exc)
-        _write_attempt_summary(attempt_summary_path, stages, error, time.monotonic() - run_start, attempted_build, rate_limited)
+        _write_attempt_summary(attempt_summary_path, stages, error, time.monotonic() - run_start,
+                               attempted_build, rate_limited, causal_stage)
         raise
     finally:
         if tui and tui.poll() is None:
@@ -486,11 +509,13 @@ def run_attempt(profile: dict, args: argparse.Namespace, attempt_dir: Path,
         else:
             err_class = "stage_failure"
 
+    # If causal_stage is set (rate limit detected downstream), use it.
+    effective_failed = causal_stage or failed_stage
     summary = {
         "passed": False,
         "duration_seconds": round(elapsed, 3),
         "error": error, "error_class": err_class,
-        "failed_stage": failed_stage, "last_completed_stage": last_stage,
+        "failed_stage": effective_failed, "last_completed_stage": last_stage,
         "stages": [st.to_dict() for st in stages],
         "cleanup": cleanup, "rate_limited": rate_limited,
         "build_attempted": attempted_build,
@@ -511,19 +536,42 @@ def run_attempt(profile: dict, args: argparse.Namespace, attempt_dir: Path,
     }
 
 
+def _reclassify_to_causal_failure(stages: list[Stage], causal_name: str,
+                                   downstream: Stage) -> None:
+    """When a downstream stage detects a rate limit, reclassify the
+    failure to the actual causal stage and mark the downstream as skipped.
+    """
+    for st in stages:
+        if st.name == causal_name:
+            st.status = "failed"
+            st.error = "opend_rate_limited"
+            st.completed_at = now_ms()
+            st.duration_seconds = round((st.completed_at - st.started_at) / 1000, 3)
+            break
+    downstream.status = "skipped"
+    downstream.error = "not_started_due_to_upstream_failure"
+    downstream.completed_at = now_ms()
+    downstream.duration_seconds = 0.0
+
+
 def _write_attempt_summary(path: Path, stages: list, error: str | None, elapsed: float,
-                            build_attempted: bool, rate_limited: bool) -> None:
-    """Write attempt summary even on exception path."""
+                            build_attempted: bool, rate_limited: bool,
+                            causal_failure: str | None = None) -> None:
+    """Write attempt summary even on exception path.
+    If causal_failure is set, use it as the authoritative failed_stage
+    and recompute last_completed based on the causal chain.
+    """
     last_completed = None
     for s in reversed(stages):
-        if s.status in ("passed", "skipped"):
+        if s.status == "passed":
             last_completed = s.name
             break
-    failed = None
-    for s in stages:
-        if s.status == "failed":
-            failed = s.name
-            break
+    failed = causal_failure
+    if not failed:
+        for s in stages:
+            if s.status == "failed":
+                failed = s.name
+                break
     err_class = None
     if error:
         if rate_limited or "opend_rate_limited" in (error or ""):
@@ -647,6 +695,16 @@ def main() -> int:
 
     if final_summary is None:
         final_summary = {"passed": False, "error": "unknown failure", "error_class": "unknown"}
+
+    # If final_summary lacks failed_stage but attempt_log has it, copy it.
+    if not final_summary.get("failed_stage") and attempt_log:
+        last_entry = attempt_log[-1]
+        if "result" in last_entry and last_entry["result"]:
+            r = last_entry["result"]
+            final_summary["failed_stage"] = r.get("failed_stage")
+            final_summary["last_completed_stage"] = r.get("last_completed_stage")
+            final_summary["error_class"] = final_summary.get("error_class") or r.get("error_class")
+            final_summary["error"] = final_summary.get("error") or r.get("error")
 
     # Copy last attempt's diagnostics to top-level artifacts.
     if attempt_log:
