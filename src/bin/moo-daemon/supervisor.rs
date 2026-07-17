@@ -2,7 +2,7 @@ use std::{sync::Arc, time::Duration};
 
 use moo::{
     daemon::{
-        bounded_error, retry_delay, OpenDConnectionState, OpenDConnectionStatus,
+        bounded_error, retry_delay_with_jitter, OpenDConnectionState, OpenDConnectionStatus,
         SupervisedOpendClient,
     },
     DaemonRuntimeConfig, DaemonService, MooClient, MooConfig, Security,
@@ -44,6 +44,7 @@ pub(super) async fn run_opend_supervisor(
                 generation,
             })
             .await;
+        let attempt_started = std::time::Instant::now();
         tracing::info!(attempt, generation, "OpenD connection attempt started");
         let connected = match MooClient::connect(opend_config.clone()).await {
             Ok(client) => match client.init_connect().await {
@@ -75,6 +76,7 @@ pub(super) async fn run_opend_supervisor(
                 generation,
                 server_version = ?init.server_version,
                 protocol_version = ?init.raw_proto_version,
+                connect_duration_ms = attempt_started.elapsed().as_millis(),
                 "OpenD connection established"
             );
             run_generation_bootstrap(&service, &runtime_config, &core_symbols, generation).await;
@@ -103,7 +105,7 @@ pub(super) async fn run_opend_supervisor(
             }
             continue;
         }
-        let delay = retry_delay(initial, maximum, attempt);
+        let delay = retry_delay_with_jitter(initial, maximum, attempt, generation);
         let retry_at = std::time::SystemTime::now() + delay;
         service
             .set_opend_status(OpenDConnectionStatus {

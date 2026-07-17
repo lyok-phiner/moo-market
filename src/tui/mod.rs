@@ -29,6 +29,11 @@ pub mod relative_strength;
 pub mod render;
 pub mod render_selected_detail;
 mod reorder_worker;
+mod startup;
+#[doc(hidden)]
+pub mod startup_test_support {
+    pub use super::startup::retry_delay;
+}
 pub mod status_arbitration;
 pub mod theme;
 pub mod us_industry_monitor;

@@ -87,12 +87,19 @@ fn main() {
             "pub mod {module} {{ #![allow(clippy::empty_docs, clippy::tabs_in_doc_comments)] include!(concat!(env!(\"OUT_DIR\"), \"/{file}\")); }}\n"
         ));
     }
-    fs::write(generated_mod, mod_file).expect("write generated module list");
+    write_if_changed(&generated_mod, mod_file.as_bytes());
 
     let protos: Vec<PathBuf> = wanted.iter().map(|name| proto_dir.join(name)).collect();
     prost_build::Config::new()
         .compile_protos(&protos, &[proto_dir])
         .expect("compile OpenD protos");
+}
+
+fn write_if_changed(path: &std::path::Path, content: &[u8]) {
+    if fs::read(path).ok().as_deref() == Some(content) {
+        return;
+    }
+    fs::write(path, content).expect("write generated module list");
 }
 
 fn emit_build_metadata() {
@@ -104,10 +111,14 @@ fn emit_build_metadata() {
         .and_then(|output| String::from_utf8(output.stdout).ok())
         .map(|value| value.trim().to_string())
         .unwrap_or_else(|| "unknown".into());
-    let timestamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|value| value.as_secs().to_string())
-        .unwrap_or_else(|_| "unknown".into());
+    let timestamp = std::process::Command::new("git")
+        .args(["show", "-s", "--format=%ct", "HEAD"])
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .and_then(|output| String::from_utf8(output.stdout).ok())
+        .map(|value| value.trim().to_string())
+        .unwrap_or_else(|| "unknown".into());
     println!("cargo:rustc-env=MOO_BUILD_COMMIT={commit}");
     println!("cargo:rustc-env=MOO_BUILD_TIMESTAMP={timestamp}");
     println!("cargo:rerun-if-changed=.git/HEAD");

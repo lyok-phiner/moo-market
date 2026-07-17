@@ -32,7 +32,9 @@ impl App {
             Action::Quit => true,
             Action::Back => false,
             Action::Reload => {
-                self.reload();
+                self.startup_retry_attempt = 0;
+                self.startup_retry_at = None;
+                self.load_initial();
                 false
             }
             Action::RefreshConfiguredMembership => {

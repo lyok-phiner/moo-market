@@ -47,7 +47,8 @@ pub use lifecycle_config::{
 };
 pub use lifecycle_socket::{cleanup_socket_path, prepare_socket_path};
 pub use opend_connection::{
-    bounded_error, retry_delay, OpenDConnectionState, OpenDConnectionStatus, SupervisedOpendClient,
+    bounded_error, retry_delay, retry_delay_with_jitter, OpenDConnectionState,
+    OpenDConnectionStatus, SupervisedOpendClient,
 };
 pub use service::{
     DaemonEvent, DaemonQuoteClient, DaemonService, DaemonWatchlistClient, FeedOwnership,

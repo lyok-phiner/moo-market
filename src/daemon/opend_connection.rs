@@ -115,6 +115,24 @@ pub fn retry_delay(
     initial.saturating_mul(1_u32 << shift).min(maximum)
 }
 
+/// Add bounded deterministic jitter without an external RNG dependency.
+/// The generation/attempt mix spreads simultaneously starting daemons while
+/// retaining deterministic tests and never exceeding the configured maximum.
+pub fn retry_delay_with_jitter(
+    initial: std::time::Duration,
+    maximum: std::time::Duration,
+    attempt: u32,
+    generation: u64,
+) -> std::time::Duration {
+    let base = retry_delay(initial, maximum, attempt);
+    let mix = generation
+        .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        .wrapping_add(u64::from(attempt).wrapping_mul(0xBF58_476D_1CE4_E5B9));
+    let jitter_percent = 5 + (mix % 16) as u32;
+    let jitter = base.saturating_mul(jitter_percent) / 100;
+    base.saturating_add(jitter).min(maximum)
+}
+
 pub fn bounded_error(error: &MooError) -> String {
     let value = error.to_string();
     const LIMIT: usize = 240;
@@ -137,6 +155,18 @@ mod tests {
         assert_eq!(retry_delay(initial, maximum, 2).as_secs(), 2);
         assert_eq!(retry_delay(initial, maximum, 5).as_secs(), 16);
         assert_eq!(retry_delay(initial, maximum, 20).as_secs(), 30);
+    }
+
+    #[test]
+    fn jittered_retry_is_bounded_and_varies_by_attempt() {
+        let initial = std::time::Duration::from_secs(1);
+        let maximum = std::time::Duration::from_secs(30);
+        let first = retry_delay_with_jitter(initial, maximum, 1, 0);
+        let second = retry_delay_with_jitter(initial, maximum, 2, 0);
+        assert!(first >= initial && first <= std::time::Duration::from_millis(1_200));
+        assert!(second >= std::time::Duration::from_secs(2));
+        assert!(second <= std::time::Duration::from_millis(2_400));
+        assert_eq!(retry_delay_with_jitter(initial, maximum, 20, 9), maximum);
     }
 
     #[test]

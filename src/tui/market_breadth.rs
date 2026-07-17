@@ -73,19 +73,22 @@ impl MarketBreadthWorkflow {
         }
         self.refresh_in_flight = true;
         let now = Instant::now();
+        self.apply_refresh_result(client.load_market_breadth(), now);
+    }
 
-        match client.load_market_breadth() {
+    pub(crate) fn apply_refresh_result(
+        &mut self,
+        result: Result<MarketBreadthSnapshot, String>,
+        now: Instant,
+    ) {
+        match result {
             Ok(snapshot) => {
-                // Success resets failure count and goes to Ready
                 self.consecutive_failures = 0;
                 self.state = MarketBreadthState::Ready(snapshot);
                 self.update_received_at_label();
             }
-            Err(error) => {
-                self.handle_refresh_error(error);
-            }
+            Err(error) => self.handle_refresh_error(error),
         }
-
         self.refresh_in_flight = false;
         self.next_refresh_at = Some(now + BREADTH_REFRESH_INTERVAL);
     }

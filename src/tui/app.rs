@@ -23,6 +23,7 @@ use super::{
     },
     render,
     reorder_worker::{PendingReorder, ReorderCommand, ReorderOutcome},
+    startup::{StartupEvent, StartupWorker},
     status_arbitration::{StatusArbitrator, UiMessageSeverity, UiMessageSource},
     theme::TuiTheme,
     us_industry_monitor::{IndustryMonitorState, IndustryMonitorWorkflow},
@@ -105,6 +106,12 @@ pub struct App {
     current_group: Option<String>,
     group_picker: Option<GroupPickerState>,
     state: ScreenState,
+    process_started_at: Instant,
+    first_frame_recorded: bool,
+    startup_generation: u64,
+    startup_worker: Option<StartupWorker>,
+    startup_retry_attempt: u32,
+    startup_retry_at: Option<Instant>,
     manual_add_input: Option<String>,
     manual_add_restore_focus: Option<MainPanelFocus>,
     live_updates: Option<TuiLiveUpdates>,
@@ -256,36 +263,112 @@ impl App {
         }
     }
     pub fn load_initial(&mut self) {
-        self.reload();
-        self.refresh_period_rank_now();
-        self.refresh_market_breadth_now();
-        self.refresh_us_industry_now();
-        self.refresh_membership(crate::tui::watchlist_membership::MembershipRefreshReason::Startup);
-        self.load_etf_membership();
+        self.startup_generation = self.startup_generation.wrapping_add(1).max(1);
+        self.state = ScreenState::Loading;
+        self.startup_worker = Some(StartupWorker::start(
+            self.startup_generation,
+            self.client.clone(),
+            self.current_group.clone(),
+        ));
         self.revalidate_benchmark_config();
+        self.startup_retry_at = None;
+        tracing::info!(
+            generation = self.startup_generation,
+            attempt = self.startup_retry_attempt.saturating_add(1),
+            elapsed_ms = self.process_started_at.elapsed().as_millis(),
+            wait_kind = "background_ipc_wait",
+            "TUI startup tasks scheduled"
+        );
     }
 
-    fn load_etf_membership(&mut self) {
-        if !self.etf_market.members.is_empty() {
-            return;
-        }
-        let group = Some("ETF".to_string());
-        match self.client.load_watchlist_membership(group) {
-            Ok(result) => {
-                let mut members = Vec::new();
-                for group_view in &result.watchlist.groups {
-                    for sv in &group_view.symbols {
-                        members.push(sv.symbol.clone());
+    fn drain_startup_events(&mut self) -> bool {
+        let mut changed = false;
+        let mut events = Vec::new();
+        if let Some(worker) = &self.startup_worker {
+            if worker.generation() != self.startup_generation {
+                return false;
+            }
+            loop {
+                match worker.try_recv() {
+                    Ok(event) => events.push(event),
+                    Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        events.push(StartupEvent::Complete);
+                        break;
                     }
                 }
-                self.etf_market.members = members;
-                self.etf_market.loading = false;
-            }
-            Err(e) => {
-                self.etf_market.error = Some(e);
-                self.etf_market.loading = false;
             }
         }
+        for event in events {
+            changed = true;
+            match event {
+                StartupEvent::Membership(result) => {
+                    let result = *result;
+                    let failed = result.is_err();
+                    self.apply_membership_result(result, self.current_group.clone());
+                    if failed {
+                        self.startup_retry_attempt = self.startup_retry_attempt.saturating_add(1);
+                        let delay = crate::tui::startup::retry_delay(self.startup_retry_attempt);
+                        self.startup_retry_at = Some(Instant::now() + delay);
+                        tracing::warn!(
+                            attempt = self.startup_retry_attempt,
+                            delay_ms = delay.as_millis(),
+                            failure_category = "transient_daemon_ipc",
+                            "TUI startup retry scheduled"
+                        );
+                    } else {
+                        self.startup_retry_attempt = 0;
+                        self.startup_retry_at = None;
+                        self.refresh_membership(
+                            crate::tui::watchlist_membership::MembershipRefreshReason::Startup,
+                        );
+                    }
+                }
+                StartupEvent::Rank(result) => {
+                    let now = Instant::now();
+                    match result {
+                        Ok(result) => self.commit_period_rank_success(result, now),
+                        Err(error) => self.period_rank.record_error(error),
+                    }
+                    self.period_rank_next_refresh_at = Some(now + RANK_REFRESH_INTERVAL);
+                }
+                StartupEvent::Breadth(result) => {
+                    self.market_breadth
+                        .apply_refresh_result(result, Instant::now());
+                }
+                StartupEvent::Industry(result) => {
+                    let now = Instant::now();
+                    match result {
+                        Ok(result) => {
+                            self.us_industry_monitor.record_success(result, now);
+                        }
+                        Err(error) => {
+                            self.us_industry_monitor.record_error(error, now);
+                        }
+                    }
+                }
+                StartupEvent::EtfMembership(result) => {
+                    match result {
+                        Ok(members) => {
+                            self.etf_market.members = members;
+                            self.etf_market.error = None;
+                        }
+                        Err(error) => self.etf_market.error = Some(error),
+                    }
+                    self.etf_market.loading = false;
+                }
+                StartupEvent::Complete => self.startup_worker = None,
+            }
+        }
+        if self.startup_worker.is_none()
+            && self
+                .startup_retry_at
+                .is_some_and(|deadline| Instant::now() >= deadline)
+        {
+            self.load_initial();
+            changed = true;
+        }
+        changed
     }
     /// Set the parsed benchmark config and re-validate.
     /// If conversion fails, status becomes Invalid with typed errors.
@@ -570,10 +653,23 @@ impl App {
     }
 
     pub fn run<B: Backend>(&mut self, terminal: &mut Terminal<B>) -> ::std::io::Result<()> {
+        terminal.draw(|frame| render::draw(frame, self))?;
+        self.first_frame_recorded = true;
+        crate::tui::startup::record_timing(
+            "first_frame_ready",
+            self.process_started_at,
+            "synchronous_terminal_setup",
+        );
+        tracing::info!(
+            elapsed_ms = self.process_started_at.elapsed().as_millis(),
+            wait_kind = "synchronous_terminal_setup",
+            "TUI first frame ready"
+        );
         self.load_initial();
         loop {
             self.sync_status_to_last_error(Instant::now());
             self.clear_expired_status(Instant::now());
+            self.drain_startup_events();
             self.drain_membership_refresh();
             self.drain_group_activation();
             self.drain_live_updates();

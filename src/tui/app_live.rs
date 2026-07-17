@@ -200,6 +200,11 @@ impl App {
     pub fn apply_live_update(&mut self, update: TuiLiveUpdate) -> bool {
         match update {
             TuiLiveUpdate::Connected => {
+                crate::tui::startup::record_timing(
+                    "daemon_live_connected",
+                    self.process_started_at,
+                    "background_ipc_wait",
+                );
                 let recovered = self
                     .live_event_diagnostics
                     .snapshot_at(Instant::now())
@@ -228,6 +233,18 @@ impl App {
             }
             TuiLiveUpdate::InitialSymbolView(view) => {
                 let now = Instant::now();
+                if self
+                    .live_event_diagnostics
+                    .snapshot_at(now)
+                    .total_symbol_updates
+                    == 0
+                {
+                    crate::tui::startup::record_timing(
+                        "first_live_quote",
+                        self.process_started_at,
+                        "background_event_wait",
+                    );
+                }
                 self.live_event_diagnostics.record_symbol_view(&view, now);
                 if self.membership_view(&view.symbol)
                     == crate::tui::watchlist_membership::MembershipView::Member
@@ -238,6 +255,18 @@ impl App {
             }
             TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(view)) => {
                 let now = Instant::now();
+                if self
+                    .live_event_diagnostics
+                    .snapshot_at(now)
+                    .total_symbol_updates
+                    == 0
+                {
+                    crate::tui::startup::record_timing(
+                        "first_live_quote",
+                        self.process_started_at,
+                        "background_event_wait",
+                    );
+                }
                 self.live_event_diagnostics.record_symbol_view(&view, now);
                 if self.membership_view(&view.symbol)
                     == crate::tui::watchlist_membership::MembershipView::Member

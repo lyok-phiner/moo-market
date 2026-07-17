@@ -139,6 +139,10 @@ fn parse_flags(flags: &[&str]) -> Result<Option<TuiLaunchOptions>, String> {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
+    let process_started = std::time::Instant::now();
+    if std::env::var_os("MOO_STARTUP_TIMING").is_some() {
+        eprintln!("MOO_STARTUP stage=process_start elapsed_ms=0 wait_kind=synchronous");
+    }
     // Check for --help first (must not read preferences)
     if std::env::args().any(|a| a == "--help") {
         print_usage();
@@ -162,6 +166,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
 
     let app_config = moo::load_app_config()?;
+    if std::env::var_os("MOO_STARTUP_TIMING").is_some() {
+        eprintln!(
+            "MOO_STARTUP stage=config_loaded elapsed_ms={} wait_kind=synchronous_file_io",
+            process_started.elapsed().as_millis()
+        );
+    }
 
     // Load preferences
     let prefs_path = resolve_prefs_path();
@@ -184,12 +194,24 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some(path) => TuiIpcClient::new(path.clone()),
         None => TuiIpcClient::default(),
     };
+    if std::env::var_os("MOO_STARTUP_TIMING").is_some() {
+        eprintln!(
+            "MOO_STARTUP stage=ipc_client_created elapsed_ms={} wait_kind=synchronous",
+            process_started.elapsed().as_millis()
+        );
+    }
 
     enable_raw_mode()?;
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen)?;
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
+    if std::env::var_os("MOO_STARTUP_TIMING").is_some() {
+        eprintln!(
+            "MOO_STARTUP stage=terminal_ready elapsed_ms={} wait_kind=synchronous_terminal_setup",
+            process_started.elapsed().as_millis()
+        );
+    }
 
     let mut app = App::with_benchmark_timeout(
         client,
