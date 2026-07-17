@@ -1380,6 +1380,32 @@ mod cache_tests {
     }
 
     #[test]
+    fn loading_cached_benchmark_not_in_to_request() {
+        let mut cache = BenchmarkSeriesCache::default();
+        cache.mark_loading(&qqq());
+        let mut required = std::collections::BTreeSet::new();
+        required.insert(qqq());
+        let diff = cache.compute_request_diff(&required);
+        assert!(
+            diff.already_loading.contains(&qqq()),
+            "Loading entry must be in already_loading, not to_request"
+        );
+        assert!(!diff.to_request.contains(&qqq()));
+    }
+
+    #[test]
+    fn loading_cibr_cached_not_in_to_request() {
+        let mut cache = BenchmarkSeriesCache::default();
+        let cibr = Security::new(Market::Us, "CIBR");
+        cache.mark_loading(&cibr);
+        let mut required = std::collections::BTreeSet::new();
+        required.insert(cibr.clone());
+        let diff = cache.compute_request_diff(&required);
+        assert!(diff.already_loading.contains(&cibr));
+        assert!(!diff.to_request.contains(&cibr));
+    }
+
+    #[test]
     fn ready_cached_benchmark_not_in_to_request() {
         let mut cache = BenchmarkSeriesCache::default();
         cache.entries.insert(

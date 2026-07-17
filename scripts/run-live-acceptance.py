@@ -16,7 +16,7 @@ import threading
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "testing"))
-from acceptance_lib import ROOT, file_metadata, load_profile, read_jsonl, select as select_events, validate_diagnostics, write_json
+from acceptance_lib import ROOT, file_metadata, load_profile, read_jsonl, select as select_events, validate_diagnostics, write_json, generate_config
 
 
 def refuse_unowned(paths: list[Path]) -> None:
@@ -110,6 +110,11 @@ def main() -> int:
     validation_path = artifacts / "validation.json"
     owned_files = [socket_path, tui_diag, daemon_diag, state_path]
     refuse_unowned(owned_files)
+
+    # Generate config if profile specifies overrides.
+    config_path = generate_config(profile, artifacts)
+    if config_path is not None:
+        args.config_path = str(config_path)
 
     commands: list[dict] = []
     started_all = time.monotonic()

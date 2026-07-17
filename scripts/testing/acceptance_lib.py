@@ -195,6 +195,29 @@ def write_json(path: Path, value: Any) -> None:
     path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n")
 
 
+def generate_config(profile: dict, artifacts_dir: Path) -> Path | None:
+    """If the profile contains a 'config_overrides' key, generate a temporary
+    TOML config at artifacts_dir/config.toml and return its path."""
+    overrides = profile.get("config_overrides")
+    if not overrides:
+        return None
+    path = artifacts_dir / "config.toml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines = ["[indicators]", "[indicators.relative_strength]"]
+    default_bench = overrides.get("default_benchmark")
+    if default_bench:
+        lines.append(f'benchmark = "{default_bench}"')
+    else:
+        lines.append('benchmark = "US.QQQ"')
+    bench_overrides = overrides.get("benchmark_overrides", {})
+    if bench_overrides:
+        lines.append("[indicators.relative_strength.benchmark_overrides]")
+        for subject, bench in bench_overrides.items():
+            lines.append(f'"{subject}" = "{bench}"')
+    path.write_text("\n".join(lines) + "\n")
+    return path
+
+
 def terminate_process_group(pid: int, grace_seconds: float = 5.0) -> str:
     import signal
     try:

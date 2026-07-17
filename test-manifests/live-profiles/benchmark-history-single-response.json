@@ -1,0 +1,33 @@
+{
+  "name": "benchmark-history-single-response",
+  "gate": {"source": "tui", "event": "ResponseReceived", "security": "US.CIBR", "count": 1},
+  "counts": [
+    {"source": "tui", "event": "ResponseAccepted", "security": "US.CIBR", "count": 1},
+    {"source": "daemon", "event": "DaemonRequestReceived", "security": "US.CIBR", "count": 1}
+  ],
+  "selectors": {
+    "accepted": {"source": "tui", "event": "ResponseAccepted", "security": "US.CIBR"},
+    "received": {"source": "daemon", "event": "DaemonRequestReceived", "security": "US.CIBR"},
+    "response": {"source": "tui", "event": "ResponseReceived", "security": "US.CIBR"}
+  },
+  "equalities": [
+    {"left": "accepted.bar_count", "right": "response.bar_count"}
+  ],
+  "no_duplicates": [
+    {"source": "daemon", "event": "DaemonRequestReceived", "security": "US.CIBR"}
+  ],
+  "legal_cache_transitions": [["Loading", "Ready"], ["Loading", "Error"]],
+  "ordered": [
+    {"source": "tui", "events": [
+      {"event": "RequestIssued", "security": "US.CIBR"},
+      {"event": "ResponseReceived", "security": "US.CIBR"},
+      {"event": "ResponseAccepted", "security": "US.CIBR"}
+    ]}
+  ],
+  "config_overrides": {
+    "default_benchmark": "US.CIBR"
+  },
+  "security": "US.CIBR",
+  "timeout": 120,
+  "cooldown": 5
+}
