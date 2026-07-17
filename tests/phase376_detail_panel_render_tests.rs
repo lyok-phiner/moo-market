@@ -44,6 +44,7 @@ fn status() -> moo::DaemonStatus {
         }),
         diagnostics: moo::daemon::DaemonDiagnosticsStatus::default(),
         last_refresh: moo::RefreshStatus::NotRun,
+        rate_limit_status: vec![],
     }
 }
 

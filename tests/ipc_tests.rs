@@ -352,6 +352,7 @@ fn ipc_message_variants_serialize() {
                     ..Default::default()
                 },
                 last_refresh: moo::daemon::service::RefreshStatus::NotRun,
+                rate_limit_status: vec![],
             },
         }),
         IpcMessage::Response(IpcResponse::WatchlistSnapshot {
@@ -584,6 +585,7 @@ fn ipc_event_json_roundtrip_status_changed() {
             ..Default::default()
         },
         last_refresh: moo::daemon::service::RefreshStatus::NotRun,
+        rate_limit_status: vec![],
     };
     let event = IpcMessage::Event(IpcEvent::StatusChanged(status));
     let json = serde_json::to_string(&event).unwrap();
@@ -707,6 +709,7 @@ fn existing_request_response_ipc_roundtrip_with_event_variant() {
             ..Default::default()
         },
         last_refresh: moo::daemon::service::RefreshStatus::NotRun,
+        rate_limit_status: vec![],
     };
     let response = IpcMessage::Response(IpcResponse::Status {
         request_id: Some(1),
@@ -808,6 +811,7 @@ fn daemon_status_roundtrip_with_startup_feed_not_run() {
             ..Default::default()
         },
         last_refresh: moo::daemon::service::RefreshStatus::NotRun,
+        rate_limit_status: vec![],
     };
     let json = serde_json::to_string(&status).unwrap();
     let decoded: moo::DaemonStatus = serde_json::from_str(&json).unwrap();
@@ -868,6 +872,7 @@ fn daemon_status_roundtrip_with_diagnostics() {
             ..Default::default()
         },
         last_refresh: moo::daemon::service::RefreshStatus::NotRun,
+        rate_limit_status: vec![],
     };
     let json = serde_json::to_string(&status).unwrap();
     let decoded: moo::DaemonStatus = serde_json::from_str(&json).unwrap();
@@ -1012,6 +1017,7 @@ fn daemon_status_roundtrip_with_last_refresh() {
                 },
             },
         ),
+        rate_limit_status: vec![],
     };
     let json = serde_json::to_string(&status).unwrap();
     let decoded: moo::DaemonStatus = serde_json::from_str(&json).unwrap();

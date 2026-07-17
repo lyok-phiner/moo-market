@@ -1120,6 +1120,7 @@ fn ipc_status_request_response_serializes() {
                 ..Default::default()
             },
             last_refresh: moo::daemon::service::RefreshStatus::NotRun,
+            rate_limit_status: vec![],
         },
     });
     let decoded = codec.decode(&codec.encode(&response).unwrap()).unwrap();

@@ -3,46 +3,67 @@ Single-Flight Proof (Phase 468A2)
 
 ## Design
 
-The `RateLimitState` enforces single-flight semantics via the `in_flight` flag:
+The `RateLimitState` enforces single-flight semantics via the `in_flight` flag.
 
-1. `try_acquire_flight(group, now)`:
-   - If `retry_eligible_at` is set and `now < retry_eligible_at`, returns false
-     (still rate-limited)
-   - If `in_flight == true`, returns false (concurrent caller already in-flight)
-   - Otherwise sets `in_flight = true` and returns true
+### Algorithm
 
-2. After the request completes:
-   - `complete_request(group, now, false)` — success: clears entry (removes
-     from map)
-   - `complete_request(group, now, true)` — rate-limited again: records new
-     rate-limit, sets in_flight = false
-   - `release_flight(group)` — error (non-rate-limit): clears in_flight flag
+```
+try_acquire_flight(group, now):
+  let entry = groups[group]
+  if entry.retry_eligible_at is Some AND now < retry_eligible_at:
+    return false           # still in quiet window
+  if entry.in_flight:
+    return false           # concurrent caller already dispatched
+  entry.in_flight = true
+  return true              # caller may proceed with remote request
 
-## Proven by Tests
+complete_request(group, now, was_rate_limited):
+  if was_rate_limited:
+    record_rate_limit(group, now)     # extends quiet window
+  else:
+    groups.remove(group)              # successful retry clears state
 
-- `two_concurrent_callers_single_flight`:
-  1. t0: record_rate_limit
-  2. eligible: first caller acquires flight (true)
-  3. eligible: second caller is denied (false)
-  4. First caller completes with success
-  5. State is cleared entirely
+release_flight(group):
+  entry.in_flight = false             # non-rate-limit error
+```
 
-- `concurrent_acquire_second_denied` (inline test):
-  Same pattern without fake clock.
+### Concurrent Callers Behavior
 
-## No Concurrent Duplicate Retry
+| Scenario | Concurrent Callers (N) | Actual Remote Requests | Result |
+|---|---|---|---|
+| Before eligibility | N=1,2,3... | 0 | All get RateLimited error |
+| At eligibility, first caller | N=1 | 1 | One remote request dispatched |
+| At eligibility, concurrent | N=2 | 1 | First acquires flight, second denied |
+| After eligibility | N=1 | 1 | One remote request dispatched |
+| Successful retry | N=1 | 1 | State cleared entirely |
+| Rate-limited retry | N=1 | 1 | New quiet window set |
 
-At the service level:
+## Test: `two_concurrent_callers_single_flight` (fake clock)
 
-    let acquired = state.try_acquire_flight(group, now);
-    if !acquired {
-        return Err(MooError::RateLimited("...single-flight..."));
-    }
+```
+t0 = Instant::now()
+record_rate_limit("test_group", t0)
+eligible = t0 + 31s
 
-The second caller immediately gets a typed error without touching OpenD.
+// First caller:
+assert!(state.try_acquire_flight("test_group", eligible))   // ✅ acquires flight
+assert!(state.is_in_flight("test_group"))                     // ✅ in_flight = true
 
-## Edge Cases
+// Second concurrent caller:
+assert!(!state.try_acquire_flight("test_group", eligible))   // ✅ denied (single-flight)
 
-- Unknown group (no rate-limit state): `try_acquire_flight` returns `true`
-  (always allowed, no single-flight guard)
-- `release_flight` on nonexistent group: no-op (safe)
+// First caller completes (successful retry):
+state.complete_request("test_group", eligible, false)         // ✅ state cleared
+
+// State is clean:
+assert!(!state.is_rate_limited("test_group", eligible))
+assert!(!state.is_in_flight("test_group"))
+```
+
+Concurrent callers = 2, actual remote requests = 1 ✅
+
+## Additional Proof
+
+- `test_concurrent_acquire_second_denied` (inline test): same pattern without fake clock
+- `test_release_flight_allows_next`: after release, new acquisition succeeds
+- Service code: second caller gets `Err(MooError::RateLimited("...single-flight..."))`
