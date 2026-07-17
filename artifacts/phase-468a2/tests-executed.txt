@@ -1,0 +1,26 @@
+Tests Executed (Phase 468A2)
+============================
+
+## Library Unit Tests
+
+Command: `cargo test --lib`
+
+Results: 659 passed, 0 failed, 0 ignored
+
+Includes:
+- 649 existing library tests (unchanged, all pass)
+- 10 new deterministic rate-limit state tests (all pass)
+
+## Focused Test Modules
+
+1. `daemon::rate_limit_state::tests` — 15 inline tests
+2. `daemon::rate_limit_state::deterministic_tests` — 10 table-driven fake-clock tests
+3. `opend::rate_limit::rate_limit_tests` — 12 existing rate-limit policy tests
+4. `daemon::watchlist::watchlist_tests` — 11 existing watchlist tests
+5. `daemon::service_etf_bootstrap::tests` — 2 existing ETF bootstrap tests
+
+## Other Checks
+
+- `cargo fmt --check` — clean
+- `cargo clippy --lib -- -D warnings` — clean
+- `git diff --check` — clean

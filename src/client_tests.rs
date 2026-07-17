@@ -44,6 +44,7 @@ fn spawn_fake_ipc_server(socket_path: &str, ready: Arc<AtomicBool>) -> thread::J
                         ..Default::default()
                     },
                     last_refresh: crate::daemon::service::RefreshStatus::NotRun,
+                    rate_limit_status: vec![],
                 },
             });
             let bytes = codec.encode(&resp).unwrap();

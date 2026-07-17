@@ -102,9 +102,21 @@ impl DaemonService {
     ) -> Result<crate::GetWatchlistGroupsResult, MooError> {
         // Check rate-limit state for group-discovery (3222) requests.
         let group_key = format!("watchlist_groups:{filter:?}");
-        {
-            let state = self.rate_limit_state.lock().await;
-            if state.is_rate_limited(&group_key, std::time::Instant::now()) {
+        let now = std::time::Instant::now();
+        let connection_id = self.opend_status().await.generation;
+
+        // Phase 1: check eligibility and acquire single-flight slot.
+        let acquired = {
+            let mut state = self.rate_limit_state.lock().await;
+            let snapshot = crate::daemon::request_timeline::RateLimitStateSnapshot::from_state(
+                &state, &group_key, now,
+            );
+            if snapshot.is_rate_limited {
+                // Local rate-limited rejection; emit timeline event.
+                self.request_timeline
+                    .lock()
+                    .await
+                    .record_local_rate_limited(3222, &group_key, snapshot, connection_id, None);
                 tracing::warn!(
                     filter = ?filter,
                     "fetch_watchlist_groups_from_opend blocked by active rate limit"
@@ -113,16 +125,72 @@ impl DaemonService {
                     "GetUserSecurityGroup rate-limited; retry after quiet window".to_string(),
                 ));
             }
+            state.try_acquire_flight(&group_key, now)
+        };
+
+        if !acquired {
+            // Another caller is already performing the retry.
+            return Err(MooError::RateLimited(
+                "GetUserSecurityGroup retry already in-flight; single-flight".to_string(),
+            ));
         }
+
         let result = self.client.get_watchlist_groups(filter).await;
+        let now_after = std::time::Instant::now();
+
         if let Err(ref err) = result {
             let msg = format!("{err}");
-            if msg.contains("high frequency") || msg.contains("rate limit") {
+            let was_rate_limited = msg.contains("high frequency") || msg.contains("rate limit");
+
+            // Emit timeline event for the remote request (success or failure).
+            {
+                let state = self.rate_limit_state.lock().await;
+                let snapshot = crate::daemon::request_timeline::RateLimitStateSnapshot::from_state(
+                    &state, &group_key, now_after,
+                );
+                self.request_timeline.lock().await.record_remote_request(
+                    3222,
+                    &group_key,
+                    connection_id,
+                    None,
+                    snapshot,
+                    msg.clone(),
+                    state.retry_eligible_at(&group_key),
+                );
+            }
+
+            if was_rate_limited {
                 self.rate_limit_state
                     .lock()
                     .await
-                    .record_rate_limit(&group_key, std::time::Instant::now());
+                    .complete_request(&group_key, now_after, true);
+            } else {
+                self.rate_limit_state
+                    .lock()
+                    .await
+                    .release_flight(&group_key);
             }
+        } else {
+            // Success: emit timeline event and clear state.
+            {
+                let state = self.rate_limit_state.lock().await;
+                let snapshot = crate::daemon::request_timeline::RateLimitStateSnapshot::from_state(
+                    &state, &group_key, now_after,
+                );
+                self.request_timeline.lock().await.record_remote_request(
+                    3222,
+                    &group_key,
+                    connection_id,
+                    None,
+                    snapshot,
+                    "ok".to_string(),
+                    None,
+                );
+            }
+            self.rate_limit_state
+                .lock()
+                .await
+                .complete_request(&group_key, now_after, false);
         }
         result
     }
@@ -146,13 +214,36 @@ impl DaemonService {
                 cache_hit = true,
                 "get_watchlist_securities_from_opend cache hit"
             );
+            // Emit local cache hit event.
+            self.request_timeline
+                .lock()
+                .await
+                .record_local_cache_hit(3213, group_name.as_str());
             return Ok(cached);
         }
-        // Check if this group is currently rate-limited (with timing).
-        {
-            let state = self.rate_limit_state.lock().await;
-            let now = std::time::Instant::now();
-            if state.is_rate_limited(group_name.as_str(), now) {
+
+        // Phase 1: check eligibility and acquire single-flight slot.
+        let now = std::time::Instant::now();
+        let connection_id = self.opend_status().await.generation;
+        let acquired = {
+            let mut state = self.rate_limit_state.lock().await;
+            let snapshot = crate::daemon::request_timeline::RateLimitStateSnapshot::from_state(
+                &state,
+                group_name.as_str(),
+                now,
+            );
+            if snapshot.is_rate_limited {
+                // Local rate-limited rejection; emit timeline event.
+                self.request_timeline
+                    .lock()
+                    .await
+                    .record_local_rate_limited(
+                        3213,
+                        group_name.as_str(),
+                        snapshot,
+                        connection_id,
+                        None,
+                    );
                 tracing::warn!(
                     group_name = group_name.as_str(),
                     "get_watchlist_securities_from_opend blocked by active rate limit"
@@ -161,11 +252,22 @@ impl DaemonService {
                     "GetUserSecurity rate-limited; retry after quiet window".to_string(),
                 ));
             }
+            state.try_acquire_flight(group_name.as_str(), now)
+        };
+
+        if !acquired {
+            // Another caller is already performing the retry.
+            return Err(MooError::RateLimited(
+                "GetUserSecurity retry already in-flight; single-flight".to_string(),
+            ));
         }
+
         let result = self
             .client
             .get_watchlist_securities(group_name.clone())
             .await;
+        let now_after = std::time::Instant::now();
+
         match &result {
             Ok(ref r) => {
                 self.inner
@@ -176,14 +278,67 @@ impl DaemonService {
                         group_name.as_str().to_string(),
                         crate::daemon::watchlist_cache::GroupMembershipCacheEntry::new(r.clone()),
                     );
+                // Emit timeline event for successful remote request.
+                {
+                    let state = self.rate_limit_state.lock().await;
+                    let snapshot =
+                        crate::daemon::request_timeline::RateLimitStateSnapshot::from_state(
+                            &state,
+                            group_name.as_str(),
+                            now_after,
+                        );
+                    self.request_timeline.lock().await.record_remote_request(
+                        3213,
+                        group_name.as_str(),
+                        connection_id,
+                        None,
+                        snapshot,
+                        "ok".to_string(),
+                        None,
+                    );
+                }
+                self.rate_limit_state.lock().await.complete_request(
+                    group_name.as_str(),
+                    now_after,
+                    false,
+                );
             }
             Err(err) => {
                 let msg = format!("{err}");
-                if msg.contains("high frequency") || msg.contains("rate limit") {
+                let was_rate_limited = msg.contains("high frequency") || msg.contains("rate limit");
+
+                // Emit timeline event with result.
+                {
+                    let state = self.rate_limit_state.lock().await;
+                    let snapshot =
+                        crate::daemon::request_timeline::RateLimitStateSnapshot::from_state(
+                            &state,
+                            group_name.as_str(),
+                            now_after,
+                        );
+                    let retry_at = state.retry_eligible_at(group_name.as_str());
+                    self.request_timeline.lock().await.record_remote_request(
+                        3213,
+                        group_name.as_str(),
+                        connection_id,
+                        None,
+                        snapshot,
+                        msg.clone(),
+                        retry_at,
+                    );
+                }
+
+                if was_rate_limited {
+                    self.rate_limit_state.lock().await.complete_request(
+                        group_name.as_str(),
+                        now_after,
+                        true,
+                    );
+                } else {
                     self.rate_limit_state
                         .lock()
                         .await
-                        .record_rate_limit(group_name.as_str(), std::time::Instant::now());
+                        .release_flight(group_name.as_str());
                 }
             }
         }

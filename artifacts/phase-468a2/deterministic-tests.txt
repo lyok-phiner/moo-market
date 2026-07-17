@@ -1,0 +1,41 @@
+Deterministic Tests (Phase 468A2)
+===================================
+
+10 deterministic tests in `src/daemon/rate_limit_state_tests.rs`.
+
+All use `tokio::test(start_paused = true)` — no real sleeps, fake clock.
+
+## Test Cases
+
+| # | Test Name                                    | Status | Verifies                                         |
+|---|-----------------------------------------------|--------|--------------------------------------------------|
+| 1 | `before_eligible_is_rate_limited`             | PASS   | Before eligible → is_rate_limited, no flight     |
+| 2 | `at_eligible_allows_one_remote_call`          | PASS   | At eligible → not rate-limited, flight acquired  |
+| 3 | `after_eligible_allows_one_remote_call`       | PASS   | After eligible → not rate-limited, flight acquired|
+| 4 | `two_concurrent_callers_single_flight`        | PASS   | Two callers at eligible → one remote call        |
+| 5 | `successful_retry_clears_state`               | PASS   | Success → state cleared, no residual entry       |
+| 6 | `retry_rate_limited_again_extends_window`     | PASS   | Rate-limited again → new 31s window              |
+| 7 | `quiet_window_blocks_local_calls`             | PASS   | 31s window → zero remote calls at 6 sample points|
+| 8 | `multiple_groups_independent`                 | PASS   | Groups don't interfere                           |
+| 9 | `unknown_group_not_rate_limited`              | PASS   | Unknown group → not rate-limited, flight ok      |
+|10 | `diagnostic_status_accuracy`                  | PASS   | RateLimitStatus matches state                    |
+
+## Additional Inline Tests
+
+15 inline tests in `rate_limit_state.rs`:
+
+- test_record_rate_limit_sets_retry_eligible
+- test_is_rate_limited_before_eligible
+- test_not_rate_limited_at_eligible
+- test_not_rate_limited_after_eligible
+- test_try_acquire_flight_before_eligible_denies
+- test_try_acquire_flight_at_eligible_allows
+- test_try_acquire_flight_after_eligible_allows
+- test_concurrent_acquire_second_denied
+- test_release_flight_allows_next
+- test_complete_request_success_clears
+- test_complete_request_rate_limited_again_extends
+- test_diagnostic_status_reflects_state
+- test_no_group_not_rate_limited
+- test_try_acquire_flight_no_group_succeeds
+- test_release_flight_no_group_no_panic

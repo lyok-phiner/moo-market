@@ -1,0 +1,48 @@
+Single-Flight Proof (Phase 468A2)
+==================================
+
+## Design
+
+The `RateLimitState` enforces single-flight semantics via the `in_flight` flag:
+
+1. `try_acquire_flight(group, now)`:
+   - If `retry_eligible_at` is set and `now < retry_eligible_at`, returns false
+     (still rate-limited)
+   - If `in_flight == true`, returns false (concurrent caller already in-flight)
+   - Otherwise sets `in_flight = true` and returns true
+
+2. After the request completes:
+   - `complete_request(group, now, false)` — success: clears entry (removes
+     from map)
+   - `complete_request(group, now, true)` — rate-limited again: records new
+     rate-limit, sets in_flight = false
+   - `release_flight(group)` — error (non-rate-limit): clears in_flight flag
+
+## Proven by Tests
+
+- `two_concurrent_callers_single_flight`:
+  1. t0: record_rate_limit
+  2. eligible: first caller acquires flight (true)
+  3. eligible: second caller is denied (false)
+  4. First caller completes with success
+  5. State is cleared entirely
+
+- `concurrent_acquire_second_denied` (inline test):
+  Same pattern without fake clock.
+
+## No Concurrent Duplicate Retry
+
+At the service level:
+
+    let acquired = state.try_acquire_flight(group, now);
+    if !acquired {
+        return Err(MooError::RateLimited("...single-flight..."));
+    }
+
+The second caller immediately gets a typed error without touching OpenD.
+
+## Edge Cases
+
+- Unknown group (no rate-limit state): `try_acquire_flight` returns `true`
+  (always allowed, no single-flight guard)
+- `release_flight` on nonexistent group: no-op (safe)

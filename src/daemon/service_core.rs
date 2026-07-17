@@ -55,6 +55,9 @@ pub struct DaemonService {
     /// Per-group rate-limit state with retry eligibility timing.
     pub(super) rate_limit_state:
         tokio::sync::Mutex<crate::daemon::rate_limit_state::RateLimitState>,
+    /// Structured request timeline for 3213/3222 requests.
+    pub(super) request_timeline:
+        tokio::sync::Mutex<crate::daemon::request_timeline::RequestTimeline>,
 }
 
 impl Default for Inner {
@@ -334,6 +337,9 @@ impl DaemonService {
             ),
             rate_limit_state: tokio::sync::Mutex::new(
                 crate::daemon::rate_limit_state::RateLimitState::default(),
+            ),
+            request_timeline: tokio::sync::Mutex::new(
+                crate::daemon::request_timeline::RequestTimeline::new(),
             ),
         }
     }

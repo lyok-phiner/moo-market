@@ -1,0 +1,41 @@
+Quiet Window Proof (Phase 468A2)
+=================================
+
+## Mechanism
+
+When OpenD returns a rate-limit error for a 3213/3222 request,
+`RateLimitState::record_rate_limit()` automatically sets:
+
+    retry_eligible_at = now + 31s  (RETRY_ELIGIBILITY_WINDOW)
+
+For the next 31 continuous seconds:
+
+1. `is_rate_limited(group, t)` returns `true` for any `t < retry_eligible_at`
+2. `try_acquire_flight(group, t)` returns `false`
+3. `fetch_watchlist_groups_from_opend()` returns `Err(RateLimited)`
+4. `get_watchlist_securities_from_opend()` returns `Err(RateLimited)`
+5. Zero 3213/3222 remote requests are dispatched
+
+## Proven by Deterministic Tests
+
+All tests use `tokio::test(start_paused = true)` (fake clock, no real sleeps):
+
+- `before_eligible_is_rate_limited` — confirms `is_rate_limited` returns true
+  before eligibility window expires
+- `quiet_window_blocks_local_calls` — samples 6 offsets throughout the 31s
+  window, all show `is_rate_limited = true` and `try_acquire_flight = false`
+- `try_acquire_flight_before_eligible_denies` — flight acquisition fails
+  before eligibility
+
+## Verified at Service Level
+
+`service_watchlist.rs` methods:
+- Check `is_rate_limited()` before any remote call
+- Return `MooError::RateLimited(...)` without dispatching remote request
+- Emit `LocalRateLimited` timeline event for observability
+
+## No Remote Requests During Cooldown
+
+The `RequestTimeline` records every remote 3213/3222 event with
+`TimelineEventKind::RemoteRequest`. During the quiet window, no such
+events are emitted — only `LocalCacheHit` or `LocalRateLimited` events.

@@ -38,6 +38,7 @@ pub(super) fn sample_status() -> DaemonStatus {
             ..Default::default()
         },
         last_refresh: RefreshStatus::NotRun,
+        rate_limit_status: vec![],
     }
 }
 

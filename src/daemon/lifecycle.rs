@@ -309,6 +309,8 @@ pub struct DaemonStatus {
     pub diagnostics: DaemonDiagnosticsStatus,
     /// Most recent runtime watchlist refresh result.
     pub last_refresh: crate::daemon::service::RefreshStatus,
+    /// Read-only rate-limit state for 3213/3222 groups.
+    pub rate_limit_status: Vec<crate::daemon::rate_limit_state::RateLimitStatus>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]

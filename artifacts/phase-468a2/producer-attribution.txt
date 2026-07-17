@@ -1,0 +1,30 @@
+Producer Attribution (Phase 468A2)
+==================================
+
+Every 3213/3222 request event in `RequestTimeline` identifies the producer:
+
+- `daemon_pid`: process ID of the daemon (from `std::process::id()`)
+- `connection_id`: OpenD connection generation (from `opend_status().generation`)
+- `harness_attempt_id`: optional identifier provided by the harness
+- `request_sequence`: monotonic atomic counter (global per daemon lifetime)
+
+## Request Timeline Events
+
+| Kind                | Produced When                                      |
+|---------------------|-----------------------------------------------------|
+| RemoteRequest       | Actual 3213/3222 request dispatched to OpenD        |
+| LocalCacheHit       | Local cache hit, no remote request made             |
+| LocalRateLimited    | Local rate-limit rejection, no remote request made  |
+
+## Logging Target
+
+All events are emitted via `tracing::info!(target: "request_timeline", ...)`
+as JSONL lines. They can be extracted from daemon logs using:
+
+    grep '"request_timeline"'
+
+## Artifact Collection
+
+The `RequestTimeline::drain()` method retrieves all recorded entries for
+artifact storage. Call sites in `service_watchlist.rs` record events
+immediately before/after remote requests.

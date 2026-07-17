@@ -1,0 +1,31 @@
+# Request Timeline (Phase 468A2)
+# Schema: RequestTimelineEntry (JSONL)
+# Each line is one event.
+# 
+# Fields:
+#   timestamp_ms: u64            — Unix epoch milliseconds
+#   kind: string                 — "remote_request" | "local_cache_hit" | "local_rate_limited"
+#   protocol_id: u32             — 3213 or 3222
+#   group_name: string           — group identifier
+#   daemon_pid: u32              — process ID
+#   connection_id: u64           — OpenD connection generation
+#   harness_attempt_id: string?  — optional harness identifier
+#   request_sequence: u64        — monotonic global counter
+#   rate_limit_state_before: {   — snapshot before request
+#     is_rate_limited: bool,
+#     in_flight: bool,
+#     retry_eligible_at_ms: u64?
+#   }
+#   result: string               — "ok" | error message
+#   retry_eligible_at_ms: u64?   — new eligibility time after request
+#
+# This file is populated by the daemon at runtime via tracing/JSONL output.
+# Filter daemon logs with: grep '"request_timeline"'
+#
+# Example:
+# {"timestamp_ms":1712345678000,"kind":"remote_request","protocol_id":3213,
+#  "group_name":"my_group","daemon_pid":12345,"connection_id":1,
+#  "harness_attempt_id":null,"request_sequence":0,
+#  "rate_limit_state_before":{"is_rate_limited":false,"in_flight":false,
+#    "retry_eligible_at_ms":null},
+#  "result":"ok","retry_eligible_at_ms":null}

@@ -1,0 +1,49 @@
+Rate-Limit State Contract (Phase 468A2)
+========================================
+
+## Core Rules
+
+1. Every 3213/3222 rate-limit response from OpenD automatically sets
+   `retry_eligible_at = now + 31s` in the daemon's `RateLimitState`.
+
+2. Before `retry_eligible_at`:
+   - `is_rate_limited()` returns `true`
+   - `try_acquire_flight()` returns `false`
+   - Local callers receive `Err(MooError::RateLimited(...))`
+   - Zero remote requests are dispatched
+
+3. At/after `retry_eligible_at`:
+   - `is_rate_limited()` returns `false`
+   - `try_acquire_flight()` succeeds once when `in_flight == false`
+   - Sets `in_flight = true`
+   - Exactly one remote request is dispatched
+
+4. Concurrent callers (single-flight):
+   - First caller acquires flight, dispatches remote request
+   - Second caller gets `Err(MooError::RateLimited("...already in-flight..."))`
+   - Only one remote request is made
+
+5. Successful retry:
+   - `complete_request(group, now, false)` removes the rate-limit entry
+   - State is fully cleared (no residual rate-limiting)
+   - Cache is populated (handled by service_watchlist.rs)
+
+6. Rate-limited retry:
+   - `complete_request(group, now, true)` records a new rate limit
+   - `retry_eligible_at` is extended by another 31s window
+   - Next eligibility is `now + 31s`
+
+## Boundary (No-Mutation)
+
+- `schedule_retry_at()` — daemon-internal only, marked `#[doc(hidden)]`
+- `clear_rate_limit()` — daemon-internal only, marked `#[doc(hidden)]`
+- Neither is exposed through IPC or any test-only daemon API
+- Harness may only observe timestamps via `DaemonStatus.rate_limit_status`
+- Harness may only trigger retry through normal bootstrap/request path
+
+## Diagnostic Surface
+
+- `RateLimitStatus` (read-only): group_name, rate_limited_at_ms,
+  retry_eligible_at_ms, in_flight
+- Exposed via `DaemonStatus.rate_limit_status` (IPC GetStatus)
+- No mutation commands exist in IPC protocol

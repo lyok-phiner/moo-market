@@ -175,6 +175,7 @@ impl super::DaemonService {
     pub async fn status(&self) -> crate::daemon::DaemonStatus {
         let opend = self.opend_status().await;
         let inner = self.inner.lock().await;
+        let rate_limit_status = self.rate_limit_state.lock().await.diagnostic_status();
         crate::daemon::DaemonStatus {
             opend,
             stats: inner.stats.clone(),
@@ -189,6 +190,7 @@ impl super::DaemonService {
             startup_feed: inner.startup_feed_result.clone(),
             diagnostics: inner.diagnostics.clone(),
             last_refresh: inner.last_refresh.clone(),
+            rate_limit_status,
         }
     }
 }
