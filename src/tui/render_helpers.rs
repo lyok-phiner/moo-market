@@ -1,5 +1,5 @@
 use ratatui::{
-    style::{Color, Modifier, Style},
+    style::Color,
     text::{Line, Span},
 };
 
@@ -34,25 +34,13 @@ pub(super) fn change_color(theme: &theme::TuiTheme, value: &str) -> Color {
         .fg
         .unwrap_or(theme.warning)
 }
-pub(super) fn direction_style(_theme: &theme::TuiTheme, color: Color) -> Style {
-    Style::default().fg(color)
-}
 pub(super) fn price_cell(
     theme: &theme::TuiTheme,
     color: Color,
     value: &str,
     flash: Option<PriceFlashDirection>,
 ) -> Line<'static> {
-    let foreground = direction_style(theme, color);
-    let style = match flash {
-        Some(PriceFlashDirection::Up) => foreground
-            .underline_color(theme.positive)
-            .add_modifier(Modifier::UNDERLINED),
-        Some(PriceFlashDirection::Down) => foreground
-            .underline_color(theme.negative)
-            .add_modifier(Modifier::UNDERLINED),
-        None => foreground,
-    };
+    let style = theme.price_flash_style(color, flash);
     Line::from(Span::styled(value.to_string(), style))
 }
 pub(super) fn render_picker_text(app: &App) -> String {
@@ -84,7 +72,7 @@ pub(super) fn render_bottom_status_bar(app: &App) -> Line<'static> {
             UiMessageSeverity::Warning => ("WARN", style.warning_style().fg),
             UiMessageSeverity::Error => ("ERROR", style.error_style().fg),
         };
-        let msg_style = Style::default().fg(fg.unwrap_or(style.primary_text));
+        let msg_style = style.foreground_style(fg.unwrap_or(style.primary_text));
         return Line::from(Span::styled(format!("{prefix} {}", status.text), msg_style));
     }
     // Idle state

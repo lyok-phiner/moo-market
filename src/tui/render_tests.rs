@@ -130,9 +130,9 @@ fn watchlist_symbol_is_visually_emphasized() {
 #[test]
 fn selected_direction_styles_preserve_price_direction() {
     let theme = theme::active_theme();
-    let positive = direction_style(theme, theme.positive);
-    let negative = direction_style(theme, theme.negative);
-    let neutral = direction_style(theme, theme.secondary_text);
+    let positive = theme.foreground_style(theme.positive);
+    let negative = theme.foreground_style(theme.negative);
+    let neutral = theme.foreground_style(theme.secondary_text);
     assert_eq!(positive.fg, Some(theme.positive));
     assert_eq!(negative.fg, Some(theme.negative));
     assert_eq!(neutral.fg, Some(theme.secondary_text));

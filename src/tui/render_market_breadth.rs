@@ -63,14 +63,7 @@ pub(super) fn range_style(theme: &TuiTheme, range: &crate::RiseFallRange) -> Sty
             | RiseFallDistributionType::NormalRange
     ) && (range.left_border.is_some_and(|v| v > 0)
         || range.right_border.is_some_and(|v| v > 0));
-    let color = theme.breadth_level_color(range_intensity(range), is_positive);
-    if matches!(range_intensity(range), BreadthIntensity::Unknown) {
-        Style::default()
-            .fg(color)
-            .add_modifier(ratatui::style::Modifier::ITALIC)
-    } else {
-        Style::default().fg(color)
-    }
+    theme.breadth_style(range_intensity(range), is_positive)
 }
 
 /// Compute the total rendered eighth-cells on the shared total-market scale.

@@ -369,7 +369,7 @@ fn render_loaded_content(
                 Cell::from(format_selection_marker(selected)).style(marker_style),
                 Cell::from(row.symbol.clone()).style(app.theme().symbol_style()),
                 Cell::from(format_change_percent(&row.change_rate))
-                    .style(direction_style(app.theme(), color)),
+                    .style(app.theme().foreground_style(color)),
                 Cell::from(price_cell(
                     app.theme(),
                     color,

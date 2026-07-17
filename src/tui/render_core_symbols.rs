@@ -1,6 +1,5 @@
 use ratatui::{
     layout::Constraint,
-    style::Style,
     text::Line,
     widgets::{Block, Borders, Cell, Row, Table},
     Frame,
@@ -115,7 +114,7 @@ pub(super) fn render_core_symbols_panel(
             ratatui::text::Span::raw(" "),
             ratatui::text::Span::styled(change, direction_style),
         ]);
-        row_cells.push(Cell::from(cell).style(Style::default()));
+        row_cells.push(Cell::from(cell));
     }
 
     let constraints: Vec<Constraint> = (0..display_count)

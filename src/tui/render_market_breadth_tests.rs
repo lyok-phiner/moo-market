@@ -1,11 +1,7 @@
 use super::render_market_breadth::*;
 use std::time::SystemTime;
 
-use ratatui::{
-    backend::TestBackend,
-    style::{Modifier, Style},
-    Terminal,
-};
+use ratatui::{backend::TestBackend, style::Modifier, Terminal};
 
 use crate::{
     tui::{
@@ -392,34 +388,34 @@ fn exact_style_mapping_increases_with_magnitude() {
     };
     assert_eq!(
         style(Some(0), Some(3)),
-        Style::default().fg(theme.positive_levels[0])
+        theme.foreground_style(theme.positive_levels[0])
     );
     assert_eq!(
         style(Some(3), Some(5)),
-        Style::default().fg(theme.positive_levels[1])
+        theme.foreground_style(theme.positive_levels[1])
     );
     assert_eq!(
         style(Some(5), Some(7)),
-        Style::default().fg(theme.positive_levels[2])
+        theme.foreground_style(theme.positive_levels[2])
     );
     assert_eq!(
         range_style(
             theme,
             &range(RiseFallDistributionType::PositiveInfinity, Some(7), None, 1)
         ),
-        Style::default().fg(theme.positive_levels[3])
+        theme.foreground_style(theme.positive_levels[3])
     );
     assert_eq!(
         style(Some(-3), Some(0)),
-        Style::default().fg(theme.negative_levels[0])
+        theme.foreground_style(theme.negative_levels[0])
     );
     assert_eq!(
         style(Some(-5), Some(-3)),
-        Style::default().fg(theme.negative_levels[1])
+        theme.foreground_style(theme.negative_levels[1])
     );
     assert_eq!(
         style(Some(-7), Some(-5)),
-        Style::default().fg(theme.negative_levels[2])
+        theme.foreground_style(theme.negative_levels[2])
     );
 }
 

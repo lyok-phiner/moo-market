@@ -1,6 +1,6 @@
 use ratatui::style::{Color, Modifier, Style};
 
-use crate::tui::market_breadth::BreadthIntensity;
+use crate::tui::{market_breadth::BreadthIntensity, price_flash::PriceFlashDirection};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TuiTheme {
@@ -78,6 +78,32 @@ impl TuiTheme {
             self.positive_levels[index]
         } else {
             self.negative_levels[index]
+        }
+    }
+
+    pub fn breadth_style(&self, intensity: BreadthIntensity, is_positive: bool) -> Style {
+        let style = self.foreground_style(self.breadth_level_color(intensity, is_positive));
+        if intensity == BreadthIntensity::Unknown {
+            style.add_modifier(Modifier::ITALIC)
+        } else {
+            style
+        }
+    }
+
+    pub fn foreground_style(&self, color: Color) -> Style {
+        Style::default().fg(color).bg(self.surface)
+    }
+
+    pub fn price_flash_style(&self, color: Color, flash: Option<PriceFlashDirection>) -> Style {
+        let style = self.foreground_style(color);
+        match flash {
+            Some(PriceFlashDirection::Up) => style
+                .underline_color(self.positive)
+                .add_modifier(Modifier::UNDERLINED),
+            Some(PriceFlashDirection::Down) => style
+                .underline_color(self.negative)
+                .add_modifier(Modifier::UNDERLINED),
+            None => style,
         }
     }
 
