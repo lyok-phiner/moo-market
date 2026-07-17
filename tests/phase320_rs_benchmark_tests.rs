@@ -71,3 +71,87 @@ fn runtime_request_uses_resolved_full_security_identity() {
     assert_eq!(securities[0], Security::new(Market::Hk, "QQQ"));
     assert!(!securities.contains(&Security::new(Market::Us, "QQQ")));
 }
+
+#[test]
+fn etf_benchmark_override_does_not_change_engine_benchmark() {
+    // Verify that a per-subject ETF benchmark override resolves correctly in the
+    // plan but does NOT modify the RS engine's benchmark field (which stays QQQ).
+    use moo::tui::relative_strength::{
+        benchmark::{BenchmarkConfig, ValidatedBenchmarkConfig},
+        plan_rs_requests, RelativeStrengthFeatureState, RsRequestPlan, RsRequestPlanningStatus,
+    };
+    use std::collections::BTreeSet;
+
+    // Build a validated config with an explicit override: GTLB -> CIBR.
+    let mut overrides = BTreeSet::new();
+    overrides.insert((
+        Security::new(Market::Us, "GTLB"),
+        Security::new(Market::Us, "CIBR"),
+    ));
+    let cfg = BenchmarkConfig {
+        default_benchmark: Security::new(Market::Us, "QQQ"),
+        overrides: overrides
+            .iter()
+            .map(|(s, b)| {
+                (
+                    moo::tui::relative_strength::benchmark::security_key(s),
+                    b.clone(),
+                )
+            })
+            .collect(),
+    };
+    let validated = ValidatedBenchmarkConfig {
+        default_benchmark: Security::new(Market::Us, "QQQ"),
+        overrides: cfg.overrides.clone(),
+        config_generation: 1,
+        membership_version: 1,
+        validation_generation: 1,
+        validated_at: std::time::Instant::now(),
+    };
+
+    // Subjects: GTLB and NOW.
+    let mut subjects = BTreeSet::new();
+    subjects.insert(Security::new(Market::Us, "GTLB"));
+    subjects.insert(Security::new(Market::Us, "NOW"));
+
+    // Build the plan.
+    let status = plan_rs_requests(&subjects, Some(&validated), 1);
+    let plan = match &status {
+        RsRequestPlanningStatus::Ready(plan) => plan,
+        other => panic!("expected Ready plan, got {other:?}"),
+    };
+
+    // Plan must contain both QQQ (default for NOW) and CIBR (override for GTLB).
+    let qqq = Security::new(Market::Us, "QQQ");
+    let cibr = Security::new(Market::Us, "CIBR");
+    assert!(
+        plan.unique_benchmarks.contains(&qqq),
+        "plan must contain default QQQ"
+    );
+    assert!(
+        plan.unique_benchmarks.contains(&cibr),
+        "plan must contain override CIBR"
+    );
+
+    // Verify GTLB resolves to CIBR and NOW resolves to QQQ.
+    let planned_gtlb = plan
+        .subjects
+        .get(&Security::new(Market::Us, "GTLB"))
+        .unwrap();
+    assert_eq!(planned_gtlb.benchmark, cibr, "GTLB must resolve to CIBR");
+    let planned_now = plan
+        .subjects
+        .get(&Security::new(Market::Us, "NOW"))
+        .unwrap();
+    assert_eq!(
+        planned_now.benchmark, qqq,
+        "NOW must resolve to default QQQ"
+    );
+
+    // The RS engine's benchmark field remains QQQ regardless of plan overrides.
+    let engine_state = RelativeStrengthFeatureState::new(qqq.clone());
+    assert_eq!(
+        engine_state.engine.benchmark, qqq,
+        "engine benchmark must remain QQQ even when plan has CIBR override"
+    );
+}

@@ -118,6 +118,16 @@ def main() -> int:
 
     commands: list[dict] = []
     started_all = time.monotonic()
+
+    # Detect OpenD rate-limit errors from a prior daemon log and back off.
+    prior_log = artifacts.parent / "live-final" / "daemon.log" if artifacts.parent.name == "phase-467" else None
+    if prior_log and prior_log.exists():
+        import re
+        text = prior_log.read_text()
+        if re.search(r"high frequency\. Maximum 10 times per 30 seconds", text):
+            wait_time = 35
+            print(f"[harness] prior run hit OpenD rate limit; waiting {wait_time}s before launch")
+            time.sleep(wait_time)
     if not args.skip_build:
         argv = ["cargo", "build", "--bin", "moo-daemon", "--bin", "moo-tui"]
         started = time.monotonic()
