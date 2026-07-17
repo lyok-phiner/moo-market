@@ -107,7 +107,38 @@ impl DaemonService {
         &self,
         group_name: crate::WatchlistGroupName,
     ) -> Result<crate::GetWatchlistSecuritiesResult, MooError> {
-        self.client.get_watchlist_securities(group_name).await
+        // Check the one-daemon-lifetime cache first.
+        let ttl = self.inner.lock().await.custom_group_cache_ttl;
+        if let Some(cached) = self
+            .inner
+            .lock()
+            .await
+            .custom_group_membership_cache
+            .get(group_name.as_str())
+            .and_then(|entry| entry.fresh_result(ttl))
+        {
+            tracing::debug!(
+                group_name = group_name.as_str(),
+                cache_hit = true,
+                "get_watchlist_securities_from_opend cache hit"
+            );
+            return Ok(cached);
+        }
+        let result = self
+            .client
+            .get_watchlist_securities(group_name.clone())
+            .await;
+        if let Ok(ref r) = result {
+            self.inner
+                .lock()
+                .await
+                .custom_group_membership_cache
+                .insert(
+                    group_name.as_str().to_string(),
+                    crate::daemon::watchlist_cache::GroupMembershipCacheEntry::new(r.clone()),
+                );
+        }
+        result
     }
 
     pub async fn configured_watchlist_group(&self) -> Option<crate::WatchlistGroupName> {
