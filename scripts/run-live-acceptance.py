@@ -60,6 +60,32 @@ def check_daemon_log_for_rate_limit(path: Path) -> str | None:
     return m.group(0) if m else None
 
 
+def parse_last_watchlist_request_timestamp(path: Path) -> float | None:
+    """Parse the daemon log for the last GetUserSecurity/GetWatchlist
+    request timestamp. Returns epoch seconds or None if not found.
+    """
+    if not path.exists():
+        return None
+    import re
+    text = path.read_text()
+    # The daemon log has timestamps in ISO-8601-like format:
+    # 2026-07-17T02:10:34.225768Z
+    latest: float | None = None
+    for line in text.splitlines():
+        if "GetUserSecurity" in line or "GetWatchlist" in line or "Watchlist" in line or "get_watchlist" in line:
+            m = re.match(r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+)Z", line)
+            if m:
+                try:
+                    from datetime import datetime
+                    dt = datetime.strptime(m.group(1), "%Y-%m-%dT%H:%M:%S.%f")
+                    ts = dt.timestamp()
+                    if latest is None or ts > latest:
+                        latest = ts
+                except ValueError:
+                    continue
+    return latest
+
+
 def gate_reached(profile: dict, tui_path: Path, daemon_path: Path) -> bool:
     gate = profile.get("gate")
     if not gate:
@@ -623,9 +649,10 @@ def main() -> int:
 
     started_all = time.monotonic()
     global_deadline = started_all + timeout
-    max_attempts = 4
-    backoffs = [5, 10, 20]
+    max_attempts = 2
+    backoffs_designed = [31]
     attempt_log: list[dict] = []
+    next_eligible_retry_at: float | None = None
     final_summary = None
 
     for attempt in range(1, max_attempts + 1):
@@ -639,12 +666,16 @@ def main() -> int:
 
         entry: dict = {"attempt": attempt}
         if attempt > 1:
-            backoff = backoffs[attempt - 2]
-            if backoff > remaining_budget - 10:
-                backoff = max(0, remaining_budget - 10)
-            entry["backoff"] = backoff
-            print(f"[stage] backoff attempt {attempt}/{max_attempts}: {backoff}s, budget remaining {remaining_budget:.1f}s", file=sys.stderr)
-            time.sleep(backoff)
+            # Compute backoff from the last known request timestamp.
+            if next_eligible_retry_at is not None:
+                wait = max(0, next_eligible_retry_at - time.monotonic())
+            else:
+                wait = backoffs_designed[attempt - 2] if attempt - 2 < len(backoffs_designed) else 31
+            if wait > remaining_budget - 10:
+                wait = max(0, remaining_budget - 10)
+            entry["backoff"] = round(wait, 1)
+            print(f"[stage] backoff attempt {attempt}/{max_attempts}: {wait:.1f}s, budget remaining {remaining_budget:.1f}s", file=sys.stderr)
+            time.sleep(wait)
             remaining_budget = global_deadline - time.monotonic()
             if remaining_budget < 10:
                 final_summary = {
@@ -684,6 +715,12 @@ def main() -> int:
             attempt_log.append(entry)
             if result.get("rate_limited", False) or "RATE_LIMITED" in err:
                 print(f"[stage] rate-limited attempt {attempt}: {entry['elapsed']}s", file=sys.stderr)
+                # Compute next eligible retry time from last request timestamp.
+                last_log = attempt_dir / "daemon.log"
+                last_ts = parse_last_watchlist_request_timestamp(last_log)
+                if last_ts is not None:
+                    next_eligible_retry_at = last_ts + 31
+                    print(f"[stage] next eligible retry at {next_eligible_retry_at:.1f} (+31s from last request)", file=sys.stderr)
                 continue
             break
         else:

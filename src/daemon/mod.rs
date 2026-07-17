@@ -24,6 +24,7 @@ mod supervised_client;
 mod view;
 mod watchlist;
 mod watchlist_cache;
+pub(crate) mod watchlist_group_cache;
 mod watchlist_custom_groups;
 mod watchlist_group_resolution;
 mod watchlist_ignore;

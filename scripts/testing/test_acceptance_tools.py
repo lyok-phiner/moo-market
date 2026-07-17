@@ -22,6 +22,7 @@ Stage = _harness.Stage
 _write_attempt_summary = _harness._write_attempt_summary
 _reclassify_to_causal_failure = _harness._reclassify_to_causal_failure
 check_daemon_log_for_rate_limit = _harness.check_daemon_log_for_rate_limit
+parse_last_watchlist_request_timestamp = _harness.parse_last_watchlist_request_timestamp
 DEFAULT_STAGE_BUDGETS = _harness.DEFAULT_STAGE_BUDGETS
 
 
@@ -204,6 +205,32 @@ class AcceptanceToolsTests(unittest.TestCase):
             f.write("bootstrap step completed: ready\n")
             path = Path(f.name)
         self.assertIsNone(check_daemon_log_for_rate_limit(path))
+        os.unlink(str(path))
+
+    def test_parse_last_watchlist_request_timestamp(self) -> None:
+        """Parse timestamps from daemon log lines containing watchlist requests."""
+        import tempfile, os
+        log = (
+            "2026-07-17T02:10:34.225768Z WARN bootstrap step failed: Get Watchlist request failed due to high frequency\n"
+            "2026-07-17T02:10:42.427817Z WARN bootstrap step failed: Get Watchlist request failed due to high frequency\n"
+            "2026-07-17T02:10:45.628630Z WARN bootstrap step failed: Get Watchlist request failed due to high frequency\n"
+        )
+        with tempfile.NamedTemporaryFile(mode='w', suffix='.log', delete=False) as f:
+            f.write(log)
+            path = Path(f.name)
+        ts = parse_last_watchlist_request_timestamp(path)
+        self.assertIsNotNone(ts)
+        # The latest timestamp should be around 02:10:45
+        self.assertAlmostEqual(ts, 1784272245.628, delta=1.0)
+        os.unlink(str(path))
+
+    def test_parse_timestamp_no_watchlist_lines(self) -> None:
+        """Log without watchlist lines returns None."""
+        import tempfile, os
+        with tempfile.NamedTemporaryFile(mode='w', suffix='.log', delete=False) as f:
+            f.write("Kline response received\n")
+            path = Path(f.name)
+        self.assertIsNone(parse_last_watchlist_request_timestamp(path))
         os.unlink(str(path))
 
 
