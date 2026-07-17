@@ -95,6 +95,7 @@ impl App {
             rs_plan_generation: 1,
             rs_plan_in_flight: false,
             rs_plan_last_identity: None,
+            last_ensure_rs_payload_hash: None,
             group_activation_worker: crate::tui::group_activation::GroupActivationWorker::start(
                 request_timeout,
             ),

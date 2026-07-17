@@ -6,7 +6,8 @@ use crate::{
     WatchlistGroupsView, WatchlistMarketDataView, WatchlistView,
 };
 pub use ipc_live::{
-    build_ensure_basic_quote_request, build_subscribe_events_request, TuiLiveUpdate, TuiLiveUpdates,
+    build_ensure_basic_quote_request, build_ipc_payload_securities, build_subscribe_events_request,
+    hash_ensure_rs_payload, TuiLiveUpdate, TuiLiveUpdates,
 };
 const REQUEST_ID_WATCHLIST: u64 = 1002;
 const REQUEST_ID_WATCHLIST_VIEW: u64 = 1004;
@@ -163,6 +164,7 @@ impl TuiIpcClient {
         plan_benchmarks: std::collections::BTreeSet<Security>,
         benchmark: Security,
         plan_generation: u64,
+        skip_rs_ensure: bool,
     ) -> TuiLiveUpdates {
         let diag_path = std::env::var("MOO_BENCHMARK_DIAGNOSTIC_PATH").unwrap_or_default();
         for security in core_securities {
@@ -180,6 +182,7 @@ impl TuiIpcClient {
             benchmark,
             plan_generation,
             diag_path,
+            skip_rs_ensure,
         )
     }
     pub fn load_cached_symbol_view(&self, symbol: Security) -> Result<crate::SymbolView, String> {

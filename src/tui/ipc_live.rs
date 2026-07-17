@@ -66,6 +66,7 @@ pub fn start_live_watchlist_updates(
     benchmark: Security,
     plan_generation: u64,
     diag_path: String,
+    skip_rs_ensure: bool,
 ) -> TuiLiveUpdates {
     let (tx, rx) = mpsc::channel();
     let stop = Arc::new(AtomicBool::new(false));
@@ -95,6 +96,7 @@ pub fn start_live_watchlist_updates(
                 diag_path,
                 tx,
                 thread_stop,
+                skip_rs_ensure,
             )
             .await;
         });
@@ -119,6 +121,7 @@ async fn live_watchlist_reconnect_loop(
     diag_path: String,
     tx: mpsc::Sender<TuiLiveUpdate>,
     stop: Arc<AtomicBool>,
+    skip_rs_ensure: bool,
 ) {
     while !stop.load(Ordering::Relaxed) {
         match live_watchlist_update_loop(
@@ -132,6 +135,7 @@ async fn live_watchlist_reconnect_loop(
             diag_path.clone(),
             tx.clone(),
             Arc::clone(&stop),
+            skip_rs_ensure,
         )
         .await
         {
@@ -179,6 +183,7 @@ async fn live_watchlist_update_loop(
     diag_path: String,
     tx: mpsc::Sender<TuiLiveUpdate>,
     stop: Arc<AtomicBool>,
+    skip_rs_ensure: bool,
 ) -> Result<(), String> {
     use tokio::net::UnixStream;
 
@@ -206,40 +211,44 @@ async fn live_watchlist_update_loop(
     }
     // Build the real IPC payload and emit RequestIssued at the actual send
     // point (not synthetically from planner/retry code).
-    let payload = build_ipc_payload_securities(rs_securities.clone(), &plan_benchmarks, &benchmark);
-    // Emit RequestIssued from the actual transport path.
-    {
-        use std::io::Write;
-        let path = &diag_path;
-        if !path.is_empty() {
-            if let Ok(mut f) = std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(path)
-            {
-                for sec in &payload {
-                    let line = serde_json::json!({
-                        "event": "RequestIssued",
-                        "security": crate::api::helpers::format_symbol(sec),
-                        "request_generation": _plan_generation,
-                        "batch_id": _plan_generation,
-                        "ipc_request_id": 5000,
-                    })
-                    .to_string();
-                    let _ = writeln!(f, "{line}");
+    // When skip_rs_ensure is true the payload identity hasn't changed;
+    // suppress both the Ensure request and the RequestIssued diagnostic.
+    if !skip_rs_ensure {
+        let payload =
+            build_ipc_payload_securities(rs_securities.clone(), &plan_benchmarks, &benchmark);
+        {
+            use std::io::Write;
+            let path = &diag_path;
+            if !path.is_empty() {
+                if let Ok(mut f) = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(path)
+                {
+                    for sec in &payload {
+                        let line = serde_json::json!({
+                            "event": "RequestIssued",
+                            "security": crate::api::helpers::format_symbol(sec),
+                            "request_generation": _plan_generation,
+                            "batch_id": _plan_generation,
+                            "ipc_request_id": 5000,
+                        })
+                        .to_string();
+                        let _ = writeln!(f, "{line}");
+                    }
+                    let _ = f.flush();
                 }
-                let _ = f.flush();
             }
         }
-    }
-    write_request(
-        &mut writer,
-        &codec,
-        build_relative_strength_request(rs_securities, &plan_benchmarks, &benchmark),
-    )
-    .await?;
-    if let Some(history) = expect_kline_history(&mut reader, &codec, &tx).await? {
-        let _ = tx.send(TuiLiveUpdate::KlineHistory(history));
+        write_request(
+            &mut writer,
+            &codec,
+            build_relative_strength_request(rs_securities, &plan_benchmarks, &benchmark),
+        )
+        .await?;
+        if let Some(history) = expect_kline_history(&mut reader, &codec, &tx).await? {
+            let _ = tx.send(TuiLiveUpdate::KlineHistory(history));
+        }
     }
 
     let _ = tx.send(TuiLiveUpdate::Connected);
@@ -407,6 +416,16 @@ pub fn build_ipc_payload_securities(
     result.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     result.dedup();
     result
+}
+
+/// Hash the sorted, deduplicated securities list for idempotency.
+pub fn hash_ensure_rs_payload(securities: &[Security]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    for sec in securities {
+        sec.hash(&mut hasher);
+    }
+    hasher.finish()
 }
 
 /// Build the `EnsureRelativeStrengthK1m` IPC request from subjects, plan

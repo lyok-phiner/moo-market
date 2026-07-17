@@ -30,7 +30,6 @@ impl App {
         self.data_integrity
             .begin_session(self.live_session_generation);
         self.live_updates = None;
-        self.rs_plan_generation = self.rs_plan_generation.wrapping_add(1).max(1);
         let mut quote_securities = self
             .current_model()
             .map(|model| securities_from_details(&model.details))
@@ -92,6 +91,19 @@ impl App {
             .as_ref()
             .map(|p| p.unique_benchmarks.clone())
             .unwrap_or_default();
+        // Compute idempotency identity: skip Ensure RS when payload unchanged
+        // since last send.
+        let payload = crate::tui::ipc_live::build_ipc_payload_securities(
+            rs_securities.clone(),
+            &plan_benchmarks,
+            &self.relative_strength.engine.benchmark,
+        );
+        let payload_hash = crate::tui::ipc::hash_ensure_rs_payload(&payload);
+        let skip_rs_ensure = self.last_ensure_rs_payload_hash == Some(payload_hash);
+        if !skip_rs_ensure {
+            self.rs_plan_generation = self.rs_plan_generation.wrapping_add(1).max(1);
+            self.last_ensure_rs_payload_hash = Some(payload_hash);
+        }
         self.live_updates = Some(self.client.start_live_watchlist_updates(
             self.live_session_generation,
             quote_securities,
@@ -100,6 +112,7 @@ impl App {
             plan_benchmarks,
             self.relative_strength.engine.benchmark.clone(),
             self.rs_plan_generation,
+            skip_rs_ensure,
         ));
         self.last_ipc_plan_generation = self.rs_plan_generation;
         // Rebuild RS plan after subject universe change.
