@@ -78,7 +78,7 @@ fn etf_benchmark_override_does_not_change_engine_benchmark() {
     // plan but does NOT modify the RS engine's benchmark field (which stays QQQ).
     use moo::tui::relative_strength::{
         benchmark::{BenchmarkConfig, ValidatedBenchmarkConfig},
-        plan_rs_requests, RelativeStrengthFeatureState, RsRequestPlan, RsRequestPlanningStatus,
+        plan_rs_requests, RelativeStrengthFeatureState, RsRequestPlanningStatus,
     };
     use std::collections::BTreeSet;
 

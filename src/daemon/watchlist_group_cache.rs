@@ -29,6 +29,7 @@ struct CachedSecurity {
     fetched_at: Instant,
 }
 
+#[allow(dead_code)]
 impl WatchlistGroupCache {
     pub fn new() -> Self {
         Self {

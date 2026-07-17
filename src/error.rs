@@ -68,6 +68,9 @@ pub enum MooError {
 
     #[error("watchlist group is not configured")]
     WatchlistGroupNotConfigured,
+
+    #[error("rate-limited: {0}")]
+    RateLimited(String),
 }
 
 impl From<prost::DecodeError> for MooError {

@@ -52,6 +52,9 @@ pub struct DaemonService {
     pub(super) watchlist_reorder_lock: Mutex<()>,
     pub(super) watchlist_membership:
         Mutex<crate::daemon::watchlist_version::WatchlistMembershipPublication>,
+    /// Groups that have received an OpenD 3213/3222 rate-limit response.
+    /// Prevents further remote requests within one daemon lifetime.
+    pub(super) rate_limited_groups: tokio::sync::Mutex<HashSet<String>>,
 }
 
 impl Default for Inner {
@@ -329,6 +332,7 @@ impl DaemonService {
             watchlist_membership: Mutex::new(
                 crate::daemon::watchlist_version::WatchlistMembershipPublication::new_process(),
             ),
+            rate_limited_groups: tokio::sync::Mutex::new(HashSet::new()),
         }
     }
 }

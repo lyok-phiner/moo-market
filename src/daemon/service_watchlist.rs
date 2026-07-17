@@ -124,19 +124,45 @@ impl DaemonService {
             );
             return Ok(cached);
         }
+        // Check if this group was previously rate-limited.
+        if self
+            .rate_limited_groups
+            .lock()
+            .await
+            .contains(group_name.as_str())
+        {
+            tracing::warn!(
+                group_name = group_name.as_str(),
+                "get_watchlist_securities_from_opend blocked by prior rate limit"
+            );
+            return Err(MooError::RateLimited(
+                "GetUserSecurity previously rate-limited".to_string(),
+            ));
+        }
         let result = self
             .client
             .get_watchlist_securities(group_name.clone())
             .await;
-        if let Ok(ref r) = result {
-            self.inner
-                .lock()
-                .await
-                .custom_group_membership_cache
-                .insert(
-                    group_name.as_str().to_string(),
-                    crate::daemon::watchlist_cache::GroupMembershipCacheEntry::new(r.clone()),
-                );
+        match &result {
+            Ok(ref r) => {
+                self.inner
+                    .lock()
+                    .await
+                    .custom_group_membership_cache
+                    .insert(
+                        group_name.as_str().to_string(),
+                        crate::daemon::watchlist_cache::GroupMembershipCacheEntry::new(r.clone()),
+                    );
+            }
+            Err(err) => {
+                let msg = format!("{err}");
+                if msg.contains("high frequency") || msg.contains("rate limit") {
+                    self.rate_limited_groups
+                        .lock()
+                        .await
+                        .insert(group_name.as_str().to_string());
+                }
+            }
         }
         result
     }
