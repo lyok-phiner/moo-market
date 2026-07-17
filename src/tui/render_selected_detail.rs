@@ -1,6 +1,5 @@
 use ratatui::{
     layout::Constraint,
-    style::{Modifier, Style},
     widgets::{Block, Borders, Cell, Paragraph, Row, Table},
     Frame,
 };
@@ -96,7 +95,7 @@ pub fn render_selected_detail(frame: &mut Frame<'_>, app: &App, area: ratatui::l
     let constraints = vec![Constraint::Length(14), Constraint::Min(20)];
 
     let header_row = Row::new(vec![Cell::from("Field"), Cell::from("Value")])
-        .style(Style::default().add_modifier(Modifier::BOLD));
+        .style(app.theme().header_style());
 
     let mut rendered_rows: Vec<Row<'_>> = vec![header_row];
     let mut row_index: usize = 0;

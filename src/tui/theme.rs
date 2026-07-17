@@ -7,7 +7,11 @@ pub struct TuiTheme {
     pub name: &'static str,
     pub background: Color,
     pub surface: Color,
+    pub popup_background: Color,
+    pub selection: Color,
     pub border: Color,
+    pub header: Color,
+    pub title: Color,
     pub primary_text: Color,
     pub secondary_text: Color,
     pub muted_text: Color,
@@ -19,29 +23,38 @@ pub struct TuiTheme {
     pub negative_levels: [Color; 4],
 }
 
+/// The single active terminal-black palette.
+///
+/// Background ownership is centralized here: terminal, panel, and popup
+/// surfaces are black; selection is dark gray. Feature renderers must not
+/// introduce local background colors.
 pub const FABLE: TuiTheme = TuiTheme {
-    name: "Fable",
-    background: Color::Rgb(11, 19, 32),
-    surface: Color::Rgb(17, 28, 44),
-    border: Color::Rgb(41, 54, 75),
-    primary_text: Color::Rgb(240, 241, 242),
-    secondary_text: Color::Rgb(151, 155, 162),
-    muted_text: Color::Rgb(110, 120, 135),
-    accent: Color::Rgb(90, 159, 232),
-    positive: Color::Rgb(56, 201, 148),
-    negative: Color::Rgb(240, 107, 117),
-    warning: Color::Rgb(215, 181, 109),
+    name: "Terminal Black",
+    background: Color::Black,
+    surface: Color::Black,
+    popup_background: Color::Black,
+    selection: Color::DarkGray,
+    border: Color::DarkGray,
+    header: Color::Gray,
+    title: Color::White,
+    primary_text: Color::Gray,
+    secondary_text: Color::Gray,
+    muted_text: Color::DarkGray,
+    accent: Color::Cyan,
+    positive: Color::LightGreen,
+    negative: Color::LightRed,
+    warning: Color::Yellow,
     positive_levels: [
-        Color::Rgb(79, 129, 113),
-        Color::Rgb(70, 153, 123),
-        Color::Rgb(63, 177, 136),
-        Color::Rgb(56, 201, 148),
+        Color::Rgb(0, 72, 0),
+        Color::DarkGray,
+        Color::Green,
+        Color::LightGreen,
     ],
     negative_levels: [
-        Color::Rgb(129, 85, 91),
-        Color::Rgb(166, 92, 100),
-        Color::Rgb(203, 100, 108),
-        Color::Rgb(240, 107, 117),
+        Color::Rgb(72, 0, 0),
+        Color::DarkGray,
+        Color::Red,
+        Color::LightRed,
     ],
 };
 
@@ -74,64 +87,84 @@ impl TuiTheme {
     pub fn surface_style(&self) -> Style {
         Style::default().fg(self.primary_text).bg(self.surface)
     }
+    pub fn popup_style(&self) -> Style {
+        Style::default()
+            .fg(self.primary_text)
+            .bg(self.popup_background)
+    }
     pub fn selected_style(&self) -> Style {
-        self.surface_style().add_modifier(Modifier::BOLD)
+        Style::default()
+            .fg(self.primary_text)
+            .bg(self.selection)
+            .add_modifier(Modifier::BOLD)
+    }
+    pub fn header_style(&self) -> Style {
+        Style::default()
+            .fg(self.header)
+            .bg(self.surface)
+            .add_modifier(Modifier::BOLD)
     }
     pub fn symbol_style(&self) -> Style {
         Style::default()
             .fg(self.primary_text)
+            .bg(self.surface)
             .add_modifier(Modifier::BOLD)
     }
     pub fn primary_text_style(&self) -> Style {
-        Style::default().fg(self.primary_text)
+        Style::default().fg(self.primary_text).bg(self.surface)
     }
     pub fn secondary_text_style(&self) -> Style {
-        Style::default().fg(self.secondary_text)
+        Style::default().fg(self.secondary_text).bg(self.surface)
     }
     pub fn muted_text_style(&self) -> Style {
-        Style::default().fg(self.muted_text)
+        Style::default().fg(self.muted_text).bg(self.surface)
     }
     pub fn positive_style(&self) -> Style {
-        Style::default().fg(self.positive)
+        Style::default().fg(self.positive).bg(self.surface)
     }
     pub fn negative_style(&self) -> Style {
-        Style::default().fg(self.negative)
+        Style::default().fg(self.negative).bg(self.surface)
     }
     pub fn pending_style(&self) -> Style {
-        Style::default().fg(self.warning)
+        Style::default().fg(self.warning).bg(self.surface)
     }
     pub fn border_style(&self) -> Style {
-        Style::default().fg(self.border)
+        Style::default().fg(self.border).bg(self.surface)
     }
     pub fn focused_border_style(&self) -> Style {
-        Style::default().fg(self.accent)
+        Style::default().fg(self.accent).bg(self.surface)
     }
     pub fn title_style(&self) -> Style {
         Style::default()
-            .fg(self.accent)
+            .fg(self.title)
+            .bg(self.surface)
             .add_modifier(Modifier::BOLD)
     }
     pub fn selection_marker_style(&self) -> Style {
         Style::default()
             .fg(self.accent)
+            .bg(self.surface)
             .add_modifier(Modifier::BOLD)
     }
     pub fn warning_style(&self) -> Style {
-        Style::default().fg(self.warning)
+        Style::default().fg(self.warning).bg(self.surface)
     }
     pub fn error_style(&self) -> Style {
         Style::default()
             .fg(self.negative)
+            .bg(self.surface)
             .add_modifier(Modifier::BOLD)
     }
     pub fn live_style(&self) -> Style {
         Style::default()
             .fg(self.positive)
+            .bg(self.surface)
             .add_modifier(Modifier::BOLD)
     }
     pub fn new_item_style(&self) -> Style {
         Style::default()
             .fg(self.accent)
+            .bg(self.surface)
             .add_modifier(Modifier::BOLD)
     }
     pub fn change_style(&self, value: Option<f64>) -> Style {

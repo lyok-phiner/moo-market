@@ -1,6 +1,5 @@
 use ratatui::{
     layout::Constraint,
-    style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Borders, Cell, Row, Table},
     Frame,
@@ -36,7 +35,7 @@ pub(super) fn render_rank_panel(frame: &mut Frame<'_>, app: &App, area: ratatui:
         PeriodRankPanelState::Loading | PeriodRankPanelState::Error(_) => {
             let rows = std::iter::empty::<Row<'_>>();
             let table = Table::new(rows, constraints())
-                .header(header())
+                .header(header(app))
                 .block(block(app, title));
             frame.render_widget(table, area);
         }
@@ -77,12 +76,12 @@ fn render_rows(
         ])
     });
     let table = Table::new(rows, constraints())
-        .header(header())
+        .header(header(app))
         .block(block(app, title));
     frame.render_widget(table, area);
 }
 
-fn header() -> Row<'static> {
+fn header(app: &App) -> Row<'static> {
     Row::new(vec![
         Cell::from(""),
         Cell::from("Move"),
@@ -90,7 +89,7 @@ fn header() -> Row<'static> {
         Cell::from("Symbol"),
         Cell::from("Last"),
     ])
-    .style(Style::default().add_modifier(Modifier::BOLD))
+    .style(app.theme().header_style())
 }
 
 fn constraints() -> Vec<Constraint> {
@@ -154,7 +153,7 @@ mod tests {
     #[test]
     fn header_order_is_move_5m_symbol_last() {
         let source = include_str!("render_rank.rs");
-        let header_start = source.find("fn header()").unwrap();
+        let header_start = source.find("fn header(app: &App)").unwrap();
         let header_body = &source[header_start..];
         assert!(header_body.contains("Cell::from(\"\")"));
         assert!(header_body.contains("Cell::from(\"Move\")"));

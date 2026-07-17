@@ -1,6 +1,6 @@
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
-    style::{Modifier, Style},
+    style::Style,
     text::{Line, Span},
     widgets::{Block, Borders, Cell, Paragraph, Row, Table, Wrap},
     Frame,
@@ -146,7 +146,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
     let mut index = 0;
     if app.picker_open() {
         let picker = Paragraph::new(render_picker_text(app))
-            .style(app.theme().surface_style())
+            .style(app.theme().popup_style())
             .wrap(Wrap { trim: true })
             .block(
                 Block::default()
@@ -162,7 +162,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
             "Add Symbol: {}   Enter: Add   Esc: Cancel   Ctrl+U: Clear",
             app.manual_add_value().unwrap_or("")
         ))
-        .style(app.theme().surface_style())
+        .style(app.theme().popup_style())
         .block(
             Block::default()
                 .title(Line::from("Add Symbol").style(app.theme().title_style()))
@@ -185,7 +185,13 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
             ScreenState::Error { message } => format!("Disconnected | {message}"),
         };
         let status = Paragraph::new(status_text)
-            .block(Block::default().title("Diagnostics").borders(Borders::ALL));
+            .style(app.theme().surface_style())
+            .block(
+                Block::default()
+                    .title(Line::from("Diagnostics").style(app.theme().title_style()))
+                    .borders(Borders::ALL)
+                    .border_style(app.theme().border_style()),
+            );
         frame.render_widget(status, chunks[index]);
         index += 1;
     }
@@ -196,10 +202,12 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
 fn render_main_content(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::Rect) {
     if app.show_help() {
         let help = Paragraph::new(render_help_text())
+            .style(app.theme().popup_style())
             .block(
                 Block::default()
-                    .title("Help / Controls")
-                    .borders(Borders::ALL),
+                    .title(Line::from("Help / Controls").style(app.theme().title_style()))
+                    .borders(Borders::ALL)
+                    .border_style(app.theme().focused_border_style()),
             )
             .wrap(Wrap { trim: true });
         frame.render_widget(help, area);
@@ -348,7 +356,7 @@ fn render_loaded_content(
             Cell::from("Last"),
         ];
         header_cells.extend(rs_columns.iter().map(|window| Cell::from(window.header())));
-        let header = Row::new(header_cells).style(Style::default().add_modifier(Modifier::BOLD));
+        let header = Row::new(header_cells).style(app.theme().header_style());
         let visible_rows = app.visible_rows();
         let now = std::time::Instant::now();
         let rows = visible_rows.iter().enumerate().map(|(index, row)| {

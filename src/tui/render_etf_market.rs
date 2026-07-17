@@ -1,6 +1,5 @@
 use ratatui::{
     layout::Constraint,
-    style::{Modifier, Style},
     widgets::{Block, Borders, Cell, Row, Table},
     Frame,
 };
@@ -60,7 +59,7 @@ pub(super) fn render_etf_market_panel(
             Cell::from(cr).style(app.theme().change_style(Some(entry.change_rate_f64))),
         ])
     });
-    let header = Row::new(vec!["Sym", "Chg%"]).style(Style::default().add_modifier(Modifier::BOLD));
+    let header = Row::new(vec!["Sym", "Chg%"]).style(app.theme().header_style());
     frame.render_widget(
         Table::new(table_rows, [Constraint::Length(10), Constraint::Length(10)]).header(header),
         inner,

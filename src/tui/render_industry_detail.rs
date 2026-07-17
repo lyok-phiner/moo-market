@@ -1,6 +1,6 @@
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
-    style::{Modifier, Style},
+    style::Style,
     widgets::{Block, Borders, Cell, Paragraph, Row, Table},
     Frame,
 };
@@ -225,8 +225,7 @@ fn render_mover_table(
             ])
             .style(row_style)
         });
-    let header = Row::new(vec!["Sym", "Name", "Last", "Chg%"])
-        .style(Style::default().add_modifier(Modifier::BOLD));
+    let header = Row::new(vec!["Sym", "Name", "Last", "Chg%"]).style(app.theme().header_style());
     frame.render_widget(
         Table::new(
             rows,
@@ -312,8 +311,8 @@ fn render_constituents(
             ])
             .style(row_style)
         });
-    let header = Row::new(vec!["Symbol", "Name", "Last", "Change %"])
-        .style(Style::default().add_modifier(Modifier::BOLD));
+    let header =
+        Row::new(vec!["Symbol", "Name", "Last", "Change %"]).style(app.theme().header_style());
     frame.render_widget(
         Table::new(
             rows,

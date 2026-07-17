@@ -3,7 +3,7 @@ use std::time::SystemTime;
 
 use ratatui::{
     backend::TestBackend,
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     Terminal,
 };
 
@@ -390,61 +390,52 @@ fn exact_style_mapping_increases_with_magnitude() {
             &range(RiseFallDistributionType::NormalRange, left, right, 1),
         )
     };
-    // Fable positive ladder: Level1=pale, Level2=medium, Level3=dark, Level4=intense
     assert_eq!(
         style(Some(0), Some(3)),
-        Style::default().fg(Color::Rgb(79, 129, 113))
+        Style::default().fg(theme.positive_levels[0])
     );
     assert_eq!(
         style(Some(3), Some(5)),
-        Style::default().fg(Color::Rgb(70, 153, 123))
+        Style::default().fg(theme.positive_levels[1])
     );
     assert_eq!(
         style(Some(5), Some(7)),
-        Style::default().fg(Color::Rgb(63, 177, 136))
+        Style::default().fg(theme.positive_levels[2])
     );
     assert_eq!(
         range_style(
             theme,
             &range(RiseFallDistributionType::PositiveInfinity, Some(7), None, 1)
         ),
-        Style::default().fg(Color::Rgb(56, 201, 148))
+        Style::default().fg(theme.positive_levels[3])
     );
-    // Fable negative ladder: Level1=pale, Level2=medium, Level3=dark, Level4=intense
     assert_eq!(
         style(Some(-3), Some(0)),
-        Style::default().fg(Color::Rgb(129, 85, 91))
+        Style::default().fg(theme.negative_levels[0])
     );
     assert_eq!(
         style(Some(-5), Some(-3)),
-        Style::default().fg(Color::Rgb(166, 92, 100))
+        Style::default().fg(theme.negative_levels[1])
     );
     assert_eq!(
         style(Some(-7), Some(-5)),
-        Style::default().fg(Color::Rgb(203, 100, 108))
+        Style::default().fg(theme.negative_levels[2])
     );
 }
 
-fn color_depth_score(color: Color) -> i32 {
-    let Color::Rgb(red, green, blue) = color else {
-        panic!("expected RGB ladder color")
-    };
-    let max = red.max(green).max(blue) as i32;
-    let min = red.min(green).min(blue) as i32;
-    let chroma = max - min;
-    let luminance = (2126 * red as i32 + 7152 * green as i32 + 722 * blue as i32) / 10_000;
-    chroma * 2 - luminance
-}
-
 #[test]
-fn accepted_palette_has_deterministic_metric_values() {
+fn accepted_palette_has_deterministic_distinct_ladder_values() {
     let theme = crate::tui::theme::active_theme();
-    let positive: Vec<_> = theme.positive_levels.map(color_depth_score).to_vec();
-    let negative: Vec<_> = theme.negative_levels.map(color_depth_score).to_vec();
-    assert_eq!(positive.len(), 4);
-    assert_eq!(negative.len(), 4);
-    assert!(positive.windows(2).all(|pair| pair[0] != pair[1]));
-    assert!(negative.windows(2).all(|pair| pair[0] != pair[1]));
+    assert_eq!(theme.positive_levels.len(), 4);
+    assert_eq!(theme.negative_levels.len(), 4);
+    assert!(theme
+        .positive_levels
+        .windows(2)
+        .all(|pair| pair[0] != pair[1]));
+    assert!(theme
+        .negative_levels
+        .windows(2)
+        .all(|pair| pair[0] != pair[1]));
 }
 
 #[test]
@@ -597,28 +588,29 @@ fn rendered_cells_use_distinct_ladder_colors_without_modifiers() {
         }
     }
 
+    let theme = test_theme();
     // Positive Level 4 (>+7%) at (1,1) uses positive_levels[3].
     let level4_pos = cell(1, 1);
-    assert_eq!(level4_pos.fg, Some(Color::Rgb(56, 201, 148)));
+    assert_eq!(level4_pos.fg, Some(theme.positive_levels[3]));
 
     // Positive Level 3 (+5~+7%) at (1,2) uses positive_levels[2].
     let level3_pos = cell(1, 2);
-    assert_eq!(level3_pos.fg, Some(Color::Rgb(63, 177, 136)));
+    assert_eq!(level3_pos.fg, Some(theme.positive_levels[2]));
     assert_ne!(level4_pos, level3_pos);
 
-    // Neutral (0%) at (1,3) uses Fable muted text.
+    // Neutral (0%) uses the theme's muted text.
     let neutral_cell = cell(1, 3);
-    assert_eq!(neutral_cell.fg, Some(Color::Rgb(110, 120, 135)));
+    assert_eq!(neutral_cell.fg, Some(theme.muted_text));
     assert_ne!(level4_pos, neutral_cell);
 
     // Negative Level 4 (<-7%) at (1,5) uses negative_levels[3].
     let level4_neg = cell(1, 5);
-    assert_eq!(level4_neg.fg, Some(Color::Rgb(240, 107, 117)));
+    assert_eq!(level4_neg.fg, Some(theme.negative_levels[3]));
     assert_ne!(level4_pos.fg, level4_neg.fg);
 
     // Negative Level 3 (-7~-5%) at (1,4) uses negative_levels[2].
     let level3_neg = cell(1, 4);
-    assert_eq!(level3_neg.fg, Some(Color::Rgb(203, 100, 108)));
+    assert_eq!(level3_neg.fg, Some(theme.negative_levels[2]));
     assert_ne!(level4_neg, level3_neg);
 }
 
