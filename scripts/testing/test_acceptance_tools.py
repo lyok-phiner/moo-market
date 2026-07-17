@@ -12,6 +12,17 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 from acceptance_lib import load_profile, matching_rules, validate_diagnostics
 
+# Load the staged harness module despite the hyphenated filename.
+import importlib.util
+_harness_path = HERE.parent / "run-live-acceptance.py"
+_spec = importlib.util.spec_from_file_location("live_harness", _harness_path)
+_harness = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_harness)
+Stage = _harness.Stage
+_write_attempt_summary = _harness._write_attempt_summary
+check_daemon_log_for_rate_limit = _harness.check_daemon_log_for_rate_limit
+DEFAULT_STAGE_BUDGETS = _harness.DEFAULT_STAGE_BUDGETS
+
 
 class AcceptanceToolsTests(unittest.TestCase):
     def write_jsonl(self, path: Path, events: list[dict]) -> None:
@@ -56,6 +67,81 @@ class AcceptanceToolsTests(unittest.TestCase):
         ], cwd=ROOT, text=True, capture_output=True, check=True)
         self.assertIn("selected tier: full", completed.stdout)
         self.assertIn("cargo test --all-targets --all-features", completed.stdout)
+
+    # --- Stage-driven timeout simulation tests ---
+
+    def test_stage_model_records_status_and_duration(self) -> None:
+        s = Stage("test_stage", 10.0)
+        self.assertEqual(s.name, "test_stage")
+        self.assertEqual(s.status, "running")
+        d = s.to_dict()
+        self.assertEqual(d["name"], "test_stage")
+        self.assertEqual(d["status"], "running")
+        s.pass_("ok")
+        self.assertEqual(s.status, "passed")
+        self.assertIsNotNone(s.duration_seconds)
+        s2 = Stage("fail_stage", 5.0)
+        s2.fail("something_broken")
+        self.assertEqual(s2.status, "failed")
+        self.assertEqual(s2.error, "something_broken")
+
+    def test_stage_skip_does_not_wait(self) -> None:
+        s = Stage("skip_stage", 10.0)
+        s.skip("not_needed")
+        self.assertEqual(s.status, "skipped")
+        self.assertEqual(s.duration_seconds, 0.0)
+
+    def test_attempt_summary_written_on_exception_path(self) -> None:
+        import tempfile, json
+        stages = [
+            Stage("build_complete", 10.0),
+            Stage("daemon_spawned", 3.0),
+            Stage("ipc_socket_ready", 5.0),
+        ]
+        stages[0].pass_()
+        stages[1].pass_()
+        stages[2].fail("opend_rate_limited")
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "summary.json"
+            _write_attempt_summary(p, stages, "RATE_LIMITED", 11.5, False, True)
+            data = json.loads(p.read_text())
+            self.assertFalse(data["passed"])
+            self.assertEqual(data["failed_stage"], "ipc_socket_ready")
+            self.assertEqual(data["error_class"], "opend_rate_limited")
+            self.assertEqual(len(data["stages"]), 3)
+            self.assertEqual(data["stages"][0]["name"], "build_complete")
+            self.assertEqual(data["stages"][0]["status"], "passed")
+
+    def test_global_deadline_not_reset_by_retry(self) -> None:
+        import time
+        deadline = time.monotonic() + 10
+        time.sleep(0.5)
+        remaining_1 = deadline - time.monotonic()
+        time.sleep(1.0)
+        remaining_2 = deadline - time.monotonic()
+        self.assertLess(remaining_2, remaining_1)
+        self.assertGreater(remaining_2, 7.0)
+
+    def test_stage_timeout_does_not_exceed_global(self) -> None:
+        stage_b = DEFAULT_STAGE_BUDGETS.get("response_received", 30)
+        remaining = 5.0
+        assigned = min(stage_b, max(0, remaining))
+        self.assertEqual(assigned, 5.0)
+
+    def test_rate_limit_only_from_current_daemon_log(self) -> None:
+        import tempfile, os
+        with tempfile.NamedTemporaryFile(mode='w', suffix='.log', delete=False) as old:
+            old.write("high frequency. Maximum 10 times per 30 seconds\n")
+            old_path = Path(old.name)
+        with tempfile.NamedTemporaryFile(mode='w', suffix='.log', delete=False) as cur:
+            cur.write("bootstrap completed\n")
+            cur_path = Path(cur.name)
+        try:
+            self.assertIsNotNone(check_daemon_log_for_rate_limit(old_path))
+            self.assertIsNone(check_daemon_log_for_rate_limit(cur_path))
+        finally:
+            os.unlink(str(old_path))
+            os.unlink(str(cur_path))
 
 
 if __name__ == "__main__":

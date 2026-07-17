@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Reusable owned-process PTY live acceptance harness."""
+"""Stage-driven live acceptance harness with global deadline and per-attempt isolation."""
 from __future__ import annotations
 
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import pty
 import select
@@ -19,21 +20,44 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "testing"))
 from acceptance_lib import ROOT, file_metadata, load_profile, read_jsonl, select as select_events, validate_diagnostics, write_json, generate_config
 
 
+# Stage budgets (seconds). Profile can override via stage_budgets key.
+DEFAULT_STAGE_BUDGETS = {
+    "build_complete": 60,
+    "daemon_spawned": 3,
+    "ipc_socket_ready": 5,
+    "bootstrap_ready": 15,
+    "tui_spawned": 5,
+    "request_planned": 10,
+    "request_issued": 5,
+    "daemon_received": 10,
+    "response_received": 30,
+    "cache_ready": 5,
+    "cooldown": 5,
+    "cleanup": 5,
+}
+
+
 def refuse_unowned(paths: list[Path]) -> None:
     existing = [str(path) for path in paths if path.exists()]
     if existing:
         raise RuntimeError("refusing to remove unowned existing paths: " + ", ".join(existing))
 
 
-def wait_for_socket(path: Path, daemon: subprocess.Popen, timeout: float) -> None:
-    deadline = time.monotonic() + timeout
+def wait_for_socket(path: Path, budget: float) -> None:
+    deadline = time.monotonic() + budget
     while time.monotonic() < deadline:
-        if daemon.poll() is not None:
-            raise RuntimeError(f"daemon exited before socket readiness: {daemon.returncode}")
         if path.exists() and path.is_socket():
             return
         time.sleep(0.1)
-    raise TimeoutError(f"socket readiness timeout: {path}")
+    raise TimeoutError("ipc_socket_ready")
+
+
+def check_daemon_log_for_rate_limit(path: Path) -> str | None:
+    if not path.exists():
+        return None
+    text = path.read_text()
+    m = re.search(r"high frequency\. Maximum 10 times per 30 seconds", text)
+    return m.group(0) if m else None
 
 
 def gate_reached(profile: dict, tui_path: Path, daemon_path: Path) -> bool:
@@ -80,87 +104,175 @@ def stop_child(process: subprocess.Popen, grace: float) -> str:
         return "sigkill"
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--profile", required=True)
-    parser.add_argument("--socket-path", required=True)
-    parser.add_argument("--tui-diagnostic-path", required=True)
-    parser.add_argument("--daemon-diagnostic-path", required=True)
-    parser.add_argument("--config-path")
-    parser.add_argument("--timeout", type=float)
-    parser.add_argument("--cooldown", type=float)
-    parser.add_argument("--terminal-cols", type=int, default=160)
-    parser.add_argument("--terminal-rows", type=int, default=45)
-    parser.add_argument("--artifacts-dir", required=True)
-    parser.add_argument("--skip-build", action="store_true")
-    args = parser.parse_args()
+def now_ms() -> int:
+    return int(time.time() * 1000)
 
-    profile = load_profile(args.profile)
-    timeout = args.timeout if args.timeout is not None else float(profile.get("timeout", 45))
-    cooldown = args.cooldown if args.cooldown is not None else float(profile.get("cooldown", 10))
-    artifacts = Path(args.artifacts_dir).resolve()
-    artifacts.mkdir(parents=True, exist_ok=True)
+
+class Stage:
+    """Record of one stage attempt."""
+    def __init__(self, name: str, budget: float):
+        self.name = name
+        self.budget = budget
+        self.started_at = now_ms()
+        self.completed_at: int | None = None
+        self.duration_seconds: float | None = None
+        self.status: str = "running"
+        self.error: str | None = None
+        self.last_observed_event: str | None = None
+
+    def fail(self, error: str):
+        self.completed_at = now_ms()
+        self.duration_seconds = round((self.completed_at - self.started_at) / 1000, 3)
+        self.status = "failed"
+        self.error = error
+
+    def pass_(self, event: str | None = None):
+        self.completed_at = now_ms()
+        self.duration_seconds = round((self.completed_at - self.started_at) / 1000, 3)
+        self.status = "passed"
+        self.last_observed_event = event
+
+    def skip(self, reason: str = ""):
+        self.completed_at = now_ms()
+        self.duration_seconds = 0.0
+        self.status = "skipped"
+        self.error = reason
+
+    def to_dict(self) -> dict:
+        return {
+            "name": self.name, "budget": round(self.budget, 3),
+            "started_at": self.started_at, "completed_at": self.completed_at,
+            "duration_seconds": self.duration_seconds, "status": self.status,
+            "error": self.error, "last_observed_event": self.last_observed_event,
+        }
+
+
+def run_attempt(profile: dict, args: argparse.Namespace, attempt_dir: Path,
+                budget: float, stage_budgets: dict[str, float]) -> dict:
+    """Run one acceptance attempt with stage-driven timeouts.
+
+    Returns attempt summary dict. Raises RuntimeError("RATE_LIMITED")
+    only when the current owned daemon hits an OpenD rate limit.
+    """
+    attempt_dir.mkdir(parents=True, exist_ok=True)
     socket_path = Path(args.socket_path).resolve()
-    tui_diag = Path(args.tui_diagnostic_path).resolve()
-    daemon_diag = Path(args.daemon_diagnostic_path).resolve()
-    state_path = Path(str(socket_path) + ".subscriptions.json")
-    ownership_path = artifacts / "ownership.json"
-    daemon_log = artifacts / "daemon.log"
-    tui_output = artifacts / "tui-session.log"
-    validation_path = artifacts / "validation.json"
+    # Per-attempt diagnostic files.
+    tui_diag = attempt_dir / "tui.jsonl"
+    daemon_diag = attempt_dir / "daemon.jsonl"
+    state_path = attempt_dir / "subscriptions.json"
+    ownership_path = attempt_dir / "ownership.json"
+    daemon_log = attempt_dir / "daemon.log"
+    tui_output = attempt_dir / "tui-session.log"
+    validation_path = attempt_dir / "validation.json"
     owned_files = [socket_path, tui_diag, daemon_diag, state_path]
     refuse_unowned(owned_files)
 
-    # Generate config if profile specifies overrides.
-    config_path = generate_config(profile, artifacts)
-    if config_path is not None:
-        args.config_path = str(config_path)
+    stages: list[Stage] = []
+    attempt_summary_path = attempt_dir / "attempt-summary.json"
+    def add_stage(name: str, b: float | None = None) -> Stage:
+        if b is None:
+            b = stage_budgets.get(name, 5)
+        s = Stage(name, min(b, max(0, budget - (time.monotonic() - run_start))))
+        stages.append(s)
+        return s
 
-    commands: list[dict] = []
-    started_all = time.monotonic()
-
-    # Detect OpenD rate-limit errors from a prior daemon log and back off.
-    prior_log = artifacts.parent / "live-final" / "daemon.log" if artifacts.parent.name == "phase-467" else None
-    if prior_log and prior_log.exists():
-        import re
-        text = prior_log.read_text()
-        if re.search(r"high frequency\. Maximum 10 times per 30 seconds", text):
-            wait_time = 35
-            print(f"[harness] prior run hit OpenD rate limit; waiting {wait_time}s before launch")
-            time.sleep(wait_time)
-    if not args.skip_build:
-        argv = ["cargo", "build", "--bin", "moo-daemon", "--bin", "moo-tui"]
-        started = time.monotonic()
-        completed = subprocess.run(argv, cwd=ROOT)
-        commands.append({"argv": argv, "exit_code": completed.returncode, "duration_seconds": round(time.monotonic() - started, 3)})
-        if completed.returncode:
-            return completed.returncode
-
-    daemon_env = os.environ.copy()
-    daemon_env.update(profile.get("environment", {}))
-    daemon_env["MOO_IPC_SOCKET_PATH"] = str(socket_path)
-    daemon_env["MOO_SUBSCRIPTION_STATE_PATH"] = str(state_path)
-    daemon_env["MOO_BENCHMARK_DIAGNOSTIC_PATH"] = str(daemon_diag)
-    if args.config_path:
-        daemon_env["MOO_CONFIG_PATH"] = str(Path(args.config_path).resolve())
-    daemon_handle = daemon_log.open("wb")
-    daemon = subprocess.Popen(
-        [str(ROOT / "target/debug/moo-daemon")], cwd=ROOT, env=daemon_env,
-        stdout=daemon_handle, stderr=subprocess.STDOUT, preexec_fn=os.setsid,
-    )
-
-    master, slave = pty.openpty()
-    import fcntl, struct, termios
-    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", args.terminal_rows, args.terminal_cols, 0, 0))
+    run_start = time.monotonic()
+    remaining = lambda: max(0.0, budget - (time.monotonic() - run_start))
+    daemon: subprocess.Popen | None = None
     tui: subprocess.Popen | None = None
     reader_stop = threading.Event()
     reader: threading.Thread | None = None
     cleanup: dict[str, str] = {}
-    passed = False
     error: str | None = None
-    gate_time = None
+    gate_time: float | None = None
+    attempted_build = False
+    rate_limited = False
+
     try:
-        wait_for_socket(socket_path, daemon, min(timeout, 30))
+        # --- build_complete ---
+        s = add_stage("build_complete", 60)
+        if not args.skip_build:
+            argv = ["cargo", "build", "--bin", "moo-daemon", "--bin", "moo-tui"]
+            r = subprocess.run(argv, cwd=ROOT)
+            if r.returncode:
+                s.fail(f"build failed: {r.returncode}")
+                raise RuntimeError(s.error)
+            attempted_build = True
+        s.pass_()
+
+        # --- daemon_spawned ---
+        s = add_stage("daemon_spawned")
+        daemon_env = os.environ.copy()
+        daemon_env.update(profile.get("environment", {}))
+        daemon_env["MOO_IPC_SOCKET_PATH"] = str(socket_path)
+        daemon_env["MOO_SUBSCRIPTION_STATE_PATH"] = str(state_path)
+        daemon_env["MOO_BENCHMARK_DIAGNOSTIC_PATH"] = str(daemon_diag)
+        if args.config_path:
+            daemon_env["MOO_CONFIG_PATH"] = str(Path(args.config_path).resolve())
+        daemon_log_handle = daemon_log.open("wb")
+        daemon = subprocess.Popen(
+            [str(ROOT / "target/debug/moo-daemon")], cwd=ROOT, env=daemon_env,
+            stdout=daemon_log_handle, stderr=subprocess.STDOUT, preexec_fn=os.setsid,
+        )
+        if daemon.poll() is not None:
+            s.fail(f"daemon exited immediately: {daemon.returncode}")
+            raise RuntimeError(s.error)
+        s.pass_()
+
+        # --- ipc_socket_ready ---
+        s = add_stage("ipc_socket_ready")
+        try:
+            wait_for_socket(socket_path, s.budget)
+            s.pass_()
+        except TimeoutError:
+            if check_daemon_log_for_rate_limit(daemon_log):
+                rate_limited = True
+                s.fail("opend_rate_limited")
+                raise RuntimeError("RATE_LIMITED")
+            if daemon.poll() is not None:
+                s.fail(f"daemon exited: {daemon.returncode}")
+                raise RuntimeError(s.error)
+            s.fail("socket_not_ready")
+            raise RuntimeError(s.error)
+
+        # --- bootstrap_ready ---
+        s = add_stage("bootstrap_ready")
+        bs_deadline = time.monotonic() + s.budget
+        bootstrap_ok = False
+        while time.monotonic() < bs_deadline:
+            if daemon.poll() is not None:
+                if check_daemon_log_for_rate_limit(daemon_log):
+                    rate_limited = True
+                    s.fail("opend_rate_limited")
+                    raise RuntimeError("RATE_LIMITED")
+                s.fail(f"daemon exited: {daemon.returncode}")
+                raise RuntimeError(s.error)
+            # Check daemon log for bootstrap completion signals.
+            if daemon_log.exists():
+                log_text = daemon_log.read_text()
+                if "watchlist remains unavailable after bounded bootstrap retries" in log_text:
+                    s.pass_("bootstrap exhausted")
+                    bootstrap_ok = True
+                    break
+                if re.search(r"bootstrap.*completed.*ready", log_text):
+                    s.pass_("bootstrap complete")
+                    bootstrap_ok = True
+                    break
+                if check_daemon_log_for_rate_limit(daemon_log):
+                    rate_limited = True
+                    s.fail("opend_rate_limited")
+                    raise RuntimeError("RATE_LIMITED")
+            time.sleep(0.2)
+        if not bootstrap_ok:
+            if check_daemon_log_for_rate_limit(daemon_log):
+                rate_limited = True
+                s.fail("opend_rate_limited")
+                raise RuntimeError("RATE_LIMITED")
+            s.fail("bootstrap_timeout")
+            raise RuntimeError(s.error)
+
+        # --- tui_spawned ---
+        s = add_stage("tui_spawned")
         tui_env = os.environ.copy()
         tui_env.update(profile.get("environment", {}))
         tui_env["MOO_IPC_SOCKET_PATH"] = str(socket_path)
@@ -168,6 +280,9 @@ def main() -> int:
         tui_env["TERM"] = tui_env.get("TERM", "xterm-256color")
         if args.config_path:
             tui_env["MOO_CONFIG_PATH"] = str(Path(args.config_path).resolve())
+        master, slave = pty.openpty()
+        import fcntl, struct, termios
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", args.terminal_rows, args.terminal_cols, 0, 0))
         tui = subprocess.Popen(
             [str(ROOT / "target/debug/moo-tui"), "--socket", str(socket_path)],
             cwd=ROOT, env=tui_env, stdin=slave, stdout=slave, stderr=slave, preexec_fn=os.setsid,
@@ -180,65 +295,401 @@ def main() -> int:
             "daemon_pgid": daemon.pid, "tui_pgid": tui.pid,
             "owned_files": [str(path) for path in owned_files],
         })
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            if daemon.poll() is not None:
-                raise RuntimeError(f"daemon exited during acceptance: {daemon.returncode}")
+        if tui.poll() is not None:
+            s.fail(f"TUI exited immediately: {tui.returncode}")
+            raise RuntimeError(s.error)
+        # Wait briefly for TUI to initialize
+        time.sleep(0.5)
+        s.pass_()
+
+        # --- request_planned ---
+        s = add_stage("request_planned")
+        d = time.monotonic() + s.budget
+        found = False
+        while time.monotonic() < d:
             if tui.poll() is not None:
-                raise RuntimeError(f"TUI exited during acceptance: {tui.returncode}")
-            if gate_reached(profile, tui_diag, daemon_diag):
-                gate_time = time.monotonic()
+                raise RuntimeError(f"TUI exited: {tui.returncode}")
+            events, _ = read_jsonl(tui_diag)
+            for ev in events:
+                if ev.get("event") == "RequestPlanned" and ev.get("security") == profile.get("security", "US.CIBR"):
+                    s.pass_(ev.get("security"))
+                    found = True
+                    break
+            if found:
+                break
+            if check_daemon_log_for_rate_limit(daemon_log):
+                rate_limited = True
+                s.fail("opend_rate_limited")
+                raise RuntimeError("RATE_LIMITED")
+            time.sleep(0.2)
+        if not found:
+            if check_daemon_log_for_rate_limit(daemon_log):
+                rate_limited = True
+                s.fail("opend_rate_limited")
+                raise RuntimeError("RATE_LIMITED")
+            s.fail("request_planned_not_found")
+            raise RuntimeError(s.error)
+
+        # --- request_issued ---
+        s = add_stage("request_issued")
+        d = time.monotonic() + s.budget
+        found = False
+        while time.monotonic() < d:
+            if tui.poll() is not None:
+                raise RuntimeError(f"TUI exited: {tui.returncode}")
+            events, _ = read_jsonl(tui_diag)
+            for ev in events:
+                if ev.get("event") == "RequestIssued" and ev.get("security") == profile.get("security", "US.CIBR"):
+                    s.pass_(ev.get("security"))
+                    found = True
+                    break
+            if found:
                 break
             time.sleep(0.2)
-        if gate_time is None:
-            raise TimeoutError(f"profile gate not reached within {timeout}s")
-        time.sleep(cooldown)
+        if not found:
+            s.fail("request_issued_not_found")
+            raise RuntimeError(s.error)
+
+        # --- daemon_received ---
+        s = add_stage("daemon_received")
+        d = time.monotonic() + s.budget
+        found = False
+        while time.monotonic() < d:
+            if daemon.poll() is not None:
+                raise RuntimeError(f"daemon exited: {daemon.returncode}")
+            events, _ = read_jsonl(daemon_diag)
+            for ev in events:
+                if ev.get("event") == "DaemonRequestReceived" and ev.get("security") == profile.get("security", "US.CIBR"):
+                    s.pass_(ev.get("security"))
+                    found = True
+                    break
+            if found:
+                break
+            time.sleep(0.2)
+        if not found:
+            s.fail("daemon_received_not_found")
+            raise RuntimeError(s.error)
+
+        # --- response_received ---
+        s = add_stage("response_received")
+        d = time.monotonic() + s.budget
+        found = False
+        while time.monotonic() < d:
+            if daemon.poll() is not None:
+                raise RuntimeError(f"daemon exited: {daemon.returncode}")
+            if tui.poll() is not None:
+                raise RuntimeError(f"TUI exited: {tui.returncode}")
+            events, _ = read_jsonl(tui_diag)
+            for ev in events:
+                if ev.get("event") == "ResponseReceived" and ev.get("security") == profile.get("security", "US.CIBR"):
+                    s.pass_(f"status={ev.get('status')} bars={ev.get('bar_count')}")
+                    found = True
+                    break
+            if found:
+                break
+            time.sleep(0.2)
+        if not found:
+            s.fail("response_not_received")
+            raise RuntimeError(s.error)
+
+        # --- cache_ready ---
+        s = add_stage("cache_ready")
+        d = time.monotonic() + s.budget
+        found = False
+        last_status = None
+        while time.monotonic() < d:
+            events, _ = read_jsonl(tui_diag)
+            for ev in events:
+                if ev.get("event") == "ResponseAccepted" and ev.get("security") == profile.get("security", "US.CIBR"):
+                    s.pass_(f"accepted bars={ev.get('bar_count')} gen={ev.get('generation')}")
+                    found = True
+                    break
+                if ev.get("event") == "CacheTransition" and ev.get("security") == profile.get("security", "US.CIBR"):
+                    last_status = f"transition {ev.get('from')}->{ev.get('to')}"
+            if found:
+                break
+            time.sleep(0.2)
+        if not found:
+            s.fail(f"cache_not_ready; last_event={last_status}")
+            raise RuntimeError(s.error)
+
+        # --- cooldown ---
+        cooldown_b = stage_budgets.get("cooldown", 5)
+        if remaining() >= cooldown_b:
+            s = add_stage("cooldown", cooldown_b)
+            time.sleep(cooldown_b)
+            s.pass_()
+        else:
+            s = add_stage("cooldown")
+            s.skip(f"budget insufficient; {remaining():.1f}s remaining")
+        # Send q to TUI
         try:
             os.write(master, b"q")
         except OSError:
             pass
-        try:
-            tui.wait(timeout=5)
-            cleanup["tui"] = "q"
-        except subprocess.TimeoutExpired:
-            cleanup["tui"] = stop_child(tui, 3)
+
+        # --- final validator ---
         result = validate_diagnostics(tui_diag, daemon_diag, profile)
         write_json(validation_path, result)
-        passed = bool(result["passed"])
-        if not passed:
-            error = "; ".join(result["errors"])
+        if not result["passed"]:
+            s2 = add_stage("validator_final_gate")
+            s2.fail("; ".join(result["errors"]))
+            raise RuntimeError(s2.error)
+
+    except RuntimeError as exc:
+        error = str(exc)
+        if "RATE_LIMITED" in str(exc):
+            rate_limited = True
+        _write_attempt_summary(attempt_summary_path, stages, error, time.monotonic() - run_start, attempted_build, rate_limited)
+        raise
     except Exception as exc:
         error = str(exc)
+        _write_attempt_summary(attempt_summary_path, stages, error, time.monotonic() - run_start, attempted_build, rate_limited)
+        raise
     finally:
         if tui and tui.poll() is None:
             cleanup["tui"] = stop_child(tui, 3)
-        cleanup["daemon"] = stop_child(daemon, 5)
-        daemon_handle.close()
+        if daemon and daemon.poll() is None:
+            cleanup["daemon"] = stop_child(daemon, 5)
+        try:
+            if daemon:
+                daemon.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            pass
+        if 'daemon_log_handle' in dir():
+            daemon_log_handle.close()
         reader_stop.set()
         if reader:
             reader.join(timeout=1)
         try:
             os.close(master)
-        except OSError:
+        except (OSError, NameError):
             pass
         socket_path.unlink(missing_ok=True)
         state_path.unlink(missing_ok=True)
         ownership_path.unlink(missing_ok=True)
 
+    elapsed = round(time.monotonic() - run_start, 3)
+    last_stage = stages[-1].name if stages else None
+    failed_stage = None
+    for st in stages:
+        if st.status == "failed":
+            failed_stage = st.name
+            break
+
+    err_class = None
+    if error:
+        if rate_limited or "opend_rate_limited" in (error or ""):
+            err_class = "opend_rate_limited"
+        elif "validator_final_gate" in error:
+            err_class = "validator_config_error"
+        else:
+            err_class = "stage_failure"
+
     summary = {
-        "profile": profile["name"], "profile_path": profile["_path"], "passed": passed,
-        "error": error, "duration_seconds": round(time.monotonic() - started_all, 3),
-        "gate_seconds": round(gate_time - started_all, 3) if gate_time else None,
-        "cooldown_seconds": cooldown, "commands": commands, "cleanup": cleanup,
-        "pids": {"daemon": daemon.pid, "tui": tui.pid if tui else None},
-        "paths": {"socket": str(socket_path), "tui_diagnostic": str(tui_diag), "daemon_diagnostic": str(daemon_diag)},
-        "metadata": {"tui": file_metadata(tui_diag), "daemon": file_metadata(daemon_diag)},
+        "passed": False,
+        "duration_seconds": round(elapsed, 3),
+        "error": error, "error_class": err_class,
+        "failed_stage": failed_stage, "last_completed_stage": last_stage,
+        "stages": [st.to_dict() for st in stages],
+        "cleanup": cleanup, "rate_limited": rate_limited,
+        "build_attempted": attempted_build,
+    }
+    attempt_summary_path.parent.mkdir(parents=True, exist_ok=True)
+    attempt_summary_path.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
+    return {
+        "passed": False,
+        "duration_seconds": elapsed,
+        "error": error,
+        "error_class": err_class,
+        "failed_stage": failed_stage,
+        "last_completed_stage": last_stage or None,
+        "stages": [st.to_dict() for st in stages],
+        "cleanup": cleanup,
+        "rate_limited": rate_limited,
+        "build_attempted": attempted_build,
+    }
+
+
+def _write_attempt_summary(path: Path, stages: list, error: str | None, elapsed: float,
+                            build_attempted: bool, rate_limited: bool) -> None:
+    """Write attempt summary even on exception path."""
+    last_completed = None
+    for s in reversed(stages):
+        if s.status in ("passed", "skipped"):
+            last_completed = s.name
+            break
+    failed = None
+    for s in stages:
+        if s.status == "failed":
+            failed = s.name
+            break
+    err_class = None
+    if error:
+        if rate_limited or "opend_rate_limited" in (error or ""):
+            err_class = "opend_rate_limited"
+        elif "validator_final_gate" in error:
+            err_class = "validator_config_error"
+        else:
+            err_class = "stage_failure"
+    summary = {
+        "passed": False,
+        "duration_seconds": round(elapsed, 3),
+        "error": error, "error_class": err_class,
+        "failed_stage": failed, "last_completed_stage": last_completed,
+        "stages": [s.to_dict() for s in stages],
+        "build_attempted": build_attempted, "rate_limited": rate_limited,
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--profile", required=True)
+    parser.add_argument("--socket-path", required=True)
+    parser.add_argument("--tui-diagnostic-path")
+    parser.add_argument("--daemon-diagnostic-path")
+    parser.add_argument("--config-path")
+    parser.add_argument("--timeout", type=float)
+    parser.add_argument("--cooldown", type=float)
+    parser.add_argument("--terminal-cols", type=int, default=160)
+    parser.add_argument("--terminal-rows", type=int, default=45)
+    parser.add_argument("--artifacts-dir", required=True)
+    parser.add_argument("--skip-build", action="store_true")
+    args = parser.parse_args()
+
+    profile = load_profile(args.profile)
+    artifacts = Path(args.artifacts_dir).resolve()
+    artifacts.mkdir(parents=True, exist_ok=True)
+
+    timeout = args.timeout if args.timeout is not None else float(profile.get("timeout", 45))
+    cooldown = args.cooldown if args.cooldown is not None else float(profile.get("cooldown", 5))
+    stage_budgets = dict(DEFAULT_STAGE_BUDGETS)
+    stage_budgets.update(profile.get("stage_budgets", {}))
+    stage_budgets["cooldown"] = cooldown
+
+    config_path = generate_config(profile, artifacts)
+    if config_path is not None:
+        args.config_path = str(config_path)
+
+    started_all = time.monotonic()
+    global_deadline = started_all + timeout
+    max_attempts = 4
+    backoffs = [5, 10, 20]
+    attempt_log: list[dict] = []
+    final_summary = None
+
+    for attempt in range(1, max_attempts + 1):
+        remaining_budget = global_deadline - time.monotonic()
+        if remaining_budget < 10:
+            final_summary = {
+                "passed": False, "error": f"global budget exhausted after {attempt - 1} attempts",
+                "error_class": "budget_exhausted",
+            }
+            break
+
+        entry: dict = {"attempt": attempt}
+        if attempt > 1:
+            backoff = backoffs[attempt - 2]
+            if backoff > remaining_budget - 10:
+                backoff = max(0, remaining_budget - 10)
+            entry["backoff"] = backoff
+            print(f"[stage] backoff attempt {attempt}/{max_attempts}: {backoff}s, budget remaining {remaining_budget:.1f}s", file=sys.stderr)
+            time.sleep(backoff)
+            remaining_budget = global_deadline - time.monotonic()
+            if remaining_budget < 10:
+                final_summary = {
+                    "passed": False, "error": f"budget exhausted after backoff attempt {attempt}",
+                    "error_class": "budget_exhausted",
+                }
+                break
+
+        # Clean owned paths.
+        for p in [Path(args.socket_path),
+                  Path(args.socket_path + ".subscriptions.json")]:
+            p.unlink(missing_ok=True)
+
+        attempt_dir = artifacts / f"attempt-{attempt}"
+        shutil.rmtree(attempt_dir, ignore_errors=True)
+
+        budget = min(remaining_budget, timeout)
+        print(f"[stage] attempt {attempt}/{max_attempts} budget={budget:.1f}s", file=sys.stderr)
+        a_start = time.monotonic()
+        try:
+            result = run_attempt(profile, args, attempt_dir, budget, stage_budgets)
+        except (RuntimeError, Exception) as exc:
+            err = str(exc)
+            # Read attempt summary from disk (written on exception path).
+            asp = attempt_dir / "attempt-summary.json"
+            if asp.exists():
+                try:
+                    result = json.loads(asp.read_text())
+                except Exception:
+                    result = {"error": str(exc), "rate_limited": "RATE_LIMITED" in str(exc) or "opend_rate_limited" in str(exc)}
+            else:
+                result = {"error": str(exc), "rate_limited": "RATE_LIMITED" in str(exc) or "opend_rate_limited" in str(exc)}
+            entry["result"] = result
+            entry["rate_limited"] = result.get("rate_limited", False) or "RATE_LIMITED" in err
+            entry["elapsed"] = round(time.monotonic() - a_start, 3)
+            entry["error"] = result.get("error", err)
+            attempt_log.append(entry)
+            if result.get("rate_limited", False) or "RATE_LIMITED" in err:
+                print(f"[stage] rate-limited attempt {attempt}: {entry['elapsed']}s", file=sys.stderr)
+                continue
+            break
+        else:
+            entry["elapsed"] = round(time.monotonic() - a_start, 3)
+            entry["result"] = result
+            attempt_log.append(entry)
+            final_summary = result
+            break
+
+    if final_summary is None:
+        final_summary = {"passed": False, "error": "unknown failure", "error_class": "unknown"}
+
+    # Copy last attempt's diagnostics to top-level artifacts.
+    if attempt_log:
+        last_entry = attempt_log[-1]
+        if "result" in last_entry and last_entry["result"]:
+            res = last_entry["result"]
+            for src_name in ["tui.jsonl", "daemon.jsonl", "daemon.log", "tui-session.log", "validation.json"]:
+                src = artifacts / f"attempt-{last_entry['attempt']}" / src_name
+                if src.exists():
+                    shutil.copy2(src, artifacts / src_name)
+
+    total_elapsed = round(time.monotonic() - started_all, 3)
+
+    # Build final summary.
+    all_stages: list[dict] = []
+    for entry in attempt_log:
+        if "result" in entry and entry["result"]:
+            for st in entry["result"].get("stages", []):
+                all_stages.append(st)
+
+    last_completed = None
+    for st in reversed(all_stages):
+        if st["status"] in ("passed", "skipped"):
+            last_completed = st["name"]
+            break
+
+    summary = {
+        "passed": final_summary.get("passed", False),
+        "global_timeout_seconds": timeout,
+        "duration_seconds": total_elapsed,
+        "remaining_budget_seconds": round(max(0, global_deadline - time.monotonic()), 3),
+        "attempts": len(attempt_log),
+        "failed_stage": final_summary.get("failed_stage"),
+        "last_completed_stage": last_completed,
+        "error_class": final_summary.get("error_class"),
+        "error": final_summary.get("error"),
+        "stages": all_stages,
+        "attempt_summaries": attempt_log,
+        "backoff_seconds_total": sum(e.get("backoff", 0) for e in attempt_log),
     }
     write_json(artifacts / "live-summary.json", summary)
-    if tui_diag.exists(): shutil.copy2(tui_diag, artifacts / "tui-diagnostic.jsonl")
-    if daemon_diag.exists(): shutil.copy2(daemon_diag, artifacts / "daemon-diagnostic.jsonl")
     print(json.dumps(summary, indent=2, sort_keys=True))
-    return 0 if passed else 1
+    return 0 if summary["passed"] else 1
 
 
 if __name__ == "__main__":
