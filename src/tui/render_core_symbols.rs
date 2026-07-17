@@ -1,3 +1,4 @@
+use crate::tui::theme::{BorderRole, StatusRole, TextRole};
 use ratatui::{
     layout::Constraint,
     text::Line,
@@ -51,15 +52,15 @@ pub(super) fn render_core_symbols_panel(
     };
 
     let block = Block::default()
-        .title(Line::from(title).style(app.theme().title_style()))
+        .title(Line::from(title).style(app.theme().text_style(TextRole::Title)))
         .borders(Borders::ALL)
-        .border_style(app.theme().border_style());
+        .border_style(app.theme().border_style(BorderRole::Normal));
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
     if (area.width as usize) < MIN_SUPPORTED_WIDTH as usize {
-        let warning =
-            Line::from("Terminal too narrow for 4 core symbols").style(app.theme().warning_style());
+        let warning = Line::from("Terminal too narrow for 4 core symbols")
+            .style(app.theme().status_style(StatusRole::Warning));
         frame.render_widget(ratatui::widgets::Paragraph::new(warning), inner);
         return;
     }
@@ -108,7 +109,7 @@ pub(super) fn render_core_symbols_panel(
         };
         let direction_style = app.theme().change_style_from_text(&change);
         let cell = Line::from(vec![
-            ratatui::text::Span::styled(right(&code, 5), app.theme().symbol_style()),
+            ratatui::text::Span::styled(right(&code, 5), app.theme().text_style(TextRole::Symbol)),
             ratatui::text::Span::raw(" "),
             ratatui::text::Span::styled(price, direction_style),
             ratatui::text::Span::raw(" "),

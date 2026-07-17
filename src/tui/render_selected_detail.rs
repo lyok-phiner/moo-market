@@ -7,6 +7,7 @@ use ratatui::{
 use super::app::App;
 use super::model::MainPanelFocus;
 use crate::tui::model::max_detail_scroll_offset;
+use crate::tui::theme::{BorderRole, TextRole};
 
 const DETAIL_MIN_HEIGHT: u16 = 6;
 const HEADER_ROWS: u16 = 1;
@@ -87,15 +88,15 @@ pub fn render_selected_detail(frame: &mut Frame<'_>, app: &App, area: ratatui::l
     };
 
     let border_style = if app.main_panel_focus() == MainPanelFocus::DetailPanel {
-        app.theme().focused_border_style()
+        app.theme().border_style(BorderRole::Focused)
     } else {
-        app.theme().border_style()
+        app.theme().border_style(BorderRole::Normal)
     };
 
     let constraints = vec![Constraint::Length(14), Constraint::Min(20)];
 
-    let header_row =
-        Row::new(vec![Cell::from("Field"), Cell::from("Value")]).style(app.theme().header_style());
+    let header_row = Row::new(vec![Cell::from("Field"), Cell::from("Value")])
+        .style(app.theme().text_style(TextRole::Header));
 
     let mut rendered_rows: Vec<Row<'_>> = vec![header_row];
     let mut row_index: usize = 0;

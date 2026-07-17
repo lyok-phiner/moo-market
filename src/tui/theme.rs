@@ -3,6 +3,46 @@ use ratatui::style::{Color, Modifier, Style};
 use crate::tui::{market_breadth::BreadthIntensity, price_flash::PriceFlashDirection};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SurfaceRole {
+    Application,
+    Panel,
+    Popup,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextRole {
+    Primary,
+    Secondary,
+    Muted,
+    Header,
+    Title,
+    Symbol,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatusRole {
+    Positive,
+    Negative,
+    Pending,
+    Warning,
+    Error,
+    Live,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SelectionRole {
+    Row,
+    AccentRow,
+    Marker,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BorderRole {
+    Normal,
+    Focused,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TuiTheme {
     pub name: &'static str,
     pub background: Color,
@@ -65,24 +105,87 @@ pub fn active_theme() -> &'static TuiTheme {
 }
 
 impl TuiTheme {
-    pub fn breadth_level_color(&self, intensity: BreadthIntensity, is_positive: bool) -> Color {
-        let index = match intensity {
-            BreadthIntensity::Level1 => 0,
-            BreadthIntensity::Level2 => 1,
-            BreadthIntensity::Level3 => 2,
-            BreadthIntensity::Level4 => 3,
-            BreadthIntensity::Neutral => return self.muted_text,
-            BreadthIntensity::Unknown => return self.border,
+    // Surface layer: terminal, panel, and popup backgrounds.
+    pub fn surface_style(&self, role: SurfaceRole) -> Style {
+        match role {
+            SurfaceRole::Application => Style::default().fg(self.primary_text).bg(self.background),
+            SurfaceRole::Panel => Style::default().fg(self.primary_text).bg(self.surface),
+            SurfaceRole::Popup => Style::default()
+                .fg(self.primary_text)
+                .bg(self.popup_background),
+        }
+    }
+
+    // Text layer: ordinary content and typographic emphasis.
+    pub fn text_style(&self, role: TextRole) -> Style {
+        let (color, bold) = match role {
+            TextRole::Primary => (self.primary_text, false),
+            TextRole::Secondary => (self.secondary_text, false),
+            TextRole::Muted => (self.muted_text, false),
+            TextRole::Header => (self.header, true),
+            TextRole::Title => (self.title, true),
+            TextRole::Symbol => (self.primary_text, true),
         };
-        if is_positive {
-            self.positive_levels[index]
+        let style = self.foreground_style(color);
+        if bold {
+            style.add_modifier(Modifier::BOLD)
         } else {
-            self.negative_levels[index]
+            style
+        }
+    }
+
+    // Status layer: market direction and operational state.
+    pub fn status_style(&self, role: StatusRole) -> Style {
+        let (color, bold) = match role {
+            StatusRole::Positive => (self.positive, false),
+            StatusRole::Negative => (self.negative, false),
+            StatusRole::Pending | StatusRole::Warning => (self.warning, false),
+            StatusRole::Error => (self.negative, true),
+            StatusRole::Live => (self.positive, true),
+        };
+        let style = self.foreground_style(color);
+        if bold {
+            style.add_modifier(Modifier::BOLD)
+        } else {
+            style
+        }
+    }
+
+    // Selection layer: selected rows and navigation markers.
+    pub fn selection_style(&self, role: SelectionRole) -> Style {
+        match role {
+            SelectionRole::Row => Style::default()
+                .fg(self.primary_text)
+                .bg(self.selection)
+                .add_modifier(Modifier::BOLD),
+            SelectionRole::AccentRow => Style::default()
+                .fg(self.accent)
+                .bg(self.selection)
+                .add_modifier(Modifier::BOLD),
+            SelectionRole::Marker => self
+                .foreground_style(self.accent)
+                .add_modifier(Modifier::BOLD),
+        }
+    }
+
+    // Border layer: normal and focused panel boundaries.
+    pub fn border_style(&self, role: BorderRole) -> Style {
+        match role {
+            BorderRole::Normal => self.foreground_style(self.border),
+            BorderRole::Focused => self.foreground_style(self.accent),
         }
     }
 
     pub fn breadth_style(&self, intensity: BreadthIntensity, is_positive: bool) -> Style {
-        let style = self.foreground_style(self.breadth_level_color(intensity, is_positive));
+        let color = match intensity {
+            BreadthIntensity::Level1 => self.level_color(0, is_positive),
+            BreadthIntensity::Level2 => self.level_color(1, is_positive),
+            BreadthIntensity::Level3 => self.level_color(2, is_positive),
+            BreadthIntensity::Level4 => self.level_color(3, is_positive),
+            BreadthIntensity::Neutral => self.muted_text,
+            BreadthIntensity::Unknown => self.border,
+        };
+        let style = self.foreground_style(color);
         if intensity == BreadthIntensity::Unknown {
             style.add_modifier(Modifier::ITALIC)
         } else {
@@ -90,12 +193,8 @@ impl TuiTheme {
         }
     }
 
-    pub fn foreground_style(&self, color: Color) -> Style {
-        Style::default().fg(color).bg(self.surface)
-    }
-
-    pub fn price_flash_style(&self, color: Color, flash: Option<PriceFlashDirection>) -> Style {
-        let style = self.foreground_style(color);
+    pub fn price_flash_style(&self, value: &str, flash: Option<PriceFlashDirection>) -> Style {
+        let style = self.change_style_from_text(value);
         match flash {
             Some(PriceFlashDirection::Up) => style
                 .underline_color(self.positive)
@@ -107,101 +206,32 @@ impl TuiTheme {
         }
     }
 
-    pub fn application_style(&self) -> Style {
-        Style::default().fg(self.primary_text).bg(self.background)
-    }
-    pub fn surface_style(&self) -> Style {
-        Style::default().fg(self.primary_text).bg(self.surface)
-    }
-    pub fn popup_style(&self) -> Style {
-        Style::default()
-            .fg(self.primary_text)
-            .bg(self.popup_background)
-    }
-    pub fn selected_style(&self) -> Style {
-        Style::default()
-            .fg(self.primary_text)
-            .bg(self.selection)
-            .add_modifier(Modifier::BOLD)
-    }
-    pub fn header_style(&self) -> Style {
-        Style::default()
-            .fg(self.header)
-            .bg(self.surface)
-            .add_modifier(Modifier::BOLD)
-    }
-    pub fn symbol_style(&self) -> Style {
-        Style::default()
-            .fg(self.primary_text)
-            .bg(self.surface)
-            .add_modifier(Modifier::BOLD)
-    }
-    pub fn primary_text_style(&self) -> Style {
-        Style::default().fg(self.primary_text).bg(self.surface)
-    }
-    pub fn secondary_text_style(&self) -> Style {
-        Style::default().fg(self.secondary_text).bg(self.surface)
-    }
-    pub fn muted_text_style(&self) -> Style {
-        Style::default().fg(self.muted_text).bg(self.surface)
-    }
-    pub fn positive_style(&self) -> Style {
-        Style::default().fg(self.positive).bg(self.surface)
-    }
-    pub fn negative_style(&self) -> Style {
-        Style::default().fg(self.negative).bg(self.surface)
-    }
-    pub fn pending_style(&self) -> Style {
-        Style::default().fg(self.warning).bg(self.surface)
-    }
-    pub fn border_style(&self) -> Style {
-        Style::default().fg(self.border).bg(self.surface)
-    }
-    pub fn focused_border_style(&self) -> Style {
-        Style::default().fg(self.accent).bg(self.surface)
-    }
-    pub fn title_style(&self) -> Style {
-        Style::default()
-            .fg(self.title)
-            .bg(self.surface)
-            .add_modifier(Modifier::BOLD)
-    }
-    pub fn selection_marker_style(&self) -> Style {
-        Style::default()
-            .fg(self.accent)
-            .bg(self.surface)
-            .add_modifier(Modifier::BOLD)
-    }
-    pub fn warning_style(&self) -> Style {
-        Style::default().fg(self.warning).bg(self.surface)
-    }
-    pub fn error_style(&self) -> Style {
-        Style::default()
-            .fg(self.negative)
-            .bg(self.surface)
-            .add_modifier(Modifier::BOLD)
-    }
-    pub fn live_style(&self) -> Style {
-        Style::default()
-            .fg(self.positive)
-            .bg(self.surface)
-            .add_modifier(Modifier::BOLD)
-    }
-    pub fn new_item_style(&self) -> Style {
-        Style::default()
-            .fg(self.accent)
-            .bg(self.surface)
-            .add_modifier(Modifier::BOLD)
-    }
     pub fn change_style(&self, value: Option<f64>) -> Style {
         match value {
-            Some(value) if value.is_finite() && value > 0.0 => self.positive_style(),
-            Some(value) if value.is_finite() && value < 0.0 => self.negative_style(),
-            Some(value) if value.is_finite() => self.secondary_text_style(),
-            _ => self.pending_style(),
+            Some(value) if value.is_finite() && value > 0.0 => {
+                self.status_style(StatusRole::Positive)
+            }
+            Some(value) if value.is_finite() && value < 0.0 => {
+                self.status_style(StatusRole::Negative)
+            }
+            Some(value) if value.is_finite() => self.text_style(TextRole::Secondary),
+            _ => self.status_style(StatusRole::Pending),
         }
     }
+
     pub fn change_style_from_text(&self, value: &str) -> Style {
         self.change_style(value.trim().trim_end_matches('%').parse::<f64>().ok())
+    }
+
+    fn foreground_style(&self, color: Color) -> Style {
+        Style::default().fg(color).bg(self.surface)
+    }
+
+    fn level_color(&self, index: usize, is_positive: bool) -> Color {
+        if is_positive {
+            self.positive_levels[index]
+        } else {
+            self.negative_levels[index]
+        }
     }
 }

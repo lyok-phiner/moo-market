@@ -1,3 +1,4 @@
+use crate::tui::theme::{BorderRole, StatusRole, TextRole};
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     text::{Line, Span},
@@ -31,7 +32,7 @@ pub(super) fn render_stock_detail_page(frame: &mut Frame<'_>, app: &App, area: R
     match &state.load_state {
         StockDetailLoadState::Loading => frame.render_widget(
             Paragraph::new("Loading stock snapshot...")
-                .style(app.theme().pending_style())
+                .style(app.theme().status_style(StatusRole::Pending))
                 .block(Block::default().borders(Borders::ALL)),
             chunks[1],
         ),
@@ -41,7 +42,7 @@ pub(super) fn render_stock_detail_page(frame: &mut Frame<'_>, app: &App, area: R
             } else {
                 frame.render_widget(
                     Paragraph::new("Stock snapshot returned no quote fields")
-                        .style(app.theme().pending_style())
+                        .style(app.theme().status_style(StatusRole::Pending))
                         .block(Block::default().borders(Borders::ALL)),
                     chunks[1],
                 );
@@ -49,14 +50,14 @@ pub(super) fn render_stock_detail_page(frame: &mut Frame<'_>, app: &App, area: R
         }
         StockDetailLoadState::Error(error) => frame.render_widget(
             Paragraph::new(format!("Stock snapshot unavailable: {error}"))
-                .style(app.theme().error_style())
+                .style(app.theme().status_style(StatusRole::Error))
                 .wrap(Wrap { trim: true })
                 .block(Block::default().borders(Borders::ALL)),
             chunks[1],
         ),
     }
     frame.render_widget(
-        Paragraph::new("Esc/q Back").style(app.theme().secondary_text_style()),
+        Paragraph::new("Esc/q Back").style(app.theme().text_style(TextRole::Secondary)),
         chunks[2],
     );
 }
@@ -69,18 +70,18 @@ fn render_stock_detail_header(frame: &mut Frame<'_>, app: &App, area: Rect) {
         &state.display_name
     };
     let text = vec![
-        Line::from(Span::styled(name, app.theme().title_style())),
+        Line::from(Span::styled(name, app.theme().text_style(TextRole::Title))),
         Line::from(Span::styled(
             &state.display_symbol,
-            app.theme().symbol_style(),
+            app.theme().text_style(TextRole::Symbol),
         )),
     ];
     frame.render_widget(
         Paragraph::new(text).block(
             Block::default()
-                .title(Line::from("Stock Detail").style(app.theme().title_style()))
+                .title(Line::from("Stock Detail").style(app.theme().text_style(TextRole::Title)))
                 .borders(Borders::ALL)
-                .border_style(app.theme().focused_border_style()),
+                .border_style(app.theme().border_style(BorderRole::Focused)),
         ),
         area,
     );
@@ -119,9 +120,9 @@ fn render_stock_detail_quote_summary(
             .wrap(Wrap { trim: true })
             .block(
                 Block::default()
-                    .title(Line::from("Snapshot").style(app.theme().title_style()))
+                    .title(Line::from("Snapshot").style(app.theme().text_style(TextRole::Title)))
                     .borders(Borders::ALL)
-                    .border_style(app.theme().border_style()),
+                    .border_style(app.theme().border_style(BorderRole::Normal)),
             ),
         area,
     );

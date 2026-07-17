@@ -1,6 +1,9 @@
 use std::{fs, path::Path, path::PathBuf};
 
-use moo::tui::theme::{active_theme, ACTIVE_PALETTE_COUNT, FABLE};
+use moo::tui::theme::{
+    active_theme, BorderRole, SelectionRole, StatusRole, SurfaceRole, TextRole,
+    ACTIVE_PALETTE_COUNT, FABLE,
+};
 use ratatui::style::Color;
 
 fn root() -> PathBuf {
@@ -56,21 +59,42 @@ fn terminal_black_palette_is_exact_and_is_the_only_active_palette() {
 
 #[test]
 fn background_border_selection_header_title_and_popup_policies_are_centralized() {
-    assert_eq!(FABLE.application_style().bg, Some(Color::Black));
-    assert_eq!(FABLE.surface_style().bg, Some(Color::Black));
-    assert_eq!(FABLE.popup_style().bg, Some(Color::Black));
-    assert_eq!(FABLE.selected_style().bg, Some(Color::DarkGray));
-    assert_eq!(FABLE.border_style().fg, Some(Color::DarkGray));
-    assert_eq!(FABLE.header_style().fg, Some(Color::Gray));
-    assert_eq!(FABLE.header_style().bg, Some(Color::Black));
-    assert_eq!(FABLE.title_style().fg, Some(Color::White));
-    assert_eq!(FABLE.title_style().bg, Some(Color::Black));
-    assert_eq!(FABLE.focused_border_style().fg, Some(Color::Cyan));
+    assert_eq!(
+        FABLE.surface_style(SurfaceRole::Application).bg,
+        Some(Color::Black)
+    );
+    assert_eq!(
+        FABLE.surface_style(SurfaceRole::Panel).bg,
+        Some(Color::Black)
+    );
+    assert_eq!(
+        FABLE.surface_style(SurfaceRole::Popup).bg,
+        Some(Color::Black)
+    );
+    assert_eq!(
+        FABLE.selection_style(SelectionRole::Row).bg,
+        Some(Color::DarkGray)
+    );
+    assert_eq!(
+        FABLE.border_style(BorderRole::Normal).fg,
+        Some(Color::DarkGray)
+    );
+    assert_eq!(FABLE.text_style(TextRole::Header).fg, Some(Color::Gray));
+    assert_eq!(FABLE.text_style(TextRole::Header).bg, Some(Color::Black));
+    assert_eq!(FABLE.text_style(TextRole::Title).fg, Some(Color::White));
+    assert_eq!(FABLE.text_style(TextRole::Title).bg, Some(Color::Black));
+    assert_eq!(
+        FABLE.border_style(BorderRole::Focused).fg,
+        Some(Color::Cyan)
+    );
     assert_eq!(FABLE.change_style(Some(1.0)).fg, Some(FABLE.positive));
     assert_eq!(FABLE.change_style(Some(-1.0)).fg, Some(FABLE.negative));
     assert_eq!(FABLE.change_style(Some(0.0)).fg, Some(FABLE.secondary_text));
     assert_eq!(FABLE.change_style(None).fg, Some(FABLE.warning));
-    assert_eq!(FABLE.error_style().fg, Some(FABLE.negative));
+    assert_eq!(
+        FABLE.status_style(StatusRole::Error).fg,
+        Some(FABLE.negative)
+    );
 }
 
 #[test]
@@ -138,24 +162,75 @@ fn every_renderer_is_automatically_governed_by_theme_api_whitelist() {
             !source.contains(".underline_color("),
             "local semantic underline color remains in {path:?}"
         );
+        assert!(
+            !source.contains(".fg("),
+            "renderer bypasses layered Theme API in {path:?}"
+        );
     }
 }
 
 #[test]
 fn renderer_style_entry_points_are_owned_by_theme() {
     let helpers = fs::read_to_string(root().join("src/tui/render_helpers.rs")).unwrap();
-    assert!(helpers.contains("theme.price_flash_style(color, flash)"));
-    assert!(helpers.contains("style.foreground_style("));
+    assert!(helpers.contains("theme.price_flash_style(direction, flash)"));
+    assert!(helpers.contains("style.status_style(StatusRole::"));
+    assert!(helpers.contains("style.text_style(TextRole::"));
     assert!(!helpers.contains("Style::default()"));
 
     let breadth = fs::read_to_string(root().join("src/tui/render_market_breadth.rs")).unwrap();
     assert!(breadth.contains("theme.breadth_style(range_intensity(range), is_positive)"));
 
     let render = fs::read_to_string(root().join("src/tui/render.rs")).unwrap();
-    assert!(render.contains("app.theme().popup_style()"));
-    assert!(render.contains("app.theme().application_style()"));
-    assert!(render.contains("app.theme().header_style()"));
-    assert!(render.contains("app.theme().foreground_style(color)"));
+    assert!(render.contains("surface_style(SurfaceRole::Popup)"));
+    assert!(render.contains("surface_style(SurfaceRole::Application)"));
+    assert!(render.contains("text_style(TextRole::Header)"));
+    assert!(render.contains("change_style_from_text(&row.change_rate)"));
+}
+
+#[test]
+fn public_theme_api_is_layered_and_has_no_legacy_duplicate_style_methods() {
+    let theme = fs::read_to_string(root().join("src/tui/theme.rs")).unwrap();
+    for layer in [
+        "pub enum SurfaceRole",
+        "pub enum TextRole",
+        "pub enum StatusRole",
+        "pub enum SelectionRole",
+        "pub enum BorderRole",
+        "pub fn surface_style(&self, role: SurfaceRole)",
+        "pub fn text_style(&self, role: TextRole)",
+        "pub fn status_style(&self, role: StatusRole)",
+        "pub fn selection_style(&self, role: SelectionRole)",
+        "pub fn border_style(&self, role: BorderRole)",
+    ] {
+        assert!(theme.contains(layer), "missing layered Theme API: {layer}");
+    }
+    for duplicate in [
+        "pub fn application_style",
+        "pub fn popup_style",
+        "pub fn selected_style",
+        "pub fn header_style",
+        "pub fn symbol_style",
+        "pub fn primary_text_style",
+        "pub fn secondary_text_style",
+        "pub fn muted_text_style",
+        "pub fn positive_style",
+        "pub fn negative_style",
+        "pub fn pending_style",
+        "pub fn focused_border_style",
+        "pub fn title_style",
+        "pub fn selection_marker_style",
+        "pub fn warning_style",
+        "pub fn error_style",
+        "pub fn live_style",
+        "pub fn new_item_style",
+        "pub fn foreground_style",
+        "pub fn breadth_level_color",
+    ] {
+        assert!(
+            !theme.contains(duplicate),
+            "duplicate Theme API remains: {duplicate}"
+        );
+    }
 }
 
 #[test]

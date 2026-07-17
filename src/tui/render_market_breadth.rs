@@ -11,6 +11,7 @@ use crate::tui::market_breadth::{
     MarketBreadthWorkflow,
 };
 use crate::tui::theme::TuiTheme;
+use crate::tui::theme::{BorderRole, StatusRole, TextRole};
 use crate::RiseFallDistributionType;
 
 /// Minimum width that preserves the longest current label, a bar cell, and percentage.
@@ -196,26 +197,26 @@ pub fn render_market_breadth_panel(
     match &workflow.state {
         MarketBreadthState::Loading => {
             let block = Block::default()
-                .title(Line::from(title).style(theme.title_style()))
+                .title(Line::from(title).style(theme.text_style(TextRole::Title)))
                 .borders(Borders::ALL)
-                .border_style(theme.border_style());
+                .border_style(theme.border_style(BorderRole::Normal));
             let inner = block.inner(area);
             frame.render_widget(block, area);
-            let text = Paragraph::new("Loading...").style(theme.pending_style());
+            let text = Paragraph::new("Loading...").style(theme.status_style(StatusRole::Pending));
             frame.render_widget(text, inner);
             true
         }
         MarketBreadthState::Ready(snapshot) | MarketBreadthState::Stale { last: snapshot, .. } => {
             let border_style = if workflow.state.is_stale() {
-                theme.warning_style()
+                theme.status_style(StatusRole::Warning)
             } else {
-                theme.border_style()
+                theme.border_style(BorderRole::Normal)
             };
             let percentages = calculate_percentages(snapshot);
             let lines = build_breadth_lines(snapshot, &percentages, theme, area.width);
             let paragraph = Paragraph::new(ratatui::text::Text::from(lines)).block(
                 Block::default()
-                    .title(Line::from(title.to_string()).style(theme.title_style()))
+                    .title(Line::from(title.to_string()).style(theme.text_style(TextRole::Title)))
                     .borders(Borders::ALL)
                     .border_style(border_style),
             );
@@ -224,12 +225,13 @@ pub fn render_market_breadth_panel(
         }
         MarketBreadthState::Error(msg) => {
             let block = Block::default()
-                .title(Line::from(title).style(theme.title_style()))
+                .title(Line::from(title).style(theme.text_style(TextRole::Title)))
                 .borders(Borders::ALL)
-                .border_style(theme.error_style());
+                .border_style(theme.status_style(StatusRole::Error));
             let inner = block.inner(area);
             frame.render_widget(block, area);
-            let text = Paragraph::new(format!("Error: {msg}")).style(theme.error_style());
+            let text = Paragraph::new(format!("Error: {msg}"))
+                .style(theme.status_style(StatusRole::Error));
             frame.render_widget(text, inner);
             true
         }

@@ -388,34 +388,34 @@ fn exact_style_mapping_increases_with_magnitude() {
     };
     assert_eq!(
         style(Some(0), Some(3)),
-        theme.foreground_style(theme.positive_levels[0])
+        theme.breadth_style(BreadthIntensity::Level1, true)
     );
     assert_eq!(
         style(Some(3), Some(5)),
-        theme.foreground_style(theme.positive_levels[1])
+        theme.breadth_style(BreadthIntensity::Level2, true)
     );
     assert_eq!(
         style(Some(5), Some(7)),
-        theme.foreground_style(theme.positive_levels[2])
+        theme.breadth_style(BreadthIntensity::Level3, true)
     );
     assert_eq!(
         range_style(
             theme,
             &range(RiseFallDistributionType::PositiveInfinity, Some(7), None, 1)
         ),
-        theme.foreground_style(theme.positive_levels[3])
+        theme.breadth_style(BreadthIntensity::Level4, true)
     );
     assert_eq!(
         style(Some(-3), Some(0)),
-        theme.foreground_style(theme.negative_levels[0])
+        theme.breadth_style(BreadthIntensity::Level1, false)
     );
     assert_eq!(
         style(Some(-5), Some(-3)),
-        theme.foreground_style(theme.negative_levels[1])
+        theme.breadth_style(BreadthIntensity::Level2, false)
     );
     assert_eq!(
         style(Some(-7), Some(-5)),
-        theme.foreground_style(theme.negative_levels[2])
+        theme.breadth_style(BreadthIntensity::Level3, false)
     );
 }
 

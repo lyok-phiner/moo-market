@@ -1,7 +1,5 @@
-use ratatui::{
-    style::Color,
-    text::{Line, Span},
-};
+use crate::tui::theme::{StatusRole, TextRole};
+use ratatui::text::{Line, Span};
 
 use crate::tui::status_arbitration::UiMessageSeverity;
 
@@ -28,19 +26,13 @@ pub(super) fn format_change_percent(value: &str) -> String {
         _ => value.to_string(),
     }
 }
-pub(super) fn change_color(theme: &theme::TuiTheme, value: &str) -> Color {
-    theme
-        .change_style_from_text(value)
-        .fg
-        .unwrap_or(theme.warning)
-}
 pub(super) fn price_cell(
     theme: &theme::TuiTheme,
-    color: Color,
+    direction: &str,
     value: &str,
     flash: Option<PriceFlashDirection>,
 ) -> Line<'static> {
-    let style = theme.price_flash_style(color, flash);
+    let style = theme.price_flash_style(direction, flash);
     Line::from(Span::styled(value.to_string(), style))
 }
 pub(super) fn render_picker_text(app: &App) -> String {
@@ -66,17 +58,19 @@ pub(super) fn render_bottom_status_bar(app: &App) -> Line<'static> {
     let now = std::time::Instant::now();
     let style = app.theme();
     if let Some(status) = app.active_status(now) {
-        let (prefix, fg) = match status.severity {
-            UiMessageSeverity::Info => ("INFO", style.primary_text_style().fg),
-            UiMessageSeverity::Success => ("OK", style.positive_style().fg),
-            UiMessageSeverity::Warning => ("WARN", style.warning_style().fg),
-            UiMessageSeverity::Error => ("ERROR", style.error_style().fg),
+        let (prefix, msg_style) = match status.severity {
+            UiMessageSeverity::Info => ("INFO", style.text_style(TextRole::Primary)),
+            UiMessageSeverity::Success => ("OK", style.status_style(StatusRole::Positive)),
+            UiMessageSeverity::Warning => ("WARN", style.status_style(StatusRole::Warning)),
+            UiMessageSeverity::Error => ("ERROR", style.status_style(StatusRole::Error)),
         };
-        let msg_style = style.foreground_style(fg.unwrap_or(style.primary_text));
         return Line::from(Span::styled(format!("{prefix} {}", status.text), msg_style));
     }
     // Idle state
-    Line::from(Span::styled("Ready", style.pending_style()))
+    Line::from(Span::styled(
+        "Ready",
+        style.status_style(StatusRole::Pending),
+    ))
 }
 pub(super) fn render_expanded_diagnostics_text(
     app: &App,

@@ -74,7 +74,8 @@ fn render_source_hides_header_and_default_diagnostics() {
     let source = format!("{render}\n{helpers}");
     assert!(!source.contains("title(\"Header\")"));
     assert!(source.contains("app.show_status()"));
-    assert!(source.contains("Line::from(\"Diagnostics\").style(app.theme().title_style())"));
+    assert!(source
+        .contains("Line::from(\"Diagnostics\").style(app.theme().text_style(TextRole::Title))"));
     assert!(source.contains("INTEGRITY_ALARM"));
 }
 
@@ -114,15 +115,24 @@ fn watchlist_source_uses_high_density_default_columns() {
 #[test]
 fn watchlist_scanner_uses_price_colors() {
     let theme = theme::active_theme();
-    assert_eq!(change_color(theme, "+1.23%"), theme.positive);
-    assert_eq!(change_color(theme, "-1.23%"), theme.negative);
-    assert_eq!(change_color(theme, "0.00%"), theme.secondary_text);
+    assert_eq!(
+        theme.change_style_from_text("+1.23%").fg,
+        Some(theme.positive)
+    );
+    assert_eq!(
+        theme.change_style_from_text("-1.23%").fg,
+        Some(theme.negative)
+    );
+    assert_eq!(
+        theme.change_style_from_text("0.00%").fg,
+        Some(theme.secondary_text)
+    );
 }
 
 #[test]
 fn watchlist_symbol_is_visually_emphasized() {
     let theme = theme::active_theme();
-    let style = theme.symbol_style();
+    let style = theme.text_style(TextRole::Symbol);
     assert_eq!(style.fg, Some(theme.primary_text));
     assert!(style.add_modifier.contains(Modifier::BOLD));
 }
@@ -130,9 +140,9 @@ fn watchlist_symbol_is_visually_emphasized() {
 #[test]
 fn selected_direction_styles_preserve_price_direction() {
     let theme = theme::active_theme();
-    let positive = theme.foreground_style(theme.positive);
-    let negative = theme.foreground_style(theme.negative);
-    let neutral = theme.foreground_style(theme.secondary_text);
+    let positive = theme.status_style(StatusRole::Positive);
+    let negative = theme.status_style(StatusRole::Negative);
+    let neutral = theme.text_style(TextRole::Secondary);
     assert_eq!(positive.fg, Some(theme.positive));
     assert_eq!(negative.fg, Some(theme.negative));
     assert_eq!(neutral.fg, Some(theme.secondary_text));
@@ -141,18 +151,8 @@ fn selected_direction_styles_preserve_price_direction() {
 #[test]
 fn price_flash_uses_directional_underline_on_exact_price_span() {
     let theme = theme::active_theme();
-    let up = price_cell(
-        theme,
-        theme.negative,
-        "123.45",
-        Some(PriceFlashDirection::Up),
-    );
-    let down = price_cell(
-        theme,
-        theme.positive,
-        "99.00",
-        Some(PriceFlashDirection::Down),
-    );
+    let up = price_cell(theme, "-1.00%", "123.45", Some(PriceFlashDirection::Up));
+    let down = price_cell(theme, "+1.00%", "99.00", Some(PriceFlashDirection::Down));
     assert_eq!(up.spans.len(), 1);
     assert_eq!(up.spans[0].content, "123.45");
     assert_eq!(up.spans[0].style.fg, Some(theme.negative));
@@ -546,7 +546,7 @@ fn focused_and_inactive_constituent_selection_are_distinct_and_theme_aware() {
             .content()
             .iter()
             .any(|cell| cell.style().bg == Some(app.theme().surface)));
-        let expected = app.theme().selection_marker_style().fg;
+        let expected = app.theme().selection_style(SelectionRole::Marker).fg;
         assert!(focused
             .content()
             .iter()
@@ -632,6 +632,6 @@ fn stale_and_refresh_indicators_are_theme_aware_and_safe_when_narrow() {
         assert!(buffer
             .content()
             .iter()
-            .any(|cell| cell.style().fg == app.theme().warning_style().fg));
+            .any(|cell| cell.style().fg == app.theme().status_style(StatusRole::Warning).fg));
     }
 }

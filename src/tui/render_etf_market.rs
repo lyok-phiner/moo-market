@@ -4,6 +4,7 @@ use ratatui::{
     Frame,
 };
 
+use crate::tui::theme::{BorderRole, StatusRole, TextRole};
 use crate::tui::{app::App, formatter::format_signed_percent};
 
 pub(super) fn render_etf_market_panel(
@@ -20,10 +21,10 @@ pub(super) fn render_etf_market_panel(
         let block = Block::default()
             .title("ETF Benchmark (loading...)")
             .borders(Borders::ALL)
-            .border_style(app.theme().border_style());
+            .border_style(app.theme().border_style(BorderRole::Normal));
         frame.render_widget(
             ratatui::widgets::Paragraph::new("Loading ETF group...")
-                .style(app.theme().pending_style())
+                .style(app.theme().status_style(StatusRole::Pending))
                 .block(block),
             area,
         );
@@ -31,9 +32,9 @@ pub(super) fn render_etf_market_panel(
     }
     let title = format!("ETF Benchmark ({total_etf})");
     let block = Block::default()
-        .title(ratatui::text::Line::from(title).style(app.theme().title_style()))
+        .title(ratatui::text::Line::from(title).style(app.theme().text_style(TextRole::Title)))
         .borders(Borders::ALL)
-        .border_style(app.theme().border_style());
+        .border_style(app.theme().border_style(BorderRole::Normal));
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
@@ -41,7 +42,7 @@ pub(super) fn render_etf_market_panel(
     if rows.is_empty() {
         frame.render_widget(
             ratatui::widgets::Paragraph::new("No ETF quote data")
-                .style(app.theme().secondary_text_style()),
+                .style(app.theme().text_style(TextRole::Secondary)),
             inner,
         );
         return;
@@ -51,11 +52,11 @@ pub(super) fn render_etf_market_panel(
     let table_rows = rows.iter().take(visible).map(|entry| {
         let change_percent = format_signed_percent(entry.change_rate_f64);
         Row::new(vec![
-            Cell::from(entry.symbol.as_str()).style(app.theme().symbol_style()),
+            Cell::from(entry.symbol.as_str()).style(app.theme().text_style(TextRole::Symbol)),
             Cell::from(change_percent).style(app.theme().change_style(Some(entry.change_rate_f64))),
         ])
     });
-    let header = Row::new(vec!["Sym", "Chg%"]).style(app.theme().header_style());
+    let header = Row::new(vec!["Sym", "Chg%"]).style(app.theme().text_style(TextRole::Header));
     frame.render_widget(
         Table::new(table_rows, [Constraint::Length(10), Constraint::Length(10)]).header(header),
         inner,

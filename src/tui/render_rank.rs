@@ -5,6 +5,7 @@ use ratatui::{
     Frame,
 };
 
+use crate::tui::theme::{BorderRole, SelectionRole, StatusRole, TextRole};
 use crate::{
     tui::{
         app::App,
@@ -54,27 +55,27 @@ fn render_rows(
         let selected = app.main_panel_focus() == crate::tui::model::MainPanelFocus::PeriodRank
             && app.period_rank_selected() == Some(index);
         let change_style = app.theme().change_style(Some(entry.change_ratio));
-        let marker_style = app.theme().selection_marker_style();
+        let marker_style = app.theme().selection_style(SelectionRole::Marker);
         let live = app.rank_symbol_is_live(&entry.security);
         let display_symbol = display_security(&entry.security);
         Row::new(vec![
             Cell::from(format_selection_marker(selected)).style(marker_style),
             Cell::from(format_movement(app.period_rank_movement(&entry.security)))
-                .style(app.theme().primary_text_style()),
+                .style(app.theme().text_style(TextRole::Primary)),
             Cell::from(format_percent(entry.change_ratio)).style(change_style),
             Cell::from(Line::from(if live {
                 vec![
-                    Span::styled(LIVE_DOT, app.theme().live_style()),
-                    Span::styled(display_symbol, app.theme().symbol_style()),
+                    Span::styled(LIVE_DOT, app.theme().status_style(StatusRole::Live)),
+                    Span::styled(display_symbol, app.theme().text_style(TextRole::Symbol)),
                 ]
             } else {
                 vec![
                     Span::raw(NO_LIVE_PREFIX),
-                    Span::styled(display_symbol, app.theme().symbol_style()),
+                    Span::styled(display_symbol, app.theme().text_style(TextRole::Symbol)),
                 ]
             })),
             Cell::from(format_decimal_2(entry.current_price))
-                .style(app.theme().primary_text_style()),
+                .style(app.theme().text_style(TextRole::Primary)),
         ])
     });
     let table = Table::new(rows, constraints())
@@ -91,7 +92,7 @@ fn header(app: &App) -> Row<'static> {
         Cell::from("Symbol"),
         Cell::from("Last"),
     ])
-    .style(app.theme().header_style())
+    .style(app.theme().text_style(TextRole::Header))
 }
 
 fn constraints() -> Vec<Constraint> {
@@ -106,12 +107,14 @@ fn constraints() -> Vec<Constraint> {
 
 fn block(app: &App, title: impl Into<String>) -> Block<'static> {
     let border = if app.main_panel_focus() == crate::tui::model::MainPanelFocus::PeriodRank {
-        app.theme().focused_border_style()
+        app.theme().border_style(BorderRole::Focused)
     } else {
-        app.theme().border_style()
+        app.theme().border_style(BorderRole::Normal)
     };
     Block::default()
-        .title(ratatui::text::Line::from(title.into()).style(app.theme().title_style()))
+        .title(
+            ratatui::text::Line::from(title.into()).style(app.theme().text_style(TextRole::Title)),
+        )
         .borders(Borders::ALL)
         .border_style(border)
 }
@@ -190,8 +193,11 @@ mod tests {
     #[test]
     fn live_marker_is_in_symbol_cell() {
         let source = include_str!("render_rank.rs");
-        assert!(source.contains("Span::styled(LIVE_DOT, app.theme().live_style())"));
-        assert!(source.contains("Span::styled(display_symbol, app.theme().symbol_style())"));
+        assert!(
+            source.contains("Span::styled(LIVE_DOT, app.theme().status_style(StatusRole::Live))")
+        );
+        assert!(source
+            .contains("Span::styled(display_symbol, app.theme().text_style(TextRole::Symbol))"));
     }
 
     #[test]

@@ -1,3 +1,4 @@
+use crate::tui::theme::{BorderRole, SelectionRole, StatusRole, SurfaceRole, TextRole};
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::Style,
@@ -123,7 +124,7 @@ fn main_panel_rects(
 }
 pub fn draw(frame: &mut Frame<'_>, app: &App) {
     frame.render_widget(
-        Block::default().style(app.theme().application_style()),
+        Block::default().style(app.theme().surface_style(SurfaceRole::Application)),
         frame.area(),
     );
     let mut constraints = Vec::new();
@@ -146,13 +147,15 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
     let mut index = 0;
     if app.picker_open() {
         let picker = Paragraph::new(render_picker_text(app))
-            .style(app.theme().popup_style())
+            .style(app.theme().surface_style(SurfaceRole::Popup))
             .wrap(Wrap { trim: true })
             .block(
                 Block::default()
-                    .title(Line::from("Group Picker").style(app.theme().title_style()))
+                    .title(
+                        Line::from("Group Picker").style(app.theme().text_style(TextRole::Title)),
+                    )
                     .borders(Borders::ALL)
-                    .border_style(app.theme().focused_border_style()),
+                    .border_style(app.theme().border_style(BorderRole::Focused)),
             );
         frame.render_widget(picker, chunks[index]);
         index += 1;
@@ -162,12 +165,12 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
             "Add Symbol: {}   Enter: Add   Esc: Cancel   Ctrl+U: Clear",
             app.manual_add_value().unwrap_or("")
         ))
-        .style(app.theme().popup_style())
+        .style(app.theme().surface_style(SurfaceRole::Popup))
         .block(
             Block::default()
-                .title(Line::from("Add Symbol").style(app.theme().title_style()))
+                .title(Line::from("Add Symbol").style(app.theme().text_style(TextRole::Title)))
                 .borders(Borders::ALL)
-                .border_style(app.theme().focused_border_style()),
+                .border_style(app.theme().border_style(BorderRole::Focused)),
         );
         frame.render_widget(input, chunks[index]);
         index += 1;
@@ -185,12 +188,12 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
             ScreenState::Error { message } => format!("Disconnected | {message}"),
         };
         let status = Paragraph::new(status_text)
-            .style(app.theme().surface_style())
+            .style(app.theme().surface_style(SurfaceRole::Panel))
             .block(
                 Block::default()
-                    .title(Line::from("Diagnostics").style(app.theme().title_style()))
+                    .title(Line::from("Diagnostics").style(app.theme().text_style(TextRole::Title)))
                     .borders(Borders::ALL)
-                    .border_style(app.theme().border_style()),
+                    .border_style(app.theme().border_style(BorderRole::Normal)),
             );
         frame.render_widget(status, chunks[index]);
         index += 1;
@@ -202,12 +205,15 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
 fn render_main_content(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::Rect) {
     if app.show_help() {
         let help = Paragraph::new(render_help_text())
-            .style(app.theme().popup_style())
+            .style(app.theme().surface_style(SurfaceRole::Popup))
             .block(
                 Block::default()
-                    .title(Line::from("Help / Controls").style(app.theme().title_style()))
+                    .title(
+                        Line::from("Help / Controls")
+                            .style(app.theme().text_style(TextRole::Title)),
+                    )
                     .borders(Borders::ALL)
-                    .border_style(app.theme().focused_border_style()),
+                    .border_style(app.theme().border_style(BorderRole::Focused)),
             )
             .wrap(Wrap { trim: true });
         frame.render_widget(help, area);
@@ -255,7 +261,7 @@ fn render_main_content(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::
                     .title("Offline / Error")
                     .borders(Borders::ALL),
             )
-            .style(app.theme().error_style());
+            .style(app.theme().status_style(StatusRole::Error));
             frame.render_widget(error, content_area);
         }
         ScreenState::Loaded { model, .. } => render_loaded_content(frame, app, model, content_area),
@@ -306,9 +312,9 @@ fn render_loaded_content(
                 .title(
                     Line::from(format!("Watchlist ({})", app.current_group_label())).style(
                         if app.main_panel_focus() == MainPanelFocus::Watchlist {
-                            app.theme().title_style()
+                            app.theme().text_style(TextRole::Title)
                         } else {
-                            app.theme().secondary_text_style()
+                            app.theme().text_style(TextRole::Secondary)
                         },
                     ),
                 )
@@ -322,9 +328,9 @@ fn render_loaded_content(
                 .title(
                     Line::from(format!("Watchlist ({})", app.current_group_label())).style(
                         if app.main_panel_focus() == MainPanelFocus::Watchlist {
-                            app.theme().title_style()
+                            app.theme().text_style(TextRole::Title)
                         } else {
-                            app.theme().secondary_text_style()
+                            app.theme().text_style(TextRole::Secondary)
                         },
                     ),
                 )
@@ -338,9 +344,9 @@ fn render_loaded_content(
                 .title(
                     Line::from(format!("Watchlist ({})", app.current_group_label())).style(
                         if app.main_panel_focus() == MainPanelFocus::Watchlist {
-                            app.theme().title_style()
+                            app.theme().text_style(TextRole::Title)
                         } else {
-                            app.theme().secondary_text_style()
+                            app.theme().text_style(TextRole::Secondary)
                         },
                     ),
                 )
@@ -356,23 +362,22 @@ fn render_loaded_content(
             Cell::from("Last"),
         ];
         header_cells.extend(rs_columns.iter().map(|window| Cell::from(window.header())));
-        let header = Row::new(header_cells).style(app.theme().header_style());
+        let header = Row::new(header_cells).style(app.theme().text_style(TextRole::Header));
         let visible_rows = app.visible_rows();
         let now = std::time::Instant::now();
         let rows = visible_rows.iter().enumerate().map(|(index, row)| {
             let selected =
                 app.main_panel_focus() == MainPanelFocus::Watchlist && index == app.selected();
-            let color = change_color(app.theme(), &row.change_rate);
-            let marker_style = app.theme().selection_marker_style();
+            let direction_style = app.theme().change_style_from_text(&row.change_rate);
+            let marker_style = app.theme().selection_style(SelectionRole::Marker);
             let windows = app.relative_strength_windows(&row.security);
             let mut cells = vec![
                 Cell::from(format_selection_marker(selected)).style(marker_style),
-                Cell::from(row.symbol.clone()).style(app.theme().symbol_style()),
-                Cell::from(format_change_percent(&row.change_rate))
-                    .style(app.theme().foreground_style(color)),
+                Cell::from(row.symbol.clone()).style(app.theme().text_style(TextRole::Symbol)),
+                Cell::from(format_change_percent(&row.change_rate)).style(direction_style),
                 Cell::from(price_cell(
                     app.theme(),
-                    color,
+                    &row.change_rate,
                     &row.last,
                     app.price_flash_direction(&row.symbol, now),
                 )),
@@ -399,9 +404,9 @@ fn render_loaded_content(
                 .title(
                     Line::from(format!("Watchlist ({})", app.current_group_label())).style(
                         if app.main_panel_focus() == MainPanelFocus::Watchlist {
-                            app.theme().title_style()
+                            app.theme().text_style(TextRole::Title)
                         } else {
-                            app.theme().secondary_text_style()
+                            app.theme().text_style(TextRole::Secondary)
                         },
                     ),
                 )
@@ -429,7 +434,10 @@ fn render_visible_group_tabs(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let mut used = usize::from(offset > 0);
     let mut spans = Vec::new();
     if offset > 0 {
-        spans.push(Span::styled("‹", app.theme().selection_marker_style()));
+        spans.push(Span::styled(
+            "‹",
+            app.theme().selection_style(SelectionRole::Marker),
+        ));
     }
     for (index, item) in items.iter().enumerate().skip(offset) {
         let available = viewport.saturating_sub(used);
@@ -450,29 +458,32 @@ fn render_visible_group_tabs(frame: &mut Frame<'_>, app: &App, area: Rect) {
             break;
         }
         let style = if selected && focused {
-            app.theme().selected_style().fg(app.theme().accent)
+            app.theme().selection_style(SelectionRole::AccentRow)
         } else if active {
-            app.theme().selected_style()
+            app.theme().selection_style(SelectionRole::Row)
         } else {
-            app.theme().secondary_text_style()
+            app.theme().text_style(TextRole::Secondary)
         };
         spans.push(Span::styled(text, style));
         used += width;
     }
     if offset.saturating_add(spans.len()) < items.len() && used < viewport {
-        spans.push(Span::styled("›", app.theme().selection_marker_style()));
+        spans.push(Span::styled(
+            "›",
+            app.theme().selection_style(SelectionRole::Marker),
+        ));
     }
     let block = Block::default()
         .title(Line::from("Watchlist Groups").style(if focused {
-            app.theme().title_style()
+            app.theme().text_style(TextRole::Title)
         } else {
-            app.theme().secondary_text_style()
+            app.theme().text_style(TextRole::Secondary)
         }))
         .borders(Borders::ALL)
         .border_style(if focused {
-            app.theme().selection_marker_style()
+            app.theme().selection_style(SelectionRole::Marker)
         } else {
-            app.theme().border_style()
+            app.theme().border_style(BorderRole::Normal)
         });
     frame.render_widget(Paragraph::new(Line::from(spans)).block(block), area);
 }
@@ -564,9 +575,9 @@ mod panel_layout_tests {
 
 fn panel_border_style(app: &App, focus: MainPanelFocus) -> Style {
     if app.main_panel_focus() == focus {
-        app.theme().focused_border_style()
+        app.theme().border_style(BorderRole::Focused)
     } else {
-        app.theme().border_style()
+        app.theme().border_style(BorderRole::Normal)
     }
 }
 #[path = "render_helpers.rs"]

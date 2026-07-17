@@ -5,6 +5,7 @@ use ratatui::{
     Frame,
 };
 
+use crate::tui::theme::{BorderRole, SelectionRole, StatusRole, SurfaceRole, TextRole};
 use crate::{
     api::{IndustryConstituentQuote, IndustryDetailResult},
     tui::{
@@ -20,14 +21,18 @@ const CHANGE_WIDTH: u16 = 11;
 
 pub(super) fn render_industry_detail_page(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let outer = Block::default()
-        .title(ratatui::text::Line::from("Industry Detail").style(app.theme().title_style()))
+        .title(
+            ratatui::text::Line::from("Industry Detail")
+                .style(app.theme().text_style(TextRole::Title)),
+        )
         .borders(Borders::ALL)
-        .border_style(app.theme().focused_border_style());
+        .border_style(app.theme().border_style(BorderRole::Focused));
     let inner = outer.inner(area);
     frame.render_widget(outer, area);
     let Some(state) = &app.industry_detail else {
         frame.render_widget(
-            Paragraph::new("Industry detail unavailable").style(app.theme().error_style()),
+            Paragraph::new("Industry detail unavailable")
+                .style(app.theme().status_style(StatusRole::Error)),
             inner,
         );
         return;
@@ -38,7 +43,7 @@ pub(super) fn render_industry_detail_page(frame: &mut Frame<'_>, app: &App, area
                 "{}\nCode: {}\n\nLoading industry details...\n\nEsc/q Back",
                 state.industry_name, state.industry_code
             ))
-            .style(app.theme().primary_text_style()),
+            .style(app.theme().text_style(TextRole::Primary)),
             inner,
         ),
         IndustryDetailLoadState::Error(error) => frame.render_widget(
@@ -46,7 +51,7 @@ pub(super) fn render_industry_detail_page(frame: &mut Frame<'_>, app: &App, area
                 "{}\nCode: {}\n\nIndustry detail unavailable: {error}\n\nEsc/q Back",
                 state.industry_name, state.industry_code
             ))
-            .style(app.theme().error_style()),
+            .style(app.theme().status_style(StatusRole::Error)),
             inner,
         ),
         IndustryDetailLoadState::Loaded(result) => render_loaded(frame, app, inner, result),
@@ -73,9 +78,9 @@ fn render_loaded(frame: &mut Frame<'_>, app: &App, area: Rect, result: &Industry
         footer.push_str(&truncate_name(error, 80));
     }
     let footer_style = if result.stale {
-        app.theme().warning_style()
+        app.theme().status_style(StatusRole::Warning)
     } else {
-        app.theme().secondary_text_style()
+        app.theme().text_style(TextRole::Secondary)
     };
     frame.render_widget(Paragraph::new(footer).style(footer_style), chunks[4]);
 }
@@ -131,12 +136,12 @@ fn render_header(
         .constraints([Constraint::Percentage(70), Constraint::Percentage(30)])
         .split(summary_area);
     frame.render_widget(
-        Paragraph::new(summary).style(app.theme().primary_text_style()),
+        Paragraph::new(summary).style(app.theme().text_style(TextRole::Primary)),
         columns[0],
     );
     frame.render_widget(
         Paragraph::new(format!("Last Updated: {updated}"))
-            .style(app.theme().secondary_text_style()),
+            .style(app.theme().text_style(TextRole::Secondary)),
         columns[1],
     );
     frame.render_widget(
@@ -182,9 +187,9 @@ fn render_mover_table(
 ) {
     let block = Block::default()
         .title(ratatui::text::Line::from(title).style(if focused {
-            app.theme().title_style()
+            app.theme().text_style(TextRole::Title)
         } else {
-            app.theme().secondary_text_style()
+            app.theme().text_style(TextRole::Secondary)
         }))
         .borders(Borders::ALL)
         .border_style(detail_border_style(app, focused));
@@ -192,7 +197,7 @@ fn render_mover_table(
     frame.render_widget(block, area);
     if entries.is_empty() {
         frame.render_widget(
-            Paragraph::new("No securities").style(app.theme().secondary_text_style()),
+            Paragraph::new("No securities").style(app.theme().text_style(TextRole::Secondary)),
             inner,
         );
         return;
@@ -205,19 +210,19 @@ fn render_mover_table(
         .map(|(index, entry)| {
             let selected = selected_index == Some(index);
             let row_style = if selected && focused {
-                app.theme().selected_style()
+                app.theme().selection_style(SelectionRole::Row)
             } else if selected {
-                app.theme().surface_style()
+                app.theme().surface_style(SurfaceRole::Panel)
             } else {
-                app.theme().primary_text_style()
+                app.theme().text_style(TextRole::Primary)
             };
             Row::new(vec![
-                Cell::from(entry.symbol.as_str()).style(app.theme().symbol_style()),
+                Cell::from(entry.symbol.as_str()).style(app.theme().text_style(TextRole::Symbol)),
                 Cell::from(truncate_name(
                     &entry.name,
                     inner.width.saturating_sub(42).max(1) as usize,
                 ))
-                .style(app.theme().primary_text_style()),
+                .style(app.theme().text_style(TextRole::Primary)),
                 Cell::from(format_last(entry.last))
                     .style(app.theme().change_style(finite_change(entry.change_rate))),
                 Cell::from(format_change(entry.change_rate))
@@ -225,7 +230,8 @@ fn render_mover_table(
             ])
             .style(row_style)
         });
-    let header = Row::new(vec!["Sym", "Name", "Last", "Chg%"]).style(app.theme().header_style());
+    let header = Row::new(vec!["Sym", "Name", "Last", "Chg%"])
+        .style(app.theme().text_style(TextRole::Header));
     frame.render_widget(
         Table::new(
             rows,
@@ -251,9 +257,9 @@ fn render_constituents(
     let focused = state.detail_focus == IndustryDetailFocus::Constituents;
     let block = Block::default()
         .title(ratatui::text::Line::from("Constituents").style(if focused {
-            app.theme().title_style()
+            app.theme().text_style(TextRole::Title)
         } else {
-            app.theme().secondary_text_style()
+            app.theme().text_style(TextRole::Secondary)
         }))
         .borders(Borders::ALL)
         .border_style(detail_border_style(app, focused));
@@ -264,7 +270,7 @@ fn render_constituents(
     if result.constituents.is_empty() {
         frame.render_widget(
             Paragraph::new("No constituent securities returned for this industry")
-                .style(app.theme().secondary_text_style()),
+                .style(app.theme().text_style(TextRole::Secondary)),
             inner,
         );
         return;
@@ -291,11 +297,11 @@ fn render_constituents(
         .map(|(index, entry)| {
             let selected = state.selected_constituent_index == Some(index);
             let row_style = if selected && focused {
-                app.theme().selected_style()
+                app.theme().selection_style(SelectionRole::Row)
             } else if selected {
-                app.theme().surface_style()
+                app.theme().surface_style(SurfaceRole::Panel)
             } else {
-                app.theme().primary_text_style()
+                app.theme().text_style(TextRole::Primary)
             };
             Row::new(vec![
                 Cell::from(entry.symbol.as_str()),
@@ -311,8 +317,8 @@ fn render_constituents(
             ])
             .style(row_style)
         });
-    let header =
-        Row::new(vec!["Symbol", "Name", "Last", "Change %"]).style(app.theme().header_style());
+    let header = Row::new(vec!["Symbol", "Name", "Last", "Change %"])
+        .style(app.theme().text_style(TextRole::Header));
     frame.render_widget(
         Table::new(
             rows,
@@ -330,9 +336,9 @@ fn render_constituents(
 
 fn detail_border_style(app: &App, focused: bool) -> Style {
     if focused {
-        app.theme().focused_border_style()
+        app.theme().border_style(BorderRole::Focused)
     } else {
-        app.theme().border_style()
+        app.theme().border_style(BorderRole::Normal)
     }
 }
 
