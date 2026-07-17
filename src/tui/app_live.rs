@@ -86,12 +86,18 @@ impl App {
                 self.did_emit_request_planned_qqq = true;
             }
         }
-        // Pass RS subjects (without benchmark) so RequestIssued does not duplicate QQQ.
+        // Extract plan unique benchmarks (e.g. CIBR from GTLB override).
+        let plan_benchmarks = self
+            .rs_active_plan
+            .as_ref()
+            .map(|p| p.unique_benchmarks.clone())
+            .unwrap_or_default();
         self.live_updates = Some(self.client.start_live_watchlist_updates(
             self.live_session_generation,
             quote_securities,
             self.core_symbols.clone(),
-            rs_securities,
+            rs_securities.clone(),
+            plan_benchmarks,
             self.relative_strength.engine.benchmark.clone(),
             self.rs_plan_generation,
         ));

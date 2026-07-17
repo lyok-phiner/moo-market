@@ -62,36 +62,11 @@ pub fn start_live_watchlist_updates(
     session_generation: u64,
     quote_securities: Vec<Security>,
     rs_securities: Vec<Security>,
+    plan_benchmarks: std::collections::BTreeSet<Security>,
     benchmark: Security,
     plan_generation: u64,
     diag_path: String,
 ) -> TuiLiveUpdates {
-    // Emit RequestIssued exactly once per plan generation, before any
-    // reconnect loop can produce duplicates.
-    {
-        use std::io::Write;
-        let path = &diag_path;
-        if !path.is_empty() {
-            if let Ok(mut f) = std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(path)
-            {
-                for sec in std::iter::once(&benchmark).chain(rs_securities.iter()) {
-                    let line = serde_json::json!({
-                        "event": "RequestIssued",
-                        "security": crate::api::helpers::format_symbol(sec),
-                        "request_generation": plan_generation,
-                        "batch_id": plan_generation,
-                        "ipc_request_id": 5000,
-                    })
-                    .to_string();
-                    let _ = writeln!(f, "{line}");
-                }
-                let _ = f.flush();
-            }
-        }
-    }
     let (tx, rx) = mpsc::channel();
     let stop = Arc::new(AtomicBool::new(false));
     let thread_stop = Arc::clone(&stop);
@@ -114,6 +89,7 @@ pub fn start_live_watchlist_updates(
                 codec,
                 quote_securities,
                 rs_securities,
+                plan_benchmarks,
                 benchmark,
                 plan_generation,
                 diag_path,
@@ -137,20 +113,20 @@ async fn live_watchlist_reconnect_loop(
     codec: JsonIpcCodec,
     quote_securities: Vec<Security>,
     rs_securities: Vec<Security>,
+    plan_benchmarks: std::collections::BTreeSet<Security>,
     benchmark: Security,
     plan_generation: u64,
     diag_path: String,
     tx: mpsc::Sender<TuiLiveUpdate>,
     stop: Arc<AtomicBool>,
 ) {
-    // Core symbols and the benchmark still require a live session even when
-    // the configured watchlist is temporarily empty or still loading.
     while !stop.load(Ordering::Relaxed) {
         match live_watchlist_update_loop(
             socket_path.clone(),
             codec,
             quote_securities.clone(),
             rs_securities.clone(),
+            plan_benchmarks.clone(),
             benchmark.clone(),
             plan_generation,
             diag_path.clone(),
@@ -197,9 +173,10 @@ async fn live_watchlist_update_loop(
     codec: JsonIpcCodec,
     quote_securities: Vec<Security>,
     rs_securities: Vec<Security>,
+    plan_benchmarks: std::collections::BTreeSet<Security>,
     benchmark: Security,
     _plan_generation: u64,
-    _diag_path: String,
+    diag_path: String,
     tx: mpsc::Sender<TuiLiveUpdate>,
     stop: Arc<AtomicBool>,
 ) -> Result<(), String> {
@@ -227,10 +204,38 @@ async fn live_watchlist_update_loop(
             let _ = tx.send(TuiLiveUpdate::InitialSymbolView(view));
         }
     }
+    // Build the real IPC payload and emit RequestIssued at the actual send
+    // point (not synthetically from planner/retry code).
+    let payload = build_ipc_payload_securities(rs_securities.clone(), &plan_benchmarks, &benchmark);
+    // Emit RequestIssued from the actual transport path.
+    {
+        use std::io::Write;
+        let path = &diag_path;
+        if !path.is_empty() {
+            if let Ok(mut f) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(path)
+            {
+                for sec in &payload {
+                    let line = serde_json::json!({
+                        "event": "RequestIssued",
+                        "security": crate::api::helpers::format_symbol(sec),
+                        "request_generation": _plan_generation,
+                        "batch_id": _plan_generation,
+                        "ipc_request_id": 5000,
+                    })
+                    .to_string();
+                    let _ = writeln!(f, "{line}");
+                }
+                let _ = f.flush();
+            }
+        }
+    }
     write_request(
         &mut writer,
         &codec,
-        build_relative_strength_request(rs_securities, benchmark),
+        build_relative_strength_request(rs_securities, &plan_benchmarks, &benchmark),
     )
     .await?;
     if let Some(history) = expect_kline_history(&mut reader, &codec, &tx).await? {
@@ -378,14 +383,40 @@ where
     }
 }
 
-pub fn build_relative_strength_request(
-    mut securities: Vec<Security>,
-    benchmark: Security,
-) -> IpcRequest {
-    if !securities.contains(&benchmark) {
-        securities.insert(0, benchmark);
+/// Build the canonical IPC payload securities set from subjects and plan
+/// benchmarks.  Guarantees:
+/// - canonical `Security` identity (preserves full market/code)
+/// - stable deterministic ordering
+/// - deduplicated
+/// - default benchmark (QQQ) exactly once
+/// - each plan benchmark exactly once
+pub fn build_ipc_payload_securities(
+    subjects: Vec<Security>,
+    plan_benchmarks: &std::collections::BTreeSet<Security>,
+    default_benchmark: &Security,
+) -> Vec<Security> {
+    let mut result: Vec<Security> = subjects;
+    if !result.contains(default_benchmark) {
+        result.push(default_benchmark.clone());
     }
-    securities.dedup();
+    for bench in plan_benchmarks {
+        if !result.contains(bench) {
+            result.push(bench.clone());
+        }
+    }
+    result.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    result.dedup();
+    result
+}
+
+/// Build the `EnsureRelativeStrengthK1m` IPC request from subjects, plan
+/// benchmarks, and the default benchmark.
+pub fn build_relative_strength_request(
+    subjects: Vec<Security>,
+    plan_benchmarks: &std::collections::BTreeSet<Security>,
+    default_benchmark: &Security,
+) -> IpcRequest {
+    let securities = build_ipc_payload_securities(subjects, plan_benchmarks, default_benchmark);
     IpcRequest::EnsureRelativeStrengthK1m {
         request_id: Some(5000),
         securities,

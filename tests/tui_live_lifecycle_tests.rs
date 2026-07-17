@@ -130,6 +130,7 @@ async fn live_session_reconnects_and_reensures_visible_basic_quote_leases() {
         1,
         vec![us_aapl()],
         vec![us_aapl()],
+        std::collections::BTreeSet::new(),
         Security::new(Market::Us, "QQQ"),
         0,
         String::new(),
@@ -164,7 +165,7 @@ async fn live_session_reconnects_and_reensures_visible_basic_quote_leases() {
         expect_live_update(&updates).await,
         TuiLiveUpdate::InitialSymbolView(_)
     ));
-    reply_to_relative_strength_request(&mut first, &[Security::new(Market::Us, "QQQ"), us_aapl()])
+    reply_to_relative_strength_request(&mut first, &[us_aapl(), Security::new(Market::Us, "QQQ")])
         .await;
     assert!(matches!(
         expect_live_update(&updates).await,
@@ -210,7 +211,7 @@ async fn live_session_reconnects_and_reensures_visible_basic_quote_leases() {
         TuiLiveUpdate::InitialSymbolView(view)
             if view.quote.as_ref().unwrap().last_price.as_deref() == Some("102.000000")
     ));
-    reply_to_relative_strength_request(&mut second, &[Security::new(Market::Us, "QQQ"), us_aapl()])
+    reply_to_relative_strength_request(&mut second, &[us_aapl(), Security::new(Market::Us, "QQQ")])
         .await;
     assert!(matches!(
         expect_live_update(&updates).await,
@@ -235,6 +236,7 @@ async fn live_session_ensures_each_visible_symbol_once_per_connection() {
         1,
         vec![us_aapl(), us_nvda()],
         vec![us_aapl(), us_nvda()],
+        std::collections::BTreeSet::new(),
         Security::new(Market::Us, "QQQ"),
         0,
         String::new(),
@@ -286,7 +288,7 @@ async fn live_session_ensures_each_visible_symbol_once_per_connection() {
     assert_eq!(ensured, vec![us_aapl(), us_nvda()]);
     reply_to_relative_strength_request(
         &mut stream,
-        &[Security::new(Market::Us, "QQQ"), us_aapl(), us_nvda()],
+        &[us_aapl(), us_nvda(), Security::new(Market::Us, "QQQ")],
     )
     .await;
 

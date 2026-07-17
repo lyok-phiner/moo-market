@@ -439,16 +439,20 @@ impl App {
             });
             self.benchmark_series_cache.mark_loading(sec);
         }
-        if has_retry {
-            // Trigger a kline request refresh by restarting live updates.
-            if let Some(ref plan) = self.rs_active_plan.clone() {
-                let diff = self
-                    .benchmark_series_cache
-                    .compute_request_diff(&plan.unique_benchmarks);
-                for s in &diff.to_request {
-                    self.benchmark_series_cache.mark_loading(s);
-                }
+        // Always sync cache with plan benchmarks so new entries (e.g.
+        // CIBR from benchmark override) get requested even when there
+        // are no retries.
+        let mut has_new = false;
+        if let Some(ref plan) = self.rs_active_plan.clone() {
+            let diff = self
+                .benchmark_series_cache
+                .compute_request_diff(&plan.unique_benchmarks);
+            for s in &diff.to_request {
+                self.benchmark_series_cache.mark_loading(s);
+                has_new = true;
             }
+        }
+        if has_retry || has_new {
             self.restart_live_updates_for_current_model();
         }
     }

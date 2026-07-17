@@ -101,6 +101,12 @@ impl App {
                             // before daemon bootstrap populated its snapshot.
                             self.replace_watchlist_from_membership(&snapshot);
                             self.sync_rs_universe_from_membership();
+                            // Rebuild RS request plan with updated subject universe
+                            // and benchmark overrides (Phase 469).
+                            self.rebuild_rs_plan();
+                            // Restart live updates so the updated plan benchmarks
+                            // (e.g. CIBR from GTLB override) are subscribed.
+                            self.restart_live_updates_for_current_model();
                             if pending.reason != MembershipRefreshReason::Startup {
                                 self.publish_status(
                                     UiMessageSeverity::Success,

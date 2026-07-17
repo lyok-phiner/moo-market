@@ -61,14 +61,18 @@ fn invalid_rs_benchmark_fails() {
 
 #[test]
 fn runtime_request_uses_resolved_full_security_identity() {
+    use std::collections::BTreeSet;
     let request = moo::tui::ipc_live::build_relative_strength_request(
         vec![Security::new(Market::Us, "AAPL")],
-        Security::new(Market::Hk, "QQQ"),
+        &BTreeSet::new(),
+        &Security::new(Market::Hk, "QQQ"),
     );
     let moo::IpcRequest::EnsureRelativeStrengthK1m { securities, .. } = request else {
         panic!("unexpected request");
     };
-    assert_eq!(securities[0], Security::new(Market::Hk, "QQQ"));
+    // Payload is sorted by (market, code). US.AAPL < HK.QQQ in Security ordering.
+    assert_eq!(securities[0], Security::new(Market::Us, "AAPL"));
+    assert!(securities.contains(&Security::new(Market::Hk, "QQQ")));
     assert!(!securities.contains(&Security::new(Market::Us, "QQQ")));
 }
 

@@ -196,6 +196,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         app_config.rs_benchmark_security(),
         std::time::Duration::from_millis(app_config.daemon.request_timeout_ms),
     );
+    // Wire benchmark_overrides from config into the TUI benchmark resolution.
+    app.set_benchmark_config_from_indicator(&app_config.indicators.relative_strength);
 
     // Determine CLI group override
     let cli_group_override: Option<Option<String>> =

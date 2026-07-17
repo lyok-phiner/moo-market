@@ -374,3 +374,32 @@ mod tests {
         state.release_flight("nonexistent"); // should not panic
     }
 }
+
+#[cfg(test)]
+mod integration {
+    #[test]
+    fn load_benchmark_config_with_overrides() {
+        let config = crate::load_app_config_from(
+            Some(std::path::Path::new("artifacts/phase-469/live/config.toml")),
+            true,
+            crate::config::AppConfigOverrides::default(),
+        )
+        .unwrap();
+
+        let indicator = &config.indicators.relative_strength;
+        assert_eq!(indicator.benchmark, "US.QQQ");
+        assert!(indicator.benchmark_overrides.is_some());
+        let overrides = indicator.benchmark_overrides.as_ref().unwrap();
+        assert_eq!(overrides.get("US.GTLB").unwrap(), "US.CIBR");
+
+        let bm =
+            crate::tui::relative_strength::benchmark::benchmark_config_from_indicator(indicator);
+        assert!(bm.is_ok());
+        let cfg = bm.unwrap();
+        assert_eq!(cfg.overrides.len(), 1);
+        assert_eq!(
+            cfg.overrides.get("US.GTLB"),
+            Some(&crate::Security::new(crate::Market::Us, "CIBR"))
+        );
+    }
+}

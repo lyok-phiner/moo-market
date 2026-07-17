@@ -16,7 +16,7 @@ const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[
     ("src/daemon/us_industry_monitor.rs", 438),
     ("src/tui/ipc.rs", 445),
     ("src/tui/app.rs", 730),
-    ("src/tui/app_live.rs", 535),
+    ("src/tui/app_live.rs", 545), // Phase 469A: plan benchmarks in IPC send path
     ("src/tui/relative_strength/benchmark.rs", 1500),
     ("src/api/types.rs", 450),
 ];
