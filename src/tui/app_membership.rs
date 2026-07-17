@@ -102,10 +102,13 @@ impl App {
                             self.replace_watchlist_from_membership(&snapshot);
                             self.sync_rs_universe_from_membership();
                             // Rebuild RS request plan with updated subject universe
-                            // and benchmark overrides (Phase 469).
+                            // and benchmark overrides.
                             self.rebuild_rs_plan();
-                            // Restart live updates so the updated plan benchmarks
-                            // (e.g. CIBR from GTLB override) are subscribed.
+                            // One-time restart of live updates so the plan benchmarks
+                            // (e.g. CIBR from GTLB override) are included in the
+                            // actual IPC payload.  Subsequent retry ticks will not
+                            // restart again because retry_benchmark_requests no
+                            // longer triggers restarts for new-plan benchmarks.
                             self.restart_live_updates_for_current_model();
                             if pending.reason != MembershipRefreshReason::Startup {
                                 self.publish_status(
