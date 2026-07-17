@@ -94,8 +94,8 @@ pub fn render_selected_detail(frame: &mut Frame<'_>, app: &App, area: ratatui::l
 
     let constraints = vec![Constraint::Length(14), Constraint::Min(20)];
 
-    let header_row = Row::new(vec![Cell::from("Field"), Cell::from("Value")])
-        .style(app.theme().header_style());
+    let header_row =
+        Row::new(vec![Cell::from("Field"), Cell::from("Value")]).style(app.theme().header_style());
 
     let mut rendered_rows: Vec<Row<'_>> = vec![header_row];
     let mut row_index: usize = 0;
