@@ -1,6 +1,15 @@
 version = 1
 
 [[rules]]
+paths = ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "build.rs", "src/release.rs", "src/bin/**", "config/**", "scripts/release-check.*", "docs/release_governance.md", "docs/release_manifest.toml", "tests/release_engineering_governance_tests.rs"]
+focused_tests = ["release_engineering_governance_tests", "config_hardening_tests"]
+component_tests = ["security_governance_tests", "ipc_contract_governance_tests", "runtime_performance_governance_tests", "daemon_tui_boundary_governance_tests"]
+integration_tests = ["ipc_tests", "run_tui_script_tests"]
+requires_live = false
+requires_full_regression = true
+reason = "Versioning, build inputs, binaries, packaging, migration, and rollback affect release integrity and require full regression."
+
+[[rules]]
 paths = ["src/security.rs", "src/config/**", "src/ipc/**", "src/daemon/persistence.rs", "src/tui/preferences.rs", "src/tui/*diagnostics.rs", "Cargo.toml", "Cargo.lock", "build.rs", "docs/security_governance.md", "docs/security_data_registry.toml", "tests/security_governance_tests.rs"]
 focused_tests = ["security_governance_tests", "config_hardening_tests", "ipc_tests", "frame_codec_tests"]
 component_tests = ["observability_governance_tests", "ipc_contract_governance_tests", "test_infrastructure_governance_tests"]

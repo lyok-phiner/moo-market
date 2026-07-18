@@ -194,3 +194,7 @@ category = "Governance"
 [[targets]]
 path = "tests/security_governance_tests.rs"
 category = "Governance"
+
+[[targets]]
+path = "tests/release_engineering_governance_tests.rs"
+category = "Governance"

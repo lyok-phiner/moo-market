@@ -10,6 +10,10 @@ mod support;
 
 #[tokio::main]
 async fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--version") {
+        println!("{}", moo::release::version_line("moo-daemon"));
+        return;
+    }
     if let Err(err) = run().await {
         eprintln!("moo-daemon failed: {err}");
         std::process::exit(1);

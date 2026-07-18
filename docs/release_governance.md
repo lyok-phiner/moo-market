@@ -1,0 +1,226 @@
+# Release Engineering Governance
+
+## Purpose
+
+Every Moo commit intended for release must be reproducible from declared inputs, validated through one automated gate, identifiable at runtime, package-complete, migration-safe, and rollback-ready.
+
+The executable inventory and gate contract is `docs/release_manifest.toml`.
+
+## Version management
+
+Moo uses three distinct versions:
+
+1. **Package version** — SemVer in `Cargo.toml` `[package].version`; applies to the coordinated daemon/TUI product.
+2. **IPC protocol version** — declared in `docs/ipc_contract_registry.toml`; changes only under IPC governance.
+3. **Persisted schema versions** — declared by their owner (currently TUI preferences version 1; subscription state is the registered v1 JSON shape).
+
+Rules:
+
+- A release tag is `v<package-version>` and must point at the exact release commit.
+- Package version and tag must match for a tagged release.
+- Daemon and TUI are built and released together; independently versioned binaries are not claimed.
+- Build commit/timestamp are identity metadata, not compatibility versions.
+- SemVer classification must consider public Rust API, configuration, IPC, persisted data, CLI, and operator behavior.
+- A version bump must update release notes/report and migration classification before tagging.
+- Reusing or moving a published tag is prohibited.
+
+## Rust toolchain and dependency reproducibility
+
+- `rust-toolchain.toml` pins the exact Rust channel and required `rustfmt`/`clippy` components.
+- `Cargo.lock` is committed and all release/CI commands use `--locked`.
+- Release builds must not regenerate or update dependency resolution.
+- Crates.io dependencies are governed by `docs/security_governance.md`; git/wildcard dependencies require an explicit exception.
+- Cargo default feature resolution is the current feature matrix because the package declares no custom features. Adding a feature requires declaring supported combinations and tests.
+- Source protobufs and the generated module list are deterministic inputs; generated Rust remains in `OUT_DIR`, not committed release source.
+
+## Build environment
+
+Required release inputs:
+
+- clean Git checkout at the release commit;
+- pinned Rust toolchain;
+- committed `Cargo.lock`;
+- repository protobuf files and `build.rs`;
+- target triple and platform toolchain;
+- optional `SOURCE_DATE_EPOCH` for source-archive builds without Git metadata.
+
+Build scripts must not use network, current wall-clock time, random values, hostnames, usernames, or mutable workspace files as artifact identity. Current timestamp metadata is the immutable commit epoch, or an explicitly supplied `SOURCE_DATE_EPOCH` fallback.
+
+Bit-for-bit cross-host reproducibility is not claimed because platform linkers and target toolchains can differ. Deterministic source/dependency/identity inputs are required; release checksums are produced per target artifact.
+
+## Build metadata
+
+Every binary embeds:
+
+- package version (`CARGO_PKG_VERSION`);
+- Git commit (`MOO_BUILD_COMMIT`);
+- immutable commit/source epoch (`MOO_BUILD_TIMESTAMP`);
+- rustc release (`MOO_BUILD_RUSTC`);
+- target triple (`MOO_BUILD_TARGET`).
+
+`moo-daemon --version` and `moo-tui --version` print the same stable one-line identity. Daemon structured startup diagnostics and typed daemon status also expose release identity. Credentials, source paths, usernames, and environment dumps are forbidden metadata.
+
+A source archive with no Git metadata may report commit/timestamp as `unknown`; a published package must record the source commit in its release manifest/checksum evidence.
+
+## Release validation gate
+
+`scripts/release-check.py` is the single pre-release orchestrator. Default execution requires a clean worktree and runs, in order:
+
+1. manifest/toolchain/version validation;
+2. `cargo fmt --check`;
+3. `cargo check --all-targets --all-features --locked`;
+4. `cargo clippy --all-targets --all-features --locked -- -D warnings`;
+5. `cargo test --all-targets --all-features --locked`;
+6. security governance and available offline advisory review;
+7. performance governance baseline;
+8. daemon/TUI architecture boundary governance;
+9. release governance automation tests;
+10. `cargo build --release --bins --locked`;
+11. binary `--version` identity validation;
+12. release package assembly and SHA-256 checksums when `--package-dir` is supplied.
+
+The command emits a JSON report when `--json-report` is supplied. A nonzero gate aborts release; skipped mandatory gates are failures. `cargo audit` is recorded as unavailable only when the approved tool/database is absent, consistent with security governance.
+
+CI/CD must call this orchestrator or execute an exactly equivalent manifest-derived gate. CI may add targets but may not omit mandatory gates.
+
+## Artifact governance
+
+A release package contains only registered files:
+
+- `moo-daemon`;
+- `moo-tui`;
+- `config/moo.example.toml`;
+- release governance/manifest;
+- IPC contract registry;
+- security data registry;
+- `Cargo.lock`;
+- generated `SHA256SUMS`;
+- generated `release-metadata.json`.
+
+Release packages do not contain:
+
+- credentials or `.env`;
+- runtime `data/*.json`;
+- sockets, logs, diagnostic JSONL, core dumps, or PID files;
+- `target/`, test artifacts, historical `artifacts/`, or user configuration;
+- unregistered binaries/examples.
+
+Artifact filenames include product version and target triple. Checksums are computed after package assembly. Signing is not currently implemented and must not be claimed; adding signing requires key custody, rotation, and verification governance.
+
+## Configuration compatibility
+
+- `config/moo.example.toml` must deserialize and validate under the release binary.
+- Built-in defaults remain a recovery path when no config file is selected.
+- Unknown fields fail rather than being silently ignored, except explicitly retained deprecated compatibility fields.
+- Removing/renaming/changing the meaning of a config field requires migration instructions, rollback input, and version classification.
+- A release must never overwrite operator configuration.
+
+## Persistence and state migration
+
+Every persisted owner declares schema, compatibility, backup, migration, and rollback behavior.
+
+Current surfaces:
+
+- **Subscription state v1:** JSON `Vec<PersistedSubscription>`; written atomically/private. Releases changing shape must support old-reader/new-reader fixtures or introduce an explicit schema envelope and migrator.
+- **TUI preferences v1:** explicit version; mismatches fall back safely to defaults. A future migration must preserve the prior file until successful replacement.
+- **Daemon caches:** process-local and rebuilt; no release migration.
+- **IPC v1:** coordinated daemon/TUI pair; rollback both binaries together.
+
+Destructive in-place migration is prohibited. A migration sequence is: inspect -> backup -> write new temporary -> validate -> atomic replace. Failure leaves the old file usable.
+
+## Rollback strategy
+
+Before deployment:
+
+1. retain prior daemon/TUI package and checksum;
+2. back up config and registered persisted files;
+3. record active package version, commit, target, and IPC version;
+4. ensure no forward-only migration is planned without a reverse/read-compatibility path.
+
+Failed release rollback:
+
+1. stop the TUI and daemon cleanly;
+2. preserve failed-release logs/diagnostics without copying credentials;
+3. restore both prior binaries together;
+4. restore prior config if changed by the operator;
+5. restore persisted backups only when the prior binary cannot read the current schema;
+6. remove stale Unix socket only through governed socket preparation;
+7. start daemon, validate `--version`, status/build identity, OpenD readiness, and IPC;
+8. start matching TUI and run smoke acceptance.
+
+Never run mismatched daemon/TUI versions as a rollback shortcut. Never delete persisted state before preserving forensic/backup evidence.
+
+## Failed release handling
+
+A release is failed if any mandatory gate fails, artifact metadata/checksum is incomplete, startup identity differs from package metadata, a migration cannot be validated, or smoke verification fails.
+
+Failed artifacts are quarantined and not retagged. Fixes use a new commit and, after publication, a new package version. Reports must preserve the failed gate and remediation evidence.
+
+## CI/CD quality gates
+
+Required protected-branch/release behavior:
+
+- clean checkout and locked dependencies;
+- exact pinned toolchain;
+- all-target/all-feature compile, lint, and test;
+- governance, architecture, security, performance, IPC compatibility, and fixture checks;
+- release binary build and metadata validation;
+- package inventory/checksum validation;
+- no tag creation or publication before all gates pass;
+- immutable reports/checksums retained with the release.
+
+Secrets used by a future publisher/signing job must be isolated from untrusted pull-request builds and never passed to test/build logs.
+
+## Release checklist
+
+### Prepare
+
+- [ ] Choose SemVer and update `Cargo.toml` if releasing a new version.
+- [ ] Classify config, persistence, IPC, public API, CLI, security, and performance changes.
+- [ ] Confirm migration and rollback instructions.
+- [ ] Confirm advisory warnings/exceptions have owners and disposition.
+- [ ] Verify release commit and worktree are clean.
+
+### Validate and package
+
+- [ ] Run `scripts/release-check.sh --json-report <path> --package-dir <dir>`.
+- [ ] Verify every mandatory command passed.
+- [ ] Verify both binaries report matching version/commit/toolchain/target.
+- [ ] Verify package inventory and `SHA256SUMS`.
+- [ ] Verify example config loads.
+- [ ] Verify no runtime/user/credential artifacts are present.
+
+### Publish/deploy
+
+- [ ] Create immutable tag `v<package-version>` at the validated commit.
+- [ ] Publish target package/checksums together.
+- [ ] Retain prior package and data backups.
+- [ ] Deploy daemon and TUI as a coordinated pair.
+- [ ] Run local startup/status/IPC smoke verification.
+- [ ] Record release result and rollback readiness.
+
+## Prohibited release practices
+
+Automatic release failure:
+
+- floating Rust toolchain or unlocked dependency resolution;
+- dirty-worktree production build;
+- version/tag mismatch or moved tag;
+- wall-clock/random build identity;
+- omitted full regression, clippy, security, architecture, or performance gate;
+- packaging runtime data, credentials, logs, diagnostics, or historical artifacts;
+- undocumented destructive config/state migration;
+- mismatched daemon/TUI deployment;
+- claiming signatures, compatibility, reproducibility, or rollback evidence not actually produced.
+
+## Required phase report
+
+Every phase touching package version, Cargo inputs, build scripts, binaries, CLI, config, persistence, IPC, dependencies, release scripts, or deployment behavior must include `Release Engineering Impact`:
+
+- package/toolchain/lock/feature impact;
+- build metadata and reproducibility impact;
+- validation/CI gate impact;
+- binary/package inventory and checksum/signing impact;
+- config/persistence/IPC migration impact;
+- rollback/failed-release impact;
+- focused/full/release-build evidence and limitations.

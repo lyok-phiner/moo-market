@@ -61,8 +61,11 @@ impl DaemonStartup {
 
         tracing::info!(
             process_id = std::process::id(),
-            build_commit = option_env!("MOO_BUILD_COMMIT").unwrap_or("unknown"),
-            build_timestamp = option_env!("MOO_BUILD_TIMESTAMP").unwrap_or("unknown"),
+            package_version = moo::release::BUILD_IDENTITY.package_version,
+            build_commit = moo::release::BUILD_IDENTITY.build_commit,
+            build_timestamp = moo::release::BUILD_IDENTITY.build_timestamp,
+            build_rustc = moo::release::BUILD_IDENTITY.rustc_version,
+            build_target = moo::release::BUILD_IDENTITY.target_triple,
             "moo daemon starting"
         );
         tracing::info!(
@@ -118,10 +121,8 @@ impl DaemonStartup {
         service
             .set_diagnostics(moo::daemon::DaemonDiagnosticsStatus {
                 process_id: std::process::id(),
-                build_commit: option_env!("MOO_BUILD_COMMIT").unwrap_or("unknown").into(),
-                build_timestamp: option_env!("MOO_BUILD_TIMESTAMP")
-                    .unwrap_or("unknown")
-                    .into(),
+                build_commit: moo::release::BUILD_IDENTITY.build_commit.into(),
+                build_timestamp: moo::release::BUILD_IDENTITY.build_timestamp.into(),
                 ipc_socket_path: runtime_config.ipc_socket_path.display().to_string(),
                 opend_host: opend_config.opend_host.clone(),
                 opend_port: opend_config.opend_port,

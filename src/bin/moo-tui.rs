@@ -23,13 +23,14 @@ struct TuiLaunchOptions {
 fn print_usage() {
     eprintln!(
         "\
-moo-tui [--socket PATH] [--group NAME | --all] [--live-probe]
+moo-tui [--socket PATH] [--group NAME | --all] [--live-probe] [--version]
 
 Launch options:
   --socket PATH  daemon IPC socket path (overrides env/default)
   --group NAME   initial watchlist group name
   --all          initial group = all symbols (default)
   --live-probe   non-interactive live-first probe using membership + BasicQuote events
+  --version      print release/build identity
   --help         print this usage message
 
 Safety boundary:
@@ -66,6 +67,9 @@ fn parse_flags(flags: &[&str]) -> Result<Option<TuiLaunchOptions>, String> {
 
     while i < flags.len() {
         match flags[i] {
+            "--version" => {
+                return Ok(None);
+            }
             "--help" => {
                 print_usage();
                 return Ok(Some(TuiLaunchOptions {
@@ -139,6 +143,10 @@ fn parse_flags(flags: &[&str]) -> Result<Option<TuiLaunchOptions>, String> {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
+    if std::env::args().any(|argument| argument == "--version") {
+        println!("{}", moo::release::version_line("moo-tui"));
+        return Ok(());
+    }
     let process_started = std::time::Instant::now();
     if std::env::var_os("MOO_STARTUP_TIMING").is_some() {
         eprintln!("MOO_STARTUP stage=process_start elapsed_ms=0 wait_kind=synchronous");

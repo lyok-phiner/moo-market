@@ -79,4 +79,14 @@ If a mandatory observed-directly item fails: status = BLOCKED, stop, and do not 
 - Dependency/unsafe/advisory review:
 - Security tests and runtime limitations:
 
+## Release Engineering Impact
+
+- Package/toolchain/lock/feature impact:
+- Build metadata and reproducibility impact:
+- Validation/CI gate impact:
+- Binary/package inventory and checksum/signing impact:
+- Config/persistence/IPC migration impact:
+- Rollback/failed-release impact:
+- Release tests/build evidence and limitations:
+
 ## Report

@@ -114,6 +114,13 @@ Security and data-safety changes:
 - never add credential/account fields to ordinary config, IPC DTOs, logs, diagnostics, fixtures, or persistence;
 - use governed private atomic/append file helpers and report permissions, cleanup, redaction, validation, dependency, and advisory impact.
 
+Release engineering changes:
+
+- follow version, pinned-toolchain, locked-build, metadata, package, migration, rollback, and CI rules in `docs/release_governance.md`;
+- update `docs/release_manifest.toml` when binaries, package files, metadata, gates, or migration surfaces change;
+- use `scripts/release-check.sh` for pre-release validation and never claim signing or compatibility evidence not produced;
+- report package/toolchain/lock/features, reproducibility, gates, artifacts/checksums, migrations, rollback, and release-build evidence.
+
 If touching daemon architecture, also ensure relevant guard tests exist or are updated, especially:
 
 - no GUI files/dependencies
