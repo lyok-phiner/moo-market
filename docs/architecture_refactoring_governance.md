@@ -4,7 +4,7 @@
 
 Moo evolves architecture incrementally without trading runtime stability for cleaner-looking scans. Refactoring must improve cohesion, reduce unnecessary coupling, preserve owner clarity, and leave auditable before/after evidence.
 
-The executable review inventory is `docs/architecture_modularity_registry.toml`. Dependency direction remains governed by `docs/architecture_dependency_governance.md` and `docs/architecture_dependency_registry.toml`.
+The executable review inventory is `docs/architecture_modularity_registry.toml`. Dependency direction remains governed by `docs/architecture_dependency_governance.md` and `docs/architecture_dependency_registry.toml`. Ordered future extraction waves, prerequisites, SCC target architecture, and modernization entry/exit gates are governed by `docs/architecture_modernization_roadmap.md` and `docs/architecture_modernization_registry.toml`.
 
 ## Refactoring principles
 

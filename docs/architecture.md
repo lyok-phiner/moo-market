@@ -24,7 +24,7 @@ bin       Composition roots only; wires configuration, services, tasks, and shut
 
 ## Dependency direction
 
-Detailed layer, module owner, external crate placement, cycle containment, and dependency-change rules are governed by `docs/architecture_dependency_governance.md` and the executable `docs/architecture_dependency_registry.toml`. Behavior-preserving refactoring, cohesion review, oversized-module caps, coupling evidence, and SCC migration planning follow `docs/architecture_refactoring_governance.md` and `docs/architecture_modularity_registry.toml`.
+Detailed layer, module owner, external crate placement, cycle containment, and dependency-change rules are governed by `docs/architecture_dependency_governance.md` and the executable `docs/architecture_dependency_registry.toml`. Behavior-preserving refactoring, cohesion review, oversized-module caps, coupling evidence, and SCC migration planning follow `docs/architecture_refactoring_governance.md` and `docs/architecture_modularity_registry.toml`. Ordered modernization waves, candidate prerequisites, and the target SCC-free architecture follow `docs/architecture_modernization_roadmap.md` and `docs/architecture_modernization_registry.toml`.
 
 The intended direction is:
 

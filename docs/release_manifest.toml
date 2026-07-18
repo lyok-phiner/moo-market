@@ -98,6 +98,16 @@ role = "executable oversized-module, graph comparison, and refactoring inventory
 required = true
 
 [[package_files]]
+path = "docs/architecture_modernization_roadmap.md"
+role = "ordered architecture modernization waves, safety model, and SCC target design"
+required = true
+
+[[package_files]]
+path = "docs/architecture_modernization_registry.toml"
+role = "executable modernization candidate, migration-order, prerequisite, and rollback inventory"
+required = true
+
+[[package_files]]
 path = "scripts/performance-benchmark.py"
 role = "performance record and regression gate"
 required = true
@@ -202,6 +212,11 @@ required = true
 [[gates]]
 name = "architecture_refactoring"
 command = "cargo test --test architecture_refactoring_governance_tests --locked"
+required = true
+
+[[gates]]
+name = "architecture_modernization_roadmap"
+command = "cargo test --test architecture_modernization_roadmap_tests --locked"
 required = true
 
 [[gates]]

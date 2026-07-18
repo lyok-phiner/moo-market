@@ -130,4 +130,15 @@ If a mandatory observed-directly item fails: status = BLOCKED, stop, and do not 
 - Risks, rollback, and deferred follow-up:
 - Graph/ownership/boundary/focused/full test evidence:
 
+## Architecture Modernization Roadmap Impact
+
+- Roadmap entries/waves/status changed:
+- Candidate prerequisites satisfied or deferred:
+- Before/after dependency graph evidence:
+- Ownership and state ownership impact:
+- IPC compatibility and migration impact:
+- Performance evidence/threshold impact:
+- Rollback evidence:
+- Next eligible roadmap item and remaining risks:
+
 ## Report
