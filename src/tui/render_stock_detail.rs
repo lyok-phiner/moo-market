@@ -93,10 +93,8 @@ fn render_stock_detail_quote_summary(
     area: Rect,
     quote: &BasicQuote,
 ) {
-    let change = quote.cur_price - quote.last_close_price;
-    let change_pct = (quote.last_close_price > 0.0)
-        .then(|| change / quote.last_close_price * 100.0)
-        .filter(|value| value.is_finite());
+    let change = quote.change();
+    let change_pct = quote.change_percent();
     let price_line = Line::from(vec![
         Span::raw("Last "),
         Span::styled(

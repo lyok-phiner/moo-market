@@ -132,6 +132,7 @@ async fn send_recv_inner(
 ) -> Result<IpcResponse, String> {
     use tokio::net::UnixStream;
 
+    let timer = crate::performance::Timer::start(crate::performance::Metric::IpcRoundTrip);
     let stream = UnixStream::connect(socket_path)
         .await
         .map_err(|err| format!("cannot connect to daemon at {socket_path}: {err}."))?;
@@ -148,14 +149,16 @@ async fn send_recv_inner(
         .await
         .map_err(|e| format!("read error: {e}"))?;
 
-    match codec
+    let result = match codec
         .decode(&bytes)
         .map_err(|e| format!("decode error: {e}"))?
     {
         IpcMessage::Response(response) => Ok(response),
         IpcMessage::Request(request) => Err(format!("unexpected request: {request:?}")),
         IpcMessage::Event(_) => Err("unexpected event message; only Requests are expected".into()),
-    }
+    };
+    timer.finish();
+    result
 }
 
 // ---------------------------------------------------------------------------

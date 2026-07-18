@@ -239,6 +239,10 @@ impl App {
                     .total_symbol_updates
                     == 0
                 {
+                    crate::performance::record(
+                        crate::performance::Metric::FirstLiveQuote,
+                        self.process_started_at.elapsed(),
+                    );
                     crate::tui::startup::record_timing(
                         "first_live_quote",
                         self.process_started_at,
@@ -261,6 +265,10 @@ impl App {
                     .total_symbol_updates
                     == 0
                 {
+                    crate::performance::record(
+                        crate::performance::Metric::FirstLiveQuote,
+                        self.process_started_at.elapsed(),
+                    );
                     crate::tui::startup::record_timing(
                         "first_live_quote",
                         self.process_started_at,

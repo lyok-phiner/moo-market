@@ -35,6 +35,7 @@ pub struct OpendTransport {
 impl OpendTransport {
     pub async fn connect(config: &MooConfig) -> Result<Self, MooError> {
         config.validate()?;
+        let timer = crate::performance::Timer::start(crate::performance::Metric::OpendConnect);
         let stream = time::timeout(
             config.connect_timeout(),
             TcpStream::connect(config.address()),
@@ -42,6 +43,7 @@ impl OpendTransport {
         .await
         .map_err(|_| MooError::Timeout)?
         .map_err(|err| MooError::ConnectFailed(err.to_string()))?;
+        timer.finish();
         let (reader, writer) = stream.into_split();
         let pending = Arc::new(Mutex::new(HashMap::new()));
         let (push_tx, _) = broadcast::channel(1024);

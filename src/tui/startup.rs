@@ -53,6 +53,10 @@ impl StartupWorker {
                 });
             let _ = tx.send(StartupEvent::EtfMembership(etf));
             let _ = tx.send(StartupEvent::Complete);
+            crate::performance::record(
+                crate::performance::Metric::StartupDataReady,
+                started.elapsed(),
+            );
             record_timing("startup_data_ready", started, "background_ipc_wait");
             tracing::info!(
                 generation,

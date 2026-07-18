@@ -60,3 +60,15 @@ pub struct BasicQuote {
     pub update_time: Option<String>,
     pub update_timestamp: Option<f64>,
 }
+
+impl BasicQuote {
+    pub fn change(&self) -> f64 {
+        self.cur_price - self.last_close_price
+    }
+
+    pub fn change_percent(&self) -> Option<f64> {
+        (self.last_close_price > 0.0)
+            .then(|| self.change() / self.last_close_price * 100.0)
+            .filter(|value| value.is_finite())
+    }
+}

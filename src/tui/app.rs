@@ -653,7 +653,12 @@ impl App {
     }
 
     pub fn run<B: Backend>(&mut self, terminal: &mut Terminal<B>) -> ::std::io::Result<()> {
+        let first_frame_started = Instant::now();
         terminal.draw(|frame| render::draw(frame, self))?;
+        crate::performance::record(
+            crate::performance::Metric::StartupFirstFrame,
+            first_frame_started.elapsed(),
+        );
         self.first_frame_recorded = true;
         crate::tui::startup::record_timing(
             "first_frame_ready",
@@ -675,7 +680,10 @@ impl App {
             self.drain_live_updates();
             self.retry_benchmark_requests();
             self.refresh_groups_if_empty();
+            let frame_timer =
+                crate::performance::Timer::start(crate::performance::Metric::FrameRender);
             terminal.draw(|frame| render::draw(frame, self))?;
+            frame_timer.finish();
             let poll_timeout = self.main_poll_timeout_at(Instant::now());
             if event::poll(poll_timeout)? {
                 if let Event::Key(key) = event::read()? {
