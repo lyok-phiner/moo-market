@@ -84,6 +84,19 @@ Permanent direction: `TUI -> IPC Contract -> Daemon -> OpenD`. TUI owns interact
 
 The executable boundary suite is `tests/daemon_tui_boundary_governance_tests.rs`.
 
+## State Ownership Impact
+
+Every future phase report must include a `State Ownership Impact` section and answer:
+
+- whether business state was added or changed;
+- the single owner and writer;
+- whether a cache was added or changed and its invalidation policy;
+- whether daemon/TUI retain duplicate values and why any TUI copy is presentation-only;
+- whether the refresh/update direction changed;
+- whether lifetime, generation, persistence, or disposal changed.
+
+The permanent inventory and executable declaration registry are in `docs/state_ownership_governance.md` and `tests/state_ownership_governance_tests.rs`.
+
 ## Phase checklist
 
 A future phase must answer:

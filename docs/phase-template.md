@@ -18,4 +18,13 @@ If a mandatory observed-directly item fails: status = BLOCKED, stop, and do not 
 
 ## Artifacts
 
+## State Ownership Impact
+
+- Business state added or changed:
+- Single owner and writer:
+- Cache added or changed; invalidation policy:
+- Daemon/TUI duplicate value; presentation-only justification:
+- Refresh/update direction change:
+- Lifetime/generation/persistence/disposal change:
+
 ## Report
