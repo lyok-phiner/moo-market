@@ -1,0 +1,120 @@
+# Developer Validation Workflow
+
+## Purpose
+
+Moo uses three validation tiers so local feedback is fast without creating ambiguity about release assurance. Tiers differ only in validation depth. They do not alter product features, runtime behavior, dependency resolution, warning policy, or test semantics.
+
+The executable tier inventory is `docs/validation_tier_registry.toml`. The shared implementation is `scripts/release-check.py`.
+
+## Choose the smallest valid tier
+
+### Developer — local coding iteration
+
+Run:
+
+```bash
+scripts/developer-validation.sh developer
+```
+
+This performs:
+
+1. `cargo fmt --check`
+2. `cargo check --all-targets --all-features --locked`
+3. `cargo clippy --all-targets --all-features --locked -- -D warnings`
+
+Use it after ordinary source edits for the fastest governed compile/lint feedback. Developer and pre-merge tiers intentionally permit a dirty worktree because they validate in-progress local edits; the JSON report still records the current commit rather than claiming a releasable artifact. It does **not** run tests, build release artifacts, benchmark, audit, validate binary identity, or create packages. Developer success is not merge or release evidence.
+
+Next action:
+
+- failure: fix the first failing stage and rerun `developer`;
+- success: run `pre-merge` before review or integration.
+
+### Pre-Merge — integration confidence
+
+Run:
+
+```bash
+scripts/developer-validation.sh pre-merge
+```
+
+This includes the complete developer tier and adds:
+
+```bash
+cargo test --all-targets --all-features --locked
+```
+
+The full command executes all unit, integration, governance, architecture, IPC, security, operational, and example test targets. It does not build or certify production packages.
+
+Next action:
+
+- failure: fix the first failing stage and rerun `pre-merge`; a prior developer PASS is insufficient;
+- success: request review/integration, or run `release` for a final release candidate.
+
+### Release — production artifact assurance
+
+Run from a clean committed worktree:
+
+```bash
+scripts/release-check.sh --json-report <report.json> --package-dir <directory>
+```
+
+Release is the default validation profile. It preserves format, full check, strict Clippy, full tests, release binaries and benchmark build, five benchmark runs, available offline audit, binary identity checks, exact package inventory, and SHA-256 verification.
+
+Only release success is release evidence. Developer and pre-merge profiles cannot create a package and cannot replace the release tier.
+
+Next action:
+
+- failure: fix the first failing release stage and rerun the complete release tier from a clean worktree;
+- success: retain the JSON report, package, checksums, and matching daemon/TUI identities.
+
+## Failure feedback
+
+Every workflow invocation prints:
+
+- selected tier and purpose before work begins;
+- the failed stage and command;
+- a tier-specific next action;
+- the JSON report path when one is requested.
+
+Failures are never converted to success and warnings are never hidden. Later stages do not run after a prerequisite fails.
+
+## Cargo artifact reuse
+
+All tiers use the same repository target directory and the governed compilation policy:
+
+```text
+CARGO_INCREMENTAL=0
+CARGO_PROFILE_DEV_DEBUG=0
+CARGO_PROFILE_TEST_DEBUG=0
+```
+
+A pre-merge invocation can reuse valid developer check/Clippy artifacts; a release invocation can reuse valid validation artifacts while still performing every mandatory release command. Artifact reuse is an optimization, not a cached pass: Cargo validates its fingerprints and each required command executes.
+
+Do not set a different `CARGO_TARGET_DIR` for ordinary tier progression unless isolation is intentionally required. Do not copy target artifacts between commits or machines as validation evidence.
+
+## IDE workflow
+
+Recommended rust-analyzer settings:
+
+```json
+{
+  "rust-analyzer.check.command": "check",
+  "rust-analyzer.check.allTargets": true,
+  "rust-analyzer.cargo.features": "all"
+}
+```
+
+IDE diagnostics are advisory feedback only. They do not run governed formatting, strict Clippy, the complete test suite, release benchmarks, or package verification and therefore never count as completion of any tier.
+
+## Misuse prevention
+
+Prohibited:
+
+- reporting developer or pre-merge PASS as release PASS;
+- packaging with a non-release profile;
+- skipping the release tier because unchanged files appear unrelated;
+- replacing full tests with selected tests for pre-merge or release evidence;
+- weakening `-D warnings`, locked dependencies, all-target, or all-feature coverage;
+- hiding output, accepting false cache results, or treating IDE status as a governed gate.
+
+Focused tests may be run before the developer tier for faster diagnosis, but they are additional feedback and do not replace the declared tier command.

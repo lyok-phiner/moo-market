@@ -90,13 +90,13 @@ The orchestrator preserves coverage while avoiding duplicate Cargo work:
 - package assembly immediately verifies every generated checksum and exact registered inventory;
 - the JSON report records the validation profile, Cargo invocation dependency graph, compilation policy, named stage durations, total duration, command count, aggregate test coverage, package verification, and checksum timing.
 
-Three explicit profiles are available:
+Three explicit profiles are available and governed by `docs/validation_tier_registry.toml` and `docs/developer_validation_workflow.md`:
 
 - `developer` runs format, full all-target/all-feature check, and strict Clippy for quick local feedback;
 - `pre-merge` adds the mandatory full all-target/all-feature locked test command;
 - `release` is the default and adds release artifacts, five-run benchmark, audit, binary identity, package assembly, and checksum verification.
 
-Developer and pre-merge profiles are optional workflows, not substitutes for the default release gate. Package assembly is accepted only in the release profile. A covered test is not skipped from release validation: it is executed by `cargo test --all-targets --all-features --locked` exactly once. Optimization must never replace the full command with a smaller target list, suppress output, hide warnings, reuse a false cache result, or accept a missing benchmark/artifact.
+`scripts/developer-validation.sh` is the purpose-declaring entry point for daily tier selection and prints tier-specific next actions on success or failure. Developer and pre-merge profiles are optional workflows, not substitutes for the default release gate. Package assembly is accepted only in the release profile. A covered test is not skipped from release validation: it is executed by `cargo test --all-targets --all-features --locked` exactly once. Optimization must never replace the full command with a smaller target list, suppress output, hide warnings, reuse a false cache result, or accept a missing benchmark/artifact.
 
 CI/CD must call this orchestrator or execute an exactly equivalent manifest-derived gate. CI may add targets but may not omit mandatory gates.
 

@@ -1,0 +1,61 @@
+registry_version = 1
+default_developer_tier = "developer"
+default_release_tier = "release"
+implementation = "scripts/release-check.py"
+developer_entrypoint = "scripts/developer-validation.sh"
+behavior_policy = "tiers select validation depth only; they do not select product features, runtime behavior, dependency resolution, or alternate test semantics"
+artifact_reuse = "all tiers use the same Cargo target directory and governed validation compilation policy so later tiers can reuse valid prior artifacts"
+
+[[tiers]]
+name = "developer"
+purpose = "fast local coding feedback before requesting integration confidence"
+command = "scripts/developer-validation.sh developer"
+stages = ["format", "check", "clippy"]
+all_targets = true
+all_features = true
+locked = true
+warnings_denied = true
+full_tests = false
+release_artifacts = false
+package_allowed = false
+release_eligible = false
+next_action_on_success = "run the pre-merge tier before review or integration"
+next_action_on_failure = "fix the first failing stage and rerun the developer tier"
+
+[[tiers]]
+name = "pre-merge"
+purpose = "integration confidence with the complete locked regression and governance suite"
+command = "scripts/developer-validation.sh pre-merge"
+stages = ["format", "check", "clippy", "tests"]
+all_targets = true
+all_features = true
+locked = true
+warnings_denied = true
+full_tests = true
+release_artifacts = false
+package_allowed = false
+release_eligible = false
+next_action_on_success = "run the release tier only for final production artifact assurance"
+next_action_on_failure = "fix the first failing stage and rerun the pre-merge tier; do not fall back to developer success"
+
+[[tiers]]
+name = "release"
+purpose = "production artifact assurance for a clean committed release candidate"
+command = "scripts/release-check.sh"
+stages = ["format", "check", "clippy", "tests", "release_build", "performance", "security_audit", "binary_identity", "package", "checksum"]
+all_targets = true
+all_features = true
+locked = true
+warnings_denied = true
+full_tests = true
+release_artifacts = true
+package_allowed = true
+release_eligible = true
+next_action_on_success = "retain the JSON report, package, checksums, and matching binary identities"
+next_action_on_failure = "fix the first failing release stage and rerun the complete release tier from a clean worktree"
+
+[ide]
+rust_analyzer_check_command = "check"
+rust_analyzer_all_targets = true
+rust_analyzer_all_features = true
+note = "IDE diagnostics are advisory fast feedback and never count as completion of a governed tier"

@@ -33,6 +33,16 @@ role = "executable release inventory"
 required = true
 
 [[package_files]]
+path = "docs/developer_validation_workflow.md"
+role = "developer, pre-merge, and release validation workflow policy"
+required = true
+
+[[package_files]]
+path = "docs/validation_tier_registry.toml"
+role = "executable validation tier inventory"
+required = true
+
+[[package_files]]
 path = "docs/operational_readiness_governance.md"
 role = "health, recovery, backup, maintenance, and incident policy"
 required = true
@@ -237,6 +247,11 @@ required = true
 [[gates]]
 name = "release_validation_pipeline_optimization"
 command = "cargo test --test release_validation_pipeline_optimization_tests --locked"
+required = true
+
+[[gates]]
+name = "developer_validation_workflow"
+command = "cargo test --test developer_validation_workflow_tests --locked"
 required = true
 
 [[gates]]

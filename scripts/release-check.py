@@ -32,6 +32,7 @@ FULL_TEST_COVERED_TARGETS = [
     "relative_strength_benchmark_modularization_tests",
     "ipc_handlers_modularization_tests",
     "release_validation_pipeline_optimization_tests",
+    "developer_validation_workflow_tests",
     "security_governance_tests",
     "release_engineering_governance_tests",
     "release_check_performance_optimization_tests",
@@ -73,7 +74,16 @@ def run(
     report["commands"].append(result)
     report["timeline"][stage] = round(report["timeline"].get(stage, 0.0) + duration, 3)
     if completed.returncode != 0:
-        raise RuntimeError(f"release gate failed: {' '.join(argv)}")
+        next_actions = {
+            "developer": "fix the first failing stage and rerun the developer tier",
+            "pre-merge": "fix the first failing stage and rerun the pre-merge tier; developer success is insufficient",
+            "release": "fix the first failing release stage and rerun the complete release tier from a clean worktree",
+        }
+        profile = report["validation_profile"]
+        raise RuntimeError(
+            f"validation stage {stage!r} failed for profile {profile!r}: {' '.join(argv)}; "
+            f"next action: {next_actions[profile]}"
+        )
     return completed.stdout.strip() if capture else ""
 
 
@@ -115,6 +125,8 @@ def package_copy_map(package: Path) -> dict[Path, Path]:
         ROOT / "config/moo.example.toml": package / "config/moo.example.toml",
         ROOT / "docs/release_governance.md": package / "docs/release_governance.md",
         ROOT / "docs/release_manifest.toml": package / "docs/release_manifest.toml",
+        ROOT / "docs/developer_validation_workflow.md": package / "docs/developer_validation_workflow.md",
+        ROOT / "docs/validation_tier_registry.toml": package / "docs/validation_tier_registry.toml",
         ROOT / "docs/operational_readiness_governance.md": package / "docs/operational_readiness_governance.md",
         ROOT / "docs/operational_readiness_registry.toml": package / "docs/operational_readiness_registry.toml",
         ROOT / "docs/operational-runbook.md": package / "docs/operational-runbook.md",
@@ -205,6 +217,12 @@ def main() -> int:
         "timeline": {},
         "audit": "not-run",
         "validation_profile": args.validation_profile,
+        "purpose": {
+            "developer": "fast local coding feedback",
+            "pre-merge": "integration confidence with the complete regression and governance suite",
+            "release": "production artifact assurance",
+        }[args.validation_profile],
+        "release_eligible": args.validation_profile == "release",
         "compilation_policy": {
             "environment": VALIDATION_ENV,
             "reason": "validation artifacts omit unused debuginfo and incremental state; release artifacts remain release-profile builds",
