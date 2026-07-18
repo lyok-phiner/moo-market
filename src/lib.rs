@@ -46,7 +46,7 @@ pub use daemon::{
     StartupFeedFailureKind, StartupFeedStatus, SubscriberId, SubscriptionLease, TickerPolicyStats,
     TimelinePolicyStats, WatchlistBootstrapMode, WatchlistGroupSelection,
 };
-pub use error::MooError;
+pub use error::{ErrorClass, MooError};
 pub use ipc::{
     IpcCodec, IpcEvent, IpcMessage, IpcRequest, IpcResponse, IpcServer, IpcServerConfig, IpcStage,
     IpcTransportError, JsonIpcCodec,

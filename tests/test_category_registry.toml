@@ -186,3 +186,7 @@ category = "Boundary"
 [[targets]]
 path = "tests/domain_model_governance_tests.rs"
 category = "Governance"
+
+[[targets]]
+path = "tests/observability_governance_tests.rs"
+category = "Governance"

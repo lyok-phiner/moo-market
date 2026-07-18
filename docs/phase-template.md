@@ -57,4 +57,15 @@ If a mandatory observed-directly item fails: status = BLOCKED, stop, and do not 
 - Migration and fixture impact:
 - Domain tests added/changed:
 
+## Observability Impact
+
+- Metrics added/changed/removed and owner:
+- Structured log events/fields/levels changed:
+- Error class/retryability impact:
+- Diagnostic context propagation impact:
+- Diagnostic sink/schema/bounds impact:
+- Startup/IPC/OpenD lifecycle visibility impact:
+- Renderer/domain/DTO logging-boundary impact:
+- Observability tests added/changed:
+
 ## Report

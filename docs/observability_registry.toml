@@ -1,0 +1,117 @@
+registry_version = 1
+
+[[metrics]]
+name = "StartupFirstFrame"
+owner = "TUI App run loop"
+kind = "duration"
+unit = "nanoseconds"
+producer = "src/tui/app.rs"
+lifetime = "TUI process"
+bounded = true
+context = ["process_start", "first_frame"]
+
+[[metrics]]
+name = "StartupDataReady"
+owner = "TUI StartupWorker"
+kind = "duration"
+unit = "nanoseconds"
+producer = "src/tui/startup.rs"
+lifetime = "TUI process"
+bounded = true
+context = ["startup_generation", "wait_kind"]
+
+[[metrics]]
+name = "FirstLiveQuote"
+owner = "TUI live session"
+kind = "duration"
+unit = "nanoseconds"
+producer = "src/tui/app_live.rs"
+lifetime = "TUI process"
+bounded = true
+context = ["live_session_generation", "security"]
+
+[[metrics]]
+name = "FrameRender"
+owner = "TUI App run loop"
+kind = "duration"
+unit = "nanoseconds"
+producer = "src/tui/app.rs"
+lifetime = "TUI process"
+bounded = true
+context = ["frame"]
+
+[[metrics]]
+name = "IpcRoundTrip"
+owner = "IPC client"
+kind = "duration"
+unit = "nanoseconds"
+producer = "src/client.rs"
+lifetime = "process-local registry"
+bounded = true
+context = ["request_type", "socket_path_not_logged_as_secret"]
+
+[[metrics]]
+name = "OpendConnect"
+owner = "OpenD transport"
+kind = "duration"
+unit = "nanoseconds"
+producer = "src/transport/tcp.rs"
+lifetime = "process-local registry"
+bounded = true
+context = ["connection_attempt"]
+
+[[diagnostics]]
+name = "DaemonStructuredLog"
+owner = "daemon lifecycle/service/IPC/OpenD adapter"
+sink = "tracing"
+bounded = true
+enabled_by = "MOO_LOG_LEVEL/RUST_LOG"
+context = ["generation", "request_id", "subscriber_id", "protocol_id", "duration_ms"]
+
+[[diagnostics]]
+name = "RequestTimeline"
+owner = "daemon request timeline subsystem"
+sink = "tracing target request_timeline"
+bounded = true
+enabled_by = "logging configuration"
+context = ["protocol_id", "group_name", "connection_id", "request_sequence", "result"]
+
+[[diagnostics]]
+name = "BenchmarkDiagnosticJsonl"
+owner = "TUI relative-strength diagnostic subsystem"
+sink = "bounded opt-in JSONL file"
+bounded = true
+enabled_by = "MOO_BENCHMARK_DIAGNOSTIC_PATH"
+context = ["security", "generation", "request_id", "batch_id", "status"]
+
+[[diagnostics]]
+name = "IndustryDetailDiagnostic"
+owner = "TUI industry-detail diagnostic subsystem"
+sink = "bounded opt-in text file"
+bounded = true
+enabled_by = "MOO_TUI_DIAGNOSTICS_PATH"
+context = ["page", "focus", "industry_code", "generation", "discard_reason"]
+
+[[diagnostics]]
+name = "StartupTiming"
+owner = "TUI startup subsystem"
+sink = "opt-in stderr"
+bounded = true
+enabled_by = "MOO_STARTUP_TIMING"
+context = ["stage", "elapsed_ms", "wait_kind"]
+
+[[diagnostics]]
+name = "LiveEventDiagnostics"
+owner = "TUI App live diagnostics"
+sink = "in-memory bounded snapshot/user status"
+bounded = true
+enabled_by = "always in process"
+context = ["session_health", "reconnect_count", "stall_count", "event_age_ms"]
+
+[[diagnostics]]
+name = "DaemonStatusDiagnostics"
+owner = "daemon service"
+sink = "typed GetStatus snapshot"
+bounded = true
+enabled_by = "GetStatus request"
+context = ["connection_generation", "subscription_count", "lease_policy", "startup_feed", "rate_limit"]

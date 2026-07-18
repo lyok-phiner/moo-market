@@ -1,3 +1,15 @@
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ErrorClass {
+    Configuration,
+    Connection,
+    Timeout,
+    Protocol,
+    Persistence,
+    Validation,
+    RateLimit,
+    Internal,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum MooError {
     #[error("invalid configuration: {0}")]
@@ -71,6 +83,43 @@ pub enum MooError {
 
     #[error("rate-limited: {0}")]
     RateLimited(String),
+}
+
+impl MooError {
+    pub fn class(&self) -> ErrorClass {
+        match self {
+            Self::InvalidConfig(_) => ErrorClass::Configuration,
+            Self::ConnectFailed(_) | Self::OpendUnavailable | Self::OpendNotReady(_) => {
+                ErrorClass::Connection
+            }
+            Self::Timeout => ErrorClass::Timeout,
+            Self::FrameEncode(_)
+            | Self::FrameDecode(_)
+            | Self::ProtobufEncode(_)
+            | Self::ProtobufDecode(_)
+            | Self::InitConnectFailed(_)
+            | Self::UnexpectedResponse(_)
+            | Self::UnsupportedProtocolVersion(_) => ErrorClass::Protocol,
+            Self::PersistenceError(_) => ErrorClass::Persistence,
+            Self::WatchlistInvalidGroupName
+            | Self::WatchlistGroupNotFound(_)
+            | Self::WatchlistGroupAmbiguous(_)
+            | Self::WatchlistSystemGroupReadOnly(_)
+            | Self::WatchlistEmptySecurityList
+            | Self::WatchlistDuplicateSecurity(_)
+            | Self::WatchlistInvalidGroupType(_)
+            | Self::WatchlistGroupNotConfigured => ErrorClass::Validation,
+            Self::RateLimited(_) => ErrorClass::RateLimit,
+            Self::Internal(_) | Self::ServiceNotProvided(_) => ErrorClass::Internal,
+        }
+    }
+
+    pub fn is_retryable(&self) -> bool {
+        matches!(
+            self.class(),
+            ErrorClass::Connection | ErrorClass::Timeout | ErrorClass::RateLimit
+        )
+    }
 }
 
 impl From<prost::DecodeError> for MooError {

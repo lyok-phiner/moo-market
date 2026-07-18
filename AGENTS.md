@@ -100,6 +100,13 @@ Domain model changes:
 - do not place business calculations in IPC DTOs or renderer modules;
 - classify identity, validation, ordering, units, calculation, and serialized compatibility impact.
 
+Observability changes:
+
+- register every metric/diagnostic owner in `docs/observability_registry.toml`;
+- follow structured logging, error class, context, sink, and lifecycle rules in `docs/observability_governance.md`;
+- keep domain models, IPC DTOs, and renderers free of diagnostic side effects;
+- report metric, log-field, error-retryability, context, and sink-schema impact.
+
 If touching daemon architecture, also ensure relevant guard tests exist or are updated, especially:
 
 - no GUI files/dependencies

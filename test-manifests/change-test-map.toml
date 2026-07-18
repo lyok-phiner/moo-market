@@ -1,13 +1,13 @@
 version = 1
 
 [[rules]]
-paths = ["src/tui/benchmark_diagnostics.rs"]
-focused_tests = ["tui_live_lifecycle_tests"]
-component_tests = []
+paths = ["src/performance.rs", "src/error.rs", "src/tui/benchmark_diagnostics.rs", "src/tui/industry_detail_diagnostics.rs", "src/tui/live_diagnostics.rs", "src/daemon/request_timeline.rs", "docs/observability_governance.md", "docs/observability_registry.toml", "tests/observability_governance_tests.rs"]
+focused_tests = ["observability_governance_tests", "runtime_performance_governance_tests", "tui_live_lifecycle_tests"]
+component_tests = ["ipc_contract_governance_tests", "daemon_tui_boundary_governance_tests"]
 integration_tests = []
 requires_live = false
-requires_full_regression = false
-reason = "Localized benchmark diagnostic serialization and file output."
+requires_full_regression = true
+reason = "Metrics, error classification, diagnostic schemas, and lifecycle context are cross-cutting operational contracts."
 
 [[rules]]
 paths = ["src/tui/ipc_live.rs", "src/tui/ipc.rs", "src/tui/app_live.rs", "src/tui/app.rs"]
