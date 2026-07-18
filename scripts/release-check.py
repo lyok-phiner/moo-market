@@ -150,6 +150,7 @@ def main() -> int:
             ["cargo", "test", "--test", "architecture_dependency_governance_tests", "--locked"],
             ["cargo", "test", "--test", "architecture_refactoring_governance_tests", "--locked"],
             ["cargo", "test", "--test", "architecture_modernization_roadmap_tests", "--locked"],
+            ["cargo", "test", "--test", "relative_strength_benchmark_modularization_tests", "--locked"],
             ["cargo", "test", "--test", "security_governance_tests", "--locked"],
             ["cargo", "test", "--test", "release_engineering_governance_tests", "--locked"],
             ["cargo", "test", "--test", "operational_readiness_governance_tests", "--locked"],

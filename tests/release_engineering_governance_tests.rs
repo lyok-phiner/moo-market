@@ -132,6 +132,7 @@ fn release_check_automation_contains_all_mandatory_gates() {
         "daemon_tui_boundary_governance_tests",
         "architecture_refactoring_governance_tests",
         "architecture_modernization_roadmap_tests",
+        "relative_strength_benchmark_modularization_tests",
         "security_governance_tests",
         "release_engineering_governance_tests",
         "cargo-audit",

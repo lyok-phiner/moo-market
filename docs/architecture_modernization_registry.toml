@@ -1,8 +1,8 @@
 registry_version = 1
 roadmap_baseline_commit = "f4809e92d617ec5c282d79db8943d4336f54035c"
-status = "planned"
+status = "in_progress"
 implementation_authorized = false
-oversized_module_count = 18
+oversized_module_count = 17
 known_scc_count = 1
 
 [safety_model]
@@ -75,20 +75,19 @@ intent = "extract lower contract views and remove both cyclic directions through
 entry_gate = "all SCC compatibility fixtures and phased migration prerequisites complete"
 exit_gate = "known SCC count is zero and matching daemon/TUI package passes rollback validation"
 
-[[candidates]]
+[[completed_candidates]]
 order = 1
 wave = 1
 path = "src/tui/relative_strength/benchmark.rs"
 owner = "relative-strength feature maintainers"
-responsibility = "benchmark configuration, validation, request planning, and series cache"
-extraction = "private benchmark_config, benchmark_planner, and benchmark_series_cache sibling modules"
-target_modules = ["src/tui/relative_strength/benchmark_config.rs", "src/tui/relative_strength/benchmark_planner.rs", "src/tui/relative_strength/benchmark_series_cache.rs"]
-risk = "high"
-prerequisites = ["freeze public re-exports", "map request hashes and generations", "capture five-run benchmark"]
-compatibility = "preserve full-Security identity, validation, payload hashes, cache generations, and public API"
-rollback = "revert the single extraction commit and restore benchmark.rs without data migration"
-focused_tests = ["phase320_rs_benchmark_tests", "phase322_rs_cache_readiness_tests", "phase323_rs_session_freshness_tests", "phase327_tui_relative_strength_ingestion_tests", "performance_benchmark_governance_tests"]
-desired_outcome = "three cohesive private responsibilities with unchanged owner and behavior"
+status = "completed"
+completed_phase = 23
+baseline_commit = "6120454b7e0d0e85a143ddeb84e762af99ad29ed"
+extracted_modules = ["src/tui/relative_strength/benchmark_config.rs", "src/tui/relative_strength/benchmark_validation.rs", "src/tui/relative_strength/benchmark_planner.rs", "src/tui/relative_strength/benchmark_series_cache.rs"]
+facade = "src/tui/relative_strength/benchmark.rs"
+compatibility = "34 public benchmark exports preserved through the facade; full-Security identity, validation, payload hashes, generations, sorting, and cache lifecycle unchanged"
+rollback = "revert the Phase-023 commit and restore the single benchmark.rs implementation"
+evidence = ["relative-strength unit and integration suites", "architecture/domain/state governance", "five-run release benchmark", "full locked regression"]
 
 [[candidates]]
 order = 2

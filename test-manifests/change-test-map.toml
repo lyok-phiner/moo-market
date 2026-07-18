@@ -85,8 +85,8 @@ reason = "Shared domain models, validation, ordering, and business calculations 
 
 [[rules]]
 paths = ["src/tui/relative_strength/**"]
-focused_tests = ["domain_model_governance_tests", "phase320_rs_benchmark_tests", "phase322_rs_cache_readiness_tests", "phase327_tui_relative_strength_ingestion_tests"]
-component_tests = ["phase323_rs_session_freshness_tests", "phase324_rs_auction_boundary_tests", "phase328_relative_strength_render_tests"]
+focused_tests = ["relative_strength_benchmark_modularization_tests", "domain_model_governance_tests", "phase320_rs_benchmark_tests", "phase322_rs_cache_readiness_tests", "phase327_tui_relative_strength_ingestion_tests"]
+component_tests = ["architecture_dependency_governance_tests", "architecture_refactoring_governance_tests", "architecture_modernization_roadmap_tests", "state_ownership_governance_tests", "phase323_rs_session_freshness_tests", "phase324_rs_auction_boundary_tests", "phase328_relative_strength_render_tests"]
 integration_tests = ["tui_live_lifecycle_tests"]
 requires_live = false
 requires_full_regression = false

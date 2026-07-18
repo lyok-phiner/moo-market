@@ -22,14 +22,26 @@ oversized_production_files = 18
 change = "removed duplicate TUI security formatter; no graph, SCC, exception, crate, state, public API, or wire change"
 rollback = "restore the private formatter in src/tui/app_actions.rs"
 
-[[oversized_modules]]
+[phase_023_after]
+dependency_edges = 27
+allowed_cross_layer_exceptions = 3
+known_sccs = 1
+known_scc_members = ["daemon", "ipc_contract"]
+external_dependencies = 13
+oversized_production_files = 17
+change = "split relative-strength benchmark configuration, validation, planning, and series-cache lifecycle into cohesive private sibling modules behind the stable benchmark facade"
+rollback = "revert the Phase-023 extraction commit and restore the single benchmark.rs implementation"
+
+[[completed_modularizations]]
 path = "src/tui/relative_strength/benchmark.rs"
 owner = "relative-strength feature maintainers"
-responsibility = "benchmark configuration, validation, request planning, and series cache"
 baseline_lines = 1494
-cap_lines = 1500
-risk = "high: feature-domain rules and cache lifecycle are tightly tested and performance-sensitive"
-disposition = "split by semantic owners in dedicated phases: configuration/validation, planning, and series cache; move inline tests only with matching owner modules"
+facade_lines = 9
+production_module_lines = { benchmark_config = 207, benchmark_validation = 325, benchmark_planner = 107, benchmark_series_cache = 196 }
+public_exports_before = 34
+public_exports_after = 34
+status = "completed"
+behavior = "public paths, Security identity, payload hashes, generations, validation, sorting, and cache lifecycle preserved"
 
 [[oversized_modules]]
 path = "src/tui/app.rs"

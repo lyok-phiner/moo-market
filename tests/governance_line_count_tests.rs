@@ -18,7 +18,6 @@ const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[
     ("src/tui/app.rs", 831),
     ("src/tui/ipc_live.rs", 457),
     ("src/tui/app_live.rs", 587), // Existing post-Phase-469 baseline; must not grow
-    ("src/tui/relative_strength/benchmark.rs", 1500),
     ("src/api/types.rs", 450),
 ];
 

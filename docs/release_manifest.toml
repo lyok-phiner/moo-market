@@ -220,6 +220,11 @@ command = "cargo test --test architecture_modernization_roadmap_tests --locked"
 required = true
 
 [[gates]]
+name = "relative_strength_benchmark_modularization"
+command = "cargo test --test relative_strength_benchmark_modularization_tests --locked"
+required = true
+
+[[gates]]
 name = "release_governance"
 command = "cargo test --test release_engineering_governance_tests --locked"
 required = true

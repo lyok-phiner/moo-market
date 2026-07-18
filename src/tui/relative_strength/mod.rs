@@ -1,4 +1,16 @@
 pub mod benchmark;
+mod benchmark_config;
+#[cfg(test)]
+mod benchmark_config_tests;
+mod benchmark_planner;
+#[cfg(test)]
+mod benchmark_planner_tests;
+mod benchmark_series_cache;
+#[cfg(test)]
+mod benchmark_series_cache_tests;
+mod benchmark_validation;
+#[cfg(test)]
+mod benchmark_validation_tests;
 pub mod calculator;
 pub use benchmark::{
     benchmark_config_from_indicator, compute_membership_version, compute_plan_input_identity,
