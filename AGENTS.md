@@ -121,6 +121,13 @@ Release engineering changes:
 - use `scripts/release-check.sh` for pre-release validation and never claim signing or compatibility evidence not produced;
 - report package/toolchain/lock/features, reproducibility, gates, artifacts/checksums, migrations, rollback, and release-build evidence.
 
+Operational readiness changes:
+
+- register health signals, recovery paths, backup items, and support evidence in `docs/operational_readiness_registry.toml`;
+- follow lifecycle, diagnostics, backup/restore, maintenance, and incident rules in `docs/operational_readiness_governance.md`;
+- keep readiness tools read-only except explicit checksum-verified backup/restore commands, and never collect config/state/preferences contents into support bundles;
+- report health, recovery, cleanup, support-bundle safety, restore verification, maintenance/rollback, incident, and runtime limitations.
+
 If touching daemon architecture, also ensure relevant guard tests exist or are updated, especially:
 
 - no GUI files/dependencies

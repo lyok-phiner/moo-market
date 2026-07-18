@@ -1,6 +1,15 @@
 version = 1
 
 [[rules]]
+paths = ["src/bin/moo-daemon/**", "src/daemon/lifecycle*.rs", "src/daemon/opend_connection.rs", "src/ipc/session.rs", "src/tui/app_live.rs", "src/tui/live_diagnostics.rs", "src/tui/preferences.rs", "scripts/diagnose-runtime.sh", "scripts/operational-readiness.*", "docs/operational_readiness_governance.md", "docs/operational_readiness_registry.toml", "docs/operational-runbook.md", "tests/operational_readiness_governance_tests.rs"]
+focused_tests = ["operational_readiness_governance_tests", "opend_reconnect_tests", "daemon_lifecycle_tests", "diagnose_runtime_script_tests"]
+component_tests = ["security_governance_tests", "observability_governance_tests", "tui_live_lifecycle_tests"]
+integration_tests = ["daemon_tests", "run_tui_script_tests"]
+requires_live = false
+requires_full_regression = true
+reason = "Health, recovery, shutdown, support evidence, backup/restore, maintenance, and incidents affect long-running operational safety."
+
+[[rules]]
 paths = ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "build.rs", "src/release.rs", "src/bin/**", "config/**", "scripts/release-check.*", "docs/release_governance.md", "docs/release_manifest.toml", "tests/release_engineering_governance_tests.rs"]
 focused_tests = ["release_engineering_governance_tests", "config_hardening_tests"]
 component_tests = ["security_governance_tests", "ipc_contract_governance_tests", "runtime_performance_governance_tests", "daemon_tui_boundary_governance_tests"]

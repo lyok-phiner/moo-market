@@ -1,0 +1,158 @@
+registry_version = 1
+
+[[health_signals]]
+name = "daemon_process"
+owner = "daemon lifecycle"
+source = "PID/process state and binary identity"
+healthy = "expected process is alive and version identity is readable"
+degraded = "PID file absent/stale or binary identity unavailable"
+critical = "process exited unexpectedly or startup failed"
+operator_action = "inspect bounded logs, config validation, and restart through governed launcher"
+
+[[health_signals]]
+name = "opend_connection"
+owner = "daemon OpenD supervisor"
+source = "DaemonStatus.opend"
+healthy = "Ready"
+degraded = "Connecting or bounded Backoff"
+critical = "Disconnected outside startup or repeated backoff beyond operator threshold"
+operator_action = "verify OpenD TCP/service, credentials outside Moo, rate limits, then allow supervised reconnect"
+
+[[health_signals]]
+name = "ipc_service"
+owner = "daemon IPC server and session"
+source = "Unix socket type/mode and read-only status probe"
+healthy = "private Unix socket exists and probe succeeds"
+degraded = "socket absent during startup or probe timeout"
+critical = "non-socket collision, repeated protocol errors, or daemon alive without usable socket"
+operator_action = "do not delete non-socket paths; inspect owner and restart daemon"
+
+[[health_signals]]
+name = "startup_feed"
+owner = "daemon startup bootstrap"
+source = "DaemonStatus.startup_feed"
+healthy = "Success including valid closed-market skips"
+degraded = "NotRun during bounded startup or Success with policy fallback"
+critical = "Failed RuntimeError; DiagnosticForceFail is test-only critical"
+operator_action = "inspect OpenD generation/bootstrap diagnostics and candidate decisions"
+
+[[health_signals]]
+name = "background_tasks"
+owner = "daemon/TUI composition roots"
+source = "supervisor, push-router, drain-loop, startup-worker, and live-session lifecycle diagnostics"
+healthy = "single owned task per role with shutdown/cancellation path"
+degraded = "lag/backpressure/reconnect diagnostics"
+critical = "task exits unexpectedly, leaks, or cannot stop within bounded shutdown"
+operator_action = "capture support bundle and perform coordinated restart"
+
+[[health_signals]]
+name = "tui_live_session"
+owner = "TUI App live diagnostics"
+source = "LiveSessionHealth and bounded counters"
+healthy = "Healthy with current events during active market"
+degraded = "Reconnecting, Stalled, or Recovering"
+critical = "recovery loop cannot re-establish IPC while daemon socket is healthy"
+operator_action = "check market session, daemon IPC, reconnect count, then reload or restart matching TUI"
+
+[[health_signals]]
+name = "resource_usage"
+owner = "operator/process runtime"
+source = "support snapshot process RSS/FD/thread counts and filesystem free space when available"
+healthy = "stable against established soak/performance baseline"
+degraded = "sustained growth or low free space"
+critical = "resource exhaustion, write failure, or process termination"
+operator_action = "preserve evidence, stop workload safely, remediate capacity/leak, and restart"
+
+[[recovery_paths]]
+name = "OpenD connection loss"
+automatic = true
+owner = "daemon OpenD supervisor"
+evidence = "Connecting/Backoff/Ready generations and bounded retry delay"
+manual_fallback = "verify OpenD then coordinated daemon/TUI restart"
+
+[[recovery_paths]]
+name = "IPC disconnect or stall"
+automatic = true
+owner = "TUI live session"
+evidence = "Reconnecting/Stalled/Recovering/Healthy transitions"
+manual_fallback = "TUI reload, then restart matching pair if daemon probe fails"
+
+[[recovery_paths]]
+name = "corrupted subscription state"
+automatic = "startup continues without restored candidates and reports warning"
+owner = "daemon persistence/bootstrap"
+evidence = "explicit parse warning/error; no silent partial state"
+manual_fallback = "quarantine corrupt file, verify backup, restore or start with empty state"
+
+[[recovery_paths]]
+name = "corrupted TUI preferences"
+automatic = true
+owner = "TUI preferences"
+evidence = "DefaultsWithWarning and safe defaults"
+manual_fallback = "remove/quarantine preferences file or restore verified backup"
+
+[[recovery_paths]]
+name = "invalid configuration"
+automatic = false
+owner = "config loader"
+evidence = "startup exits before supervisor with sanitized validation error"
+manual_fallback = "restore verified config backup or run built-in defaults"
+
+[[recovery_paths]]
+name = "graceful shutdown"
+automatic = true
+owner = "daemon runtime"
+evidence = "supervisor stop, push routers stop, drain loops stop, state persist, socket cleanup"
+manual_fallback = "after timeout send TERM once; preserve evidence before stronger termination"
+
+[[backup_items]]
+name = "application config"
+source = "MOO_CONFIG_PATH or config/moo.toml when present"
+required = false
+contains = "operator configuration"
+validation = "TOML parse plus checksum"
+restore = "explicit destination only; never overwrite without --force"
+
+[[backup_items]]
+name = "subscription state"
+source = "MOO_SUBSCRIPTION_STATE_PATH or data/subscriptions.json"
+required = false
+contains = "subscription intent JSON"
+validation = "JSON parse plus checksum"
+restore = "daemon stopped; explicit destination only; private permissions"
+
+[[backup_items]]
+name = "TUI preferences"
+source = "MOO_TUI_PREFS_PATH or data/tui_preferences.json"
+required = false
+contains = "local UI preferences JSON"
+validation = "JSON parse, version field, plus checksum"
+restore = "TUI stopped; explicit destination only; private permissions"
+
+[[support_bundle_items]]
+name = "health snapshot"
+required = true
+sensitive = false
+bounded = true
+source = "scripts/operational-readiness.py snapshot"
+
+[[support_bundle_items]]
+name = "binary versions"
+required = true
+sensitive = false
+bounded = true
+source = "moo-daemon/moo-tui --version"
+
+[[support_bundle_items]]
+name = "daemon log tail"
+required = false
+sensitive = true
+bounded = true
+source = "redacted final 200 lines and 64 KiB maximum"
+
+[[support_bundle_items]]
+name = "file metadata"
+required = true
+sensitive = false
+bounded = true
+source = "existence/type/size/mode only; never file contents"

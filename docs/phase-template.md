@@ -89,4 +89,14 @@ If a mandatory observed-directly item fails: status = BLOCKED, stop, and do not 
 - Rollback/failed-release impact:
 - Release tests/build evidence and limitations:
 
+## Operational Readiness Impact
+
+- Health signals/states and operator action impact:
+- Automatic/manual recovery impact:
+- Startup/shutdown/background-task cleanup impact:
+- Diagnostics/support-bundle safety impact:
+- Backup/restore/schema/verification impact:
+- Maintenance/upgrade/rollback impact:
+- Incident response, tests, and limitations:
+
 ## Report

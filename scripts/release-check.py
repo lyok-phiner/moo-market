@@ -77,12 +77,19 @@ def assemble_package(destination: Path, version: str, target: str, metadata: dic
     (package / "bin").mkdir(parents=True)
     (package / "config").mkdir()
     (package / "docs").mkdir()
+    (package / "scripts").mkdir()
     copies = {
         ROOT / "target/release/moo-daemon": package / "bin/moo-daemon",
         ROOT / "target/release/moo-tui": package / "bin/moo-tui",
         ROOT / "config/moo.example.toml": package / "config/moo.example.toml",
         ROOT / "docs/release_governance.md": package / "docs/release_governance.md",
         ROOT / "docs/release_manifest.toml": package / "docs/release_manifest.toml",
+        ROOT / "docs/operational_readiness_governance.md": package / "docs/operational_readiness_governance.md",
+        ROOT / "docs/operational_readiness_registry.toml": package / "docs/operational_readiness_registry.toml",
+        ROOT / "docs/operational-runbook.md": package / "docs/operational-runbook.md",
+        ROOT / "scripts/operational-readiness.py": package / "scripts/operational-readiness.py",
+        ROOT / "scripts/operational-readiness.sh": package / "scripts/operational-readiness.sh",
+        ROOT / "scripts/diagnose-runtime.sh": package / "scripts/diagnose-runtime.sh",
         ROOT / "docs/ipc_contract_registry.toml": package / "docs/ipc_contract_registry.toml",
         ROOT / "docs/security_data_registry.toml": package / "docs/security_data_registry.toml",
         ROOT / "Cargo.lock": package / "Cargo.lock",
@@ -129,6 +136,7 @@ def main() -> int:
             ["cargo", "test", "--test", "daemon_tui_boundary_governance_tests", "--locked"],
             ["cargo", "test", "--test", "security_governance_tests", "--locked"],
             ["cargo", "test", "--test", "release_engineering_governance_tests", "--locked"],
+            ["cargo", "test", "--test", "operational_readiness_governance_tests", "--locked"],
             ["cargo", "build", "--release", "--bins", "--locked"],
         ]:
             run(argv, report)

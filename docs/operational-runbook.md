@@ -10,6 +10,7 @@
 | Launch script | `./scripts/run-tui.sh` |
 | Diagnostic script | `./scripts/diagnose-runtime.sh` |
 | Acceptance script | `./scripts/production-acceptance.sh` |
+| Health/support/backup tool | `./scripts/operational-readiness.sh` |
 
 ## Architecture Overview
 
@@ -77,6 +78,39 @@ moo-tui --socket /tmp/moo.sock --live-soak-seconds 60
 ```
 
 Checks: repository status, toolchain, OpenD, binaries, IPC socket, daemon PID, log tail.
+
+### Health snapshot and support bundle
+
+```bash
+./scripts/operational-readiness.sh snapshot --output /tmp/moo-health.json
+./scripts/operational-readiness.sh support-bundle --output /tmp/moo-support
+```
+
+The snapshot records binary identities plus safe runtime file metadata and the health interpretation model. The support bundle adds only a bounded/redacted daemon log tail and checksums. It deliberately excludes config, subscription state, preferences, raw payloads, and environment dumps.
+
+### Backup and restore verification
+
+Stop the TUI and daemon before creating a consistency backup:
+
+```bash
+./scripts/operational-readiness.sh backup-create \
+  --config /path/to/moo.toml \
+  --state /path/to/subscriptions.json \
+  --preferences /path/to/tui_preferences.json \
+  --output /secure/path/moo-backup
+./scripts/operational-readiness.sh backup-verify --backup /secure/path/moo-backup
+```
+
+Restore only to an explicit destination while the owning service is stopped:
+
+```bash
+./scripts/operational-readiness.sh backup-restore \
+  --backup /secure/path/moo-backup \
+  --item subscription-state \
+  --destination /path/to/restored-subscriptions.json
+```
+
+Existing destinations are refused unless `--force` is explicit after preserving current evidence. See `docs/operational_readiness_governance.md` for maintenance, incident, retention, and rollback procedures.
 
 ### Interactive layout
 

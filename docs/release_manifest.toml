@@ -33,6 +33,36 @@ role = "executable release inventory"
 required = true
 
 [[package_files]]
+path = "docs/operational_readiness_governance.md"
+role = "health, recovery, backup, maintenance, and incident policy"
+required = true
+
+[[package_files]]
+path = "docs/operational_readiness_registry.toml"
+role = "executable health/recovery/backup inventory"
+required = true
+
+[[package_files]]
+path = "docs/operational-runbook.md"
+role = "operator procedures"
+required = true
+
+[[package_files]]
+path = "scripts/operational-readiness.py"
+role = "health snapshot, support bundle, and backup/restore tool"
+required = true
+
+[[package_files]]
+path = "scripts/operational-readiness.sh"
+role = "operational readiness launcher"
+required = true
+
+[[package_files]]
+path = "scripts/diagnose-runtime.sh"
+role = "read-only local runtime diagnostics"
+required = true
+
+[[package_files]]
 path = "docs/ipc_contract_registry.toml"
 role = "IPC compatibility declaration"
 required = true
@@ -117,6 +147,11 @@ required = true
 [[gates]]
 name = "release_governance"
 command = "cargo test --test release_engineering_governance_tests --locked"
+required = true
+
+[[gates]]
+name = "operational_readiness"
+command = "cargo test --test operational_readiness_governance_tests --locked"
 required = true
 
 [[migration_surfaces]]
