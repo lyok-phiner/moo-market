@@ -9,7 +9,6 @@ const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[
     ("src/tui/app_actions.rs", 437),
     ("src/tui/model_types.rs", 440),
     ("src/tui/render.rs", 657),
-    ("src/ipc/handlers.rs", 453),
     ("src/ipc/message.rs", 442),
     ("src/daemon/service_watchlist.rs", 600), // Phase 468A2: rate-limit state + timeline
     ("src/daemon/service_watchlist_reorder.rs", 454),

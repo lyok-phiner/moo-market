@@ -264,7 +264,15 @@ fn startup_diagnostics_include_stage_generation_duration_and_wait_context() {
 
 #[test]
 fn ipc_diagnostics_propagate_request_and_session_identity() {
-    let handlers = fs::read_to_string(root().join("src/ipc/handlers.rs")).unwrap();
+    let handlers = [
+        "src/ipc/handlers.rs",
+        "src/ipc/handlers_subscriptions.rs",
+        "src/ipc/handlers_custom_groups.rs",
+        "src/ipc/handlers_watchlist.rs",
+    ]
+    .into_iter()
+    .map(|path| fs::read_to_string(root().join(path)).unwrap())
+    .collect::<String>();
     let session = fs::read_to_string(root().join("src/ipc/session.rs")).unwrap();
     assert!(handlers.contains("?request_id"));
     assert!(handlers.contains("subscriber_id"));

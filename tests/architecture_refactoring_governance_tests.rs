@@ -107,7 +107,8 @@ fn oversized_module_inventory_is_complete_owned_and_non_growing() {
         .collect();
     assert_eq!(registered, actual);
     let latest = modularity
-        .get("phase_023_after")
+        .get("phase_025_after")
+        .or_else(|| modularity.get("phase_023_after"))
         .unwrap_or(&modularity["phase_021_after"]);
     assert_eq!(
         latest["oversized_production_files"].as_integer(),

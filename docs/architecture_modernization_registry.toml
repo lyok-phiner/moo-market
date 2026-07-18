@@ -2,7 +2,7 @@ registry_version = 1
 roadmap_baseline_commit = "f4809e92d617ec5c282d79db8943d4336f54035c"
 status = "in_progress"
 implementation_authorized = false
-oversized_module_count = 17
+oversized_module_count = 16
 known_scc_count = 1
 
 [safety_model]
@@ -89,20 +89,19 @@ compatibility = "34 public benchmark exports preserved through the facade; full-
 rollback = "revert the Phase-023 commit and restore the single benchmark.rs implementation"
 evidence = ["relative-strength unit and integration suites", "architecture/domain/state governance", "five-run release benchmark", "full locked regression"]
 
-[[candidates]]
+[[completed_candidates]]
 order = 2
 wave = 2
 path = "src/ipc/handlers.rs"
 owner = "IPC runtime maintainers"
-responsibility = "request dispatch to focused IPC handlers and daemon service calls"
-extraction = "move remaining inline request families into named handlers_* adapter modules"
-target_modules = ["src/ipc/handlers_market_data.rs", "src/ipc/handlers_subscriptions.rs", "src/ipc/handlers_feed_views.rs"]
-risk = "high"
-prerequisites = ["freeze IPC v1 registry and fixtures", "inventory exhaustive request arms", "capture error and request-id behavior"]
-compatibility = "no request/response/event, codec, error, ordering, or correlation change"
-rollback = "restore inline match arms in handlers.rs"
-focused_tests = ["ipc_contract_governance_tests", "ipc_tests", "daemon_tests", "daemon_tui_boundary_governance_tests"]
-desired_outcome = "thin exhaustive dispatcher with cohesive adapter families"
+status = "completed"
+completed_phase = 25
+baseline_commit = "a5c6f0a39843b238aef8fa254d855eafd87070bd"
+extracted_modules = ["src/ipc/handlers_feed_views.rs", "src/ipc/handlers_subscriptions.rs", "src/ipc/handlers_response.rs"]
+dispatcher = "src/ipc/handlers.rs"
+compatibility = "all 37 IPC v1 request variants remain exhaustively dispatched; request IDs, response variants, errors, ordering, framing, backpressure, and daemon ownership unchanged"
+rollback = "revert the Phase-025 commit and restore inline request arms in handlers.rs"
+evidence = ["IPC contract fixtures and round trips", "daemon end-to-end tests", "dispatch matrix governance", "architecture boundaries", "five-run performance", "full locked regression"]
 
 [[candidates]]
 order = 3

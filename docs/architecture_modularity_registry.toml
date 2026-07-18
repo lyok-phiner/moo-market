@@ -32,6 +32,27 @@ oversized_production_files = 17
 change = "split relative-strength benchmark configuration, validation, planning, and series-cache lifecycle into cohesive private sibling modules behind the stable benchmark facade"
 rollback = "revert the Phase-023 extraction commit and restore the single benchmark.rs implementation"
 
+[phase_025_after]
+dependency_edges = 27
+allowed_cross_layer_exceptions = 3
+known_sccs = 1
+known_scc_members = ["daemon", "ipc_contract"]
+external_dependencies = 13
+oversized_production_files = 16
+change = "split IPC feed-view and subscription adapters plus stable outbound error mapping from the exhaustive request dispatcher"
+rollback = "revert the Phase-025 extraction commit and restore inline handlers.rs request arms"
+
+[[completed_modularizations]]
+path = "src/ipc/handlers.rs"
+owner = "IPC runtime maintainers"
+baseline_lines = 453
+dispatcher_lines = 251
+production_module_lines = { handlers_feed_views = 80, handlers_subscriptions = 176, handlers_response = 34 }
+request_variants_before = 37
+request_variants_after = 37
+status = "completed"
+behavior = "request IDs, response variants, errors, ordering, framing, backpressure, daemon ownership, and IPC v1 serialization preserved"
+
 [[completed_modularizations]]
 path = "src/tui/relative_strength/benchmark.rs"
 owner = "relative-strength feature maintainers"
@@ -87,15 +108,6 @@ baseline_lines = 454
 cap_lines = 454
 risk = "high: remote mutation and ordering invariants"
 disposition = "extract pure reorder validation only if it remains daemon-owned and behavior-identical"
-
-[[oversized_modules]]
-path = "src/ipc/handlers.rs"
-owner = "IPC runtime maintainers"
-responsibility = "request dispatch to focused IPC handlers and daemon service calls"
-baseline_lines = 453
-cap_lines = 453
-risk = "high: exhaustive contract dispatch and request correlation"
-disposition = "move remaining inline request families into owned handler modules without changing message shapes"
 
 [[oversized_modules]]
 path = "src/tui/ipc.rs"

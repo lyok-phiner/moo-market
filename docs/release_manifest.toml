@@ -225,6 +225,11 @@ command = "cargo test --test relative_strength_benchmark_modularization_tests --
 required = true
 
 [[gates]]
+name = "ipc_handlers_modularization"
+command = "cargo test --test ipc_handlers_modularization_tests --locked"
+required = true
+
+[[gates]]
 name = "release_check_performance"
 command = "cargo test --test release_check_performance_optimization_tests --locked"
 required = true

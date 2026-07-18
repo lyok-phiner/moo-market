@@ -133,6 +133,7 @@ fn release_check_automation_contains_all_mandatory_gates() {
         "architecture_refactoring_governance_tests",
         "architecture_modernization_roadmap_tests",
         "relative_strength_benchmark_modularization_tests",
+        "ipc_handlers_modularization_tests",
         "release_check_performance_optimization_tests",
         "security_governance_tests",
         "release_engineering_governance_tests",

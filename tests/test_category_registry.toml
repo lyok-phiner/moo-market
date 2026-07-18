@@ -200,6 +200,10 @@ path = "tests/ipc_contract_governance_tests.rs"
 category = "Boundary"
 
 [[targets]]
+path = "tests/ipc_handlers_modularization_tests.rs"
+category = "Architecture"
+
+[[targets]]
 path = "tests/domain_model_governance_tests.rs"
 category = "Governance"
 

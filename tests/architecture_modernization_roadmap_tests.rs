@@ -73,22 +73,21 @@ fn migration_order_is_unique_and_priority_candidates_lead() {
         .map(|entry| entry["order"].as_integer().unwrap())
         .collect();
     assert_eq!(orders.len(), candidates.len());
-    assert_eq!(orders, (2..=candidates.len() as i64 + 1).collect());
+    assert_eq!(orders, (3..=candidates.len() as i64 + 2).collect());
     let ordered: Vec<_> = candidates
         .iter()
         .map(|entry| entry["path"].as_str().unwrap())
         .collect();
-    assert_eq!(
-        &ordered[..2],
-        &["src/ipc/handlers.rs", "src/daemon/service_watchlist.rs"]
-    );
+    assert_eq!(ordered[0], "src/daemon/service_watchlist.rs");
     let completed = roadmap["completed_candidates"].as_array().unwrap();
-    assert_eq!(completed.len(), 1);
+    assert_eq!(completed.len(), 2);
     assert_eq!(completed[0]["order"].as_integer(), Some(1));
+    assert_eq!(completed[1]["order"].as_integer(), Some(2));
     assert_eq!(
         completed[0]["path"].as_str(),
         Some("src/tui/relative_strength/benchmark.rs")
     );
+    assert_eq!(completed[1]["path"].as_str(), Some("src/ipc/handlers.rs"));
 }
 
 #[test]
