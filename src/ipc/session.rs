@@ -123,7 +123,7 @@ where
         let bytes = match read_framed_message_checked(reader, DEFAULT_MAX_FRAME_LEN).await {
             Ok(bytes) => bytes,
             Err(IpcFrameReadError::Disconnected(message)) => {
-                tracing::debug!(message, "IPC client disconnected while reading frame");
+                tracing::debug!(message = %crate::security::redact_sensitive_text(&message, 256), "IPC client disconnected while reading frame");
                 return Ok(());
             }
             Err(IpcFrameReadError::Malformed(err)) => return Err(err),

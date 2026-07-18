@@ -32,18 +32,21 @@ impl App {
                     self.set_status(UiMessageSeverity::Success, "US Industry monitor recovered");
                 }
                 self.reconcile_industry_selection_after_refresh(old_selected, old_index);
-                if let Some(ref code) = self.selected_industry_code {
+                if let (Ok(path), Some(code)) = (
+                    std::env::var("MOO_TUI_DIAGNOSTICS_PATH"),
+                    self.selected_industry_code.as_deref(),
+                ) {
                     let idx = self.industry_selected_index();
                     if let Some(entry) = self.industry_selected_entry() {
-                        if let Ok(mut f) = std::fs::OpenOptions::new()
-                            .create(true)
-                            .append(true)
-                            .open("/tmp/moo417-selection.log")
-                        {
-                            use std::io::Write;
-                            let _ = writeln!(f, "industry_selection checkpoint=after_refresh code={} name={} logical_index={} focus={:?}",
-                                code, entry.plate_name, idx.unwrap_or(usize::MAX), self.main_panel_focus);
-                        }
+                        let line = format!(
+                            "industry_selection checkpoint=after_refresh code={} name={} logical_index={} focus={:?}",
+                            code,
+                            entry.plate_name,
+                            idx.unwrap_or(usize::MAX),
+                            self.main_panel_focus
+                        );
+                        let _ =
+                            crate::security::append_private_bounded(path, &line, 1024 * 1024, 1024);
                     }
                 }
             }

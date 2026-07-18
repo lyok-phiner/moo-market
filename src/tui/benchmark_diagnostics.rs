@@ -1,4 +1,3 @@
-use std::io::Write;
 use std::sync::Mutex;
 
 use serde::Serialize;
@@ -69,17 +68,8 @@ impl BenchmarkDiagSink {
             Err(_) => return,
         };
         let Some(ref path) = *guard else { return };
-        let mut f = match std::fs::OpenOptions::new()
-            .append(true)
-            .create(true)
-            .open(path)
-        {
-            Ok(f) => f,
-            Err(_) => return,
-        };
         if let Ok(line) = serde_json::to_string(event) {
-            let _ = writeln!(f, "{line}");
-            let _ = f.flush();
+            let _ = crate::security::append_private_bounded(path, &line, 1024 * 1024, 2048);
         }
     }
 }

@@ -107,6 +107,13 @@ Observability changes:
 - keep domain models, IPC DTOs, and renderers free of diagnostic side effects;
 - report metric, log-field, error-retryability, context, and sink-schema impact.
 
+Security and data-safety changes:
+
+- classify sensitive data and register local files in `docs/security_data_registry.toml`;
+- follow credential, log, config, IPC, cache, file-permission, and dependency rules in `docs/security_governance.md`;
+- never add credential/account fields to ordinary config, IPC DTOs, logs, diagnostics, fixtures, or persistence;
+- use governed private atomic/append file helpers and report permissions, cleanup, redaction, validation, dependency, and advisory impact.
+
 If touching daemon architecture, also ensure relevant guard tests exist or are updated, especially:
 
 - no GUI files/dependencies

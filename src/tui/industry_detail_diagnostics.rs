@@ -1,4 +1,4 @@
-use std::{fs::OpenOptions, io::Write, time::SystemTime};
+use std::time::SystemTime;
 
 use crossterm::event::KeyEvent;
 
@@ -16,13 +16,7 @@ fn append(line: &str) {
     let Ok(path) = std::env::var("MOO_TUI_DIAGNOSTICS_PATH") else {
         return;
     };
-    if std::fs::metadata(&path).is_ok_and(|metadata| metadata.len() >= MAX_FILE_BYTES) {
-        return;
-    }
-    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
-        let bounded: String = line.chars().take(MAX_LINE_CHARS).collect();
-        let _ = writeln!(file, "{bounded}");
-    }
+    let _ = crate::security::append_private_bounded(path, line, MAX_FILE_BYTES, MAX_LINE_CHARS);
 }
 
 pub(super) fn record_input(app: &App, key: KeyEvent, action: Option<&Action>) {

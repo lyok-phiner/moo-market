@@ -68,4 +68,15 @@ If a mandatory observed-directly item fails: status = BLOCKED, stop, and do not 
 - Renderer/domain/DTO logging-boundary impact:
 - Observability tests added/changed:
 
+## Security and Data Safety Impact
+
+- Sensitive classes and owners affected:
+- Credentials/secrets introduced or explicitly absent:
+- Log/error/diagnostic exposure and redaction impact:
+- Configuration validation/environment impact:
+- IPC validation/size/error/socket-permission impact:
+- Cache/file permissions, atomicity, lifetime, cleanup, and migration:
+- Dependency/unsafe/advisory review:
+- Security tests and runtime limitations:
+
 ## Report

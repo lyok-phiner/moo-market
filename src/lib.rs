@@ -8,6 +8,7 @@ pub mod ipc;
 pub mod opend;
 pub mod performance;
 pub mod proto;
+pub mod security;
 pub mod transport;
 pub mod tui;
 

@@ -42,6 +42,7 @@ impl Default for RelativeStrengthIndicatorConfig {
     }
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
 pub struct TuiConfig {
     /// Deprecated and inert. Retained only so older config files deserialize.
     #[serde(default, rename = "theme", skip_serializing)]
@@ -210,8 +211,9 @@ pub fn load_app_config_from(
             })?;
             config = toml::from_str(&content).map_err(|e| {
                 MooError::InvalidConfig(format!(
-                    "failed to parse config file {}: {e}",
-                    path.display()
+                    "failed to parse config file {}: {}",
+                    path.display(),
+                    sanitize_config_parse_error(&e)
                 ))
             })?;
         } else if required {
@@ -225,6 +227,15 @@ pub fn load_app_config_from(
     config.validate()?;
     Ok(config)
 }
+fn sanitize_config_parse_error(error: &toml::de::Error) -> String {
+    let message = error.message();
+    if message.contains("unknown field") {
+        message.to_string()
+    } else {
+        "invalid TOML configuration".to_string()
+    }
+}
+
 fn apply_overrides(config: &mut AppConfig, values: AppConfigOverrides) -> Result<(), MooError> {
     if let Some(value) = values.opend_host {
         config.daemon.opend_host = value;

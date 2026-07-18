@@ -7,21 +7,13 @@ pub fn write_subscriptions(
     subscriptions: &[PersistedSubscription],
 ) -> Result<(), MooError> {
     let path = path.as_ref();
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|err| {
-            MooError::PersistenceError(format!(
-                "failed to create subscription state parent {}: {err}",
-                parent.display()
-            ))
-        })?;
-    }
-    let json = serde_json::to_string_pretty(subscriptions).map_err(|err| {
+    let json = serde_json::to_vec_pretty(subscriptions).map_err(|err| {
         MooError::PersistenceError(format!(
             "failed to serialize subscriptions for {}: {err}",
             path.display()
         ))
     })?;
-    std::fs::write(path, json).map_err(|err| {
+    crate::security::write_private_atomic(path, &json).map_err(|err| {
         MooError::PersistenceError(format!(
             "failed to write subscriptions to {}: {err}",
             path.display()

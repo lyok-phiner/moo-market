@@ -55,6 +55,8 @@ impl IpcServer {
         prepare_socket_path(&self.config.socket_path)?;
         let listener = UnixListener::bind(&self.config.socket_path)
             .map_err(|err| MooError::ConnectFailed(err.to_string()))?;
+        crate::security::enforce_private_socket_permissions(&self.config.socket_path)
+            .map_err(|err| MooError::ConnectFailed(err.to_string()))?;
         tracing::info!(socket_path = %self.config.socket_path.display(), "IPC server listening");
         loop {
             let (stream, _addr) = listener

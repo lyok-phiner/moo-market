@@ -116,45 +116,20 @@ pub fn load_preferences(path: &PathBuf) -> TuiPreferencesLoadOutcome {
 /// If the parent directory does not exist, it is created.
 /// Write failure returns a `SkippedWithWarning`.
 pub fn save_preferences(path: &PathBuf, prefs: &TuiUiPreferences) -> TuiPreferencesSaveOutcome {
-    // Ensure parent directory exists
-    if let Some(parent) = path.parent() {
-        if !parent.exists() {
-            if let Err(e) = std::fs::create_dir_all(parent) {
-                return TuiPreferencesSaveOutcome::SkippedWithWarning(format!(
-                    "Cannot create preferences directory {}: {e}",
-                    parent.display()
-                ));
-            }
-        }
-    }
-
-    // Write to a temp file beside the target
-    let tmp_path = path.with_extension("tmp");
-    match serde_json::to_string_pretty(prefs) {
-        Ok(json) => {
-            if let Err(e) = std::fs::write(&tmp_path, &json) {
-                return TuiPreferencesSaveOutcome::SkippedWithWarning(format!(
-                    "Cannot write preferences to {}: {e}",
-                    tmp_path.display()
-                ));
-            }
-        }
+    let json = match serde_json::to_vec_pretty(prefs) {
+        Ok(json) => json,
         Err(e) => {
             return TuiPreferencesSaveOutcome::SkippedWithWarning(format!(
                 "Cannot serialize preferences: {e}"
             ));
         }
-    }
-
-    // Rename temp file to target (atomic on most filesystems)
-    if let Err(e) = std::fs::rename(&tmp_path, path) {
-        let _ = std::fs::remove_file(&tmp_path); // clean up temp file
+    };
+    if let Err(e) = crate::security::write_private_atomic(path, &json) {
         return TuiPreferencesSaveOutcome::SkippedWithWarning(format!(
-            "Cannot rename preferences file to {}: {e}",
+            "Cannot securely write preferences to {}: {e}",
             path.display()
         ));
     }
-
     TuiPreferencesSaveOutcome::Saved
 }
 

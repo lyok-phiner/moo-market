@@ -1,6 +1,15 @@
 version = 1
 
 [[rules]]
+paths = ["src/security.rs", "src/config/**", "src/ipc/**", "src/daemon/persistence.rs", "src/tui/preferences.rs", "src/tui/*diagnostics.rs", "Cargo.toml", "Cargo.lock", "build.rs", "docs/security_governance.md", "docs/security_data_registry.toml", "tests/security_governance_tests.rs"]
+focused_tests = ["security_governance_tests", "config_hardening_tests", "ipc_tests", "frame_codec_tests"]
+component_tests = ["observability_governance_tests", "ipc_contract_governance_tests", "test_infrastructure_governance_tests"]
+integration_tests = ["daemon_tests", "tui_live_lifecycle_tests"]
+requires_live = false
+requires_full_regression = true
+reason = "Sensitive data, configuration, IPC input, local files, diagnostics, and dependency changes require security review and full regression."
+
+[[rules]]
 paths = ["src/performance.rs", "src/error.rs", "src/tui/benchmark_diagnostics.rs", "src/tui/industry_detail_diagnostics.rs", "src/tui/live_diagnostics.rs", "src/daemon/request_timeline.rs", "docs/observability_governance.md", "docs/observability_registry.toml", "tests/observability_governance_tests.rs"]
 focused_tests = ["observability_governance_tests", "runtime_performance_governance_tests", "tui_live_lifecycle_tests"]
 component_tests = ["ipc_contract_governance_tests", "daemon_tui_boundary_governance_tests"]

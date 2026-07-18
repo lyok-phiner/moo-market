@@ -216,28 +216,18 @@ async fn live_watchlist_update_loop(
     if !skip_rs_ensure {
         let payload =
             build_ipc_payload_securities(rs_securities.clone(), &plan_benchmarks, &benchmark);
-        {
-            use std::io::Write;
-            let path = &diag_path;
-            if !path.is_empty() {
-                if let Ok(mut f) = std::fs::OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(path)
-                {
-                    for sec in &payload {
-                        let line = serde_json::json!({
-                            "event": "RequestIssued",
-                            "security": crate::api::helpers::format_symbol(sec),
-                            "request_generation": _plan_generation,
-                            "batch_id": _plan_generation,
-                            "ipc_request_id": 5000,
-                        })
-                        .to_string();
-                        let _ = writeln!(f, "{line}");
-                    }
-                    let _ = f.flush();
-                }
+        if !diag_path.is_empty() {
+            for sec in &payload {
+                let line = serde_json::json!({
+                    "event": "RequestIssued",
+                    "security": crate::api::helpers::format_symbol(sec),
+                    "request_generation": _plan_generation,
+                    "batch_id": _plan_generation,
+                    "ipc_request_id": 5000,
+                })
+                .to_string();
+                let _ =
+                    crate::security::append_private_bounded(&diag_path, &line, 1024 * 1024, 2048);
             }
         }
         write_request(

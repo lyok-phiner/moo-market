@@ -1,0 +1,174 @@
+version = 1
+
+[[data]]
+name = "OpenD credentials and session material"
+class = "restricted_credential"
+owner = "future dedicated secret provider"
+current_presence = "absent"
+allowed_memory = ["dedicated connection setup only"]
+ipc_allowed = false
+log_allowed = false
+persistence_allowed = false
+diagnostic_allowed = false
+lifetime = "shortest practical connection setup lifetime"
+cleanup = "drop and explicitly clear when introduced"
+
+[[data]]
+name = "account order trade and personal identity"
+class = "restricted_account"
+owner = "unsupported"
+current_presence = "absent"
+allowed_memory = []
+ipc_allowed = false
+log_allowed = false
+persistence_allowed = false
+diagnostic_allowed = false
+lifetime = "not applicable"
+cleanup = "reject introduction without architecture phase"
+
+[[data]]
+name = "application configuration"
+class = "confidential_personal_configuration"
+owner = "config::app_config"
+current_presence = "host ports paths group names symbols timeouts and log level"
+allowed_memory = ["AppConfig", "DaemonRuntimeConfig"]
+ipc_allowed = false
+log_allowed = "allowlisted operational fields only"
+persistence_allowed = "operator-owned TOML only"
+diagnostic_allowed = "allowlisted status fields only"
+lifetime = "process lifetime"
+cleanup = "drop at process exit; Moo never rewrites source config"
+
+[[data]]
+name = "watchlist membership and group names"
+class = "confidential_personal_configuration"
+owner = "DaemonService watchlist state"
+current_presence = "present"
+allowed_memory = ["daemon watchlist cache", "TUI presentation model"]
+ipc_allowed = "approved watchlist DTOs"
+log_allowed = "bounded operation identity when needed"
+persistence_allowed = false
+diagnostic_allowed = "registered bounded diagnostics only"
+lifetime = "cache/session lifetime with owner invalidation"
+cleanup = "cache invalidation and process/session disposal"
+
+[[data]]
+name = "market data and permissioned quote views"
+class = "confidential_market_data"
+owner = "daemon cache/service"
+current_presence = "present"
+allowed_memory = ["daemon caches", "approved IPC views", "TUI models"]
+ipc_allowed = "registered market-data view/event DTOs"
+log_allowed = false
+persistence_allowed = false
+diagnostic_allowed = "identity/count/status only; no unrestricted payload"
+lifetime = "bounded cache/session lifetime"
+cleanup = "cache invalidation, lease/session disposal, process exit"
+
+[[data]]
+name = "subscription intent persistence"
+class = "confidential_market_data"
+owner = "daemon::persistence"
+current_presence = "present"
+allowed_memory = ["SubscriptionTable", "startup candidates"]
+ipc_allowed = "existing subscription status/view semantics only"
+log_allowed = "counts/status only"
+persistence_allowed = "registered private JSON file"
+diagnostic_allowed = "counts/status only"
+lifetime = "explicit persisted intent until overwritten or operator removal"
+cleanup = "atomic replacement; operator deletes configured state path"
+file_mode_unix = "0600"
+
+[[data]]
+name = "TUI preferences"
+class = "confidential_personal_configuration"
+owner = "tui::preferences"
+current_presence = "present"
+allowed_memory = ["TUI App"]
+ipc_allowed = false
+log_allowed = false
+persistence_allowed = "registered private JSON file"
+diagnostic_allowed = false
+lifetime = "until overwritten or operator removal"
+cleanup = "atomic replacement; operator deletes preferences path"
+file_mode_unix = "0600"
+
+[[data]]
+name = "benchmark diagnostic JSONL"
+class = "operational_metadata"
+owner = "tui::benchmark_diagnostics"
+current_presence = "opt-in"
+allowed_memory = ["BenchmarkDiagEvent"]
+ipc_allowed = false
+log_allowed = false
+persistence_allowed = "opt-in private diagnostic file capped at 1 MiB and 2048 characters per line"
+diagnostic_allowed = true
+lifetime = "operator-managed file retention"
+cleanup = "operator removes configured diagnostic path"
+file_mode_unix = "0600"
+forbidden = ["credentials", "account/order/trade data", "raw market payloads"]
+
+[[data]]
+name = "industry detail diagnostic text"
+class = "operational_metadata"
+owner = "tui::industry_detail_diagnostics"
+current_presence = "opt-in"
+allowed_memory = ["bounded event line"]
+ipc_allowed = false
+log_allowed = false
+persistence_allowed = "opt-in private diagnostic file capped at 1 MiB"
+diagnostic_allowed = true
+lifetime = "operator-managed file retention"
+cleanup = "operator removes configured diagnostic path"
+file_mode_unix = "0600"
+forbidden = ["credentials", "account/order/trade data", "constituent or quote payload dumps"]
+
+[[files]]
+name = "subscription state"
+owner = "daemon::persistence"
+writer = "security::write_private_atomic"
+mode_unix = "0600"
+atomic = true
+bounded = true
+schema = "Vec<PersistedSubscription> JSON"
+cleanup = "overwrite on state change; operator removal"
+
+[[files]]
+name = "TUI preferences"
+owner = "tui::preferences"
+writer = "security::write_private_atomic"
+mode_unix = "0600"
+atomic = true
+bounded = true
+schema = "TuiUiPreferences JSON"
+cleanup = "overwrite on preference change; operator removal"
+
+[[files]]
+name = "benchmark diagnostics"
+owner = "tui::benchmark_diagnostics"
+writer = "security::open_private_append"
+mode_unix = "0600"
+atomic = false
+bounded = true
+schema = "BenchmarkDiagEvent JSONL capped at 1 MiB and 2048 characters per line"
+cleanup = "operator retention/removal"
+
+[[files]]
+name = "industry detail diagnostics"
+owner = "tui::industry_detail_diagnostics"
+writer = "security::open_private_append"
+mode_unix = "0600"
+atomic = false
+bounded = true
+schema = "bounded key-value text; 1 MiB file and 1024 characters per line"
+cleanup = "operator retention/removal"
+
+[[files]]
+name = "IPC Unix socket"
+owner = "ipc::server"
+writer = "UnixListener::bind plus security permission enforcement"
+mode_unix = "0600"
+atomic = false
+bounded = true
+schema = "Unix socket"
+cleanup = "daemon shutdown or stale-socket preparation"
