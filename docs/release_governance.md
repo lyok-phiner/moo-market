@@ -81,14 +81,18 @@ The command emits a JSON report when `--json-report` is supplied. A nonzero gate
 
 ### Release-check execution efficiency
 
-The orchestrator preserves coverage while avoiding duplicate Cargo work:
+The orchestrator preserves coverage while avoiding duplicate Cargo work. The executable stage, artifact-producer, parallel-group, and cache-validity contract is `docs/release_pipeline_registry.toml`:
 
 - the mandatory all-target/all-feature test command executes every integration/governance target, so those same targets are not rerun as standalone Cargo commands;
 - validation compilation sets `CARGO_INCREMENTAL=0`, `CARGO_PROFILE_DEV_DEBUG=0`, and `CARGO_PROFILE_TEST_DEBUG=0`; check, Clippy, and test semantics remain unchanged while unused debuginfo and incremental state are not produced;
 - the release build remains an ordinary release-profile build and compiles both binaries and the performance benchmark example in one Cargo invocation;
 - the performance harness uses `--skip-build` only after the orchestrator has verified that prebuilt release example exists;
 - package assembly immediately verifies every generated checksum and exact registered inventory;
-- the JSON report records the validation profile, Cargo invocation dependency graph, compilation policy, named stage durations, total duration, command count, aggregate test coverage, package verification, and checksum timing.
+- after full tests, the release build may overlap only with offline security audit because audit reads `Cargo.lock` and advisory data but never reads or writes Cargo build artifacts;
+- daemon and TUI identity probes may run together only after the release build completes;
+- all Cargo commands that share target state remain serial, based on measured contention evidence;
+- every reusable artifact has one producer and explicit validity conditions; command results themselves are never cached;
+- the JSON report records the validation profile, Cargo invocation dependency graph, parallel groups and failures, compilation policy, named stage durations, total duration, command count, aggregate test coverage, package verification, and checksum timing.
 
 Three explicit profiles are available and governed by `docs/validation_tier_registry.toml` and `docs/developer_validation_workflow.md`:
 

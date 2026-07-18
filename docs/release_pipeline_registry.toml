@@ -1,0 +1,143 @@
+registry_version = 1
+implementation = "scripts/release-check.py"
+release_profile = "release"
+policy = "only dependency-independent non-Cargo stages may overlap Cargo; dependent Cargo commands remain serial"
+cache_policy = "Cargo fingerprints may reuse local artifacts, but no gate result is cached and every mandatory command executes"
+failure_policy = "a parallel group joins every started stage, records every result, and fails the release if any member fails"
+
+[[stages]]
+name = "format"
+kind = "validation"
+depends_on = []
+parallel_group = "serial"
+produces = []
+
+[[stages]]
+name = "check"
+kind = "cargo_validation"
+depends_on = ["format"]
+parallel_group = "serial"
+produces = ["dev_check_artifacts"]
+
+[[stages]]
+name = "clippy"
+kind = "cargo_validation"
+depends_on = ["check"]
+parallel_group = "serial"
+produces = ["dev_clippy_artifacts"]
+
+[[stages]]
+name = "tests"
+kind = "cargo_validation"
+depends_on = ["clippy"]
+parallel_group = "serial"
+produces = ["test_artifacts", "test_results"]
+
+[[stages]]
+name = "release_build"
+kind = "cargo_release_build"
+depends_on = ["tests"]
+parallel_group = "release_preparation"
+produces = ["moo_daemon", "moo_tui", "performance_baseline"]
+
+[[stages]]
+name = "security_audit"
+kind = "lockfile_analysis"
+depends_on = ["tests"]
+parallel_group = "release_preparation"
+produces = ["audit_result"]
+
+[[stages]]
+name = "performance"
+kind = "artifact_consumer"
+depends_on = ["release_build"]
+parallel_group = "serial"
+consumes = ["performance_baseline"]
+produces = ["performance_result"]
+
+[[stages]]
+name = "binary_identity"
+kind = "artifact_consumer"
+depends_on = ["release_build"]
+parallel_group = "identity_checks"
+consumes = ["moo_daemon", "moo_tui"]
+produces = ["daemon_identity", "tui_identity"]
+
+[[stages]]
+name = "package"
+kind = "artifact_assembly"
+depends_on = ["release_build", "security_audit", "performance", "binary_identity"]
+parallel_group = "serial"
+consumes = ["moo_daemon", "moo_tui", "daemon_identity", "tui_identity"]
+produces = ["release_package"]
+
+[[stages]]
+name = "checksum"
+kind = "artifact_verification"
+depends_on = ["package"]
+parallel_group = "serial"
+consumes = ["release_package"]
+produces = ["SHA256SUMS", "package_verified"]
+
+[[artifacts]]
+name = "dev_check_artifacts"
+producer = "check"
+consumers = ["clippy", "tests"]
+validity = ["same source tree", "same Cargo.lock", "same rustc", "same target", "same features", "Cargo fingerprint valid"]
+stale_policy = "Cargo must rebuild; a prior command status is never reused"
+
+[[artifacts]]
+name = "test_results"
+producer = "tests"
+consumers = ["release_build"]
+validity = ["current invocation exited zero", "all targets", "all features", "locked dependencies"]
+stale_policy = "never cached across release invocations"
+
+[[artifacts]]
+name = "moo_daemon"
+producer = "release_build"
+consumers = ["binary_identity", "package"]
+validity = ["current release build exited zero", "embedded commit equals HEAD", "target equals release target"]
+stale_policy = "identity validation rejects stale commit metadata"
+
+[[artifacts]]
+name = "moo_tui"
+producer = "release_build"
+consumers = ["binary_identity", "package"]
+validity = ["current release build exited zero", "embedded commit equals HEAD", "target equals release target"]
+stale_policy = "identity validation rejects stale commit metadata"
+
+[[artifacts]]
+name = "performance_baseline"
+producer = "release_build"
+consumers = ["performance"]
+validity = ["current release build exited zero", "release profile", "expected binary path exists"]
+stale_policy = "benchmark --skip-build fails when the producer artifact is absent"
+
+[[artifacts]]
+name = "daemon_identity"
+producer = "binary_identity"
+consumers = ["package"]
+validity = ["moo-daemon identity command exited zero", "version, commit, rustc, and target match release metadata"]
+stale_policy = "identity is captured from the current release_build artifact only"
+
+[[artifacts]]
+name = "tui_identity"
+producer = "binary_identity"
+consumers = ["package"]
+validity = ["moo-tui identity command exited zero", "version, commit, rustc, and target match release metadata"]
+stale_policy = "identity is captured from the current release_build artifact only"
+
+[[artifacts]]
+name = "release_package"
+producer = "package"
+consumers = ["checksum"]
+validity = ["exact registered inventory", "current binary identities", "current release metadata"]
+stale_policy = "destination package directory is replaced before assembly"
+
+[[artifacts]]
+name = "SHA256SUMS"
+producer = "checksum"
+consumers = ["release publication"]
+validity = ["digest recomputed after package assembly", "every registered file present", "no extra checksummed file"]
+stale_policy = "verify_package recomputes every digest before release success"

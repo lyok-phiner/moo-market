@@ -11,6 +11,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,6 +34,7 @@ FULL_TEST_COVERED_TARGETS = [
     "ipc_handlers_modularization_tests",
     "release_validation_pipeline_optimization_tests",
     "developer_validation_workflow_tests",
+    "release_pipeline_parallelization_tests",
     "security_governance_tests",
     "release_engineering_governance_tests",
     "release_check_performance_optimization_tests",
@@ -71,8 +73,9 @@ def run(
     if capture:
         result["stdout"] = completed.stdout.strip()
         result["stderr"] = completed.stderr.strip()
-    report["commands"].append(result)
-    report["timeline"][stage] = round(report["timeline"].get(stage, 0.0) + duration, 3)
+    with report["report_lock"]:
+        report["commands"].append(result)
+        report["timeline"][stage] = round(report["timeline"].get(stage, 0.0) + duration, 3)
     if completed.returncode != 0:
         next_actions = {
             "developer": "fix the first failing stage and rerun the developer tier",
@@ -85,6 +88,46 @@ def run(
             f"next action: {next_actions[profile]}"
         )
     return completed.stdout.strip() if capture else ""
+
+
+def run_parallel(
+    tasks: list[dict],
+    report: dict,
+    *,
+    group: str,
+) -> dict[str, str]:
+    started = time.monotonic()
+    results: dict[str, str] = {}
+    errors: dict[str, str] = {}
+    lock = threading.Lock()
+
+    def execute(task: dict) -> None:
+        try:
+            output = run(report=report, **task)
+            with lock:
+                results[task["stage"]] = output
+        except RuntimeError as error:
+            with lock:
+                errors[task["stage"]] = str(error)
+
+    threads = [threading.Thread(target=execute, args=(task,), name=task["stage"]) for task in tasks]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    with report["report_lock"]:
+        report["parallel_groups"].append(
+            {
+                "name": group,
+                "stages": [task["stage"] for task in tasks],
+                "duration_seconds": round(time.monotonic() - started, 3),
+                "failures": errors,
+            }
+        )
+    if errors:
+        details = "; ".join(f"{stage}: {message}" for stage, message in sorted(errors.items()))
+        raise RuntimeError(f"parallel group {group!r} failed: {details}")
+    return results
 
 
 def package_version() -> str:
@@ -127,6 +170,7 @@ def package_copy_map(package: Path) -> dict[Path, Path]:
         ROOT / "docs/release_manifest.toml": package / "docs/release_manifest.toml",
         ROOT / "docs/developer_validation_workflow.md": package / "docs/developer_validation_workflow.md",
         ROOT / "docs/validation_tier_registry.toml": package / "docs/validation_tier_registry.toml",
+        ROOT / "docs/release_pipeline_registry.toml": package / "docs/release_pipeline_registry.toml",
         ROOT / "docs/operational_readiness_governance.md": package / "docs/operational_readiness_governance.md",
         ROOT / "docs/operational_readiness_registry.toml": package / "docs/operational_readiness_registry.toml",
         ROOT / "docs/operational-runbook.md": package / "docs/operational-runbook.md",
@@ -215,6 +259,8 @@ def main() -> int:
         "passed": False,
         "commands": [],
         "timeline": {},
+        "parallel_groups": [],
+        "report_lock": threading.Lock(),
         "audit": "not-run",
         "validation_profile": args.validation_profile,
         "purpose": {
@@ -232,11 +278,12 @@ def main() -> int:
             {"stage": "check", "depends_on": ["format"]},
             {"stage": "clippy", "depends_on": ["check"]},
             {"stage": "tests", "depends_on": ["clippy"], "profiles": ["pre-merge", "release"]},
-            {"stage": "release_build", "depends_on": ["tests"], "profiles": ["release"]},
+            {"stage": "release_build", "depends_on": ["tests"], "parallel_group": "release_preparation", "profiles": ["release"]},
+            {"stage": "security_audit", "depends_on": ["tests"], "parallel_group": "release_preparation", "profiles": ["release"]},
             {"stage": "performance", "depends_on": ["release_build"], "profiles": ["release"]},
-            {"stage": "security_audit", "depends_on": ["performance"], "profiles": ["release"]},
-            {"stage": "binary_identity", "depends_on": ["release_build"], "profiles": ["release"]},
-            {"stage": "package", "depends_on": ["binary_identity"], "profiles": ["release"]},
+            {"stage": "binary_identity", "depends_on": ["release_build"], "parallel_group": "identity_checks", "profiles": ["release"]},
+            {"stage": "package", "depends_on": ["release_build", "security_audit", "performance", "binary_identity"], "profiles": ["release"]},
+            {"stage": "checksum", "depends_on": ["package"], "profiles": ["release"]},
         ],
         "optimized_coverage": {
             "full_test_command_covers": FULL_TEST_COVERED_TARGETS,
@@ -282,12 +329,24 @@ def main() -> int:
             report["passed"] = True
             return 0
 
-        run(
-            ["cargo", "build", "--release", "--bins", "--example", "performance_baseline", "--locked"],
-            report,
-            stage="release_build",
-            depends_on=["tests"],
-        )
+        release_tasks = [
+            {
+                "argv": ["cargo", "build", "--release", "--bins", "--example", "performance_baseline", "--locked"],
+                "stage": "release_build",
+                "depends_on": ["tests"],
+            }
+        ]
+        if shutil.which("cargo-audit"):
+            release_tasks.append(
+                {
+                    "argv": ["cargo", "audit", "--no-fetch"],
+                    "stage": "security_audit",
+                    "depends_on": ["tests"],
+                }
+            )
+        run_parallel(release_tasks, report, group="release_preparation")
+        report["audit"] = "completed" if len(release_tasks) == 2 else "unavailable"
+
         run(
             ["scripts/performance-benchmark.sh", "check", "--runs", "5", "--skip-build"],
             report,
@@ -295,32 +354,27 @@ def main() -> int:
             depends_on=["release_build"],
         )
 
-        if shutil.which("cargo-audit"):
-            run(
-                ["cargo", "audit", "--no-fetch"],
-                report,
-                stage="security_audit",
-                depends_on=["performance"],
-            )
-            report["audit"] = "completed"
-        else:
-            report["audit"] = "unavailable"
-
+        identity_outputs = run_parallel(
+            [
+                {
+                    "argv": [str(ROOT / "target/release/moo-daemon"), "--version"],
+                    "stage": "moo_daemon_identity",
+                    "capture": True,
+                    "depends_on": ["release_build"],
+                },
+                {
+                    "argv": [str(ROOT / "target/release/moo-tui"), "--version"],
+                    "stage": "moo_tui_identity",
+                    "capture": True,
+                    "depends_on": ["release_build"],
+                },
+            ],
+            report,
+            group="identity_checks",
+        )
         lines = {
-            "moo-daemon": run(
-                [str(ROOT / "target/release/moo-daemon"), "--version"],
-                report,
-                stage="binary_identity",
-                capture=True,
-                depends_on=["release_build"],
-            ),
-            "moo-tui": run(
-                [str(ROOT / "target/release/moo-tui"), "--version"],
-                report,
-                stage="binary_identity",
-                capture=True,
-                depends_on=["release_build"],
-            ),
+            "moo-daemon": identity_outputs["moo_daemon_identity"],
+            "moo-tui": identity_outputs["moo_tui_identity"],
         }
         validate_version_lines(lines, version, commit, target)
         report["version_lines"] = lines
@@ -342,6 +396,7 @@ def main() -> int:
         report["error"] = str(error)
         print(f"release-check: {error}", file=sys.stderr)
     finally:
+        report.pop("report_lock", None)
         report.setdefault("command_count", len(report["commands"]))
         report.setdefault("total_duration_seconds", round(time.monotonic() - started, 3))
         if args.json_report:

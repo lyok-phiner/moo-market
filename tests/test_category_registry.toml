@@ -232,6 +232,10 @@ path = "tests/developer_validation_workflow_tests.rs"
 category = "Governance"
 
 [[targets]]
+path = "tests/release_pipeline_parallelization_tests.rs"
+category = "Performance"
+
+[[targets]]
 path = "tests/relative_strength_benchmark_modularization_tests.rs"
 category = "Architecture"
 

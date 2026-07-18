@@ -43,6 +43,11 @@ role = "executable validation tier inventory"
 required = true
 
 [[package_files]]
+path = "docs/release_pipeline_registry.toml"
+role = "release stage dependencies, artifact ownership, parallel groups, and cache validity"
+required = true
+
+[[package_files]]
 path = "docs/operational_readiness_governance.md"
 role = "health, recovery, backup, maintenance, and incident policy"
 required = true
@@ -252,6 +257,11 @@ required = true
 [[gates]]
 name = "developer_validation_workflow"
 command = "cargo test --test developer_validation_workflow_tests --locked"
+required = true
+
+[[gates]]
+name = "release_pipeline_parallelization"
+command = "cargo test --test release_pipeline_parallelization_tests --locked"
 required = true
 
 [[gates]]
