@@ -376,11 +376,17 @@ mod tests {
 }
 
 #[cfg(test)]
+#[path = "../../tests/support/mod.rs"]
+mod test_support;
+
+#[cfg(test)]
 mod integration {
     #[test]
     fn load_benchmark_config_with_overrides() {
+        let fixture = super::test_support::FixtureLoader::new()
+            .require("config/relative_strength_overrides.toml");
         let config = crate::load_app_config_from(
-            Some(std::path::Path::new("artifacts/phase-469/live/config.toml")),
+            Some(&fixture),
             true,
             crate::config::AppConfigOverrides::default(),
         )

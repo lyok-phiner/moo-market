@@ -39,6 +39,15 @@ requires_full_regression = false
 reason = "Relative-strength domain, cache, ingestion, and rendering tests."
 
 [[rules]]
+paths = ["tests/fixtures/**", "tests/support/**", "tests/fixture_registry.toml", "tests/test_category_registry.toml", "tests/test_infrastructure_governance_tests.rs", "docs/test_infrastructure_governance.md"]
+focused_tests = ["test_infrastructure_governance_tests"]
+component_tests = ["config_tests", "config_hardening_tests"]
+integration_tests = []
+requires_live = false
+requires_full_regression = true
+reason = "Fixture loader, registry, and test isolation changes affect the correctness of the complete test suite."
+
+[[rules]]
 paths = ["scripts/**", "test-manifests/**", "docs/testing-strategy.md", "docs/live-acceptance-harness.md"]
 focused_tests = ["run_tui_script_tests", "diagnose_runtime_script_tests"]
 component_tests = []

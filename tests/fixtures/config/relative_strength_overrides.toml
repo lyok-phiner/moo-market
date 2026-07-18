@@ -1,0 +1,5 @@
+[indicators]
+[indicators.relative_strength]
+benchmark = "US.QQQ"
+[indicators.relative_strength.benchmark_overrides]
+"US.GTLB" = "US.CIBR"

@@ -79,6 +79,13 @@ cargo tree -e normal | grep -Ei "iced|wgpu|winit" || true
 
 Expected GUI dependency grep output is empty.
 
+Test fixtures and isolation:
+
+- committed fixtures live only under `tests/fixtures/` and are registered in `tests/fixture_registry.toml`;
+- tests load fixtures through `tests/support::FixtureLoader`, never through CWD-relative or `artifacts/phase-*` paths;
+- every integration test target is categorized in `tests/test_category_registry.toml`;
+- `cargo test` must not require network, OpenD, credentials, user environment, or historical artifacts.
+
 If touching daemon architecture, also ensure relevant guard tests exist or are updated, especially:
 
 - no GUI files/dependencies

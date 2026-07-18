@@ -67,8 +67,12 @@ pub enum TuiPreferencesSaveOutcome {
 /// Resolve the preferences file path.
 /// `MOO_TUI_PREFS_PATH` env var overrides the default `data/tui_preferences.json`.
 pub fn resolve_prefs_path() -> PathBuf {
-    match std::env::var("MOO_TUI_PREFS_PATH") {
-        Ok(path) if !path.is_empty() => PathBuf::from(path),
+    resolve_prefs_path_from(std::env::var("MOO_TUI_PREFS_PATH").ok())
+}
+
+fn resolve_prefs_path_from(value: Option<String>) -> PathBuf {
+    match value {
+        Some(path) if !path.is_empty() => PathBuf::from(path),
         _ => PathBuf::from(DEFAULT_PREFS_PATH),
     }
 }
@@ -235,29 +239,18 @@ mod tests {
 
     #[test]
     fn resolve_prefs_path_default() {
-        let key = "MOO_TUI_PREFS_PATH";
-        let original = std::env::var(key).ok();
-        std::env::remove_var(key);
-        let path = resolve_prefs_path();
-        assert_eq!(path, PathBuf::from("data/tui_preferences.json"));
-        if let Some(value) = original {
-            std::env::set_var(key, value);
-        }
+        assert_eq!(
+            resolve_prefs_path_from(None),
+            PathBuf::from("data/tui_preferences.json")
+        );
     }
 
     #[test]
     fn resolve_prefs_path_env_override() {
-        // Test the function logic directly: env var set should affect path
-        // Note: this test may be flaky if run in parallel with other env tests
-        let key = "MOO_TUI_PREFS_PATH";
-        let _original = std::env::var(key).ok();
-        std::env::set_var(key, "/tmp/moo-test-prefs.json");
-        let path = resolve_prefs_path();
-        std::env::remove_var(key);
-        if let Some(val) = _original {
-            std::env::set_var(key, val);
-        }
-        assert_eq!(path, PathBuf::from("/tmp/moo-test-prefs.json"));
+        assert_eq!(
+            resolve_prefs_path_from(Some("/tmp/moo-test-prefs.json".into())),
+            PathBuf::from("/tmp/moo-test-prefs.json")
+        );
     }
 
     #[test]
@@ -343,14 +336,9 @@ mod tests {
 
     #[test]
     fn resolve_prefs_path_empty_env_falls_back() {
-        let key = "MOO_TUI_PREFS_PATH";
-        let _original = std::env::var(key).ok();
-        std::env::set_var(key, "");
-        let path = resolve_prefs_path();
-        std::env::remove_var(key);
-        if let Some(val) = _original {
-            std::env::set_var(key, val);
-        }
-        assert_eq!(path, PathBuf::from("data/tui_preferences.json"));
+        assert_eq!(
+            resolve_prefs_path_from(Some(String::new())),
+            PathBuf::from("data/tui_preferences.json")
+        );
     }
 }

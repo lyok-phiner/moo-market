@@ -1,0 +1,11 @@
+version = 1
+root = "tests/fixtures"
+
+[[fixtures]]
+id = "config.relative_strength_overrides"
+path = "config/relative_strength_overrides.toml"
+format = "toml"
+category = "fixture"
+owner_test = "daemon::rate_limit_state::integration::load_benchmark_config_with_overrides"
+purpose = "Configuration parsing and relative-strength benchmark override conversion."
+external_dependencies = []

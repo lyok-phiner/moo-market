@@ -1,4 +1,22 @@
 use moo::{DaemonRuntimeConfig, WatchlistGroupName};
+use std::sync::{Mutex, OnceLock};
+
+fn with_watchlist_group_env<T>(value: Option<&str>, test: impl FnOnce() -> T) -> T {
+    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    let _guard = LOCK.get_or_init(|| Mutex::new(())).lock().unwrap();
+    let key = "MOO_WATCHLIST_GROUP";
+    let original = std::env::var(key).ok();
+    match value {
+        Some(value) => std::env::set_var(key, value),
+        None => std::env::remove_var(key),
+    }
+    let result = test();
+    match original {
+        Some(value) => std::env::set_var(key, value),
+        None => std::env::remove_var(key),
+    }
+    result
+}
 
 #[test]
 fn configured_watchlist_group_api_round_trip() {
@@ -57,31 +75,32 @@ fn configured_watchlist_group_response_round_trip() {
 
 #[test]
 fn config_env_parses_unicode_group() {
-    std::env::set_var("MOO_WATCHLIST_GROUP", "測試組");
-    let config = DaemonRuntimeConfig::from_env().unwrap();
-    assert_eq!(config.watchlist_group.unwrap().as_str(), "測試組");
-    std::env::remove_var("MOO_WATCHLIST_GROUP");
+    with_watchlist_group_env(Some("測試組"), || {
+        let config = DaemonRuntimeConfig::from_env().unwrap();
+        assert_eq!(config.watchlist_group.unwrap().as_str(), "測試組");
+    });
 }
 
 #[test]
 fn config_env_none_when_unset() {
-    std::env::remove_var("MOO_WATCHLIST_GROUP");
-    let config = DaemonRuntimeConfig::from_env().unwrap();
-    assert!(config.watchlist_group.is_none());
+    with_watchlist_group_env(None, || {
+        let config = DaemonRuntimeConfig::from_env().unwrap();
+        assert!(config.watchlist_group.is_none());
+    });
 }
 
 #[test]
 fn config_env_empty_fails() {
-    std::env::set_var("MOO_WATCHLIST_GROUP", "");
-    assert!(DaemonRuntimeConfig::from_env().is_err());
-    std::env::remove_var("MOO_WATCHLIST_GROUP");
+    with_watchlist_group_env(Some(""), || {
+        assert!(DaemonRuntimeConfig::from_env().is_err());
+    });
 }
 
 #[test]
 fn config_env_whitespace_fails() {
-    std::env::set_var("MOO_WATCHLIST_GROUP", "   ");
-    assert!(DaemonRuntimeConfig::from_env().is_err());
-    std::env::remove_var("MOO_WATCHLIST_GROUP");
+    with_watchlist_group_env(Some("   "), || {
+        assert!(DaemonRuntimeConfig::from_env().is_err());
+    });
 }
 
 #[test]

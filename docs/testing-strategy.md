@@ -4,6 +4,8 @@
 
 Use the smallest auditable test tier that proves the change, while retaining explicit full-regression triggers. Selection is data-driven by `test-manifests/change-test-map.toml` and optional phase manifests in `test-manifests/phases/`.
 
+Fixture layout, `FixtureLoader`, test isolation, and the mandatory Unit / Integration / Governance / Architecture / Performance / Boundary / Fixture / Smoke categories are governed by `docs/test_infrastructure_governance.md`, `tests/fixture_registry.toml`, and `tests/test_category_registry.toml`.
+
 ## Tiers
 
 | Tier | Name | Commands / intent |
@@ -50,6 +52,8 @@ Run Tier 5 periodically before major milestones, after a configured sequence of 
 ## Adding mappings and manifests
 
 Add a `[[rules]]` entry with path patterns, focused/component/integration targets, live and full-regression flags, and a reason. A phase manifest may add explicit tests and a live profile without creating a phase-specific shell script.
+
+New integration targets must also be added exactly once to `tests/test_category_registry.toml`. New committed fixture files must be domain-named under `tests/fixtures/`, registered in `tests/fixture_registry.toml`, and loaded through `tests/support::FixtureLoader`.
 
 ## Cargo organization guidance
 

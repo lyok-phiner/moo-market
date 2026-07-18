@@ -27,4 +27,12 @@ If a mandatory observed-directly item fails: status = BLOCKED, stop, and do not 
 - Refresh/update direction change:
 - Lifetime/generation/persistence/disposal change:
 
+## Test Infrastructure Impact
+
+- Test target categories added or changed:
+- Fixtures added/changed/removed and registry impact:
+- CWD/environment/filesystem/network/OpenD assumptions changed:
+- Isolation and cleanup strategy:
+- Focused and full-suite results:
+
 ## Report
