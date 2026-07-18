@@ -216,6 +216,10 @@ path = "tests/release_engineering_governance_tests.rs"
 category = "Governance"
 
 [[targets]]
+path = "tests/release_check_performance_optimization_tests.rs"
+category = "Performance"
+
+[[targets]]
 path = "tests/relative_strength_benchmark_modularization_tests.rs"
 category = "Architecture"
 

@@ -81,6 +81,18 @@ A source archive with no Git metadata may report commit/timestamp as `unknown`; 
 
 The command emits a JSON report when `--json-report` is supplied. A nonzero gate aborts release; skipped mandatory gates are failures. `cargo audit` is recorded as unavailable only when the approved tool/database is absent, consistent with security governance.
 
+### Release-check execution efficiency
+
+The orchestrator preserves coverage while avoiding duplicate Cargo work:
+
+- the mandatory all-target/all-feature test command executes every integration/governance target, so those same targets are not rerun as standalone Cargo commands;
+- the release build compiles both binaries and the performance benchmark example in one Cargo invocation;
+- the performance harness uses `--skip-build` only after the orchestrator has verified that prebuilt release example exists;
+- package assembly immediately verifies every generated checksum and exact registered inventory;
+- the JSON report records named stage durations, total duration, command count, aggregate test coverage, package verification, and checksum timing.
+
+A covered test is not skipped: it is executed by `cargo test --all-targets --all-features --locked` exactly once. Optimization must never replace the full command with a smaller target list, suppress output, or accept a missing benchmark/artifact.
+
 CI/CD must call this orchestrator or execute an exactly equivalent manifest-derived gate. CI may add targets but may not omit mandatory gates.
 
 ## Artifact governance

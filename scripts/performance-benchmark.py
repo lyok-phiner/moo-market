@@ -54,9 +54,18 @@ def run_once(binary: Path) -> dict:
     return output
 
 
-def collect(runs: int) -> dict:
-    build_release()
-    binary = ROOT / "target/release/examples/performance_baseline"
+def collect(runs: int, *, skip_build: bool = False) -> dict:
+    binary = Path(
+        os.environ.get(
+            "MOO_PERFORMANCE_BENCHMARK_BINARY",
+            ROOT / "target/release/examples/performance_baseline",
+        )
+    )
+    if skip_build:
+        if not binary.is_file():
+            raise RuntimeError(f"prebuilt benchmark missing: {binary}")
+    else:
+        build_release()
     samples = [run_once(binary) for _ in range(runs)]
     return {
         "schema_version": 1,
@@ -139,10 +148,15 @@ def main() -> int:
     parser.add_argument("--baseline", type=Path, default=DEFAULT_BASELINE)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--runs", type=int, default=5)
+    parser.add_argument(
+        "--skip-build",
+        action="store_true",
+        help="reuse a benchmark binary built by the release orchestrator",
+    )
     args = parser.parse_args()
     if args.runs < 5:
         parser.error("at least five runs are required")
-    candidate = collect(args.runs)
+    candidate = collect(args.runs, skip_build=args.skip_build)
     baseline = load(args.baseline)
     failures = gate(candidate, baseline)
     report = {"passed": not failures, "failures": failures, "candidate": candidate}
