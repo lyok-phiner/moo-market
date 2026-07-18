@@ -119,4 +119,15 @@ If a mandatory observed-directly item fails: status = BLOCKED, stop, and do not 
 - Exceptions and removal plan:
 - Graph/boundary/full test evidence:
 
+## Modularity and Refactoring Impact
+
+- Files/modules/layers/owners affected:
+- Touched oversized files and old/new line counts:
+- Dependency edges/exceptions/SCCs/external crates before/after:
+- Duplicate helper/facade/adapter impact:
+- Cohesion benefit and semantic extraction boundary:
+- State/public API/IPC/config/persistence/performance impact:
+- Risks, rollback, and deferred follow-up:
+- Graph/ownership/boundary/focused/full test evidence:
+
 ## Report

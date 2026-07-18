@@ -1,16 +1,7 @@
 use super::{App, MainPanelFocus, UiMessageSeverity, UiMessageSource};
+use crate::api::helpers::format_symbol;
 use crate::tui::input::Action;
 use crate::tui::model::TuiPage;
-
-fn format_security(security: &crate::Security) -> String {
-    let market = match &security.market {
-        crate::Market::Us => "US",
-        crate::Market::Hk => "HK",
-        crate::Market::Cn => "CN",
-        crate::Market::Unknown(value) => value,
-    };
-    format!("{market}.{}", security.code)
-}
 
 impl App {
     pub fn apply(&mut self, action: Action) -> bool {
@@ -358,7 +349,7 @@ impl App {
             );
             return;
         };
-        let symbol = format_security(&security);
+        let symbol = format_symbol(&security);
         if self.rank_symbol_is_watchlist_member(&security) {
             self.publish_status(
                 UiMessageSeverity::Info,

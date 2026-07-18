@@ -88,6 +88,16 @@ role = "executable module/dependency/external-crate inventory"
 required = true
 
 [[package_files]]
+path = "docs/architecture_refactoring_governance.md"
+role = "behavior-preserving refactoring, cohesion, coupling, and SCC migration policy"
+required = true
+
+[[package_files]]
+path = "docs/architecture_modularity_registry.toml"
+role = "executable oversized-module, graph comparison, and refactoring inventory"
+required = true
+
+[[package_files]]
 path = "scripts/performance-benchmark.py"
 role = "performance record and regression gate"
 required = true
@@ -187,6 +197,11 @@ required = true
 [[gates]]
 name = "architecture_dependencies"
 command = "cargo test --test architecture_dependency_governance_tests --locked"
+required = true
+
+[[gates]]
+name = "architecture_refactoring"
+command = "cargo test --test architecture_refactoring_governance_tests --locked"
 required = true
 
 [[gates]]

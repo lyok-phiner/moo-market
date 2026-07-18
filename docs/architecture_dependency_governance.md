@@ -4,7 +4,7 @@
 
 Moo's module graph must remain intentional as features accumulate. Dependency direction, owners, allowed exceptions, cycles, coupling, and external crate use are operational contracts rather than informal preferences.
 
-The executable inventory is `docs/architecture_dependency_registry.toml`.
+The executable inventory is `docs/architecture_dependency_registry.toml`. Behavior-preserving module evolution, cohesion review, oversized-module caps, before/after evidence, and SCC reduction planning additionally follow `docs/architecture_refactoring_governance.md` and `docs/architecture_modularity_registry.toml`.
 
 ## Architectural layers
 

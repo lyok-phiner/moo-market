@@ -139,6 +139,7 @@ Architecture dependency changes:
 
 - register every module/layer owner, external crate placement, cross-layer exception, and known SCC in `docs/architecture_dependency_registry.toml`;
 - follow direction, isolation, cycle, coupling, and review rules in `docs/architecture_dependency_governance.md`;
+- for refactoring, use `docs/architecture_refactoring_governance.md` and `docs/architecture_modularity_registry.toml`: capture before/after graph and line-count evidence, preserve owner clarity, do not create common/shared/utils dumping modules, and design IPC/SCC migrations before changing types;
 - never add or expand a cycle, move business policy into adapters/renderers/composition, or hide dependencies through re-exports/macros;
 - report modules/layers/owners, edges/reasons, SCC impact, coupling/crates, responsibility/boundary impact, exceptions/removal, and graph/full tests.
 

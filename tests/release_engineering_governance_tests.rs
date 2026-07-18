@@ -130,6 +130,7 @@ fn release_check_automation_contains_all_mandatory_gates() {
         "-D\", \"warnings",
         "runtime_performance_governance_tests",
         "daemon_tui_boundary_governance_tests",
+        "architecture_refactoring_governance_tests",
         "security_governance_tests",
         "release_engineering_governance_tests",
         "cargo-audit",

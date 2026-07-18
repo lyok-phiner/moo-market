@@ -1,0 +1,234 @@
+registry_version = 1
+baseline_commit = "c6091520a20487831a7f605128dd916f30fa2d02"
+production_line_preference = 400
+new_production_file_limit = 400
+measurement = "physical source lines from Path.read_text().splitlines(); generated and test-only modules excluded"
+
+[baseline_graph]
+dependency_edges = 27
+allowed_cross_layer_exceptions = 3
+known_sccs = 1
+known_scc_members = ["daemon", "ipc_contract"]
+external_dependencies = 13
+oversized_production_files = 18
+
+[phase_021_after]
+dependency_edges = 27
+allowed_cross_layer_exceptions = 3
+known_sccs = 1
+known_scc_members = ["daemon", "ipc_contract"]
+external_dependencies = 13
+oversized_production_files = 18
+change = "removed duplicate TUI security formatter; no graph, SCC, exception, crate, state, public API, or wire change"
+rollback = "restore the private formatter in src/tui/app_actions.rs"
+
+[[oversized_modules]]
+path = "src/tui/relative_strength/benchmark.rs"
+owner = "relative-strength feature maintainers"
+responsibility = "benchmark configuration, validation, request planning, and series cache"
+baseline_lines = 1494
+cap_lines = 1500
+risk = "high: feature-domain rules and cache lifecycle are tightly tested and performance-sensitive"
+disposition = "split by semantic owners in dedicated phases: configuration/validation, planning, and series cache; move inline tests only with matching owner modules"
+
+[[oversized_modules]]
+path = "src/tui/app.rs"
+owner = "TUI application maintainers"
+responsibility = "App state root, event loop, and read-only accessors"
+baseline_lines = 831
+cap_lines = 831
+risk = "high: central TUI lifecycle and state access surface"
+disposition = "extract event-loop orchestration and cohesive accessor groups only after lifecycle-focused evidence"
+
+[[oversized_modules]]
+path = "src/daemon/service_watchlist.rs"
+owner = "daemon service maintainers"
+responsibility = "watchlist/custom-group service operations and cache coordination"
+baseline_lines = 582
+cap_lines = 600
+risk = "high: daemon authority, OpenD mutations, cache invalidation, and persistence interactions"
+disposition = "separate custom-group query/cache operations from mutation orchestration without moving business ownership"
+
+[[oversized_modules]]
+path = "src/tui/app_live.rs"
+owner = "TUI application maintainers"
+responsibility = "live IPC update application and lifecycle transitions"
+baseline_lines = 587
+cap_lines = 587
+risk = "high: request correlation, generation, retry, and live-session behavior"
+disposition = "extract event-family application behind private methods only with live lifecycle regression evidence"
+
+[[oversized_modules]]
+path = "src/tui/render.rs"
+owner = "TUI renderer maintainers"
+responsibility = "top-level layout and watchlist rendering composition"
+baseline_lines = 566
+cap_lines = 657
+risk = "medium: pure presentation but terminal layout regressions are broad"
+disposition = "continue semantic panel extraction; keep layout composition and width policy together"
+
+[[oversized_modules]]
+path = "src/daemon/service_watchlist_reorder.rs"
+owner = "daemon service maintainers"
+responsibility = "watchlist reorder validation, upstream mutation, and result mapping"
+baseline_lines = 454
+cap_lines = 454
+risk = "high: remote mutation and ordering invariants"
+disposition = "extract pure reorder validation only if it remains daemon-owned and behavior-identical"
+
+[[oversized_modules]]
+path = "src/ipc/handlers.rs"
+owner = "IPC runtime maintainers"
+responsibility = "request dispatch to focused IPC handlers and daemon service calls"
+baseline_lines = 453
+cap_lines = 453
+risk = "high: exhaustive contract dispatch and request correlation"
+disposition = "move remaining inline request families into owned handler modules without changing message shapes"
+
+[[oversized_modules]]
+path = "src/tui/ipc.rs"
+owner = "TUI application maintainers"
+responsibility = "bounded synchronous TUI IPC client operations"
+baseline_lines = 447
+cap_lines = 447
+risk = "high: process boundary, framing, timeout, and response correlation"
+disposition = "separate connection/framing mechanism from operation facade only with IPC tests"
+
+[[oversized_modules]]
+path = "src/tui/ipc_live.rs"
+owner = "TUI application maintainers"
+responsibility = "TUI live IPC session and event delivery"
+baseline_lines = 447
+cap_lines = 457
+risk = "high: reconnect and event lifecycle"
+disposition = "extract protocol-neutral live state transitions while retaining IPC adapter ownership"
+
+[[oversized_modules]]
+path = "src/api/types.rs"
+owner = "domain model maintainers"
+responsibility = "core public security, market, ranking, and shared view models"
+baseline_lines = 446
+cap_lines = 450
+risk = "high: public API and serialized type identity"
+disposition = "move cohesive model families to types_*.rs only with domain registry and compatibility review"
+
+[[oversized_modules]]
+path = "src/ipc/message.rs"
+owner = "IPC contract maintainers"
+responsibility = "v1 request, response, and event DTOs"
+baseline_lines = 442
+cap_lines = 442
+risk = "critical: wire and coordinated-release contract"
+disposition = "do not split or relocate until a dedicated compatibility design proves unchanged v1 serialization"
+
+[[oversized_modules]]
+path = "src/tui/app_actions.rs"
+owner = "TUI application maintainers"
+responsibility = "keyboard action dispatch and user-triggered state transitions"
+baseline_lines = 446
+phase_021_lines = 437
+cap_lines = 462
+risk = "medium: broad action routing"
+disposition = "duplicate security formatter removed in Phase-021; later split action families only along existing App feature modules"
+
+[[oversized_modules]]
+path = "src/tui/model_types.rs"
+owner = "TUI application maintainers"
+responsibility = "presentation model state and selection types"
+baseline_lines = 434
+cap_lines = 440
+risk = "medium: shared presentation state surface"
+disposition = "extract page-specific state types without introducing domain authority or renderer dependencies"
+
+[[oversized_modules]]
+path = "src/daemon/us_industry_monitor.rs"
+owner = "daemon service maintainers"
+responsibility = "US industry monitoring state and update policy"
+baseline_lines = 431
+cap_lines = 438
+risk = "high: daemon business policy and update lifecycle"
+disposition = "separate pure ranking/view derivation from monitor lifecycle only under daemon/domain review"
+
+[[oversized_modules]]
+path = "src/daemon/rate_limit_state.rs"
+owner = "daemon service maintainers"
+responsibility = "daemon rate-limit state, snapshots, and transitions"
+baseline_lines = 411
+cap_lines = 422
+risk = "high: retry/backpressure behavior and observability"
+disposition = "keep transition authority cohesive; extract read-only snapshot formatting only if duplication exists"
+
+[[oversized_modules]]
+path = "src/client.rs"
+owner = "client API maintainers"
+responsibility = "OpenD request facade and response normalization"
+baseline_lines = 410
+cap_lines = 422
+risk = "medium: public facade and adapter normalization"
+disposition = "extract protocol-family private adapters only when facade remains stable"
+
+[[oversized_modules]]
+path = "src/tui/market_breadth.rs"
+owner = "TUI application maintainers"
+responsibility = "market-breadth presentation workflow and state"
+baseline_lines = 407
+cap_lines = 422
+risk = "medium: TUI feature workflow"
+disposition = "separate state model from IPC workflow only if owner and behavior remain clear"
+
+[[oversized_modules]]
+path = "src/daemon/lifecycle_config.rs"
+owner = "configuration maintainers"
+responsibility = "daemon lifecycle environment/config parsing and validation"
+baseline_lines = 406
+cap_lines = 422
+risk = "medium: startup configuration compatibility"
+disposition = "extract typed parsers by configuration family without changing defaults or environment semantics"
+
+[[duplicate_helpers]]
+name = "security display formatting"
+canonical_owner = "src/api/helpers.rs::format_symbol"
+duplicate_path = "src/tui/app_actions.rs::format_security"
+baseline_instances = 2
+phase_021_instances = 1
+status = "removed"
+reason = "pure canonical symbol formatting already existed in the API facade"
+
+[[refactoring_candidates]]
+priority = 1
+module = "src/tui/relative_strength/benchmark.rs"
+benefit = "separate configuration validation, request planning, and cache lifecycle into cohesive private modules"
+risk = "high"
+rollback = "revert module extraction as one behavior-neutral commit"
+
+[[refactoring_candidates]]
+priority = 2
+module = "src/ipc/handlers.rs"
+benefit = "complete request-family dispatch extraction and reduce adapter fan-in"
+risk = "high"
+rollback = "restore inline match arms without contract changes"
+
+[[refactoring_candidates]]
+priority = 3
+module = "src/daemon/service_watchlist.rs"
+benefit = "separate custom-group cache/query mechanics from mutation orchestration"
+risk = "high"
+rollback = "restore methods under the same DaemonService implementation"
+
+[[scc_reduction_plans]]
+name = "daemon_ipc_contract_v1"
+members = ["daemon", "ipc_contract"]
+worth_reducing = true
+estimated_cost = "medium/high"
+wire_compatibility = "must preserve protocol v1 serialized request/response/event names, fields, defaults, fixture decoding, and coordinated daemon/TUI release"
+public_api_impact = "possible type identity and re-export change even if wire data remains identical"
+migration_steps = [
+  "freeze representative v1 status and event compatibility fixtures",
+  "define lower-layer data-only status/event view DTOs",
+  "add explicit daemon snapshot to contract DTO conversion",
+  "migrate IPC contract while proving identical v1 serialization",
+  "move consumers and public re-exports in one coordinated release",
+  "remove ipc_contract-to-daemon edge and verify an acyclic graph",
+]
+rollback = "revert both binaries and contract/domain type extraction as a coordinated release"
+dedicated_phase_required = true
