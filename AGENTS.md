@@ -135,6 +135,13 @@ Performance benchmarking changes:
 - never optimize by intuition, best-of-one reporting, weaker correctness/tests, or silent threshold relaxation;
 - report affected metrics/hot paths, workload/environment/samples, distributions, thresholds, CPU/RSS/allocations/clones/locks/tasks/channels, and observational metrics.
 
+Architecture dependency changes:
+
+- register every module/layer owner, external crate placement, cross-layer exception, and known SCC in `docs/architecture_dependency_registry.toml`;
+- follow direction, isolation, cycle, coupling, and review rules in `docs/architecture_dependency_governance.md`;
+- never add or expand a cycle, move business policy into adapters/renderers/composition, or hide dependencies through re-exports/macros;
+- report modules/layers/owners, edges/reasons, SCC impact, coupling/crates, responsibility/boundary impact, exceptions/removal, and graph/full tests.
+
 If touching daemon architecture, also ensure relevant guard tests exist or are updated, especially:
 
 - no GUI files/dependencies

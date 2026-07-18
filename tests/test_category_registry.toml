@@ -12,6 +12,10 @@ path = "tests/architecture_boundary_tests.rs"
 category = "Architecture"
 
 [[targets]]
+path = "tests/architecture_dependency_governance_tests.rs"
+category = "Architecture"
+
+[[targets]]
 path = "tests/config_hardening_tests.rs"
 category = "Integration"
 

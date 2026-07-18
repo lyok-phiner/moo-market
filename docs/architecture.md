@@ -24,6 +24,8 @@ bin       Composition roots only; wires configuration, services, tasks, and shut
 
 ## Dependency direction
 
+Detailed layer, module owner, external crate placement, cycle containment, and dependency-change rules are governed by `docs/architecture_dependency_governance.md` and the executable `docs/architecture_dependency_registry.toml`.
+
 The intended direction is:
 
 ```text

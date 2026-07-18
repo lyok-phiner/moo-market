@@ -1,0 +1,391 @@
+registry_version = 1
+
+# Layer rank increases toward composition. Dependencies may point to the same or
+# lower rank only, except explicit adapters registered below.
+[[layers]]
+name = "foundation"
+rank = 0
+purpose = "cross-cutting primitives without product-layer dependencies"
+modules = ["error", "performance", "release", "security"]
+owner = "shared infrastructure maintainers"
+
+[[layers]]
+name = "domain"
+rank = 1
+purpose = "market/security/view domain types and pure business rules"
+modules = ["api_types", "etf_manifest"]
+owner = "domain model maintainers"
+
+[[layers]]
+name = "external_infrastructure"
+rank = 2
+purpose = "configuration, OpenD protobuf/transport adapters, and persistence mechanisms"
+modules = ["config", "proto", "transport", "opend", "daemon_persistence"]
+owner = "daemon infrastructure maintainers"
+
+[[layers]]
+name = "application"
+rank = 3
+purpose = "daemon state/services and client use-case facade"
+modules = ["daemon", "client"]
+owner = "daemon/application maintainers"
+
+[[layers]]
+name = "contract_adapter"
+rank = 4
+purpose = "IPC data contract, framing, client/session adapters, and daemon handler bridge"
+modules = ["ipc"]
+owner = "IPC contract maintainers"
+
+[[layers]]
+name = "presentation"
+rank = 5
+purpose = "TUI application state, feature-domain presentation workflows, and rendering"
+modules = ["tui"]
+owner = "TUI maintainers"
+
+[[layers]]
+name = "composition"
+rank = 6
+purpose = "binary entry points and daemon composition/runtime wiring"
+modules = ["bin"]
+owner = "release/runtime maintainers"
+
+[[modules]]
+name = "api_types"
+path = "src/api/types*.rs"
+layer = "domain"
+owner = "domain model maintainers"
+responsibility = "pure public entities, value objects, view DTOs, and shared calculations"
+allowed_dependencies = ["foundation"]
+forbidden_dependencies = ["client", "config", "daemon", "ipc", "opend", "proto", "transport", "tui", "ratatui", "crossterm", "tokio"]
+
+[[modules]]
+name = "api_facade"
+path = "src/api/mod.rs and src/api/helpers.rs"
+layer = "application"
+owner = "public API maintainers"
+responsibility = "public re-exports and pure symbol helpers"
+allowed_dependencies = ["api_types", "client"]
+forbidden_dependencies = ["daemon", "ipc_session", "tui", "ratatui", "crossterm"]
+
+[[modules]]
+name = "client"
+path = "src/client.rs"
+layer = "application"
+owner = "client API maintainers"
+responsibility = "OpenD request facade and response normalization"
+allowed_dependencies = ["api_types", "config", "opend", "transport", "foundation"]
+forbidden_dependencies = ["daemon", "ipc", "tui", "ratatui", "crossterm"]
+
+[[modules]]
+name = "config"
+path = "src/config/**"
+layer = "external_infrastructure"
+owner = "configuration maintainers"
+responsibility = "defaults, TOML/environment resolution, validation, typed projections"
+allowed_dependencies = ["api_types", "foundation"]
+forbidden_dependencies = ["client", "daemon", "ipc", "opend", "transport", "tui", "ratatui", "crossterm"]
+
+[[modules]]
+name = "proto"
+path = "src/proto/** and generated OUT_DIR modules"
+layer = "external_infrastructure"
+owner = "OpenD protocol maintainers"
+responsibility = "generated official protobuf representation"
+allowed_dependencies = ["prost"]
+forbidden_dependencies = ["api", "client", "config", "daemon", "ipc", "tui"]
+
+[[modules]]
+name = "transport"
+path = "src/transport/**"
+layer = "external_infrastructure"
+owner = "OpenD transport maintainers"
+responsibility = "bounded TCP framing, request correlation, and connection timing"
+allowed_dependencies = ["config", "proto", "foundation", "tokio"]
+forbidden_dependencies = ["daemon", "ipc", "tui", "ratatui", "crossterm"]
+
+[[modules]]
+name = "opend"
+path = "src/opend/**"
+layer = "external_infrastructure"
+owner = "OpenD adapter maintainers"
+responsibility = "official protocol request/response/push mapping and rate limits"
+allowed_dependencies = ["api_types", "config", "proto", "transport", "foundation"]
+forbidden_dependencies = ["daemon", "ipc", "tui", "ratatui", "crossterm"]
+
+[[modules]]
+name = "daemon"
+path = "src/daemon/**"
+layer = "application"
+owner = "daemon service maintainers"
+responsibility = "business authority, leases, caches, lifecycle policy, persistence, and fanout"
+allowed_dependencies = ["api_types", "client", "config", "opend", "proto", "transport", "foundation", "ipc_contract"]
+forbidden_dependencies = ["ipc_session", "tui", "ratatui", "crossterm"]
+
+[[modules]]
+name = "ipc_contract"
+path = "src/ipc/message.rs"
+layer = "contract_adapter"
+owner = "IPC contract maintainers"
+responsibility = "data-only request, response, and event DTOs"
+allowed_dependencies = ["api_types", "daemon_status", "serde"]
+forbidden_dependencies = ["client", "config", "ipc_session", "opend", "proto", "transport", "tui", "ratatui", "crossterm", "tokio"]
+
+[[modules]]
+name = "ipc_session"
+path = "src/ipc except message.rs"
+layer = "contract_adapter"
+owner = "IPC runtime maintainers"
+responsibility = "codec, frame, session, server, and daemon handler adapters"
+allowed_dependencies = ["api_types", "daemon", "ipc_contract", "foundation", "tokio"]
+forbidden_dependencies = ["opend", "proto", "transport", "tui", "ratatui", "crossterm"]
+
+[[modules]]
+name = "tui_application"
+path = "src/tui except render*.rs and relative_strength/**"
+layer = "presentation"
+owner = "TUI application maintainers"
+responsibility = "presentation state, user actions, IPC workflows, and bounded diagnostics"
+allowed_dependencies = ["api_types", "client", "config", "ipc_contract", "foundation", "ratatui", "crossterm"]
+forbidden_dependencies = ["daemon_internals", "opend", "proto", "transport"]
+
+[[modules]]
+name = "tui_feature_domain"
+path = "src/tui/relative_strength/**"
+layer = "presentation"
+owner = "relative-strength feature maintainers"
+responsibility = "TUI-owned relative-strength ingestion/calculation policy"
+allowed_dependencies = ["api_types", "ipc_contract", "foundation"]
+forbidden_dependencies = ["daemon", "opend", "proto", "transport", "renderers"]
+
+[[modules]]
+name = "renderers"
+path = "src/tui/render*.rs"
+layer = "presentation"
+owner = "TUI renderer maintainers"
+responsibility = "pure presentation from immutable App/model state"
+allowed_dependencies = ["tui_application", "api_types", "ratatui"]
+forbidden_dependencies = ["client", "config", "daemon", "ipc", "opend", "proto", "transport", "filesystem", "network"]
+
+[[modules]]
+name = "bin"
+path = "src/bin/**"
+layer = "composition"
+owner = "runtime composition maintainers"
+responsibility = "wire config, daemon, IPC, TUI, tasks, startup, and shutdown"
+allowed_dependencies = ["all lower layers"]
+forbidden_dependencies = ["business rule duplication"]
+
+[[external_dependencies]]
+name = "bytes"
+owner = "transport maintainers"
+purpose = "bounded byte buffers"
+allowed_modules = ["transport", "opend"]
+
+[[external_dependencies]]
+name = "prost"
+owner = "OpenD protocol maintainers"
+purpose = "official protobuf encoding/decoding"
+allowed_modules = ["proto", "opend", "build.rs"]
+
+[[external_dependencies]]
+name = "prost-build"
+owner = "OpenD protocol maintainers"
+purpose = "build-time protobuf code generation"
+allowed_modules = ["build.rs"]
+
+[[external_dependencies]]
+name = "serde"
+owner = "contract/config maintainers"
+purpose = "typed config, persistence, IPC, and diagnostic serialization"
+allowed_modules = ["api_types", "config", "daemon", "ipc", "tui", "release tooling"]
+
+[[external_dependencies]]
+name = "serde_json"
+owner = "contract/diagnostic maintainers"
+purpose = "IPC JSON, persisted state, and bounded diagnostics"
+allowed_modules = ["daemon_persistence", "ipc", "tui_diagnostics", "examples/tests"]
+
+[[external_dependencies]]
+name = "toml"
+owner = "configuration maintainers"
+purpose = "application configuration"
+allowed_modules = ["config", "tests"]
+
+[[external_dependencies]]
+name = "sha1"
+owner = "relative-strength maintainers"
+purpose = "stable benchmark/request payload identity"
+allowed_modules = ["tui_feature_domain"]
+
+[[external_dependencies]]
+name = "thiserror"
+owner = "foundation maintainers"
+purpose = "typed error display"
+allowed_modules = ["error"]
+
+[[external_dependencies]]
+name = "tokio"
+owner = "runtime infrastructure maintainers"
+purpose = "async transport, sessions, tasks, channels, signals, and timers"
+allowed_modules = ["transport", "opend", "daemon", "ipc_session", "tui_application", "bin"]
+
+[[external_dependencies]]
+name = "tracing"
+owner = "observability maintainers"
+purpose = "structured infrastructure/application diagnostics"
+allowed_modules = ["transport", "opend", "daemon", "ipc_session", "tui_application", "bin"]
+
+[[external_dependencies]]
+name = "tracing-subscriber"
+owner = "composition maintainers"
+purpose = "process logging subscriber"
+allowed_modules = ["bin"]
+
+[[external_dependencies]]
+name = "crossterm"
+owner = "TUI maintainers"
+purpose = "terminal input and lifecycle"
+allowed_modules = ["tui", "moo-tui"]
+
+[[external_dependencies]]
+name = "ratatui"
+owner = "TUI maintainers"
+purpose = "terminal presentation"
+allowed_modules = ["tui", "moo-tui", "performance benchmark"]
+
+[[allowed_cross_layer_edges]]
+from = "ipc_contract"
+to = "daemon_status"
+reason = "v1 status DTO reuses daemon-owned read-only status model; moving it requires a coordinated domain/IPC migration"
+review = "IPC Contract Impact and Architecture Dependency Impact"
+
+[[allowed_cross_layer_edges]]
+from = "daemon"
+to = "ipc_contract"
+reason = "daemon event fanout publishes registered IPC view events without depending on codec/session/transport"
+review = "IPC Contract Impact and Architecture Dependency Impact"
+
+[[allowed_cross_layer_edges]]
+from = "tui_application"
+to = "client"
+reason = "TUI application uses the shared client facade for daemon-independent OpenD-backed feature requests already owned by the public API"
+review = "Daemon/TUI Boundary Impact and Architecture Dependency Impact"
+
+[[dependency_edges]]
+from = "api_types"
+to = "foundation"
+
+[[dependency_edges]]
+from = "config"
+to = "api_types"
+
+[[dependency_edges]]
+from = "transport"
+to = "config"
+
+[[dependency_edges]]
+from = "transport"
+to = "proto"
+
+[[dependency_edges]]
+from = "transport"
+to = "foundation"
+
+[[dependency_edges]]
+from = "opend"
+to = "api_types"
+
+[[dependency_edges]]
+from = "opend"
+to = "config"
+
+[[dependency_edges]]
+from = "opend"
+to = "proto"
+
+[[dependency_edges]]
+from = "opend"
+to = "transport"
+
+[[dependency_edges]]
+from = "client"
+to = "opend"
+
+[[dependency_edges]]
+from = "daemon"
+to = "client"
+
+[[dependency_edges]]
+from = "daemon"
+to = "opend"
+
+[[dependency_edges]]
+from = "daemon"
+to = "config"
+
+[[dependency_edges]]
+from = "daemon"
+to = "api_types"
+
+[[dependency_edges]]
+from = "daemon"
+to = "ipc_contract"
+exception = "registered v1 event publication edge"
+
+[[dependency_edges]]
+from = "ipc_contract"
+to = "api_types"
+
+[[dependency_edges]]
+from = "ipc_contract"
+to = "daemon"
+exception = "registered v1 DaemonStatus DTO edge"
+
+[[dependency_edges]]
+from = "ipc_session"
+to = "ipc_contract"
+
+[[dependency_edges]]
+from = "ipc_session"
+to = "daemon"
+
+[[dependency_edges]]
+from = "tui_application"
+to = "client"
+
+[[dependency_edges]]
+from = "tui_application"
+to = "ipc_contract"
+
+[[dependency_edges]]
+from = "tui_feature_domain"
+to = "api_types"
+
+[[dependency_edges]]
+from = "renderers"
+to = "tui_application"
+
+[[dependency_edges]]
+from = "bin"
+to = "config"
+
+[[dependency_edges]]
+from = "bin"
+to = "daemon"
+
+[[dependency_edges]]
+from = "bin"
+to = "ipc_session"
+
+[[dependency_edges]]
+from = "bin"
+to = "tui_application"
+
+[[known_cycles]]
+modules = ["daemon", "ipc_contract"]
+reason = "v1 daemon status/event DTO reuse creates a known two-node compile-time SCC"
+containment = "daemon may use message DTOs only; IPC message may use read-only DaemonStatus only; codec/session/transport remain outside daemon"
+removal = "future coordinated extraction of status/event view DTOs into a lower shared contract/domain module"
+new_members_forbidden = true

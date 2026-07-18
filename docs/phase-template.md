@@ -109,4 +109,14 @@ If a mandatory observed-directly item fails: status = BLOCKED, stop, and do not 
 - Correctness coverage preserved:
 - Benchmark gate result and unavailable observational metrics:
 
+## Architecture Dependency Impact
+
+- Modules/layers/owners affected:
+- Dependency edges added/removed and reasons:
+- Cycle/SCC impact:
+- Coupling/external crate impact:
+- Responsibility/state/boundary impact:
+- Exceptions and removal plan:
+- Graph/boundary/full test evidence:
+
 ## Report

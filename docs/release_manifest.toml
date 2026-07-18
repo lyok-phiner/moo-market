@@ -78,6 +78,16 @@ role = "recorded release-profile performance baseline"
 required = true
 
 [[package_files]]
+path = "docs/architecture_dependency_governance.md"
+role = "layer, dependency, ownership, cycle, and coupling policy"
+required = true
+
+[[package_files]]
+path = "docs/architecture_dependency_registry.toml"
+role = "executable module/dependency/external-crate inventory"
+required = true
+
+[[package_files]]
 path = "scripts/performance-benchmark.py"
 role = "performance record and regression gate"
 required = true
@@ -172,6 +182,11 @@ required = true
 [[gates]]
 name = "architecture"
 command = "cargo test --test daemon_tui_boundary_governance_tests --locked"
+required = true
+
+[[gates]]
+name = "architecture_dependencies"
+command = "cargo test --test architecture_dependency_governance_tests --locked"
 required = true
 
 [[gates]]
