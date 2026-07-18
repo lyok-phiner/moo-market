@@ -224,6 +224,10 @@ path = "tests/release_check_performance_optimization_tests.rs"
 category = "Performance"
 
 [[targets]]
+path = "tests/release_validation_pipeline_optimization_tests.rs"
+category = "Performance"
+
+[[targets]]
 path = "tests/relative_strength_benchmark_modularization_tests.rs"
 category = "Architecture"
 

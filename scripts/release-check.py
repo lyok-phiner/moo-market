@@ -15,6 +15,13 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 
+VALIDATION_PROFILES = ("developer", "pre-merge", "release")
+VALIDATION_ENV = {
+    "CARGO_INCREMENTAL": "0",
+    "CARGO_PROFILE_DEV_DEBUG": "0",
+    "CARGO_PROFILE_TEST_DEBUG": "0",
+}
+
 FULL_TEST_COVERED_TARGETS = [
     "runtime_performance_governance_tests",
     "performance_benchmark_governance_tests",
@@ -24,6 +31,7 @@ FULL_TEST_COVERED_TARGETS = [
     "architecture_modernization_roadmap_tests",
     "relative_strength_benchmark_modularization_tests",
     "ipc_handlers_modularization_tests",
+    "release_validation_pipeline_optimization_tests",
     "security_governance_tests",
     "release_engineering_governance_tests",
     "release_check_performance_optimization_tests",
@@ -38,6 +46,7 @@ def run(
     stage: str,
     capture: bool = False,
     coverage: list[str] | None = None,
+    depends_on: list[str] | None = None,
 ) -> str:
     started = time.monotonic()
     completed = subprocess.run(
@@ -45,7 +54,7 @@ def run(
         cwd=ROOT,
         text=True,
         capture_output=capture,
-        env={**os.environ, "CARGO_TERM_COLOR": "never"},
+        env={**os.environ, **VALIDATION_ENV, "CARGO_TERM_COLOR": "never"},
     )
     duration = round(time.monotonic() - started, 3)
     result = {
@@ -56,6 +65,8 @@ def run(
     }
     if coverage:
         result["covers"] = coverage
+    if depends_on:
+        result["depends_on"] = depends_on
     if capture:
         result["stdout"] = completed.stdout.strip()
         result["stderr"] = completed.stderr.strip()
@@ -179,6 +190,12 @@ def main() -> int:
     parser.add_argument("--json-report", type=Path)
     parser.add_argument("--package-dir", type=Path)
     parser.add_argument("--allow-dirty", action="store_true", help="development verification only")
+    parser.add_argument(
+        "--validation-profile",
+        choices=VALIDATION_PROFILES,
+        default="release",
+        help="developer: compile/lint; pre-merge: add full tests; release: add artifacts, benchmark, audit, identity, and package",
+    )
     args = parser.parse_args()
 
     started = time.monotonic()
@@ -187,16 +204,34 @@ def main() -> int:
         "commands": [],
         "timeline": {},
         "audit": "not-run",
+        "validation_profile": args.validation_profile,
+        "compilation_policy": {
+            "environment": VALIDATION_ENV,
+            "reason": "validation artifacts omit unused debuginfo and incremental state; release artifacts remain release-profile builds",
+        },
+        "cargo_invocation_graph": [
+            {"stage": "format", "depends_on": []},
+            {"stage": "check", "depends_on": ["format"]},
+            {"stage": "clippy", "depends_on": ["check"]},
+            {"stage": "tests", "depends_on": ["clippy"], "profiles": ["pre-merge", "release"]},
+            {"stage": "release_build", "depends_on": ["tests"], "profiles": ["release"]},
+            {"stage": "performance", "depends_on": ["release_build"], "profiles": ["release"]},
+            {"stage": "security_audit", "depends_on": ["performance"], "profiles": ["release"]},
+            {"stage": "binary_identity", "depends_on": ["release_build"], "profiles": ["release"]},
+            {"stage": "package", "depends_on": ["binary_identity"], "profiles": ["release"]},
+        ],
         "optimized_coverage": {
             "full_test_command_covers": FULL_TEST_COVERED_TARGETS,
             "standalone_duplicate_test_commands": 0,
         },
     }
     try:
+        if args.package_dir and args.validation_profile != "release":
+            raise RuntimeError("package assembly requires --validation-profile release")
         if not args.allow_dirty:
             status = subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True)
             if status.strip():
-                raise RuntimeError("release requires a clean Git worktree")
+                raise RuntimeError("validation requires a clean Git worktree")
         version = package_version()
         commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
         target = target_triple()
@@ -207,31 +242,48 @@ def main() -> int:
             ["cargo", "check", "--all-targets", "--all-features", "--locked"],
             report,
             stage="check",
+            depends_on=["format"],
         )
         run(
             ["cargo", "clippy", "--all-targets", "--all-features", "--locked", "--", "-D", "warnings"],
             report,
             stage="clippy",
+            depends_on=["check"],
         )
-        run(
-            ["cargo", "test", "--all-targets", "--all-features", "--locked"],
-            report,
-            stage="tests",
-            coverage=FULL_TEST_COVERED_TARGETS,
-        )
+        if args.validation_profile in ("pre-merge", "release"):
+            run(
+                ["cargo", "test", "--all-targets", "--all-features", "--locked"],
+                report,
+                stage="tests",
+                coverage=FULL_TEST_COVERED_TARGETS,
+                depends_on=["clippy"],
+            )
+        if args.validation_profile != "release":
+            report["command_count"] = len(report["commands"])
+            report["total_duration_seconds"] = round(time.monotonic() - started, 3)
+            report["passed"] = True
+            return 0
+
         run(
             ["cargo", "build", "--release", "--bins", "--example", "performance_baseline", "--locked"],
             report,
             stage="release_build",
+            depends_on=["tests"],
         )
         run(
             ["scripts/performance-benchmark.sh", "check", "--runs", "5", "--skip-build"],
             report,
             stage="performance",
+            depends_on=["release_build"],
         )
 
         if shutil.which("cargo-audit"):
-            run(["cargo", "audit", "--no-fetch"], report, stage="security_audit")
+            run(
+                ["cargo", "audit", "--no-fetch"],
+                report,
+                stage="security_audit",
+                depends_on=["performance"],
+            )
             report["audit"] = "completed"
         else:
             report["audit"] = "unavailable"
@@ -242,12 +294,14 @@ def main() -> int:
                 report,
                 stage="binary_identity",
                 capture=True,
+                depends_on=["release_build"],
             ),
             "moo-tui": run(
                 [str(ROOT / "target/release/moo-tui"), "--version"],
                 report,
                 stage="binary_identity",
                 capture=True,
+                depends_on=["release_build"],
             ),
         }
         validate_version_lines(lines, version, commit, target)

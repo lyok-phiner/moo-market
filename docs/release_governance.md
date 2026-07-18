@@ -70,14 +70,12 @@ A source archive with no Git metadata may report commit/timestamp as `unknown`; 
 2. `cargo fmt --check`;
 3. `cargo check --all-targets --all-features --locked`;
 4. `cargo clippy --all-targets --all-features --locked -- -D warnings`;
-5. `cargo test --all-targets --all-features --locked`;
-6. security governance and available offline advisory review;
-7. performance governance baseline;
-8. daemon/TUI architecture boundary governance;
-9. release governance automation tests;
-10. `cargo build --release --bins --locked`;
-11. binary `--version` identity validation;
-12. release package assembly and SHA-256 checksums when `--package-dir` is supplied.
+5. `cargo test --all-targets --all-features --locked`, including security, performance, architecture, release, operational, and all other governance tests;
+6. `cargo build --release --bins --example performance_baseline --locked`;
+7. the five-run performance baseline using the prebuilt release example;
+8. available offline advisory review;
+9. binary `--version` identity validation;
+10. release package assembly and SHA-256 checksums when `--package-dir` is supplied.
 
 The command emits a JSON report when `--json-report` is supplied. A nonzero gate aborts release; skipped mandatory gates are failures. `cargo audit` is recorded as unavailable only when the approved tool/database is absent, consistent with security governance.
 
@@ -86,12 +84,19 @@ The command emits a JSON report when `--json-report` is supplied. A nonzero gate
 The orchestrator preserves coverage while avoiding duplicate Cargo work:
 
 - the mandatory all-target/all-feature test command executes every integration/governance target, so those same targets are not rerun as standalone Cargo commands;
-- the release build compiles both binaries and the performance benchmark example in one Cargo invocation;
+- validation compilation sets `CARGO_INCREMENTAL=0`, `CARGO_PROFILE_DEV_DEBUG=0`, and `CARGO_PROFILE_TEST_DEBUG=0`; check, Clippy, and test semantics remain unchanged while unused debuginfo and incremental state are not produced;
+- the release build remains an ordinary release-profile build and compiles both binaries and the performance benchmark example in one Cargo invocation;
 - the performance harness uses `--skip-build` only after the orchestrator has verified that prebuilt release example exists;
 - package assembly immediately verifies every generated checksum and exact registered inventory;
-- the JSON report records named stage durations, total duration, command count, aggregate test coverage, package verification, and checksum timing.
+- the JSON report records the validation profile, Cargo invocation dependency graph, compilation policy, named stage durations, total duration, command count, aggregate test coverage, package verification, and checksum timing.
 
-A covered test is not skipped: it is executed by `cargo test --all-targets --all-features --locked` exactly once. Optimization must never replace the full command with a smaller target list, suppress output, or accept a missing benchmark/artifact.
+Three explicit profiles are available:
+
+- `developer` runs format, full all-target/all-feature check, and strict Clippy for quick local feedback;
+- `pre-merge` adds the mandatory full all-target/all-feature locked test command;
+- `release` is the default and adds release artifacts, five-run benchmark, audit, binary identity, package assembly, and checksum verification.
+
+Developer and pre-merge profiles are optional workflows, not substitutes for the default release gate. Package assembly is accepted only in the release profile. A covered test is not skipped from release validation: it is executed by `cargo test --all-targets --all-features --locked` exactly once. Optimization must never replace the full command with a smaller target list, suppress output, hide warnings, reuse a false cache result, or accept a missing benchmark/artifact.
 
 CI/CD must call this orchestrator or execute an exactly equivalent manifest-derived gate. CI may add targets but may not omit mandatory gates.
 
