@@ -144,6 +144,10 @@ path = "tests/runtime_performance_governance_tests.rs"
 category = "Performance"
 
 [[targets]]
+path = "tests/performance_benchmark_governance_tests.rs"
+category = "Performance"
+
+[[targets]]
 path = "tests/state_ownership_governance_tests.rs"
 category = "Governance"
 

@@ -63,6 +63,31 @@ role = "read-only local runtime diagnostics"
 required = true
 
 [[package_files]]
+path = "docs/performance_governance.md"
+role = "performance measurement and regression policy"
+required = true
+
+[[package_files]]
+path = "docs/performance_benchmark_registry.toml"
+role = "benchmark, threshold, and hot-path inventory"
+required = true
+
+[[package_files]]
+path = "docs/performance_baseline.json"
+role = "recorded release-profile performance baseline"
+required = true
+
+[[package_files]]
+path = "scripts/performance-benchmark.py"
+role = "performance record and regression gate"
+required = true
+
+[[package_files]]
+path = "scripts/performance-benchmark.sh"
+role = "performance benchmark launcher"
+required = true
+
+[[package_files]]
 path = "docs/ipc_contract_registry.toml"
 role = "IPC compatibility declaration"
 required = true
@@ -137,6 +162,11 @@ required = "when approved tool and advisory database are available"
 [[gates]]
 name = "performance"
 command = "cargo test --test runtime_performance_governance_tests --locked"
+required = true
+
+[[gates]]
+name = "performance_benchmark"
+command = "scripts/performance-benchmark.sh check --runs 5"
 required = true
 
 [[gates]]

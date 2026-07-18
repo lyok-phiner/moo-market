@@ -99,4 +99,14 @@ If a mandatory observed-directly item fails: status = BLOCKED, stop, and do not 
 - Maintenance/upgrade/rollback impact:
 - Incident response, tests, and limitations:
 
+## Performance Benchmark Impact
+
+- Benchmarks/metrics/hot paths affected and owner:
+- Workload, profile, environment, and sample count:
+- Before/after distribution or recorded baseline:
+- Absolute/relative threshold impact:
+- CPU/RSS/allocation/clone/lock/task/channel impact:
+- Correctness coverage preserved:
+- Benchmark gate result and unavailable observational metrics:
+
 ## Report

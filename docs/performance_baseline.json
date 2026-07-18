@@ -1,0 +1,251 @@
+{
+  "baseline_name": "phase-019-offline-release",
+  "notes": [
+    "Offline deterministic gates do not claim network or active-market SLOs.",
+    "Recorded values are host/profile/workload specific; absolute registry guardrails remain authoritative for shared CI.",
+    "Threshold relaxation requires explicit registry/baseline review and phase report evidence."
+  ],
+  "observational_metrics": [
+    "startup_data_ready",
+    "first_live_quote",
+    "opend_connect"
+  ],
+  "profile": "release",
+  "recorded": {
+    "environment": {
+      "machine": "x86_64",
+      "os": "Linux"
+    },
+    "runs": [
+      {
+        "frame_render": {
+          "maximum": 651,
+          "median": 369,
+          "p95": 398,
+          "samples": 300
+        },
+        "ipc_round_trip_ns": {
+          "maximum": 29705,
+          "median": 376,
+          "p95": 396,
+          "samples": 2000
+        },
+        "process": {
+          "cpu_ms": 117.393,
+          "max_rss_kb": 5452
+        },
+        "schema_version": 1,
+        "startup_first_frame": {
+          "maximum": 856,
+          "median": 856,
+          "p95": 856,
+          "samples": 1
+        },
+        "workload": {
+          "ipc_round_trips": 2000,
+          "render_draws": 300,
+          "terminal_height": 48,
+          "terminal_width": 160
+        }
+      },
+      {
+        "frame_render": {
+          "maximum": 544,
+          "median": 367,
+          "p95": 382,
+          "samples": 300
+        },
+        "ipc_round_trip_ns": {
+          "maximum": 29889,
+          "median": 386,
+          "p95": 406,
+          "samples": 2000
+        },
+        "process": {
+          "cpu_ms": 116.739,
+          "max_rss_kb": 5340
+        },
+        "schema_version": 1,
+        "startup_first_frame": {
+          "maximum": 837,
+          "median": 837,
+          "p95": 837,
+          "samples": 1
+        },
+        "workload": {
+          "ipc_round_trips": 2000,
+          "render_draws": 300,
+          "terminal_height": 48,
+          "terminal_width": 160
+        }
+      },
+      {
+        "frame_render": {
+          "maximum": 532,
+          "median": 366,
+          "p95": 388,
+          "samples": 300
+        },
+        "ipc_round_trip_ns": {
+          "maximum": 47332,
+          "median": 375,
+          "p95": 395,
+          "samples": 2000
+        },
+        "process": {
+          "cpu_ms": 116.556,
+          "max_rss_kb": 5420
+        },
+        "schema_version": 1,
+        "startup_first_frame": {
+          "maximum": 814,
+          "median": 814,
+          "p95": 814,
+          "samples": 1
+        },
+        "workload": {
+          "ipc_round_trips": 2000,
+          "render_draws": 300,
+          "terminal_height": 48,
+          "terminal_width": 160
+        }
+      },
+      {
+        "frame_render": {
+          "maximum": 611,
+          "median": 368,
+          "p95": 390,
+          "samples": 300
+        },
+        "ipc_round_trip_ns": {
+          "maximum": 29910,
+          "median": 379,
+          "p95": 399,
+          "samples": 2000
+        },
+        "process": {
+          "cpu_ms": 116.937,
+          "max_rss_kb": 5428
+        },
+        "schema_version": 1,
+        "startup_first_frame": {
+          "maximum": 817,
+          "median": 817,
+          "p95": 817,
+          "samples": 1
+        },
+        "workload": {
+          "ipc_round_trips": 2000,
+          "render_draws": 300,
+          "terminal_height": 48,
+          "terminal_width": 160
+        }
+      },
+      {
+        "frame_render": {
+          "maximum": 469,
+          "median": 372,
+          "p95": 392,
+          "samples": 300
+        },
+        "ipc_round_trip_ns": {
+          "maximum": 45678,
+          "median": 375,
+          "p95": 396,
+          "samples": 2000
+        },
+        "process": {
+          "cpu_ms": 118.146,
+          "max_rss_kb": 5268
+        },
+        "schema_version": 1,
+        "startup_first_frame": {
+          "maximum": 810,
+          "median": 810,
+          "p95": 810,
+          "samples": 1
+        },
+        "workload": {
+          "ipc_round_trips": 2000,
+          "render_draws": 300,
+          "terminal_height": 48,
+          "terminal_width": 160
+        }
+      }
+    ],
+    "status": "recorded",
+    "summary": {
+      "frame_render_max_us": {
+        "maximum": 651.0,
+        "median": 544.0,
+        "minimum": 469.0
+      },
+      "frame_render_median_us": {
+        "maximum": 372.0,
+        "median": 368.0,
+        "minimum": 366.0
+      },
+      "frame_render_p95_us": {
+        "maximum": 398.0,
+        "median": 390.0,
+        "minimum": 382.0
+      },
+      "frame_run_median_spread_ratio": 0.01639344262295082,
+      "ipc_round_trip_max_ns": {
+        "maximum": 47332.0,
+        "median": 29910.0,
+        "minimum": 29705.0
+      },
+      "ipc_round_trip_median_ns": {
+        "maximum": 386.0,
+        "median": 376.0,
+        "minimum": 375.0
+      },
+      "ipc_round_trip_p95_ns": {
+        "maximum": 406.0,
+        "median": 396.0,
+        "minimum": 395.0
+      },
+      "process_cpu_ms": {
+        "maximum": 118.146,
+        "median": 116.937,
+        "minimum": 116.556
+      },
+      "process_max_rss_kb": {
+        "maximum": 5452.0,
+        "median": 5420.0,
+        "minimum": 5268.0
+      },
+      "startup_first_frame_us": {
+        "maximum": 856.0,
+        "median": 817.0,
+        "minimum": 810.0
+      }
+    }
+  },
+  "rustc": "1.95.0",
+  "samples_per_process_metric": 5,
+  "schema_version": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "thresholds": {
+    "frame_render_max_us": 100000,
+    "frame_render_p95_us": 20000,
+    "frame_run_median_spread_ratio": 0.5,
+    "ipc_round_trip_max_ns": 10000000,
+    "ipc_round_trip_p95_ns": 1000000,
+    "process_cpu_median_ms": 5000,
+    "process_max_rss_kb": 131072,
+    "relative_cpu_regression_ratio": 0.3,
+    "relative_memory_regression_ratio": 0.25,
+    "startup_first_frame_p95_us": 100000
+  },
+  "workload": {
+    "ipc_round_trips_per_run": 2000,
+    "network": "none",
+    "opend": "not required",
+    "render_draws_per_run": 300,
+    "startup_draws_per_run": 1,
+    "terminal_height": 48,
+    "terminal_width": 160
+  }
+}

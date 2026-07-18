@@ -4,6 +4,14 @@
 
 Every phase that changes a startup path, render path, IPC/OpenD path, task/channel/lock lifecycle, cache, or expected workload must include performance evidence and architecture-governance validation.
 
+## Benchmark registry and recorded baseline
+
+The executable benchmark inventory is `docs/performance_benchmark_registry.toml`. The recorded five-run release baseline is `docs/performance_baseline.json` and is produced/checked by `scripts/performance-benchmark.sh` using `examples/performance_baseline.rs`.
+
+A registered benchmark declares owner, hot path, harness, mode, unit, sample count, threshold, and correctness condition. Offline deterministic gates cover startup first frame, repeated rendering/frame consistency, IPC serialization round trip, process memory, and process CPU. Startup data ready, first live quote, and OpenD connect remain environment-observational because an offline CI threshold would misrepresent network/market conditions.
+
+Baseline updates require the same workload/profile, at least five runs, a phase report, and review. Never replace the baseline merely because a candidate fails.
+
 ## Baseline metrics
 
 The in-process metrics owner is `src/performance.rs`. Metrics use monotonic `Instant` durations and bounded aggregate summaries rather than per-event log spam.
@@ -19,9 +27,21 @@ The in-process metrics owner is `src/performance.rs`. Metrics use monotonic `Ins
 
 Thresholds are intentionally generous for shared CI and are not product SLOs. A phase may tighten them with three-run evidence but must not silently relax them.
 
+## Regression thresholds and automated gate
+
+Run:
+
+```bash
+scripts/performance-benchmark.sh check --runs 5 --output /tmp/moo-performance.json
+```
+
+The gate enforces absolute shared-CI guardrails plus relative CPU/RSS comparison against the recorded baseline. It reports every run and median/minimum/maximum summaries; best-of-one results are prohibited. Threshold relaxation is a governance change and requires measured justification, not a response to a red build.
+
+Environment-observational metrics must be reported from live acceptance with workload, market state, host, and sample count. They do not silently pass as zero.
+
 ## CPU and memory baseline
 
-Use the reproducible helper:
+Use the governed release-profile benchmark above for regression checks. The older reproducible helper remains useful for inspecting an already-running PID:
 
 ```bash
 scripts/measure_phase010.sh [pid]
@@ -35,6 +55,10 @@ It records:
 - Cargo build/test timings without `cargo clean`.
 
 CPU and RSS depend on terminal size, symbol count, market traffic, and allocator. Reports must include those workload parameters. No absolute memory claim is valid without them.
+
+## Hot path ownership
+
+The registry assigns review ownership for renderer, market-data processing, ranking, industry, relative-strength, and IPC serialization paths. Changes must identify affected modules and inspect allocation, clone/copy, sort complexity, lock duration, queue pressure, and cache reuse.
 
 ## Allocation and clone review
 
@@ -96,6 +120,12 @@ Every future phase report must include a `State Ownership Impact` section and an
 - whether lifetime, generation, persistence, or disposal changed.
 
 The permanent inventory and executable declaration registry are in `docs/state_ownership_governance.md` and `tests/state_ownership_governance_tests.rs`.
+
+## Optimization evidence policy
+
+All optimization claims require before/after evidence with identical workload, profile, sample count, and correctness suite. Reports include all runs or distribution summaries, not selected best results. Functional scope, data freshness, validation, test coverage, safety checks, and diagnostic visibility may not be reduced to obtain a faster number.
+
+A regression beyond threshold must enter phase review. The allowed decisions are: fix it, accept it explicitly with product/owner rationale and a versioned threshold change, or block the phase. Silent threshold relaxation is prohibited.
 
 ## Phase checklist
 

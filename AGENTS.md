@@ -128,6 +128,13 @@ Operational readiness changes:
 - keep readiness tools read-only except explicit checksum-verified backup/restore commands, and never collect config/state/preferences contents into support bundles;
 - report health, recovery, cleanup, support-bundle safety, restore verification, maintenance/rollback, incident, and runtime limitations.
 
+Performance benchmarking changes:
+
+- update `docs/performance_benchmark_registry.toml` for benchmark, threshold, owner, workload, or hot-path changes;
+- run `scripts/performance-benchmark.sh check --runs 5` and compare identical release-profile workloads against `docs/performance_baseline.json`;
+- never optimize by intuition, best-of-one reporting, weaker correctness/tests, or silent threshold relaxation;
+- report affected metrics/hot paths, workload/environment/samples, distributions, thresholds, CPU/RSS/allocations/clones/locks/tasks/channels, and observational metrics.
+
 If touching daemon architecture, also ensure relevant guard tests exist or are updated, especially:
 
 - no GUI files/dependencies

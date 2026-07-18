@@ -1,0 +1,148 @@
+registry_version = 1
+baseline_version = 1
+minimum_samples = 5
+comparison_policy = "median candidate compared with recorded median; p95/max enforce absolute guardrails"
+
+[[benchmarks]]
+name = "startup_first_frame"
+metric = "StartupFirstFrame"
+owner = "TUI App run loop"
+hot_path = "initial App construction and first TestBackend draw"
+harness = "examples/performance_baseline.rs"
+mode = "offline_deterministic"
+unit = "microseconds"
+samples = 5
+threshold = { statistic = "p95", maximum = 100000 }
+correctness = "first loading frame renders successfully before network work"
+
+[[benchmarks]]
+name = "startup_data_ready"
+metric = "StartupDataReady"
+owner = "TUI StartupWorker"
+hot_path = "membership and secondary startup loads"
+harness = "runtime metric plus live acceptance"
+mode = "environment_observational"
+unit = "milliseconds"
+samples = 5
+threshold = { statistic = "report_only", maximum = 0 }
+correctness = "current generation applies and main thread remains responsive"
+
+[[benchmarks]]
+name = "first_live_quote"
+metric = "FirstLiveQuote"
+owner = "TUI live session"
+hot_path = "IPC event receive, generation fence, model application"
+harness = "runtime metric plus live acceptance"
+mode = "environment_observational"
+unit = "milliseconds"
+samples = 5
+threshold = { statistic = "report_only", maximum = 0 }
+correctness = "quote belongs to current session and symbol generation"
+
+[[benchmarks]]
+name = "frame_render"
+metric = "FrameRender"
+owner = "TUI renderer/App run loop"
+hot_path = "representative 160x48 loading frame"
+harness = "examples/performance_baseline.rs"
+mode = "offline_deterministic"
+unit = "microseconds"
+samples = 300
+threshold = { statistic = "p95", maximum = 20000, max = 100000 }
+correctness = "all frames render with stable dimensions and no mutation"
+
+[[benchmarks]]
+name = "frame_consistency"
+metric = "FrameRender"
+owner = "TUI renderer/App run loop"
+hot_path = "representative repeated draw distribution"
+harness = "scripts/performance-benchmark.py"
+mode = "offline_deterministic"
+unit = "ratio"
+samples = 5
+threshold = { statistic = "run_median_spread", maximum = 0.50 }
+correctness = "five-run median spread remains bounded; no best-of-one reporting"
+
+[[benchmarks]]
+name = "ipc_round_trip"
+metric = "IpcRoundTrip"
+owner = "IPC codec/client"
+hot_path = "typed GetStatus request JSON encode/decode"
+harness = "examples/performance_baseline.rs"
+mode = "offline_deterministic"
+unit = "nanoseconds"
+samples = 2000
+threshold = { statistic = "p95", maximum = 1000000, max = 10000000 }
+correctness = "decoded request equals input and preserves request_id"
+
+[[benchmarks]]
+name = "opend_connect"
+metric = "OpendConnect"
+owner = "OpenD transport"
+hot_path = "TCP connect completion separate from InitConnect"
+harness = "runtime metric plus live acceptance"
+mode = "environment_observational"
+unit = "milliseconds"
+samples = 5
+threshold = { statistic = "report_only", maximum = 0 }
+correctness = "connection result and transport error are preserved"
+
+[[benchmarks]]
+name = "process_memory"
+metric = "ProcessMemory"
+owner = "release benchmark harness"
+hot_path = "release performance_baseline process peak RSS"
+harness = "scripts/performance-benchmark.py"
+mode = "offline_process"
+unit = "kilobytes"
+samples = 5
+threshold = { statistic = "maximum", maximum = 131072, relative_regression = 0.25 }
+correctness = "same benchmark workload and release profile"
+
+[[benchmarks]]
+name = "process_cpu"
+metric = "ProcessCpu"
+owner = "release benchmark harness"
+hot_path = "release performance_baseline child user+system CPU"
+harness = "scripts/performance-benchmark.py"
+mode = "offline_process"
+unit = "milliseconds"
+samples = 5
+threshold = { statistic = "median", maximum = 5000, relative_regression = 0.30 }
+correctness = "same benchmark workload, release profile, and sample count"
+
+[[hot_paths]]
+name = "renderer"
+owner = "TUI renderer"
+modules = ["src/tui/render.rs", "src/tui/render_*.rs"]
+review = ["per-frame clone", "format allocation", "temporary Vec", "blocking I/O", "async lock"]
+
+[[hot_paths]]
+name = "market_data_processing"
+owner = "daemon service/cache/fanout"
+modules = ["src/daemon/service_market_data*.rs", "src/daemon/service_fanout.rs"]
+review = ["full payload clone", "lock duration", "event fanout", "cache projection"]
+
+[[hot_paths]]
+name = "ranking_calculation"
+owner = "daemon period-rank service and TUI presentation ordering"
+modules = ["src/tui/period_rank.rs", "src/daemon/service_us_industry.rs"]
+review = ["sort complexity", "repeated canonicalization", "collection allocation"]
+
+[[hot_paths]]
+name = "industry_calculation"
+owner = "daemon US industry service/monitor"
+modules = ["src/daemon/service_us_industry.rs", "src/daemon/us_industry_monitor.rs"]
+review = ["snapshot clone", "sort/rank pass", "cache reuse"]
+
+[[hot_paths]]
+name = "relative_strength_calculation"
+owner = "TUI relative-strength feature domain"
+modules = ["src/tui/relative_strength/calculator.rs", "src/tui/relative_strength/ingestion.rs"]
+review = ["history clone", "per-symbol allocation", "benchmark cache reuse"]
+
+[[hot_paths]]
+name = "ipc_serialization"
+owner = "IPC codec/client/session"
+modules = ["src/ipc/codec.rs", "src/ipc/frame.rs", "src/ipc/session.rs"]
+review = ["body allocation", "duplicate serialization", "frame bounds", "queue pressure"]
