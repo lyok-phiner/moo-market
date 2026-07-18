@@ -178,3 +178,7 @@ category = "Smoke"
 [[targets]]
 path = "tests/tui_theme_governance_tests.rs"
 category = "Integration"
+
+[[targets]]
+path = "tests/ipc_contract_governance_tests.rs"
+category = "Boundary"

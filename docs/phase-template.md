@@ -35,4 +35,15 @@ If a mandatory observed-directly item fails: status = BLOCKED, stop, and do not 
 - Isolation and cleanup strategy:
 - Focused and full-suite results:
 
+## IPC Contract Impact
+
+- Registry variants added/changed/removed:
+- Compatibility classification and version impact:
+- Request/response/event ownership impact:
+- Error-contract impact:
+- Representative encoded sizes before/after:
+- Event ordering/backpressure/recovery impact:
+- Duplicate DTO analysis:
+- Compatibility fixtures changed:
+
 ## Report

@@ -1,0 +1,506 @@
+registry_version = 1
+protocol_version = 1
+minimum_compatible_version = 1
+release_model = "coordinated"
+transport = "unix_stream"
+encoding = "json"
+envelope = "externally_tagged"
+max_frame_bytes = 16777216
+request_budget_bytes = 65536
+response_budget_bytes = 8388608
+event_budget_bytes = 2097152
+
+# Registry names must exactly match src/ipc/message.rs.
+
+[[requests]]
+name = "Subscribe"
+owner = "client"
+kind = "mutation"
+event_relationship = false
+
+[[requests]]
+name = "Unsubscribe"
+owner = "client"
+kind = "mutation"
+event_relationship = false
+
+[[requests]]
+name = "GetSnapshot"
+owner = "client"
+kind = "query"
+event_relationship = false
+
+[[requests]]
+name = "GetStatus"
+owner = "client"
+kind = "query"
+event_relationship = false
+
+[[requests]]
+name = "GetWatchlist"
+owner = "client"
+kind = "query"
+event_relationship = false
+
+[[requests]]
+name = "GetWatchlistView"
+owner = "client"
+kind = "query"
+event_relationship = false
+
+[[requests]]
+name = "GetSymbolView"
+owner = "client"
+kind = "query"
+event_relationship = false
+
+[[requests]]
+name = "GetOrderBookView"
+owner = "client"
+kind = "query"
+event_relationship = false
+
+[[requests]]
+name = "GetTickerView"
+owner = "client"
+kind = "query"
+event_relationship = false
+
+[[requests]]
+name = "GetCandlesView"
+owner = "client"
+kind = "query"
+event_relationship = false
+
+[[requests]]
+name = "EnsureRelativeStrengthK1m"
+owner = "client"
+kind = "mutation"
+event_relationship = true
+
+[[requests]]
+name = "GetTimelineView"
+owner = "client"
+kind = "query"
+event_relationship = false
+
+[[requests]]
+name = "EnsureSymbolFeeds"
+owner = "client"
+kind = "mutation"
+event_relationship = true
+
+[[requests]]
+name = "ReleaseSymbolFeeds"
+owner = "client"
+kind = "mutation"
+event_relationship = false
+
+[[requests]]
+name = "SubscribeEvents"
+owner = "client"
+kind = "query"
+event_relationship = true
+
+[[requests]]
+name = "RefreshWatchlist"
+owner = "client"
+kind = "mutation"
+event_relationship = false
+
+[[requests]]
+name = "AddToWatchlist"
+owner = "client"
+kind = "mutation"
+event_relationship = false
+
+[[requests]]
+name = "RemoveFromWatchlist"
+owner = "client"
+kind = "mutation"
+event_relationship = false
+
+[[requests]]
+name = "ListCustomGroups"
+owner = "client"
+kind = "query"
+event_relationship = false
+
+[[requests]]
+name = "GetCustomGroupSymbols"
+owner = "client"
+kind = "query"
+event_relationship = false
+
+[[requests]]
+name = "AddSymbolsToCustomGroup"
+owner = "client"
+kind = "mutation"
+event_relationship = false
+
+[[requests]]
+name = "RemoveSymbolsFromCustomGroup"
+owner = "client"
+kind = "mutation"
+event_relationship = false
+
+[[requests]]
+name = "SetCustomGroupSymbols"
+owner = "client"
+kind = "mutation"
+event_relationship = false
+
+[[requests]]
+name = "MoveWatchlistItem"
+owner = "client"
+kind = "mutation"
+event_relationship = false
+
+[[requests]]
+name = "GetMarketDataView"
+owner = "client"
+kind = "query"
+event_relationship = false
+
+[[requests]]
+name = "GetWatchlistMarketDataView"
+owner = "client"
+kind = "query"
+event_relationship = false
+
+[[requests]]
+name = "GetWatchlistGroups"
+owner = "client"
+kind = "query"
+event_relationship = false
+
+[[requests]]
+name = "GetWatchlistGroupsFromOpend"
+owner = "client"
+kind = "query"
+event_relationship = false
+
+[[requests]]
+name = "GetWatchlistSecurities"
+owner = "client"
+kind = "query"
+event_relationship = false
+
+[[requests]]
+name = "ModifyWatchlist"
+owner = "client"
+kind = "mutation"
+event_relationship = false
+
+[[requests]]
+name = "GetConfiguredWatchlistGroup"
+owner = "client"
+kind = "query"
+event_relationship = false
+
+[[requests]]
+name = "GetConfiguredWatchlistSecurities"
+owner = "client"
+kind = "query"
+event_relationship = false
+
+[[requests]]
+name = "ModifyConfiguredWatchlist"
+owner = "client"
+kind = "mutation"
+event_relationship = false
+
+[[requests]]
+name = "GetUsFiveMinuteGainers"
+owner = "client"
+kind = "query"
+event_relationship = false
+
+[[requests]]
+name = "GetUsIndustryMovers"
+owner = "client"
+kind = "query"
+event_relationship = false
+
+[[requests]]
+name = "GetIndustryDetail"
+owner = "client"
+kind = "query"
+event_relationship = false
+
+[[requests]]
+name = "GetMarketBreadth"
+owner = "client"
+kind = "query"
+event_relationship = false
+
+[[responses]]
+name = "SubscribeAck"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "SubscribeError"
+owner = "daemon"
+kind = "error"
+
+[[responses]]
+name = "UnsubscribeAck"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "UnsubscribeError"
+owner = "daemon"
+kind = "error"
+
+[[responses]]
+name = "EventsSubscribed"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "GetSnapshotResult"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "GetSnapshotError"
+owner = "daemon"
+kind = "error"
+
+[[responses]]
+name = "MarketDataSnapshot"
+owner = "daemon"
+kind = "legacy_push"
+
+[[responses]]
+name = "MarketDataUpdate"
+owner = "daemon"
+kind = "legacy_push"
+
+[[responses]]
+name = "Status"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "WatchlistSnapshot"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "WatchlistView"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "SymbolView"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "OrderBookView"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "TickerView"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "CandlesView"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "KlineHistory"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "KlineHistoryError"
+owner = "daemon"
+kind = "error"
+
+[[responses]]
+name = "TimelineView"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "MarketDataViewError"
+owner = "daemon"
+kind = "error"
+
+[[responses]]
+name = "SymbolFeedsAck"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "SymbolViewError"
+owner = "daemon"
+kind = "error"
+
+[[responses]]
+name = "RefreshWatchlistAck"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "WatchlistModifyAck"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "WatchlistError"
+owner = "daemon"
+kind = "error"
+
+[[responses]]
+name = "ConnectionError"
+owner = "daemon"
+kind = "error"
+
+[[responses]]
+name = "CustomGroups"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "CustomGroupSymbols"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "CustomGroupMutation"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "CustomGroupSet"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "WatchlistReordered"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "CustomGroupError"
+owner = "daemon"
+kind = "error"
+
+[[responses]]
+name = "MarketDataViewResult"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "WatchlistMarketDataViewResult"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "WatchlistGroupsResult"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "WatchlistGroups"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "WatchlistSecurities"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "WatchlistModified"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "ConfiguredWatchlistGroup"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "UsFiveMinuteGainersResult"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "UsIndustryDirectionalRankings"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "MarketBreadth"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "IndustryDetailResult"
+owner = "daemon"
+kind = "success"
+
+[[events]]
+name = "StatusChanged"
+owner = "daemon"
+delivery = "best_effort"
+persistence = "none"
+replay = "none"
+
+[[events]]
+name = "SymbolViewUpdated"
+owner = "daemon"
+delivery = "best_effort"
+persistence = "none"
+replay = "none"
+
+[[events]]
+name = "OrderBookViewUpdated"
+owner = "daemon"
+delivery = "best_effort"
+persistence = "none"
+replay = "none"
+
+[[events]]
+name = "TickerViewUpdated"
+owner = "daemon"
+delivery = "best_effort"
+persistence = "none"
+replay = "none"
+
+[[events]]
+name = "CandlesViewUpdated"
+owner = "daemon"
+delivery = "best_effort"
+persistence = "none"
+replay = "none"
+
+[[events]]
+name = "KlineUpdated"
+owner = "daemon"
+delivery = "best_effort"
+persistence = "none"
+replay = "none"
+
+[[events]]
+name = "TimelineViewUpdated"
+owner = "daemon"
+delivery = "best_effort"
+persistence = "none"
+replay = "none"
+
+[[events]]
+name = "Heartbeat"
+owner = "daemon"
+delivery = "best_effort"
+persistence = "none"
+replay = "none"

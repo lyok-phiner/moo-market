@@ -9,3 +9,30 @@ category = "fixture"
 owner_test = "daemon::rate_limit_state::integration::load_benchmark_config_with_overrides"
 purpose = "Configuration parsing and relative-strength benchmark override conversion."
 external_dependencies = []
+
+[[fixtures]]
+id = "ipc.get_status_v1"
+path = "ipc/get_status_v1.json"
+format = "json"
+category = "fixture"
+owner_test = "ipc_contract_governance_tests::version_one_fixtures_remain_decodable"
+purpose = "Protocol v1 GetStatus request compatibility fixture."
+external_dependencies = []
+
+[[fixtures]]
+id = "ipc.get_industry_detail_without_force_refresh_v1"
+path = "ipc/get_industry_detail_without_force_refresh_v1.json"
+format = "json"
+category = "fixture"
+owner_test = "ipc_contract_governance_tests::older_optional_field_fixture_uses_safe_default"
+purpose = "Backward-compatible decode of GetIndustryDetail before force_refresh existed."
+external_dependencies = []
+
+[[fixtures]]
+id = "ipc.heartbeat_event_v1"
+path = "ipc/heartbeat_event_v1.json"
+format = "json"
+category = "fixture"
+owner_test = "ipc_contract_governance_tests::event_schema_fixtures_remain_stable"
+purpose = "Protocol v1 heartbeat event compatibility fixture."
+external_dependencies = []

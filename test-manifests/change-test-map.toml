@@ -20,9 +20,9 @@ requires_full_regression = false
 reason = "TUI IPC lifecycle and request-correlation changes cross process boundaries."
 
 [[rules]]
-paths = ["src/ipc/handlers_kline.rs", "src/ipc/message.rs"]
-focused_tests = ["ipc_tests", "daemon_tests"]
-component_tests = ["daemon_tests", "frame_codec_tests"]
+paths = ["src/ipc/handlers_kline.rs", "src/ipc/message.rs", "src/ipc/codec.rs", "src/ipc/frame.rs", "src/ipc/session.rs", "docs/ipc_contract_governance.md", "docs/ipc_contract_registry.toml", "tests/fixtures/ipc/**"]
+focused_tests = ["ipc_contract_governance_tests", "ipc_tests", "daemon_tests"]
+component_tests = ["daemon_tests", "frame_codec_tests", "daemon_tui_boundary_governance_tests"]
 integration_tests = ["ipc_tests", "tui_live_lifecycle_tests"]
 requires_live = true
 live_profile = "benchmark-history-qqq-request"

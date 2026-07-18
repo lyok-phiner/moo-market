@@ -86,6 +86,13 @@ Test fixtures and isolation:
 - every integration test target is categorized in `tests/test_category_registry.toml`;
 - `cargo test` must not require network, OpenD, credentials, user environment, or historical artifacts.
 
+IPC contract changes:
+
+- update `docs/ipc_contract_registry.toml` for every request/response/event variant change;
+- classify compatibility and version impact under `docs/ipc_contract_governance.md`;
+- preserve or add immutable JSON fixtures under `tests/fixtures/ipc/`;
+- report encoded-size, error-contract, event-stream, and duplicate-DTO impact.
+
 If touching daemon architecture, also ensure relevant guard tests exist or are updated, especially:
 
 - no GUI files/dependencies
