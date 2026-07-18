@@ -296,16 +296,9 @@ fn entry_from_snapshot(
     if !quote.plate_valid {
         return None;
     }
-    let last = quote.last_price?;
-    let previous = quote.prev_close_price?;
-    if !last.is_finite() || !previous.is_finite() || previous <= 0.0 {
-        return None;
-    }
-    let change_value = last - previous;
-    let change_rate = change_value / previous * 100.0;
-    if !change_rate.is_finite() {
-        return None;
-    }
+    let last = quote.usable_last_price()?;
+    let change_value = quote.change()?;
+    let change_rate = quote.change_percent()?;
     Some(IndustryMonitorEntry {
         plate: snapshot.security.clone(),
         plate_name: names.get(&snapshot.security)?.clone(),

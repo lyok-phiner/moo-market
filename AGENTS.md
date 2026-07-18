@@ -93,6 +93,13 @@ IPC contract changes:
 - preserve or add immutable JSON fixtures under `tests/fixtures/ipc/`;
 - report encoded-size, error-contract, event-stream, and duplicate-DTO impact.
 
+Domain model changes:
+
+- update `docs/domain_model_registry.toml` for public API models or registered domain services;
+- keep each business rule under one owner according to `docs/domain_model_governance.md`;
+- do not place business calculations in IPC DTOs or renderer modules;
+- classify identity, validation, ordering, units, calculation, and serialized compatibility impact.
+
 If touching daemon architecture, also ensure relevant guard tests exist or are updated, especially:
 
 - no GUI files/dependencies

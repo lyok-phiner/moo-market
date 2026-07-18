@@ -63,18 +63,12 @@ impl DaemonService {
                 Some(q) => q,
                 None => continue,
             };
-            let last = match quote.last_price {
-                Some(price) if price > 0.0 => price,
-                _ => continue,
-            };
-            let prev = match quote.prev_close_price {
-                Some(price) if price > 0.0 => price,
-                _ => continue,
-            };
-            let cr = (last - prev) / prev * 100.0;
-            if !cr.is_finite() {
+            let Some(last) = quote.usable_last_price() else {
                 continue;
-            }
+            };
+            let Some(cr) = quote.change_percent() else {
+                continue;
+            };
             if cr > 0.0 {
                 up += 1;
             } else if cr < 0.0 {

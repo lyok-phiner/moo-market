@@ -182,3 +182,7 @@ category = "Integration"
 [[targets]]
 path = "tests/ipc_contract_governance_tests.rs"
 category = "Boundary"
+
+[[targets]]
+path = "tests/domain_model_governance_tests.rs"
+category = "Governance"

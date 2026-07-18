@@ -357,12 +357,8 @@ fn quote_view(quote: &BasicQuote) -> QuoteView {
         prev_close_price: display_f64(quote.last_close_price),
         volume: Some(quote.volume),
         turnover: display_f64(quote.turnover),
-        change: display_f64(quote.cur_price - quote.last_close_price),
-        change_rate: if quote.last_close_price == 0.0 {
-            None
-        } else {
-            display_f64((quote.cur_price - quote.last_close_price) / quote.last_close_price * 100.0)
-        },
+        change: display_f64(quote.change()),
+        change_rate: quote.change_percent().and_then(display_f64),
         update_time: quote.update_time.clone(),
     }
 }

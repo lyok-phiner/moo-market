@@ -24,6 +24,29 @@ pub struct MarketSnapshotQuote {
     pub plate_equal_count: Option<u64>,
 }
 
+impl MarketSnapshotQuote {
+    pub fn usable_last_price(&self) -> Option<f64> {
+        self.last_price
+            .filter(|value| value.is_finite() && *value > 0.0)
+    }
+
+    pub fn change(&self) -> Option<f64> {
+        let last = self.usable_last_price()?;
+        let previous = self
+            .prev_close_price
+            .filter(|value| value.is_finite() && *value > 0.0)?;
+        Some(last - previous)
+    }
+
+    pub fn change_percent(&self) -> Option<f64> {
+        let previous = self
+            .prev_close_price
+            .filter(|value| value.is_finite() && *value > 0.0)?;
+        let value = self.change()? / previous * 100.0;
+        value.is_finite().then_some(value)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct GetMarketSnapshotResult {
     pub security: Security,

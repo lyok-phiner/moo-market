@@ -46,4 +46,15 @@ If a mandatory observed-directly item fails: status = BLOCKED, stop, and do not 
 - Duplicate DTO analysis:
 - Compatibility fixtures changed:
 
+## Domain Model Impact
+
+- Models/services added, changed, or removed:
+- Model class and single business-rule owner:
+- Invariant/validation/identity/ordering impact:
+- DTO/IPC compatibility impact:
+- Duplicate logic removed or introduced:
+- Renderer/calculation boundary impact:
+- Migration and fixture impact:
+- Domain tests added/changed:
+
 ## Report

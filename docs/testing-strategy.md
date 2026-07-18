@@ -4,7 +4,7 @@
 
 Use the smallest auditable test tier that proves the change, while retaining explicit full-regression triggers. Selection is data-driven by `test-manifests/change-test-map.toml` and optional phase manifests in `test-manifests/phases/`.
 
-Fixture layout, `FixtureLoader`, test isolation, and the mandatory Unit / Integration / Governance / Architecture / Performance / Boundary / Fixture / Smoke categories are governed by `docs/test_infrastructure_governance.md`, `tests/fixture_registry.toml`, and `tests/test_category_registry.toml`. IPC compatibility fixtures and contract changes additionally follow `docs/ipc_contract_governance.md` and `docs/ipc_contract_registry.toml`.
+Fixture layout, `FixtureLoader`, test isolation, and the mandatory Unit / Integration / Governance / Architecture / Performance / Boundary / Fixture / Smoke categories are governed by `docs/test_infrastructure_governance.md`, `tests/fixture_registry.toml`, and `tests/test_category_registry.toml`. IPC compatibility fixtures and contract changes additionally follow `docs/ipc_contract_governance.md` and `docs/ipc_contract_registry.toml`. Domain model and shared-calculation changes follow `docs/domain_model_governance.md` and `docs/domain_model_registry.toml`.
 
 ## Tiers
 
