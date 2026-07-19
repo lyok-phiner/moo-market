@@ -115,7 +115,7 @@ correctness = "same benchmark workload, release profile, and sample count"
 name = "renderer"
 owner = "TUI renderer"
 modules = ["src/tui/render.rs", "src/tui/render_*.rs"]
-review = ["per-frame clone", "format allocation", "temporary Vec", "blocking I/O", "async lock"]
+review = ["per-frame clone", "format allocation", "temporary Vec", "blocking I/O", "async lock", "constant-time market breadth RGB interpolation"]
 
 [[hot_paths]]
 name = "market_data_processing"

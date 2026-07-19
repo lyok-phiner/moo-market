@@ -141,17 +141,6 @@ pub struct RangePercentage {
     pub percentage: Option<f64>,
 }
 
-/// Magnitude level for color/ladder selection.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BreadthIntensity {
-    Neutral,
-    Level1,
-    Level2,
-    Level3,
-    Level4,
-    Unknown,
-}
-
 /// Calculate percentages for all ranges from a snapshot.
 /// Returns `None` for percentage when total_count is 0.
 pub fn calculate_percentages(snapshot: &MarketBreadthSnapshot) -> Vec<RangePercentage> {

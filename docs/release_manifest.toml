@@ -113,6 +113,11 @@ role = "performance measurement and regression policy"
 required = true
 
 [[package_files]]
+path = "docs/market-breadth-color-scaling.svg"
+role = "before/after visual evidence for continuous market breadth heat colors"
+required = true
+
+[[package_files]]
 path = "docs/performance_benchmark_registry.toml"
 role = "benchmark, threshold, and hot-path inventory"
 required = true
@@ -307,6 +312,11 @@ required = true
 [[gates]]
 name = "release_build_dependency_optimization"
 command = "cargo test --test release_build_dependency_optimization_tests --locked"
+required = true
+
+[[gates]]
+name = "market_breadth_color_scaling"
+command = "cargo test --test market_breadth_color_scaling_tests --locked"
 required = true
 
 [[gates]]

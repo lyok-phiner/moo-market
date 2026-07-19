@@ -7,8 +7,7 @@ use ratatui::{
 };
 
 use crate::tui::market_breadth::{
-    calculate_percentages, format_title, BreadthIntensity, MarketBreadthState,
-    MarketBreadthWorkflow,
+    calculate_percentages, format_title, MarketBreadthState, MarketBreadthWorkflow,
 };
 use crate::tui::theme::TuiTheme;
 use crate::tui::theme::{BorderRole, StatusRole, TextRole};
@@ -26,45 +25,33 @@ pub const BREADTH_PERCENT_WIDTH: u16 = 18;
 const PERCENT_WIDTH: usize = 7;
 const FULL_BLOCK: char = '█';
 
-pub(super) fn range_intensity(range: &crate::RiseFallRange) -> BreadthIntensity {
+pub const BREADTH_COLOR_SCALE_LIMIT_PERCENT: f64 = 10.0;
+
+pub(super) fn range_signed_magnitude(range: &crate::RiseFallRange) -> Option<f64> {
     match range.range_type {
-        RiseFallDistributionType::RiseLimit
-        | RiseFallDistributionType::FallLimit
-        | RiseFallDistributionType::PositiveInfinity
-        | RiseFallDistributionType::NegativeInfinity => BreadthIntensity::Level4,
-        RiseFallDistributionType::Unknown => BreadthIntensity::Unknown,
-        RiseFallDistributionType::NormalRange
-            if range.left_border == Some(0) && range.right_border == Some(0) =>
-        {
-            BreadthIntensity::Neutral
-        }
+        RiseFallDistributionType::RiseLimit => Some(BREADTH_COLOR_SCALE_LIMIT_PERCENT),
+        RiseFallDistributionType::FallLimit => Some(-BREADTH_COLOR_SCALE_LIMIT_PERCENT),
+        RiseFallDistributionType::PositiveInfinity => Some(BREADTH_COLOR_SCALE_LIMIT_PERCENT),
+        RiseFallDistributionType::NegativeInfinity => Some(-BREADTH_COLOR_SCALE_LIMIT_PERCENT),
+        RiseFallDistributionType::Unknown => None,
         RiseFallDistributionType::NormalRange => {
-            let magnitude = range
-                .left_border
-                .into_iter()
-                .chain(range.right_border)
-                .map(i32::unsigned_abs)
-                .max()
-                .unwrap_or(0);
-            match magnitude {
-                0..=3 => BreadthIntensity::Level1,
-                4..=5 => BreadthIntensity::Level2,
-                6..=7 => BreadthIntensity::Level3,
-                _ => BreadthIntensity::Level4,
-            }
+            let left = range.left_border? as f64;
+            let right = range.right_border? as f64;
+            Some(if left == 0.0 && right == 0.0 {
+                0.0
+            } else if left >= 0.0 && right >= 0.0 {
+                left.max(right)
+            } else if left <= 0.0 && right <= 0.0 {
+                left.min(right)
+            } else {
+                (left + right) / 2.0
+            })
         }
     }
 }
 
 pub(super) fn range_style(theme: &TuiTheme, range: &crate::RiseFallRange) -> Style {
-    let is_positive = matches!(
-        range.range_type,
-        RiseFallDistributionType::RiseLimit
-            | RiseFallDistributionType::PositiveInfinity
-            | RiseFallDistributionType::NormalRange
-    ) && (range.left_border.is_some_and(|v| v > 0)
-        || range.right_border.is_some_and(|v| v > 0));
-    theme.breadth_style(range_intensity(range), is_positive)
+    theme.breadth_style(range_signed_magnitude(range))
 }
 
 /// Compute the total rendered eighth-cells on the shared total-market scale.

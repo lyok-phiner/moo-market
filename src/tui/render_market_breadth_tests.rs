@@ -5,9 +5,7 @@ use ratatui::{backend::TestBackend, style::Modifier, Terminal};
 
 use crate::{
     tui::{
-        market_breadth::{
-            calculate_percentages, BreadthIntensity, MarketBreadthState, MarketBreadthWorkflow,
-        },
+        market_breadth::{calculate_percentages, MarketBreadthState, MarketBreadthWorkflow},
         theme::TuiTheme,
     },
     Market, MarketBreadthSnapshot, RiseFallDistributionType, RiseFallRange, Security,
@@ -293,37 +291,19 @@ fn percentage_hidden_when_narrow() {
 }
 
 #[test]
-fn intensity_levels_are_stable_and_independent_of_population() {
+fn signed_magnitude_is_continuous_and_independent_of_population() {
     let cases = [
         (
             range(RiseFallDistributionType::NormalRange, Some(0), Some(3), 1),
-            BreadthIntensity::Level1,
+            Some(3.0),
         ),
         (
             range(RiseFallDistributionType::NormalRange, Some(3), Some(5), 99),
-            BreadthIntensity::Level2,
+            Some(5.0),
         ),
         (
-            range(
-                RiseFallDistributionType::NormalRange,
-                Some(5),
-                Some(7),
-                1_000,
-            ),
-            BreadthIntensity::Level3,
-        ),
-        (
-            range(RiseFallDistributionType::PositiveInfinity, Some(7), None, 0),
-            BreadthIntensity::Level4,
-        ),
-        (
-            range(
-                RiseFallDistributionType::NormalRange,
-                Some(-3),
-                Some(0),
-                1_000,
-            ),
-            BreadthIntensity::Level1,
+            range(RiseFallDistributionType::NormalRange, Some(-3), Some(0), 1),
+            Some(-3.0),
         ),
         (
             range(
@@ -332,53 +312,111 @@ fn intensity_levels_are_stable_and_independent_of_population() {
                 Some(-3),
                 99,
             ),
-            BreadthIntensity::Level2,
+            Some(-5.0),
         ),
         (
-            range(RiseFallDistributionType::NormalRange, Some(-7), Some(-5), 1),
-            BreadthIntensity::Level3,
+            range(RiseFallDistributionType::NormalRange, Some(0), Some(0), 1),
+            Some(0.0),
         ),
         (
-            range(
-                RiseFallDistributionType::NegativeInfinity,
-                None,
-                Some(-7),
-                0,
-            ),
-            BreadthIntensity::Level4,
+            range(RiseFallDistributionType::RiseLimit, None, None, 1),
+            Some(BREADTH_COLOR_SCALE_LIMIT_PERCENT),
+        ),
+        (
+            range(RiseFallDistributionType::FallLimit, None, None, 1),
+            Some(-BREADTH_COLOR_SCALE_LIMIT_PERCENT),
+        ),
+        (
+            range(RiseFallDistributionType::Unknown, None, None, 1),
+            None,
         ),
     ];
     for (bucket, expected) in cases {
-        assert_eq!(range_intensity(&bucket), expected);
+        assert_eq!(range_signed_magnitude(&bucket), expected);
         let mut different_count = bucket.clone();
         different_count.stock_count = u64::MAX;
-        assert_eq!(range_intensity(&different_count), expected);
+        assert_eq!(range_signed_magnitude(&different_count), expected);
     }
+}
+
+fn rgb(color: ratatui::style::Color) -> (u8, u8, u8) {
+    let ratatui::style::Color::Rgb(red, green, blue) = color else {
+        panic!("expected RGB color, got {color:?}")
+    };
+    (red, green, blue)
+}
+
+fn distance(left: ratatui::style::Color, right: ratatui::style::Color) -> u32 {
+    let (lr, lg, lb) = rgb(left);
+    let (rr, rg, rb) = rgb(right);
+    lr.abs_diff(rr) as u32 + lg.abs_diff(rg) as u32 + lb.abs_diff(rb) as u32
+}
+
+#[test]
+fn continuous_color_interpolation_tracks_magnitude_without_buckets() {
+    let theme = test_theme();
+    let style = |value| theme.breadth_style(Some(value)).fg.unwrap();
+    assert_eq!(style(0.0), theme.breadth_neutral);
     assert_eq!(
-        range_intensity(&range(
-            RiseFallDistributionType::NormalRange,
-            Some(0),
-            Some(0),
-            1
-        )),
-        BreadthIntensity::Neutral
+        style(BREADTH_COLOR_SCALE_LIMIT_PERCENT),
+        theme.breadth_positive
     );
     assert_eq!(
-        range_intensity(&range(RiseFallDistributionType::RiseLimit, None, None, 1)),
-        BreadthIntensity::Level4
+        style(-BREADTH_COLOR_SCALE_LIMIT_PERCENT),
+        theme.breadth_negative
     );
+    assert_eq!(style(50.0), theme.breadth_positive, "positive values clamp");
     assert_eq!(
-        range_intensity(&range(RiseFallDistributionType::FallLimit, None, None, 1)),
-        BreadthIntensity::Level4
+        style(-50.0),
+        theme.breadth_negative,
+        "negative values clamp"
     );
-    assert_eq!(
-        range_intensity(&range(RiseFallDistributionType::Unknown, None, None, 1)),
-        BreadthIntensity::Unknown
+
+    let positive_small = style(0.5);
+    let positive_medium = style(5.0);
+    let negative_small = style(-0.5);
+    let negative_medium = style(-5.0);
+    assert!(
+        distance(theme.breadth_neutral, positive_small)
+            < distance(theme.breadth_neutral, positive_medium)
+    );
+    assert!(
+        distance(theme.breadth_neutral, positive_medium)
+            < distance(theme.breadth_neutral, theme.breadth_positive)
+    );
+    assert!(
+        distance(theme.breadth_neutral, negative_small)
+            < distance(theme.breadth_neutral, negative_medium)
+    );
+    assert!(
+        distance(theme.breadth_neutral, negative_medium)
+            < distance(theme.breadth_neutral, theme.breadth_negative)
+    );
+    assert_ne!(
+        style(1.0),
+        style(1.1),
+        "adjacent values must not use fixed buckets"
     );
 }
 
 #[test]
-fn exact_style_mapping_increases_with_magnitude() {
+fn neutral_is_near_white_and_direction_endpoints_are_deep() {
+    let theme = test_theme();
+    let (nr, ng, nb) = rgb(theme.breadth_neutral);
+    assert!(nr >= 230 && ng >= 230 && nb >= 230);
+    let (pr, pg, pb) = rgb(theme.breadth_positive);
+    let (rr, rg, rb) = rgb(theme.breadth_negative);
+    assert!(
+        pg > pr && pg > pb,
+        "positive endpoint must be green-dominant"
+    );
+    assert!(rr > rg && rr > rb, "negative endpoint must be red-dominant");
+    assert!(distance(theme.breadth_neutral, theme.breadth_positive) > 300);
+    assert!(distance(theme.breadth_neutral, theme.breadth_negative) > 300);
+}
+
+#[test]
+fn range_styles_use_signed_range_magnitude() {
     let theme = test_theme();
     let style = |left, right| {
         range_style(
@@ -386,92 +424,18 @@ fn exact_style_mapping_increases_with_magnitude() {
             &range(RiseFallDistributionType::NormalRange, left, right, 1),
         )
     };
-    assert_eq!(
-        style(Some(0), Some(3)),
-        theme.breadth_style(BreadthIntensity::Level1, true)
-    );
-    assert_eq!(
-        style(Some(3), Some(5)),
-        theme.breadth_style(BreadthIntensity::Level2, true)
-    );
-    assert_eq!(
-        style(Some(5), Some(7)),
-        theme.breadth_style(BreadthIntensity::Level3, true)
-    );
+    assert_eq!(style(Some(0), Some(0)), theme.breadth_style(Some(0.0)));
+    assert_eq!(style(Some(0), Some(3)), theme.breadth_style(Some(3.0)));
+    assert_eq!(style(Some(3), Some(5)), theme.breadth_style(Some(5.0)));
+    assert_eq!(style(Some(-3), Some(0)), theme.breadth_style(Some(-3.0)));
+    assert_eq!(style(Some(-5), Some(-3)), theme.breadth_style(Some(-5.0)));
     assert_eq!(
         range_style(
             theme,
-            &range(RiseFallDistributionType::PositiveInfinity, Some(7), None, 1)
+            &range(RiseFallDistributionType::Unknown, None, None, 1)
         ),
-        theme.breadth_style(BreadthIntensity::Level4, true)
+        theme.breadth_style(None)
     );
-    assert_eq!(
-        style(Some(-3), Some(0)),
-        theme.breadth_style(BreadthIntensity::Level1, false)
-    );
-    assert_eq!(
-        style(Some(-5), Some(-3)),
-        theme.breadth_style(BreadthIntensity::Level2, false)
-    );
-    assert_eq!(
-        style(Some(-7), Some(-5)),
-        theme.breadth_style(BreadthIntensity::Level3, false)
-    );
-}
-
-#[test]
-fn accepted_palette_has_deterministic_distinct_ladder_values() {
-    let theme = crate::tui::theme::active_theme();
-    assert_eq!(theme.positive_levels.len(), 4);
-    assert_eq!(theme.negative_levels.len(), 4);
-    assert!(theme
-        .positive_levels
-        .windows(2)
-        .all(|pair| pair[0] != pair[1]));
-    assert!(theme
-        .negative_levels
-        .windows(2)
-        .all(|pair| pair[0] != pair[1]));
-}
-
-#[test]
-fn positive_levels_4_3_2_1_are_all_distinct() {
-    let theme = test_theme();
-    let colors = theme.positive_levels;
-    assert_ne!(colors[0], colors[1]);
-    assert_ne!(colors[1], colors[2]);
-    assert_ne!(colors[2], colors[3]);
-}
-
-#[test]
-fn negative_levels_4_3_2_1_are_all_distinct() {
-    let theme = test_theme();
-    let colors = theme.negative_levels;
-    assert_ne!(colors[0], colors[1]);
-    assert_ne!(colors[1], colors[2]);
-    assert_ne!(colors[2], colors[3]);
-}
-
-#[test]
-fn all_themes_have_distinct_positive_and_negative_ladders() {
-    for theme in [crate::tui::theme::active_theme()] {
-        for i in 0..3 {
-            assert_ne!(
-                theme.positive_levels[i],
-                theme.positive_levels[i + 1],
-                "{} positive_levels[{i}] == positive_levels[{}]",
-                theme.name,
-                i + 1
-            );
-            assert_ne!(
-                theme.negative_levels[i],
-                theme.negative_levels[i + 1],
-                "{} negative_levels[{i}] == negative_levels[{}]",
-                theme.name,
-                i + 1
-            );
-        }
-    }
 }
 
 #[test]
@@ -509,9 +473,9 @@ fn fractional_bar_uses_the_same_semantic_style_as_its_row() {
         assert_eq!(line.spans[0].style, line.spans[1].style);
     }
     let theme = test_theme();
-    assert_eq!(lines[0].spans[0].style.fg, Some(theme.positive_levels[3]));
-    assert_eq!(lines[1].spans[0].style.fg, Some(theme.muted_text));
-    assert_eq!(lines[2].spans[0].style.fg, Some(theme.negative_levels[3]));
+    assert_eq!(lines[0].spans[0].style.fg, Some(theme.breadth_positive));
+    assert_eq!(lines[1].spans[0].style.fg, Some(theme.breadth_neutral));
+    assert_eq!(lines[2].spans[0].style.fg, Some(theme.breadth_negative));
 }
 
 fn rendered_terminal(
@@ -565,7 +529,7 @@ fn no_market_breadth_cell_has_underline_decoration() {
 }
 
 #[test]
-fn rendered_cells_use_distinct_ladder_colors_without_modifiers() {
+fn rendered_cells_use_continuous_gradient_colors_without_modifiers() {
     let workflow = MarketBreadthWorkflow {
         state: MarketBreadthState::Ready(sample_snapshot()),
         received_at_label: "10:14:43".into(),
@@ -585,29 +549,27 @@ fn rendered_cells_use_distinct_ladder_colors_without_modifiers() {
     }
 
     let theme = test_theme();
-    // Positive Level 4 (>+7%) at (1,1) uses positive_levels[3].
-    let level4_pos = cell(1, 1);
-    assert_eq!(level4_pos.fg, Some(theme.positive_levels[3]));
+    // Positive infinity clamps to the deep positive endpoint.
+    let deep_positive = cell(1, 1);
+    assert_eq!(deep_positive.fg, Some(theme.breadth_positive));
 
-    // Positive Level 3 (+5~+7%) at (1,2) uses positive_levels[2].
-    let level3_pos = cell(1, 2);
-    assert_eq!(level3_pos.fg, Some(theme.positive_levels[2]));
-    assert_ne!(level4_pos, level3_pos);
+    // +5~+7% uses its continuous signed magnitude and remains lighter.
+    let medium_positive = cell(1, 2);
+    assert_eq!(medium_positive.fg, theme.breadth_style(Some(7.0)).fg);
+    assert_ne!(deep_positive, medium_positive);
 
-    // Neutral (0%) uses the theme's muted text.
+    // Exactly zero is near-white neutral.
     let neutral_cell = cell(1, 3);
-    assert_eq!(neutral_cell.fg, Some(theme.muted_text));
-    assert_ne!(level4_pos, neutral_cell);
+    assert_eq!(neutral_cell.fg, Some(theme.breadth_neutral));
+    assert_ne!(deep_positive, neutral_cell);
 
-    // Negative Level 4 (<-7%) at (1,5) uses negative_levels[3].
-    let level4_neg = cell(1, 5);
-    assert_eq!(level4_neg.fg, Some(theme.negative_levels[3]));
-    assert_ne!(level4_pos.fg, level4_neg.fg);
-
-    // Negative Level 3 (-7~-5%) at (1,4) uses negative_levels[2].
-    let level3_neg = cell(1, 4);
-    assert_eq!(level3_neg.fg, Some(theme.negative_levels[2]));
-    assert_ne!(level4_neg, level3_neg);
+    // -7~-5% is a medium negative; negative infinity is the endpoint.
+    let medium_negative = cell(1, 4);
+    assert_eq!(medium_negative.fg, theme.breadth_style(Some(-7.0)).fg);
+    let deep_negative = cell(1, 5);
+    assert_eq!(deep_negative.fg, Some(theme.breadth_negative));
+    assert_ne!(medium_negative, deep_negative);
+    assert_ne!(deep_positive.fg, deep_negative.fg);
 }
 
 #[test]
@@ -718,7 +680,7 @@ fn negative_zero_positive_colors_correct() {
         right_border: None,
         stock_count: 1,
     };
-    assert_eq!(range_style(theme, &neg).fg, Some(theme.negative_levels[3]));
-    assert_eq!(range_style(theme, &zero).fg, Some(theme.muted_text));
-    assert_eq!(range_style(theme, &pos).fg, Some(theme.positive_levels[3]));
+    assert_eq!(range_style(theme, &neg).fg, Some(theme.breadth_negative));
+    assert_eq!(range_style(theme, &zero).fg, Some(theme.breadth_neutral));
+    assert_eq!(range_style(theme, &pos).fg, Some(theme.breadth_positive));
 }

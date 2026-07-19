@@ -71,8 +71,14 @@ fn dependency_graph_comparison_matches_executable_dependency_registry() {
             Some(actual_sccs)
         );
     }
+    let latest = modularity
+        .get("phase_034_after")
+        .or_else(|| modularity.get("phase_030_after"))
+        .or_else(|| modularity.get("phase_025_after"))
+        .or_else(|| modularity.get("phase_023_after"))
+        .unwrap_or(&modularity["phase_021_after"]);
     assert_eq!(
-        modularity["phase_030_after"]["external_dependencies"].as_integer(),
+        latest["external_dependencies"].as_integer(),
         Some(actual_external)
     );
     assert!(modularity["phase_021_after"]["change"]
@@ -107,7 +113,9 @@ fn oversized_module_inventory_is_complete_owned_and_non_growing() {
         .collect();
     assert_eq!(registered, actual);
     let latest = modularity
-        .get("phase_025_after")
+        .get("phase_034_after")
+        .or_else(|| modularity.get("phase_030_after"))
+        .or_else(|| modularity.get("phase_025_after"))
         .or_else(|| modularity.get("phase_023_after"))
         .unwrap_or(&modularity["phase_021_after"]);
     assert_eq!(
@@ -162,7 +170,13 @@ fn module_owners_and_scc_members_remain_consistent_across_registries() {
         .iter()
         .map(|value| value.as_str().unwrap())
         .collect();
-    let after_members: BTreeSet<_> = modularity["phase_021_after"]["known_scc_members"]
+    let latest = modularity
+        .get("phase_034_after")
+        .or_else(|| modularity.get("phase_030_after"))
+        .or_else(|| modularity.get("phase_025_after"))
+        .or_else(|| modularity.get("phase_023_after"))
+        .unwrap_or(&modularity["phase_021_after"]);
+    let after_members: BTreeSet<_> = latest["known_scc_members"]
         .as_array()
         .unwrap()
         .iter()

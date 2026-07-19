@@ -52,6 +52,16 @@ oversized_production_files = 16
 change = "replace release-time protobuf code generation with checksum-governed committed generated Rust and narrow TOML to parsing"
 rollback = "restore prost-build and release-time generation, restore TOML default features, and remove committed generated Rust"
 
+[phase_034_after]
+dependency_edges = 27
+allowed_cross_layer_exceptions = 3
+known_sccs = 1
+known_scc_members = ["daemon", "ipc_contract"]
+external_dependencies = 12
+oversized_production_files = 15
+change = "continuous market breadth color interpolation reduced render_market_breadth.rs and dropped market_breadth.rs below the oversized threshold"
+rollback = "restore the discrete BreadthIntensity ladders"
+
 [[completed_modularizations]]
 path = "src/ipc/handlers.rs"
 owner = "IPC runtime maintainers"
@@ -200,15 +210,6 @@ baseline_lines = 410
 cap_lines = 422
 risk = "medium: public facade and adapter normalization"
 disposition = "extract protocol-family private adapters only when facade remains stable"
-
-[[oversized_modules]]
-path = "src/tui/market_breadth.rs"
-owner = "TUI application maintainers"
-responsibility = "market-breadth presentation workflow and state"
-baseline_lines = 407
-cap_lines = 422
-risk = "medium: TUI feature workflow"
-disposition = "separate state model from IPC workflow only if owner and behavior remain clear"
 
 [[oversized_modules]]
 path = "src/daemon/lifecycle_config.rs"

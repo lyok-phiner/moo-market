@@ -729,8 +729,8 @@ rules = "resolve; validate; plan; identity"
 name = "MarketBreadthPresentationDerivation"
 class = "PresentationService"
 owner = "TUI breadth feature"
-module = "src/tui/market_breadth.rs"
-rules = "percentage and label derivation only"
+module = "src/tui/market_breadth.rs and src/tui/render_market_breadth.rs"
+rules = "percentage/label derivation and presentation-only continuous range-magnitude color scaling"
 
 [[services]]
 name = "PeriodRankMovementDerivation"

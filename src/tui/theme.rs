@@ -1,6 +1,6 @@
 use ratatui::style::{Color, Modifier, Style};
 
-use crate::tui::{market_breadth::BreadthIntensity, price_flash::PriceFlashDirection};
+use crate::tui::price_flash::PriceFlashDirection;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SurfaceRole {
@@ -59,8 +59,9 @@ pub struct TuiTheme {
     pub positive: Color,
     pub negative: Color,
     pub warning: Color,
-    pub positive_levels: [Color; 4],
-    pub negative_levels: [Color; 4],
+    pub breadth_neutral: Color,
+    pub breadth_positive: Color,
+    pub breadth_negative: Color,
 }
 
 /// The single active terminal-black palette.
@@ -84,18 +85,9 @@ pub const FABLE: TuiTheme = TuiTheme {
     positive: Color::LightGreen,
     negative: Color::LightRed,
     warning: Color::Yellow,
-    positive_levels: [
-        Color::Rgb(0, 72, 0),
-        Color::DarkGray,
-        Color::Green,
-        Color::LightGreen,
-    ],
-    negative_levels: [
-        Color::Rgb(72, 0, 0),
-        Color::DarkGray,
-        Color::Red,
-        Color::LightRed,
-    ],
+    breadth_neutral: Color::Rgb(238, 240, 242),
+    breadth_positive: Color::Rgb(0, 132, 78),
+    breadth_negative: Color::Rgb(196, 44, 62),
 };
 
 pub const ACTIVE_PALETTE_COUNT: usize = 1;
@@ -176,21 +168,21 @@ impl TuiTheme {
         }
     }
 
-    pub fn breadth_style(&self, intensity: BreadthIntensity, is_positive: bool) -> Style {
-        let color = match intensity {
-            BreadthIntensity::Level1 => self.level_color(0, is_positive),
-            BreadthIntensity::Level2 => self.level_color(1, is_positive),
-            BreadthIntensity::Level3 => self.level_color(2, is_positive),
-            BreadthIntensity::Level4 => self.level_color(3, is_positive),
-            BreadthIntensity::Neutral => self.muted_text,
-            BreadthIntensity::Unknown => self.border,
+    pub fn breadth_style(&self, signed_magnitude: Option<f64>) -> Style {
+        let Some(value) = signed_magnitude.filter(|value| value.is_finite()) else {
+            return self
+                .foreground_style(self.border)
+                .add_modifier(Modifier::ITALIC);
         };
-        let style = self.foreground_style(color);
-        if intensity == BreadthIntensity::Unknown {
-            style.add_modifier(Modifier::ITALIC)
+        let intensity = (value.abs() / 10.0).clamp(0.0, 1.0);
+        let endpoint = if value > 0.0 {
+            self.breadth_positive
+        } else if value < 0.0 {
+            self.breadth_negative
         } else {
-            style
-        }
+            self.breadth_neutral
+        };
+        self.foreground_style(interpolate_rgb(self.breadth_neutral, endpoint, intensity))
     }
 
     pub fn price_flash_style(&self, value: &str, flash: Option<PriceFlashDirection>) -> Style {
@@ -226,12 +218,14 @@ impl TuiTheme {
     fn foreground_style(&self, color: Color) -> Style {
         Style::default().fg(color).bg(self.surface)
     }
+}
 
-    fn level_color(&self, index: usize, is_positive: bool) -> Color {
-        if is_positive {
-            self.positive_levels[index]
-        } else {
-            self.negative_levels[index]
-        }
-    }
+fn interpolate_rgb(start: Color, end: Color, amount: f64) -> Color {
+    let (Color::Rgb(sr, sg, sb), Color::Rgb(er, eg, eb)) = (start, end) else {
+        return end;
+    };
+    let channel = |from: u8, to: u8| {
+        (from as f64 + (to as f64 - from as f64) * amount.clamp(0.0, 1.0)).round() as u8
+    };
+    Color::Rgb(channel(sr, er), channel(sg, eg), channel(sb, eb))
 }

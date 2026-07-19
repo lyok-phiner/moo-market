@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="420" viewBox="0 0 980 420">
+  <rect width="980" height="420" fill="#0b1320"/>
+  <style>
+    text { font-family: monospace; fill: #eef0f2; }
+    .title { font-size: 22px; font-weight: bold; }
+    .label { font-size: 15px; }
+    .small { font-size: 13px; fill: #aeb7c3; }
+  </style>
+  <text x="30" y="38" class="title">Phase-034 Market Breadth Dynamic Color Scaling</text>
+  <text x="30" y="78" class="label">BEFORE — fixed 4-level buckets</text>
+  <text x="500" y="78" class="label">AFTER — continuous interpolation</text>
+
+  <g transform="translate(30 100)">
+    <rect x="0" y="0" width="70" height="60" fill="#f06b75"/><text x="15" y="35" class="label">-10</text>
+    <rect x="72" y="0" width="70" height="60" fill="#f06b75"/><text x="91" y="35" class="label">-7</text>
+    <rect x="144" y="0" width="70" height="60" fill="#484848"/><text x="163" y="35" class="label">-3</text>
+    <rect x="216" y="0" width="70" height="60" fill="#6e7887"/><text x="239" y="35" class="label">0</text>
+    <rect x="288" y="0" width="70" height="60" fill="#484848"/><text x="307" y="35" class="label">+3</text>
+    <rect x="360" y="0" width="70" height="60" fill="#38c994"/><text x="379" y="35" class="label">+7</text>
+    <text x="0" y="90" class="small">Nearby values share colors; neutral is muted gray.</text>
+  </g>
+
+  <defs>
+    <linearGradient id="negative" x1="0" x2="1"><stop offset="0" stop-color="#c42c3e"/><stop offset="1" stop-color="#eef0f2"/></linearGradient>
+    <linearGradient id="positive" x1="0" x2="1"><stop offset="0" stop-color="#eef0f2"/><stop offset="1" stop-color="#00844e"/></linearGradient>
+  </defs>
+  <g transform="translate(500 100)">
+    <rect x="0" y="0" width="215" height="60" fill="url(#negative)"/>
+    <rect x="215" y="0" width="215" height="60" fill="url(#positive)"/>
+    <text x="12" y="35" class="label">-10</text><text x="202" y="35" class="label">0</text><text x="390" y="35" class="label">+10</text>
+    <text x="0" y="90" class="small">Each magnitude interpolates; 0% is near-white #eef0f2.</text>
+  </g>
+
+  <g transform="translate(30 250)">
+    <text x="0" y="0" class="label">Terminal RGB evidence</text>
+    <text x="0" y="32" class="small">-10 (196,44,62)   -7 (209,103,116)   -3 (225,181,188)   -0.5 (236,230,233)</text>
+    <text x="0" y="58" class="small">  0 (238,240,242)  +0.5 (226,235,234)  +3 (167,208,193)   +7 (71,164,127)  +10 (0,132,78)</text>
+    <text x="0" y="98" class="small">Formula: intensity = clamp(abs(percent) / 10, 0, 1)</text>
+    <text x="0" y="124" class="small">Endpoints: negative #c42c3e · neutral #eef0f2 · positive #00844e</text>
+  </g>
+</svg>

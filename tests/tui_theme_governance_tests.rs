@@ -178,7 +178,7 @@ fn renderer_style_entry_points_are_owned_by_theme() {
     assert!(!helpers.contains("Style::default()"));
 
     let breadth = fs::read_to_string(root().join("src/tui/render_market_breadth.rs")).unwrap();
-    assert!(breadth.contains("theme.breadth_style(range_intensity(range), is_positive)"));
+    assert!(breadth.contains("theme.breadth_style(range_signed_magnitude(range))"));
 
     let render = fs::read_to_string(root().join("src/tui/render.rs")).unwrap();
     assert!(render.contains("surface_style(SurfaceRole::Popup)"));
@@ -306,15 +306,33 @@ fn theme_rs_is_the_only_production_owner_of_color_literals() {
 }
 
 #[test]
-fn fable_heat_levels_are_ordered_and_end_at_semantic_colors() {
-    assert_eq!(FABLE.positive_levels[3], FABLE.positive);
-    assert_eq!(FABLE.negative_levels[3], FABLE.negative);
-    assert_eq!(FABLE.positive_levels.len(), 4);
-    assert_eq!(FABLE.negative_levels.len(), 4);
-    for pair in FABLE.positive_levels.windows(2) {
-        assert_ne!(pair[0], pair[1]);
-    }
-    for pair in FABLE.negative_levels.windows(2) {
-        assert_ne!(pair[0], pair[1]);
-    }
+fn fable_breadth_gradient_has_neutral_and_directional_endpoints() {
+    assert_eq!(
+        FABLE.breadth_neutral,
+        ratatui::style::Color::Rgb(238, 240, 242)
+    );
+    assert_eq!(
+        FABLE.breadth_positive,
+        ratatui::style::Color::Rgb(0, 132, 78)
+    );
+    assert_eq!(
+        FABLE.breadth_negative,
+        ratatui::style::Color::Rgb(196, 44, 62)
+    );
+    assert_eq!(
+        FABLE.breadth_style(Some(0.0)).fg,
+        Some(FABLE.breadth_neutral)
+    );
+    assert_eq!(
+        FABLE.breadth_style(Some(10.0)).fg,
+        Some(FABLE.breadth_positive)
+    );
+    assert_eq!(
+        FABLE.breadth_style(Some(-10.0)).fg,
+        Some(FABLE.breadth_negative)
+    );
+    assert_ne!(
+        FABLE.breadth_style(Some(1.0)),
+        FABLE.breadth_style(Some(1.1))
+    );
 }

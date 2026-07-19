@@ -2,7 +2,7 @@ registry_version = 1
 roadmap_baseline_commit = "f4809e92d617ec5c282d79db8943d4336f54035c"
 status = "in_progress"
 implementation_authorized = false
-oversized_module_count = 16
+oversized_module_count = 15
 known_scc_count = 1
 
 [safety_model]
@@ -151,21 +151,6 @@ desired_outcome = "stable facade with owner-local protocol families"
 [[candidates]]
 order = 6
 wave = 4
-path = "src/tui/market_breadth.rs"
-owner = "TUI application maintainers"
-responsibility = "market-breadth presentation workflow and state"
-extraction = "separate presentation state from IPC workflow while retaining TUI ownership"
-target_modules = ["src/tui/market_breadth_state.rs", "src/tui/market_breadth_workflow.rs"]
-risk = "medium"
-prerequisites = ["map state transitions and generation handling"]
-compatibility = "no local market-data calculation, polling, IPC, or rendering change"
-rollback = "restore state and workflow to market_breadth.rs"
-focused_tests = ["tui_architecture_tests", "tui_live_refresh_tests", "runtime_performance_governance_tests"]
-desired_outcome = "clear state/workflow cohesion without domain authority"
-
-[[candidates]]
-order = 7
-wave = 4
 path = "src/tui/model_types.rs"
 owner = "TUI application maintainers"
 responsibility = "presentation model state and selection types"
@@ -179,7 +164,7 @@ focused_tests = ["tui_architecture_tests", "state_ownership_governance_tests", "
 desired_outcome = "page-cohesive presentation models under one TUI owner"
 
 [[candidates]]
-order = 8
+order = 7
 wave = 4
 path = "src/tui/render.rs"
 owner = "TUI renderer maintainers"
@@ -194,7 +179,7 @@ focused_tests = ["tui_architecture_tests", "tui_theme_governance_tests", "runtim
 desired_outcome = "cohesive pure renderer modules with unchanged frame performance"
 
 [[candidates]]
-order = 9
+order = 8
 wave = 4
 path = "src/tui/app_actions.rs"
 owner = "TUI application maintainers"
@@ -209,7 +194,7 @@ focused_tests = ["tui_architecture_tests", "phase346_manual_add_focus_tests", "t
 desired_outcome = "thin action dispatcher using existing cohesive feature owners"
 
 [[candidates]]
-order = 10
+order = 9
 wave = 5
 path = "src/daemon/us_industry_monitor.rs"
 owner = "daemon service maintainers"
@@ -224,7 +209,7 @@ focused_tests = ["domain_model_governance_tests", "daemon_tests", "performance_b
 desired_outcome = "explicit pure derivation and lifecycle boundaries under daemon ownership"
 
 [[candidates]]
-order = 11
+order = 10
 wave = 5
 path = "src/daemon/rate_limit_state.rs"
 owner = "daemon service maintainers"
@@ -239,7 +224,7 @@ focused_tests = ["daemon_tests", "observability_governance_tests", "runtime_perf
 desired_outcome = "transition authority stays singular; extraction occurs only if justified"
 
 [[candidates]]
-order = 12
+order = 11
 wave = 5
 path = "src/daemon/service_watchlist_reorder.rs"
 owner = "daemon service maintainers"
@@ -254,7 +239,7 @@ focused_tests = ["daemon_tests", "phase329_watchlist_runtime_tests", "state_owne
 desired_outcome = "pure validation isolated without fragmenting mutation authority"
 
 [[candidates]]
-order = 13
+order = 12
 wave = 5
 path = "src/tui/ipc.rs"
 owner = "TUI application maintainers"
@@ -269,7 +254,7 @@ focused_tests = ["ipc_tests", "tui_live_lifecycle_tests", "security_governance_t
 desired_outcome = "stable TUI operation facade over bounded connection mechanism"
 
 [[candidates]]
-order = 14
+order = 13
 wave = 5
 path = "src/tui/ipc_live.rs"
 owner = "TUI application maintainers"
@@ -284,7 +269,7 @@ focused_tests = ["tui_live_lifecycle_tests", "tui_live_soak_tests", "ipc_tests"]
 desired_outcome = "explicit live state machine with IPC adapter ownership retained"
 
 [[candidates]]
-order = 15
+order = 14
 wave = 5
 path = "src/tui/app_live.rs"
 owner = "TUI application maintainers"
@@ -299,7 +284,7 @@ focused_tests = ["tui_live_lifecycle_tests", "tui_live_refresh_tests", "state_ow
 desired_outcome = "cohesive live event application under the same App owner"
 
 [[candidates]]
-order = 16
+order = 15
 wave = 5
 path = "src/tui/app.rs"
 owner = "TUI application maintainers"
@@ -314,7 +299,7 @@ focused_tests = ["tui_startup_tests", "tui_live_lifecycle_tests", "state_ownersh
 desired_outcome = "App remains state root with cohesive lifecycle and accessor modules"
 
 [[candidates]]
-order = 17
+order = 16
 wave = 5
 path = "src/api/types.rs"
 owner = "domain model maintainers"
@@ -329,7 +314,7 @@ focused_tests = ["domain_model_governance_tests", "api_boundary_tests", "ipc_con
 desired_outcome = "cohesive domain model families with unchanged owner and public behavior"
 
 [[candidates]]
-order = 18
+order = 17
 wave = 6
 path = "src/ipc/message.rs"
 owner = "IPC contract maintainers"

@@ -10,8 +10,8 @@ requires_full_regression = true
 reason = "Module imports, re-exports, layers, crates, cycles, and ownership can cause architecture drift and require graph plus full validation."
 
 [[rules]]
-paths = ["src/performance.rs", "src/tui/render*.rs", "src/daemon/service_market_data*.rs", "src/daemon/service_us_industry.rs", "src/daemon/us_industry_monitor.rs", "src/tui/relative_strength/**", "src/ipc/codec.rs", "src/ipc/frame.rs", "examples/performance_baseline.rs", "scripts/performance-benchmark.*", "docs/performance_governance.md", "docs/performance_benchmark_registry.toml", "docs/performance_baseline.json", "tests/performance_benchmark_governance_tests.rs"]
-focused_tests = ["performance_benchmark_governance_tests", "runtime_performance_governance_tests"]
+paths = ["src/performance.rs", "src/tui/render*.rs", "src/tui/theme.rs", "src/tui/market_breadth.rs", "src/daemon/service_market_data*.rs", "src/daemon/service_us_industry.rs", "src/daemon/us_industry_monitor.rs", "src/tui/relative_strength/**", "src/ipc/codec.rs", "src/ipc/frame.rs", "examples/performance_baseline.rs", "scripts/performance-benchmark.*", "docs/performance_governance.md", "docs/performance_benchmark_registry.toml", "docs/performance_baseline.json", "tests/performance_benchmark_governance_tests.rs"]
+focused_tests = ["market_breadth_color_scaling_tests", "performance_benchmark_governance_tests", "runtime_performance_governance_tests"]
 component_tests = ["tui_live_soak_tests", "domain_model_governance_tests", "ipc_contract_governance_tests"]
 integration_tests = ["daemon_tests", "tui_live_lifecycle_tests"]
 requires_live = false
