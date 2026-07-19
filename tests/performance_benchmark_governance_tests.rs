@@ -57,7 +57,7 @@ fn benchmark_registry_is_complete_for_required_runtime_metrics() {
         ] {
             assert!(
                 entry.get(field).is_some(),
-                "benchmark missing {field}: {entry}"
+                "benchmark missing {field}: {entry:?}"
             );
         }
     }

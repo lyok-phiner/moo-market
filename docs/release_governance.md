@@ -31,7 +31,7 @@ Rules:
 - Release builds must not regenerate or update dependency resolution.
 - Crates.io dependencies are governed by `docs/security_governance.md`; git/wildcard dependencies require an explicit exception.
 - Cargo default feature resolution is the current feature matrix because the package declares no custom features. Adding a feature requires declaring supported combinations and tests.
-- Source protobufs and the generated module list are deterministic inputs; generated Rust remains in `OUT_DIR`, not committed release source.
+- Source protobufs and the reviewed prost-generated Rust under `generated/` are deterministic inputs; `build.rs` copies the committed generated files into `OUT_DIR` byte-for-byte.
 
 ## Build environment
 
@@ -40,7 +40,7 @@ Required release inputs:
 - clean Git checkout at the release commit;
 - pinned Rust toolchain;
 - committed `Cargo.lock`;
-- repository protobuf files and `build.rs`;
+- repository protobuf files, committed `generated/` Rust, and `build.rs`;
 - target triple and platform toolchain;
 - optional `SOURCE_DATE_EPOCH` for source-archive builds without Git metadata.
 
@@ -239,6 +239,16 @@ Automatic release failure:
 - undocumented destructive config/state migration;
 - mismatched daemon/TUI deployment;
 - claiming signatures, compatibility, reproducibility, or rollback evidence not actually produced.
+
+## Release build dependency feature policy
+
+Release dependencies use only features required by product behavior:
+
+- `toml` enables parsing but not display/serialization because production configuration only calls `toml::from_str`; governance tests use debug formatting rather than enabling a release dependency feature.
+- OpenD prost-generated Rust is committed under `generated/`; `build.rs` copies it byte-for-byte into `OUT_DIR`. This removes release-time `prost-build`, `protoc`, graph, regex, tempfile, and formatter work while retaining the exact generated source previously compiled. Any proto change must regenerate and review the committed Rust together with the official proto hash manifest.
+- `tokio`, `tracing-subscriber`, `ratatui`, and `crossterm` retain their required runtime features. Feature removal is not allowed merely because a crate appears expensive in one timing report.
+
+Dependency feature changes require a locked dependency-tree diff, clean-target timing distributions, generated/output validation, full regression, binary identity checks, package checksum verification, and a rollback plan. A timing change smaller than observed machine variance must be reported as inconclusive rather than as an improvement.
 
 ## Required phase report
 

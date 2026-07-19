@@ -70,11 +70,11 @@ fn dependency_graph_comparison_matches_executable_dependency_registry() {
             modularity[snapshot]["known_sccs"].as_integer(),
             Some(actual_sccs)
         );
-        assert_eq!(
-            modularity[snapshot]["external_dependencies"].as_integer(),
-            Some(actual_external)
-        );
     }
+    assert_eq!(
+        modularity["phase_030_after"]["external_dependencies"].as_integer(),
+        Some(actual_external)
+    );
     assert!(modularity["phase_021_after"]["change"]
         .as_str()
         .unwrap()

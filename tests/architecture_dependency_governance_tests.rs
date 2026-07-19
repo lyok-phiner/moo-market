@@ -76,7 +76,7 @@ fn ownership_registry_covers_all_top_level_production_modules() {
         ] {
             assert!(
                 entry.get(field).is_some(),
-                "module missing {field}: {entry}"
+                "module missing {field}: {entry:?}"
             );
         }
     }
@@ -283,7 +283,10 @@ fn every_direct_external_dependency_has_owner_and_placement_policy() {
         .map(|entry| entry["name"].as_str().unwrap())
         .collect();
     for section in ["dependencies", "build-dependencies"] {
-        for name in cargo[section].as_table().unwrap().keys() {
+        let Some(dependencies) = cargo.get(section).and_then(toml::Value::as_table) else {
+            continue;
+        };
+        for name in dependencies.keys() {
             assert!(
                 registered.contains(name.as_str()),
                 "unregistered external dependency {name}"
@@ -294,7 +297,7 @@ fn every_direct_external_dependency_has_owner_and_placement_policy() {
         for field in ["owner", "purpose", "allowed_modules"] {
             assert!(
                 entry.get(field).is_some(),
-                "external dependency missing {field}: {entry}"
+                "external dependency missing {field}: {entry:?}"
             );
         }
     }

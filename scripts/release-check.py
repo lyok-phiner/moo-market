@@ -36,6 +36,7 @@ FULL_TEST_COVERED_TARGETS = [
     "developer_validation_workflow_tests",
     "release_pipeline_parallelization_tests",
     "release_critical_path_optimization_tests",
+    "release_build_dependency_optimization_tests",
     "security_governance_tests",
     "release_engineering_governance_tests",
     "release_check_performance_optimization_tests",

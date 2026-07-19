@@ -92,7 +92,7 @@ name = "proto"
 path = "src/proto/** and generated OUT_DIR modules"
 layer = "external_infrastructure"
 owner = "OpenD protocol maintainers"
-responsibility = "generated official protobuf representation"
+responsibility = "committed prost-generated official protobuf representation copied to OUT_DIR at build time"
 allowed_dependencies = ["prost"]
 forbidden_dependencies = ["api", "client", "config", "daemon", "ipc", "tui"]
 
@@ -190,12 +190,6 @@ purpose = "official protobuf encoding/decoding"
 allowed_modules = ["proto", "opend", "build.rs"]
 
 [[external_dependencies]]
-name = "prost-build"
-owner = "OpenD protocol maintainers"
-purpose = "build-time protobuf code generation"
-allowed_modules = ["build.rs"]
-
-[[external_dependencies]]
 name = "serde"
 owner = "contract/config maintainers"
 purpose = "typed config, persistence, IPC, and diagnostic serialization"
@@ -210,7 +204,7 @@ allowed_modules = ["daemon_persistence", "ipc", "tui_diagnostics", "examples/tes
 [[external_dependencies]]
 name = "toml"
 owner = "configuration maintainers"
-purpose = "application configuration"
+purpose = "application configuration parsing; serialization/display features are intentionally disabled"
 allowed_modules = ["config", "tests"]
 
 [[external_dependencies]]

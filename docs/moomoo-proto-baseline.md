@@ -13,6 +13,9 @@ npm shasum: 4a8492946dc892b779e91bdb1f7f28a596ee96bf
 installation/validation date: 2026-07-10
 proto file count: 165
 full SHA-256 manifest: docs/moomoo-proto-sha256.txt
+committed generated Rust SHA-256 manifest: docs/moomoo-generated-rust-sha256.txt
+
+The 28 prost-generated Rust files under `generated/` are reviewed build inputs. `build.rs` copies them byte-for-byte to Cargo `OUT_DIR`; ordinary release builds do not invoke `protoc` or `prost-build`. Any source proto update must regenerate these files with the pinned dependency/toolchain inputs and update both hash manifests in the same reviewed change.
 validated project baseline commit: 6795a8b0ad2e55f03fdee8c2d7f621a77bac560c
 ```
 

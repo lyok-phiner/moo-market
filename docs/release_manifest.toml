@@ -143,6 +143,11 @@ role = "persisted-data and file-safety declaration"
 required = true
 
 [[package_files]]
+path = "docs/moomoo-generated-rust-sha256.txt"
+role = "committed protobuf-generated Rust integrity manifest"
+required = true
+
+[[package_files]]
 path = "Cargo.lock"
 role = "dependency resolution evidence"
 required = true
@@ -267,6 +272,11 @@ required = true
 [[gates]]
 name = "release_critical_path_optimization"
 command = "cargo test --test release_critical_path_optimization_tests --locked"
+required = true
+
+[[gates]]
+name = "release_build_dependency_optimization"
+command = "cargo test --test release_build_dependency_optimization_tests --locked"
 required = true
 
 [[gates]]

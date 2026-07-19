@@ -42,6 +42,16 @@ oversized_production_files = 16
 change = "split IPC feed-view and subscription adapters plus stable outbound error mapping from the exhaustive request dispatcher"
 rollback = "revert the Phase-025 extraction commit and restore inline handlers.rs request arms"
 
+[phase_030_after]
+dependency_edges = 27
+allowed_cross_layer_exceptions = 3
+known_sccs = 1
+known_scc_members = ["daemon", "ipc_contract"]
+external_dependencies = 12
+oversized_production_files = 16
+change = "replace release-time protobuf code generation with checksum-governed committed generated Rust and narrow TOML to parsing"
+rollback = "restore prost-build and release-time generation, restore TOML default features, and remove committed generated Rust"
+
 [[completed_modularizations]]
 path = "src/ipc/handlers.rs"
 owner = "IPC runtime maintainers"

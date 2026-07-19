@@ -57,8 +57,23 @@ fn full_proto_imports_resolve() {
 
 #[test]
 fn official_proto_hash_manifest_is_current() {
+    verify_hash_manifest("docs/moomoo-proto-sha256.txt");
+}
+
+#[test]
+fn committed_generated_rust_hash_manifest_is_current() {
+    verify_hash_manifest("docs/moomoo-generated-rust-sha256.txt");
+    let generated_count = fs::read_dir(root().join("generated"))
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().extension().and_then(|value| value.to_str()) == Some("rs"))
+        .count();
+    assert_eq!(generated_count, 28);
+}
+
+fn verify_hash_manifest(path: &str) {
     let output = std::process::Command::new("sha256sum")
-        .args(["--check", "docs/moomoo-proto-sha256.txt"])
+        .args(["--check", path])
         .current_dir(root())
         .output()
         .unwrap();
