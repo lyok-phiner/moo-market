@@ -1,0 +1,76 @@
+registry_version = 1
+owner = "release and developer workflow maintainers"
+implementation = "scripts/release-check.py"
+freshness_authority = "Cargo fingerprints"
+command_results_cached_as_pass = false
+artifact_copying_allowed = false
+governed_target_directory = "<workspace_root>/target"
+
+[[profiles]]
+name = "developer"
+producer_commands = ["cargo check --all-targets --all-features --locked", "cargo clippy --all-targets --all-features --locked -- -D warnings"]
+artifact_root = "target/debug"
+consumers = ["developer", "pre-merge", "release validation before release_core"]
+validity = ["same workspace path", "same rustc", "same host/target", "same features", "same Cargo.lock", "same profile environment", "Cargo fingerprint valid"]
+invalidation = ["source or build-script input changed", "toolchain changed", "target/features changed", "Cargo.lock changed", "profile environment changed", "target removed"]
+stale_policy = "Cargo rebuilds invalidated units; commands execute again"
+
+[[profiles]]
+name = "test"
+producer_commands = ["cargo test --all-targets --all-features --locked"]
+artifact_root = "target/debug/deps"
+consumers = ["pre-merge result", "release package gate"]
+validity = ["current command invocation", "all targets", "all features", "locked dependencies", "Cargo fingerprint valid"]
+invalidation = ["any test/source dependency changed", "toolchain/target/features/lockfile/profile changed", "target removed"]
+stale_policy = "test result is never reused; test binaries may be fresh but the command reruns them"
+
+[[profiles]]
+name = "release"
+producer_commands = ["cargo build --release --bins --example performance_baseline --locked -v"]
+artifact_root = "target/release"
+consumers = ["performance benchmark", "binary identity", "package assembly"]
+validity = ["current release build command exited zero", "Cargo fingerprint valid", "embedded commit equals HEAD", "target equals release target"]
+invalidation = ["source/generated/build metadata changed", "Cargo.lock changed", "rustc/target/features/profile changed", "release artifacts missing", "embedded identity differs from HEAD"]
+stale_policy = "Cargo rebuilds invalidated units and identity validation rejects stale binaries"
+
+[[artifacts]]
+name = "moo-daemon"
+profile = "release"
+producer = "release_build"
+consumers = ["moo_daemon_identity", "package"]
+identity_required = true
+checksum_required = true
+
+[[artifacts]]
+name = "moo-tui"
+profile = "release"
+producer = "release_build"
+consumers = ["moo_tui_identity", "package"]
+identity_required = true
+checksum_required = true
+
+[[artifacts]]
+name = "performance_baseline"
+profile = "release"
+producer = "release_build"
+consumers = ["performance"]
+identity_required = false
+checksum_required = false
+missing_policy = "performance --skip-build fails"
+
+[[artifacts]]
+name = "release_package"
+profile = "package"
+producer = "package"
+consumers = ["checksum", "publication"]
+validity = ["exact release manifest inventory", "current validated binary identities", "current release metadata"]
+invalidation = ["destination replaced before assembly", "registered inventory changed", "binary identity changed"]
+stale_policy = "package directory is recreated and every digest is recomputed"
+
+[evidence]
+release_json_field = "release_cache_evidence"
+source = "cargo build -v unit-status lines"
+fields = ["fresh_units", "compiling_units", "dirty_units", "classification", "command_result_cached_as_pass"]
+warm_classification = "warm_unchanged when compiling_units is zero"
+changed_source_classification = "rebuilt_units when Cargo reports one or more Compiling units"
+required_phase_measurements = ["cold build", "same-workspace warm build", "changed-source build", "unchanged-source build"]

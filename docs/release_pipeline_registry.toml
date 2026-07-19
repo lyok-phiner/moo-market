@@ -2,7 +2,7 @@ registry_version = 1
 implementation = "scripts/release-check.py"
 release_profile = "release"
 policy = "after serial format/check/clippy validation, test-profile regression and release-profile artifact builds may overlap because Cargo isolates them in distinct profile directories; same-profile Cargo producers remain serial"
-cache_policy = "Cargo fingerprints may reuse local artifacts within each profile, but no gate result is cached and every mandatory command executes"
+cache_policy = "Cargo fingerprints may reuse local artifacts within each profile, release build records verbose Fresh/Compiling/Dirty evidence, no gate result is cached, and every mandatory command executes"
 failure_policy = "a parallel group joins every started stage, records every result, and fails the release if any member fails"
 
 [[stages]]
@@ -97,21 +97,21 @@ stale_policy = "never cached across release invocations"
 name = "moo_daemon"
 producer = "release_build"
 consumers = ["binary_identity", "package"]
-validity = ["current release build exited zero", "embedded commit equals HEAD", "target equals release target"]
+validity = ["current release build exited zero", "Cargo verbose freshness evidence recorded", "embedded commit equals HEAD", "target equals release target"]
 stale_policy = "identity validation rejects stale commit metadata"
 
 [[artifacts]]
 name = "moo_tui"
 producer = "release_build"
 consumers = ["binary_identity", "package"]
-validity = ["current release build exited zero", "embedded commit equals HEAD", "target equals release target"]
+validity = ["current release build exited zero", "Cargo verbose freshness evidence recorded", "embedded commit equals HEAD", "target equals release target"]
 stale_policy = "identity validation rejects stale commit metadata"
 
 [[artifacts]]
 name = "performance_baseline"
 producer = "release_build"
 consumers = ["performance"]
-validity = ["current release build exited zero", "release profile", "expected binary path exists"]
+validity = ["current release build exited zero", "Cargo verbose freshness evidence recorded", "release profile", "expected binary path exists"]
 stale_policy = "benchmark --skip-build fails when the producer artifact is absent"
 
 [[artifacts]]

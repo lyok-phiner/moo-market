@@ -58,6 +58,16 @@ role = "release stage dependencies, artifact ownership, parallel groups, and cac
 required = true
 
 [[package_files]]
+path = "docs/release_cache_governance.md"
+role = "Cargo freshness evidence, invalidation, and artifact lifecycle policy"
+required = true
+
+[[package_files]]
+path = "docs/release_cache_registry.toml"
+role = "executable cache profile, artifact producer, validity, and invalidation inventory"
+required = true
+
+[[package_files]]
 path = "docs/operational_readiness_governance.md"
 role = "health, recovery, backup, maintenance, and incident policy"
 required = true
@@ -287,6 +297,11 @@ required = true
 [[gates]]
 name = "release_build_dependency_optimization"
 command = "cargo test --test release_build_dependency_optimization_tests --locked"
+required = true
+
+[[gates]]
+name = "release_cache_artifact_reuse"
+command = "cargo test --test release_cache_artifact_reuse_tests --locked"
 required = true
 
 [[gates]]

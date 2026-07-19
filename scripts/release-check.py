@@ -40,6 +40,7 @@ FULL_TEST_COVERED_TARGETS = [
     "release_critical_path_optimization_tests",
     "release_build_dependency_optimization_tests",
     "agent_workspace_policy_governance_tests",
+    "release_cache_artifact_reuse_tests",
     "security_governance_tests",
     "release_engineering_governance_tests",
     "release_check_performance_optimization_tests",
@@ -125,15 +126,22 @@ def run(
     capture: bool = False,
     coverage: list[str] | None = None,
     depends_on: list[str] | None = None,
+    cargo_cache_evidence: bool = False,
 ) -> str:
     started = time.monotonic()
+    capture_process = capture or cargo_cache_evidence
     completed = subprocess.run(
         argv,
         cwd=ROOT,
         text=True,
-        capture_output=capture,
+        capture_output=capture_process,
         env={**os.environ, **VALIDATION_ENV, "CARGO_TERM_COLOR": "never"},
     )
+    if cargo_cache_evidence:
+        if completed.stdout:
+            print(completed.stdout, end="", file=sys.stdout)
+        if completed.stderr:
+            print(completed.stderr, end="", file=sys.stderr)
     duration = round(time.monotonic() - started, 3)
     result = {
         "stage": stage,
@@ -145,6 +153,19 @@ def run(
         result["covers"] = coverage
     if depends_on:
         result["depends_on"] = depends_on
+    if cargo_cache_evidence:
+        cargo_lines = [line.strip() for line in completed.stderr.splitlines()]
+        fresh_units = sum(line.startswith("Fresh ") for line in cargo_lines)
+        compiling_units = sum(line.startswith("Compiling ") for line in cargo_lines)
+        dirty_units = sum(line.startswith("Dirty ") for line in cargo_lines)
+        result["cargo_cache_evidence"] = {
+            "source": "cargo verbose unit status",
+            "fresh_units": fresh_units,
+            "compiling_units": compiling_units,
+            "dirty_units": dirty_units,
+            "classification": "warm_unchanged" if compiling_units == 0 else "rebuilt_units",
+            "command_result_cached_as_pass": False,
+        }
     if capture:
         result["stdout"] = completed.stdout.strip()
         result["stderr"] = completed.stderr.strip()
@@ -417,9 +438,10 @@ def main() -> int:
                 "depends_on": ["clippy"],
             },
             {
-                "argv": ["cargo", "build", "--release", "--bins", "--example", "performance_baseline", "--locked"],
+                "argv": ["cargo", "build", "--release", "--bins", "--example", "performance_baseline", "--locked", "-v"],
                 "stage": "release_build",
                 "depends_on": ["clippy"],
+                "cargo_cache_evidence": True,
             },
         ]
         if shutil.which("cargo-audit"):
@@ -431,6 +453,10 @@ def main() -> int:
                 }
             )
         run_parallel(release_tasks, report, group="release_core")
+        release_build_command = next(
+            command for command in report["commands"] if command["stage"] == "release_build"
+        )
+        report["release_cache_evidence"] = release_build_command["cargo_cache_evidence"]
         report["audit"] = "completed" if len(release_tasks) == 3 else "unavailable"
 
         run(
