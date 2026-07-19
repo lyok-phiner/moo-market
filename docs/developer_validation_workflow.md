@@ -78,7 +78,9 @@ Every workflow invocation prints:
 
 Failures are never converted to success and warnings are never hidden. Later stages do not run after a prerequisite fails.
 
-## Cargo artifact reuse
+## Agent workspace and Cargo artifact reuse
+
+All agent tiers must execute from the main repository checkout. Linked Git worktrees, temporary/copied repositories, externally configured `CARGO_TARGET_DIR`, and `--target-dir` are prohibited for ordinary governed work. `scripts/release-check.py` verifies the Git root, main-worktree identity, Cargo workspace root, and repository target directory before running a gate and records the result in JSON.
 
 All tiers use the same repository target directory and the governed compilation policy:
 
@@ -90,7 +92,9 @@ CARGO_PROFILE_TEST_DEBUG=0
 
 A pre-merge invocation can reuse valid developer check/Clippy artifacts; a release invocation can reuse valid validation artifacts while still performing every mandatory release command. Artifact reuse is an optimization, not a cached pass: Cargo validates its fingerprints and each required command executes.
 
-Do not set a different `CARGO_TARGET_DIR` for ordinary tier progression unless isolation is intentionally required. Do not copy target artifacts between commits or machines as validation evidence.
+Do not set a different `CARGO_TARGET_DIR` or use `--target-dir` for governed agent tier progression. Intentionally isolated experiments require explicit human approval, remain observational, and cannot serve as phase completion or release evidence. Do not copy target artifacts between commits or machines as validation evidence.
+
+Cache reuse may be claimed only when workspace path, toolchain, target, features, lockfile, profile, and compilation environment remain compatible. Every command still executes; Cargo fingerprints, not an agent assertion, decide which artifacts are fresh.
 
 ## IDE workflow
 

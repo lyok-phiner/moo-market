@@ -140,6 +140,7 @@ fn release_check_automation_contains_all_mandatory_gates() {
         "release_pipeline_parallelization_tests",
         "release_critical_path_optimization_tests",
         "release_build_dependency_optimization_tests",
+        "agent_workspace_policy_governance_tests",
         "security_governance_tests",
         "release_engineering_governance_tests",
         "cargo-audit",

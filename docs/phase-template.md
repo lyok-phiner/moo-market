@@ -18,6 +18,17 @@ If a mandatory observed-directly item fails: status = BLOCKED, stop, and do not 
 
 ## Artifacts
 
+## Agent Workspace and Build Cache Impact
+
+- Execution workspace path and type:
+- Linked worktree used:
+- Temporary or copied repository used:
+- Cargo target path and reuse status:
+- Toolchain/target/features/lockfile/profile consistency:
+- Incremental artifact policy:
+- Relevant warm/clean timing comparison:
+- Command results executed rather than cached as passes:
+
 ## State Ownership Impact
 
 - Business state added or changed:

@@ -23,6 +23,8 @@ VALIDATION_ENV = {
     "CARGO_PROFILE_TEST_DEBUG": "0",
 }
 
+GOVERNED_TARGET_DIR = ROOT / "target"
+
 FULL_TEST_COVERED_TARGETS = [
     "runtime_performance_governance_tests",
     "performance_benchmark_governance_tests",
@@ -37,11 +39,82 @@ FULL_TEST_COVERED_TARGETS = [
     "release_pipeline_parallelization_tests",
     "release_critical_path_optimization_tests",
     "release_build_dependency_optimization_tests",
+    "agent_workspace_policy_governance_tests",
     "security_governance_tests",
     "release_engineering_governance_tests",
     "release_check_performance_optimization_tests",
     "operational_readiness_governance_tests",
 ]
+
+
+def git_path(argument: str) -> Path:
+    value = subprocess.check_output(
+        ["git", "rev-parse", argument], cwd=ROOT, text=True
+    ).strip()
+    path = Path(value)
+    return (ROOT / path).resolve() if not path.is_absolute() else path.resolve()
+
+
+def workspace_policy_evidence(args: argparse.Namespace, target: str) -> dict:
+    execution_path = ROOT.resolve()
+    git_root = Path(
+        subprocess.check_output(
+            ["git", "rev-parse", "--show-toplevel"], cwd=ROOT, text=True
+        ).strip()
+    ).resolve()
+    git_dir = git_path("--git-dir")
+    common_dir = git_path("--git-common-dir")
+    if git_root != execution_path:
+        raise RuntimeError(
+            f"agent workspace policy requires repository root {execution_path}, got {git_root}"
+        )
+    if git_dir != common_dir:
+        raise RuntimeError(
+            "agent workspace policy forbids linked git worktrees; use the main repository checkout"
+        )
+    if "CARGO_TARGET_DIR" in os.environ:
+        raise RuntimeError(
+            "agent workspace policy forbids CARGO_TARGET_DIR; preserve the repository target directory"
+        )
+    metadata = json.loads(
+        subprocess.check_output(
+            ["cargo", "metadata", "--no-deps", "--locked", "--format-version", "1"],
+            cwd=ROOT,
+            text=True,
+            env={**os.environ, **VALIDATION_ENV, "CARGO_TERM_COLOR": "never"},
+        )
+    )
+    workspace_root = Path(metadata["workspace_root"]).resolve()
+    target_directory = Path(metadata["target_directory"]).resolve()
+    if workspace_root != execution_path:
+        raise RuntimeError(
+            f"Cargo workspace root must be {execution_path}, got {workspace_root}"
+        )
+    if target_directory != GOVERNED_TARGET_DIR.resolve():
+        raise RuntimeError(
+            f"Cargo target directory must be {GOVERNED_TARGET_DIR.resolve()}, got {target_directory}"
+        )
+    toolchain = subprocess.check_output(["rustc", "--version"], cwd=ROOT, text=True).strip()
+    return {
+        "execution_path": str(execution_path),
+        "workspace_type": "main_checkout",
+        "worktree_used": False,
+        "temporary_or_copied_repository_used": False,
+        "git_directory": str(git_dir),
+        "git_common_directory": str(common_dir),
+        "cargo_target_directory": str(target_directory),
+        "cargo_target_reuse_allowed": True,
+        "fingerprint_authority": "Cargo",
+        "command_results_cached_as_pass": False,
+        "toolchain": toolchain,
+        "target": target,
+        "features": "all",
+        "targets": "all",
+        "lockfile": str(ROOT / "Cargo.lock"),
+        "validation_profile": args.validation_profile,
+        "incremental": False,
+        "compilation_environment": VALIDATION_ENV,
+    }
 
 
 def run(
@@ -303,6 +376,7 @@ def main() -> int:
         commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
         target = target_triple()
         report.update({"version": version, "commit": commit, "target": target, "host": platform.platform()})
+        report["workspace_policy"] = workspace_policy_evidence(args, target)
 
         run(["cargo", "fmt", "--check"], report, stage="format")
         run(

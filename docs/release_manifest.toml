@@ -38,6 +38,16 @@ role = "developer, pre-merge, and release validation workflow policy"
 required = true
 
 [[package_files]]
+path = "docs/agent_workspace_policy.md"
+role = "main-checkout and Cargo build-cache governance"
+required = true
+
+[[package_files]]
+path = "docs/agent_workspace_registry.toml"
+role = "executable agent workspace and cache-validity declaration"
+required = true
+
+[[package_files]]
 path = "docs/validation_tier_registry.toml"
 role = "executable validation tier inventory"
 required = true
@@ -277,6 +287,11 @@ required = true
 [[gates]]
 name = "release_build_dependency_optimization"
 command = "cargo test --test release_build_dependency_optimization_tests --locked"
+required = true
+
+[[gates]]
+name = "agent_workspace_policy"
+command = "cargo test --test agent_workspace_policy_governance_tests --locked"
 required = true
 
 [[gates]]

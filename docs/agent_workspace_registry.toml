@@ -1,0 +1,62 @@
+registry_version = 1
+owner = "release and developer workflow maintainers"
+policy = "agents execute in the main repository checkout and preserve the repository Cargo target directory"
+implementation = "scripts/release-check.py"
+
+[workspace]
+required_type = "main_checkout"
+repository_root_source = "canonical parent of scripts/release-check.py"
+git_root_must_equal_repository_root = true
+git_dir_must_equal_common_dir = true
+linked_worktree_allowed = false
+temporary_repository_allowed = false
+copied_repository_allowed = false
+normal_branch_commit_workflow = true
+final_clean_status_required = true
+
+[cargo_target]
+source = "cargo metadata target_directory"
+required_path = "<workspace_root>/target"
+environment_override = "forbidden"
+command_line_override = "forbidden"
+artifact_copying = "forbidden"
+command_results_cached_as_pass = false
+
+[cache_validity]
+required_same_workspace_path = true
+required_same_toolchain = true
+required_same_target = true
+required_same_features = true
+required_same_lockfile = true
+required_same_profile_environment = true
+fingerprint_authority = "Cargo"
+stale_policy = "Cargo rebuilds invalidated units; validation never accepts a prior command status"
+
+[validation]
+toolchain_source = "rust-toolchain.toml"
+lockfile = "Cargo.lock"
+features = "all"
+targets = "all"
+incremental = false
+dev_debug = 0
+test_debug = 0
+mandatory_commands_execute_even_when_artifacts_are_fresh = true
+
+[evidence]
+json_field = "workspace_policy"
+report_fields = [
+  "execution_path",
+  "workspace_type",
+  "worktree_used",
+  "temporary_or_copied_repository_used",
+  "cargo_target_directory",
+  "cargo_target_reuse_allowed",
+  "toolchain",
+  "target",
+  "features",
+  "lockfile",
+  "validation_profile",
+  "incremental",
+]
+phase_report_required = true
+timing_required_when_relevant = true

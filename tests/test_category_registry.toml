@@ -244,6 +244,10 @@ path = "tests/release_build_dependency_optimization_tests.rs"
 category = "Performance"
 
 [[targets]]
+path = "tests/agent_workspace_policy_governance_tests.rs"
+category = "Governance"
+
+[[targets]]
 path = "tests/relative_strength_benchmark_modularization_tests.rs"
 category = "Architecture"
 

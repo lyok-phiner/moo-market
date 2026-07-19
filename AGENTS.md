@@ -36,6 +36,14 @@ Key paths:
 - `reports/` — required phase completion reports.
 - `tasks/` — phase task specs.
 
+## Agent Workspace and Build Cache Policy
+
+Agents must work directly in this main repository checkout and preserve its existing `target/` directory. Do not create or use linked Git worktrees, temporary repositories, copied repository trees, `CARGO_TARGET_DIR`, or `--target-dir` for ordinary implementation or governed validation.
+
+Cargo reuse is valid only when the canonical workspace path, pinned toolchain, target, features, lockfile, profile, and compilation environment are compatible. Artifact reuse never caches a command result: every required validation command still executes and Cargo fingerprinting decides freshness.
+
+Before completion, record workspace type, worktree usage, Cargo target path/reuse status, consistency inputs, relevant timings, commit, and clean status in the phase report. Follow `docs/agent_workspace_policy.md` and `docs/agent_workspace_registry.toml`.
+
 ## Run Commands
 
 Start OpenD separately first, then run:
