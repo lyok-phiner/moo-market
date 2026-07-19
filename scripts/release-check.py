@@ -35,6 +35,7 @@ FULL_TEST_COVERED_TARGETS = [
     "release_validation_pipeline_optimization_tests",
     "developer_validation_workflow_tests",
     "release_pipeline_parallelization_tests",
+    "release_critical_path_optimization_tests",
     "security_governance_tests",
     "release_engineering_governance_tests",
     "release_check_performance_optimization_tests",
@@ -277,12 +278,12 @@ def main() -> int:
             {"stage": "format", "depends_on": []},
             {"stage": "check", "depends_on": ["format"]},
             {"stage": "clippy", "depends_on": ["check"]},
-            {"stage": "tests", "depends_on": ["clippy"], "profiles": ["pre-merge", "release"]},
-            {"stage": "release_build", "depends_on": ["tests"], "parallel_group": "release_preparation", "profiles": ["release"]},
-            {"stage": "security_audit", "depends_on": ["tests"], "parallel_group": "release_preparation", "profiles": ["release"]},
+            {"stage": "tests", "depends_on": ["clippy"], "parallel_group": "release_core", "profiles": ["pre-merge", "release"]},
+            {"stage": "release_build", "depends_on": ["clippy"], "parallel_group": "release_core", "profiles": ["release"]},
+            {"stage": "security_audit", "depends_on": ["clippy"], "parallel_group": "release_core", "profiles": ["release"]},
             {"stage": "performance", "depends_on": ["release_build"], "profiles": ["release"]},
             {"stage": "binary_identity", "depends_on": ["release_build"], "parallel_group": "identity_checks", "profiles": ["release"]},
-            {"stage": "package", "depends_on": ["release_build", "security_audit", "performance", "binary_identity"], "profiles": ["release"]},
+            {"stage": "package", "depends_on": ["tests", "release_build", "security_audit", "performance", "binary_identity"], "profiles": ["release"]},
             {"stage": "checksum", "depends_on": ["package"], "profiles": ["release"]},
         ],
         "optimized_coverage": {
@@ -315,7 +316,12 @@ def main() -> int:
             stage="clippy",
             depends_on=["check"],
         )
-        if args.validation_profile in ("pre-merge", "release"):
+        if args.validation_profile == "developer":
+            report["command_count"] = len(report["commands"])
+            report["total_duration_seconds"] = round(time.monotonic() - started, 3)
+            report["passed"] = True
+            return 0
+        if args.validation_profile == "pre-merge":
             run(
                 ["cargo", "test", "--all-targets", "--all-features", "--locked"],
                 report,
@@ -323,7 +329,6 @@ def main() -> int:
                 coverage=FULL_TEST_COVERED_TARGETS,
                 depends_on=["clippy"],
             )
-        if args.validation_profile != "release":
             report["command_count"] = len(report["commands"])
             report["total_duration_seconds"] = round(time.monotonic() - started, 3)
             report["passed"] = True
@@ -331,21 +336,27 @@ def main() -> int:
 
         release_tasks = [
             {
+                "argv": ["cargo", "test", "--all-targets", "--all-features", "--locked"],
+                "stage": "tests",
+                "coverage": FULL_TEST_COVERED_TARGETS,
+                "depends_on": ["clippy"],
+            },
+            {
                 "argv": ["cargo", "build", "--release", "--bins", "--example", "performance_baseline", "--locked"],
                 "stage": "release_build",
-                "depends_on": ["tests"],
-            }
+                "depends_on": ["clippy"],
+            },
         ]
         if shutil.which("cargo-audit"):
             release_tasks.append(
                 {
                     "argv": ["cargo", "audit", "--no-fetch"],
                     "stage": "security_audit",
-                    "depends_on": ["tests"],
+                    "depends_on": ["clippy"],
                 }
             )
-        run_parallel(release_tasks, report, group="release_preparation")
-        report["audit"] = "completed" if len(release_tasks) == 2 else "unavailable"
+        run_parallel(release_tasks, report, group="release_core")
+        report["audit"] = "completed" if len(release_tasks) == 3 else "unavailable"
 
         run(
             ["scripts/performance-benchmark.sh", "check", "--runs", "5", "--skip-build"],

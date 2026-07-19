@@ -1,8 +1,8 @@
 registry_version = 1
 implementation = "scripts/release-check.py"
 release_profile = "release"
-policy = "only dependency-independent non-Cargo stages may overlap Cargo; dependent Cargo commands remain serial"
-cache_policy = "Cargo fingerprints may reuse local artifacts, but no gate result is cached and every mandatory command executes"
+policy = "after serial format/check/clippy validation, test-profile regression and release-profile artifact builds may overlap because Cargo isolates them in distinct profile directories; same-profile Cargo producers remain serial"
+cache_policy = "Cargo fingerprints may reuse local artifacts within each profile, but no gate result is cached and every mandatory command executes"
 failure_policy = "a parallel group joins every started stage, records every result, and fails the release if any member fails"
 
 [[stages]]
@@ -28,23 +28,23 @@ produces = ["dev_clippy_artifacts"]
 
 [[stages]]
 name = "tests"
-kind = "cargo_validation"
+kind = "cargo_test_profile"
 depends_on = ["clippy"]
-parallel_group = "serial"
+parallel_group = "release_core"
 produces = ["test_artifacts", "test_results"]
 
 [[stages]]
 name = "release_build"
-kind = "cargo_release_build"
-depends_on = ["tests"]
-parallel_group = "release_preparation"
+kind = "cargo_release_profile"
+depends_on = ["clippy"]
+parallel_group = "release_core"
 produces = ["moo_daemon", "moo_tui", "performance_baseline"]
 
 [[stages]]
 name = "security_audit"
 kind = "lockfile_analysis"
-depends_on = ["tests"]
-parallel_group = "release_preparation"
+depends_on = ["clippy"]
+parallel_group = "release_core"
 produces = ["audit_result"]
 
 [[stages]]
@@ -66,7 +66,7 @@ produces = ["daemon_identity", "tui_identity"]
 [[stages]]
 name = "package"
 kind = "artifact_assembly"
-depends_on = ["release_build", "security_audit", "performance", "binary_identity"]
+depends_on = ["tests", "release_build", "security_audit", "performance", "binary_identity"]
 parallel_group = "serial"
 consumes = ["moo_daemon", "moo_tui", "daemon_identity", "tui_identity"]
 produces = ["release_package"]
@@ -89,7 +89,7 @@ stale_policy = "Cargo must rebuild; a prior command status is never reused"
 [[artifacts]]
 name = "test_results"
 producer = "tests"
-consumers = ["release_build"]
+consumers = ["package"]
 validity = ["current invocation exited zero", "all targets", "all features", "locked dependencies"]
 stale_policy = "never cached across release invocations"
 

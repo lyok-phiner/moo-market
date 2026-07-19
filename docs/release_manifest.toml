@@ -265,6 +265,11 @@ command = "cargo test --test release_pipeline_parallelization_tests --locked"
 required = true
 
 [[gates]]
+name = "release_critical_path_optimization"
+command = "cargo test --test release_critical_path_optimization_tests --locked"
+required = true
+
+[[gates]]
 name = "release_governance"
 command = "cargo test --test release_engineering_governance_tests --locked"
 required = true

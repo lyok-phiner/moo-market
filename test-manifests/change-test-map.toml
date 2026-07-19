@@ -29,7 +29,7 @@ reason = "Health, recovery, shutdown, support evidence, backup/restore, maintena
 
 [[rules]]
 paths = ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "build.rs", "src/release.rs", "src/bin/**", "config/**", "scripts/release-check.*", "scripts/developer-validation.sh", "docs/release_governance.md", "docs/release_manifest.toml", "docs/developer_validation_workflow.md", "docs/validation_tier_registry.toml", "docs/release_pipeline_registry.toml", "tests/release_engineering_governance_tests.rs"]
-focused_tests = ["release_pipeline_parallelization_tests", "developer_validation_workflow_tests", "release_validation_pipeline_optimization_tests", "release_check_performance_optimization_tests", "release_engineering_governance_tests", "config_hardening_tests"]
+focused_tests = ["release_critical_path_optimization_tests", "release_pipeline_parallelization_tests", "developer_validation_workflow_tests", "release_validation_pipeline_optimization_tests", "release_check_performance_optimization_tests", "release_engineering_governance_tests", "config_hardening_tests"]
 component_tests = ["performance_benchmark_governance_tests", "security_governance_tests", "ipc_contract_governance_tests", "runtime_performance_governance_tests", "daemon_tui_boundary_governance_tests"]
 integration_tests = ["ipc_tests", "run_tui_script_tests"]
 requires_live = false

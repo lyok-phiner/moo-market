@@ -47,8 +47,8 @@ fn validation_compilation_omits_only_nonsemantic_artifacts() {
 fn profiles_are_explicit_and_package_requires_release() {
     let script = fs::read_to_string(root().join("scripts/release-check.py")).unwrap();
     assert!(script.contains("VALIDATION_PROFILES = (\"developer\", \"pre-merge\", \"release\")"));
-    assert!(script.contains("if args.validation_profile in (\"pre-merge\", \"release\")"));
-    assert!(script.contains("if args.validation_profile != \"release\""));
+    assert!(script.contains("if args.validation_profile == \"developer\""));
+    assert!(script.contains("if args.validation_profile == \"pre-merge\""));
     assert!(script.contains("package assembly requires --validation-profile release"));
 
     let output = Command::new("python3")
@@ -76,7 +76,8 @@ fn command_dependency_graph_is_reported_and_ordered() {
         "{\"stage\": \"check\", \"depends_on\": [\"format\"]}",
         "{\"stage\": \"clippy\", \"depends_on\": [\"check\"]}",
         "{\"stage\": \"tests\", \"depends_on\": [\"clippy\"]",
-        "{\"stage\": \"release_build\", \"depends_on\": [\"tests\"]",
+        "{\"stage\": \"release_build\", \"depends_on\": [\"clippy\"]",
+        "{\"stage\": \"security_audit\", \"depends_on\": [\"clippy\"]",
         "{\"stage\": \"performance\", \"depends_on\": [\"release_build\"]",
         "depends_on=[\"release_build\"]",
     ] {

@@ -88,9 +88,9 @@ The orchestrator preserves coverage while avoiding duplicate Cargo work. The exe
 - the release build remains an ordinary release-profile build and compiles both binaries and the performance benchmark example in one Cargo invocation;
 - the performance harness uses `--skip-build` only after the orchestrator has verified that prebuilt release example exists;
 - package assembly immediately verifies every generated checksum and exact registered inventory;
-- after full tests, the release build may overlap only with offline security audit because audit reads `Cargo.lock` and advisory data but never reads or writes Cargo build artifacts;
+- after serial format, check, and strict Clippy, the full test-profile regression, release-profile artifact build, and offline security audit may overlap; test and release artifacts use distinct Cargo profile directories while audit reads only `Cargo.lock` and advisory data;
+- same-profile Cargo producers remain serial, and the release build still produces both binaries and the benchmark in one invocation;
 - daemon and TUI identity probes may run together only after the release build completes;
-- all Cargo commands that share target state remain serial, based on measured contention evidence;
 - every reusable artifact has one producer and explicit validity conditions; command results themselves are never cached;
 - the JSON report records the validation profile, Cargo invocation dependency graph, parallel groups and failures, compilation policy, named stage durations, total duration, command count, aggregate test coverage, package verification, and checksum timing.
 
@@ -101,6 +101,12 @@ Three explicit profiles are available and governed by `docs/validation_tier_regi
 - `release` is the default and adds release artifacts, five-run benchmark, audit, binary identity, package assembly, and checksum verification.
 
 `scripts/developer-validation.sh` is the purpose-declaring entry point for daily tier selection and prints tier-specific next actions on success or failure. Developer and pre-merge profiles are optional workflows, not substitutes for the default release gate. Package assembly is accepted only in the release profile. A covered test is not skipped from release validation: it is executed by `cargo test --all-targets --all-features --locked` exactly once. Optimization must never replace the full command with a smaller target list, suppress output, hide warnings, reuse a false cache result, or accept a missing benchmark/artifact.
+
+### Release critical-path evidence
+
+Cargo timing evidence must be captured before changing release compilation strategy. The current clean release build shows the package library and binaries dominate, while dependency contributors include `toml_edit`, `regex-automata`, `ratatui`, `tokio`, and `tracing-subscriber`. The `build.rs`/`prost-build` protobuf path is present but is not the dominant critical-path unit. Dependency removal, feature reduction, or build-script bypass is therefore not authorized by timing alone and would require separate product and compatibility evidence.
+
+The governed critical-path optimization overlaps the full test-profile regression with the release-profile artifact build only after format, check, and strict Clippy pass. Cargo stores test and release artifacts in distinct profile directories. This changes scheduling, not optimization level, targets, features, source inputs, generated protobufs, binary inventory, metadata, identities, or package checksums.
 
 CI/CD must call this orchestrator or execute an exactly equivalent manifest-derived gate. CI may add targets but may not omit mandatory gates.
 

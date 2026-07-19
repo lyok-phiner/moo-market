@@ -44,13 +44,14 @@ fn pipeline_dependency_graph_is_complete_and_acyclic() {
             assert_ne!(*name, dependency);
         }
     }
+    assert_eq!(by_name["tests"]["depends_on"][0].as_str(), Some("clippy"));
     assert_eq!(
         by_name["release_build"]["depends_on"][0].as_str(),
-        Some("tests")
+        Some("clippy")
     );
     assert_eq!(
         by_name["security_audit"]["depends_on"][0].as_str(),
-        Some("tests")
+        Some("clippy")
     );
     assert!(by_name["package"]["depends_on"]
         .as_array()
@@ -85,32 +86,32 @@ fn every_consumed_artifact_has_one_producer_and_validity_policy() {
 }
 
 #[test]
-fn parallel_groups_never_run_dependent_cargo_commands_together() {
+fn parallel_groups_separate_cargo_profiles_and_never_duplicate_a_profile() {
     let registry = registry();
     let stages = registry["stages"].as_array().unwrap();
-    let release_preparation: Vec<_> = stages
+    let release_core: Vec<_> = stages
         .iter()
-        .filter(|stage| stage["parallel_group"].as_str() == Some("release_preparation"))
+        .filter(|stage| stage["parallel_group"].as_str() == Some("release_core"))
         .collect();
-    assert_eq!(release_preparation.len(), 2);
-    assert!(release_preparation
-        .iter()
-        .any(|stage| stage["name"].as_str() == Some("release_build")));
-    assert!(release_preparation
-        .iter()
-        .any(|stage| stage["name"].as_str() == Some("security_audit")));
-    assert_eq!(
-        release_preparation
-            .iter()
-            .filter(|stage| stage["kind"].as_str().unwrap().starts_with("cargo_"))
-            .count(),
-        1
-    );
+    assert_eq!(release_core.len(), 3);
+    for kind in [
+        "cargo_test_profile",
+        "cargo_release_profile",
+        "lockfile_analysis",
+    ] {
+        assert_eq!(
+            release_core
+                .iter()
+                .filter(|stage| stage["kind"].as_str() == Some(kind))
+                .count(),
+            1,
+            "release_core must contain exactly one {kind}"
+        );
+    }
 
     let script = fs::read_to_string(root().join("scripts/release-check.py")).unwrap();
-    assert!(script.contains("run_parallel(release_tasks, report, group=\"release_preparation\")"));
+    assert!(script.contains("run_parallel(release_tasks, report, group=\"release_core\")"));
     assert!(script.contains("thread.join()"));
-    assert!(!script.contains("parallel_group=\"cargo_validation\""));
 }
 
 #[test]
@@ -184,8 +185,8 @@ fn governance_documents_contention_cache_and_stale_artifact_rules() {
     let registry = fs::read_to_string(root().join("docs/release_pipeline_registry.toml")).unwrap();
     for marker in [
         "offline security audit",
-        "never reads or writes Cargo build artifacts",
-        "all Cargo commands that share target state remain serial",
+        "distinct Cargo profile directories",
+        "same-profile Cargo producers remain serial",
         "every reusable artifact has one producer",
         "command results themselves are never cached",
     ] {
@@ -195,8 +196,8 @@ fn governance_documents_contention_cache_and_stale_artifact_rules() {
         );
     }
     for marker in [
-        "only dependency-independent non-Cargo stages may overlap Cargo",
-        "Cargo fingerprints may reuse local artifacts",
+        "test-profile regression and release-profile artifact builds may overlap",
+        "Cargo fingerprints may reuse local artifacts within each profile",
         "current release build exited zero",
         "identity validation rejects stale commit metadata",
         "verify_package recomputes every digest",
