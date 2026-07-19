@@ -41,6 +41,7 @@ FULL_TEST_COVERED_TARGETS = [
     "release_build_dependency_optimization_tests",
     "agent_workspace_policy_governance_tests",
     "release_cache_artifact_reuse_tests",
+    "release_dependency_compilation_deep_dive_tests",
     "security_governance_tests",
     "release_engineering_governance_tests",
     "release_check_performance_optimization_tests",

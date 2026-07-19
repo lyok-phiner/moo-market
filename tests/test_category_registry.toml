@@ -252,6 +252,10 @@ path = "tests/release_cache_artifact_reuse_tests.rs"
 category = "Performance"
 
 [[targets]]
+path = "tests/release_dependency_compilation_deep_dive_tests.rs"
+category = "Performance"
+
+[[targets]]
 path = "tests/relative_strength_benchmark_modularization_tests.rs"
 category = "Architecture"
 

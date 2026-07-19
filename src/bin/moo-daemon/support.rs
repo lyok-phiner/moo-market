@@ -6,7 +6,7 @@ pub fn init_logging(log_level: &str) -> Result<(), MooError> {
         .map_err(|err| MooError::InvalidConfig(format!("invalid log filter {log_level}: {err}")))?;
     tracing_subscriber::registry()
         .with(filter)
-        .with(tracing_subscriber::fmt::layer())
+        .with(tracing_subscriber::fmt::layer().with_ansi(false))
         .try_init()
         .map_err(|err| MooError::Internal(format!("failed to initialize logging: {err}")))
 }

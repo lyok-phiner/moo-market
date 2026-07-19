@@ -234,7 +234,7 @@ allowed_modules = ["transport", "opend", "daemon", "ipc_session", "tui_applicati
 [[external_dependencies]]
 name = "tracing-subscriber"
 owner = "composition maintainers"
-purpose = "process logging subscriber"
+purpose = "plain-text process logging subscriber with EnvFilter and fmt features; ANSI and log-facade bridge disabled"
 allowed_modules = ["bin"]
 
 [[external_dependencies]]

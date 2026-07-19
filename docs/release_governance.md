@@ -246,7 +246,7 @@ Release dependencies use only features required by product behavior:
 
 - `toml` enables parsing but not display/serialization because production configuration only calls `toml::from_str`; governance tests use debug formatting rather than enabling a release dependency feature.
 - OpenD prost-generated Rust is committed under `generated/`; `build.rs` copies it byte-for-byte into `OUT_DIR`. This removes release-time `prost-build`, `protoc`, graph, regex, tempfile, and formatter work while retaining the exact generated source previously compiled. Any proto change must regenerate and review the committed Rust together with the official proto hash manifest.
-- `tokio`, `tracing-subscriber`, `ratatui`, and `crossterm` retain their required runtime features. Feature removal is not allowed merely because a crate appears expensive in one timing report.
+- `tokio`, `ratatui`, and `crossterm` retain their required runtime features. `tracing-subscriber` enables only `env-filter` and `fmt`; ANSI and the `log`-facade bridge are disabled while plain-text structured tracing and runtime filters remain. Feature removal is not allowed merely because a crate appears expensive in one timing report.
 
 Dependency feature changes require a locked dependency-tree diff, clean-target timing distributions, generated/output validation, full regression, binary identity checks, package checksum verification, and a rollback plan. A timing change smaller than observed machine variance must be reported as inconclusive rather than as an improvement.
 

@@ -1,0 +1,124 @@
+registry_version = 1
+owner = "release and dependency maintainers"
+baseline_commit = "61f1610326cdec4c109559baa3b1ee4c706a8615"
+measurement_command = "cargo build --release --bins --example performance_baseline --locked --timings"
+analysis_commands = ["cargo tree --locked -d", "cargo tree --locked -e features", "cargo tree --locked --edges normal,build"]
+freshness_authority = "Cargo"
+
+[[contributors]]
+rank = 1
+name = "moo library"
+baseline_seconds = 46.2
+classification = "application crate"
+necessity = "shared daemon, IPC, API, and TUI implementation"
+disposition = "retain; future reductions require product-module compile profiling"
+
+[[contributors]]
+rank = 2
+name = "moo-daemon"
+baseline_seconds = 22.6
+classification = "release binary"
+necessity = "required daemon composition and runtime"
+disposition = "retain"
+
+[[contributors]]
+rank = 3
+name = "toml_edit"
+baseline_seconds = 15.7
+classification = "configuration transitive dependency"
+necessity = "TOML parsing through parse-only toml feature"
+disposition = "retain; display feature already removed in Phase-030"
+
+[[contributors]]
+rank = 4
+name = "ratatui"
+baseline_seconds = 14.4
+classification = "TUI runtime dependency"
+necessity = "terminal rendering, Crossterm backend, and underline-color semantics"
+disposition = "retain default features because underline color is product-tested"
+
+[[contributors]]
+rank = 5
+name = "regex-automata"
+baseline_seconds = 14.1
+classification = "logging filter transitive dependency"
+necessity = "runtime EnvFilter directive parsing"
+disposition = "retain env-filter; removing runtime log filtering changes operator behavior"
+
+[[contributors]]
+rank = 6
+name = "tokio"
+baseline_seconds = 14.1
+classification = "runtime dependency"
+necessity = "network, IO, time, macros, multi-thread runtime, synchronization, and signals"
+disposition = "retain declared runtime features"
+
+[[contributors]]
+rank = 7
+name = "tracing-subscriber"
+baseline_seconds = 9.4
+classification = "daemon logging composition"
+necessity = "fmt output, registry, and EnvFilter"
+disposition = "disable unrelated default ANSI and log-bridge features"
+
+[[contributors]]
+rank = 8
+name = "performance_baseline"
+baseline_seconds = 5.1
+classification = "release benchmark example"
+necessity = "mandatory five-run performance gate"
+disposition = "retain"
+
+[[feature_reviews]]
+dependency = "tracing-subscriber"
+before = ["default", "ansi", "fmt", "tracing-log", "smallvec", "env-filter"]
+after = ["fmt", "env-filter"]
+removed_transitive_packages = ["nu-ansi-term", "tracing-log", "valuable"]
+justification = "daemon logs are governed non-ANSI text; product uses tracing macros, not log-facade bridging"
+runtime_preservation = ["EnvFilter directives remain", "fmt event output remains", "structured tracing remains", "logging initialization errors remain typed"]
+rollback = "restore tracing-subscriber default features and remove explicit with_ansi(false)"
+
+[[feature_reviews]]
+dependency = "ratatui"
+before = ["crossterm", "underline-color"]
+after = ["crossterm", "underline-color"]
+justification = "theme uses and tests underline_color for directional price flash"
+disposition = "no change"
+
+[[feature_reviews]]
+dependency = "tokio"
+before = ["net", "io-util", "time", "macros", "rt-multi-thread", "sync", "signal"]
+after = ["net", "io-util", "time", "macros", "rt-multi-thread", "sync", "signal"]
+justification = "all features map to production transport, tasks, timing, channels, runtime, and shutdown"
+disposition = "no change"
+
+[[duplicates]]
+name = "hashbrown"
+versions = ["0.15.5", "0.17.1"]
+owners = ["ratatui/lru", "toml_edit/indexmap"]
+disposition = "transitive major-line split; no safe direct unification without dependency upgrades"
+
+[[duplicates]]
+name = "rustix"
+versions = ["0.38.44", "1.1.4"]
+owners = ["crossterm", "tempfile dev dependency"]
+disposition = "runtime/dev split; release example includes tempfile but behavior and benchmark coverage retained"
+
+[[duplicates]]
+name = "unicode-width"
+versions = ["0.1.14", "0.2.0"]
+owners = ["unicode-truncate", "ratatui"]
+disposition = "transitive compatibility split; no direct override"
+
+[evidence]
+before_timing = "/tmp/moo-phase030-before-cargo-timing.html"
+before_feature_graph = "/tmp/moo-phase033-features-before.txt"
+after_feature_graph = "/tmp/moo-phase033-features-after-final.txt"
+before_tree = "/tmp/moo-phase033-tree-before.txt"
+after_tree = "/tmp/moo-phase033-tree-after-final.txt"
+feature_graph_lines_before = 597
+feature_graph_lines_after = 569
+changed_configuration_build_seconds = 82.665
+unchanged_warm_build_seconds = 0.147
+changed_configuration_compiling_units = 10
+unchanged_warm_compiling_units = 0

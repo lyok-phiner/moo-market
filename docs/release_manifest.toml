@@ -68,6 +68,16 @@ role = "executable cache profile, artifact producer, validity, and invalidation 
 required = true
 
 [[package_files]]
+path = "docs/release_dependency_compilation_governance.md"
+role = "dependency contributor, feature, duplicate, and compilation-cost policy"
+required = true
+
+[[package_files]]
+path = "docs/release_dependency_compilation_registry.toml"
+role = "executable release compile contributor and feature-review evidence"
+required = true
+
+[[package_files]]
 path = "docs/operational_readiness_governance.md"
 role = "health, recovery, backup, maintenance, and incident policy"
 required = true
@@ -297,6 +307,11 @@ required = true
 [[gates]]
 name = "release_build_dependency_optimization"
 command = "cargo test --test release_build_dependency_optimization_tests --locked"
+required = true
+
+[[gates]]
+name = "release_dependency_compilation_deep_dive"
+command = "cargo test --test release_dependency_compilation_deep_dive_tests --locked"
 required = true
 
 [[gates]]
