@@ -124,6 +124,36 @@ fn developer_entrypoint_declares_purpose_and_rejects_unknown_tiers() {
 }
 
 #[test]
+fn validation_target_taxonomy_preserves_full_coverage_and_entrypoints() {
+    let taxonomy = fs::read_to_string(root().join("docs/validation_target_taxonomy.toml")).unwrap();
+    for marker in [
+        "full_validation_policy",
+        "release_policy",
+        "name = \"core\"",
+        "name = \"governance\"",
+        "name = \"live_probe\"",
+        "name = \"benchmark\"",
+        "full = true",
+        "release = true",
+        "incremental_experiment",
+    ] {
+        assert!(taxonomy.contains(marker), "taxonomy missing {marker}");
+    }
+    for script in [
+        "validate-fast.sh",
+        "validate-phase.sh",
+        "validate-full.sh",
+        "profile-validation.sh",
+        "profile-incremental.sh",
+    ] {
+        assert!(
+            root().join("scripts").join(script).is_file(),
+            "missing {script}"
+        );
+    }
+}
+
+#[test]
 fn documentation_prevents_tier_and_ide_misuse() {
     let docs = fs::read_to_string(root().join("docs/developer_validation_workflow.md")).unwrap();
     for marker in [

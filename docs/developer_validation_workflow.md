@@ -13,11 +13,16 @@ scripts/validate-fast.sh
 scripts/validate-phase.sh --test <affected-test-target>
 scripts/validate-full.sh
 scripts/profile-validation.sh
+scripts/profile-incremental.sh
 ```
 
 These scripts print elapsed time per stage. `profile-validation.sh` accepts
 commands as arguments and otherwise profiles the canonical stages. The scripts
-are development aids; the full pre-commit gate remains mandatory.
+are development aids; the full pre-commit gate remains mandatory. Target intent
+is recorded in `docs/validation_target_taxonomy.toml`; classification does not
+remove any target from full or release coverage. Use `profile-incremental.sh`
+only for the optional Tier-1 incremental experiment; governed full validation
+continues to use its reproducible policy.
 
 ## Choose the smallest valid tier
 

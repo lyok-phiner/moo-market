@@ -51,12 +51,15 @@ scripts/validate-fast.sh
 scripts/validate-phase.sh --test <affected-target>
 scripts/validate-full.sh
 scripts/profile-validation.sh
+scripts/profile-incremental.sh
 ```
 
 Use the fast or focused entry points during iteration, but run
 `scripts/validate-full.sh` once before every Phase completion commit. The full
 entry point is the canonical non-redundant gate and must not be replaced by a
-focused command.
+focused command. Target intent is documented in
+`docs/validation_target_taxonomy.toml`; full and release coverage retain all
+registered Cargo targets.
 
 ## Run Commands
 

@@ -1,0 +1,43 @@
+registry_version = 1
+purpose = "Classify Cargo targets by validation intent without removing any target from full coverage"
+full_validation_policy = "validate-full and governed pre-merge/release commands retain all Cargo targets and all tests"
+release_policy = "release validation remains unchanged; live probes and package benchmarks remain governed release targets"
+
+[[classes]]
+name = "core"
+intent = "library, daemon, TUI, and ordinary unit/integration correctness"
+development = true
+phase = true
+full = true
+release = true
+
+[[classes]]
+name = "governance"
+intent = "architecture, boundary, security, release, and operational policy assertions"
+development = false
+phase = true
+full = true
+release = true
+
+[[classes]]
+name = "live_probe"
+intent = "OpenD/socket/process-oriented diagnostic examples and acceptance probes"
+development = false
+phase = "when affected"
+full = true
+release = true
+
+[[classes]]
+name = "benchmark"
+intent = "performance baseline harness and release performance evidence"
+development = false
+phase = "when affected"
+full = true
+release = true
+
+[commands]
+fast = "scripts/validate-fast.sh"
+phase = "scripts/validate-phase.sh --test <affected-target>"
+full = "scripts/validate-full.sh"
+profile = "scripts/profile-validation.sh"
+incremental_experiment = "CARGO_INCREMENTAL=1 cargo check --all-targets"
