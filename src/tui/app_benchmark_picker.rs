@@ -68,13 +68,18 @@ impl App {
                 _ => false,
             })
             .unwrap_or(0);
-        self.benchmark_picker = Some(BenchmarkPickerState {
+        let mut picker = BenchmarkPickerState {
             subject,
-            items,
+            all_items: items,
+            filtered_indices: Vec::new(),
             selected_index,
+            query: String::new(),
+            search_active: false,
             original_selection: selection,
             open: true,
-        });
+        };
+        picker.filter();
+        self.benchmark_picker = Some(picker);
     }
 
     pub(super) fn close_benchmark_picker(&mut self) {
@@ -93,22 +98,85 @@ impl App {
         &mut self,
         action: crate::tui::input::Action,
     ) -> bool {
+        if let Some(picker) = &mut self.benchmark_picker {
+            if picker.search_active {
+                match action {
+                    crate::tui::input::Action::BenchmarkPickerChar(ch) => {
+                        picker.query.push(ch);
+                        picker.filter();
+                        return false;
+                    }
+                    crate::tui::input::Action::BenchmarkPickerBackspace => {
+                        picker.query.pop();
+                        picker.filter();
+                        return false;
+                    }
+                    crate::tui::input::Action::BenchmarkPickerClear => {
+                        picker.query.clear();
+                        picker.filter();
+                        return false;
+                    }
+                    crate::tui::input::Action::BenchmarkPickerSearch => {
+                        picker.search_active = false;
+                        return false;
+                    }
+                    crate::tui::input::Action::BenchmarkPickerCancel => {
+                        picker.search_active = false;
+                        picker.query.clear();
+                        picker.filter();
+                        return false;
+                    }
+                    crate::tui::input::Action::MoveUp
+                    | crate::tui::input::Action::MoveDown
+                    | crate::tui::input::Action::MoveFirst
+                    | crate::tui::input::Action::MoveLast => {}
+                    crate::tui::input::Action::BenchmarkPickerApply => {
+                        picker.search_active = false;
+                        return false;
+                    }
+                    _ => {}
+                }
+            }
+        }
         match action {
-            crate::tui::input::Action::MoveUp => self.move_benchmark_picker(-1),
-            crate::tui::input::Action::MoveDown => self.move_benchmark_picker(1),
-            crate::tui::input::Action::MoveFirst => {
-                if let Some(p) = &mut self.benchmark_picker {
-                    p.selected_index = 0
+            crate::tui::input::Action::BenchmarkPickerSearch => {
+                if let Some(picker) = &mut self.benchmark_picker {
+                    picker.search_active = true;
                 }
             }
-            crate::tui::input::Action::MoveLast => {
-                if let Some(p) = &mut self.benchmark_picker {
-                    p.selected_index = p.items.len().saturating_sub(1)
+            crate::tui::input::Action::BenchmarkPickerChar(ch) => {
+                if let Some(picker) = &mut self.benchmark_picker {
+                    if picker.search_active {
+                        picker.query.push(ch);
+                        picker.filter();
+                    }
                 }
             }
-            crate::tui::input::Action::BenchmarkPickerCancel => self.close_benchmark_picker(),
-            crate::tui::input::Action::BenchmarkPickerApply => self.apply_benchmark_picker(),
-            _ => {}
+            crate::tui::input::Action::BenchmarkPickerBackspace => {
+                if let Some(picker) = &mut self.benchmark_picker {
+                    if picker.search_active {
+                        picker.query.pop();
+                        picker.filter();
+                    }
+                }
+            }
+            _ => match action {
+                crate::tui::input::Action::MoveUp => self.move_benchmark_picker(-1),
+                crate::tui::input::Action::MoveDown => self.move_benchmark_picker(1),
+                crate::tui::input::Action::MoveFirst => {
+                    if let Some(p) = &mut self.benchmark_picker {
+                        p.move_first()
+                    }
+                }
+                crate::tui::input::Action::MoveLast => {
+                    if let Some(p) = &mut self.benchmark_picker {
+                        p.move_last()
+                    }
+                }
+                crate::tui::input::Action::BenchmarkPickerCancel => self.close_benchmark_picker(),
+                crate::tui::input::Action::BenchmarkPickerApply => self.apply_benchmark_picker(),
+                _ => {}
+            },
         }
         false
     }
@@ -117,7 +185,7 @@ impl App {
         let Some(picker) = self.benchmark_picker.clone() else {
             return;
         };
-        let Some(item) = picker.items.get(picker.selected_index) else {
+        let Some(item) = picker.selected() else {
             return;
         };
         let mut config = self.benchmark_config.clone().unwrap_or_default();

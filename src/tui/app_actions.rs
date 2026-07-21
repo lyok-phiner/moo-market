@@ -166,6 +166,10 @@ impl App {
             | Action::OpenBenchmarkPicker
             | Action::BenchmarkPickerApply
             | Action::BenchmarkPickerCancel
+            | Action::BenchmarkPickerSearch
+            | Action::BenchmarkPickerChar(_)
+            | Action::BenchmarkPickerBackspace
+            | Action::BenchmarkPickerClear
             | Action::BeginManualAdd
             | Action::ManualAddChar(_)
             | Action::ManualAddBackspace

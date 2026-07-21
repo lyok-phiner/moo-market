@@ -30,6 +30,10 @@ pub enum Action {
     OpenBenchmarkPicker,
     BenchmarkPickerApply,
     BenchmarkPickerCancel,
+    BenchmarkPickerSearch,
+    BenchmarkPickerChar(char),
+    BenchmarkPickerBackspace,
+    BenchmarkPickerClear,
     ToggleHelp,
 
     BeginManualAdd,
@@ -81,12 +85,18 @@ pub fn map_key_event_with_benchmark_picker(
     }
     if benchmark_picker_open {
         return match event.code {
+            KeyCode::Char('/') => Some(Action::BenchmarkPickerSearch),
             KeyCode::Enter => Some(Action::BenchmarkPickerApply),
             KeyCode::Esc => Some(Action::BenchmarkPickerCancel),
+            KeyCode::Backspace => Some(Action::BenchmarkPickerBackspace),
+            KeyCode::Char('u') if event.modifiers.contains(KeyModifiers::CONTROL) => {
+                Some(Action::BenchmarkPickerClear)
+            }
             KeyCode::Up | KeyCode::Char('k') => Some(Action::MoveUp),
             KeyCode::Down | KeyCode::Char('j') => Some(Action::MoveDown),
             KeyCode::Home => Some(Action::MoveFirst),
             KeyCode::End => Some(Action::MoveLast),
+            KeyCode::Char(ch) => Some(Action::BenchmarkPickerChar(ch)),
             _ => None,
         };
     }
@@ -215,6 +225,36 @@ mod tests {
 
     #[test]
     fn benchmark_picker_owns_input_precedence() {
+        assert_eq!(
+            map_key_event_with_benchmark_picker(
+                press(KeyCode::Char('/')),
+                false,
+                true,
+                false,
+                false
+            ),
+            Some(Action::BenchmarkPickerSearch)
+        );
+        assert_eq!(
+            map_key_event_with_benchmark_picker(
+                press(KeyCode::Char('s')),
+                false,
+                true,
+                false,
+                false
+            ),
+            Some(Action::BenchmarkPickerChar('s'))
+        );
+        assert_eq!(
+            map_key_event_with_benchmark_picker(
+                press(KeyCode::Backspace),
+                false,
+                true,
+                false,
+                false
+            ),
+            Some(Action::BenchmarkPickerBackspace)
+        );
         assert_eq!(
             map_key_event_with_benchmark_picker(press(KeyCode::Enter), false, true, false, false),
             Some(Action::BenchmarkPickerApply)

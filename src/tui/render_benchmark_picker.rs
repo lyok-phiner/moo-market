@@ -15,8 +15,7 @@ pub(super) fn render(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::Re
         return;
     };
     let lines: Vec<Line> = picker
-        .items
-        .iter()
+        .visible_items()
         .enumerate()
         .map(|(index, item)| {
             let marker = if index == picker.selected_index {
@@ -38,8 +37,21 @@ pub(super) fn render(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::Re
         .block(popup_block(
             app.theme(),
             format!(
-                "Relative Strength Benchmark · {} · ↑/↓ Enter Apply Esc Cancel",
+                "Relative Strength Benchmark · {} · {}{}",
                 crate::api::helpers::format_symbol(&picker.subject),
+                if picker.search_active {
+                    "Search: "
+                } else {
+                    "Filter: "
+                },
+                if picker.search_active {
+                    format!("{}_", picker.query)
+                } else {
+                    format!(
+                        "{} · / Search · ↑/↓ Move · Enter Apply · Esc Cancel",
+                        picker.query
+                    )
+                },
             ),
         ));
     frame.render_widget(text, area);

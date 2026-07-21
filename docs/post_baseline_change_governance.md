@@ -70,6 +70,12 @@ code/reports/
 Rules:
 
 1. Every phase must produce a report under project-root `reports/`.
+2. Starting with Phase-080, every completed Phase requires a dedicated
+   completion commit. A pre-existing dirty worktree is not a reason to omit
+   that commit. The phase report must record the starting commit, completion
+   commit, exact message, validation results, and final clean status.
+   A Phase is not PASS until validation, report, commit, hash recording, and
+   final Git status are all present.
 2. Reports must be readable/writable by agents for future review.
 3. Reports are **not** required to be committed to the nested `code/` Git repository.
 4. Code/docs/tests changed inside `code/` must still be committed normally.

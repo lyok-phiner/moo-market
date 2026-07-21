@@ -103,6 +103,14 @@ emphasized value means it has an explicit override. Press `b` to change the
 selected symbol's benchmark. If the assignment cannot be resolved safely, the
 cell displays `-` rather than inventing a fallback.
 
+Inside the picker, press `/` to enter live ETF search. Search is case-insensitive
+and matches the existing ETF code, industry/name label, and category text. Press
+Enter once while searching to leave search mode and retain the current match;
+press Enter again to apply it. `Esc` first leaves search mode and clears the
+query, then closes the picker when pressed again. `Ctrl+U` clears the query.
+The default row is shown for an empty query or a query matching `default` or the
+effective default code.
+
 ## What this phase does not implement
 
 - Automatic benchmark selection (sector, correlation, volatility, AI).
