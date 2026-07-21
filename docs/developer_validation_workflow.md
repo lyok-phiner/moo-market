@@ -6,6 +6,19 @@ Moo uses three validation tiers so local feedback is fast without creating ambig
 
 The executable tier inventory is `docs/validation_tier_registry.toml`. The shared implementation is `scripts/release-check.py`.
 
+For lightweight local workflows, use the project-owned scripts:
+
+```bash
+scripts/validate-fast.sh
+scripts/validate-phase.sh --test <affected-test-target>
+scripts/validate-full.sh
+scripts/profile-validation.sh
+```
+
+These scripts print elapsed time per stage. `profile-validation.sh` accepts
+commands as arguments and otherwise profiles the canonical stages. The scripts
+are development aids; the full pre-commit gate remains mandatory.
+
 ## Choose the smallest valid tier
 
 ### Developer — local coding iteration
@@ -42,6 +55,16 @@ This includes the complete developer tier and adds:
 ```bash
 cargo test --all-targets --all-features --locked
 ```
+
+The canonical Phase-081 full validation command is intentionally non-redundant:
+
+```bash
+cargo fmt --all -- --check && cargo check --all-targets && cargo clippy --all-targets --all-features -- -D warnings && cargo test -q
+```
+
+It does not run the formatter in write mode or separately repeat
+`cargo check --examples --bins`, because `cargo check --all-targets` covers the
+normal example and binary targets.
 
 The full command executes all unit, integration, governance, architecture, IPC, security, operational, and example test targets. It does not build or certify production packages.
 

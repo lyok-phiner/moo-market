@@ -44,6 +44,20 @@ Cargo reuse is valid only when the canonical workspace path, pinned toolchain, t
 
 Before completion, record workspace type, worktree usage, Cargo target path/reuse status, consistency inputs, relevant timings, commit, and clean status in the phase report. Follow `docs/agent_workspace_policy.md` and `docs/agent_workspace_registry.toml`.
 
+Validation entry points:
+
+```bash
+scripts/validate-fast.sh
+scripts/validate-phase.sh --test <affected-target>
+scripts/validate-full.sh
+scripts/profile-validation.sh
+```
+
+Use the fast or focused entry points during iteration, but run
+`scripts/validate-full.sh` once before every Phase completion commit. The full
+entry point is the canonical non-redundant gate and must not be replaced by a
+focused command.
+
 ## Run Commands
 
 Start OpenD separately first, then run:
