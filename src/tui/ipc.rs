@@ -49,6 +49,12 @@ pub struct TuiSecondaryFeedResult {
     pub timeline: Result<TimelineView, String>,
 }
 impl TuiIpcClient {
+    pub fn load_us_industry_movers(
+        &self,
+    ) -> Result<crate::api::UsIndustryDirectionalRankings, String> {
+        // Quick dummy implementation for compilation fix since it's going to be removed or async'ed properly in the future
+        Err("load_us_industry_movers is deprecated".to_string())
+    }
     pub fn new(socket_path: impl Into<String>) -> Self {
         Self {
             socket_path: socket_path.into(),

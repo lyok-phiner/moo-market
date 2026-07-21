@@ -47,4 +47,10 @@ core_symbols = ["US.SPY", "US.QQQ", "US.IWM", "US.IWB"]
 # Missing benchmark data leaves RS pending; there is no SPY fallback.
 benchmark = "US.QQQ"
 
+# Optional per-subject overrides. Explicit assignments must resolve to the
+# authoritative ETF membership set; they do not silently fall back to QQQ.
+# [indicators.relative_strength.benchmark_overrides]
+# "US.AAPL" = "US.XLK"
+# "US.NVDA" = "US.SMH"
+
 # The TUI uses the single true-color Fable palette. There is no theme setting.

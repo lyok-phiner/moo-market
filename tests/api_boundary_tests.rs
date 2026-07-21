@@ -12,6 +12,51 @@ use moo::{Market, MarketStateKind, Security};
 
 /// Verify that the GUI binary no longer exists.
 #[test]
+fn public_api_surface_inventory_records_consumer_evidence_and_cleanup_scope() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let inventory = std::fs::read_to_string(root.join("docs/public_api_surface.md")).unwrap();
+    for heading in [
+        "## Surface taxonomy",
+        "## Inventory result",
+        "## Consumer evidence method",
+        "## Cleanup performed",
+        "## Deferred candidates and rationale",
+        "## Future visibility-change checklist",
+        "## Rollback",
+    ] {
+        assert!(
+            inventory.contains(heading),
+            "public API inventory missing {heading}"
+        );
+    }
+    for marker in [
+        "Crate-root re-exports",
+        "TuiSecondaryFeedDetail",
+        "domain_model_registry.toml",
+        "empty in-repository search is not enough",
+        "No root re-export changed",
+        "Do not reduce visibility mechanically",
+    ] {
+        assert!(
+            inventory.contains(marker),
+            "public API inventory missing {marker}"
+        );
+    }
+}
+
+#[test]
+fn unconsumed_secondary_feed_presentation_type_is_not_reexported() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    for path in ["src/tui/model.rs", "src/tui/model_types.rs"] {
+        let source = std::fs::read_to_string(root.join(path)).unwrap();
+        assert!(
+            !source.contains("TuiSecondaryFeedDetail"),
+            "unconsumed presentation type remains in {path}"
+        );
+    }
+}
+
+#[test]
 fn architecture_guard_gui_binary_removed() {
     let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     assert!(

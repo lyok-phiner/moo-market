@@ -39,7 +39,11 @@ pub async fn get_ticker(
                 freshness: None,
             });
         }
-        return Err(MooError::UnexpectedResponse(message));
+        return Err(MooError::opend_rejected(
+            "Qot_GetTicker",
+            response.ret_type,
+            Some(message),
+        ));
     }
     response
         .s2c

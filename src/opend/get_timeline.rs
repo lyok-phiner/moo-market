@@ -37,7 +37,11 @@ pub async fn get_timeline(
                 freshness: None,
             });
         }
-        return Err(MooError::UnexpectedResponse(message));
+        return Err(MooError::opend_rejected(
+            "Qot_GetRT",
+            response.ret_type,
+            Some(message),
+        ));
     }
     response
         .s2c

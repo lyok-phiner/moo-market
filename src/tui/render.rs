@@ -9,12 +9,14 @@ use ratatui::{
     widgets::{Block, Borders, Cell, Paragraph, Row, Table, Wrap},
     Frame,
 };
+#[path = "render_benchmark_picker.rs"]
+mod render_benchmark_picker;
 #[path = "render_core_symbols.rs"]
 mod render_core_symbols;
 #[path = "render_etf_market.rs"]
 mod render_etf_market;
-#[path = "render_industry_detail.rs"]
-mod render_industry_detail;
+#[path = "render_layout.rs"]
+mod render_layout;
 #[path = "render_market_breadth.rs"]
 mod render_market_breadth;
 #[cfg(test)]
@@ -29,102 +31,10 @@ mod render_stock_detail;
 use super::app::{App, ScreenState};
 use super::model::MainPanelFocus;
 
-use render_rs_windows::{format_rs_window, watchlist_rs_columns};
-const LAST_WIDTH: usize = 10;
-const CHANGE_RATE_WIDTH: usize = 10;
-const SYMBOL_MIN_WIDTH: u16 = 14;
-const RS_COLUMN_WIDTH: u16 = 7;
-const RS_SHOW_CURRENT_MIN_WIDTH: u16 = required_watchlist_width(1);
-const RS_SHOW_CURRENT_1M_MIN_WIDTH: u16 = required_watchlist_width(2);
-const RS_SHOW_THROUGH_5M_MIN_WIDTH: u16 = required_watchlist_width(3);
-const RS_SHOW_THROUGH_15M_MIN_WIDTH: u16 = required_watchlist_width(4);
-const TABLE_BORDER_WIDTH: u16 = 2;
-const TABLE_COLUMN_SPACING: u16 = 1;
-const TOP30_MIN_WIDTH: u16 = 55;
-const RS_SHOW_ALL_MIN_WIDTH: u16 = required_watchlist_width(5);
-
-const fn required_watchlist_width(rs_column_count: u16) -> u16 {
-    let fixed_widths = SELECTION_MARKER_WIDTH as u16
-        + SYMBOL_MIN_WIDTH
-        + LAST_WIDTH as u16
-        + CHANGE_RATE_WIDTH as u16;
-    let column_count = 4 + rs_column_count;
-    TABLE_BORDER_WIDTH
-        + fixed_widths
-        + rs_column_count * RS_COLUMN_WIDTH
-        + (column_count - 1) * TABLE_COLUMN_SPACING
-}
-
-const MARKET_BREADTH_STACK_HEIGHT: u16 = 11;
-const INDUSTRY_PANEL_MIN_HEIGHT: u16 = 3;
-
-fn left_panel_rects(
-    area: ratatui::layout::Rect,
-) -> (ratatui::layout::Rect, Option<ratatui::layout::Rect>) {
-    if area.height < MARKET_BREADTH_STACK_HEIGHT + INDUSTRY_PANEL_MIN_HEIGHT {
-        return (area, None);
-    }
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(MARKET_BREADTH_STACK_HEIGHT),
-            Constraint::Min(INDUSTRY_PANEL_MIN_HEIGHT),
-        ])
-        .split(area);
-    (chunks[0], Some(chunks[1]))
-}
-
-fn main_panel_rects(
-    area: ratatui::layout::Rect,
-) -> (
-    Option<ratatui::layout::Rect>,
-    ratatui::layout::Rect,
-    ratatui::layout::Rect,
-) {
-    const WATCHLIST_BASE_MIN_WIDTH: u16 = 40;
-    const HORIZONTAL_MAIN_MIN_WIDTH: u16 = TOP30_MIN_WIDTH + WATCHLIST_BASE_MIN_WIDTH;
-
-    let breadth_width = area
-        .width
-        .saturating_sub(HORIZONTAL_MAIN_MIN_WIDTH)
-        .min(render_market_breadth::BREADTH_PREFERRED_WIDTH);
-    let show_breadth = breadth_width >= render_market_breadth::BREADTH_MIN_WIDTH;
-
-    if show_breadth {
-        let remaining = area.width.saturating_sub(breadth_width);
-        let watchlist_width = remaining
-            .saturating_sub(TOP30_MIN_WIDTH)
-            .clamp(WATCHLIST_BASE_MIN_WIDTH, RS_SHOW_ALL_MIN_WIDTH);
-        let chunks = Layout::default()
-            .direction(Direction::Horizontal)
-            .constraints([
-                Constraint::Length(breadth_width),
-                Constraint::Min(TOP30_MIN_WIDTH),
-                Constraint::Length(watchlist_width),
-            ])
-            .split(area);
-        (Some(chunks[0]), chunks[1], chunks[2])
-    } else if area.width >= HORIZONTAL_MAIN_MIN_WIDTH {
-        let watchlist_width = area
-            .width
-            .saturating_sub(TOP30_MIN_WIDTH)
-            .clamp(WATCHLIST_BASE_MIN_WIDTH, RS_SHOW_ALL_MIN_WIDTH);
-        let chunks = Layout::default()
-            .direction(Direction::Horizontal)
-            .constraints([
-                Constraint::Min(TOP30_MIN_WIDTH),
-                Constraint::Length(watchlist_width),
-            ])
-            .split(area);
-        (None, chunks[0], chunks[1])
-    } else {
-        let chunks = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([Constraint::Percentage(40), Constraint::Percentage(60)])
-            .split(area);
-        (None, chunks[0], chunks[1])
-    }
-}
+use render_layout::{
+    CHANGE_RATE_WIDTH, LAST_WIDTH, RS_BENCHMARK_WIDTH, RS_COLUMN_WIDTH, SYMBOL_MIN_WIDTH,
+};
+use render_rs_windows::{format_rs_benchmark, format_rs_window, watchlist_rs_columns};
 pub fn draw(frame: &mut Frame<'_>, app: &App) {
     frame.render_widget(
         Block::default().style(app.theme().surface_style(SurfaceRole::Application)),
@@ -133,6 +43,9 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
     let mut constraints = Vec::new();
     if app.picker_open() {
         constraints.push(Constraint::Length(5));
+    }
+    if app.benchmark_picker_open() {
+        constraints.push(Constraint::Min(8));
     }
     if app.manual_add_open() {
         constraints.push(Constraint::Length(3));
@@ -154,6 +67,10 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
             .wrap(Wrap { trim: true })
             .block(popup_block(app.theme(), "Group Picker"));
         frame.render_widget(picker, chunks[index]);
+        index += 1;
+    }
+    if app.benchmark_picker_open() {
+        render_benchmark_picker::render(frame, app, chunks[index]);
         index += 1;
     }
     if app.manual_add_open() {
@@ -214,10 +131,6 @@ fn render_main_content(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::
     let content_area = chunks[1];
 
     match app.page {
-        crate::tui::model::TuiPage::IndustryDetail => {
-            render_industry_detail::render_industry_detail_page(frame, app, content_area);
-            return;
-        }
         crate::tui::model::TuiPage::StockDetail => {
             render_stock_detail::render_stock_detail_page(frame, app, content_area);
             return;
@@ -262,10 +175,10 @@ fn render_loaded_content(
         .constraints(constraints)
         .split(area);
 
-    let (breadth_rect, rank_rect, watchlist_rect) = main_panel_rects(chunks[0]);
+    let (breadth_rect, rank_rect, watchlist_rect) = render_layout::main_panel_rects(chunks[0]);
 
     if let Some(left_area) = breadth_rect {
-        let (breadth_area, etf_area) = left_panel_rects(left_area);
+        let (breadth_area, etf_area) = render_layout::left_panel_rects(left_area);
         render_market_breadth::render_market_breadth_panel(
             frame,
             breadth_area,
@@ -333,11 +246,15 @@ fn render_loaded_content(
         );
         frame.render_widget(empty, symbols_rect);
     } else {
+        // Real-time scan hierarchy: directional price/change fields lead, then
+        // the flexible symbol identity column, then responsive RS context.
+        // The selection marker remains first so keyboard focus is unchanged.
         let mut header_cells = vec![
             Cell::from(""),
-            Cell::from("Symbol"),
-            Cell::from("Change%"),
             Cell::from("Last"),
+            Cell::from("Change%"),
+            Cell::from("Symbol"),
+            Cell::from("RS ETF"),
         ];
         header_cells.extend(rs_columns.iter().map(|window| Cell::from(window.header())));
         let header = table_header(app.theme(), header_cells);
@@ -351,15 +268,24 @@ fn render_loaded_content(
             let windows = app.relative_strength_windows(&row.security);
             let mut cells = vec![
                 Cell::from(format_selection_marker(selected)).style(marker_style),
-                Cell::from(row.symbol.clone()).style(app.theme().text_style(TextRole::Symbol)),
-                Cell::from(format_change_percent(&row.change_rate)).style(direction_style),
                 Cell::from(price_cell(
                     app.theme(),
                     &row.change_rate,
                     &row.last,
                     app.price_flash_direction(&row.symbol, now),
                 )),
+                Cell::from(format_change_percent(&row.change_rate)).style(direction_style),
+                Cell::from(row.symbol.clone()).style(app.theme().text_style(TextRole::Symbol)),
             ];
+            let benchmark = app.watchlist_benchmark(&row.security);
+            let benchmark_cell = benchmark
+                .as_ref()
+                .map(|resolved| {
+                    Cell::from(format_rs_benchmark(Some(&resolved.benchmark)))
+                        .style(app.watchlist_benchmark_style(resolved.source))
+                })
+                .unwrap_or_else(|| Cell::from("-").style(app.theme().text_style(TextRole::Muted)));
+            cells.push(benchmark_cell);
             cells.extend(rs_columns.iter().map(|window| {
                 let value = window.value(windows);
                 Cell::from(format_rs_window(value)).style(app.theme().change_style(value))
@@ -368,9 +294,10 @@ fn render_loaded_content(
         });
         let mut constraints = vec![
             Constraint::Length(SELECTION_MARKER_WIDTH as u16),
-            Constraint::Min(SYMBOL_MIN_WIDTH),
-            Constraint::Length(CHANGE_RATE_WIDTH as u16),
             Constraint::Length(LAST_WIDTH as u16),
+            Constraint::Length(CHANGE_RATE_WIDTH as u16),
+            Constraint::Min(SYMBOL_MIN_WIDTH),
+            Constraint::Length(RS_BENCHMARK_WIDTH),
         ];
         constraints.extend(
             rs_columns
@@ -466,91 +393,6 @@ fn render_visible_group_tabs(frame: &mut Frame<'_>, app: &App, area: Rect) {
     frame.render_widget(Paragraph::new(Line::from(spans)).block(block), area);
 }
 
-#[cfg(test)]
-mod panel_layout_tests {
-    use super::*;
-    use ratatui::layout::Rect;
-
-    #[test]
-    fn wide_layout_puts_breadth_left_top30_middle_watchlist_right() {
-        let area = Rect::new(0, 0, 200, 30);
-        let (breadth, rank, watchlist) = main_panel_rects(area);
-        let breadth = breadth.unwrap();
-        assert_eq!(breadth.x, 0);
-        assert_eq!(
-            breadth.width,
-            render_market_breadth::BREADTH_PREFERRED_WIDTH
-        );
-        assert_eq!(rank.x, breadth.width);
-        assert_eq!(watchlist.x, rank.x + rank.width);
-        assert_eq!(watchlist.width, RS_SHOW_ALL_MIN_WIDTH);
-        assert_eq!(breadth.width + rank.width + watchlist.width, area.width);
-        assert_eq!(watchlist_rs_columns(watchlist.width).len(), 5);
-    }
-
-    #[test]
-    fn constrained_three_column_layout_shrinks_breadth_before_hiding_it() {
-        let area = Rect::new(0, 0, 125, 30);
-        let (breadth, rank, watchlist) = main_panel_rects(area);
-        let breadth = breadth.expect("breadth remains visible at its minimum width");
-        assert_eq!(breadth.width, 30);
-        assert_eq!(rank.width, TOP30_MIN_WIDTH);
-        assert_eq!(watchlist.width, 40);
-        assert_eq!(watchlist.x, rank.x + rank.width);
-    }
-
-    #[test]
-    fn narrow_layout_hides_only_breadth_and_preserves_top30() {
-        let area = Rect::new(0, 0, 100, 30);
-        let (breadth, rank, watchlist) = main_panel_rects(area);
-        assert!(breadth.is_none(), "breadth should not show at width 100");
-        assert_eq!(rank.width + watchlist.width, area.width);
-        assert!(rank.width >= TOP30_MIN_WIDTH);
-        assert!(watchlist.width >= 40);
-    }
-
-    #[test]
-    fn tiny_layout_stacks_top30_and_watchlist_without_panicking() {
-        let area = Rect::new(0, 0, 20, 5);
-        let (breadth, rank, watchlist) = main_panel_rects(area);
-        assert!(breadth.is_none());
-        assert_eq!(rank.width, area.width);
-        assert_eq!(watchlist.width, area.width);
-        assert_eq!(rank.height + watchlist.height, area.height);
-    }
-
-    #[test]
-    fn left_panels_are_adjacent_and_disjoint_at_normal_height() {
-        let area = Rect::new(0, 3, 42, 40);
-        let (breadth, industry) = left_panel_rects(area);
-        let industry = industry.expect("industry panel visible");
-        assert_eq!(breadth.x, industry.x);
-        assert_eq!(breadth.width, industry.width);
-        assert_eq!(breadth.y + breadth.height, industry.y);
-        assert_eq!(breadth.height, MARKET_BREADTH_STACK_HEIGHT);
-        assert_eq!(industry.y + industry.height, area.y + area.height);
-    }
-
-    #[test]
-    fn industry_collapses_before_breadth_at_short_heights() {
-        for height in 0..(MARKET_BREADTH_STACK_HEIGHT + INDUSTRY_PANEL_MIN_HEIGHT) {
-            let area = Rect::new(0, 0, 42, height);
-            let (breadth, industry) = left_panel_rects(area);
-            assert_eq!(breadth, area);
-            assert!(industry.is_none());
-        }
-    }
-
-    #[test]
-    fn minimum_both_panel_height_preserves_breadth_rows_and_borders() {
-        let height = MARKET_BREADTH_STACK_HEIGHT + INDUSTRY_PANEL_MIN_HEIGHT;
-        let area = Rect::new(0, 0, 42, height);
-        let (breadth, industry) = left_panel_rects(area);
-        assert_eq!(breadth.height, MARKET_BREADTH_STACK_HEIGHT);
-        assert_eq!(industry.unwrap().height, INDUSTRY_PANEL_MIN_HEIGHT);
-    }
-}
-
 fn panel_border_style(app: &App, focus: MainPanelFocus) -> Style {
     if app.main_panel_focus() == focus {
         app.theme().border_style(BorderRole::Focused)
@@ -558,9 +400,11 @@ fn panel_border_style(app: &App, focus: MainPanelFocus) -> Style {
         app.theme().border_style(BorderRole::Normal)
     }
 }
+
+#[cfg(test)]
+#[path = "render_column_priority_tests.rs"]
+mod render_column_priority_tests;
+
 #[path = "render_helpers.rs"]
 mod render_helpers;
 use render_helpers::*;
-#[cfg(test)]
-#[path = "render_tests.rs"]
-mod render_tests;

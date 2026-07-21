@@ -147,6 +147,7 @@ pub(super) fn render_help_text() -> String {
         "s      toggle diagnostics (hidden by default)".to_string(),
         "d      Dashboard: toggle selected-symbol detail; Industry Detail: refresh".to_string(),
         "g      open group picker".to_string(),
+        "b      set ETF benchmark for selected Watchlist symbol".to_string(),
         "/      add symbol manually".to_string(),
         "\u{2191}/\u{2193}    move selection / scroll detail when focused".to_string(),
         "PgUp/PgDn page selection / scroll detail when focused".to_string(),

@@ -5,20 +5,26 @@ use crate::tui::model::TuiPage;
 
 impl App {
     pub fn apply(&mut self, action: Action) -> bool {
+        if self.benchmark_picker_open() {
+            return self.apply_benchmark_picker_action(action);
+        }
         if self.page == TuiPage::StockDetail {
             if matches!(action, Action::Quit | Action::Back) {
                 self.restore_stock_detail_origin();
             }
             return false;
         }
-        if self.page == TuiPage::IndustryDetail {
-            return self.apply_industry_detail_action(action);
-        }
+
         if self.main_panel_focus == MainPanelFocus::DetailPanel
             && self.apply_detail_scroll_action(&action)
         {
             return false;
         }
+        if let Some(route) = super::app_modal_routing::modal_route(&action) {
+            self.commit_modal_route(route);
+            return false;
+        }
+
         match action {
             Action::Quit => true,
             Action::Back => false,
@@ -44,14 +50,16 @@ impl App {
                 self.show_status = !self.show_status;
                 false
             }
-            Action::EnterIndustryDetail => {
+            Action::Enter => {
                 if self.main_panel_focus == MainPanelFocus::Watchlist
                     && self.visible_groups_focused()
                 {
                     self.activate_visible_group();
                 } else if matches!(
                     self.main_panel_focus,
-                    MainPanelFocus::Watchlist | MainPanelFocus::PeriodRank
+                    MainPanelFocus::Watchlist
+                        | MainPanelFocus::PeriodRank
+                        | MainPanelFocus::EtfBenchmark
                 ) {
                     self.open_stock_detail_from_current_selection();
                 }
@@ -66,6 +74,8 @@ impl App {
                     self.move_picker_up();
                 } else if self.main_panel_focus == MainPanelFocus::PeriodRank {
                     self.move_rank_selection_previous();
+                } else if self.main_panel_focus == MainPanelFocus::EtfBenchmark {
+                    self.etf_market.move_selection(-1);
                 } else if !self.visible_groups_focused()
                     && self.watchlist_context.move_active_previous(self.rows_len())
                 {
@@ -86,6 +96,8 @@ impl App {
                     self.move_picker_down();
                 } else if self.main_panel_focus == MainPanelFocus::PeriodRank {
                     self.move_rank_selection_next();
+                } else if self.main_panel_focus == MainPanelFocus::EtfBenchmark {
+                    self.etf_market.move_selection(1);
                 } else if !self.visible_groups_focused()
                     && self.watchlist_context.move_active_next(self.rows_len())
                 {
@@ -147,54 +159,29 @@ impl App {
                 self.add_selected_rank_to_watchlist();
                 false
             }
-            Action::ToggleHelp => {
-                // Close picker if open, then toggle help
-                self.close_picker();
-                self.show_help = !self.show_help;
-                false
-            }
-            Action::OpenPicker => {
-                self.open_picker();
-                false
-            }
-            Action::PickerApply => {
-                self.apply_selected_picker_group();
-                false
-            }
-            Action::BeginManualAdd => {
-                self.begin_manual_add();
-                false
-            }
-            Action::ManualAddChar(ch) => {
-                self.manual_add_char(ch);
-                false
-            }
-            Action::ManualAddBackspace => {
-                self.manual_add_backspace();
-                false
-            }
-            Action::ManualAddClear => {
-                self.manual_add_clear();
-                false
-            }
-            Action::ManualAddSubmit => {
-                self.manual_add_submit();
-                false
-            }
-            Action::ManualAddCancel => {
-                self.manual_add_cancel();
-                false
-            }
-            Action::PickerCancel => {
-                self.close_picker();
-                false
-            }
+            Action::ToggleHelp
+            | Action::OpenPicker
+            | Action::PickerApply
+            | Action::PickerCancel
+            | Action::OpenBenchmarkPicker
+            | Action::BenchmarkPickerApply
+            | Action::BenchmarkPickerCancel
+            | Action::BeginManualAdd
+            | Action::ManualAddChar(_)
+            | Action::ManualAddBackspace
+            | Action::ManualAddClear
+            | Action::ManualAddSubmit
+            | Action::ManualAddCancel => unreachable!("modal action was not classified"),
         }
     }
 
     pub(super) fn move_selection_page_up(&mut self) {
         if self.main_panel_focus == MainPanelFocus::PeriodRank {
             self.move_rank_selection_by_page(false);
+            return;
+        }
+        if self.main_panel_focus == MainPanelFocus::EtfBenchmark {
+            self.etf_market.move_selection(-10);
             return;
         }
         if !self.picker_open()
@@ -211,6 +198,10 @@ impl App {
             self.move_rank_selection_by_page(true);
             return;
         }
+        if self.main_panel_focus == MainPanelFocus::EtfBenchmark {
+            self.etf_market.move_selection(10);
+            return;
+        }
         if !self.picker_open()
             && self
                 .watchlist_context
@@ -225,6 +216,11 @@ impl App {
             self.set_rank_selection_index(0);
             return;
         }
+        if self.main_panel_focus == MainPanelFocus::EtfBenchmark {
+            self.etf_market.selected_index = Some(0);
+            self.etf_market.move_selection(0);
+            return;
+        }
         if !self.picker_open() && self.watchlist_context.move_active_first(self.rows_len()) {
             self.detail_scroll.reset();
         }
@@ -233,6 +229,15 @@ impl App {
     pub(super) fn move_selection_last(&mut self) {
         if self.main_panel_focus == MainPanelFocus::PeriodRank {
             self.set_rank_selection_index(self.period_rank.rows_len().saturating_sub(1));
+            return;
+        }
+        if self.main_panel_focus == MainPanelFocus::EtfBenchmark {
+            let len = self.etf_market.unified().len();
+            if len == 0 {
+                self.etf_market.selected_index = None;
+            } else {
+                self.etf_market.selected_index = Some(len - 1);
+            }
             return;
         }
         if !self.picker_open() && self.watchlist_context.move_active_last(self.rows_len()) {
@@ -422,7 +427,14 @@ impl App {
 
     pub(super) fn toggle_panel_focus(&mut self) {
         self.main_panel_focus = match self.main_panel_focus {
-            MainPanelFocus::Watchlist => MainPanelFocus::PeriodRank,
+            MainPanelFocus::Watchlist => {
+                if self.etf_market_has_items() {
+                    MainPanelFocus::EtfBenchmark
+                } else {
+                    MainPanelFocus::PeriodRank
+                }
+            }
+            MainPanelFocus::EtfBenchmark => MainPanelFocus::PeriodRank,
             MainPanelFocus::Industry => MainPanelFocus::PeriodRank,
             MainPanelFocus::PeriodRank => {
                 if self.show_detail {

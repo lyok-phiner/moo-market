@@ -24,11 +24,6 @@ pub(crate) fn bordered_block() -> Block<'static> {
     Block::default().borders(Borders::ALL)
 }
 
-/// Standard divider used between vertically stacked component sections.
-pub(crate) fn bottom_rule() -> Block<'static> {
-    Block::default().borders(Borders::BOTTOM)
-}
-
 /// Standard table header row.
 pub(crate) fn table_header<'a, I, T>(theme: &TuiTheme, cells: I) -> Row<'a>
 where

@@ -64,6 +64,7 @@ Every row has one and only one owner/writer. `None` means deliberately uncached,
 | `core_quotes` | TUI App | TUI App after typed symbol view/event | Core-symbol renderer | TUI process/current configured core set | Configured core securities | Daemon cached symbol view/events | Presentation quote views | Core-set reconciliation, event replacement, TUI exit |
 | `PeriodRankWorkflow::previous_successful_ranks` | TUI App | TUI App on accepted rank success | Display movement derivation | TUI process | Current result securities | Accepted daemon rank result | Display-only prior-success baseline | Replaced atomically on success; TUI exit |
 | `RelativeStrengthFeatureState::live_overrides` | TUI App RS feature | TUI App after accepted K-line event | RS engine ingestion | Current TUI session/subject set | `(Security, time_key)`; session data | Daemon K-line events | Derived feature correction map | Session/plan reset, subject removal through feature rebuild, TUI exit |
+| `BenchmarkPickerState` | TUI App RS interaction | App action handler | Benchmark picker renderer | Modal lifetime | Selected subject and ordered ETF items | Selected Watchlist subject and benchmark config | Temporary interaction state only | Apply/cancel closes modal; subject/group/session transition or TUI exit |
 
 ## State declaration registry
 
@@ -93,9 +94,9 @@ The executable governance test requires every production public type whose name 
 | `MarketBreadthWorkflow` | TUI App | TUI App main thread | TUI process | Scheduled refresh/result |
 | `IndustryMonitorState` | TUI App industry workflow | TUI App main thread | TUI process | Refresh result/stale |
 | `IndustryMonitorWorkflow` | TUI App | TUI App main thread | TUI process | Scheduled refresh/result |
-| `LiveRowState` | TUI App view model | TUI App model builder | Current model | Rebuilt/replaced from accepted data |
-| `DataState` | TUI App view model | TUI App model builder | Current model | Rebuilt/replaced from accepted data |
-| `GroupPickerState` | TUI App | TUI App main thread | Picker/TUI lifetime | Group refresh/action/close |
+| `LiveRowState` | TUI App view model (`model_watchlist.rs`) | TUI App model builder | Current model | Rebuilt/replaced from accepted data |
+| `DataState` | TUI App view model (`model_watchlist.rs`) | TUI App model builder | Current model | Rebuilt/replaced from accepted data |
+| `GroupPickerState` | TUI App (`model_picker.rs`) | TUI App main thread | Picker/TUI lifetime | Group refresh/action/close |
 | `WatchlistMembershipSnapshot` | TUI App membership workflow | TUI App after fenced IPC result | TTL/current group | TTL, group/generation/reconnect/mutation |
 | `WatchlistMembershipState` | TUI App membership workflow | TUI App main thread | TUI process | Explicit loading/ready/stale/error transitions |
 | `IndustryDetailLoadState` | TUI App detail workflow | TUI App main thread | Detail page | Request result/page close |

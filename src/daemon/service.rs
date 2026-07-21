@@ -50,6 +50,8 @@ mod service_us_industry;
 mod service_watchlist;
 #[path = "service_watchlist_groups.rs"]
 mod service_watchlist_groups;
+#[path = "service_watchlist_remote.rs"]
+mod service_watchlist_remote;
 #[path = "service_watchlist_reorder.rs"]
 mod service_watchlist_reorder;
 #[path = "us_industry_monitor.rs"]

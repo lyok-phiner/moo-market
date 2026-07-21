@@ -95,6 +95,16 @@ fn multiple_defaults_one_unique_qqq() {
 }
 
 #[test]
+fn required_securities_include_subjects_and_deduplicate_shared_benchmarks() {
+    let cfg = config_with_overrides(vec![("US.AAPL", soxx()), ("US.MSFT", soxx())]);
+    let subjects = [aapl(), msft()].into_iter().collect();
+    let RsRequestPlanningStatus::Ready(plan) = plan_rs_requests(&subjects, Some(&cfg), 1) else {
+        panic!("expected Ready")
+    };
+    assert_eq!(plan.required_securities, vec![aapl(), msft(), soxx()]);
+}
+
+#[test]
 fn explicit_etf_benchmark_appears_in_plan() {
     let cfg = config_with_overrides(vec![("US.NVDA", soxx())]);
     let mut subjects = BTreeSet::new();

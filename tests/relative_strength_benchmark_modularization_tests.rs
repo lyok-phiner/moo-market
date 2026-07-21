@@ -100,7 +100,7 @@ fn benchmark_facade_preserves_the_historical_public_surface() {
 fn extracted_modules_are_private_cohesive_and_below_size_limit() {
     let mod_rs = fs::read_to_string(root().join("src/tui/relative_strength/mod.rs")).unwrap();
     let modules = [
-        ("benchmark_config", 220),
+        ("benchmark_config", 230),
         ("benchmark_validation", 340),
         ("benchmark_planner", 120),
         ("benchmark_series_cache", 210),

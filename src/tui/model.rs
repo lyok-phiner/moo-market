@@ -1,25 +1,32 @@
+#[path = "model_benchmark_picker.rs"]
+mod model_benchmark_picker;
 #[path = "model_build.rs"]
 mod model_build;
 #[path = "model_format.rs"]
 mod model_format;
-#[path = "model_industry_detail.rs"]
-mod model_industry_detail;
+#[path = "model_picker.rs"]
+mod model_picker;
 #[path = "model_stock_detail.rs"]
 mod model_stock_detail;
 #[path = "model_types.rs"]
 mod model_types;
+#[path = "model_watchlist.rs"]
+mod model_watchlist;
 
 pub use model_build::{build_loaded_model, build_status_summary, data_state_summary};
-pub use model_industry_detail::{
-    IndustryDetailFocus, IndustryDetailLoadState, IndustryDetailPageState,
-    IndustryDetailRefreshReason,
+
+pub use model_benchmark_picker::{
+    BenchmarkPickerItem, BenchmarkPickerSelection, BenchmarkPickerState,
 };
+pub use model_picker::{build_group_picker, GroupPickerItem, GroupPickerState};
 pub use model_stock_detail::{StockDetailLoadState, StockDetailOrigin, StockDetailPageState};
 pub use model_types::{
-    build_group_picker, max_detail_scroll_offset, CandleDetailRow, DataState, DetailScroll,
-    GroupPickerItem, GroupPickerState, LiveRowState, LoadedViewModel, MainPanelFocus,
-    SelectedSymbolDetail, StatusSummary, TuiPage, TuiSecondaryFeedDetail, VisibleWatchlistFocus,
-    WatchlistContext, WatchlistFocus, WatchlistSelection, WatchlistTableRow,
+    max_detail_scroll_offset, DetailScroll, MainPanelFocus, TuiPage, VisibleWatchlistFocus,
+    WatchlistContext, WatchlistFocus, WatchlistSelection,
+};
+pub use model_watchlist::{
+    CandleDetailRow, DataState, LiveRowState, LoadedViewModel, SelectedSymbolDetail, StatusSummary,
+    WatchlistTableRow,
 };
 
 #[cfg(test)]

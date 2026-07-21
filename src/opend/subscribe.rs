@@ -65,10 +65,10 @@ async fn send_subscription_request(
     let response = proto::qot_sub::Response::decode(packet.body)
         .map_err(|err| MooError::ProtobufDecode(err.to_string()))?;
     if response.ret_type != proto::common::RetType::Succeed as i32 {
-        return Err(MooError::UnexpectedResponse(
-            response
-                .ret_msg
-                .unwrap_or_else(|| format!("Qot_Sub retType={}", response.ret_type)),
+        return Err(MooError::opend_rejected(
+            "Qot_Sub",
+            response.ret_type,
+            response.ret_msg,
         ));
     }
     Ok(())
@@ -121,10 +121,10 @@ pub fn decode_ticker_push(
     let response = proto::qot_update_ticker::Response::decode(packet.body.clone())
         .map_err(|err| MooError::ProtobufDecode(err.to_string()))?;
     if response.ret_type != proto::common::RetType::Succeed as i32 {
-        return Err(MooError::UnexpectedResponse(
-            response
-                .ret_msg
-                .unwrap_or_else(|| format!("Qot_UpdateTicker retType={}", response.ret_type)),
+        return Err(MooError::opend_rejected(
+            "Qot_UpdateTicker",
+            response.ret_type,
+            response.ret_msg,
         ));
     }
     let s2c = response
@@ -177,10 +177,10 @@ pub fn decode_order_book_push(
     let response = proto::qot_update_order_book::Response::decode(packet.body.clone())
         .map_err(|err| MooError::ProtobufDecode(err.to_string()))?;
     if response.ret_type != proto::common::RetType::Succeed as i32 {
-        return Err(MooError::UnexpectedResponse(
-            response
-                .ret_msg
-                .unwrap_or_else(|| format!("Qot_UpdateOrderBook retType={}", response.ret_type)),
+        return Err(MooError::opend_rejected(
+            "Qot_UpdateOrderBook",
+            response.ret_type,
+            response.ret_msg,
         ));
     }
     let s2c = response
@@ -274,10 +274,10 @@ pub fn decode_kline_push(
     let response = proto::qot_update_kl::Response::decode(packet.body.clone())
         .map_err(|err| MooError::ProtobufDecode(err.to_string()))?;
     if response.ret_type != proto::common::RetType::Succeed as i32 {
-        return Err(MooError::UnexpectedResponse(
-            response
-                .ret_msg
-                .unwrap_or_else(|| format!("Qot_UpdateKL retType={}", response.ret_type)),
+        return Err(MooError::opend_rejected(
+            "Qot_UpdateKL",
+            response.ret_type,
+            response.ret_msg,
         ));
     }
     let s2c = response
@@ -316,10 +316,10 @@ pub fn decode_timeline_push(
     let response = proto::qot_update_rt::Response::decode(packet.body.clone())
         .map_err(|err| MooError::ProtobufDecode(err.to_string()))?;
     if response.ret_type != proto::common::RetType::Succeed as i32 {
-        return Err(MooError::UnexpectedResponse(
-            response
-                .ret_msg
-                .unwrap_or_else(|| format!("Qot_UpdateRT retType={}", response.ret_type)),
+        return Err(MooError::opend_rejected(
+            "Qot_UpdateRT",
+            response.ret_type,
+            response.ret_msg,
         ));
     }
     let s2c = response

@@ -7,6 +7,8 @@ pub enum ErrorClass {
     Persistence,
     Validation,
     RateLimit,
+    Capability,
+    OpenDRejection,
     Internal,
 }
 
@@ -44,6 +46,17 @@ pub enum MooError {
 
     #[error("unexpected response: {0}")]
     UnexpectedResponse(String),
+
+    #[error("unsupported capability: {0}")]
+    UnsupportedCapability(&'static str),
+
+    // Keep the established IPC/TUI text prefix while retaining structured rejection context.
+    #[error("unexpected response: {message}")]
+    OpenDRejected {
+        operation: &'static str,
+        ret_type: i32,
+        message: String,
+    },
 
     #[error("unsupported protocol version: {0}")]
     UnsupportedProtocolVersion(String),
@@ -100,6 +113,8 @@ impl MooError {
             | Self::InitConnectFailed(_)
             | Self::UnexpectedResponse(_)
             | Self::UnsupportedProtocolVersion(_) => ErrorClass::Protocol,
+            Self::UnsupportedCapability(_) => ErrorClass::Capability,
+            Self::OpenDRejected { .. } => ErrorClass::OpenDRejection,
             Self::PersistenceError(_) => ErrorClass::Persistence,
             Self::WatchlistInvalidGroupName
             | Self::WatchlistGroupNotFound(_)
@@ -111,6 +126,14 @@ impl MooError {
             | Self::WatchlistGroupNotConfigured => ErrorClass::Validation,
             Self::RateLimited(_) => ErrorClass::RateLimit,
             Self::Internal(_) | Self::ServiceNotProvided(_) => ErrorClass::Internal,
+        }
+    }
+
+    pub fn opend_rejected(operation: &'static str, ret_type: i32, ret_msg: Option<String>) -> Self {
+        Self::OpenDRejected {
+            operation,
+            ret_type,
+            message: ret_msg.unwrap_or_else(|| format!("{operation} retType={ret_type}")),
         }
     }
 
@@ -131,5 +154,35 @@ impl From<prost::DecodeError> for MooError {
 impl From<prost::EncodeError> for MooError {
     fn from(value: prost::EncodeError) -> Self {
         Self::ProtobufEncode(value.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unsupported_capability_is_not_an_internal_error() {
+        let error = MooError::UnsupportedCapability("plate security");
+        assert_eq!(error.class(), ErrorClass::Capability);
+        assert!(!error.is_retryable());
+        assert_eq!(error.to_string(), "unsupported capability: plate security");
+    }
+
+    #[test]
+    fn opend_rejection_keeps_legacy_message_text_and_typed_context() {
+        let error =
+            MooError::opend_rejected("Qot_GetSecuritySnapshot", -400, Some("SystemErr".into()));
+        assert_eq!(error.class(), ErrorClass::OpenDRejection);
+        assert!(!error.is_retryable());
+        assert_eq!(error.to_string(), "unexpected response: SystemErr");
+        assert!(matches!(
+            error,
+            MooError::OpenDRejected {
+                operation: "Qot_GetSecuritySnapshot",
+                ret_type: -400,
+                ..
+            }
+        ));
     }
 }

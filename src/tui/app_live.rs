@@ -11,7 +11,7 @@ use crate::{
 use super::{App, ScreenState, UiMessageSeverity, UiMessageSource};
 impl App {
     pub fn relative_strength_latest(&self, security: &Security) -> Option<f64> {
-        self.relative_strength.engine.latest_value(security)
+        self.relative_strength.latest_value(security)
     }
 
     pub fn relative_strength_benchmark(&self) -> &Security {
@@ -22,7 +22,7 @@ impl App {
         &self,
         security: &Security,
     ) -> crate::tui::relative_strength::RelativeStrengthWindows {
-        self.relative_strength.engine.rolling_windows(security)
+        self.relative_strength.rolling_windows(security)
     }
 
     pub(super) fn restart_live_updates_for_current_model(&mut self) {
@@ -44,32 +44,24 @@ impl App {
             .membership
             .ready_symbols()
             .unwrap_or_else(|| quote_securities.clone());
-        // Exclude ETF ranking-source symbols from RS universe.
         let etf_set = self.etf_market.member_set();
         rs_securities.retain(|s| !etf_set.contains(s));
+        self.rebuild_rs_plan();
+        let assignments = self.rs_active_plan.as_ref().map_or_else(Vec::new, |plan| {
+            plan.subjects
+                .values()
+                .map(|p| (p.subject.clone(), p.benchmark.clone()))
+                .collect()
+        });
         self.relative_strength
-            .request_universe(rs_securities.clone());
-        // Build the set of benchmarks that need kline subscription and caching.
-        let mut kline_securities = rs_securities.clone();
-        // Always include the RS benchmark (QQQ) so its response is cached.
+            .request_universe_with_benchmarks(rs_securities.clone(), assignments);
         let rs_benchmark = self.relative_strength.engine.benchmark.clone();
-        if !kline_securities.contains(&rs_benchmark) {
-            kline_securities.push(rs_benchmark.clone());
-        }
-        // Add any plan unique benchmarks that aren't already covered.
-        if let Some(ref plan) = self.rs_active_plan {
-            for bench in &plan.unique_benchmarks {
-                if !kline_securities.contains(bench) {
-                    kline_securities.push(bench.clone());
-                }
-            }
-        }
-        // Sync cache with required benchmarks (includes QQQ).
-        let mut required_benchmarks: std::collections::BTreeSet<crate::Security> =
-            std::iter::once(rs_benchmark.clone()).collect();
-        if let Some(ref plan) = self.rs_active_plan {
-            required_benchmarks.extend(plan.unique_benchmarks.iter().cloned());
-        }
+        let required_benchmarks = self
+            .rs_active_plan
+            .as_ref()
+            .map_or_else(std::collections::BTreeSet::new, |plan| {
+                plan.unique_benchmarks.clone()
+            });
         let diff = self
             .benchmark_series_cache
             .compute_request_diff(&required_benchmarks);
@@ -85,12 +77,12 @@ impl App {
                 self.did_emit_request_planned_qqq = true;
             }
         }
-        // Extract plan unique benchmarks (e.g. CIBR from GTLB override).
         let plan_benchmarks = self
             .rs_active_plan
             .as_ref()
-            .map(|p| p.unique_benchmarks.clone())
-            .unwrap_or_default();
+            .map_or_else(std::collections::BTreeSet::new, |p| {
+                p.unique_benchmarks.clone()
+            });
         // Compute idempotency identity: skip Ensure RS when payload unchanged
         // since last send.
         let payload = crate::tui::ipc_live::build_ipc_payload_securities(
@@ -115,8 +107,6 @@ impl App {
             skip_rs_ensure,
         ));
         self.last_ipc_plan_generation = self.rs_plan_generation;
-        // Rebuild RS plan after subject universe change.
-        self.rebuild_rs_plan();
     }
 
     pub(super) fn stop_live_updates(&mut self) {
@@ -173,7 +163,7 @@ impl App {
                 }
             }
         }
-        changed |= self.drain_industry_detail_events();
+
         changed |= self.drain_stock_detail_events();
         for update in updates {
             changed |= self.apply_live_update(update);
@@ -213,7 +203,7 @@ impl App {
                 self.live_event_diagnostics.record_connected();
                 let mut changed = self.clear_live_update_error();
                 changed |= self.membership_reconnect();
-                self.handle_industry_detail_reconnect();
+
                 // Resync request/response state immediately; do not wait for a
                 // future push after a stream reconnect.
                 self.refresh_core_quotes();
@@ -423,7 +413,6 @@ impl App {
 
     fn apply_symbol_view_update(&mut self, view: &crate::SymbolView) -> bool {
         let changed = self.update_core_quote(view);
-        // Update ETF ranking quote cache if this symbol is an ETF member.
         if self.etf_market.members.contains(&view.symbol) {
             self.etf_market.quotes.insert(
                 view.symbol.clone(),
@@ -439,6 +428,7 @@ impl App {
                     name: view.display.name.clone(),
                 },
             );
+            self.etf_market.update_rank_movements();
         }
         let ScreenState::Loaded { model, .. } = &mut self.state else {
             return changed;

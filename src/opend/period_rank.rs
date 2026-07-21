@@ -56,10 +56,10 @@ pub fn map_response(
     response: proto::qot_get_period_change_rank::Response,
 ) -> Result<PeriodRankResult, MooError> {
     if response.ret_type != proto::common::RetType::Succeed as i32 {
-        return Err(MooError::UnexpectedResponse(
-            response.ret_msg.unwrap_or_else(|| {
-                format!("Qot_GetPeriodChangeRank retType={}", response.ret_type)
-            }),
+        return Err(MooError::opend_rejected(
+            "Qot_GetPeriodChangeRank",
+            response.ret_type,
+            response.ret_msg,
         ));
     }
     let s2c = response.s2c.ok_or_else(|| {

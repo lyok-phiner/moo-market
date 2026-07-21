@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400">
+  <!-- Background -->
+  <rect width="800" height="400" fill="#1e1e1e" />
+  
+  <!-- Title -->
+  <text x="20" y="30" fill="#e0e0e0" font-family="monospace" font-size="16">Sector Detail Data Presentation Enhancement</text>
+  
+  <!-- Before Phase 040 -->
+  <text x="20" y="70" fill="#a0a0a0" font-family="monospace" font-size="14">Before:</text>
+  
+  <rect x="20" y="90" width="760" height="100" fill="#2d2d2d" stroke="#555" stroke-width="1" />
+  <text x="30" y="115" fill="#e0e0e0" font-family="monospace" font-size="14">Industry Detail · Technology [LIST2000] · Esc/q Back</text>
+  <text x="30" y="140" fill="#a0a0a0" font-family="monospace" font-size="14">Change: +1.20%  Up: 25  Down: 10  Flat: 5  Valid: 40  Total: 40</text>
+  <text x="30" y="170" fill="#e0e0e0" font-family="monospace" font-size="14">Constituents · Focus ↑/↓</text>
+  
+  <!-- After Phase 040 -->
+  <text x="20" y="230" fill="#a0a0a0" font-family="monospace" font-size="14">After:</text>
+  
+  <rect x="20" y="250" width="760" height="100" fill="#2d2d2d" stroke="#00844E" stroke-width="1" />
+  <text x="30" y="275" fill="#e0e0e0" font-family="monospace" font-size="14">Industry Detail · Technology [LIST2000] · Esc/q Back</text>
+  <!-- New Breadth Line -->
+  <text x="30" y="300" fill="#e0e0e0" font-family="monospace" font-size="14">Breadth: </text>
+  <text x="105" y="300" fill="#00844E" font-family="monospace" font-size="14">25↑ </text>
+  <text x="140" y="300" fill="#C42C3E" font-family="monospace" font-size="14">10↓ </text>
+  <text x="175" y="300" fill="#EEF0F2" font-family="monospace" font-size="14">5→</text>
+  <text x="210" y="300" fill="#a0a0a0" font-family="monospace" font-size="14">  Coverage: 40/40  Change: </text>
+  <text x="400" y="300" fill="#00844E" font-family="monospace" font-size="14">+1.20%</text>
+  
+  <!-- Table Title with Counts -->
+  <text x="30" y="330" fill="#e0e0e0" font-family="monospace" font-size="14">Constituents (40) · Focus ↑/↓</text>
+</svg>

@@ -37,10 +37,10 @@ pub async fn get_subscription_status(
     let response = proto::qot_get_sub_info::Response::decode(packet.body)
         .map_err(|error| MooError::ProtobufDecode(error.to_string()))?;
     if response.ret_type != proto::common::RetType::Succeed as i32 {
-        return Err(MooError::UnexpectedResponse(
-            response
-                .ret_msg
-                .unwrap_or_else(|| format!("Qot_GetSubInfo retType={}", response.ret_type)),
+        return Err(MooError::opend_rejected(
+            "Qot_GetSubInfo",
+            response.ret_type,
+            response.ret_msg,
         ));
     }
     let s2c = response

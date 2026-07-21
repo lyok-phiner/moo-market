@@ -73,10 +73,10 @@ pub async fn get_user_securities(
     let response = proto::qot_get_user_security::Response::decode(packet.body)
         .map_err(|err| MooError::ProtobufDecode(err.to_string()))?;
     if response.ret_type != proto::common::RetType::Succeed as i32 {
-        return Err(MooError::UnexpectedResponse(
-            response
-                .ret_msg
-                .unwrap_or_else(|| format!("Qot_GetUserSecurity retType={}", response.ret_type)),
+        return Err(MooError::opend_rejected(
+            "Qot_GetUserSecurity",
+            response.ret_type,
+            response.ret_msg,
         ));
     }
     let s2c = response
@@ -106,10 +106,10 @@ pub async fn modify_user_security(
     let response = proto::qot_modify_user_security::Response::decode(packet.body)
         .map_err(|err| MooError::ProtobufDecode(err.to_string()))?;
     if response.ret_type != proto::common::RetType::Succeed as i32 {
-        return Err(MooError::UnexpectedResponse(
-            response
-                .ret_msg
-                .unwrap_or_else(|| format!("Qot_ModifyUserSecurity retType={}", response.ret_type)),
+        return Err(MooError::opend_rejected(
+            "Qot_ModifyUserSecurity",
+            response.ret_type,
+            response.ret_msg,
         ));
     }
     Ok(())
@@ -300,10 +300,10 @@ fn groups_from_response(
     response: proto::qot_get_user_security_group::Response,
 ) -> Result<Vec<WatchlistGroup>, MooError> {
     if response.ret_type != proto::common::RetType::Succeed as i32 {
-        return Err(MooError::UnexpectedResponse(
-            response.ret_msg.unwrap_or_else(|| {
-                format!("Qot_GetUserSecurityGroup retType={}", response.ret_type)
-            }),
+        return Err(MooError::opend_rejected(
+            "Qot_GetUserSecurityGroup",
+            response.ret_type,
+            response.ret_msg,
         ));
     }
     let s2c = response.s2c.ok_or_else(|| {

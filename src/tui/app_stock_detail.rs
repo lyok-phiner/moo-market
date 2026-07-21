@@ -2,9 +2,7 @@ use std::sync::mpsc;
 
 use crate::{
     api::GetSnapshotResult,
-    tui::model::{
-        IndustryDetailFocus, StockDetailLoadState, StockDetailOrigin, StockDetailPageState, TuiPage,
-    },
+    tui::model::{StockDetailLoadState, StockDetailOrigin, StockDetailPageState, TuiPage},
     Security,
 };
 
@@ -50,7 +48,6 @@ fn start_worker(
 impl App {
     pub(super) fn open_stock_detail_from_current_selection(&mut self) {
         let selected = match self.page {
-            TuiPage::IndustryDetail => self.stock_selection_from_industry(),
             TuiPage::Dashboard => self.stock_selection_from_dashboard(),
             TuiPage::StockDetail => None,
         };
@@ -76,30 +73,9 @@ impl App {
         start_worker(
             self.stock_detail_tx.clone(),
             self.client.clone(),
-            security,
+            security.clone(),
             generation,
         );
-    }
-
-    fn stock_selection_from_industry(&self) -> Option<(Security, String, StockDetailOrigin)> {
-        let state = self.industry_detail.as_ref()?;
-        if state.detail_focus != IndustryDetailFocus::Constituents {
-            return None;
-        }
-        let index = state.selected_constituent_index?;
-        let row = state.constituents().get(index)?;
-        let security = Security::new(crate::Market::Us, row.symbol.clone());
-        Some((
-            security,
-            row.name.clone(),
-            StockDetailOrigin::Industry {
-                industry_code: state.industry_code.clone(),
-                detail_focus: state.detail_focus,
-                selected_code: state.selected_constituent_code.clone(),
-                selected_index: state.selected_constituent_index,
-                scroll_offset: state.constituent_scroll_offset,
-            },
-        ))
     }
 
     fn stock_selection_from_dashboard(&self) -> Option<(Security, String, StockDetailOrigin)> {
@@ -135,6 +111,20 @@ impl App {
                     },
                 ))
             }
+            MainPanelFocus::EtfBenchmark => {
+                let unified = self.etf_market.unified();
+                let index = self.etf_market.selected_index().unwrap_or(0);
+                let row = unified.get(index)?;
+                let name = row.name.clone();
+                Some((
+                    row.security.clone(),
+                    name,
+                    StockDetailOrigin::EtfBenchmark {
+                        security: row.security.clone(),
+                        index,
+                    },
+                ))
+            }
             MainPanelFocus::Industry | MainPanelFocus::DetailPanel => None,
         }
     }
@@ -148,41 +138,6 @@ impl App {
             return;
         };
         match state.origin {
-            StockDetailOrigin::Industry {
-                industry_code,
-                detail_focus,
-                selected_code,
-                selected_index,
-                scroll_offset,
-            } => {
-                self.page = TuiPage::IndustryDetail;
-                if let Some(detail) = &mut self.industry_detail {
-                    if detail.industry_code == industry_code {
-                        detail.detail_focus = detail_focus;
-                        detail.selected_constituent_code = selected_code;
-                        detail.selected_constituent_index = selected_index;
-                        detail.constituent_scroll_offset = scroll_offset;
-                        let visible = self.industry_constituent_visible_rows.get().max(1);
-                        let resolved = detail
-                            .selected_constituent_code
-                            .as_ref()
-                            .and_then(|code| {
-                                detail
-                                    .constituents()
-                                    .iter()
-                                    .position(|row| &row.symbol == code)
-                            })
-                            .or_else(|| {
-                                (!detail.constituents().is_empty()).then(|| {
-                                    selected_index
-                                        .unwrap_or(0)
-                                        .min(detail.constituents().len() - 1)
-                                })
-                            });
-                        detail.set_constituent_selection(resolved, visible);
-                    }
-                }
-            }
             StockDetailOrigin::Watchlist {
                 group,
                 security,
@@ -223,6 +178,16 @@ impl App {
                 self.period_rank_selection_index = resolved;
                 self.period_rank_selection = resolved_security;
             }
+            StockDetailOrigin::EtfBenchmark { security, index } => {
+                self.page = TuiPage::Dashboard;
+                self.main_panel_focus = MainPanelFocus::EtfBenchmark;
+                let unified = self.etf_market.unified();
+                let resolved = unified
+                    .iter()
+                    .position(|row| row.security == security)
+                    .or_else(|| (!unified.is_empty()).then(|| index.min(unified.len() - 1)));
+                self.etf_market.selected_index = resolved;
+            }
         }
     }
 
@@ -257,19 +222,20 @@ impl App {
                 continue;
             }
             if let Some(state) = &mut self.stock_detail {
-                state.load_state = match event {
+                match event {
                     StockDetailEvent::Loaded { result, .. } => {
                         if let Some(name) =
                             result.quote.as_ref().and_then(|quote| quote.name.clone())
                         {
                             state.display_name = name;
                         }
-                        StockDetailLoadState::Loaded(result)
+                        state.load_state = StockDetailLoadState::Loaded(result);
                     }
                     StockDetailEvent::Failed { error, .. } => {
-                        StockDetailLoadState::Error(error.chars().take(160).collect())
+                        state.load_state =
+                            StockDetailLoadState::Error(error.chars().take(160).collect());
                     }
-                };
+                }
                 changed = true;
             }
         }
@@ -278,5 +244,29 @@ impl App {
 
     pub fn stock_detail_state(&self) -> Option<&StockDetailPageState> {
         self.stock_detail.as_ref()
+    }
+}
+
+#[cfg(test)]
+pub(super) mod test_support {
+    use super::*;
+
+    pub(crate) fn send_failed_event(
+        app: &App,
+        generation: u64,
+        security: Security,
+        error: impl Into<String>,
+    ) {
+        app.stock_detail_tx
+            .send(StockDetailEvent::Failed {
+                generation,
+                security,
+                error: error.into(),
+            })
+            .expect("stock-detail test receiver remains available");
+    }
+
+    pub(crate) fn drain_events(app: &mut App) -> bool {
+        app.drain_stock_detail_events()
     }
 }

@@ -1,5 +1,6 @@
 mod app_config;
 mod legacy;
+pub mod rs_benchmark_persistence;
 mod watchlist_config;
 
 pub use app_config::AppConfig;

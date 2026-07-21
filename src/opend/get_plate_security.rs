@@ -48,10 +48,10 @@ pub fn build_get_plate_security_request(
 
 fn parse_response(response: qot_get_plate_security::Response) -> Result<Vec<Security>, MooError> {
     if response.ret_type != 0 {
-        return Err(MooError::UnexpectedResponse(
-            response
-                .ret_msg
-                .unwrap_or_else(|| format!("Qot_GetPlateSecurity retType={}", response.ret_type)),
+        return Err(MooError::opend_rejected(
+            "Qot_GetPlateSecurity",
+            response.ret_type,
+            response.ret_msg,
         ));
     }
     let s2c = response
@@ -113,13 +113,20 @@ mod tests {
     }
 
     #[test]
-    fn parse_error_returns_unexpected_response() {
+    fn parse_error_returns_typed_opend_rejection() {
         let response = qot_get_plate_security::Response {
             ret_type: -400,
             ret_msg: Some("SystemErr".into()),
             err_code: None,
             s2c: None,
         };
-        assert!(parse_response(response).is_err());
+        assert!(matches!(
+            parse_response(response),
+            Err(MooError::OpenDRejected {
+                operation: "Qot_GetPlateSecurity",
+                ret_type: -400,
+                ..
+            })
+        ));
     }
 }

@@ -1,15 +1,20 @@
 use ratatui::{
     layout::Constraint,
+    text::{Line, Span},
     widgets::{Cell, Row, Table},
     Frame,
 };
 
-use crate::tui::theme::{BorderRole, StatusRole, TextRole};
+use crate::tui::model::MainPanelFocus;
+use crate::tui::period_rank::RankMovement;
+use crate::tui::theme::{BorderRole, SelectionRole, StatusRole, TextRole};
 use crate::tui::{
     app::App,
     components::{panel_block, table_header},
     formatter::format_signed_percent,
 };
+
+use super::render_helpers::{format_selection_marker, SELECTION_MARKER_WIDTH};
 
 pub(super) fn render_etf_market_panel(
     frame: &mut Frame<'_>,
@@ -20,15 +25,25 @@ pub(super) fn render_etf_market_panel(
         return;
     }
     let state = &app.etf_market;
+    let focused = app.main_panel_focus() == MainPanelFocus::EtfBenchmark;
     let total_etf = state.members.len();
     if total_etf == 0 {
         let block = panel_block(
             app.theme(),
-            "ETF Benchmark (loading...)",
-            BorderRole::Normal,
+            etf_title("ETF Benchmark (loading...)", focused, false),
+            if focused {
+                BorderRole::Focused
+            } else {
+                BorderRole::Normal
+            },
         );
+        let message = if focused {
+            "Loading ETF group · Tab→Top30"
+        } else {
+            "Loading ETF group..."
+        };
         frame.render_widget(
-            ratatui::widgets::Paragraph::new("Loading ETF group...")
+            ratatui::widgets::Paragraph::new(message)
                 .style(app.theme().status_style(StatusRole::Pending))
                 .block(block),
             area,
@@ -36,14 +51,27 @@ pub(super) fn render_etf_market_panel(
         return;
     }
     let title = format!("ETF Benchmark ({total_etf})");
-    let block = panel_block(app.theme(), title, BorderRole::Normal);
+    let block = panel_block(
+        app.theme(),
+        etf_title(title, focused, true),
+        if focused {
+            BorderRole::Focused
+        } else {
+            BorderRole::Normal
+        },
+    );
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
     let rows = state.unified();
     if rows.is_empty() {
+        let message = if focused {
+            "No ETF quote data · Tab→Top30"
+        } else {
+            "No ETF quote data"
+        };
         frame.render_widget(
-            ratatui::widgets::Paragraph::new("No ETF quote data")
+            ratatui::widgets::Paragraph::new(message)
                 .style(app.theme().text_style(TextRole::Secondary)),
             inner,
         );
@@ -51,16 +79,56 @@ pub(super) fn render_etf_market_panel(
     }
 
     let visible = inner.height.saturating_sub(1) as usize;
-    let table_rows = rows.iter().take(visible).map(|entry| {
+    let selected = state.selected_index_for_len(rows.len());
+    let table_rows = rows.iter().take(visible).enumerate().map(|(index, entry)| {
         let change_percent = format_signed_percent(entry.change_rate_f64);
+        let selected_and_focused = focused && selected == Some(index);
+        let row_style = ratatui::style::Style::default();
         Row::new(vec![
-            Cell::from(entry.symbol.as_str()).style(app.theme().text_style(TextRole::Symbol)),
+            Cell::from(format_selection_marker(selected_and_focused))
+                .style(app.theme().selection_style(SelectionRole::Marker)),
+            Cell::from(etf_symbol_line(app, entry.symbol.as_str(), entry.movement))
+                .style(app.theme().text_style(TextRole::Symbol)),
             Cell::from(change_percent).style(app.theme().change_style(Some(entry.change_rate_f64))),
         ])
+        .style(row_style)
     });
-    let header = table_header(app.theme(), ["Sym", "Chg%"]);
+    let header = table_header(app.theme(), ["", "Sym", "Chg%"]);
     frame.render_widget(
-        Table::new(table_rows, [Constraint::Length(10), Constraint::Length(10)]).header(header),
+        Table::new(
+            table_rows,
+            [
+                Constraint::Length(SELECTION_MARKER_WIDTH as u16),
+                Constraint::Min(10),
+                Constraint::Length(10),
+            ],
+        )
+        .header(header),
         inner,
     );
+}
+
+fn etf_symbol_line<'a>(app: &'a App, symbol: &'a str, movement: RankMovement) -> Line<'a> {
+    let mut spans = vec![Span::raw(symbol.to_string())];
+    if let Some(indicator) = movement.indicator() {
+        let role = match movement {
+            RankMovement::Up { .. } => StatusRole::Positive,
+            RankMovement::Down { .. } => StatusRole::Negative,
+            RankMovement::New { .. } => StatusRole::Pending,
+            RankMovement::Unchanged { .. } => unreachable!("unchanged has no indicator"),
+        };
+        spans.push(Span::raw(" "));
+        spans.push(Span::styled(indicator, app.theme().status_style(role)));
+    }
+    Line::from(spans)
+}
+
+fn etf_title(base: impl Into<String>, focused: bool, rows_available: bool) -> String {
+    let mut title = base.into();
+    if focused && rows_available {
+        title.push_str(" · Focus ↑/↓");
+    } else if focused {
+        title.push_str(" · Focus");
+    }
+    title
 }

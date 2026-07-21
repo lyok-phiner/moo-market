@@ -44,7 +44,11 @@ async fn get_single_order_book(
         if message.contains("Before calling") {
             return Ok(None);
         }
-        return Err(MooError::UnexpectedResponse(message));
+        return Err(MooError::opend_rejected(
+            "Qot_GetOrderBook",
+            response.ret_type,
+            Some(message),
+        ));
     }
     response.s2c.map(order_book_snapshot_from_proto).transpose()
 }

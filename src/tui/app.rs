@@ -1,19 +1,15 @@
 use super::{
-    data_integrity::{DataIntegrity, DataIntegritySnapshot},
+    data_integrity::DataIntegrity,
     etf_market::EtfMarketState,
-    input::map_key_event,
     ipc::{TuiIpcClient, TuiLiveUpdates},
     live_diagnostics::{LiveEventDiagnostics, LiveEventDiagnosticsSnapshot},
     market_breadth::{MarketBreadthState, MarketBreadthWorkflow},
     membership_refresh::MembershipRefreshWorker,
-    model::{
-        DetailScroll, GroupPickerState, LoadedViewModel, MainPanelFocus, WatchlistContext,
-        WatchlistFocus,
-    },
-    model::{IndustryDetailPageState, StockDetailPageState, TuiPage},
+    model::{DetailScroll, GroupPickerState, LoadedViewModel, MainPanelFocus, WatchlistContext},
+    model::{StockDetailPageState, TuiPage},
     period_rank::{PeriodRankPanelState, PeriodRankWorkflow, RankMovement, RANK_REFRESH_INTERVAL},
     preferences::{TuiUiPreferences, CURRENT_TUI_PREFS_VERSION},
-    price_flash::{PriceFlashDirection, PriceFlashState},
+    price_flash::PriceFlashState,
     relative_strength::RelativeStrengthFeatureState,
     relative_strength::{
         benchmark_config_from_indicator, compute_membership_version, compute_plan_input_identity,
@@ -25,7 +21,6 @@ use super::{
     reorder_worker::{PendingReorder, ReorderCommand, ReorderOutcome},
     startup::{StartupEvent, StartupWorker},
     status_arbitration::{StatusArbitrator, UiMessageSeverity, UiMessageSource},
-    theme::TuiTheme,
     us_industry_monitor::{IndustryMonitorState, IndustryMonitorWorkflow},
     watchlist_membership::{
         MembershipView, PendingWatchlistMembershipRequest, WatchlistMembershipState,
@@ -39,16 +34,17 @@ use crossterm::event::{self, Event};
 use ratatui::{backend::Backend, Terminal};
 use std::time::{Duration, Instant};
 const LIVE_UPDATE_POLL_INTERVAL: Duration = Duration::from_millis(100);
+#[path = "app_accessors.rs"]
+mod app_accessors;
 #[path = "app_actions.rs"]
 mod app_actions;
-#[path = "app_detail.rs"]
-mod app_detail;
+#[path = "app_benchmark_picker.rs"]
+mod app_benchmark_picker;
+
 #[path = "app_detail_scroll.rs"]
 mod app_detail_scroll;
 #[path = "app_group_picker.rs"]
 mod app_group_picker;
-#[path = "app_industry_detail_actions.rs"]
-mod app_industry_detail_actions;
 #[path = "app_init.rs"]
 mod app_init;
 #[path = "app_live.rs"]
@@ -61,6 +57,8 @@ mod app_market_breadth;
 mod app_membership;
 #[path = "app_membership_rows.rs"]
 mod app_membership_rows;
+#[path = "app_modal_routing.rs"]
+mod app_modal_routing;
 #[path = "app_rank.rs"]
 mod app_rank;
 #[path = "app_reload.rs"]
@@ -105,6 +103,7 @@ pub struct App {
     visible_group_viewport_width: std::cell::Cell<usize>,
     current_group: Option<String>,
     group_picker: Option<GroupPickerState>,
+    pub benchmark_picker: Option<crate::tui::model::BenchmarkPickerState>,
     state: ScreenState,
     process_started_at: Instant,
     first_frame_recorded: bool,
@@ -173,34 +172,18 @@ pub struct App {
     last_ensure_rs_payload_hash: Option<u64>,
     pub selected_industry_code: Option<String>,
     pub page: TuiPage,
-    pub industry_detail: Option<IndustryDetailPageState>,
-    industry_detail_last_good: std::collections::HashMap<String, crate::IndustryDetailResult>,
-    detail_request_generation: u64,
-    detail_tx: ::std::sync::mpsc::Sender<app_detail::IndustryDetailEvent>,
-    detail_rx: ::std::sync::mpsc::Receiver<app_detail::IndustryDetailEvent>,
+
     pub stock_detail: Option<StockDetailPageState>,
     stock_detail_generation: u64,
     stock_detail_tx: ::std::sync::mpsc::Sender<app_stock_detail::StockDetailEvent>,
     stock_detail_rx: ::std::sync::mpsc::Receiver<app_stock_detail::StockDetailEvent>,
 }
 impl App {
-    pub fn theme(&self) -> &'static TuiTheme {
-        crate::tui::theme::active_theme()
+    pub fn etf_market_has_items(&self) -> bool {
+        self.etf_market.has_selectable_rows()
     }
-    pub fn price_flash_direction(&self, symbol: &str, now: Instant) -> Option<PriceFlashDirection> {
-        self.price_flash.direction_for(symbol, now)
-    }
-    pub fn main_panel_focus(&self) -> MainPanelFocus {
-        self.main_panel_focus
-    }
-    pub fn core_symbols(&self) -> &[crate::Security] {
-        &self.core_symbols
-    }
-    pub fn core_quote(
-        &self,
-        security: &crate::Security,
-    ) -> Option<&crate::tui::core_symbols::CoreSymbolQuoteView> {
-        self.core_quotes.get(security)
+    pub fn selected_etf_index(&self) -> Option<usize> {
+        self.etf_market.selected_index()
     }
     /// Populate core symbol list from daemon diagnostics.
     /// Retains existing quote views for symbols that remain configured.
@@ -227,9 +210,6 @@ impl App {
                 }
             }
         }
-    }
-    pub fn data_integrity_snapshot(&self) -> DataIntegritySnapshot {
-        self.data_integrity.snapshot()
     }
     /// Set the initial current group before the first load.
     /// Must be called before `run()` or `load_initial()`.
@@ -351,11 +331,13 @@ impl App {
                     match result {
                         Ok(members) => {
                             self.etf_market.members = members;
+                            self.etf_market.update_rank_movements();
                             self.etf_market.error = None;
                         }
                         Err(error) => self.etf_market.error = Some(error),
                     }
                     self.etf_market.loading = false;
+                    self.etf_market.update_rank_movements();
                 }
                 StartupEvent::Complete => self.startup_worker = None,
             }
@@ -421,7 +403,6 @@ impl App {
             return;
         }
 
-        // Subject universe or effective inputs changed.
         self.rs_subject_universe_generation =
             self.rs_subject_universe_generation.wrapping_add(1).max(1);
 
@@ -432,10 +413,8 @@ impl App {
 
         self.rs_plan_in_flight = false;
 
-        // Publication-time fencing: only publish if identity still matches.
         let current_identity = validated.map(|v| compute_plan_input_identity(&subjects, v));
         if current_identity != captured_identity {
-            // Stale: identity changed during planning. Discard.
             return;
         }
 
@@ -687,17 +666,14 @@ impl App {
             let poll_timeout = self.main_poll_timeout_at(Instant::now());
             if event::poll(poll_timeout)? {
                 if let Event::Key(key) = event::read()? {
-                    let action = map_key_event(
+                    let action = crate::tui::input::map_key_event_with_benchmark_picker(
                         key,
                         self.picker_open(),
+                        self.benchmark_picker_open(),
                         self.show_help,
                         self.manual_add_open(),
                     );
-                    crate::tui::industry_detail_diagnostics::record_input(
-                        self,
-                        key,
-                        action.as_ref(),
-                    );
+
                     if let Some(action) = action {
                         if self.apply(action) {
                             return Ok(());
@@ -709,20 +685,7 @@ impl App {
             self.refresh_period_rank_if_due();
             self.refresh_market_breadth_if_due();
             self.refresh_us_industry_if_due();
-            self.refresh_industry_detail_if_due();
         }
-    }
-    pub fn show_status(&self) -> bool {
-        self.show_status
-    }
-    pub fn show_detail(&self) -> bool {
-        self.show_detail
-    }
-    pub fn show_help(&self) -> bool {
-        self.show_help
-    }
-    pub fn detail_scroll(&self) -> DetailScroll {
-        self.detail_scroll
     }
     pub fn detail_visible_body_rows(&self) -> usize {
         self.detail_visible_body_rows.get()
@@ -732,28 +695,6 @@ impl App {
     }
     pub fn set_industry_constituent_visible_rows(&self, rows: usize) {
         self.industry_constituent_visible_rows.set(rows);
-    }
-    pub fn selected(&self) -> usize {
-        self.watchlist_context.selected_index()
-    }
-    pub fn active_watchlist_focus(&self) -> WatchlistFocus {
-        self.watchlist_context.active_focus()
-    }
-    pub fn state(&self) -> &ScreenState {
-        &self.state
-    }
-    pub fn current_model(&self) -> Option<&LoadedViewModel> {
-        match &self.state {
-            ScreenState::Loaded { model, .. } => Some(model),
-            ScreenState::Loading | ScreenState::Error { .. } => None,
-        }
-    }
-    pub fn last_error(&self) -> Option<&str> {
-        match &self.state {
-            ScreenState::Loaded { last_error, .. } => last_error.as_deref(),
-            ScreenState::Loading => None,
-            ScreenState::Error { message } => Some(message.as_str()),
-        }
     }
     pub fn socket_path(&self) -> &str {
         self.client.socket_path()
@@ -767,28 +708,8 @@ impl App {
     pub fn drain_live_updates_for_probe(&mut self) -> bool {
         self.drain_live_updates()
     }
-    pub fn current_group(&self) -> Option<&str> {
-        self.current_group.as_deref()
-    }
-    pub fn current_group_label(&self) -> &str {
-        self.current_group.as_deref().unwrap_or("All")
-    }
-    pub fn visible_watchlist_focus(&self) -> crate::tui::model::VisibleWatchlistFocus {
-        self.visible_watchlist_focus
-    }
-    pub fn visible_group_index(&self) -> usize {
-        self.visible_group_index
-    }
-    pub fn visible_group_scroll_offset(&self) -> usize {
-        self.visible_group_scroll_offset
-    }
     pub fn set_visible_group_viewport_width(&self, width: usize) {
         self.visible_group_viewport_width.set(width.max(1));
-    }
-    pub fn visible_group_items(&self) -> &[crate::tui::model::GroupPickerItem] {
-        self.group_picker
-            .as_ref()
-            .map_or(&[], |picker| picker.items.as_slice())
     }
     pub(super) fn main_poll_timeout_at(&self, _now: Instant) -> Duration {
         LIVE_UPDATE_POLL_INTERVAL
@@ -796,6 +717,9 @@ impl App {
     pub(super) fn selected_security(&self) -> Option<crate::Security> {
         if self.main_panel_focus == MainPanelFocus::PeriodRank {
             return self.selected_rank_security();
+        }
+        if self.main_panel_focus == MainPanelFocus::EtfBenchmark {
+            return None;
         }
         let rows = self.visible_rows();
         let row = rows.get(self.selected())?;
@@ -806,9 +730,6 @@ impl App {
 #[path = "app_group_picker_tests.rs"]
 mod app_group_picker_tests;
 #[cfg(test)]
-#[path = "app_industry_detail_tests.rs"]
-mod app_industry_detail_tests;
-#[cfg(test)]
 #[path = "app_live_tests.rs"]
 mod app_live_tests;
 #[cfg(test)]
@@ -817,15 +738,14 @@ mod app_load_tests;
 #[cfg(test)]
 #[path = "app_rank_tests.rs"]
 mod app_rank_tests;
-#[cfg(test)]
-#[path = "app_selection_tests.rs"]
-mod app_selection_tests;
+
 #[cfg(test)]
 #[path = "app_status_help_tests.rs"]
 mod app_status_help_tests;
-#[cfg(test)]
-#[path = "app_stock_detail_tests.rs"]
-mod app_stock_detail_tests;
+
 #[cfg(test)]
 #[path = "app_test_fixtures.rs"]
 mod app_test_fixtures;
+#[cfg(test)]
+#[path = "app_transition_tests.rs"]
+mod app_transition_tests;

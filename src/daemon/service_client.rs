@@ -1,5 +1,3 @@
-use std::{future::Future, pin::Pin};
-
 use crate::{
     api::{
         BasicQuoteStream, GetBasicQuoteResult, GetCandlesResult, GetMarketSnapshotResult,
@@ -11,35 +9,30 @@ use crate::{
     },
     MooError,
 };
-
+use std::{future::Future, pin::Pin};
 pub trait DaemonWatchlistClient: Send + Sync {
     fn connection_generation<'a>(
         &'a self,
     ) -> Pin<Box<dyn Future<Output = Option<u64>> + Send + 'a>> {
         Box::pin(async { None })
     }
-
     fn get_user_security_groups<'a>(
         &'a self,
     ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>>;
-
     fn get_user_security_groups_by_type<'a>(
         &'a self,
         group_type: WatchlistGroupTypeFilter,
     ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>>;
-
     fn get_user_securities<'a>(
         &'a self,
         group_name: &'a str,
     ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistItem>, MooError>> + Send + 'a>>;
-
     fn modify_user_security<'a>(
         &'a self,
         group_name: &'a str,
         op: WatchlistModifyOp,
         securities: Vec<Security>,
     ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>>;
-
     fn get_watchlist_groups<'a>(
         &'a self,
         filter: WatchlistGroupFilter,
@@ -99,7 +92,7 @@ pub trait DaemonQuoteClient: DaemonWatchlistClient + Send + Sync {
         &'a self,
     ) -> Pin<Box<dyn Future<Output = Result<crate::opend::SubscriptionStatus, MooError>> + Send + 'a>>
     {
-        Box::pin(async { Err(MooError::Internal("subscription status unavailable".into())) })
+        Box::pin(async { Err(MooError::UnsupportedCapability("subscription status")) })
     }
 
     fn subscribe<'a>(
@@ -129,7 +122,7 @@ pub trait DaemonQuoteClient: DaemonWatchlistClient + Send + Sync {
         plate: Security,
     ) -> Pin<Box<dyn Future<Output = Result<Vec<Security>, MooError>> + Send + 'a>> {
         let _ = plate;
-        Box::pin(async { Err(MooError::Internal("plate security unavailable".into())) })
+        Box::pin(async { Err(MooError::UnsupportedCapability("plate security")) })
     }
 
     fn get_plate_set<'a>(
@@ -138,7 +131,7 @@ pub trait DaemonQuoteClient: DaemonWatchlistClient + Send + Sync {
         plate_type: PlateSetType,
     ) -> Pin<Box<dyn Future<Output = Result<GetPlateSetResult, MooError>> + Send + 'a>> {
         let _ = (market, plate_type);
-        Box::pin(async { Err(MooError::Internal("plate set unavailable".into())) })
+        Box::pin(async { Err(MooError::UnsupportedCapability("plate set")) })
     }
 
     fn get_order_book<'a>(

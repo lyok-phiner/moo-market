@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="360" viewBox="0 0 980 360">
+  <rect width="980" height="360" fill="#000000"/>
+  <style>
+    text { font-family: monospace; fill: #eef0f2; }
+    .title { font-size: 22px; font-weight: bold; }
+    .label { font-size: 15px; }
+    .small { font-size: 13px; fill: #aeb7c3; }
+    .border { fill: none; stroke: #5A9FE8; stroke-width: 2; }
+    .normal { fill: none; stroke: #29364B; stroke-width: 2; }
+    .sel { fill: #2f2f2f; }
+  </style>
+  <text x="30" y="38" class="title">Phase-039 Sector Detail Interaction Enhancement</text>
+  <text x="30" y="76" class="label">BEFORE — detail page functional, context/feedback sparse</text>
+  <text x="500" y="76" class="label">AFTER — explicit sector context and selectable-row feedback</text>
+
+  <g transform="translate(30 105)">
+    <rect class="normal" x="0" y="0" width="380" height="165"/>
+    <text x="14" y="-8" class="small">Industry Detail</text>
+    <text x="20" y="36" class="small">Very Long Sector Name [LIST2000]</text>
+    <text x="20" y="74" class="small">Constituents</text>
+    <text x="20" y="108" class="small">SYM00   Constituent 0   100.00  +0.00%</text>
+    <text x="20" y="142" class="small">Tab Focus ... Esc/q Back</text>
+  </g>
+
+  <g transform="translate(500 105)">
+    <rect class="border" x="0" y="0" width="420" height="165"/>
+    <text x="14" y="-8" class="small">Industry Detail · Very Long Sector Name [LIST2000] · Esc/q Back</text>
+    <text x="20" y="36" class="small">Very Long Sector Name [LIST2000] +1.25%</text>
+    <text x="20" y="74" class="small">Constituents · Focus ↑/↓</text>
+    <rect class="sel" x="16" y="90" width="360" height="24"/>
+    <text x="20" y="108" class="small">● SYM00   Constituent 0   100.00  +0.00%</text>
+    <text x="20" y="142" class="small">Tab Focus ↑/↓ Move Enter Stock Esc/q Back to Sector</text>
+  </g>
+
+  <g transform="translate(30 320)">
+    <text x="0" y="0" class="small">Architecture unchanged: existing IndustryDetail renderer/request path/state reused; only interaction copy and selection markers changed.</text>
+  </g>
+</svg>

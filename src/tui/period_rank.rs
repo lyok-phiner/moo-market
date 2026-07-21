@@ -15,6 +15,18 @@ pub enum RankMovement {
     Unchanged { rank: u32 },
 }
 
+impl RankMovement {
+    /// Compact presentation shared by Top30 and ETF Benchmark rows.
+    pub(crate) fn indicator(self) -> Option<String> {
+        match self {
+            Self::New { .. } => Some("NEW".to_string()),
+            Self::Up { previous, current } => Some(format!("▲{}", previous - current)),
+            Self::Down { previous, current } => Some(format!("▼{}", current - previous)),
+            Self::Unchanged { .. } => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub enum PeriodRankPanelState {
     #[default]

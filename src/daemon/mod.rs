@@ -1,7 +1,7 @@
 pub(crate) mod cache;
 mod fanout;
 pub mod feed_lease;
-mod industry_detail_cache;
+
 pub mod kline_cache;
 pub mod kline_interest;
 pub mod lifecycle;

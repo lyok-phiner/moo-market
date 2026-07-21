@@ -1,6 +1,8 @@
 use std::{sync::mpsc, time::Duration};
 
-use crate::{client::send_recv_typed, IpcRequest, IpcResponse, JsonIpcCodec, WatchlistView};
+use crate::{IpcRequest, IpcResponse, WatchlistView};
+
+use super::ipc_connection::TuiIpcConnection;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PendingGroupActivation {
@@ -47,7 +49,7 @@ impl GroupActivationWorker {
                         };
                         let response = tokio::time::timeout(
                             timeout,
-                            send_recv_typed(&socket, &JsonIpcCodec, request),
+                            TuiIpcConnection::new(socket).exchange(request),
                         )
                         .await
                         .map_err(|_| "Watchlist group activation timed out".to_string())?
@@ -66,6 +68,13 @@ impl GroupActivationWorker {
 
     pub fn try_recv(&self) -> Result<GroupActivationResponse, mpsc::TryRecvError> {
         self.rx.try_recv()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn inject_response(&self, response: GroupActivationResponse) {
+        self.tx
+            .send(response)
+            .expect("group-activation test receiver remains available");
     }
 }
 

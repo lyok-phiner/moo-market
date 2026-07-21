@@ -78,9 +78,11 @@ Rules:
 - `Persistence`
 - `Validation`
 - `RateLimit`
+- `Capability` — a local client implementation does not support an optional operation;
+- `OpenDRejection` — OpenD decoded a request and returned a non-success `retType`;
 - `Internal`
 
-`MooError::is_retryable()` is true only for connection, timeout, and rate-limit classes.
+`MooError::is_retryable()` is true only for connection, timeout, and rate-limit classes. Capability and OpenD rejection failures are not retried blindly: callers must change capability/request conditions or use an explicitly approved recovery path.
 
 Classification rules:
 

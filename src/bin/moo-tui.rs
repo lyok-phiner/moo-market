@@ -226,8 +226,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         app_config.rs_benchmark_security(),
         std::time::Duration::from_millis(app_config.daemon.request_timeout_ms),
     );
-    // Wire benchmark_overrides from config into the TUI benchmark resolution.
-    app.set_benchmark_config_from_indicator(&app_config.indicators.relative_strength);
+    let mut indicator = app_config.indicators.relative_strength.clone();
+    if let Ok(Some(overrides)) = moo::config::rs_benchmark_persistence::load(
+        &moo::config::rs_benchmark_persistence::resolve_path(),
+    ) {
+        indicator.benchmark_overrides = Some(overrides);
+    }
+    app.set_benchmark_config_from_indicator(&indicator);
 
     // Determine CLI group override
     let cli_group_override: Option<Option<String>> =
@@ -237,7 +242,6 @@ fn main() -> Result<(), Box<dyn Error>> {
             None
         };
 
-    // Apply preferences with CLI overrides
     app.apply_preferences(&prefs, cli_group_override);
 
     let result = app.run(&mut terminal);

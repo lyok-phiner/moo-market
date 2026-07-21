@@ -115,7 +115,6 @@ fn log_and_diagnostic_writers_use_governed_private_helpers() {
 
     let diagnostic_sources = [
         "src/tui/benchmark_diagnostics.rs",
-        "src/tui/industry_detail_diagnostics.rs",
         "src/tui/ipc_live.rs",
         "src/ipc/handlers_kline.rs",
         "src/tui/app_us_industry.rs",

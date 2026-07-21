@@ -46,10 +46,10 @@ fn map_response(
 ) -> Result<MarketBreadthSnapshot, MooError> {
     // Check retType
     if response.ret_type != proto::common::RetType::Succeed as i32 {
-        return Err(MooError::UnexpectedResponse(
-            response.ret_msg.unwrap_or_else(|| {
-                format!("Qot_GetRiseFallDistribution retType={}", response.ret_type)
-            }),
+        return Err(MooError::opend_rejected(
+            "Qot_GetRiseFallDistribution",
+            response.ret_type,
+            response.ret_msg,
         ));
     }
 

@@ -168,21 +168,6 @@ fn version_one_fixtures_remain_decodable() {
 }
 
 #[test]
-fn older_optional_field_fixture_uses_safe_default() {
-    let json = FixtureLoader::new()
-        .read_to_string("ipc/get_industry_detail_without_force_refresh_v1.json");
-    let message: IpcMessage = serde_json::from_str(json.trim()).unwrap();
-    assert_eq!(
-        message,
-        IpcMessage::Request(IpcRequest::GetIndustryDetail {
-            request_id: Some(9),
-            industry_code: "US.BK001".into(),
-            force_refresh: false,
-        })
-    );
-}
-
-#[test]
 fn event_schema_fixtures_remain_stable() {
     let json = FixtureLoader::new().read_to_string("ipc/heartbeat_event_v1.json");
     let message: IpcMessage = serde_json::from_str(json.trim()).unwrap();
@@ -312,6 +297,38 @@ fn event_stream_is_bounded_and_has_declared_backpressure_semantics() {
     assert_eq!(registry.matches("delivery = \"best_effort\"").count(), 8);
     assert_eq!(registry.matches("persistence = \"none\"").count(), 8);
     assert_eq!(registry.matches("replay = \"none\"").count(), 8);
+}
+
+#[test]
+fn ipc_boundary_ownership_audit_documents_matrices_risks_and_deferral() {
+    let audit = fs::read_to_string(root().join("docs/ipc_boundary_ownership.md")).unwrap();
+    for heading in [
+        "## Request ownership matrix",
+        "## Response ownership matrix",
+        "## Event ownership matrix",
+        "## Boundary leakage audit",
+        "## Contract stability review",
+        "## Safe future sequence",
+        "## Rollback",
+    ] {
+        assert!(
+            audit.contains(heading),
+            "IPC boundary audit missing {heading}"
+        );
+    }
+    for marker in [
+        "Daemon/contract SCC",
+        "OpenD protobuf",
+        "operation-specific string-bearing v1 error responses",
+        "Do not move types during this audit",
+        "no on-wire negotiation",
+        "does not alter the contract or runtime",
+    ] {
+        assert!(
+            audit.contains(marker),
+            "IPC boundary audit missing {marker}"
+        );
+    }
 }
 
 #[test]

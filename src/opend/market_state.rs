@@ -30,10 +30,10 @@ pub async fn get_market_state(
     let response = proto::qot_get_market_state::Response::decode(packet.body)
         .map_err(|err| MooError::ProtobufDecode(err.to_string()))?;
     if response.ret_type != proto::common::RetType::Succeed as i32 {
-        return Err(MooError::UnexpectedResponse(
-            response
-                .ret_msg
-                .unwrap_or_else(|| format!("retType={}", response.ret_type)),
+        return Err(MooError::opend_rejected(
+            "Qot_GetMarketState",
+            response.ret_type,
+            response.ret_msg,
         ));
     }
     let s2c = response

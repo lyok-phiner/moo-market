@@ -41,7 +41,9 @@ pub enum RelativeStrengthSecurityState {
 #[derive(Debug, Clone)]
 pub struct RelativeStrengthFeatureState {
     pub engine: RelativeStrengthEngine,
+    pub engines: HashMap<Security, RelativeStrengthEngine>,
     pub requested: HashSet<Security>,
+    pub subject_benchmarks: HashMap<Security, Security>,
     pub states: HashMap<Security, RelativeStrengthSecurityState>,
     pub last_error: HashMap<Security, String>,
     pub load_state: RelativeStrengthLoadState,
@@ -52,7 +54,9 @@ impl Default for RelativeStrengthFeatureState {
     fn default() -> Self {
         Self {
             engine: RelativeStrengthEngine::new(RelativeStrengthConfig::default()),
+            engines: HashMap::new(),
             requested: HashSet::new(),
+            subject_benchmarks: HashMap::new(),
             states: HashMap::new(),
             last_error: HashMap::new(),
             load_state: RelativeStrengthLoadState::NotRequested,
@@ -69,7 +73,9 @@ impl RelativeStrengthFeatureState {
         };
         Self {
             engine: RelativeStrengthEngine::new(config),
+            engines: HashMap::new(),
             requested: HashSet::new(),
+            subject_benchmarks: HashMap::new(),
             states: HashMap::new(),
             last_error: HashMap::new(),
             load_state: RelativeStrengthLoadState::NotRequested,
@@ -81,19 +87,59 @@ impl RelativeStrengthFeatureState {
         &mut self,
         watchlist: impl IntoIterator<Item = Security>,
     ) -> Vec<Security> {
-        let mut result = vec![self.engine.benchmark.clone()];
+        self.request_universe_with_benchmarks(watchlist, std::iter::empty())
+    }
+
+    pub fn request_universe_with_benchmarks(
+        &mut self,
+        watchlist: impl IntoIterator<Item = Security>,
+        assignments: impl IntoIterator<Item = (Security, Security)>,
+    ) -> Vec<Security> {
+        self.subject_benchmarks = assignments.into_iter().collect();
+        let watchlist: Vec<Security> = watchlist.into_iter().collect();
+        self.subject_benchmarks
+            .retain(|subject, _| watchlist.contains(subject));
+        let mut required_benchmarks = self
+            .subject_benchmarks
+            .values()
+            .cloned()
+            .collect::<Vec<_>>();
+        if watchlist
+            .iter()
+            .any(|subject| !self.subject_benchmarks.contains_key(subject))
+        {
+            required_benchmarks.push(self.engine.benchmark.clone());
+        }
+        required_benchmarks.sort();
+        required_benchmarks.dedup();
+        self.engines
+            .retain(|benchmark, _| required_benchmarks.contains(benchmark));
+        for benchmark in &required_benchmarks {
+            self.engines.entry(benchmark.clone()).or_insert_with(|| {
+                RelativeStrengthEngine::new(RelativeStrengthConfig {
+                    benchmark: benchmark.clone(),
+                    ..Default::default()
+                })
+            });
+        }
+        let mut result = required_benchmarks.clone();
         for security in watchlist {
             if !result.contains(&security) {
                 result.push(security);
             }
         }
+        result.dedup();
         self.requested = result.iter().cloned().collect();
-        self.engine
-            .symbols
-            .retain(|security, _| self.requested.contains(security));
+        for engine in self.engines.values_mut() {
+            engine
+                .symbols
+                .retain(|security, _| self.requested.contains(security));
+        }
         for security in &result {
-            if security != &self.engine.benchmark {
-                self.engine.track_symbol(security.clone());
+            for engine in self.engines.values_mut() {
+                if engine.benchmark != *security {
+                    engine.track_symbol(security.clone());
+                }
             }
             self.states
                 .insert(security.clone(), RelativeStrengthSecurityState::Loading);
@@ -114,11 +160,13 @@ impl RelativeStrengthFeatureState {
     }
 
     pub fn ingest_results(&mut self, results: Vec<KlineHistoryResult>) -> bool {
-        let benchmark = self.engine.benchmark.clone();
-        let benchmark_date = results
+        let default_benchmark = self.engine.benchmark.clone();
+        let benchmark_dates: HashMap<Security, TradingDate> = results
             .iter()
-            .find(|r| r.security == benchmark)
-            .and_then(latest_result_date);
+            .filter_map(|result| {
+                latest_result_date(result).map(|date| (result.security.clone(), date))
+            })
+            .collect();
         let mut changed = false;
         for result in results {
             if !self.requested.contains(&result.security) {
@@ -172,8 +220,14 @@ impl RelativeStrengthFeatureState {
                 );
                 continue;
             };
-            if result.security != benchmark
-                && benchmark_date.is_some_and(|date| date != latest_date)
+            let benchmark = self
+                .subject_benchmarks
+                .get(&result.security)
+                .unwrap_or(&default_benchmark);
+            if result.security != *benchmark
+                && benchmark_dates
+                    .get(benchmark)
+                    .is_some_and(|date| *date != latest_date)
             {
                 self.states.insert(
                     result.security,
@@ -195,9 +249,21 @@ impl RelativeStrengthFeatureState {
             selected.sort_by_key(|c| c.minute_index);
             let selected_count = selected.len();
             let minute_zero = selected.iter().any(|c| c.minute_index == 0);
-            self.engine
-                .ingest_history(result.security.clone(), selected);
-            let latest_value = self.engine.latest_value(&result.security);
+            let result_benchmark = self
+                .subject_benchmarks
+                .get(&result.security)
+                .cloned()
+                .unwrap_or_else(|| default_benchmark.clone());
+            if result_benchmark == default_benchmark {
+                self.engine
+                    .ingest_history(result.security.clone(), selected.clone());
+            }
+            for engine in self.engines.values_mut() {
+                if engine.benchmark == result.security || engine.benchmark == result_benchmark {
+                    engine.ingest_history(result.security.clone(), selected.clone());
+                }
+            }
+            let latest_value = self.latest_value(&result.security);
             tracing::info!(
                 security = %crate::api::helpers::format_symbol(&result.security),
                 ipc_candle_count = result.candles.len(),
@@ -238,10 +304,47 @@ impl RelativeStrengthFeatureState {
             (view.security.clone(), view.time_key.clone()),
             candle.clone(),
         );
-        self.engine.ingest_update(candle);
+        let result_benchmark = self
+            .subject_benchmarks
+            .get(&view.security)
+            .cloned()
+            .unwrap_or_else(|| self.engine.benchmark.clone());
+        if result_benchmark == self.engine.benchmark {
+            self.engine.ingest_update(candle.clone());
+        }
+        for engine in self.engines.values_mut() {
+            if engine.benchmark == view.security || engine.benchmark == result_benchmark {
+                engine.ingest_update(candle.clone());
+            }
+        }
         self.states
             .insert(view.security.clone(), RelativeStrengthSecurityState::Ready);
         true
+    }
+
+    pub fn latest_value(&self, security: &Security) -> Option<f64> {
+        let benchmark = self
+            .subject_benchmarks
+            .get(security)
+            .unwrap_or(&self.engine.benchmark);
+        self.engines
+            .get(benchmark)
+            .unwrap_or(&self.engine)
+            .latest_value(security)
+    }
+
+    pub fn rolling_windows(
+        &self,
+        security: &Security,
+    ) -> crate::tui::relative_strength::RelativeStrengthWindows {
+        let benchmark = self
+            .subject_benchmarks
+            .get(security)
+            .unwrap_or(&self.engine.benchmark);
+        self.engines
+            .get(benchmark)
+            .unwrap_or(&self.engine)
+            .rolling_windows(security)
     }
 }
 

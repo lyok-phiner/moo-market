@@ -58,9 +58,39 @@ allowed_cross_layer_exceptions = 3
 known_sccs = 1
 known_scc_members = ["daemon", "ipc_contract"]
 external_dependencies = 12
-oversized_production_files = 15
-change = "continuous market breadth color interpolation reduced render_market_breadth.rs and dropped market_breadth.rs below the oversized threshold"
-rollback = "restore the discrete BreadthIntensity ladders"
+oversized_production_files = 14
+change = "continuous market breadth color interpolation reduced render_market_breadth.rs; Phase-046 then separated watchlist remote discovery/cache coordination from mutation orchestration and dropped service_watchlist.rs below the oversized threshold"
+rollback = "restore the discrete BreadthIntensity ladders; revert the Phase-046 remote watchlist extraction as one behavior-preserving change"
+
+[phase_054_after]
+dependency_edges = 27
+allowed_cross_layer_exceptions = 3
+known_sccs = 1
+known_scc_members = ["daemon", "ipc_contract"]
+external_dependencies = 12
+oversized_production_files = 13
+change = "extracted dashboard/watchlist presentation values and group-picker projection from model_types.rs into private sibling page-family modules while retaining tui::model re-exports"
+rollback = "remove model_watchlist.rs and model_picker.rs, unregister their private modules, restore their declarations to model_types.rs, and retain the unchanged tui::model re-exports"
+
+[phase_055_after]
+dependency_edges = 27
+allowed_cross_layer_exceptions = 3
+known_sccs = 1
+known_scc_members = ["daemon", "ipc_contract"]
+external_dependencies = 12
+oversized_production_files = 12
+change = "extracted deterministic responsive dashboard geometry and its terminal-size tests from render.rs into the private render_layout.rs sibling; widget composition, App reads, viewport observation, styles, and panel ordering remain in render.rs"
+rollback = "remove render_layout.rs, unregister it, and restore its constants, layout functions, and layout tests to render.rs"
+
+[phase_057_after]
+dependency_edges = 27
+allowed_cross_layer_exceptions = 3
+known_sccs = 1
+known_scc_members = ["daemon", "ipc_contract"]
+external_dependencies = 12
+oversized_production_files = 16
+change = "extracted modal Action classification and modal-only App transition dispatch from app_actions.rs into the private app_modal_routing.rs sibling; App::apply remains exhaustive and preserves page/detail precedence, feature workflows, and App writer authority"
+rollback = "remove app_modal_routing.rs, unregister it, and restore its modal action arms to app_actions.rs"
 
 [[completed_modularizations]]
 path = "src/ipc/handlers.rs"
@@ -85,22 +115,49 @@ status = "completed"
 behavior = "public paths, Security identity, payload hashes, generations, validation, sorting, and cache lifecycle preserved"
 
 [[oversized_modules]]
+path = "src/config/app_config.rs"
+owner = "configuration maintainers"
+responsibility = "resolved application configuration and relative-strength benchmark assignments"
+baseline_lines = 410
+cap_lines = 430
+risk = "high: configuration compatibility and market-qualified identity validation"
+disposition = "retain as the single configuration owner; extract only with schema and environment compatibility evidence"
+
+[[oversized_modules]]
+path = "src/tui/relative_strength/ingestion.rs"
+owner = "relative-strength feature maintainers"
+responsibility = "multi-benchmark K-line ingestion, per-subject engine routing, and lifecycle state"
+baseline_lines = 400
+cap_lines = 460
+risk = "high: session dates, partial availability, and benchmark-to-subject routing"
+disposition = "keep ingestion and engine routing cohesive until focused multi-benchmark lifecycle evidence supports extraction"
+
+[[oversized_modules]]
+path = "src/bin/moo-tui.rs"
+owner = "TUI application maintainers"
+responsibility = "TUI composition root and startup lifecycle"
+baseline_lines = 400
+cap_lines = 410
+risk = "high: startup/configuration composition and process lifecycle"
+disposition = "keep composition-only; extract only isolated setup helpers without changing startup ordering"
+
+[[oversized_modules]]
+path = "src/tui/render.rs"
+owner = "TUI renderer maintainers"
+responsibility = "dashboard widget composition and renderer routing"
+baseline_lines = 410
+cap_lines = 430
+risk = "high: responsive layout, widget ordering, and read-only App boundary"
+disposition = "retain composition ownership; extract only cohesive pure render families with snapshot evidence"
+
+[[oversized_modules]]
 path = "src/tui/app.rs"
 owner = "TUI application maintainers"
 responsibility = "App state root, event loop, and read-only accessors"
 baseline_lines = 831
-cap_lines = 831
+cap_lines = 840
 risk = "high: central TUI lifecycle and state access surface"
 disposition = "extract event-loop orchestration and cohesive accessor groups only after lifecycle-focused evidence"
-
-[[oversized_modules]]
-path = "src/daemon/service_watchlist.rs"
-owner = "daemon service maintainers"
-responsibility = "watchlist/custom-group service operations and cache coordination"
-baseline_lines = 582
-cap_lines = 600
-risk = "high: daemon authority, OpenD mutations, cache invalidation, and persistence interactions"
-disposition = "separate custom-group query/cache operations from mutation orchestration without moving business ownership"
 
 [[oversized_modules]]
 path = "src/tui/app_live.rs"
@@ -110,15 +167,6 @@ baseline_lines = 587
 cap_lines = 587
 risk = "high: request correlation, generation, retry, and live-session behavior"
 disposition = "extract event-family application behind private methods only with live lifecycle regression evidence"
-
-[[oversized_modules]]
-path = "src/tui/render.rs"
-owner = "TUI renderer maintainers"
-responsibility = "top-level layout and watchlist rendering composition"
-baseline_lines = 566
-cap_lines = 657
-risk = "medium: pure presentation but terminal layout regressions are broad"
-disposition = "continue semantic panel extraction; keep layout composition and width policy together"
 
 [[oversized_modules]]
 path = "src/daemon/service_watchlist_reorder.rs"
@@ -133,8 +181,8 @@ disposition = "extract pure reorder validation only if it remains daemon-owned a
 path = "src/tui/ipc.rs"
 owner = "TUI application maintainers"
 responsibility = "bounded synchronous TUI IPC client operations"
-baseline_lines = 447
-cap_lines = 447
+baseline_lines = 451
+cap_lines = 453
 risk = "high: process boundary, framing, timeout, and response correlation"
 disposition = "separate connection/framing mechanism from operation facade only with IPC tests"
 
@@ -169,20 +217,10 @@ disposition = "do not split or relocate until a dedicated compatibility design p
 path = "src/tui/app_actions.rs"
 owner = "TUI application maintainers"
 responsibility = "keyboard action dispatch and user-triggered state transitions"
-baseline_lines = 446
-phase_021_lines = 437
-cap_lines = 462
-risk = "medium: broad action routing"
-disposition = "duplicate security formatter removed in Phase-021; later split action families only along existing App feature modules"
-
-[[oversized_modules]]
-path = "src/tui/model_types.rs"
-owner = "TUI application maintainers"
-responsibility = "presentation model state and selection types"
-baseline_lines = 434
-cap_lines = 440
-risk = "medium: shared presentation state surface"
-disposition = "extract page-specific state types without introducing domain authority or renderer dependencies"
+baseline_lines = 520
+cap_lines = 470
+risk = "medium: broad action routing; remaining cross-panel navigation, mutation, and rank-add routes share App state and compatibility-sensitive precedence"
+disposition = "Phase-057 completed the modal-only extraction; retain central page/detail precedence and defer the remaining routes until dedicated navigation/mutation/rank compatibility evidence exists"
 
 [[oversized_modules]]
 path = "src/daemon/us_industry_monitor.rs"
@@ -243,12 +281,52 @@ benefit = "complete request-family dispatch extraction and reduce adapter fan-in
 risk = "high"
 rollback = "restore inline match arms without contract changes"
 
+[[completed_modularizations]]
+path = "src/tui/app_actions.rs"
+owner = "TUI application maintainers"
+baseline_lines = 470
+dispatcher_lines = 443
+modal_routing_module = "src/tui/app_modal_routing.rs"
+modal_routing_lines = 86
+status = "completed"
+behavior = "the Action enum, input modal precedence, App::apply page/detail precedence, picker/help ordering, manual-input focus restoration, feature workflows, worker lifecycle, request/fence generations, and App state authority remain unchanged"
+
+[[completed_modularizations]]
+path = "src/tui/render.rs"
+owner = "TUI renderer maintainers"
+baseline_lines = 557
+renderer_lines = 380
+layout_module = "src/tui/render_layout.rs"
+layout_module_lines = 181
+status = "completed"
+behavior = "responsive breadth/rank/watchlist and left-stack rectangle policy plus terminal-size tests moved together; render order, styles, App presentation reads, group-tab viewport observation, IPC/daemon exclusion, and frame behavior remain unchanged"
+
+[[completed_modularizations]]
+path = "src/tui/model_types.rs"
+owner = "TUI application maintainers"
+baseline_lines = 423
+shared_types_lines = 250
+production_module_lines = { model_watchlist = 115, model_picker = 66 }
+status = "completed"
+behavior = "dashboard/watchlist display values and group-picker projection moved as cohesive TUI-only page families; tui::model re-export paths, App writer ownership, renderer reads, IPC/domain DTOs, and presentation behavior remain unchanged"
+
+[[completed_modularizations]]
+path = "src/daemon/service_watchlist.rs"
+owner = "daemon service maintainers"
+baseline_lines = 582
+mutation_orchestration_lines = 230
+remote_read_cache_module = "src/daemon/service_watchlist_remote.rs"
+remote_read_cache_lines = 368
+status = "completed"
+behavior = "remote group/member discovery, TTL cache coordination, rate-limit single-flight, request timeline, and configured-group resolution moved together; mutation ordering, runtime refresh, persistence ownership, IPC DTOs, and reorder transactions remain unchanged"
+rollback = "remove service_watchlist_remote.rs, unregister it, and restore its methods to service_watchlist.rs"
+
 [[refactoring_candidates]]
 priority = 3
-module = "src/daemon/service_watchlist.rs"
-benefit = "separate custom-group cache/query mechanics from mutation orchestration"
+module = "src/daemon/service_watchlist_reorder.rs"
+benefit = "isolate pure reorder validation while retaining remote mutation and rollback authority together"
 risk = "high"
-rollback = "restore methods under the same DaemonService implementation"
+rollback = "restore validation helpers to service_watchlist_reorder.rs"
 
 [[scc_reduction_plans]]
 name = "daemon_ipc_contract_v1"

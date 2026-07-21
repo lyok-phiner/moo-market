@@ -20,7 +20,7 @@ pub fn security_key(s: &Security) -> String {
 /// Manual benchmark configuration.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BenchmarkConfig {
-    /// Global default benchmark (fixed to US.QQQ for this phase).
+    /// Global default benchmark.
     pub default_benchmark: Security,
     /// Per-subject explicit overrides, keyed by canonical subject key.
     pub overrides: BTreeMap<String, Security>,
@@ -41,6 +41,24 @@ pub struct ResolvedBenchmark {
     pub subject: Security,
     pub benchmark: Security,
     pub source: BenchmarkSource,
+}
+
+impl BenchmarkConfig {
+    pub fn resolve(&self, subject: &Security) -> (Security, BenchmarkSource) {
+        self.overrides
+            .get(&security_key(subject))
+            .cloned()
+            .map(|benchmark| (benchmark, BenchmarkSource::Explicit))
+            .unwrap_or_else(|| (self.default_benchmark.clone(), BenchmarkSource::Default))
+    }
+
+    pub fn set_override(&mut self, subject: Security, benchmark: Security) {
+        self.overrides.insert(security_key(&subject), benchmark);
+    }
+
+    pub fn clear_override(&mut self, subject: &Security) {
+        self.overrides.remove(&security_key(subject));
+    }
 }
 
 /// Errors that can occur during benchmark resolution.
@@ -133,7 +151,7 @@ pub fn resolve_benchmark(
     subject: &Security,
     etf_membership: EtfMembershipView<'_>,
 ) -> Result<ResolvedBenchmark, BenchmarkResolutionError> {
-    let default_qqq = Security::new(Market::Us, "QQQ");
+    let default_qqq = config.default_benchmark.clone();
 
     // Validate subject
     if matches!(subject.market, Market::Unknown(_)) || subject.code.is_empty() {

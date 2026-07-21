@@ -81,8 +81,8 @@ pub struct IndustryDetailResult {
     pub connection_generation: u64,
 }
 
-/// Classify constituent quotes into top gainers (positive, descending, max 20)
-/// and top losers (negative, ascending from worst, max 20). The full constituent
+/// Classify constituent quotes into top gainers (positive, descending, max 30)
+/// and top losers (negative, ascending from worst, max 30). The full constituent
 /// table preserves the backend order and does not use this sorted view.
 pub fn classify_constituents(
     quotes: &[IndustryConstituentQuote],
@@ -107,8 +107,8 @@ pub fn classify_constituents(
             .total_cmp(&b.change_rate)
             .then_with(|| a.symbol.cmp(&b.symbol))
     });
-    gainers.truncate(20);
-    losers.truncate(20);
+    gainers.truncate(30);
+    losers.truncate(30);
     (gainers, losers)
 }
 
@@ -126,53 +126,53 @@ mod tests {
     }
 
     #[test]
-    fn classify_25_positives_returns_20_gainers() {
-        let quotes: Vec<_> = (0..25)
-            .map(|i| quote(&format!("S{i:02}"), (25 - i) as f64))
+    fn classify_30_positives_returns_30_gainers() {
+        let quotes: Vec<_> = (0..35)
+            .map(|i| quote(&format!("S{i:02}"), (35 - i) as f64))
             .collect();
         let (gainers, _) = classify_constituents(&quotes);
-        assert_eq!(gainers.len(), 20);
+        assert_eq!(gainers.len(), 30);
         assert!(gainers.iter().all(|q| q.change_rate > 0.0));
         assert!(gainers
             .windows(2)
             .all(|w| w[0].change_rate >= w[1].change_rate));
-        assert_eq!(gainers[19].symbol, "S19");
+        assert_eq!(gainers[29].symbol, "S29");
         assert_eq!(gainers[0].symbol, "S00");
     }
 
     #[test]
-    fn classify_25_negatives_returns_20_losers() {
-        let quotes: Vec<_> = (0..25)
-            .map(|i| quote(&format!("S{i:02}"), -(25 - i) as f64))
+    fn classify_30_negatives_returns_30_losers() {
+        let quotes: Vec<_> = (0..35)
+            .map(|i| quote(&format!("S{i:02}"), -(35 - i) as f64))
             .collect();
         let (gainers, losers) = classify_constituents(&quotes);
-        assert_eq!(losers.len(), 20);
+        assert_eq!(losers.len(), 30);
         assert!(losers.iter().all(|q| q.change_rate < 0.0));
         assert!(losers
             .windows(2)
             .all(|w| w[0].change_rate <= w[1].change_rate));
-        assert_eq!(losers[19].symbol, "S19");
+        assert_eq!(losers[29].symbol, "S29");
         assert_eq!(losers[0].symbol, "S00");
         assert!(gainers.is_empty());
     }
 
     #[test]
-    fn ipc_round_trip_preserves_20_rows() {
-        let gainers: Vec<_> = (0..20)
-            .map(|i| quote(&format!("G{i:02}"), (20 - i) as f64))
+    fn ipc_round_trip_preserves_30_rows() {
+        let gainers: Vec<_> = (0..30)
+            .map(|i| quote(&format!("G{i:02}"), (30 - i) as f64))
             .collect();
-        let losers: Vec<_> = (0..20)
-            .map(|i| quote(&format!("L{i:02}"), -(20 - i) as f64))
+        let losers: Vec<_> = (0..30)
+            .map(|i| quote(&format!("L{i:02}"), -(30 - i) as f64))
             .collect();
         let result = IndustryDetailResult {
             industry_code: "TEST".into(),
             industry_name: "Test".into(),
             change_pct: Some(1.0),
-            up_count: 20,
-            down_count: 20,
+            up_count: 30,
+            down_count: 30,
             flat_count: 0,
-            valid_count: 40,
-            constituent_count: 40,
+            valid_count: 60,
+            constituent_count: 60,
             top_gainers: gainers.clone(),
             top_losers: losers.clone(),
             constituents: Vec::new(),
@@ -184,10 +184,10 @@ mod tests {
         };
         let json = serde_json::to_string(&result).unwrap();
         let decoded: IndustryDetailResult = serde_json::from_str(&json).unwrap();
-        assert_eq!(decoded.top_gainers.len(), 20);
-        assert_eq!(decoded.top_losers.len(), 20);
-        assert_eq!(decoded.top_gainers[19].symbol, "G19");
-        assert_eq!(decoded.top_losers[19].symbol, "L19");
+        assert_eq!(decoded.top_gainers.len(), 30);
+        assert_eq!(decoded.top_losers.len(), 30);
+        assert_eq!(decoded.top_gainers[29].symbol, "G29");
+        assert_eq!(decoded.top_losers[29].symbol, "L29");
         assert_eq!(decoded.top_gainers[0].symbol, "G00");
         assert_eq!(decoded.top_losers[0].symbol, "L00");
         assert!(!decoded.stale);

@@ -32,7 +32,7 @@ impl App {
         let wl_cmd_tx =
             crate::tui::watchlist_mutation::start_mutation_worker(wl_tx, request_timeout);
         let (reorder_cmd_tx, reorder_rx) = crate::tui::reorder_worker::start_worker();
-        let (detail_tx, detail_rx) = ::std::sync::mpsc::channel();
+
         let (stock_detail_tx, stock_detail_rx) = ::std::sync::mpsc::channel();
         Self {
             client,
@@ -49,6 +49,7 @@ impl App {
             visible_group_viewport_width: std::cell::Cell::new(1),
             current_group: None,
             group_picker: None,
+            benchmark_picker: None,
             state: ScreenState::Loading,
             process_started_at: std::time::Instant::now(),
             first_frame_recorded: false,
@@ -127,11 +128,7 @@ impl App {
             us_industry_monitor: IndustryMonitorWorkflow::default(),
             selected_industry_code: None,
             page: TuiPage::Dashboard,
-            industry_detail: None,
-            industry_detail_last_good: std::collections::HashMap::new(),
-            detail_request_generation: 0,
-            detail_tx,
-            detail_rx,
+
             stock_detail: None,
             stock_detail_generation: 0,
             stock_detail_tx,

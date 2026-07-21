@@ -222,11 +222,6 @@ owner = "client"
 kind = "query"
 event_relationship = false
 
-[[requests]]
-name = "GetIndustryDetail"
-owner = "client"
-kind = "query"
-event_relationship = false
 
 [[requests]]
 name = "GetMarketBreadth"
@@ -444,10 +439,6 @@ name = "MarketBreadth"
 owner = "daemon"
 kind = "success"
 
-[[responses]]
-name = "IndustryDetailResult"
-owner = "daemon"
-kind = "success"
 
 [[events]]
 name = "StatusChanged"

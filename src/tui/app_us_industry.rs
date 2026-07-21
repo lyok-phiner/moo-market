@@ -147,7 +147,7 @@ impl App {
         self.selected_industry_code = Some(entries[target].plate.code.clone());
     }
 
-    fn ensure_industry_selection(&mut self) {
+    pub(super) fn ensure_industry_selection(&mut self) {
         if self.selected_industry_code.is_some() {
             return;
         }

@@ -529,7 +529,7 @@ fn no_market_breadth_cell_has_underline_decoration() {
 }
 
 #[test]
-fn rendered_cells_use_continuous_gradient_colors_without_modifiers() {
+fn rendered_cells_use_continuous_gradient_colors_with_extreme_emphasis_only() {
     let workflow = MarketBreadthWorkflow {
         state: MarketBreadthState::Ready(sample_snapshot()),
         received_at_label: "10:14:43".into(),
@@ -538,7 +538,7 @@ fn rendered_cells_use_continuous_gradient_colors_without_modifiers() {
     let terminal = rendered_terminal(&workflow, BREADTH_PREFERRED_WIDTH, 9);
     let buffer = terminal.backend().buffer();
     let cell = |x, y| buffer.cell((x, y)).unwrap().style();
-    // Scan all cells and verify no UNDERLINED.
+    // Scan all cells and verify no misleading underline decoration.
     for y in 0..buffer.area.height {
         for x in 0..buffer.area.width {
             assert!(
@@ -556,7 +556,7 @@ fn rendered_cells_use_continuous_gradient_colors_without_modifiers() {
     // +5~+7% uses its continuous signed magnitude and remains lighter.
     let medium_positive = cell(1, 2);
     assert_eq!(medium_positive.fg, theme.breadth_style(Some(7.0)).fg);
-    assert_ne!(deep_positive, medium_positive);
+    assert_ne!(deep_positive.fg, medium_positive.fg);
 
     // Exactly zero is near-white neutral.
     let neutral_cell = cell(1, 3);
@@ -568,8 +568,14 @@ fn rendered_cells_use_continuous_gradient_colors_without_modifiers() {
     assert_eq!(medium_negative.fg, theme.breadth_style(Some(-7.0)).fg);
     let deep_negative = cell(1, 5);
     assert_eq!(deep_negative.fg, Some(theme.breadth_negative));
-    assert_ne!(medium_negative, deep_negative);
+    assert_ne!(medium_negative.fg, deep_negative.fg);
     assert_ne!(deep_positive.fg, deep_negative.fg);
+
+    assert!(deep_positive.add_modifier.contains(Modifier::BOLD));
+    assert!(medium_positive.add_modifier.contains(Modifier::BOLD));
+    assert!(!neutral_cell.add_modifier.contains(Modifier::BOLD));
+    assert!(medium_negative.add_modifier.contains(Modifier::BOLD));
+    assert!(deep_negative.add_modifier.contains(Modifier::BOLD));
 }
 
 #[test]
@@ -660,7 +666,7 @@ fn small_height_clips_deterministically_without_panicking() {
 }
 
 #[test]
-fn negative_zero_positive_colors_correct() {
+fn neutral_state_uses_near_white_color_without_extreme_emphasis() {
     let theme = test_theme();
     let neg = RiseFallRange {
         range_type: RiseFallDistributionType::NegativeInfinity,
@@ -683,4 +689,82 @@ fn negative_zero_positive_colors_correct() {
     assert_eq!(range_style(theme, &neg).fg, Some(theme.breadth_negative));
     assert_eq!(range_style(theme, &zero).fg, Some(theme.breadth_neutral));
     assert_eq!(range_style(theme, &pos).fg, Some(theme.breadth_positive));
+    assert!(range_presentation_style(theme, &neg)
+        .add_modifier
+        .contains(Modifier::BOLD));
+    assert!(!range_presentation_style(theme, &zero)
+        .add_modifier
+        .contains(Modifier::BOLD));
+    assert!(range_presentation_style(theme, &pos)
+        .add_modifier
+        .contains(Modifier::BOLD));
+}
+
+#[test]
+fn extreme_threshold_is_documented_and_inclusive() {
+    let theme = test_theme();
+    let positive_extreme = range(
+        RiseFallDistributionType::NormalRange,
+        Some(5),
+        Some(BREADTH_EXTREME_MAGNITUDE_PERCENT as i32),
+        1,
+    );
+    let positive_non_extreme = range(RiseFallDistributionType::NormalRange, Some(3), Some(5), 1);
+    let negative_extreme = range(
+        RiseFallDistributionType::NormalRange,
+        Some(-(BREADTH_EXTREME_MAGNITUDE_PERCENT as i32)),
+        Some(-5),
+        1,
+    );
+    let negative_non_extreme = range(RiseFallDistributionType::NormalRange, Some(-5), Some(-3), 1);
+
+    assert!(is_extreme_directional_range(&positive_extreme));
+    assert!(!is_extreme_directional_range(&positive_non_extreme));
+    assert!(is_extreme_directional_range(&negative_extreme));
+    assert!(!is_extreme_directional_range(&negative_non_extreme));
+    assert!(range_presentation_style(theme, &positive_extreme)
+        .add_modifier
+        .contains(Modifier::BOLD));
+    assert!(!range_presentation_style(theme, &positive_non_extreme)
+        .add_modifier
+        .contains(Modifier::BOLD));
+}
+
+#[test]
+fn stale_loading_and_error_presentations_are_distinct_and_consistent() {
+    let loading = rendered(
+        &MarketBreadthWorkflow::default(),
+        BREADTH_PREFERRED_WIDTH,
+        5,
+    );
+    assert!(loading.contains("Market Breadth · Loading"));
+    assert!(loading.contains("Loading..."));
+
+    let stale = rendered(
+        &MarketBreadthWorkflow {
+            state: MarketBreadthState::Stale {
+                last: sample_snapshot(),
+                error: "timeout".into(),
+            },
+            consecutive_failures: 2,
+            received_at_label: "10:14:43".into(),
+            ..Default::default()
+        },
+        BREADTH_PREFERRED_WIDTH,
+        9,
+    );
+    assert!(stale.contains("Market Breadth · 10:14:43 · STALE"));
+    assert!(stale.contains("%"));
+
+    let error = rendered(
+        &MarketBreadthWorkflow {
+            state: MarketBreadthState::Error("refused".into()),
+            consecutive_failures: 1,
+            ..Default::default()
+        },
+        BREADTH_PREFERRED_WIDTH,
+        5,
+    );
+    assert!(error.contains("Market Breadth"));
+    assert!(error.contains("Error: refused"));
 }

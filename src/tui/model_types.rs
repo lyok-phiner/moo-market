@@ -1,5 +1,3 @@
-use crate::WatchlistGroupsView;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct WatchlistSelection {
     index: usize,
@@ -140,6 +138,7 @@ pub enum MainPanelFocus {
     #[default]
     Watchlist,
     Industry,
+    EtfBenchmark,
     PeriodRank,
     DetailPanel,
 }
@@ -148,7 +147,7 @@ pub enum MainPanelFocus {
 pub enum TuiPage {
     #[default]
     Dashboard,
-    IndustryDetail,
+
     StockDetail,
 }
 
@@ -247,188 +246,5 @@ impl WatchlistContext {
 
     fn active_selection_mut(&mut self) -> &mut WatchlistSelection {
         self.selection_for_mut(self.active_focus)
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LiveRowState {
-    Pending,
-    Live,
-    Unavailable,
-    Error,
-}
-
-impl LiveRowState {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            LiveRowState::Pending => "pending",
-            LiveRowState::Live => "live",
-            LiveRowState::Unavailable => "unavailable",
-            LiveRowState::Error => "error",
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WatchlistTableRow {
-    pub security: crate::Security,
-    pub symbol: String,
-    pub last: String,
-    pub change: String,
-    pub change_rate: String,
-    pub snapshot_source: String,
-    pub min3: String,
-    pub min15: String,
-    pub min60: String,
-    pub errors: String,
-    pub live_state: LiveRowState,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DataState {
-    Ok,
-    Partial,
-    Empty,
-    Error,
-}
-
-impl DataState {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            DataState::Ok => "ok",
-            DataState::Partial => "partial",
-            DataState::Empty => "empty",
-            DataState::Error => "error",
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CandleDetailRow {
-    pub period: String,
-    pub bars: String,
-    pub status: String,
-    pub latest_time: String,
-    pub error: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SelectedSymbolDetail {
-    pub security: crate::Security,
-    pub symbol: String,
-    pub name: String,
-    pub snapshot: String,
-    pub snapshot_source: String,
-    pub last: String,
-    pub change: String,
-    pub change_rate: String,
-    pub open: String,
-    pub high: String,
-    pub low: String,
-    pub prev_close: String,
-    pub volume: String,
-    pub turnover: String,
-    pub turnover_rate: String,
-    pub amplitude: String,
-    pub updated_at: String,
-    pub candles: Vec<CandleDetailRow>,
-    pub errors: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GroupPickerItem {
-    pub label: String,
-    pub group_name: Option<String>,
-    pub is_all: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GroupPickerState {
-    pub items: Vec<GroupPickerItem>,
-    pub selected_index: usize,
-    pub open: bool,
-    pub last_error: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StatusSummary {
-    pub connection: String,
-    pub subscription_count: String,
-    pub subscriber_count: String,
-    pub startup_feed: String,
-    pub last_refresh: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TuiSecondaryFeedDetail {
-    pub symbol: String,
-    pub order_book_bids: usize,
-    pub order_book_asks: usize,
-    pub order_book_status: String,
-    pub ticker_items: usize,
-    pub ticker_status: String,
-    pub timeline_items: usize,
-    pub timeline_status: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LoadedViewModel {
-    pub membership_generation: Option<u64>,
-    pub rows: Vec<WatchlistTableRow>,
-    pub details: Vec<SelectedSymbolDetail>,
-    pub status: StatusSummary,
-    pub data_state: DataState,
-    pub empty_message: Option<String>,
-}
-
-impl LoadedViewModel {
-    pub fn selected_detail(&self, index: usize) -> Option<&SelectedSymbolDetail> {
-        self.details.get(index)
-    }
-}
-
-pub fn build_group_picker(
-    groups_view: Option<&WatchlistGroupsView>,
-    error: Option<&str>,
-) -> GroupPickerState {
-    let mut items = Vec::new();
-
-    // First item is always the TUI alias "All"
-    items.push(GroupPickerItem {
-        label: "All".to_string(),
-        group_name: None,
-        is_all: true,
-    });
-
-    let mut last_error = error.map(|s| s.to_string());
-
-    if let Some(view) = groups_view {
-        // Check for metadata-unavailable diagnostic
-        if !view.diagnostics.group_metadata_available {
-            let warning = "Group metadata unavailable".to_string();
-            last_error = Some(match last_error {
-                Some(existing) => format!("{existing}; {warning}"),
-                None => warning,
-            });
-        }
-
-        for group in &view.groups {
-            // Exclude the reserved ETF group from Watchlist UI.
-            if group.name == "ETF" {
-                continue;
-            }
-            items.push(GroupPickerItem {
-                label: format!("{} ({})", group.name, group.symbol_count),
-                group_name: Some(group.name.clone()),
-                is_all: false,
-            });
-        }
-    }
-
-    GroupPickerState {
-        items,
-        selected_index: 0,
-        open: false,
-        last_error,
     }
 }

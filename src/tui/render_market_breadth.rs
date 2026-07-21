@@ -1,6 +1,6 @@
 use ratatui::{
     layout::Rect,
-    style::Style,
+    style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Borders, Paragraph},
     Frame,
@@ -27,6 +27,11 @@ const FULL_BLOCK: char = '█';
 
 pub const BREADTH_COLOR_SCALE_LIMIT_PERCENT: f64 = 10.0;
 
+/// Directional buckets at or beyond +/-7% are visually emphasized as extremes.
+/// The rule is presentation-only and uses existing range boundaries; it does not
+/// inspect daemon state, subscriptions, or strategy signals.
+pub const BREADTH_EXTREME_MAGNITUDE_PERCENT: f64 = 7.0;
+
 pub(super) fn range_signed_magnitude(range: &crate::RiseFallRange) -> Option<f64> {
     match range.range_type {
         RiseFallDistributionType::RiseLimit => Some(BREADTH_COLOR_SCALE_LIMIT_PERCENT),
@@ -52,6 +57,20 @@ pub(super) fn range_signed_magnitude(range: &crate::RiseFallRange) -> Option<f64
 
 pub(super) fn range_style(theme: &TuiTheme, range: &crate::RiseFallRange) -> Style {
     theme.breadth_style(range_signed_magnitude(range))
+}
+
+pub(super) fn is_extreme_directional_range(range: &crate::RiseFallRange) -> bool {
+    range_signed_magnitude(range)
+        .is_some_and(|value| value.is_finite() && value.abs() >= BREADTH_EXTREME_MAGNITUDE_PERCENT)
+}
+
+pub(super) fn range_presentation_style(theme: &TuiTheme, range: &crate::RiseFallRange) -> Style {
+    let style = range_style(theme, range);
+    if is_extreme_directional_range(range) {
+        style.add_modifier(Modifier::BOLD)
+    } else {
+        style
+    }
 }
 
 /// Compute the total rendered eighth-cells on the shared total-market scale.
@@ -140,7 +159,7 @@ pub(super) fn build_breadth_lines<'a>(
     ordered
         .into_iter()
         .map(|(source_index, r)| {
-            let style = range_style(theme, r);
+            let style = range_presentation_style(theme, r);
             let bar = breadth_bar(r.stock_count, total, bar_width);
             let pct_text = if show_percent {
                 match percentages

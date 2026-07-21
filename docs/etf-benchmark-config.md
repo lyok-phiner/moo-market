@@ -29,7 +29,10 @@ This is the global fallback. No ETF membership validation is required.
 Overrides are configured in `config/moo.toml`:
 
 ```toml
-[indicators.relative_strength.benchmark.overrides]
+[indicators.relative_strength]
+benchmark = "US.QQQ"
+
+[indicators.relative_strength.benchmark_overrides]
 "US.AAPL" = "US.IGV"
 "US.NVDA" = "US.SOXX"
 ```
@@ -69,11 +72,41 @@ Effective benchmark for NVDA (no override): QQQ (Default).
 
 Delete the entry from the `overrides` table. The subject then uses the global default.
 
+## TUI picker workflow
+
+The normal user workflow is the TUI benchmark picker: focus a Watchlist
+symbol, press `b`, choose one of the supported ETF entries, or choose
+`Use default benchmark`, then press Enter. Esc cancels without changing the
+assignment. The picker uses the same approved ETF manifest as the existing ETF
+benchmark presentation and keeps full market-qualified `Security` identities.
+Assignments are stored in the atomic local benchmark-assignment store and are
+loaded on the next TUI startup. TOML remains the advanced/manual configuration
+path.
+
+## Runtime behavior
+
+The TUI resolves each active Watchlist subject to one benchmark, preserves the
+subject-to-benchmark association in the RS plan, and sends the existing batch
+`EnsureRelativeStrengthK1m` request with the deduplicated subject and benchmark
+securities. Benchmark series are cached by full `Security`; shared benchmarks
+are reused by multiple subjects. A missing assigned benchmark leaves only its
+dependent subject pending/unavailable and never silently substitutes QQQ.
+
+Watchlist ownership remains membership-only. Benchmark configuration and RS
+runtime state remain owned by the existing configuration and TUI relative-
+strength feature owners. No new IPC endpoint or market-data path is introduced.
+
+The Watchlist `RS ETF` column displays the effective benchmark for each visible
+symbol. The cell contains the symbol portion only, such as `QQQ`, `XLK`, or
+`SMH`. A subdued value means the symbol uses the effective default; an
+emphasized value means it has an explicit override. Press `b` to change the
+selected symbol's benchmark. If the assignment cannot be resolved safely, the
+cell displays `-` rather than inventing a fallback.
+
 ## What this phase does not implement
 
 - Automatic benchmark selection (sector, correlation, volatility, AI).
-- Benchmark candle fetching for non-QQQ benchmarks.
-- Per-subject benchmark resolution integrated into RS runtime.
-- TUI display of effective benchmark.
-- daemon/OpenD membership fetching for validation.
-- subscription changes for new benchmarks.
+- User-editable benchmark UI.
+- Database persistence for assignments.
+- Per-Watchlist-group, per-timeframe, or composite benchmarks.
+- Multiple simultaneous benchmarks per subject.

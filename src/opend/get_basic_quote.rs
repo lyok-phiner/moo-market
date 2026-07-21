@@ -46,7 +46,11 @@ pub async fn get_basic_quote(
                 })
                 .collect());
         }
-        return Err(MooError::UnexpectedResponse(message));
+        return Err(MooError::opend_rejected(
+            "Qot_GetBasicQot",
+            response.ret_type,
+            Some(message),
+        ));
     }
     let returned_quotes = response
         .s2c

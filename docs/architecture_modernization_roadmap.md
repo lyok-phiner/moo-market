@@ -53,6 +53,111 @@ Proceed only after Waves 1–3 produce stable extraction patterns. Candidates in
 
 Each remains within its existing layer and owner. Sequence is defined in the executable registry and may change only through measured roadmap review.
 
+### Completed Wave 4 — TUI page-family presentation models
+
+Phase-054 moved only two cohesive, TUI-owned dashboard page families from
+`src/tui/model_types.rs` into private sibling modules:
+
+1. `model_watchlist.rs`: dashboard rows, selected-detail display values,
+   loaded dashboard model, status summary, and display state;
+2. `model_picker.rs`: group-picker display values and pure group-view
+   projection.
+
+The stable `tui::model` facade continues to re-export every existing moved
+path. App remains the main-thread state writer, renderers remain readers,
+and the moved types remain presentation-only: they are not domain or IPC DTOs.
+The remaining selection, focus, scroll, and page primitives stay in
+`model_types.rs` because they are shared UI contracts, not a page-local family.
+Rollback restores the two private module contents to `model_types.rs` while
+preserving facade re-exports.
+
+### Completed Wave 4 — TUI modal routing helper
+
+Phase-057 moved only modal `Action` classification and the corresponding
+App-owned modal transition dispatch into private `app_modal_routing.rs`.
+`input.rs` still owns physical-key/modal precedence, and `App::apply` still
+owns stock-detail/detail-scroll precedence plus the exhaustive non-modal
+dispatch. The helper owns neither physical keys nor state authority: its pure
+classifier maps an existing `Action`, and its App method commits the established
+picker/help/manual feature calls. No worker, IPC, generation, stale-result,
+focus-restoration, or navigation policy moved. Rollback restores the modal arms
+to `app_actions.rs`.
+
+### Phase-062 — post-fixture navigation reassessment
+
+Phase-061's executable fixtures improved high-risk navigation evidence but did
+not prove a new owner-local extraction boundary. Phase-062 therefore retains
+Stock Detail transitions, group activation App acceptance, selection
+reconciliation, and cross-panel routing at their current owners. It corrects
+the transition matrix to record actual detail-scroll fallthrough behavior and
+strengthens the remaining `app_actions.rs` candidate prerequisites: complete
+Stock Detail and group activation lifecycle cases, freeze the actual full
+page/focus/modal/subfocus matrix, and prove a non-modal family has no
+request/fence/lifecycle/selection authority leak. No navigation extraction is
+authorized by the reassessment.
+
+### Completed Wave 4 — TUI renderer layout composition
+
+Phase-055 moved only deterministic responsive dashboard geometry from
+`src/tui/render.rs` into private `src/tui/render_layout.rs`: breadth/rank/
+watchlist and left-stack rectangle policy, its width constants, and the
+terminal-size tests that prove it. Widget construction, panel ordering, theme
+selection, App/model reads, and the existing group-tab viewport observation
+remain in `render.rs`. The layout module owns no App state, IPC, I/O, daemon,
+or lifecycle behavior. Rollback restores the private layout policy and tests to
+`render.rs`.
+
+### Phase-063 — App state and event-loop reassessment
+
+Phase-063 maps App field families, the `run` loop trace, worker acceptance, and
+UI commit paths. It retains App as the single main-thread presentation/UI
+writer and retains `run` as the composition-loop owner: first frame, startup,
+pre-render drains, draw, poll/action, second live drain, and due refresh order
+are one lifecycle contract. No event-loop extraction or generic event framework
+is authorized. Phases 064–065 established and implemented a private,
+implementation-only grouping for a frozen narrow subset of existing pure
+generic presentation getters, preserving exact App paths/signatures. Phase-066
+validated all consumer paths and authorizes no further cleanup: setters,
+interior layout writes, client/delegating infrastructure reads, time-sensitive
+diagnostics, scheduling, lifecycle policy, public fields, feature-local derived
+getters, and unused-looking public APIs remain at current owners. The `app.rs`
+candidate now requires an exact loop trace, acceptance fixtures, and dedicated
+ownership evidence before any work beyond accessor maintenance. Phase-067's
+final risk inventory confirms no further standalone App extraction target:
+keep event-loop, worker acceptance, lifecycle, refresh scheduling, rendering
+coordination, and high-risk navigation at their current owners until their
+separate evidence gates are met. Phase-068 completes the remaining non-modal
+Action-family matrix and requires executable precedence, navigation, Stock
+Detail, group/membership, mutation/reorder/rank-add, owner-proof, equivalence,
+and rollback evidence before any action-routing movement; it authorizes no
+extraction or framework. Phase-069 freezes those requirements as the
+long-term action-routing maintenance and regression baseline, including
+precedence/no-action/quit-back/detail-scroll behavior and ownership-drift
+rejection.
+
+### Phase-070 — TUI UI optimization roadmap and visual audit
+
+Phase-070 opens a separate presentation-only optimization program after the
+App/action ownership cycle. It authorizes no UI implementation yet. The first
+P0 work is deterministic visual baseline capture, responsive-threshold review,
+help/action accuracy review, loading/error/stale state capture, and resolution
+of the current `tui-theme.md` product-document versus `theme.rs` executable
+Terminal Black palette conflict. Later UI work must preserve the one-palette
+semantic theme API, `&App` renderer boundary, documented viewport observation,
+App writer/action/lifecycle authority, daemon/IPC authority, and ETF scope.
+No configurable themes, dashboard redesign, command palette, new data source,
+or trading workflow is in scope. Phase-071 completes the first bounded
+presentation change: the Watchlist table preserves its marker and data values
+but orders columns as Last, Change%, Symbol, then responsive RS windows.
+Phase-072 refines that same bounded hierarchy by compacting Last/Change% widths
+and giving Symbol a larger flexible minimum, while retaining the existing RS
+threshold formula and all state/data/action boundaries. Phase-073 further
+improves Top30 scan density by replacing the standalone Move column with a
+compact directional magnitude indicator in the Symbol cell; movement derivation,
+ranking, selection, and data flow remain unchanged. No model, calculation,
+navigation, or renderer ownership change occurred. See
+`tui_ui_optimization_roadmap.md`.
+
 ### Wave 5 — High-risk lifecycle and public-surface work
 
 TUI app/live/IPC lifecycle, daemon rate-limit/industry policy, watchlist reorder, public API model families, and IPC contract files require dedicated phases. These have broad lifecycle, state, public type, remote mutation, or compatibility risk and cannot be bundled.
@@ -63,7 +168,7 @@ Remove `daemon <-> ipc_contract` only through the coordinated migration describe
 
 ## Oversized-module strategy
 
-All 18 current oversized production modules are represented in the roadmap registry with:
+All current oversized production modules are represented in the roadmap registry with:
 
 - owner and current responsibility;
 - semantic extraction candidate and intended target modules;

@@ -27,7 +27,7 @@ Market convention is positive/gain green and negative/loss red.
 
 The application background uses Background. Selected rows and modal bodies use Surface. Normal borders use Border; focused borders and titles use Accent. Symbols use Text primary. Quiet metadata uses Text secondary or Text muted. Pending data uses Warning; errors use Negative.
 
-Market Breadth uses a continuous magnitude gradient. Exactly 0% is near-white neutral (`#EEF0F2`); positive values interpolate toward deep green (`#00844E`), and negative values interpolate toward deep red (`#C42C3E`). Intensity is `clamp(abs(percent) / 10, 0, 1)`, so adjacent magnitudes can render distinct colors without fixed buckets. Limit and infinity ranges clamp to the directional endpoint.
+Market Breadth uses a continuous magnitude gradient. Exactly 0% is near-white neutral (`#EEF0F2`); positive values interpolate toward deep green (`#00844E`), and negative values interpolate toward deep red (`#C42C3E`). Intensity is `clamp(abs(percent) / 10, 0, 1)`, so adjacent magnitudes can render distinct colors without fixed buckets. Limit and infinity ranges clamp to the directional endpoint. Directional buckets with signed magnitude `abs(percent) >= 7.0` receive bold emphasis to mark extreme breadth conditions while retaining the same hue interpolation. Neutral 0% and unavailable/unknown buckets are never bolded.
 
 ## Removed behavior
 

@@ -7,14 +7,15 @@ pub mod display_code;
 mod etf_market;
 mod formatter;
 mod group_activation;
-mod industry_detail_diagnostics;
+
 pub mod input;
 pub mod ipc;
+mod ipc_connection;
 mod ipc_group_membership;
 pub mod ipc_live;
 mod ipc_reorder;
 mod ipc_stock_detail;
-pub mod ipc_us_industry;
+
 pub mod live_diagnostics;
 pub mod live_probe;
 pub mod local_time;

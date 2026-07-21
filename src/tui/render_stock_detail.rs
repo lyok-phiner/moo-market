@@ -21,6 +21,7 @@ pub(super) fn render_stock_detail_page(frame: &mut Frame<'_>, app: &App, area: R
         frame.render_widget(Paragraph::new("Stock Detail unavailable"), area);
         return;
     };
+
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
@@ -29,6 +30,7 @@ pub(super) fn render_stock_detail_page(frame: &mut Frame<'_>, app: &App, area: R
             Constraint::Length(1),
         ])
         .split(area);
+
     render_stock_detail_header(frame, app, chunks[0]);
     match &state.load_state {
         StockDetailLoadState::Loading => frame.render_widget(

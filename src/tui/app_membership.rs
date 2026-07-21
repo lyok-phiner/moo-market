@@ -160,20 +160,23 @@ impl App {
             return;
         };
         let desired: std::collections::HashSet<_> = symbols.iter().cloned().collect();
-        let benchmark = self.relative_strength.engine.benchmark.clone();
-        let tracked: Vec<_> = self
-            .relative_strength
-            .engine
-            .symbols
-            .keys()
-            .cloned()
-            .collect();
-        for symbol in tracked {
-            if symbol != benchmark && !desired.contains(&symbol) {
-                self.relative_strength.engine.untrack_symbol(&symbol);
-                self.relative_strength.requested.remove(&symbol);
-                self.relative_strength.states.remove(&symbol);
-                self.relative_strength.last_error.remove(&symbol);
+        let benchmarks: Vec<_> = self.relative_strength.engines.keys().cloned().collect();
+        for benchmark in benchmarks {
+            let tracked: Vec<_> = self
+                .relative_strength
+                .engines
+                .get(&benchmark)
+                .map(|engine| engine.symbols.keys().cloned().collect())
+                .unwrap_or_default();
+            for symbol in tracked {
+                if !desired.contains(&symbol) {
+                    if let Some(engine) = self.relative_strength.engines.get_mut(&benchmark) {
+                        engine.untrack_symbol(&symbol);
+                    }
+                    self.relative_strength.requested.remove(&symbol);
+                    self.relative_strength.states.remove(&symbol);
+                    self.relative_strength.last_error.remove(&symbol);
+                }
             }
         }
         if symbols

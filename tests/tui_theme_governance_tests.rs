@@ -194,7 +194,6 @@ fn reusable_component_styles_are_standardized() {
         "pub(crate) fn panel_block",
         "pub(crate) fn popup_block",
         "pub(crate) fn bordered_block",
-        "pub(crate) fn bottom_rule",
         "pub(crate) fn table_header",
         "pub(crate) fn titled_block",
     ] {
@@ -217,7 +216,7 @@ fn reusable_component_styles_are_standardized() {
         );
         assert!(
             !source.contains(".borders(Borders::BOTTOM)"),
-            "renderer builds a standard divider instead of using bottom_rule in {path:?}"
+            "renderer builds a standard divider instead of using a component helper in {path:?}"
         );
     }
 

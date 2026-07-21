@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="360" viewBox="0 0 980 360">
+  <rect width="980" height="360" fill="#000000"/>
+  <style>
+    text { font-family: monospace; fill: #eef0f2; }
+    .title { font-size: 22px; font-weight: bold; }
+    .label { font-size: 15px; }
+    .small { font-size: 13px; fill: #aeb7c3; }
+    .border { fill: none; stroke: #5A9FE8; stroke-width: 2; }
+    .normal { fill: none; stroke: #29364B; stroke-width: 2; }
+    .sel { fill: #2f2f2f; }
+  </style>
+  <text x="30" y="38" class="title">Phase-037 ETF Benchmark Focus Interaction Polish</text>
+  <text x="30" y="76" class="label">BEFORE — focus restored, but weak row feedback</text>
+  <text x="500" y="76" class="label">AFTER — standard selectable-panel feedback</text>
+
+  <g transform="translate(30 105)">
+    <rect class="normal" x="0" y="0" width="380" height="150"/>
+    <text x="14" y="-8" class="small">ETF Benchmark (2)</text>
+    <text x="20" y="35" class="small">Sym        Chg%</text>
+    <text x="20" y="68" class="small">SPY        +2.00%</text>
+    <text x="20" y="101" class="small">QQQ        +1.00%</text>
+    <text x="0" y="190" class="small">No selected-row marker; loading/empty state gives no Tab hint.</text>
+  </g>
+
+  <g transform="translate(500 105)">
+    <rect class="border" x="0" y="0" width="410" height="150"/>
+    <text x="14" y="-8" class="small">ETF Benchmark (2) · Focus ↑/↓</text>
+    <rect class="sel" x="12" y="48" width="250" height="24"/>
+    <text x="20" y="35" class="small">  Sym        Chg%</text>
+    <text x="20" y="66" class="small">● SPY        +2.00%</text>
+    <text x="20" y="101" class="small">  QQQ        +1.00%</text>
+    <text x="0" y="190" class="small">Focused border, title key hint, and standard selection marker.</text>
+  </g>
+
+  <g transform="translate(30 315)">
+    <text x="0" y="0" class="small">Focused empty/loading copy: “Loading ETF group · Tab→Top30” / “No ETF quote data · Tab→Top30”. Navigation order unchanged.</text>
+  </g>
+</svg>

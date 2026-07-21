@@ -163,6 +163,16 @@ fn error_classification_covers_all_classes_and_retryability() {
             ErrorClass::RateLimit,
             true,
         ),
+        (
+            MooError::UnsupportedCapability("plate security"),
+            ErrorClass::Capability,
+            false,
+        ),
+        (
+            MooError::opend_rejected("Qot_GetSecuritySnapshot", -400, Some("SystemErr".into())),
+            ErrorClass::OpenDRejection,
+            false,
+        ),
         (MooError::Internal("x".into()), ErrorClass::Internal, false),
     ];
     for (error, class, retryable) in cases {

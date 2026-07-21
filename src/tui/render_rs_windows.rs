@@ -32,19 +32,25 @@ impl RsWindowColumn {
 
 pub(super) fn watchlist_rs_columns(width: u16) -> &'static [RsWindowColumn] {
     use RsWindowColumn::*;
-    if width >= super::RS_SHOW_ALL_MIN_WIDTH {
+    if width >= super::render_layout::RS_SHOW_ALL_MIN_WIDTH {
         &[Current, One, Five, Fifteen, Sixty]
-    } else if width >= super::RS_SHOW_THROUGH_15M_MIN_WIDTH {
+    } else if width >= super::render_layout::RS_SHOW_THROUGH_15M_MIN_WIDTH {
         &[Current, One, Five, Fifteen]
-    } else if width >= super::RS_SHOW_THROUGH_5M_MIN_WIDTH {
+    } else if width >= super::render_layout::RS_SHOW_THROUGH_5M_MIN_WIDTH {
         &[Current, One, Five]
-    } else if width >= super::RS_SHOW_CURRENT_1M_MIN_WIDTH {
+    } else if width >= super::render_layout::RS_SHOW_CURRENT_1M_MIN_WIDTH {
         &[Current, One]
-    } else if width >= super::RS_SHOW_CURRENT_MIN_WIDTH {
+    } else if width >= super::render_layout::RS_SHOW_CURRENT_MIN_WIDTH {
         &[Current]
     } else {
         &[]
     }
+}
+
+pub(super) fn format_rs_benchmark(security: Option<&crate::Security>) -> String {
+    security
+        .map(|security| security.code.clone())
+        .unwrap_or_else(|| "-".into())
 }
 
 pub(super) fn format_rs_window(value: Option<f64>) -> String {
@@ -64,31 +70,34 @@ mod tests {
     fn width_degradation_hides_sixty_fifteen_five_one_then_current() {
         use RsWindowColumn::*;
         assert_eq!(
-            watchlist_rs_columns(super::super::RS_SHOW_ALL_MIN_WIDTH),
+            watchlist_rs_columns(super::super::render_layout::RS_SHOW_ALL_MIN_WIDTH),
             &[Current, One, Five, Fifteen, Sixty]
         );
         assert_eq!(
-            watchlist_rs_columns(super::super::RS_SHOW_THROUGH_15M_MIN_WIDTH),
+            watchlist_rs_columns(super::super::render_layout::RS_SHOW_THROUGH_15M_MIN_WIDTH),
             &[Current, One, Five, Fifteen]
         );
         assert_eq!(
-            watchlist_rs_columns(super::super::RS_SHOW_THROUGH_5M_MIN_WIDTH),
+            watchlist_rs_columns(super::super::render_layout::RS_SHOW_THROUGH_5M_MIN_WIDTH),
             &[Current, One, Five]
         );
         assert_eq!(
-            watchlist_rs_columns(super::super::RS_SHOW_CURRENT_1M_MIN_WIDTH),
+            watchlist_rs_columns(super::super::render_layout::RS_SHOW_CURRENT_1M_MIN_WIDTH),
             &[Current, One]
         );
         assert_eq!(
-            watchlist_rs_columns(super::super::RS_SHOW_CURRENT_MIN_WIDTH),
+            watchlist_rs_columns(super::super::render_layout::RS_SHOW_CURRENT_MIN_WIDTH),
             &[Current]
         );
-        assert!(watchlist_rs_columns(super::super::RS_SHOW_CURRENT_MIN_WIDTH - 1).is_empty());
+        assert!(
+            watchlist_rs_columns(super::super::render_layout::RS_SHOW_CURRENT_MIN_WIDTH - 1)
+                .is_empty()
+        );
     }
 
     #[test]
     fn headers_and_values_follow_required_order() {
-        let columns = watchlist_rs_columns(super::super::RS_SHOW_ALL_MIN_WIDTH);
+        let columns = watchlist_rs_columns(super::super::render_layout::RS_SHOW_ALL_MIN_WIDTH);
         assert_eq!(
             columns
                 .iter()
@@ -110,6 +119,15 @@ mod tests {
                 .collect::<Vec<_>>(),
             [Some(1.0), Some(2.0), Some(3.0), Some(4.0), Some(5.0)]
         );
+    }
+
+    #[test]
+    fn benchmark_formatter_uses_symbol_only_and_dash_for_missing() {
+        assert_eq!(
+            format_rs_benchmark(Some(&crate::Security::new(crate::Market::Us, "SMH"))),
+            "SMH"
+        );
+        assert_eq!(format_rs_benchmark(None), "-");
     }
 
     #[test]

@@ -46,12 +46,16 @@ pub async fn get_kline(
     let response = proto::qot_get_kl::Response::decode(packet.body)
         .map_err(|err| MooError::ProtobufDecode(err.to_string()))?;
     if response.ret_type != proto::common::RetType::Succeed as i32 {
-        return Err(MooError::UnexpectedResponse(format!(
-            "Qot_GetKL retType={} errCode={:?} retMsg={}",
+        return Err(MooError::opend_rejected(
+            "Qot_GetKL",
             response.ret_type,
-            response.err_code,
-            response.ret_msg.unwrap_or_default()
-        )));
+            Some(format!(
+                "Qot_GetKL retType={} errCode={:?} retMsg={}",
+                response.ret_type,
+                response.err_code,
+                response.ret_msg.unwrap_or_default()
+            )),
+        ));
     }
     let s2c = response
         .s2c

@@ -387,7 +387,7 @@ where
 /// - canonical `Security` identity (preserves full market/code)
 /// - stable deterministic ordering
 /// - deduplicated
-/// - default benchmark (QQQ) exactly once
+/// - the default benchmark is included only when it is part of the plan
 /// - each plan benchmark exactly once
 pub fn build_ipc_payload_securities(
     subjects: Vec<Security>,
@@ -395,7 +395,7 @@ pub fn build_ipc_payload_securities(
     default_benchmark: &Security,
 ) -> Vec<Security> {
     let mut result: Vec<Security> = subjects;
-    if !result.contains(default_benchmark) {
+    if plan_benchmarks.is_empty() && !result.is_empty() && !result.contains(default_benchmark) {
         result.push(default_benchmark.clone());
     }
     for bench in plan_benchmarks {

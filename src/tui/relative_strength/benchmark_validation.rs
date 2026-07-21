@@ -83,6 +83,13 @@ pub enum BenchmarkValidationStatus {
     },
 }
 
+fn members_for_validation(membership: &BenchmarkMembershipState) -> Option<&BTreeSet<Security>> {
+    match membership {
+        BenchmarkMembershipState::Ready { members, .. } => Some(members),
+        _ => None,
+    }
+}
+
 /// Validate a BenchmarkConfig against ETF membership and produce a validated snapshot.
 pub fn validate_benchmark_config(
     config: &BenchmarkConfig,
@@ -94,10 +101,32 @@ pub fn validate_benchmark_config(
     let mut errors: Vec<BenchmarkValidationError> = Vec::new();
     let mut valid_overrides: BTreeMap<String, Security> = BTreeMap::new();
 
-    let members: Option<&BTreeSet<Security>> = match etf_membership {
-        BenchmarkMembershipState::Ready { members, .. } => Some(members),
-        _ => None,
-    };
+    if matches!(config.default_benchmark.market, Market::Unknown(_))
+        || config.default_benchmark.code.is_empty()
+    {
+        errors.push(BenchmarkValidationError {
+            subject_key: "<global>".to_string(),
+            kind: OverrideValidationResultKind::InvalidBenchmark {
+                benchmark: config.default_benchmark.clone(),
+            },
+        });
+    } else if config.default_benchmark != qqq {
+        match members_for_validation(etf_membership) {
+            Some(members) if members.contains(&config.default_benchmark) => {}
+            Some(_) => errors.push(BenchmarkValidationError {
+                subject_key: "<global>".to_string(),
+                kind: OverrideValidationResultKind::ExplicitBenchmarkNotInEtfGroup {
+                    benchmark: config.default_benchmark.clone(),
+                },
+            }),
+            None => errors.push(BenchmarkValidationError {
+                subject_key: "<global>".to_string(),
+                kind: OverrideValidationResultKind::EtfMembershipUnavailable,
+            }),
+        }
+    }
+
+    let members: Option<&BTreeSet<Security>> = members_for_validation(etf_membership);
 
     for (subject_key, benchmark) in &config.overrides {
         // Self-benchmark check
@@ -191,7 +220,6 @@ pub enum BenchmarkConfigError {
 pub fn benchmark_config_from_indicator(
     indicator: &crate::config::RelativeStrengthIndicatorConfig,
 ) -> Result<BenchmarkConfig, Vec<BenchmarkConfigError>> {
-    let qqq = Security::new(Market::Us, "QQQ");
     let mut errors = Vec::new();
     let mut overrides = BTreeMap::new();
     if let Some(ref ov) = indicator.benchmark_overrides {
@@ -227,8 +255,13 @@ pub fn benchmark_config_from_indicator(
     if !errors.is_empty() {
         return Err(errors);
     }
+    let default_benchmark = parse_security_str(&indicator.benchmark).ok_or_else(|| {
+        vec![BenchmarkConfigError::UnsupportedGlobalBenchmark {
+            raw: indicator.benchmark.clone(),
+        }]
+    })?;
     Ok(BenchmarkConfig {
-        default_benchmark: qqq,
+        default_benchmark,
         overrides,
     })
 }
@@ -264,20 +297,6 @@ pub fn compute_validation_status(
     membership: &BenchmarkMembershipState,
     validation_gen: u64,
 ) -> BenchmarkValidationStatus {
-    // Check global benchmark first
-    let qqq = Security::new(Market::Us, "QQQ");
-    if config.default_benchmark != qqq {
-        return BenchmarkValidationStatus::Invalid {
-            config_generation: config_gen,
-            errors: vec![BenchmarkValidationError {
-                subject_key: "<global>".to_string(),
-                kind: OverrideValidationResultKind::InvalidBenchmark {
-                    benchmark: config.default_benchmark.clone(),
-                },
-            }],
-        };
-    }
-
     match membership {
         BenchmarkMembershipState::Ready { .. } => {
             match validate_benchmark_config(config, membership, config_gen, validation_gen) {
@@ -289,20 +308,10 @@ pub fn compute_validation_status(
             }
         }
         BenchmarkMembershipState::Unavailable | BenchmarkMembershipState::Error(_) => {
-            if config.overrides.is_empty() {
-                // No overrides -> valid default even without membership
-                BenchmarkValidationStatus::Valid {
-                    snapshot: ValidatedBenchmarkConfig {
-                        default_benchmark: qqq,
-                        overrides: BTreeMap::new(),
-                        config_generation: config_gen,
-                        membership_version: 0,
-                        validation_generation: validation_gen,
-                        validated_at: std::time::Instant::now(),
-                    },
-                }
-            } else if config.overrides.values().all(|b| *b == qqq) {
-                // Only QQQ overrides -> valid without membership
+            let qqq = Security::new(Market::Us, "QQQ");
+            let only_qqq =
+                config.default_benchmark == qqq && config.overrides.values().all(|b| *b == qqq);
+            if only_qqq {
                 match validate_benchmark_config(config, membership, config_gen, validation_gen) {
                     Ok(snapshot) => BenchmarkValidationStatus::Valid { snapshot },
                     Err(errors) => BenchmarkValidationStatus::Invalid {

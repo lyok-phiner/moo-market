@@ -58,10 +58,10 @@ pub async fn request_history_kline(
         .map_err(|err| MooError::ProtobufDecode(err.to_string()))?;
 
     if response.ret_type != proto::common::RetType::Succeed as i32 {
-        return Err(MooError::UnexpectedResponse(
-            response
-                .ret_msg
-                .unwrap_or_else(|| format!("Qot_RequestHistoryKL retType={}", response.ret_type)),
+        return Err(MooError::opend_rejected(
+            "Qot_RequestHistoryKL",
+            response.ret_type,
+            response.ret_msg,
         ));
     }
 

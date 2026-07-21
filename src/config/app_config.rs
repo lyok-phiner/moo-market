@@ -303,6 +303,12 @@ impl AppConfig {
             &self.indicators.relative_strength.benchmark,
             "relative-strength benchmark",
         )?;
+        if let Some(overrides) = &self.indicators.relative_strength.benchmark_overrides {
+            for (subject, benchmark) in overrides {
+                parse_market_qualified_security(subject, "relative-strength benchmark subject")?;
+                parse_market_qualified_security(benchmark, "relative-strength benchmark override")?;
+            }
+        }
         if self.daemon.opend_port == 0 {
             return Err(MooError::InvalidConfig(
                 "opend_port must be non-zero".into(),
@@ -344,6 +350,33 @@ impl AppConfig {
             "relative-strength benchmark",
         )
         .expect("validated AppConfig contains valid RS benchmark")
+    }
+
+    pub fn rs_benchmark_overrides(&self) -> BTreeMap<Security, Security> {
+        self.indicators
+            .relative_strength
+            .benchmark_overrides
+            .as_ref()
+            .map(|overrides| {
+                overrides
+                    .iter()
+                    .map(|(subject, benchmark)| {
+                        (
+                            parse_market_qualified_security(
+                                subject,
+                                "relative-strength benchmark subject",
+                            )
+                            .expect("validated AppConfig contains valid RS benchmark subject"),
+                            parse_market_qualified_security(
+                                benchmark,
+                                "relative-strength benchmark override",
+                            )
+                            .expect("validated AppConfig contains valid RS benchmark override"),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 }
 fn parse_market_qualified_security(entry: &str, field: &str) -> Result<Security, MooError> {

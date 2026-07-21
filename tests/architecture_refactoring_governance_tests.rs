@@ -72,7 +72,10 @@ fn dependency_graph_comparison_matches_executable_dependency_registry() {
         );
     }
     let latest = modularity
-        .get("phase_034_after")
+        .get("phase_057_after")
+        .or_else(|| modularity.get("phase_055_after"))
+        .or_else(|| modularity.get("phase_054_after"))
+        .or_else(|| modularity.get("phase_034_after"))
         .or_else(|| modularity.get("phase_030_after"))
         .or_else(|| modularity.get("phase_025_after"))
         .or_else(|| modularity.get("phase_023_after"))
@@ -113,7 +116,10 @@ fn oversized_module_inventory_is_complete_owned_and_non_growing() {
         .collect();
     assert_eq!(registered, actual);
     let latest = modularity
-        .get("phase_034_after")
+        .get("phase_057_after")
+        .or_else(|| modularity.get("phase_055_after"))
+        .or_else(|| modularity.get("phase_054_after"))
+        .or_else(|| modularity.get("phase_034_after"))
         .or_else(|| modularity.get("phase_030_after"))
         .or_else(|| modularity.get("phase_025_after"))
         .or_else(|| modularity.get("phase_023_after"))
@@ -171,7 +177,10 @@ fn module_owners_and_scc_members_remain_consistent_across_registries() {
         .map(|value| value.as_str().unwrap())
         .collect();
     let latest = modularity
-        .get("phase_034_after")
+        .get("phase_057_after")
+        .or_else(|| modularity.get("phase_055_after"))
+        .or_else(|| modularity.get("phase_054_after"))
+        .or_else(|| modularity.get("phase_034_after"))
         .or_else(|| modularity.get("phase_030_after"))
         .or_else(|| modularity.get("phase_025_after"))
         .or_else(|| modularity.get("phase_023_after"))

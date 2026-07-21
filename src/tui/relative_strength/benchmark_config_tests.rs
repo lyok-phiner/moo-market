@@ -174,6 +174,20 @@ fn serialize_round_trip() {
 }
 
 #[test]
+fn resolver_uses_configured_default_and_explicit_assignment() {
+    let mut config = BenchmarkConfig {
+        default_benchmark: Security::new(Market::Us, "SPY"),
+        ..Default::default()
+    };
+    config.overrides.insert(key(&aapl()), igv());
+    assert_eq!(config.resolve(&aapl()).0, igv());
+    assert_eq!(
+        config.resolve(&Security::new(Market::Us, "MSFT")).0,
+        config.default_benchmark
+    );
+}
+
+#[test]
 fn config_with_overrides_round_trip() {
     let mut config = BenchmarkConfig::default();
     config.overrides.insert(key(&aapl()), igv());

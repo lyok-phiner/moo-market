@@ -19,7 +19,6 @@ use crate::{
 use super::render_helpers::{format_selection_marker, SELECTION_MARKER_WIDTH};
 use crate::tui::display_code::display_security;
 
-const MOVE_WIDTH: usize = 14;
 const CHANGE_WIDTH: usize = 8;
 const LAST_WIDTH: usize = 10;
 
@@ -59,22 +58,33 @@ fn render_rows(
         let marker_style = app.theme().selection_style(SelectionRole::Marker);
         let live = app.rank_symbol_is_live(&entry.security);
         let display_symbol = display_security(&entry.security);
+        let movement = app.period_rank_movement(&entry.security);
+        let mut symbol_spans = if live {
+            vec![Span::styled(
+                LIVE_DOT,
+                app.theme().status_style(StatusRole::Live),
+            )]
+        } else {
+            vec![Span::raw(NO_LIVE_PREFIX)]
+        };
+        symbol_spans.push(Span::styled(
+            display_symbol,
+            app.theme().text_style(TextRole::Symbol),
+        ));
+        if let Some(indicator) = format_movement_indicator(movement) {
+            let style = match movement {
+                RankMovement::Up { .. } => app.theme().status_style(StatusRole::Positive),
+                RankMovement::Down { .. } => app.theme().status_style(StatusRole::Negative),
+                RankMovement::New { .. } => app.theme().status_style(StatusRole::Pending),
+                RankMovement::Unchanged { .. } => unreachable!("unchanged has no indicator"),
+            };
+            symbol_spans.push(Span::raw(" "));
+            symbol_spans.push(Span::styled(indicator, style));
+        }
         Row::new(vec![
             Cell::from(format_selection_marker(selected)).style(marker_style),
-            Cell::from(format_movement(app.period_rank_movement(&entry.security)))
-                .style(app.theme().text_style(TextRole::Primary)),
             Cell::from(format_percent(entry.change_ratio)).style(change_style),
-            Cell::from(Line::from(if live {
-                vec![
-                    Span::styled(LIVE_DOT, app.theme().status_style(StatusRole::Live)),
-                    Span::styled(display_symbol, app.theme().text_style(TextRole::Symbol)),
-                ]
-            } else {
-                vec![
-                    Span::raw(NO_LIVE_PREFIX),
-                    Span::styled(display_symbol, app.theme().text_style(TextRole::Symbol)),
-                ]
-            })),
+            Cell::from(Line::from(symbol_spans)),
             Cell::from(format_decimal_2(entry.current_price))
                 .style(app.theme().text_style(TextRole::Primary)),
         ])
@@ -86,13 +96,12 @@ fn render_rows(
 }
 
 fn header(app: &App) -> Row<'static> {
-    table_header(app.theme(), ["", "Move", "5m%", "Symbol", "Last"])
+    table_header(app.theme(), ["", "5m%", "Symbol", "Last"])
 }
 
 fn constraints() -> Vec<Constraint> {
     vec![
         Constraint::Length(SELECTION_MARKER_WIDTH as u16),
-        Constraint::Length(MOVE_WIDTH as u16),
         Constraint::Length(CHANGE_WIDTH as u16),
         Constraint::Min(10),
         Constraint::Length(LAST_WIDTH as u16),
@@ -119,16 +128,15 @@ fn format_percent(value: f64) -> String {
     }
 }
 
-fn format_movement(movement: RankMovement) -> String {
+/// Presentation-only movement label attached to the Symbol cell. The rank
+/// workflow remains the source of movement data; prior/current rank pairs are
+/// intentionally not repeated in the scan-oriented table.
+fn format_movement_indicator(movement: RankMovement) -> Option<String> {
     match movement {
-        RankMovement::New { current } => format!("NEW → {current}"),
-        RankMovement::Up { previous, current } => {
-            format!("{previous} → {current} ↑{}", previous - current)
-        }
-        RankMovement::Down { previous, current } => {
-            format!("{previous} → {current} ↓{}", current - previous)
-        }
-        RankMovement::Unchanged { rank } => format!("{rank} → {rank} -"),
+        RankMovement::New { .. } => Some("NEW".to_string()),
+        RankMovement::Up { previous, current } => Some(format!("▲{}", previous - current)),
+        RankMovement::Down { previous, current } => Some(format!("▼{}", current - previous)),
+        RankMovement::Unchanged { .. } => None,
     }
 }
 
@@ -137,19 +145,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn header_order_is_move_5m_symbol_last() {
+    fn header_order_is_5m_symbol_last_without_a_move_column() {
         let source = include_str!("render_rank.rs");
         let header_start = source.find("fn header(app: &App)").unwrap();
         let header_body = &source[header_start..];
-        assert!(header_body.contains("[\"\", \"Move\", \"5m%\", \"Symbol\", \"Last\"]"));
+        assert!(header_body.contains("[\"\", \"5m%\", \"Symbol\", \"Last\"]"));
+        assert!(!header_body.contains("\"Move\""));
         // Verify rank and LIVE columns are gone from header.
         assert!(!header_body.contains("[\"#\""));
         assert!(!header_body.contains("\"LIVE\""));
     }
 
     #[test]
-    fn constraints_have_exactly_five_entries() {
-        assert_eq!(constraints().len(), 5);
+    fn constraints_have_exactly_four_entries() {
+        assert_eq!(constraints().len(), 4);
     }
 
     #[test]
@@ -176,13 +185,23 @@ mod tests {
     }
 
     #[test]
-    fn live_marker_is_in_symbol_cell() {
+    fn live_and_movement_indicators_are_in_symbol_cell() {
         let source = include_str!("render_rank.rs");
-        assert!(
-            source.contains("Span::styled(LIVE_DOT, app.theme().status_style(StatusRole::Live))")
-        );
-        assert!(source
-            .contains("Span::styled(display_symbol, app.theme().text_style(TextRole::Symbol))"));
+        assert!(source.contains("app.theme().status_style(StatusRole::Live)"));
+        assert!(source.contains("format_movement_indicator(movement)"));
+        assert!(source.contains("RankMovement::Up { .. }"));
+        assert!(source.contains("RankMovement::Down { .. }"));
+        assert!(source.contains("app.theme().text_style(TextRole::Symbol)"));
+    }
+
+    #[test]
+    fn movement_indicator_follows_symbol_identity() {
+        let source = include_str!("render_rank.rs");
+        let symbol = source
+            .find("display_symbol,\n            app.theme().text_style(TextRole::Symbol)")
+            .unwrap();
+        let movement = source.find("format_movement_indicator(movement)").unwrap();
+        assert!(symbol < movement, "movement must be composed after symbol");
     }
 
     #[test]
@@ -209,24 +228,27 @@ mod tests {
         assert_eq!(format_percent(1.234), "+1.23%");
         assert_eq!(format_percent(-1.234), "-1.23%");
         assert_eq!(format_percent(0.0), "0.00%");
-        assert_eq!(format_movement(RankMovement::New { current: 4 }), "NEW → 4");
         assert_eq!(
-            format_movement(RankMovement::Up {
+            format_movement_indicator(RankMovement::New { current: 4 }),
+            Some("NEW".into())
+        );
+        assert_eq!(
+            format_movement_indicator(RankMovement::Up {
                 previous: 5,
                 current: 2
             }),
-            "5 → 2 ↑3"
+            Some("▲3".into())
         );
         assert_eq!(
-            format_movement(RankMovement::Down {
+            format_movement_indicator(RankMovement::Down {
                 previous: 2,
                 current: 4
             }),
-            "2 → 4 ↓2"
+            Some("▼2".into())
         );
         assert_eq!(
-            format_movement(RankMovement::Unchanged { rank: 3 }),
-            "3 → 3 -"
+            format_movement_indicator(RankMovement::Unchanged { rank: 3 }),
+            None
         );
     }
 
@@ -237,7 +259,7 @@ mod tests {
             format_decimal_2(123.456),
             format_percent(1.5),
             format_percent(-1.5),
-            format_movement(RankMovement::New { current: 1 }),
+            format_movement_indicator(RankMovement::New { current: 1 }).unwrap(),
         ] {
             assert!(!value.starts_with(' '));
         }
@@ -255,24 +277,25 @@ mod tests {
     }
 
     #[test]
-    fn move_width_accommodates_all_movement_formats() {
+    fn compact_movement_indicators_do_not_repeat_rank_pairs() {
         let examples = [
-            format_movement(RankMovement::New { current: 30 }),
-            format_movement(RankMovement::Up {
+            format_movement_indicator(RankMovement::New { current: 30 }).unwrap(),
+            format_movement_indicator(RankMovement::Up {
                 previous: 30,
                 current: 1,
-            }),
-            format_movement(RankMovement::Down {
+            })
+            .unwrap(),
+            format_movement_indicator(RankMovement::Down {
                 previous: 1,
                 current: 30,
-            }),
-            format_movement(RankMovement::Unchanged { rank: 15 }),
+            })
+            .unwrap(),
         ];
-        for mv in &examples {
+        for indicator in &examples {
+            assert!(!indicator.contains('→'));
             assert!(
-                mv.len() <= MOVE_WIDTH,
-                "move {mv:?} (len={}) exceeds {MOVE_WIDTH}",
-                mv.len()
+                indicator.chars().count() <= 3,
+                "indicator {indicator:?} is not compact"
             );
         }
     }

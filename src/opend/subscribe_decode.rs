@@ -14,10 +14,10 @@ pub fn decode_basic_quote_push(packet: &OpendPacket) -> Result<Vec<BasicQuote>, 
     let response = proto::qot_update_basic_qot::Response::decode(packet.body.clone())
         .map_err(|err| MooError::ProtobufDecode(err.to_string()))?;
     if response.ret_type != proto::common::RetType::Succeed as i32 {
-        return Err(MooError::UnexpectedResponse(
-            response
-                .ret_msg
-                .unwrap_or_else(|| format!("Qot_UpdateBasicQot retType={}", response.ret_type)),
+        return Err(MooError::opend_rejected(
+            "Qot_UpdateBasicQot",
+            response.ret_type,
+            response.ret_msg,
         ));
     }
     let s2c = response

@@ -1,0 +1,182 @@
+use crate::tui::model::{BenchmarkPickerItem, BenchmarkPickerSelection, BenchmarkPickerState};
+
+use super::{App, MainPanelFocus, UiMessageSeverity, UiMessageSource};
+
+impl App {
+    pub fn benchmark_picker_open(&self) -> bool {
+        self.benchmark_picker
+            .as_ref()
+            .is_some_and(|picker| picker.open)
+    }
+
+    pub fn benchmark_picker_state(&self) -> Option<&BenchmarkPickerState> {
+        self.benchmark_picker.as_ref()
+    }
+
+    pub(super) fn open_benchmark_picker(&mut self) {
+        if self.main_panel_focus != MainPanelFocus::Watchlist || !self.visible_symbols_focused() {
+            self.publish_status(
+                UiMessageSeverity::Info,
+                UiMessageSource::System,
+                "No Watchlist symbol selected".into(),
+            );
+            return;
+        }
+        let Some(subject) = self.selected_security() else {
+            self.publish_status(
+                UiMessageSeverity::Info,
+                UiMessageSource::System,
+                "No Watchlist symbol selected".into(),
+            );
+            return;
+        };
+        let config = self.benchmark_config.clone().unwrap_or_default();
+        let (effective, source) = config.resolve(&subject);
+        let mut items = vec![BenchmarkPickerItem {
+            security: None,
+            label: format!(
+                "Use default benchmark ({})",
+                crate::api::helpers::format_symbol(&config.default_benchmark)
+            ),
+            is_default: true,
+        }];
+        items.extend(
+            crate::etf_manifest::approved_etf_manifest()
+                .into_iter()
+                .map(|security| BenchmarkPickerItem {
+                    label: format!(
+                        "{} {}",
+                        crate::api::helpers::format_symbol(&security),
+                        crate::etf_manifest::etf_industry_name(&security.code).unwrap_or("ETF")
+                    ),
+                    security: Some(security),
+                    is_default: false,
+                }),
+        );
+        let selection = if source == crate::tui::relative_strength::BenchmarkSource::Explicit {
+            BenchmarkPickerSelection::Explicit(effective.clone())
+        } else {
+            BenchmarkPickerSelection::Default
+        };
+        let selected_index = items
+            .iter()
+            .position(|item| match (&selection, &item.security) {
+                (BenchmarkPickerSelection::Default, None) => true,
+                (BenchmarkPickerSelection::Explicit(current), Some(candidate)) => {
+                    current == candidate
+                }
+                _ => false,
+            })
+            .unwrap_or(0);
+        self.benchmark_picker = Some(BenchmarkPickerState {
+            subject,
+            items,
+            selected_index,
+            original_selection: selection,
+            open: true,
+        });
+    }
+
+    pub(super) fn close_benchmark_picker(&mut self) {
+        if let Some(picker) = &mut self.benchmark_picker {
+            picker.open = false;
+        }
+    }
+
+    fn move_benchmark_picker(&mut self, delta: isize) {
+        if let Some(picker) = &mut self.benchmark_picker {
+            picker.move_by(delta);
+        }
+    }
+
+    pub(super) fn apply_benchmark_picker_action(
+        &mut self,
+        action: crate::tui::input::Action,
+    ) -> bool {
+        match action {
+            crate::tui::input::Action::MoveUp => self.move_benchmark_picker(-1),
+            crate::tui::input::Action::MoveDown => self.move_benchmark_picker(1),
+            crate::tui::input::Action::MoveFirst => {
+                if let Some(p) = &mut self.benchmark_picker {
+                    p.selected_index = 0
+                }
+            }
+            crate::tui::input::Action::MoveLast => {
+                if let Some(p) = &mut self.benchmark_picker {
+                    p.selected_index = p.items.len().saturating_sub(1)
+                }
+            }
+            crate::tui::input::Action::BenchmarkPickerCancel => self.close_benchmark_picker(),
+            crate::tui::input::Action::BenchmarkPickerApply => self.apply_benchmark_picker(),
+            _ => {}
+        }
+        false
+    }
+
+    pub(super) fn apply_benchmark_picker(&mut self) {
+        let Some(picker) = self.benchmark_picker.clone() else {
+            return;
+        };
+        let Some(item) = picker.items.get(picker.selected_index) else {
+            return;
+        };
+        let mut config = self.benchmark_config.clone().unwrap_or_default();
+        let before = config.overrides.clone();
+        match &item.security {
+            Some(benchmark) => {
+                if *benchmark == picker.subject {
+                    self.publish_status(
+                        UiMessageSeverity::Error,
+                        UiMessageSource::System,
+                        "A symbol cannot use itself as benchmark".into(),
+                    );
+                    return;
+                }
+                if !crate::etf_manifest::approved_etf_manifest().contains(benchmark) {
+                    self.publish_status(
+                        UiMessageSeverity::Error,
+                        UiMessageSource::System,
+                        "Selected benchmark is not supported".into(),
+                    );
+                    return;
+                }
+                config.set_override(picker.subject.clone(), benchmark.clone());
+            }
+            None => config.clear_override(&picker.subject),
+        }
+        let raw: std::collections::BTreeMap<_, _> = config
+            .overrides
+            .iter()
+            .map(|(k, v)| (k.clone(), crate::api::helpers::format_symbol(v)))
+            .collect();
+        if let Err(error) = crate::config::rs_benchmark_persistence::save(
+            &crate::config::rs_benchmark_persistence::resolve_path(),
+            &raw,
+        ) {
+            self.publish_status(
+                UiMessageSeverity::Error,
+                UiMessageSource::System,
+                format!("Unable to save benchmark assignment: {error}"),
+            );
+            config.overrides = before;
+            return;
+        }
+        self.benchmark_config = Some(config);
+        self.last_ensure_rs_payload_hash = None;
+        self.close_benchmark_picker();
+        self.revalidate_benchmark_config();
+        self.restart_live_updates_for_current_model();
+        let message = match &item.security {
+            Some(benchmark) => format!(
+                "{} benchmark set to {}",
+                crate::api::helpers::format_symbol(&picker.subject),
+                crate::api::helpers::format_symbol(benchmark)
+            ),
+            None => format!(
+                "{} now uses default benchmark",
+                crate::api::helpers::format_symbol(&picker.subject)
+            ),
+        };
+        self.publish_status(UiMessageSeverity::Info, UiMessageSource::System, message);
+    }
+}

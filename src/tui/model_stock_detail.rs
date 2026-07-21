@@ -7,13 +7,6 @@ pub enum StockDetailLoadState {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum StockDetailOrigin {
-    Industry {
-        industry_code: String,
-        detail_focus: super::model_industry_detail::IndustryDetailFocus,
-        selected_code: Option<String>,
-        selected_index: Option<usize>,
-        scroll_offset: usize,
-    },
     Watchlist {
         group: Option<String>,
         security: crate::Security,
@@ -21,6 +14,10 @@ pub enum StockDetailOrigin {
         scroll_offset: usize,
     },
     PeriodRank {
+        security: crate::Security,
+        index: usize,
+    },
+    EtfBenchmark {
         security: crate::Security,
         index: usize,
     },

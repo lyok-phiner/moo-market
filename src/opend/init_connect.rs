@@ -36,10 +36,10 @@ pub async fn init_connect(requester: &OpendRequester) -> Result<InitConnectInfo,
         .map_err(|err| MooError::ProtobufDecode(err.to_string()))?;
 
     if response.ret_type != proto::common::RetType::Succeed as i32 {
-        return Err(MooError::InitConnectFailed(
-            response
-                .ret_msg
-                .unwrap_or_else(|| format!("retType={}", response.ret_type)),
+        return Err(MooError::opend_rejected(
+            "InitConnect",
+            response.ret_type,
+            response.ret_msg,
         ));
     }
 

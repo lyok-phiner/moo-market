@@ -2,7 +2,7 @@ use super::{
     benchmark_config::{security_key, BenchmarkSource},
     benchmark_validation::ValidatedBenchmarkConfig,
 };
-use crate::{Market, Security};
+use crate::Security;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A planned benchmark assignment for one RS subject.
@@ -18,6 +18,7 @@ pub struct PlannedSubjectBenchmark {
 pub struct RsRequestPlan {
     pub subjects: BTreeMap<Security, PlannedSubjectBenchmark>,
     pub unique_benchmarks: BTreeSet<Security>,
+    pub required_securities: Vec<Security>,
     pub config_generation: u64,
     pub membership_version: u64,
     pub plan_generation: u64,
@@ -43,26 +44,26 @@ pub fn plan_rs_requests(
         return RsRequestPlanningStatus::WaitingForValidatedConfig;
     };
 
-    let qqq = Security::new(Market::Us, "QQQ");
     let mut plan_subjects = BTreeMap::new();
     let mut unique_benchmarks = BTreeSet::new();
 
+    let mut required_securities = subjects.iter().cloned().collect::<Vec<_>>();
     for subject in subjects {
         // Look for explicit override
         let key = security_key(subject);
-        let resolved = match config.overrides.get(&key) {
-            Some(benchmark) => PlannedSubjectBenchmark {
-                subject: subject.clone(),
-                benchmark: benchmark.clone(),
-                source: BenchmarkSource::Explicit,
-            },
-            None => PlannedSubjectBenchmark {
-                subject: subject.clone(),
-                benchmark: qqq.clone(),
-                source: BenchmarkSource::Default,
-            },
+        let (benchmark, source) = config
+            .overrides
+            .get(&key)
+            .cloned()
+            .map(|benchmark| (benchmark, BenchmarkSource::Explicit))
+            .unwrap_or_else(|| (config.default_benchmark.clone(), BenchmarkSource::Default));
+        let resolved = PlannedSubjectBenchmark {
+            subject: subject.clone(),
+            benchmark,
+            source,
         };
         unique_benchmarks.insert(resolved.benchmark.clone());
+        required_securities.push(resolved.benchmark.clone());
         plan_subjects.insert(subject.clone(), resolved);
     }
 
@@ -70,9 +71,12 @@ pub fn plan_rs_requests(
         return RsRequestPlanningStatus::NoSubjects;
     }
 
+    required_securities.sort();
+    required_securities.dedup();
     RsRequestPlanningStatus::Ready(RsRequestPlan {
         subjects: plan_subjects,
         unique_benchmarks,
+        required_securities,
         config_generation: config.config_generation,
         membership_version: config.membership_version,
         plan_generation,

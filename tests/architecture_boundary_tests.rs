@@ -118,6 +118,54 @@ fn rs_readiness_has_one_policy_entry_point_and_no_legacy_non_empty_shortcut() {
 }
 
 #[test]
+fn watchlist_remote_reads_and_mutations_have_separate_daemon_owners() {
+    let remote = read("src/daemon/service_watchlist_remote.rs");
+    let mutations = read("src/daemon/service_watchlist.rs");
+    let reorder = read("src/daemon/service_watchlist_reorder.rs");
+
+    for method in [
+        "fetch_watchlist_groups_from_opend",
+        "get_watchlist_securities_from_opend",
+        "list_custom_groups_cached",
+        "reresolve_watchlist_group",
+    ] {
+        assert!(remote.contains(method), "remote owner missing {method}");
+    }
+    for definition in [
+        "pub async fn fetch_watchlist_groups_from_opend",
+        "pub async fn get_watchlist_securities_from_opend",
+        "pub(crate) async fn list_custom_groups_cached",
+        "pub async fn reresolve_watchlist_group",
+    ] {
+        assert!(
+            !mutations.contains(definition),
+            "mutation owner defines remote operation {definition}"
+        );
+    }
+    assert!(mutations.contains("add_symbols_to_configured_custom_group"));
+    assert!(mutations.contains("remove_symbols_from_configured_custom_group"));
+    assert!(mutations.contains("refresh_watchlist_runtime().await?"));
+    assert!(reorder.contains("reorder_configured_custom_group_transaction"));
+    assert!(reorder.contains("watchlist_reorder_lock"));
+}
+
+#[test]
+fn optional_daemon_client_defaults_are_typed_capability_failures() {
+    let source = read("src/daemon/service_client.rs");
+    for capability in ["subscription status", "plate security", "plate set"] {
+        assert!(
+            source.contains(&format!(
+                "MooError::UnsupportedCapability(\"{capability}\")"
+            )),
+            "optional capability {capability} must not silently become an internal failure"
+        );
+    }
+    assert!(!source.contains("MooError::Internal(\"subscription status unavailable"));
+    assert!(!source.contains("MooError::Internal(\"plate security unavailable"));
+    assert!(!source.contains("MooError::Internal(\"plate set unavailable"));
+}
+
+#[test]
 fn startup_order_is_explicit_and_shutdown_owns_spawned_tasks() {
     let runtime = read("src/bin/moo-daemon/runtime.rs");
     let bootstrap_source = read("src/bin/moo-daemon/bootstrap.rs");
