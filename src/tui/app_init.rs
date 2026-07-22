@@ -100,6 +100,7 @@ impl App {
             did_emit_request_planned_qqq: false,
             last_ipc_plan_generation: 0,
             rs_plan_generation: 1,
+            benchmark_assignment_generation: 0,
             rs_plan_in_flight: false,
             rs_plan_last_identity: None,
             last_ensure_rs_payload_hash: None,

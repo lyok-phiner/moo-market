@@ -230,6 +230,8 @@ impl App {
             return;
         }
         self.benchmark_config = Some(config);
+        self.benchmark_assignment_generation =
+            self.benchmark_assignment_generation.wrapping_add(1).max(1);
         self.last_ensure_rs_payload_hash = None;
         // Invalidate only the reassigned subject's derived RS state. Benchmark
         // history inputs are shared and remain reusable for unrelated subjects.

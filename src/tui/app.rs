@@ -167,6 +167,7 @@ pub struct App {
     #[allow(dead_code)]
     rs_subject_universe_generation: u64,
     rs_plan_generation: u64,
+    pub benchmark_assignment_generation: u64,
     rs_plan_in_flight: bool,
     rs_plan_last_identity: Option<RsPlanInputIdentity>,
     last_ensure_rs_payload_hash: Option<u64>,
