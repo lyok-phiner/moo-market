@@ -231,6 +231,9 @@ impl App {
         }
         self.benchmark_config = Some(config);
         self.last_ensure_rs_payload_hash = None;
+        // Invalidate only the reassigned subject's derived RS state. Benchmark
+        // history inputs are shared and remain reusable for unrelated subjects.
+        self.relative_strength.invalidate_subject(&picker.subject);
         self.close_benchmark_picker();
         self.revalidate_benchmark_config();
         self.restart_live_updates_for_current_model();

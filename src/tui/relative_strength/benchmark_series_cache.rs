@@ -174,6 +174,16 @@ impl BenchmarkSeriesCache {
         }
     }
 
+    /// Invalidate benchmark series whose dependency assignment changed.
+    /// Removing the entry prevents a ready series from being reused after a
+    /// reassignment while leaving unrelated benchmark inputs untouched.
+    pub fn invalidate_benchmarks(&mut self, securities: impl IntoIterator<Item = Security>) {
+        for security in securities {
+            self.entries.remove(&security);
+        }
+        self.request_generation = self.request_generation.wrapping_add(1).max(1);
+    }
+
     /// Mark a benchmark as Loading with a new request generation.
     pub fn mark_loading(&mut self, security: &Security) {
         self.request_generation = self.request_generation.wrapping_add(1).max(1);

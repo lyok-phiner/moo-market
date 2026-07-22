@@ -71,6 +71,40 @@ fn ready_cached_benchmark_not_in_to_request() {
 }
 
 #[test]
+fn invalidated_benchmark_requires_new_request_but_unrelated_input_stays_ready() {
+    let mut cache = BenchmarkSeriesCache::default();
+    cache.entries.insert(
+        qqq(),
+        BenchmarkSeriesEntry {
+            security: qqq(),
+            status: BenchmarkSeriesStatus::Ready,
+            request_generation: 1,
+            params: BenchmarkHistoryParams::default(),
+            updated_at: std::time::Instant::now(),
+            ready_series: None,
+            retry: BenchmarkRetryState::default(),
+        },
+    );
+    cache.entries.insert(
+        cibr(),
+        BenchmarkSeriesEntry {
+            security: cibr(),
+            status: BenchmarkSeriesStatus::Ready,
+            request_generation: 1,
+            params: BenchmarkHistoryParams::default(),
+            updated_at: std::time::Instant::now(),
+            ready_series: None,
+            retry: BenchmarkRetryState::default(),
+        },
+    );
+    cache.invalidate_benchmarks([cibr()]);
+    let required = std::collections::BTreeSet::from([qqq(), cibr()]);
+    let diff = cache.compute_request_diff(&required);
+    assert!(diff.to_request.contains(&cibr()));
+    assert!(diff.already_ready.contains(&qqq()));
+}
+
+#[test]
 fn new_benchmark_added_to_request() {
     let mut cache = BenchmarkSeriesCache::default();
     let mut required = std::collections::BTreeSet::new();

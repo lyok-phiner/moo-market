@@ -66,6 +66,18 @@ impl Default for RelativeStrengthFeatureState {
 }
 
 impl RelativeStrengthFeatureState {
+    pub fn invalidate_subject(&mut self, subject: &Security) {
+        self.states
+            .insert(subject.clone(), RelativeStrengthSecurityState::Loading);
+        self.live_overrides
+            .retain(|(security, _), _| security != subject);
+        for engine in self.engines.values_mut() {
+            engine.symbols.remove(subject);
+        }
+        self.engine.symbols.remove(subject);
+        self.load_state = RelativeStrengthLoadState::StaleLoading;
+    }
+
     pub fn new(benchmark: Security) -> Self {
         let config = RelativeStrengthConfig {
             benchmark,
