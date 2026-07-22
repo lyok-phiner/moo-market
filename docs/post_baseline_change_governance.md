@@ -78,7 +78,8 @@ Rules:
    final Git status are all present.
 2. Reports must be readable/writable by agents for future review.
 3. Reports are **not** required to be committed to the nested `code/` Git repository.
-4. Code/docs/tests changed inside `code/` must still be committed normally.
+4. Repository cleanup must not leave duplicate phase reports under `code/reports/`; legacy in-worktree reports are migrated to the project-root reports directory and removed from the workspace.
+5. Code/docs/tests changed inside `code/` must still be committed normally.
 5. If a phase changes only root-level `reports/`/`tasks/` artifacts outside the `code/` Git worktree, the report should explicitly say that no `code/` commit was required.
 6. If a phase changes files inside `code/`, the report must include the actual `code/` commit hash.
 7. TUI work remains client-isolated and must not contaminate daemon runtime; project-root report placement does not relax the `moo-daemon <-- IPC --> moo-tui` boundary.
