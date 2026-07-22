@@ -141,19 +141,11 @@ fn declared_dependency_graph_has_only_the_registered_contained_cycle() {
             cycle_members.insert(*node);
         }
     }
-    assert_eq!(cycle_members, BTreeSet::from(["daemon", "ipc_contract"]));
-    let known = &registry["known_cycles"].as_array().unwrap()[0];
-    let declared: BTreeSet<_> = known["modules"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|v| v.as_str().unwrap())
-        .collect();
-    assert_eq!(cycle_members, declared);
-    assert_eq!(known["new_members_forbidden"].as_bool(), Some(true));
-    for field in ["reason", "containment", "removal"] {
-        assert!(!known[field].as_str().unwrap().is_empty());
-    }
+    assert!(
+        cycle_members.is_empty(),
+        "workspace dependency graph must be acyclic"
+    );
+    assert!(registry["known_cycles"].as_array().unwrap().is_empty());
 }
 
 #[test]

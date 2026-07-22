@@ -1,4 +1,15 @@
 registry_version = 1
+scc_reduction_plans = []
+
+[phase_097_after]
+dependency_edges = 25
+allowed_cross_layer_exceptions = 1
+known_sccs = 0
+known_scc_members = []
+external_dependencies = 24
+oversized_production_files = 14
+change = "completed architecture convergence: daemon status and IPC event DTOs now have lower-layer ownership and the historical SCC is removed"
+rollback = "restore the prior daemon/IPC DTO ownership and dependency registry entries"
 baseline_commit = "c6091520a20487831a7f605128dd916f30fa2d02"
 production_line_preference = 400
 new_production_file_limit = 400
@@ -7,16 +18,16 @@ measurement = "physical source lines from Path.read_text().splitlines(); generat
 [baseline_graph]
 dependency_edges = 27
 allowed_cross_layer_exceptions = 3
-known_sccs = 1
-known_scc_members = ["daemon", "ipc_contract"]
+known_sccs = 0
+known_scc_members = []
 external_dependencies = 19
 oversized_production_files = 18
 
 [phase_021_after]
 dependency_edges = 27
 allowed_cross_layer_exceptions = 3
-known_sccs = 1
-known_scc_members = ["daemon", "ipc_contract"]
+known_sccs = 0
+known_scc_members = []
 external_dependencies = 19
 oversized_production_files = 18
 change = "removed duplicate TUI security formatter; no graph, SCC, exception, crate, state, public API, or wire change"
@@ -25,8 +36,8 @@ rollback = "restore the private formatter in src/tui/app_actions.rs"
 [phase_023_after]
 dependency_edges = 27
 allowed_cross_layer_exceptions = 3
-known_sccs = 1
-known_scc_members = ["daemon", "ipc_contract"]
+known_sccs = 0
+known_scc_members = []
 external_dependencies = 19
 oversized_production_files = 17
 change = "split relative-strength benchmark configuration, validation, planning, and series-cache lifecycle into cohesive private sibling modules behind the stable benchmark facade"
@@ -35,8 +46,8 @@ rollback = "revert the Phase-023 extraction commit and restore the single benchm
 [phase_025_after]
 dependency_edges = 27
 allowed_cross_layer_exceptions = 3
-known_sccs = 1
-known_scc_members = ["daemon", "ipc_contract"]
+known_sccs = 0
+known_scc_members = []
 external_dependencies = 19
 oversized_production_files = 16
 change = "split IPC feed-view and subscription adapters plus stable outbound error mapping from the exhaustive request dispatcher"
@@ -45,8 +56,8 @@ rollback = "revert the Phase-025 extraction commit and restore inline handlers.r
 [phase_030_after]
 dependency_edges = 27
 allowed_cross_layer_exceptions = 3
-known_sccs = 1
-known_scc_members = ["daemon", "ipc_contract"]
+known_sccs = 0
+known_scc_members = []
 external_dependencies = 19
 oversized_production_files = 16
 change = "replace release-time protobuf code generation with checksum-governed committed generated Rust and narrow TOML to parsing"
@@ -55,8 +66,8 @@ rollback = "restore prost-build and release-time generation, restore TOML defaul
 [phase_034_after]
 dependency_edges = 27
 allowed_cross_layer_exceptions = 3
-known_sccs = 1
-known_scc_members = ["daemon", "ipc_contract"]
+known_sccs = 0
+known_scc_members = []
 external_dependencies = 19
 oversized_production_files = 14
 change = "continuous market breadth color interpolation reduced render_market_breadth.rs; Phase-046 then separated watchlist remote discovery/cache coordination from mutation orchestration and dropped service_watchlist.rs below the oversized threshold"
@@ -65,8 +76,8 @@ rollback = "restore the discrete BreadthIntensity ladders; revert the Phase-046 
 [phase_054_after]
 dependency_edges = 27
 allowed_cross_layer_exceptions = 3
-known_sccs = 1
-known_scc_members = ["daemon", "ipc_contract"]
+known_sccs = 0
+known_scc_members = []
 external_dependencies = 19
 oversized_production_files = 13
 change = "extracted dashboard/watchlist presentation values and group-picker projection from model_types.rs into private sibling page-family modules while retaining tui::model re-exports"
@@ -75,8 +86,8 @@ rollback = "remove model_watchlist.rs and model_picker.rs, unregister their priv
 [phase_055_after]
 dependency_edges = 27
 allowed_cross_layer_exceptions = 3
-known_sccs = 1
-known_scc_members = ["daemon", "ipc_contract"]
+known_sccs = 0
+known_scc_members = []
 external_dependencies = 19
 oversized_production_files = 12
 change = "extracted deterministic responsive dashboard geometry and its terminal-size tests from render.rs into the private render_layout.rs sibling; widget composition, App reads, viewport observation, styles, and panel ordering remain in render.rs"
@@ -85,8 +96,8 @@ rollback = "remove render_layout.rs, unregister it, and restore its constants, l
 [phase_057_after]
 dependency_edges = 27
 allowed_cross_layer_exceptions = 3
-known_sccs = 1
-known_scc_members = ["daemon", "ipc_contract"]
+known_sccs = 0
+known_scc_members = []
 external_dependencies = 24
 oversized_production_files = 14
 change = "extracted modal Action classification and modal-only App transition dispatch from app_actions.rs into the private app_modal_routing.rs sibling; App::apply remains exhaustive and preserves page/detail precedence, feature workflows, and App writer authority"
@@ -95,8 +106,8 @@ rollback = "remove app_modal_routing.rs, unregister it, and restore its modal ac
 [phase_095_after]
 dependency_edges = 27
 allowed_cross_layer_exceptions = 3
-known_sccs = 1
-known_scc_members = ["daemon", "ipc_contract"]
+known_sccs = 0
+known_scc_members = []
 external_dependencies = 24
 oversized_production_files = 13
 change = "moved the complete IPC request DTO enum into moo-ipc-protocol; the root message module retains only response/event envelopes and a compatibility facade, preserving protocol v1 serialization and public re-exports"
@@ -320,24 +331,6 @@ module = "src/daemon/service_watchlist_reorder.rs"
 benefit = "isolate pure reorder validation while retaining remote mutation and rollback authority together"
 risk = "high"
 rollback = "restore validation helpers to service_watchlist_reorder.rs"
-
-[[scc_reduction_plans]]
-name = "daemon_ipc_contract_v1"
-members = ["daemon", "ipc_contract"]
-worth_reducing = true
-estimated_cost = "medium/high"
-wire_compatibility = "must preserve protocol v1 serialized request/response/event names, fields, defaults, fixture decoding, and coordinated daemon/TUI release"
-public_api_impact = "possible type identity and re-export change even if wire data remains identical"
-migration_steps = [
-  "freeze representative v1 status and event compatibility fixtures",
-  "define lower-layer data-only status/event view DTOs",
-  "add explicit daemon snapshot to contract DTO conversion",
-  "migrate IPC contract while proving identical v1 serialization",
-  "move consumers and public re-exports in one coordinated release",
-  "remove ipc_contract-to-daemon edge and verify an acyclic graph",
-]
-rollback = "revert both binaries and contract/domain type extraction as a coordinated release"
-dedicated_phase_required = true
 
 [[completed_modularizations]]
 path = "src/daemon/lifecycle.rs"

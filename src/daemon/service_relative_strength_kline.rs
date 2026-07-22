@@ -1,10 +1,13 @@
 use crate::{
     api::{GetCandlesResult, KlinePeriod, MarketDataFeed, Security},
     daemon::{feed_lease::FeedLeaseOwner, SubscriberId},
-    ipc::{KlineCandleView, KlineHistoryResult, KlineHistoryStatus},
 };
+use moo_daemon_models::{KlineCandleView, KlineHistoryResult, KlineHistoryStatus};
 
 use super::DaemonService;
+
+// The model foundation owns the protocol value identity; this local alias keeps
+// the conversion implementation close to the daemon's cache adapter.
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RelativeStrengthKlineInitStatus {
@@ -328,7 +331,7 @@ fn map_init_status(status: &RelativeStrengthKlineInitStatus) -> KlineHistoryStat
     }
 }
 
-impl From<&crate::daemon::kline_cache::KlineCandle> for KlineCandleView {
+impl From<&crate::daemon::kline_cache::KlineCandle> for moo_daemon_models::KlineCandleView {
     fn from(candle: &crate::daemon::kline_cache::KlineCandle) -> Self {
         Self {
             security: candle.security.clone(),

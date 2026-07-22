@@ -1,4 +1,5 @@
 registry_version = 1
+known_cycles = []
 
 [[workspace_crates]]
 name = "moo-performance"
@@ -412,18 +413,6 @@ purpose = "terminal presentation"
 allowed_modules = ["tui", "moo-tui", "performance benchmark"]
 
 [[allowed_cross_layer_edges]]
-from = "ipc_contract"
-to = "daemon_status"
-reason = "v1 status DTO reuses daemon-owned read-only status model; moving it requires a coordinated domain/IPC migration"
-review = "IPC Contract Impact and Architecture Dependency Impact"
-
-[[allowed_cross_layer_edges]]
-from = "daemon"
-to = "ipc_contract"
-reason = "daemon event fanout publishes registered IPC view events without depending on codec/session/transport"
-review = "IPC Contract Impact and Architecture Dependency Impact"
-
-[[allowed_cross_layer_edges]]
 from = "tui_application"
 to = "client"
 reason = "TUI application uses the shared client facade for daemon-independent OpenD-backed feature requests already owned by the public API"
@@ -486,18 +475,8 @@ from = "daemon"
 to = "api_types"
 
 [[dependency_edges]]
-from = "daemon"
-to = "ipc_contract"
-exception = "registered v1 event publication edge"
-
-[[dependency_edges]]
 from = "ipc_contract"
 to = "api_types"
-
-[[dependency_edges]]
-from = "ipc_contract"
-to = "daemon"
-exception = "registered v1 DaemonStatus DTO edge"
 
 [[dependency_edges]]
 from = "ipc_session"
@@ -539,9 +518,5 @@ to = "ipc_session"
 from = "bin"
 to = "tui_application"
 
-[[known_cycles]]
-modules = ["daemon", "ipc_contract"]
-reason = "v1 daemon status/event DTO reuse creates a known two-node compile-time SCC"
-containment = "daemon may use message DTOs only; IPC message may use read-only DaemonStatus only; codec/session/transport remain outside daemon"
-removal = "future coordinated extraction of status/event view DTOs into a lower shared contract/domain module"
-new_members_forbidden = true
+# No remaining dependency SCCs. Daemon operational status and IPC event DTOs are
+# owned by moo-daemon-models, below both runtime and contract adapters.
