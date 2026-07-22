@@ -196,6 +196,12 @@ allowed_dependencies = ["all lower layers"]
 forbidden_dependencies = ["business rule duplication"]
 
 [[external_dependencies]]
+name = "moo-domain"
+owner = "domain model maintainers"
+purpose = "shared market, security, watchlist, quote, candle, and view domain types"
+allowed_modules = ["api_types", "api_facade", "client", "config", "daemon", "ipc_contract", "ipc_session", "tui_application", "renderers", "opend"]
+
+[[external_dependencies]]
 name = "moo-config-foundation"
 owner = "configuration and shared-infrastructure maintainers"
 purpose = "legacy OpenD configuration model and environment validation"

@@ -1,6 +1,6 @@
 use std::time::SystemTime;
 
-use super::{Market, Security};
+use moo_domain::{Market, Security};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum PlateSetType {

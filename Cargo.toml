@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "crates/moo-security", "crates/moo-performance", "crates/moo-config-foundation"]
+members = [".", "crates/moo-security", "crates/moo-performance", "crates/moo-config-foundation", "crates/moo-domain"]
 
 [package]
 name = "moo"
@@ -23,6 +23,7 @@ ratatui = "0.29"
 moo-security = { path = "crates/moo-security" }
 moo-performance = { path = "crates/moo-performance" }
 moo-config-foundation = { path = "crates/moo-config-foundation" }
+moo-domain = { path = "crates/moo-domain" }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["test-util"] }

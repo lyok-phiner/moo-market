@@ -380,6 +380,7 @@ dependencies = [
  "bytes",
  "crossterm",
  "moo-config-foundation",
+ "moo-domain",
  "moo-performance",
  "moo-security",
  "prost",
@@ -397,6 +398,13 @@ dependencies = [
 
 [[package]]
 name = "moo-config-foundation"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "moo-domain"
 version = "0.1.0"
 dependencies = [
  "serde",

@@ -29,7 +29,9 @@ fn rust_files(dir: &Path) -> Vec<PathBuf> {
 
 fn public_api_models() -> BTreeSet<String> {
     let mut names = BTreeSet::new();
-    for path in rust_files(&root().join("src/api")) {
+    let mut source_paths = rust_files(&root().join("src/api"));
+    source_paths.extend(rust_files(&root().join("crates/moo-domain/src")));
+    for path in source_paths {
         let file = path
             .file_name()
             .and_then(|value| value.to_str())

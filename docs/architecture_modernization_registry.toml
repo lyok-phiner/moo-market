@@ -5,7 +5,7 @@ implementation_authorized = false
 ui_optimization_roadmap = "docs/tui_ui_optimization_roadmap.md"
 ui_optimization_phase = "Phase-070"
 ui_optimization_implementation_authorized = false
-oversized_module_count = 16
+oversized_module_count = 15
 known_scc_count = 1
 
 [safety_model]
@@ -362,21 +362,6 @@ desired_outcome = "App remains state root with cohesive lifecycle and accessor m
 
 [[candidates]]
 order = 17
-wave = 5
-path = "src/api/types.rs"
-owner = "domain model maintainers"
-responsibility = "core public security, market, ranking, and shared view models"
-extraction = "cohesive public model families in types_*.rs with stable re-exports"
-target_modules = ["src/api/types_security.rs", "src/api/types_rank.rs"]
-risk = "high"
-prerequisites = ["update domain registry", "inventory public type identity and serialization", "freeze downstream imports"]
-compatibility = "no model semantics, identity, ordering, serialization, or public re-export break"
-rollback = "restore definitions and re-exports to types.rs"
-focused_tests = ["domain_model_governance_tests", "api_boundary_tests", "ipc_contract_governance_tests"]
-desired_outcome = "cohesive domain model families with unchanged owner and public behavior"
-
-[[candidates]]
-order = 18
 wave = 6
 path = "src/ipc/message.rs"
 owner = "IPC contract maintainers"
