@@ -382,6 +382,7 @@ dependencies = [
  "moo-config-foundation",
  "moo-domain",
  "moo-performance",
+ "moo-rate-limit",
  "moo-security",
  "prost",
  "ratatui",
@@ -413,6 +414,13 @@ dependencies = [
 [[package]]
 name = "moo-performance"
 version = "0.1.0"
+
+[[package]]
+name = "moo-rate-limit"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "moo-security"

@@ -5,7 +5,7 @@ implementation_authorized = false
 ui_optimization_roadmap = "docs/tui_ui_optimization_roadmap.md"
 ui_optimization_phase = "Phase-070"
 ui_optimization_implementation_authorized = false
-oversized_module_count = 15
+oversized_module_count = 14
 known_scc_count = 1
 
 [safety_model]
@@ -273,21 +273,6 @@ desired_outcome = "explicit pure derivation and lifecycle boundaries under daemo
 [[candidates]]
 order = 11
 wave = 5
-path = "src/daemon/rate_limit_state.rs"
-owner = "daemon service maintainers"
-responsibility = "daemon rate-limit state, snapshots, and transitions"
-extraction = "extract read-only snapshot projection only if remeasurement proves mixed responsibility"
-target_modules = ["src/daemon/rate_limit_snapshot.rs"]
-risk = "high"
-prerequisites = ["prove transition authority remains cohesive", "capture retry/backpressure and observability behavior"]
-compatibility = "no state transition, retryability, rate limit, metric, or log semantic change"
-rollback = "restore snapshot projection to rate_limit_state.rs"
-focused_tests = ["daemon_tests", "observability_governance_tests", "runtime_performance_governance_tests"]
-desired_outcome = "transition authority stays singular; extraction occurs only if justified"
-
-[[candidates]]
-order = 12
-wave = 5
 path = "src/daemon/service_watchlist_reorder.rs"
 owner = "daemon service maintainers"
 responsibility = "watchlist reorder validation, upstream mutation, and result mapping"
@@ -301,7 +286,7 @@ focused_tests = ["daemon_tests", "phase329_watchlist_runtime_tests", "state_owne
 desired_outcome = "pure validation isolated without fragmenting mutation authority"
 
 [[candidates]]
-order = 13
+order = 12
 wave = 5
 path = "src/tui/ipc.rs"
 owner = "TUI application maintainers"
@@ -316,7 +301,7 @@ focused_tests = ["ipc_tests", "tui_live_lifecycle_tests", "security_governance_t
 desired_outcome = "stable TUI operation facade over bounded connection mechanism"
 
 [[candidates]]
-order = 14
+order = 13
 wave = 5
 path = "src/tui/ipc_live.rs"
 owner = "TUI application maintainers"
@@ -331,7 +316,7 @@ focused_tests = ["tui_live_lifecycle_tests", "tui_live_soak_tests", "ipc_tests"]
 desired_outcome = "explicit live state machine with IPC adapter ownership retained"
 
 [[candidates]]
-order = 15
+order = 14
 wave = 5
 path = "src/tui/app_live.rs"
 owner = "TUI application maintainers"
@@ -346,7 +331,7 @@ focused_tests = ["tui_live_lifecycle_tests", "tui_live_refresh_tests", "state_ow
 desired_outcome = "cohesive live event application under the same App owner"
 
 [[candidates]]
-order = 16
+order = 15
 wave = 5
 path = "src/tui/app.rs"
 owner = "TUI application maintainers"
@@ -361,7 +346,7 @@ focused_tests = ["tui_startup_tests", "tui_live_lifecycle_tests", "state_ownersh
 desired_outcome = "App remains state root with cohesive lifecycle and accessor modules"
 
 [[candidates]]
-order = 17
+order = 16
 wave = 6
 path = "src/ipc/message.rs"
 owner = "IPC contract maintainers"

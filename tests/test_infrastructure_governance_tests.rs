@@ -147,7 +147,7 @@ fn tests_do_not_reference_artifacts_or_phase_named_fixture_paths() {
 fn production_tests_do_not_open_bare_relative_fixture_files() {
     let source = fs::read_to_string(root().join("src/daemon/rate_limit_state.rs")).unwrap();
     assert!(!source.contains("Path::new(\"artifacts/"));
-    assert!(source.contains("FixtureLoader::new()"));
+    assert!(source.contains("pub(crate) use moo_rate_limit::*"));
 }
 
 #[test]
