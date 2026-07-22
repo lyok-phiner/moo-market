@@ -22,10 +22,10 @@ use crate::{
         kline_interest::KlineInterestTable,
         lifecycle_config::{WatchlistBootstrapMode, WatchlistGroupSelection},
         snapshot_cache::SnapshotCache,
-        stats::DaemonStats,
         subscription_table::{SubscriberId, SubscriptionKey, SubscriptionTable},
         watchlist::CustomGroupCache,
         watchlist_cache::GroupMembershipCacheEntry,
+        DaemonStats,
     },
 };
 use moo_daemon_models::IpcEvent;

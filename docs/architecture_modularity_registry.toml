@@ -10,6 +10,16 @@ external_dependencies = 24
 oversized_production_files = 14
 change = "completed architecture convergence: daemon status and IPC event DTOs now have lower-layer ownership and the historical SCC is removed"
 rollback = "restore the prior daemon/IPC DTO ownership and dependency registry entries"
+
+[phase_098_after]
+dependency_edges = 25
+allowed_cross_layer_exceptions = 1
+known_sccs = 0
+known_scc_members = []
+external_dependencies = 24
+oversized_production_files = 14
+change = "finalized compatibility facade audit and removed the obsolete daemon stats shim without changing public daemon re-exports"
+rollback = "restore src/daemon/stats.rs and its module declaration as a compatibility-only revert"
 baseline_commit = "c6091520a20487831a7f605128dd916f30fa2d02"
 production_line_preference = 400
 new_production_file_limit = 400
@@ -112,6 +122,15 @@ external_dependencies = 24
 oversized_production_files = 13
 change = "moved the complete IPC request DTO enum into moo-ipc-protocol; the root message module retains only response/event envelopes and a compatibility facade, preserving protocol v1 serialization and public re-exports"
 rollback = "restore IpcRequest to src/ipc/message.rs, remove moo-ipc-protocol/src/request.rs and its re-export, then rerun IPC contract fixtures"
+
+[[completed_modularizations]]
+path = "src/daemon/stats.rs"
+owner = "daemon lifecycle maintainers"
+baseline_lines = 1
+facade_lines = 0
+status = "removed"
+behavior = "obsolete internal-only stats shim removed; DaemonStats remains owned by moo-daemon-models and re-exported through daemon::lifecycle and daemon"
+rollback = "restore the one-line re-export if an external compatibility consumer requires the historical module path"
 
 [[completed_modularizations]]
 path = "src/ipc/handlers.rs"

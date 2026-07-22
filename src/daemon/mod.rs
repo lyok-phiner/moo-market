@@ -20,7 +20,6 @@ mod service_helpers;
 mod service_types;
 pub mod snapshot_cache;
 mod snapshot_query;
-pub mod stats;
 pub mod subscription_table;
 mod supervised_client;
 mod view;
@@ -39,7 +38,7 @@ pub use lifecycle::{
     load_persisted_subscriptions_for_startup, restore_persisted_subscriptions,
     run_basic_quote_unsub_drain_loop, run_kline_unsub_drain_loop, run_order_book_unsub_drain_loop,
     run_ticker_unsub_drain_loop, run_timeline_unsub_drain_loop, BasicQuotePolicyStats,
-    DaemonDiagnosticsStatus, DaemonStatus, KlinePolicyStats, OrderBookPolicyStats,
+    DaemonDiagnosticsStatus, DaemonStats, DaemonStatus, KlinePolicyStats, OrderBookPolicyStats,
     TickerPolicyStats, TimelinePolicyStats,
 };
 pub use lifecycle_config::{
@@ -56,7 +55,6 @@ pub use service::{
     StartupFeedFailure, StartupFeedFailureKind, StartupFeedStatus, SubscriptionLease,
 };
 pub use snapshot_cache::SnapshotCache;
-pub use stats::DaemonStats;
 pub use subscription_table::{
     PersistedSubscription, SubscriberId, SubscriptionKey, SubscriptionTable,
 };

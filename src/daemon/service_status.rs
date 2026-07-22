@@ -3,8 +3,8 @@ use std::collections::HashSet;
 use crate::{
     api::{Security, SubType},
     daemon::{
-        stats::DaemonStats,
         subscription_table::{PersistedSubscription, SubscriberId},
+        DaemonStats,
     },
 };
 

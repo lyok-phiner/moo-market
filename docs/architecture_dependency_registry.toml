@@ -59,9 +59,9 @@ impact = "configuration adapter; no daemon, IPC, TUI, OpenD, or market-data depe
 name = "moo-daemon-models"
 path = "crates/moo-daemon-models"
 owner = "daemon lifecycle maintainers"
-responsibility = "data-only daemon operational status, statistics, and connection state models"
-allowed_dependencies = ["serde"]
-public_surface = "daemon status and connection models re-exported through moo::daemon"
+responsibility = "data-only daemon operational status, statistics, connection, startup, refresh, and IPC event models"
+allowed_dependencies = ["moo-domain", "moo-ipc-protocol", "moo-rate-limit", "moo-service-contracts", "serde"]
+public_surface = "daemon models re-exported through moo::daemon and IPC compatibility facades"
 impact = "application foundation; no IPC, TUI, OpenD client, persistence, or runtime behavior"
 
 [[workspace_crates]]

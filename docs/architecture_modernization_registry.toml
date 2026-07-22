@@ -7,6 +7,8 @@ ui_optimization_phase = "Phase-070"
 ui_optimization_implementation_authorized = false
 oversized_module_count = 14
 known_scc_count = 0
+finalization_phase = 98
+technical_debt_register = "docs/architecture_technical_debt_register.md"
 
 [safety_model]
 required_evidence = [
