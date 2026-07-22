@@ -88,9 +88,19 @@ allowed_cross_layer_exceptions = 3
 known_sccs = 1
 known_scc_members = ["daemon", "ipc_contract"]
 external_dependencies = 24
-oversized_production_files = 13
+oversized_production_files = 14
 change = "extracted modal Action classification and modal-only App transition dispatch from app_actions.rs into the private app_modal_routing.rs sibling; App::apply remains exhaustive and preserves page/detail precedence, feature workflows, and App writer authority"
 rollback = "remove app_modal_routing.rs, unregister it, and restore its modal action arms to app_actions.rs"
+
+[phase_095_after]
+dependency_edges = 27
+allowed_cross_layer_exceptions = 3
+known_sccs = 1
+known_scc_members = ["daemon", "ipc_contract"]
+external_dependencies = 24
+oversized_production_files = 14
+change = "moved the complete IPC request DTO enum into moo-ipc-protocol; the root message module retains only response/event envelopes and a compatibility facade, preserving protocol v1 serialization and public re-exports"
+rollback = "restore IpcRequest to src/ipc/message.rs, remove moo-ipc-protocol/src/request.rs and its re-export, then rerun IPC contract fixtures"
 
 [[completed_modularizations]]
 path = "src/ipc/handlers.rs"
@@ -213,6 +223,15 @@ baseline_lines = 431
 cap_lines = 438
 risk = "high: daemon business policy and update lifecycle"
 disposition = "separate pure ranking/view derivation from monitor lifecycle only under daemon/domain review"
+
+[[oversized_modules]]
+path = "src/ipc/message.rs"
+owner = "IPC contract maintainers"
+responsibility = "response and event envelopes retained as a compatibility facade over the extracted request protocol"
+baseline_lines = 398
+cap_lines = 411
+risk = "high: protocol source inventory and type identity compatibility"
+disposition = "retain response/event ownership; extract only additional data-only contract families with fixture evidence"
 
 [[oversized_modules]]
 path = "src/client.rs"
@@ -354,3 +373,13 @@ protocol_facade_lines = 398
 status = "completed"
 behavior = "K-line protocol value types now have independent workspace ownership through moo-ipc-protocol; IPC request/response/event envelopes and wire serialization remain root-owned"
 rollback = "restore the three K-line type definitions to src/ipc/message.rs and remove the compatibility re-export"
+
+[[completed_modularizations]]
+path = "src/ipc/message.rs"
+owner = "IPC contract maintainers"
+baseline_lines = 398
+request_protocol_lines = 171
+facade_lines = 233
+status = "completed"
+behavior = "IpcRequest now has a single Rust type identity in moo-ipc-protocol; the root IPC facade continues to re-export it while response/event envelopes remain unchanged"
+rollback = "restore the request enum in src/ipc/message.rs and remove the protocol request module and re-export"

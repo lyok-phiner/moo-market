@@ -5,7 +5,7 @@ implementation_authorized = false
 ui_optimization_roadmap = "docs/tui_ui_optimization_roadmap.md"
 ui_optimization_phase = "Phase-070"
 ui_optimization_implementation_authorized = false
-oversized_module_count = 13
+oversized_module_count = 14
 known_scc_count = 1
 
 [safety_model]
@@ -344,6 +344,21 @@ compatibility = "no App field owner, first-frame, startup, polling timeout, inpu
 rollback = "restore event loop and accessors to app.rs"
 focused_tests = ["tui_startup_tests", "tui_live_lifecycle_tests", "state_ownership_governance_tests", "runtime_performance_governance_tests"]
 desired_outcome = "App remains state root with cohesive lifecycle and accessor modules"
+
+[[candidates]]
+order = 16
+wave = 5
+path = "src/ipc/message.rs"
+owner = "IPC contract maintainers"
+responsibility = "response and event envelopes with an extracted request protocol facade"
+extraction = "move IpcRequest into moo-ipc-protocol while retaining root compatibility re-exports"
+target_modules = ["crates/moo-ipc-protocol/src/request.rs", "src/ipc/message.rs"]
+risk = "high"
+prerequisites = ["freeze IPC v1 request fixtures and source registry expectations"]
+compatibility = "no IPC schema, serialized variant, field, or public root path change"
+rollback = "restore IpcRequest to src/ipc/message.rs and remove the protocol request module"
+focused_tests = ["ipc_contract_governance_tests", "ipc_tests", "api_boundary_tests"]
+desired_outcome = "single lower-layer request DTO ownership and a smaller root IPC contract facade"
 
 [[scc_migrations]]
 name = "daemon_ipc_contract_v1"

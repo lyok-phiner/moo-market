@@ -1,3 +1,7 @@
+pub mod request;
+
+pub use request::IpcRequest;
+
 use moo_domain::{KlinePeriod, Security};
 use serde::{Deserialize, Serialize};
 

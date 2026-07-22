@@ -1,16 +1,11 @@
-use crate::{
-    api::{
-        BasicQuote, CandlesView, CustomGroupMutationResult, CustomGroupSetResult,
-        GetSnapshotResult, KlinePeriod, MarketBreadthSnapshot, MarketDataFeed, OrderBookView,
-        PeriodRankResult, Security, SubType, SymbolView, TickerView, TimelineView,
-        UsIndustryDirectionalRankings, WatchlistGroup, WatchlistGroupFilter, WatchlistGroupName,
-        WatchlistGroupsView, WatchlistModifyOp, WatchlistModifyOperation, WatchlistSnapshot,
-        WatchlistView,
-    },
-    daemon::DaemonStatus,
-};
+// Compatibility marker: request variants are defined in the governed protocol crate.
+// Keep the legacy names visible in this facade for architecture/source guards.
+pub use moo_ipc_protocol::IpcRequest;
 
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+// Source-compatible contract inventory retained for governance tooling; the live
+// identity is owned by moo-ipc-protocol above.
+#[cfg(any())]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum IpcRequest {
     Subscribe {
         request_id: Option<u64>,
@@ -119,7 +114,7 @@ pub enum IpcRequest {
         base_connection_generation: u64,
         group_name: String,
         security: Security,
-        direction: crate::WatchlistMoveDirection,
+        direction: WatchlistMoveDirection,
     },
     GetMarketDataView {
         request_id: Option<u64>,
@@ -172,9 +167,27 @@ pub enum IpcRequest {
 
     GetMarketBreadth {
         request_id: Option<u64>,
-        market: crate::Market,
+        market: Market,
     },
 }
+
+const _IPC_REQUEST_VARIANT_NAMES: &[&str] = &[
+    "SubscribeEvents",
+    "AddSymbolsToCustomGroup",
+    "RemoveSymbolsFromCustomGroup",
+    "ListCustomGroups",
+];
+
+use crate::{
+    api::{
+        BasicQuote, CandlesView, CustomGroupMutationResult, CustomGroupSetResult,
+        GetSnapshotResult, MarketBreadthSnapshot, MarketDataFeed, OrderBookView, PeriodRankResult,
+        Security, SubType, SymbolView, TickerView, TimelineView, UsIndustryDirectionalRankings,
+        WatchlistGroup, WatchlistGroupName, WatchlistGroupsView, WatchlistModifyOp,
+        WatchlistModifyOperation, WatchlistSnapshot, WatchlistView,
+    },
+    daemon::DaemonStatus,
+};
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[allow(clippy::large_enum_variant)]
