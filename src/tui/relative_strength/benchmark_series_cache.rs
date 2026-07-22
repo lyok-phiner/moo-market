@@ -123,6 +123,27 @@ pub struct BenchmarkSeriesCache {
 }
 
 impl BenchmarkSeriesCache {
+    /// Reconstruct successful history responses for ready raw series so a new
+    /// subject-to-benchmark engine can be populated without a redundant fetch.
+    pub fn ready_history_results(&self) -> Vec<crate::ipc::KlineHistoryResult> {
+        self.entries
+            .values()
+            .filter_map(|entry| {
+                let series = entry.ready_series.as_ref()?;
+                if !matches!(entry.status, BenchmarkSeriesStatus::Ready) {
+                    return None;
+                }
+                Some(crate::ipc::KlineHistoryResult {
+                    security: entry.security.clone(),
+                    period: crate::KlinePeriod::Min1,
+                    status: crate::ipc::KlineHistoryStatus::Ready,
+                    candles: series.candles.clone(),
+                    message: None,
+                })
+            })
+            .collect()
+    }
+
     /// Compute the set of benchmarks to request given the active plan's unique set.
     pub fn compute_request_diff(
         &mut self,

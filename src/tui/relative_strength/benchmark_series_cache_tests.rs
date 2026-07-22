@@ -71,6 +71,47 @@ fn ready_cached_benchmark_not_in_to_request() {
 }
 
 #[test]
+fn ready_history_can_be_replayed_into_a_new_engine_binding() {
+    let mut cache = BenchmarkSeriesCache::default();
+    let security = qqq();
+    let candle = crate::ipc::KlineCandleView {
+        security: security.clone(),
+        period: crate::KlinePeriod::Min1,
+        time_key: "2026-07-10 09:30:00".into(),
+        open: 100.0,
+        high: 100.0,
+        low: 100.0,
+        close: 100.0,
+        volume: None,
+        turnover: None,
+        is_blank: false,
+        update_time: None,
+    };
+    cache.entries.insert(
+        security.clone(),
+        BenchmarkSeriesEntry {
+            security,
+            status: BenchmarkSeriesStatus::Ready,
+            request_generation: 1,
+            params: BenchmarkHistoryParams::default(),
+            updated_at: std::time::Instant::now(),
+            ready_series: Some(BenchmarkReadySeries {
+                bar_count: 1,
+                first_timestamp: candle.time_key.clone(),
+                last_timestamp: candle.time_key.clone(),
+                received_at: std::time::Instant::now(),
+                candles: vec![candle],
+            }),
+            retry: BenchmarkRetryState::default(),
+        },
+    );
+    let results = cache.ready_history_results();
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0].security, qqq());
+    assert_eq!(results[0].candles[0].close, 100.0);
+}
+
+#[test]
 fn invalidated_benchmark_requires_new_request_but_unrelated_input_stays_ready() {
     let mut cache = BenchmarkSeriesCache::default();
     cache.entries.insert(

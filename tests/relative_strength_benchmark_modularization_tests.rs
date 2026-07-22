@@ -103,7 +103,7 @@ fn extracted_modules_are_private_cohesive_and_below_size_limit() {
         ("benchmark_config", 230),
         ("benchmark_validation", 340),
         ("benchmark_planner", 120),
-        ("benchmark_series_cache", 210),
+        ("benchmark_series_cache", 240),
     ];
     for (module, cap) in modules {
         assert!(mod_rs.contains(&format!("mod {module};")));

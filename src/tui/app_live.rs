@@ -55,6 +55,12 @@ impl App {
         });
         self.relative_strength
             .request_universe_with_benchmarks(rs_securities.clone(), assignments);
+        // Replay valid cached raw benchmark histories into the newly bound
+        // subject engines before waiting for network responses.
+        let cached_history = self.benchmark_series_cache.ready_history_results();
+        if !cached_history.is_empty() {
+            self.relative_strength.ingest_results(cached_history);
+        }
         let rs_benchmark = self.relative_strength.engine.benchmark.clone();
         let required_benchmarks = self
             .rs_active_plan
