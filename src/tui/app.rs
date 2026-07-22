@@ -316,17 +316,6 @@ impl App {
                     self.market_breadth
                         .apply_refresh_result(result, Instant::now());
                 }
-                StartupEvent::Industry(result) => {
-                    let now = Instant::now();
-                    match result {
-                        Ok(result) => {
-                            self.us_industry_monitor.record_success(result, now);
-                        }
-                        Err(error) => {
-                            self.us_industry_monitor.record_error(error, now);
-                        }
-                    }
-                }
                 StartupEvent::EtfMembership(result) => {
                     match result {
                         Ok(members) => {
@@ -338,6 +327,10 @@ impl App {
                     }
                     self.etf_market.loading = false;
                     self.etf_market.update_rank_movements();
+                    // Benchmark assignments are loaded before startup workers complete.
+                    // Revalidate and publish the same authoritative config once ETF
+                    // membership is available so watchlist rendering can resolve them.
+                    self.revalidate_benchmark_config();
                 }
                 StartupEvent::Complete => self.startup_worker = None,
             }
@@ -684,7 +677,6 @@ impl App {
             self.drain_live_updates();
             self.refresh_period_rank_if_due();
             self.refresh_market_breadth_if_due();
-            self.refresh_us_industry_if_due();
         }
     }
     pub fn detail_visible_body_rows(&self) -> usize {

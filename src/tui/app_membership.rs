@@ -101,6 +101,7 @@ impl App {
                             // before daemon bootstrap populated its snapshot.
                             self.replace_watchlist_from_membership(&snapshot);
                             self.sync_rs_universe_from_membership();
+                            self.revalidate_benchmark_config();
                             // Rebuild RS request plan with updated subject universe
                             // and benchmark overrides.
                             self.rebuild_rs_plan();

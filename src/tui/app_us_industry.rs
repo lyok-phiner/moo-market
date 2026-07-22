@@ -1,6 +1,7 @@
 use std::time::Instant;
 
 use super::{App, IndustryMonitorState};
+#[cfg(test)]
 use crate::tui::status_arbitration::UiMessageSeverity;
 
 #[allow(dead_code)]
@@ -13,6 +14,8 @@ impl App {
         self.us_industry_monitor.title_suffix(now)
     }
 
+    #[allow(dead_code)]
+    #[cfg(test)]
     pub(super) fn refresh_us_industry_now(&mut self) {
         if self.us_industry_monitor.refresh_in_flight {
             return;
@@ -58,6 +61,8 @@ impl App {
         }
     }
 
+    #[allow(dead_code)]
+    #[cfg(test)]
     pub(super) fn refresh_us_industry_if_due(&mut self) {
         if !self.us_industry_monitor.refresh_in_flight
             && self

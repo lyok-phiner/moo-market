@@ -385,7 +385,6 @@ fn tui_app_event_loop_audit_retains_single_writer_and_composition_loop_boundarie
         "terminal.draw(|frame| render::draw(frame, self))?;",
         "self.refresh_period_rank_if_due();",
         "self.refresh_market_breadth_if_due();",
-        "self.refresh_us_industry_if_due();",
     ] {
         assert!(
             app.contains(required),

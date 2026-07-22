@@ -6,7 +6,7 @@ use std::{
 
 use crate::{
     tui::ipc::{TuiIpcClient, TuiMembershipResult},
-    MarketBreadthSnapshot, PeriodRankResult, Security, UsIndustryDirectionalRankings,
+    MarketBreadthSnapshot, PeriodRankResult, Security,
 };
 
 #[derive(Debug)]
@@ -14,7 +14,6 @@ pub(crate) enum StartupEvent {
     Membership(Box<Result<TuiMembershipResult, String>>),
     Rank(Result<PeriodRankResult, String>),
     Breadth(Result<MarketBreadthSnapshot, String>),
-    Industry(Result<UsIndustryDirectionalRankings, String>),
     EtfMembership(Result<Vec<Security>, String>),
     Complete,
 }
@@ -40,7 +39,6 @@ impl StartupWorker {
             }
             let _ = tx.send(StartupEvent::Rank(client.load_us_five_minute_gainers()));
             let _ = tx.send(StartupEvent::Breadth(client.load_market_breadth()));
-            let _ = tx.send(StartupEvent::Industry(client.load_us_industry_movers()));
             let etf = client
                 .load_watchlist_membership(Some("ETF".to_string()))
                 .map(|result| {
