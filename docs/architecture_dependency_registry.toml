@@ -1,6 +1,15 @@
 registry_version = 1
 
 [[workspace_crates]]
+name = "moo-performance"
+path = "crates/moo-performance"
+owner = "performance and shared-infrastructure maintainers"
+responsibility = "bounded process-local timing metrics and snapshots"
+allowed_dependencies = []
+public_surface = "performance helpers re-exported by the root moo crate as moo::performance"
+impact = "stable low-coupling foundation crate; no daemon, IPC, TUI, OpenD, or market-data dependencies"
+
+[[workspace_crates]]
 name = "moo-security"
 path = "crates/moo-security"
 owner = "security and shared-infrastructure maintainers"
@@ -15,7 +24,7 @@ impact = "stable low-coupling foundation crate; no daemon, IPC, TUI, OpenD, or m
 name = "foundation"
 rank = 0
 purpose = "cross-cutting primitives without product-layer dependencies"
-modules = ["error", "performance", "release", "security", "moo-security"]
+modules = ["error", "performance", "release", "security", "moo-security", "moo-performance"]
 owner = "shared infrastructure maintainers"
 
 [[layers]]
@@ -185,6 +194,12 @@ owner = "runtime composition maintainers"
 responsibility = "wire config, daemon, IPC, TUI, tasks, startup, and shutdown"
 allowed_dependencies = ["all lower layers"]
 forbidden_dependencies = ["business rule duplication"]
+
+[[external_dependencies]]
+name = "moo-performance"
+owner = "performance and shared-infrastructure maintainers"
+purpose = "bounded process-local timing metrics and snapshots"
+allowed_modules = ["performance", "daemon", "ipc", "tui", "bin"]
 
 [[external_dependencies]]
 name = "moo-security"

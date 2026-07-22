@@ -6,7 +6,7 @@ pub mod error;
 pub mod etf_manifest;
 pub mod ipc;
 pub mod opend;
-pub mod performance;
+pub use moo_performance as performance;
 pub mod proto;
 pub mod release;
 pub use moo_security as security;

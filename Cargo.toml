@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "crates/moo-security"]
+members = [".", "crates/moo-security", "crates/moo-performance"]
 
 [package]
 name = "moo"
@@ -21,6 +21,7 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["e
 crossterm = "0.28"
 ratatui = "0.29"
 moo-security = { path = "crates/moo-security" }
+moo-performance = { path = "crates/moo-performance" }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["test-util"] }
