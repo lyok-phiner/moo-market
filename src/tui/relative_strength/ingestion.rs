@@ -335,28 +335,26 @@ impl RelativeStrengthFeatureState {
     }
 
     pub fn latest_value(&self, security: &Security) -> Option<f64> {
-        let benchmark = self
-            .subject_benchmarks
-            .get(security)
-            .unwrap_or(&self.engine.benchmark);
-        self.engines
-            .get(benchmark)
-            .unwrap_or(&self.engine)
-            .latest_value(security)
+        let engine = self.engine_for_subject(security)?;
+        engine.latest_value(security)
     }
 
     pub fn rolling_windows(
         &self,
         security: &Security,
     ) -> crate::tui::relative_strength::RelativeStrengthWindows {
-        let benchmark = self
-            .subject_benchmarks
-            .get(security)
-            .unwrap_or(&self.engine.benchmark);
-        self.engines
-            .get(benchmark)
-            .unwrap_or(&self.engine)
-            .rolling_windows(security)
+        self.engine_for_subject(security)
+            .map_or_else(Default::default, |engine| engine.rolling_windows(security))
+    }
+
+    fn engine_for_subject(&self, security: &Security) -> Option<&RelativeStrengthEngine> {
+        match self.subject_benchmarks.get(security) {
+            Some(benchmark) => self.engines.get(benchmark),
+            None => self
+                .engines
+                .get(&self.engine.benchmark)
+                .or(Some(&self.engine)),
+        }
     }
 }
 
@@ -457,4 +455,27 @@ pub fn kline_view_to_minute_candle(
         volume: view.volume,
         is_blank: view.is_blank,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tui::relative_strength::RelativeStrengthWindows;
+
+    #[test]
+    fn selected_benchmark_never_falls_back_to_default_engine() {
+        let subject = Security::new(Market::Us, "AAPL");
+        let qqq = Security::new(Market::Us, "QQQ");
+        let cibr = Security::new(Market::Us, "CIBR");
+        let mut state = RelativeStrengthFeatureState::new(qqq.clone());
+        state
+            .request_universe_with_benchmarks([subject.clone()], [(subject.clone(), cibr.clone())]);
+        assert!(state.engines.contains_key(&cibr));
+        state.engines.remove(&cibr);
+        assert_eq!(state.latest_value(&subject), None);
+        assert_eq!(
+            state.rolling_windows(&subject),
+            RelativeStrengthWindows::default()
+        );
+    }
 }

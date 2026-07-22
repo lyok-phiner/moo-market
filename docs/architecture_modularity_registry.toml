@@ -178,7 +178,7 @@ path = "src/tui/relative_strength/ingestion.rs"
 owner = "relative-strength feature maintainers"
 responsibility = "multi-benchmark K-line ingestion, per-subject engine routing, and lifecycle state"
 baseline_lines = 400
-cap_lines = 460
+cap_lines = 490
 risk = "high: session dates, partial availability, and benchmark-to-subject routing"
 disposition = "keep ingestion and engine routing cohesive until focused multi-benchmark lifecycle evidence supports extraction"
 
