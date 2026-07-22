@@ -5,7 +5,7 @@ implementation_authorized = false
 ui_optimization_roadmap = "docs/tui_ui_optimization_roadmap.md"
 ui_optimization_phase = "Phase-070"
 ui_optimization_implementation_authorized = false
-oversized_module_count = 14
+oversized_module_count = 13
 known_scc_count = 1
 
 [safety_model]
@@ -344,21 +344,6 @@ compatibility = "no App field owner, first-frame, startup, polling timeout, inpu
 rollback = "restore event loop and accessors to app.rs"
 focused_tests = ["tui_startup_tests", "tui_live_lifecycle_tests", "state_ownership_governance_tests", "runtime_performance_governance_tests"]
 desired_outcome = "App remains state root with cohesive lifecycle and accessor modules"
-
-[[candidates]]
-order = 16
-wave = 6
-path = "src/ipc/message.rs"
-owner = "IPC contract maintainers"
-responsibility = "v1 request, response, and event DTOs"
-extraction = "migrate status/event view data to named lower contract-view modules as part of SCC removal"
-target_modules = ["approved lower status view module", "approved lower event view module", "src/ipc/message.rs"]
-risk = "critical"
-prerequisites = ["complete SCC evidence freeze", "approve lower owner", "freeze v1 fixtures and sizes", "coordinate daemon/TUI migration"]
-compatibility = "protocol v1 names, fields, defaults, fixtures, sizes, errors, ordering, and coordinated release must remain valid"
-rollback = "restore both prior binaries, message types, conversions, and registered SCC"
-focused_tests = ["ipc_contract_governance_tests", "ipc_tests", "domain_model_governance_tests", "state_ownership_governance_tests", "release_engineering_governance_tests"]
-desired_outcome = "data-only IPC envelopes with no daemon import and zero known SCCs"
 
 [[scc_migrations]]
 name = "daemon_ipc_contract_v1"

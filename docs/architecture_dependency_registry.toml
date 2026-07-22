@@ -28,6 +28,33 @@ public_surface = "protocol value types are available through the IPC compatibili
 impact = "data-only protocol crate; no daemon, TUI, OpenD, transport, or filesystem dependencies"
 
 [[workspace_crates]]
+name = "moo-persistence-foundation"
+path = "crates/moo-persistence-foundation"
+owner = "persistence maintainers"
+responsibility = "generic atomic JSON persistence primitives"
+allowed_dependencies = ["serde", "serde_json"]
+public_surface = "persistence helpers consumed by configuration and daemon persistence adapters"
+impact = "infrastructure foundation; no daemon policy, IPC, TUI, OpenD, or market-data dependencies"
+
+[[workspace_crates]]
+name = "moo-daemon-foundation"
+path = "crates/moo-daemon-foundation"
+owner = "daemon service maintainers"
+responsibility = "feed lease and subscription ownership tables"
+allowed_dependencies = ["moo-domain", "serde"]
+public_surface = "daemon ownership tables re-exported through moo::daemon"
+impact = "daemon foundation; no IPC, TUI, OpenD, persistence, or runtime policy dependencies"
+
+[[workspace_crates]]
+name = "moo-config-persistence"
+path = "crates/moo-config-persistence"
+owner = "configuration maintainers"
+responsibility = "relative-strength benchmark assignment persistence adapter"
+allowed_dependencies = ["moo-persistence-foundation"]
+public_surface = "configuration persistence remains available through moo::config"
+impact = "configuration adapter; no daemon, IPC, TUI, OpenD, or market-data dependencies"
+
+[[workspace_crates]]
 name = "moo-ipc-foundation"
 path = "crates/moo-ipc-foundation"
 owner = "IPC foundation maintainers"
@@ -51,7 +78,7 @@ impact = "service-layer foundation crate; no IPC, TUI, OpenD, or market-data dep
 name = "foundation"
 rank = 0
 purpose = "cross-cutting primitives without product-layer dependencies"
-modules = ["error", "performance", "release", "security", "moo-security", "moo-performance", "moo-rate-limit", "moo-ipc-foundation", "moo-ipc-protocol"]
+modules = ["error", "performance", "release", "security", "moo-security", "moo-performance", "moo-rate-limit", "moo-ipc-foundation", "moo-ipc-protocol", "moo-persistence-foundation", "moo-config-persistence"]
 owner = "shared infrastructure maintainers"
 
 [[layers]]
@@ -221,6 +248,24 @@ owner = "runtime composition maintainers"
 responsibility = "wire config, daemon, IPC, TUI, tasks, startup, and shutdown"
 allowed_dependencies = ["all lower layers"]
 forbidden_dependencies = ["business rule duplication"]
+
+[[external_dependencies]]
+name = "moo-persistence-foundation"
+owner = "persistence maintainers"
+purpose = "generic atomic JSON persistence primitives"
+allowed_modules = ["config", "daemon_persistence"]
+
+[[external_dependencies]]
+name = "moo-daemon-foundation"
+owner = "daemon service maintainers"
+purpose = "feed lease and subscription ownership tables"
+allowed_modules = ["daemon"]
+
+[[external_dependencies]]
+name = "moo-config-persistence"
+owner = "configuration maintainers"
+purpose = "relative-strength benchmark assignment persistence adapter"
+allowed_modules = ["config", "tui", "bin"]
 
 [[external_dependencies]]
 name = "moo-ipc-protocol"

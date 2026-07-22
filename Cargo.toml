@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "crates/moo-security", "crates/moo-performance", "crates/moo-config-foundation", "crates/moo-domain", "crates/moo-rate-limit", "crates/moo-ipc-foundation", "crates/moo-ipc-protocol"]
+members = [".", "crates/moo-security", "crates/moo-performance", "crates/moo-config-foundation", "crates/moo-domain", "crates/moo-rate-limit", "crates/moo-ipc-foundation", "crates/moo-ipc-protocol", "crates/moo-persistence-foundation", "crates/moo-config-persistence"]
 
 [package]
 name = "moo"
@@ -27,6 +27,8 @@ moo-domain = { path = "crates/moo-domain" }
 moo-rate-limit = { path = "crates/moo-rate-limit" }
 moo-ipc-foundation = { path = "crates/moo-ipc-foundation" }
 moo-ipc-protocol = { path = "crates/moo-ipc-protocol" }
+moo-persistence-foundation = { path = "crates/moo-persistence-foundation" }
+moo-config-persistence = { path = "crates/moo-config-persistence" }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["test-util"] }

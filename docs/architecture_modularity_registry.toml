@@ -87,7 +87,7 @@ dependency_edges = 27
 allowed_cross_layer_exceptions = 3
 known_sccs = 1
 known_scc_members = ["daemon", "ipc_contract"]
-external_dependencies = 19
+external_dependencies = 22
 oversized_production_files = 13
 change = "extracted modal Action classification and modal-only App transition dispatch from app_actions.rs into the private app_modal_routing.rs sibling; App::apply remains exhaustive and preserves page/detail precedence, feature workflows, and App writer authority"
 rollback = "remove app_modal_routing.rs, unregister it, and restore its modal action arms to app_actions.rs"
@@ -319,3 +319,12 @@ migration_steps = [
 ]
 rollback = "revert both binaries and contract/domain type extraction as a coordinated release"
 dedicated_phase_required = true
+
+[[completed_modularizations]]
+path = "src/ipc/message.rs"
+owner = "IPC contract maintainers"
+baseline_lines = 433
+protocol_facade_lines = 398
+status = "completed"
+behavior = "K-line protocol value types now have independent workspace ownership through moo-ipc-protocol; IPC request/response/event envelopes and wire serialization remain root-owned"
+rollback = "restore the three K-line type definitions to src/ipc/message.rs and remove the compatibility re-export"

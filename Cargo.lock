@@ -380,10 +380,12 @@ dependencies = [
  "bytes",
  "crossterm",
  "moo-config-foundation",
+ "moo-config-persistence",
  "moo-domain",
  "moo-ipc-foundation",
  "moo-ipc-protocol",
  "moo-performance",
+ "moo-persistence-foundation",
  "moo-rate-limit",
  "moo-security",
  "prost",
@@ -407,10 +409,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "moo-config-persistence"
+version = "0.1.0"
+dependencies = [
+ "moo-persistence-foundation",
+]
+
+[[package]]
 name = "moo-domain"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -431,6 +441,14 @@ dependencies = [
 [[package]]
 name = "moo-performance"
 version = "0.1.0"
+
+[[package]]
+name = "moo-persistence-foundation"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "moo-rate-limit"
