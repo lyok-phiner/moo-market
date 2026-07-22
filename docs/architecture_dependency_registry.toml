@@ -19,6 +19,15 @@ public_surface = "security helpers re-exported by the root moo crate as moo::sec
 impact = "stable low-coupling foundation crate; no daemon, IPC, TUI, OpenD, or market-data dependencies"
 
 [[workspace_crates]]
+name = "moo-ipc-protocol"
+path = "crates/moo-ipc-protocol"
+owner = "IPC contract maintainers"
+responsibility = "stable IPC protocol-adjacent K-line value objects and status types"
+allowed_dependencies = ["moo-domain", "serde"]
+public_surface = "protocol value types are available through the IPC compatibility facade"
+impact = "data-only protocol crate; no daemon, TUI, OpenD, transport, or filesystem dependencies"
+
+[[workspace_crates]]
 name = "moo-ipc-foundation"
 path = "crates/moo-ipc-foundation"
 owner = "IPC foundation maintainers"
@@ -42,7 +51,7 @@ impact = "service-layer foundation crate; no IPC, TUI, OpenD, or market-data dep
 name = "foundation"
 rank = 0
 purpose = "cross-cutting primitives without product-layer dependencies"
-modules = ["error", "performance", "release", "security", "moo-security", "moo-performance", "moo-rate-limit", "moo-ipc-foundation"]
+modules = ["error", "performance", "release", "security", "moo-security", "moo-performance", "moo-rate-limit", "moo-ipc-foundation", "moo-ipc-protocol"]
 owner = "shared infrastructure maintainers"
 
 [[layers]]
@@ -212,6 +221,12 @@ owner = "runtime composition maintainers"
 responsibility = "wire config, daemon, IPC, TUI, tasks, startup, and shutdown"
 allowed_dependencies = ["all lower layers"]
 forbidden_dependencies = ["business rule duplication"]
+
+[[external_dependencies]]
+name = "moo-ipc-protocol"
+owner = "IPC contract maintainers"
+purpose = "data-only IPC protocol value types"
+allowed_modules = ["ipc_contract", "ipc_session", "daemon"]
 
 [[external_dependencies]]
 name = "moo-ipc-foundation"

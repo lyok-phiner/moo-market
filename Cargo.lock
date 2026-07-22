@@ -382,6 +382,7 @@ dependencies = [
  "moo-config-foundation",
  "moo-domain",
  "moo-ipc-foundation",
+ "moo-ipc-protocol",
  "moo-performance",
  "moo-rate-limit",
  "moo-security",
@@ -417,6 +418,14 @@ name = "moo-ipc-foundation"
 version = "0.1.0"
 dependencies = [
  "tokio",
+]
+
+[[package]]
+name = "moo-ipc-protocol"
+version = "0.1.0"
+dependencies = [
+ "moo-domain",
+ "serde",
 ]
 
 [[package]]
