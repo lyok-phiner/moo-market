@@ -72,9 +72,9 @@ impl RelativeStrengthFeatureState {
         self.live_overrides
             .retain(|(security, _), _| security != subject);
         for engine in self.engines.values_mut() {
-            engine.symbols.remove(subject);
+            engine.untrack_symbol(subject);
         }
-        self.engine.symbols.remove(subject);
+        self.engine.untrack_symbol(subject);
         self.load_state = RelativeStrengthLoadState::StaleLoading;
     }
 

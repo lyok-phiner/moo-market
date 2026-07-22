@@ -1,4 +1,5 @@
 use super::*;
+use crate::tui::relative_strength::RelativeStrengthConfig;
 use crate::Market;
 
 fn td() -> TradingDate {
@@ -73,6 +74,57 @@ fn rolling_windows_use_exact_aligned_endpoints() {
     assert!((windows.rs_5m_pp.unwrap() - expected_5).abs() < 1e-9);
     assert!(windows.rs_1m_pp.is_some());
     assert!(windows.rs_15m_pp.is_some());
+}
+
+#[test]
+fn benchmark_reassignment_produces_exactly_different_windows() {
+    let subject = Security::new(Market::Us, "AAPL");
+    let mut a = RelativeStrengthEngine::new(RelativeStrengthConfig {
+        benchmark: Security::new(Market::Us, "QQQ"),
+        ..Default::default()
+    });
+    a.track_symbol(subject.clone());
+    a.ingest_history(
+        subject.clone(),
+        (0..=60).map(|m| sym_candle("AAPL", m, 100.0, 100.0 + m as f64)),
+    );
+    a.ingest_history(
+        Security::new(Market::Us, "QQQ"),
+        (0..=60).map(|m| bench_candle(m, 100.0, 100.0 + 0.5 * m as f64)),
+    );
+    let from_a = a.rolling_windows(&subject);
+
+    let mut b = RelativeStrengthEngine::new(RelativeStrengthConfig {
+        benchmark: Security::new(Market::Us, "CIBR"),
+        ..Default::default()
+    });
+    b.track_symbol(subject.clone());
+    b.ingest_history(
+        subject.clone(),
+        (0..=60).map(|m| sym_candle("AAPL", m, 100.0, 100.0 + m as f64)),
+    );
+    b.ingest_history(
+        Security::new(Market::Us, "CIBR"),
+        (0..=60).map(|m| candle("CIBR", m, 100.0, 100.0 + 0.25 * m as f64, false)),
+    );
+    let from_b = b.rolling_windows(&subject);
+    let expected_a = ((160.0 / 100.0 - 1.0) - (130.0 / 100.0 - 1.0)) * 100.0;
+    let expected_b = ((160.0 / 100.0 - 1.0) - (115.0 / 100.0 - 1.0)) * 100.0;
+    assert!((from_a.current_pp.unwrap() - expected_a).abs() < 1e-9);
+    assert!((from_b.current_pp.unwrap() - expected_b).abs() < 1e-9);
+    assert_ne!(from_a.current_pp, from_b.current_pp);
+    assert!(
+        from_a.rs_1m_pp.is_some()
+            && from_a.rs_5m_pp.is_some()
+            && from_a.rs_15m_pp.is_some()
+            && from_a.rs_60m_pp.is_some()
+    );
+    assert!(
+        from_b.rs_1m_pp.is_some()
+            && from_b.rs_5m_pp.is_some()
+            && from_b.rs_15m_pp.is_some()
+            && from_b.rs_60m_pp.is_some()
+    );
 }
 
 #[test]
