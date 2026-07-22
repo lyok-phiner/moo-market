@@ -20,7 +20,8 @@ pub(super) const RS_SHOW_CURRENT_MIN_WIDTH: u16 = required_watchlist_width(1);
 pub(super) const RS_SHOW_CURRENT_1M_MIN_WIDTH: u16 = required_watchlist_width(2);
 pub(super) const RS_SHOW_THROUGH_5M_MIN_WIDTH: u16 = required_watchlist_width(3);
 pub(super) const RS_SHOW_THROUGH_15M_MIN_WIDTH: u16 = required_watchlist_width(4);
-pub(super) const RS_SHOW_ALL_MIN_WIDTH: u16 = required_watchlist_width(5);
+pub(super) const RS_SHOW_THROUGH_30M_MIN_WIDTH: u16 = required_watchlist_width(5);
+pub(super) const RS_SHOW_ALL_MIN_WIDTH: u16 = required_watchlist_width(6);
 const TABLE_BORDER_WIDTH: u16 = 2;
 const TABLE_COLUMN_SPACING: u16 = 1;
 const TOP30_MIN_WIDTH: u16 = 55;
@@ -120,7 +121,7 @@ mod tests {
         assert_eq!(watchlist.x, rank.x + rank.width);
         assert_eq!(watchlist.width, RS_SHOW_ALL_MIN_WIDTH);
         assert_eq!(breadth.width + rank.width + watchlist.width, area.width);
-        assert_eq!(watchlist_rs_columns(watchlist.width).len(), 5);
+        assert_eq!(watchlist_rs_columns(watchlist.width).len(), 6);
     }
 
     #[test]

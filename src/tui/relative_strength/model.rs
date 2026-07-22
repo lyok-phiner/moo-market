@@ -62,6 +62,7 @@ pub struct RelativeStrengthWindows {
     pub rs_1m_pp: Option<f64>,
     pub rs_5m_pp: Option<f64>,
     pub rs_15m_pp: Option<f64>,
+    pub rs_30m_pp: Option<f64>,
     pub rs_60m_pp: Option<f64>,
 }
 

@@ -6,6 +6,7 @@ pub(super) enum RsWindowColumn {
     One,
     Five,
     Fifteen,
+    Thirty,
     Sixty,
 }
 
@@ -16,6 +17,7 @@ impl RsWindowColumn {
             Self::One => "1m",
             Self::Five => "5m",
             Self::Fifteen => "15m",
+            Self::Thirty => "30m",
             Self::Sixty => "60m",
         }
     }
@@ -25,6 +27,7 @@ impl RsWindowColumn {
             Self::One => values.rs_1m_pp,
             Self::Five => values.rs_5m_pp,
             Self::Fifteen => values.rs_15m_pp,
+            Self::Thirty => values.rs_30m_pp,
             Self::Sixty => values.rs_60m_pp,
         }
     }
@@ -33,7 +36,9 @@ impl RsWindowColumn {
 pub(super) fn watchlist_rs_columns(width: u16) -> &'static [RsWindowColumn] {
     use RsWindowColumn::*;
     if width >= super::render_layout::RS_SHOW_ALL_MIN_WIDTH {
-        &[Current, One, Five, Fifteen, Sixty]
+        &[Current, One, Five, Fifteen, Thirty, Sixty]
+    } else if width >= super::render_layout::RS_SHOW_THROUGH_30M_MIN_WIDTH {
+        &[Current, One, Five, Fifteen, Thirty]
     } else if width >= super::render_layout::RS_SHOW_THROUGH_15M_MIN_WIDTH {
         &[Current, One, Five, Fifteen]
     } else if width >= super::render_layout::RS_SHOW_THROUGH_5M_MIN_WIDTH {
@@ -67,11 +72,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn width_degradation_hides_sixty_fifteen_five_one_then_current() {
+    fn width_degradation_hides_sixty_fifteen_thirty_five_one_then_current() {
         use RsWindowColumn::*;
         assert_eq!(
             watchlist_rs_columns(super::super::render_layout::RS_SHOW_ALL_MIN_WIDTH),
-            &[Current, One, Five, Fifteen, Sixty]
+            &[Current, One, Five, Fifteen, Thirty, Sixty]
+        );
+        assert_eq!(
+            watchlist_rs_columns(super::super::render_layout::RS_SHOW_THROUGH_30M_MIN_WIDTH),
+            &[Current, One, Five, Fifteen, Thirty]
         );
         assert_eq!(
             watchlist_rs_columns(super::super::render_layout::RS_SHOW_THROUGH_15M_MIN_WIDTH),
@@ -103,21 +112,29 @@ mod tests {
                 .iter()
                 .map(|column| column.header())
                 .collect::<Vec<_>>(),
-            ["RS", "1m", "5m", "15m", "60m"]
+            ["RS", "1m", "5m", "15m", "30m", "60m"]
         );
         let values = RelativeStrengthWindows {
             current_pp: Some(1.0),
             rs_1m_pp: Some(2.0),
             rs_5m_pp: Some(3.0),
             rs_15m_pp: Some(4.0),
-            rs_60m_pp: Some(5.0),
+            rs_30m_pp: Some(5.0),
+            rs_60m_pp: Some(6.0),
         };
         assert_eq!(
             columns
                 .iter()
                 .map(|column| column.value(values))
                 .collect::<Vec<_>>(),
-            [Some(1.0), Some(2.0), Some(3.0), Some(4.0), Some(5.0)]
+            [
+                Some(1.0),
+                Some(2.0),
+                Some(3.0),
+                Some(4.0),
+                Some(5.0),
+                Some(6.0),
+            ]
         );
     }
 

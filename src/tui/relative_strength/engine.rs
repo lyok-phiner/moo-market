@@ -310,6 +310,7 @@ impl RelativeStrengthEngine {
             rs_1m_pp: self.rolling_window_at(state, latest, 1),
             rs_5m_pp: self.rolling_window_at(state, latest, 5),
             rs_15m_pp: self.rolling_window_at(state, latest, 15),
+            rs_30m_pp: self.rolling_window_at(state, latest, 30),
             rs_60m_pp: self.rolling_window_at(state, latest, 60),
         }
     }

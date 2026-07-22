@@ -770,8 +770,8 @@ fn watchlist_column_priority_preserves_data_and_responsive_rs_boundaries() {
         );
     }
     for required in [
-        "width_degradation_hides_sixty_fifteen_five_one_then_current",
-        "[Current, One, Five, Fifteen, Sixty]",
+        "width_degradation_hides_sixty_fifteen_thirty_five_one_then_current",
+        "[Current, One, Five, Fifteen, Thirty, Sixty]",
     ] {
         assert!(
             rs.contains(required),
@@ -814,8 +814,9 @@ fn watchlist_density_uses_compact_market_columns_and_preserves_rs_formula() {
         "RS_SHOW_CURRENT_1M_MIN_WIDTH",
         "RS_SHOW_THROUGH_5M_MIN_WIDTH",
         "RS_SHOW_THROUGH_15M_MIN_WIDTH",
+        "RS_SHOW_THROUGH_30M_MIN_WIDTH",
         "RS_SHOW_ALL_MIN_WIDTH",
-        "[Current, One, Five, Fifteen, Sixty]",
+        "[Current, One, Five, Fifteen, Thirty, Sixty]",
     ] {
         assert!(
             rs.contains(required) || layout.contains(required),
