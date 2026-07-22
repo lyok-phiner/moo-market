@@ -4,7 +4,7 @@ pub fn parse_json<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, Str
     serde_json::from_slice(bytes).map_err(|err| format!("failed to parse persisted JSON: {err}"))
 }
 
-pub fn serialize_json<T: serde::Serialize>(value: &T) -> Result<Vec<u8>, String> {
+pub fn serialize_json<T: serde::Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, String> {
     serde_json::to_vec_pretty(value)
         .map_err(|err| format!("failed to serialize persisted JSON: {err}"))
 }

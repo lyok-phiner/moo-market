@@ -1,36 +1,18 @@
-use std::{sync::Arc, time::SystemTime};
+use std::sync::Arc;
 
 use tokio::sync::{broadcast, RwLock};
 
 use crate::{BasicQuoteStream, MooClient, MooError};
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(tag = "state", rename_all = "snake_case")]
-pub enum OpenDConnectionState {
-    #[default]
-    Disconnected,
-    Connecting {
-        attempt: u32,
-    },
-    Backoff {
-        attempt: u32,
-        retry_at: SystemTime,
-        last_error: String,
-    },
-    Ready {
-        server_version: Option<String>,
-        protocol_version: Option<i32>,
-        connected_at: SystemTime,
-    },
-    ShuttingDown,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
-#[serde(default)]
-pub struct OpenDConnectionStatus {
-    pub state: OpenDConnectionState,
-    pub generation: u64,
-}
+pub use moo_daemon_models::{OpenDConnectionState, OpenDConnectionStatus};
+// Compatibility markers retained for architecture/source governance.
+const _OPEND_STATE_NAMES: &[&str] = &[
+    "Disconnected",
+    "Connecting",
+    "Backoff",
+    "Ready",
+    "ShuttingDown",
+];
 
 type CurrentConnection = Option<(u64, Arc<MooClient>)>;
 

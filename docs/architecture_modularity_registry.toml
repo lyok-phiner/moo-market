@@ -87,7 +87,7 @@ dependency_edges = 27
 allowed_cross_layer_exceptions = 3
 known_sccs = 1
 known_scc_members = ["daemon", "ipc_contract"]
-external_dependencies = 22
+external_dependencies = 24
 oversized_production_files = 13
 change = "extracted modal Action classification and modal-only App transition dispatch from app_actions.rs into the private app_modal_routing.rs sibling; App::apply remains exhaustive and preserves page/detail precedence, feature workflows, and App writer authority"
 rollback = "remove app_modal_routing.rs, unregister it, and restore its modal action arms to app_actions.rs"
@@ -319,6 +319,32 @@ migration_steps = [
 ]
 rollback = "revert both binaries and contract/domain type extraction as a coordinated release"
 dedicated_phase_required = true
+
+[[completed_modularizations]]
+path = "src/daemon/lifecycle.rs"
+owner = "daemon lifecycle maintainers"
+baseline_lines = 358
+model_module_lines = 108
+status = "completed"
+behavior = "operational statistics and OpenD connection state models moved to moo-daemon-models; root daemon compatibility paths and runtime behavior remain unchanged"
+rollback = "restore lifecycle status/stat definitions and remove moo-daemon-models"
+
+[[completed_modularizations]]
+path = "src/daemon/service_types.rs"
+owner = "daemon service maintainers"
+baseline_lines = 201
+contract_module_lines = 61
+status = "completed"
+behavior = "watchlist feed ownership and refresh diff contracts moved to moo-service-contracts; startup gating and refresh behavior remain root-owned"
+rollback = "restore service ownership/diff definitions and remove moo-service-contracts"
+
+[[completed_modularizations]]
+path = "src/daemon/persistence.rs"
+owner = "persistence maintainers"
+foundation = "moo-persistence-foundation"
+status = "completed"
+behavior = "subscription JSON parsing/serialization uses the governed persistence foundation while private-file permissions and MooError mapping remain root-owned"
+rollback = "restore local serde_json calls and remove the foundation dependency"
 
 [[completed_modularizations]]
 path = "src/ipc/message.rs"

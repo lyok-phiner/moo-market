@@ -133,162 +133,10 @@ pub async fn run_timeline_unsub_drain_loop(
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct BasicQuotePolicyStats {
-    pub active_lease_count: usize,
-    pub active_symbol_count: usize,
-    pub opend_subscribed_count: usize,
-    pub pending_unsubscribe_count: usize,
-    pub subscribe_failed_count: usize,
-    pub unsubscribe_failed_count: usize,
-}
-
-impl BasicQuotePolicyStats {
-    pub fn new(
-        active_lease_count: usize,
-        active_symbol_count: usize,
-        backend_subscribed_count: usize,
-        pending_unsubscribe_count: usize,
-        subscribe_failed_count: usize,
-        unsubscribe_failed_count: usize,
-    ) -> Self {
-        Self {
-            active_lease_count,
-            active_symbol_count,
-            opend_subscribed_count: backend_subscribed_count,
-            pending_unsubscribe_count,
-            subscribe_failed_count,
-            unsubscribe_failed_count,
-        }
-    }
-
-    pub fn backend_subscribed_count(&self) -> usize {
-        self.opend_subscribed_count
-    }
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct OrderBookPolicyStats {
-    pub active_lease_count: usize,
-    pub active_symbol_count: usize,
-    pub backend_subscribed_count: usize,
-    pub pending_unsubscribe_count: usize,
-    pub subscribe_failed_count: usize,
-    pub unsubscribe_failed_count: usize,
-}
-
-impl OrderBookPolicyStats {
-    pub fn new(
-        active_lease_count: usize,
-        active_symbol_count: usize,
-        backend_subscribed_count: usize,
-        pending_unsubscribe_count: usize,
-        subscribe_failed_count: usize,
-        unsubscribe_failed_count: usize,
-    ) -> Self {
-        Self {
-            active_lease_count,
-            active_symbol_count,
-            backend_subscribed_count,
-            pending_unsubscribe_count,
-            subscribe_failed_count,
-            unsubscribe_failed_count,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct TickerPolicyStats {
-    pub active_lease_count: usize,
-    pub active_symbol_count: usize,
-    pub backend_subscribed_count: usize,
-    pub pending_unsubscribe_count: usize,
-    pub subscribe_failed_count: usize,
-    pub unsubscribe_failed_count: usize,
-}
-
-impl TickerPolicyStats {
-    pub fn new(
-        active_lease_count: usize,
-        active_symbol_count: usize,
-        backend_subscribed_count: usize,
-        pending_unsubscribe_count: usize,
-        subscribe_failed_count: usize,
-        unsubscribe_failed_count: usize,
-    ) -> Self {
-        Self {
-            active_lease_count,
-            active_symbol_count,
-            backend_subscribed_count,
-            pending_unsubscribe_count,
-            subscribe_failed_count,
-            unsubscribe_failed_count,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct KlinePolicyStats {
-    pub active_lease_count: usize,
-    pub active_symbol_count: usize,
-    pub active_symbol_period_count: usize,
-    pub backend_subscribed_count: usize,
-    pub pending_unsubscribe_count: usize,
-    pub subscribe_failed_count: usize,
-    pub unsubscribe_failed_count: usize,
-}
-
-impl KlinePolicyStats {
-    pub fn new(
-        active_lease_count: usize,
-        active_symbol_count: usize,
-        active_symbol_period_count: usize,
-        backend_subscribed_count: usize,
-        pending_unsubscribe_count: usize,
-        subscribe_failed_count: usize,
-        unsubscribe_failed_count: usize,
-    ) -> Self {
-        Self {
-            active_lease_count,
-            active_symbol_count,
-            active_symbol_period_count,
-            backend_subscribed_count,
-            pending_unsubscribe_count,
-            subscribe_failed_count,
-            unsubscribe_failed_count,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct TimelinePolicyStats {
-    pub active_lease_count: usize,
-    pub active_symbol_count: usize,
-    pub backend_subscribed_count: usize,
-    pub pending_unsubscribe_count: usize,
-    pub subscribe_failed_count: usize,
-    pub unsubscribe_failed_count: usize,
-}
-
-impl TimelinePolicyStats {
-    pub fn new(
-        active_lease_count: usize,
-        active_symbol_count: usize,
-        backend_subscribed_count: usize,
-        pending_unsubscribe_count: usize,
-        subscribe_failed_count: usize,
-        unsubscribe_failed_count: usize,
-    ) -> Self {
-        Self {
-            active_lease_count,
-            active_symbol_count,
-            backend_subscribed_count,
-            pending_unsubscribe_count,
-            subscribe_failed_count,
-            unsubscribe_failed_count,
-        }
-    }
-}
+pub use moo_daemon_models::{
+    BasicQuotePolicyStats, DaemonStats, KlinePolicyStats, OpenDConnectionStatus,
+    OrderBookPolicyStats, TickerPolicyStats, TimelinePolicyStats,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DaemonStatus {
@@ -303,13 +151,9 @@ pub struct DaemonStatus {
     pub ticker_policy: TickerPolicyStats,
     pub kline_policy: KlinePolicyStats,
     pub timeline_policy: TimelinePolicyStats,
-    /// Startup feed acquisition status.
     pub startup_feed: crate::daemon::service::StartupFeedStatus,
-    /// Diagnostic/override flags for operational safety visibility.
     pub diagnostics: DaemonDiagnosticsStatus,
-    /// Most recent runtime watchlist refresh result.
     pub last_refresh: crate::daemon::service::RefreshStatus,
-    /// Read-only rate-limit state for 3213/3222 groups.
     pub rate_limit_status: Vec<crate::daemon::rate_limit_state::RateLimitStatus>,
 }
 
@@ -324,11 +168,8 @@ pub struct DaemonDiagnosticsStatus {
     pub opend_port: u16,
     pub configured_watchlist_group: Option<crate::WatchlistGroupName>,
     pub config_path: Option<String>,
-    /// Whether MOO_STARTUP_FEED_FORCE_FAIL was enabled at startup.
     pub startup_feed_force_fail: bool,
-    /// Configured core symbols list (empty vector when disabled).
     pub core_symbols: Vec<crate::Security>,
-    /// Whether MOO_WATCHLIST_GROUP was configured at startup.
     pub watchlist_group_configured: bool,
 }
 

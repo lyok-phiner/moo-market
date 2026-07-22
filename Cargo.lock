@@ -381,6 +381,7 @@ dependencies = [
  "crossterm",
  "moo-config-foundation",
  "moo-config-persistence",
+ "moo-daemon-models",
  "moo-domain",
  "moo-ipc-foundation",
  "moo-ipc-protocol",
@@ -388,6 +389,7 @@ dependencies = [
  "moo-persistence-foundation",
  "moo-rate-limit",
  "moo-security",
+ "moo-service-contracts",
  "prost",
  "ratatui",
  "serde",
@@ -413,6 +415,13 @@ name = "moo-config-persistence"
 version = "0.1.0"
 dependencies = [
  "moo-persistence-foundation",
+]
+
+[[package]]
+name = "moo-daemon-models"
+version = "0.1.0"
+dependencies = [
+ "serde",
 ]
 
 [[package]]
@@ -460,6 +469,14 @@ dependencies = [
 [[package]]
 name = "moo-security"
 version = "0.1.0"
+
+[[package]]
+name = "moo-service-contracts"
+version = "0.1.0"
+dependencies = [
+ "moo-domain",
+ "serde",
+]
 
 [[package]]
 name = "once_cell"

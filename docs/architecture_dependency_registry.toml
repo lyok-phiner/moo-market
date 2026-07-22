@@ -55,6 +55,24 @@ public_surface = "configuration persistence remains available through moo::confi
 impact = "configuration adapter; no daemon, IPC, TUI, OpenD, or market-data dependencies"
 
 [[workspace_crates]]
+name = "moo-daemon-models"
+path = "crates/moo-daemon-models"
+owner = "daemon lifecycle maintainers"
+responsibility = "data-only daemon operational status, statistics, and connection state models"
+allowed_dependencies = ["serde"]
+public_surface = "daemon status and connection models re-exported through moo::daemon"
+impact = "application foundation; no IPC, TUI, OpenD client, persistence, or runtime behavior"
+
+[[workspace_crates]]
+name = "moo-service-contracts"
+path = "crates/moo-service-contracts"
+owner = "daemon service maintainers"
+responsibility = "watchlist refresh ownership and result contracts"
+allowed_dependencies = ["moo-domain", "serde"]
+public_surface = "service contracts re-exported through moo::daemon"
+impact = "data-only service contract crate; no IPC, TUI, OpenD, persistence, or runtime behavior"
+
+[[workspace_crates]]
 name = "moo-ipc-foundation"
 path = "crates/moo-ipc-foundation"
 owner = "IPC foundation maintainers"
@@ -78,7 +96,7 @@ impact = "service-layer foundation crate; no IPC, TUI, OpenD, or market-data dep
 name = "foundation"
 rank = 0
 purpose = "cross-cutting primitives without product-layer dependencies"
-modules = ["error", "performance", "release", "security", "moo-security", "moo-performance", "moo-rate-limit", "moo-ipc-foundation", "moo-ipc-protocol", "moo-persistence-foundation", "moo-config-persistence"]
+modules = ["error", "performance", "release", "security", "moo-security", "moo-performance", "moo-rate-limit", "moo-ipc-foundation", "moo-ipc-protocol", "moo-persistence-foundation", "moo-config-persistence", "moo-daemon-models", "moo-service-contracts"]
 owner = "shared infrastructure maintainers"
 
 [[layers]]
@@ -266,6 +284,18 @@ name = "moo-config-persistence"
 owner = "configuration maintainers"
 purpose = "relative-strength benchmark assignment persistence adapter"
 allowed_modules = ["config", "tui", "bin"]
+
+[[external_dependencies]]
+name = "moo-daemon-models"
+owner = "daemon lifecycle maintainers"
+purpose = "data-only daemon status, statistics, and connection state models"
+allowed_modules = ["daemon", "ipc_contract", "client", "tui_application", "bin"]
+
+[[external_dependencies]]
+name = "moo-service-contracts"
+owner = "daemon service maintainers"
+purpose = "watchlist refresh ownership and result contracts"
+allowed_modules = ["daemon", "ipc_contract", "tui_application"]
 
 [[external_dependencies]]
 name = "moo-ipc-protocol"

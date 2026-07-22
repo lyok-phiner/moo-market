@@ -1,0 +1,11 @@
+[package]
+name = "moo-service-contracts"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+moo-domain = { path = "../moo-domain" }
+serde = { version = "1", features = ["derive"] }

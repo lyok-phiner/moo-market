@@ -1,5 +1,3 @@
-use std::collections::{HashMap, HashSet};
-
 use tokio::sync::mpsc;
 
 use crate::{
@@ -83,101 +81,12 @@ pub struct StartupFeedFailure {
     pub failed_at_unix_ms: Option<i64>,
 }
 
-/// Identifies the origin/ownership of a subscription feed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
-pub enum FeedOwnership {
-    /// Feed acquired during startup auto-subscribe.
-    StartupAuto,
-    /// Feed acquired during runtime RefreshWatchlist.
-    RuntimeRefreshAuto,
-    /// Feed acquired by explicit IPC client action (SubscribeEvents, EnsureSymbolFeeds).
-    Manual,
-    /// Feed candidate loaded from persisted subscription intent.
-    PersistedIntent,
-}
+pub use moo_service_contracts::{compute_refresh_diff, FeedOwnership, RefreshWatchlistDiff};
 
-/// Diff of a runtime watchlist refresh: before vs after candidate universe.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct RefreshWatchlistDiff {
-    /// Symbols in new universe but not in previous.
-    pub added: Vec<Security>,
-    /// Symbols in previous universe but not in new.
-    pub removed: Vec<Security>,
-    /// Symbols present in both universes.
-    pub unchanged: Vec<Security>,
-    /// Symbols removed from universe but retained due to manual subscription.
-    pub retained_by_manual: Vec<Security>,
-    /// Symbols removed from universe but retained due to persisted intent.
-    pub retained_by_persisted: Vec<Security>,
-    /// Symbols removed from universe with no manual/persisted retention.
-    /// Eligible for eventual release via delayed unsubscribe.
-    pub eligible_for_auto_release: Vec<Security>,
-    /// Auto-release was requested for these symbols via delayed unsubscribe.
-    pub auto_release_requested: Vec<Security>,
-    /// Eligible symbols where auto-release was skipped (with reason stored elsewhere).
-    pub auto_release_skipped: Vec<Security>,
-}
-
-/// Combined result of a runtime watchlist refresh: gating decisions + diff.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RefreshWatchlistResult {
-    /// Market-state gating result.
     pub gating: StartupFeedAcquisitionResult,
-    /// Refresh diff.
     pub diff: RefreshWatchlistDiff,
-}
-
-/// Compute the diff between two candidate universes using feed ownership labels.
-/// This is a standalone function to enable direct unit testing of diff classification.
-pub fn compute_refresh_diff(
-    previous_universe: &HashSet<Security>,
-    new_universe: &HashSet<Security>,
-    feed_owners: &HashMap<Security, HashSet<FeedOwnership>>,
-) -> RefreshWatchlistDiff {
-    let added: Vec<Security> = new_universe
-        .difference(previous_universe)
-        .cloned()
-        .collect();
-    let removed: Vec<Security> = previous_universe
-        .difference(new_universe)
-        .cloned()
-        .collect();
-    let unchanged: Vec<Security> = new_universe
-        .intersection(previous_universe)
-        .cloned()
-        .collect();
-
-    use FeedOwnership;
-    let mut retained_by_manual: Vec<Security> = Vec::new();
-    let mut retained_by_persisted: Vec<Security> = Vec::new();
-    let mut eligible_for_auto_release: Vec<Security> = Vec::new();
-
-    for sym in &removed {
-        let owners = feed_owners.get(sym).cloned().unwrap_or_default();
-        if owners.contains(&FeedOwnership::Manual) {
-            retained_by_manual.push(sym.clone());
-        } else if owners.contains(&FeedOwnership::PersistedIntent) {
-            retained_by_persisted.push(sym.clone());
-        } else if owners.contains(&FeedOwnership::StartupAuto)
-            || owners.contains(&FeedOwnership::RuntimeRefreshAuto)
-        {
-            eligible_for_auto_release.push(sym.clone());
-        } else {
-            // No known owner — safe default: eligible for release
-            eligible_for_auto_release.push(sym.clone());
-        }
-    }
-
-    RefreshWatchlistDiff {
-        added,
-        removed,
-        unchanged,
-        retained_by_manual,
-        retained_by_persisted,
-        eligible_for_auto_release,
-        auto_release_requested: Vec::new(),
-        auto_release_skipped: Vec::new(),
-    }
 }
 
 /// Runtime watchlist refresh status: explicit state for IPC observability.
