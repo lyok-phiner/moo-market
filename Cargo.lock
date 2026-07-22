@@ -379,6 +379,7 @@ version = "0.1.0"
 dependencies = [
  "bytes",
  "crossterm",
+ "moo-config-foundation",
  "moo-performance",
  "moo-security",
  "prost",
@@ -392,6 +393,13 @@ dependencies = [
  "toml",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "moo-config-foundation"
+version = "0.1.0"
+dependencies = [
+ "serde",
 ]
 
 [[package]]

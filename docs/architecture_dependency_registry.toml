@@ -196,6 +196,12 @@ allowed_dependencies = ["all lower layers"]
 forbidden_dependencies = ["business rule duplication"]
 
 [[external_dependencies]]
+name = "moo-config-foundation"
+owner = "configuration and shared-infrastructure maintainers"
+purpose = "legacy OpenD configuration model and environment validation"
+allowed_modules = ["config", "client", "transport", "bin"]
+
+[[external_dependencies]]
 name = "moo-performance"
 owner = "performance and shared-infrastructure maintainers"
 purpose = "bounded process-local timing metrics and snapshots"

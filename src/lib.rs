@@ -49,6 +49,16 @@ pub use daemon::{
     TimelinePolicyStats, WatchlistBootstrapMode, WatchlistGroupSelection,
 };
 pub use error::{ErrorClass, MooError};
+
+impl From<moo_config_foundation::ConfigError> for MooError {
+    fn from(error: moo_config_foundation::ConfigError) -> Self {
+        match error {
+            moo_config_foundation::ConfigError::Invalid(message) => {
+                MooError::InvalidConfig(message)
+            }
+        }
+    }
+}
 pub use ipc::{
     IpcCodec, IpcEvent, IpcMessage, IpcRequest, IpcResponse, IpcServer, IpcServerConfig, IpcStage,
     IpcTransportError, JsonIpcCodec,
