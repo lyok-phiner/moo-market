@@ -1,3 +1,6 @@
+[workspace]
+members = [".", "crates/moo-security"]
+
 [package]
 name = "moo"
 version = "0.1.0"
@@ -17,7 +20,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt"] }
 crossterm = "0.28"
 ratatui = "0.29"
-
+moo-security = { path = "crates/moo-security" }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["test-util"] }

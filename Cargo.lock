@@ -379,6 +379,7 @@ version = "0.1.0"
 dependencies = [
  "bytes",
  "crossterm",
+ "moo-security",
  "prost",
  "ratatui",
  "serde",
@@ -391,6 +392,10 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
 ]
+
+[[package]]
+name = "moo-security"
+version = "0.1.0"
 
 [[package]]
 name = "once_cell"
