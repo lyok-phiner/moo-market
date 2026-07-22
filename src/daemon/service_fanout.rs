@@ -11,8 +11,9 @@ use crate::{
         fanout::{run_push_router, spawn_feed_listener, FanoutState},
         view::{candles_view, order_book_view, symbol_view, ticker_view, timeline_view},
     },
-    IpcEvent, MarketDataFeed, SubType,
+    MarketDataFeed, SubType,
 };
+use moo_daemon_models::IpcEvent;
 
 use crate::opend::{
     QOT_UPDATE_KL_PROTO_ID, QOT_UPDATE_ORDER_BOOK_PROTO_ID, QOT_UPDATE_RT_PROTO_ID,
@@ -121,7 +122,7 @@ impl FanoutState for Inner {
                         .kline_interests
                         .subscribers_for_key(&result.security, KlinePeriod::Min1);
                     let event = IpcEvent::KlineUpdated {
-                        candle: crate::ipc::KlineCandleView::from(&normalized),
+                        candle: moo_daemon_models::KlineCandleView::from(&normalized),
                     };
                     for subscriber in subscribers {
                         if let Some(sender) = self.subscriber_senders.get(&subscriber) {

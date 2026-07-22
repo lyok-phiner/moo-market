@@ -7,4 +7,8 @@ edition = "2021"
 path = "src/lib.rs"
 
 [dependencies]
+moo-domain = { path = "../moo-domain" }
+moo-rate-limit = { path = "../moo-rate-limit" }
+moo-ipc-protocol = { path = "../moo-ipc-protocol" }
+moo-service-contracts = { path = "../moo-service-contracts" }
 serde = { version = "1", features = ["derive"] }

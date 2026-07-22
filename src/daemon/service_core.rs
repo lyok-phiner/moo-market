@@ -27,8 +27,8 @@ use crate::{
         watchlist::CustomGroupCache,
         watchlist_cache::GroupMembershipCacheEntry,
     },
-    IpcEvent,
 };
+use moo_daemon_models::IpcEvent;
 
 use super::{
     us_industry_monitor::UsIndustryMonitor, DaemonEvent, DaemonQuoteClient, RefreshStatus,

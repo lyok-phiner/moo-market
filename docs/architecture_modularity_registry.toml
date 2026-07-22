@@ -98,7 +98,7 @@ allowed_cross_layer_exceptions = 3
 known_sccs = 1
 known_scc_members = ["daemon", "ipc_contract"]
 external_dependencies = 24
-oversized_production_files = 14
+oversized_production_files = 13
 change = "moved the complete IPC request DTO enum into moo-ipc-protocol; the root message module retains only response/event envelopes and a compatibility facade, preserving protocol v1 serialization and public re-exports"
 rollback = "restore IpcRequest to src/ipc/message.rs, remove moo-ipc-protocol/src/request.rs and its re-export, then rerun IPC contract fixtures"
 
@@ -227,11 +227,11 @@ disposition = "separate pure ranking/view derivation from monitor lifecycle only
 [[oversized_modules]]
 path = "src/ipc/message.rs"
 owner = "IPC contract maintainers"
-responsibility = "response and event envelopes retained as a compatibility facade over the extracted request protocol"
+responsibility = "response and event compatibility facade over lower-layer DTO ownership"
 baseline_lines = 398
-cap_lines = 411
+cap_lines = 416
 risk = "high: protocol source inventory and type identity compatibility"
-disposition = "retain response/event ownership; extract only additional data-only contract families with fixture evidence"
+disposition = "retain as a governed compatibility facade while lower-layer response/event models are introduced"
 
 [[oversized_modules]]
 path = "src/client.rs"

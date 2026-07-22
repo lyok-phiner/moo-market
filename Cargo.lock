@@ -421,6 +421,10 @@ dependencies = [
 name = "moo-daemon-models"
 version = "0.1.0"
 dependencies = [
+ "moo-domain",
+ "moo-ipc-protocol",
+ "moo-rate-limit",
+ "moo-service-contracts",
  "serde",
 ]
 

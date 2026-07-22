@@ -10,16 +10,7 @@ use std::time::SystemTime;
 // Market Session State
 // ---------------------------------------------------------------------------
 
-/// Market session state: determined by policy per market/symbol.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum MarketSessionState {
-    /// Market is confirmed open for trading.
-    Open,
-    /// Market is confirmed closed.
-    Closed,
-    /// Market session cannot be determined (unsupported market, unknown holiday).
-    Unknown,
-}
+pub use moo_daemon_models::{MarketSessionDecisionSource, MarketSessionState};
 
 /// Structured decision output from market session policy.
 #[derive(Debug, Clone)]
@@ -171,14 +162,6 @@ impl MarketSessionPolicy {
 // ---------------------------------------------------------------------------
 // Market Session Provider Abstraction
 // ---------------------------------------------------------------------------
-
-/// Source of a market session decision.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum MarketSessionDecisionSource {
-    OpenD,
-    PolicyFallback,
-    Unknown,
-}
 
 /// Extended decision with source tracking.
 #[derive(Debug, Clone)]

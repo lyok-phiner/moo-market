@@ -2,6 +2,145 @@
 
 use std::time::SystemTime;
 
+pub use moo_domain::{
+    CandlesView, MarketDataView, MarketDataViewEntry, MarketDataViewError, OrderBookView,
+    SymbolView, TickerView, TimelineView, WatchlistGroupsView, WatchlistItem,
+    WatchlistMarketDataView, WatchlistModifyOperation, WatchlistMutationFence, WatchlistSnapshot,
+    WatchlistView,
+};
+pub use moo_ipc_protocol::{KlineCandleView, KlineHistoryResult, KlineHistoryStatus};
+pub use moo_rate_limit::RateLimitStatus;
+pub use moo_service_contracts::{FeedOwnership, RefreshWatchlistDiff};
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct RefreshWatchlistResult {
+    pub gating: StartupFeedAcquisitionResult,
+    pub diff: RefreshWatchlistDiff,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct DaemonDiagnosticsStatus {
+    pub process_id: u32,
+    pub build_commit: String,
+    pub build_timestamp: String,
+    pub ipc_socket_path: String,
+    pub opend_host: String,
+    pub opend_port: u16,
+    pub configured_watchlist_group: Option<moo_domain::WatchlistGroupName>,
+    pub config_path: Option<String>,
+    pub startup_feed_force_fail: bool,
+    pub core_symbols: Vec<moo_domain::Security>,
+    pub watchlist_group_configured: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum MarketSessionState {
+    Open,
+    Closed,
+    Unknown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum MarketSessionDecisionSource {
+    OpenD,
+    PolicyFallback,
+    Unknown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum StartupFeedAction {
+    SubscribeBasic,
+    SkipClosed,
+    SkipUnknown,
+    SkipAutoSubscribe,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct StartupFeedDecision {
+    pub security: moo_domain::Security,
+    pub state: MarketSessionState,
+    pub source: MarketSessionDecisionSource,
+    pub action: StartupFeedAction,
+    pub reason: String,
+    pub raw_state: Option<i32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct StartupFeedAcquisitionResult {
+    pub total_candidates: usize,
+    pub watchlist_candidates: usize,
+    pub restored_candidates: usize,
+    pub open: usize,
+    pub closed: usize,
+    pub unknown: usize,
+    pub fallback: usize,
+    pub subscribed: usize,
+    pub skipped: usize,
+    pub decisions: Vec<StartupFeedDecision>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum StartupFeedFailureKind {
+    RuntimeError,
+    DiagnosticForceFail,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct StartupFeedFailure {
+    pub kind: StartupFeedFailureKind,
+    pub message: String,
+    pub previous_result_present: bool,
+    pub failed_at_unix_ms: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[allow(clippy::large_enum_variant)]
+pub enum StartupFeedStatus {
+    NotRun,
+    Success(StartupFeedAcquisitionResult),
+    Failed(StartupFeedFailure),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[allow(clippy::large_enum_variant)]
+pub enum RefreshStatus {
+    NotRun,
+    Success(RefreshWatchlistResult),
+    Failed(StartupFeedFailure),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct DaemonStatus {
+    #[serde(default)]
+    pub opend: OpenDConnectionStatus,
+    pub stats: DaemonStats,
+    pub subscriber_count: usize,
+    pub subscription_count: usize,
+    pub pending_unsubscribe_count: usize,
+    pub basic_quote_policy: BasicQuotePolicyStats,
+    pub order_book_policy: OrderBookPolicyStats,
+    pub ticker_policy: TickerPolicyStats,
+    pub kline_policy: KlinePolicyStats,
+    pub timeline_policy: TimelinePolicyStats,
+    pub startup_feed: StartupFeedStatus,
+    pub diagnostics: DaemonDiagnosticsStatus,
+    pub last_refresh: RefreshStatus,
+    pub rate_limit_status: Vec<RateLimitStatus>,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[allow(clippy::large_enum_variant)]
+pub enum IpcEvent {
+    StatusChanged(DaemonStatus),
+    SymbolViewUpdated(SymbolView),
+    OrderBookViewUpdated(OrderBookView),
+    TickerViewUpdated(TickerView),
+    CandlesViewUpdated(CandlesView),
+    KlineUpdated { candle: KlineCandleView },
+    TimelineViewUpdated(TimelineView),
+    Heartbeat { unix_ms: i64 },
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DaemonStats {
     pub opend_subscribe_requests: u64,

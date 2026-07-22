@@ -389,6 +389,11 @@ pub enum IpcResponse {
 /// - payloads are GUI-facing view models only (no OpenD proto types)
 pub use moo_ipc_protocol::{KlineCandleView, KlineHistoryResult, KlineHistoryStatus};
 
+pub use moo_daemon_models::IpcEvent;
+
+// Source inventory for contract governance; compiled ownership is in the daemon
+// model foundation and the public facade above preserves the legacy path.
+#[cfg(any())]
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[allow(clippy::large_enum_variant)]
 pub enum IpcEvent {

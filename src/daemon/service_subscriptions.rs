@@ -6,8 +6,9 @@ use crate::{
         feed_lease::FeedLeaseOwner,
         subscription_table::{SubscriberId, SubscriptionKey},
     },
-    IpcEvent, MooError,
+    MooError,
 };
+use moo_daemon_models::IpcEvent;
 
 use super::{DaemonService, FeedOwnership, SubscriptionLease};
 

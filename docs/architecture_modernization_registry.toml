@@ -350,15 +350,15 @@ order = 16
 wave = 5
 path = "src/ipc/message.rs"
 owner = "IPC contract maintainers"
-responsibility = "response and event envelopes with an extracted request protocol facade"
-extraction = "move IpcRequest into moo-ipc-protocol while retaining root compatibility re-exports"
-target_modules = ["crates/moo-ipc-protocol/src/request.rs", "src/ipc/message.rs"]
+responsibility = "response and event compatibility facade over lower-layer DTO ownership"
+extraction = "retain the root facade while moving event/status identities into moo-daemon-models"
+target_modules = ["crates/moo-daemon-models/src/lib.rs", "src/ipc/message.rs"]
 risk = "high"
-prerequisites = ["freeze IPC v1 request fixtures and source registry expectations"]
-compatibility = "no IPC schema, serialized variant, field, or public root path change"
-rollback = "restore IpcRequest to src/ipc/message.rs and remove the protocol request module"
-focused_tests = ["ipc_contract_governance_tests", "ipc_tests", "api_boundary_tests"]
-desired_outcome = "single lower-layer request DTO ownership and a smaller root IPC contract facade"
+prerequisites = ["freeze IPC v1 response and event fixtures"]
+compatibility = "no IPC schema, serialized variant, field, or public path change"
+rollback = "restore root event/status definitions and remove lower-layer facade exports"
+focused_tests = ["ipc_contract_governance_tests", "ipc_tests", "daemon_tests"]
+desired_outcome = "lower-layer event/status ownership with root runtime composition and compatibility facades"
 
 [[scc_migrations]]
 name = "daemon_ipc_contract_v1"

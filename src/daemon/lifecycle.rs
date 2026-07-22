@@ -134,44 +134,9 @@ pub async fn run_timeline_unsub_drain_loop(
 }
 
 pub use moo_daemon_models::{
-    BasicQuotePolicyStats, DaemonStats, KlinePolicyStats, OpenDConnectionStatus,
-    OrderBookPolicyStats, TickerPolicyStats, TimelinePolicyStats,
+    BasicQuotePolicyStats, DaemonDiagnosticsStatus, DaemonStats, DaemonStatus, KlinePolicyStats,
+    OpenDConnectionStatus, OrderBookPolicyStats, TickerPolicyStats, TimelinePolicyStats,
 };
-
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct DaemonStatus {
-    #[serde(default)]
-    pub opend: crate::daemon::OpenDConnectionStatus,
-    pub stats: crate::daemon::DaemonStats,
-    pub subscriber_count: usize,
-    pub subscription_count: usize,
-    pub pending_unsubscribe_count: usize,
-    pub basic_quote_policy: BasicQuotePolicyStats,
-    pub order_book_policy: OrderBookPolicyStats,
-    pub ticker_policy: TickerPolicyStats,
-    pub kline_policy: KlinePolicyStats,
-    pub timeline_policy: TimelinePolicyStats,
-    pub startup_feed: crate::daemon::service::StartupFeedStatus,
-    pub diagnostics: DaemonDiagnosticsStatus,
-    pub last_refresh: crate::daemon::service::RefreshStatus,
-    pub rate_limit_status: Vec<crate::daemon::rate_limit_state::RateLimitStatus>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
-#[serde(default)]
-pub struct DaemonDiagnosticsStatus {
-    pub process_id: u32,
-    pub build_commit: String,
-    pub build_timestamp: String,
-    pub ipc_socket_path: String,
-    pub opend_host: String,
-    pub opend_port: u16,
-    pub configured_watchlist_group: Option<crate::WatchlistGroupName>,
-    pub config_path: Option<String>,
-    pub startup_feed_force_fail: bool,
-    pub core_symbols: Vec<crate::Security>,
-    pub watchlist_group_configured: bool,
-}
 
 pub fn load_persisted_subscriptions_for_startup(
     path: impl AsRef<Path>,
