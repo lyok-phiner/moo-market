@@ -22,3 +22,12 @@ ratatui = "0.29"
 [dev-dependencies]
 tokio = { version = "1", features = ["test-util"] }
 tempfile = "3"
+
+# Validation artifacts do not need full debug information. Keeping test/dev
+# artifacts small reduces cold link time while preserving assertions and
+# backtraces through compiler line tables where supported by the toolchain.
+[profile.dev]
+debug = 0
+
+[profile.test]
+debug = 0

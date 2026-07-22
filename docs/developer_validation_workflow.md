@@ -118,6 +118,12 @@ CARGO_PROFILE_DEV_DEBUG=0
 CARGO_PROFILE_TEST_DEBUG=0
 ```
 
+`Cargo.toml` also declares matching `[profile.dev]` and `[profile.test]`
+`debug = 0` settings, so direct local Cargo validation and governed scripts use
+the same low-overhead validation artifact shape. This changes debug-info
+packaging only; test assertions, symbols needed for normal diagnostics, and
+validation coverage remain unchanged.
+
 A pre-merge invocation can reuse valid developer check/Clippy artifacts; a release invocation can reuse valid validation artifacts while still performing every mandatory release command. Artifact reuse is an optimization, not a cached pass: Cargo validates its fingerprints and each required command executes.
 
 Do not set a different `CARGO_TARGET_DIR` or use `--target-dir` for governed agent tier progression. Intentionally isolated experiments require explicit human approval, remain observational, and cannot serve as phase completion or release evidence. Do not copy target artifacts between commits or machines as validation evidence.
