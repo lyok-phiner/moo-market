@@ -50,11 +50,9 @@ Phase-021 removes the TUI-local security formatter from `app_actions.rs` and reu
 
 ## Existing SCC reduction assessment
 
-Current SCC:
-
-```text
-daemon <-> ipc_contract
-```
+The historical daemon ↔ IPC SCC was closed in Phase-097 through lower-layer
+status/event DTO ownership in `moo-daemon-models`. The executable dependency
+registry now reports zero SCCs; future changes must not recreate the cycle.
 
 Removal is worthwhile because it would make daemon application policy independent of the process contract and make IPC DTO ownership unambiguous. It is not safe as an opportunistic Phase-021 code move.
 

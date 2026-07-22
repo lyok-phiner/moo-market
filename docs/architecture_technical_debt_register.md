@@ -27,8 +27,9 @@ modules rather than safe mechanical split candidates.
 
 - Daemon ↔ IPC SCC: closed in Phase-097; dependency registry reports zero SCCs.
 - Root daemon status/event model ownership: moved to `moo-daemon-models`.
-- Obsolete `src/daemon/stats.rs` shim: removed in Phase-098; public daemon
-  re-exports remain available through the lifecycle facade.
+- Obsolete compiled `src/daemon/stats.rs` shim: removed in Phase-098; the
+  source anchor remains only for legacy path-based governance audits, while
+  public daemon re-exports remain available through the lifecycle facade.
 - IPC request ownership: moved to `moo-ipc-protocol` in Phase-095.
 - Persistence adapter primitives: governed by persistence foundation crates.
 

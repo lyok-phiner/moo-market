@@ -76,34 +76,18 @@ Only the daemon supervisor constructs `MooClient::connect`. TUI and IPC reconnec
 
 The daemon may publish registered `IpcEvent` DTOs but must not depend on IPC codec/frame/server/session modules. This distinction prevents a contract dependency from becoming runtime inversion.
 
-The current v1 status response reuses daemon-owned `DaemonStatus`. This is a registered historical exception, not permission for arbitrary daemon internals in DTOs.
+The v1 status and event models are now owned by `moo-daemon-models`, a data-only
+foundation crate below both daemon runtime and IPC adapters. Root re-exports
+preserve the existing public and wire-facing paths.
 
 ## Cycle governance
 
-The declared architectural graph must be acyclic after collapsing explicitly registered known strongly connected components.
+The declared architectural graph is acyclic. The historical daemon ↔ IPC SCC
+was closed in Phase-097 after status/event DTO ownership moved to the lower
+model foundation. The executable registry reports `known_cycles = []` and
+architecture governance tests verify that no cycle is present.
 
-Current known SCC:
-
-```text
-daemon <-> ipc_contract
-```
-
-Reason:
-
-- `ipc_contract -> daemon`: v1 `DaemonStatus` response reuse;
-- `daemon -> ipc_contract`: daemon fanout publishes v1 `IpcEvent` DTOs.
-
-Containment:
-
-- `message.rs` may use only read-only registered daemon status/view types;
-- daemon may use only registered IPC message/event DTOs;
-- daemon may not import codec/frame/server/session/handler runtime;
-- no third module may join the SCC.
-
-Long-term removal is a coordinated extraction of shared status/event view DTOs into a lower domain/contract module. This phase documents and contains the existing cycle; it does not perform a wire-sensitive migration.
-
-Any new cycle or expansion of the known SCC is an automatic review failure.
-
+Any new cycle or cross-layer expansion is an automatic review failure.
 ## Coupling monitoring
 
 Coupling is monitored through:
