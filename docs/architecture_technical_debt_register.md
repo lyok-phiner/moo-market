@@ -1,5 +1,10 @@
 # Architecture Technical Debt Register
 
+## Phase-100 certified baseline audit
+
+Baseline certification confirms this register is current as of the Phase-100
+baseline commit. No new debt category or unowned compatibility facade was found.
+
 ## Phase-098 final audit
 
 The modularization program now has an acyclic governed dependency graph and no

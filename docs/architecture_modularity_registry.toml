@@ -20,6 +20,16 @@ external_dependencies = 24
 oversized_production_files = 14
 change = "finalized compatibility facade audit and removed the obsolete daemon stats shim without changing public daemon re-exports"
 rollback = "restore src/daemon/stats.rs and its module declaration as a compatibility-only revert"
+
+[phase_100_after]
+dependency_edges = 25
+allowed_cross_layer_exceptions = 1
+known_sccs = 0
+known_scc_members = []
+external_dependencies = 24
+oversized_production_files = 14
+change = "certified the post-modularization architecture baseline after workspace-wide governance, compatibility, and report-path audit"
+rollback = "revert the certification metadata only; no production behavior or contract migration is involved"
 baseline_commit = "c6091520a20487831a7f605128dd916f30fa2d02"
 production_line_preference = 400
 new_production_file_limit = 400
