@@ -374,42 +374,7 @@ pub enum IpcResponse {
 /// - slow receiver may drop or disconnect
 /// - events are daemon-originated, not client-issued
 /// - payloads are GUI-facing view models only (no OpenD proto types)
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-#[allow(clippy::large_enum_variant)]
-pub struct KlineCandleView {
-    pub security: Security,
-    pub period: KlinePeriod,
-    pub time_key: String,
-    pub open: f64,
-    pub high: f64,
-    pub low: f64,
-    pub close: f64,
-    pub volume: Option<u64>,
-    pub turnover: Option<f64>,
-    pub is_blank: bool,
-    pub update_time: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum KlineHistoryStatus {
-    Ready,
-    AlreadyReady,
-    SubscriptionFailed,
-    GetKlFailed,
-    MalformedResponse,
-    SecurityMismatch,
-    IntervalMismatch,
-    Internal,
-}
-
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct KlineHistoryResult {
-    pub security: Security,
-    pub period: KlinePeriod,
-    pub status: KlineHistoryStatus,
-    pub candles: Vec<KlineCandleView>,
-    pub message: Option<String>,
-}
+pub use moo_ipc_protocol::{KlineCandleView, KlineHistoryResult, KlineHistoryStatus};
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[allow(clippy::large_enum_variant)]
