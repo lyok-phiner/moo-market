@@ -61,6 +61,7 @@ impl App {
         if !cached_history.is_empty() {
             self.relative_strength.ingest_results(cached_history);
         }
+        self.relative_strength.replay_subject_history();
         let rs_benchmark = self.relative_strength.engine.benchmark.clone();
         let required_benchmarks = self
             .rs_active_plan

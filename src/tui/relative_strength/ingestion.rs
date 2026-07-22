@@ -48,6 +48,7 @@ pub struct RelativeStrengthFeatureState {
     pub last_error: HashMap<Security, String>,
     pub load_state: RelativeStrengthLoadState,
     live_overrides: HashMap<(Security, String), MinuteCandle>,
+    subject_history: HashMap<Security, Vec<MinuteCandle>>,
 }
 
 impl Default for RelativeStrengthFeatureState {
@@ -61,6 +62,7 @@ impl Default for RelativeStrengthFeatureState {
             last_error: HashMap::new(),
             load_state: RelativeStrengthLoadState::NotRequested,
             live_overrides: HashMap::new(),
+            subject_history: HashMap::new(),
         }
     }
 }
@@ -71,6 +73,17 @@ impl RelativeStrengthFeatureState {
             .insert(subject.clone(), RelativeStrengthSecurityState::Loading);
         self.live_overrides
             .retain(|(security, _), _| security != subject);
+        let mut cached = Vec::new();
+        for engine in self.engines.values() {
+            if let Some(state) = engine.symbols.get(subject) {
+                cached.extend(state.candles.iter().filter_map(Clone::clone));
+            }
+        }
+        if !cached.is_empty() {
+            cached.sort_by_key(|candle| candle.minute_index);
+            cached.dedup_by_key(|candle| candle.minute_index);
+            self.subject_history.insert(subject.clone(), cached);
+        }
         for engine in self.engines.values_mut() {
             engine.untrack_symbol(subject);
         }
@@ -92,6 +105,7 @@ impl RelativeStrengthFeatureState {
             last_error: HashMap::new(),
             load_state: RelativeStrengthLoadState::NotRequested,
             live_overrides: HashMap::new(),
+            subject_history: HashMap::new(),
         }
     }
 
@@ -165,6 +179,24 @@ impl RelativeStrengthFeatureState {
             RelativeStrengthLoadState::Loading
         };
         result
+    }
+
+    pub fn replay_subject_history(&mut self) {
+        let histories: Vec<_> = self
+            .subject_history
+            .iter()
+            .map(|(security, candles)| (security.clone(), candles.clone()))
+            .collect();
+        for (security, candles) in histories {
+            let benchmark = self.subject_benchmarks.get(&security).cloned();
+            if let Some(benchmark) = benchmark {
+                if let Some(engine) = self.engines.get_mut(&benchmark) {
+                    for candle in candles {
+                        engine.ingest_history(security.clone(), [candle]);
+                    }
+                }
+            }
+        }
     }
 
     pub fn mark_reconnecting(&mut self) {
