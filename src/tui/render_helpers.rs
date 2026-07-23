@@ -66,6 +66,15 @@ pub(super) fn render_bottom_status_bar(app: &App) -> Line<'static> {
         };
         return Line::from(Span::styled(format!("{prefix} {}", status.text), msg_style));
     }
+    if crate::tui::diagnostics::enabled() {
+        return Line::from(Span::styled(
+            format!(
+                "DIAGNOSTICS ON · dropped={} · F12 toggles",
+                crate::tui::diagnostics::dropped_events()
+            ),
+            style.status_style(StatusRole::Warning),
+        ));
+    }
     // Idle state
     Line::from(Span::styled(
         "Ready",

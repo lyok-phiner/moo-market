@@ -26,6 +26,18 @@ impl App {
         }
 
         match action {
+            Action::ToggleDiagnostics => {
+                let enabled = crate::tui::diagnostics::toggle();
+                self.publish_status(
+                    UiMessageSeverity::Info,
+                    UiMessageSource::System,
+                    format!(
+                        "Diagnostics {} (F12)",
+                        if enabled { "enabled" } else { "disabled" }
+                    ),
+                );
+                false
+            }
             Action::Quit => true,
             Action::Back => false,
             Action::Reload => {

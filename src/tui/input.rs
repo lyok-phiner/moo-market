@@ -35,6 +35,7 @@ pub enum Action {
     BenchmarkPickerBackspace,
     BenchmarkPickerClear,
     ToggleHelp,
+    ToggleDiagnostics,
 
     BeginManualAdd,
     ManualAddChar(char),
@@ -75,6 +76,9 @@ pub fn map_key_event_with_benchmark_picker(
             (KeyCode::Char(ch), _) => Some(Action::ManualAddChar(ch)),
             _ => None,
         };
+    }
+    if event.code == KeyCode::F(12) {
+        return Some(Action::ToggleDiagnostics);
     }
     if help_open {
         return match event.code {
