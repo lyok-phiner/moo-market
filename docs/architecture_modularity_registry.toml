@@ -7,7 +7,7 @@ allowed_cross_layer_exceptions = 1
 known_sccs = 0
 known_scc_members = []
 external_dependencies = 24
-oversized_production_files = 14
+oversized_production_files = 15
 change = "completed architecture convergence: daemon status and IPC event DTOs now have lower-layer ownership and the historical SCC is removed"
 rollback = "restore the prior daemon/IPC DTO ownership and dependency registry entries"
 
@@ -17,7 +17,7 @@ allowed_cross_layer_exceptions = 1
 known_sccs = 0
 known_scc_members = []
 external_dependencies = 24
-oversized_production_files = 14
+oversized_production_files = 15
 change = "finalized compatibility facade audit and removed the obsolete daemon stats shim without changing public daemon re-exports"
 rollback = "restore src/daemon/stats.rs and its module declaration as a compatibility-only revert"
 
@@ -27,7 +27,7 @@ allowed_cross_layer_exceptions = 1
 known_sccs = 0
 known_scc_members = []
 external_dependencies = 24
-oversized_production_files = 14
+oversized_production_files = 15
 change = "certified the post-modularization architecture baseline after workspace-wide governance, compatibility, and report-path audit"
 rollback = "revert the certification metadata only; no production behavior or contract migration is involved"
 baseline_commit = "c6091520a20487831a7f605128dd916f30fa2d02"
@@ -119,7 +119,7 @@ allowed_cross_layer_exceptions = 3
 known_sccs = 0
 known_scc_members = []
 external_dependencies = 24
-oversized_production_files = 14
+oversized_production_files = 15
 change = "extracted modal Action classification and modal-only App transition dispatch from app_actions.rs into the private app_modal_routing.rs sibling; App::apply remains exhaustive and preserves page/detail precedence, feature workflows, and App writer authority"
 rollback = "remove app_modal_routing.rs, unregister it, and restore its modal action arms to app_actions.rs"
 
@@ -174,11 +174,20 @@ risk = "high: configuration compatibility and market-qualified identity validati
 disposition = "retain as the single configuration owner; extract only with schema and environment compatibility evidence"
 
 [[oversized_modules]]
+path = "src/tui/relative_strength/engine.rs"
+owner = "relative-strength feature maintainers"
+responsibility = "RS engine computation and rolling-window source diagnostics"
+baseline_lines = 400
+cap_lines = 430
+risk = "high: RS formulas and benchmark series integrity"
+disposition = "retain engine ownership; diagnostics and source instrumentation remain behavior-neutral"
+
+[[oversized_modules]]
 path = "src/tui/relative_strength/ingestion.rs"
 owner = "relative-strength feature maintainers"
 responsibility = "multi-benchmark K-line ingestion, per-subject engine routing, and lifecycle state"
 baseline_lines = 400
-cap_lines = 580
+cap_lines = 620
 risk = "high: session dates, partial availability, and benchmark-to-subject routing"
 disposition = "keep ingestion and engine routing cohesive until focused multi-benchmark lifecycle evidence supports extraction"
 

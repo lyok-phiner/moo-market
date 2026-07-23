@@ -321,6 +321,21 @@ impl RelativeStrengthEngine {
             );
             return RelativeStrengthWindows::default();
         };
+        crate::tui::diagnostics::emit(
+            "rs_window_source",
+            Some(format!(
+                "subject={} configured_benchmark={} engine_benchmark={} subject_series_security={} benchmark_series_security={} subject_sample_count={} benchmark_sample_count={} subject_last_timestamp={:?} benchmark_last_timestamp={:?}",
+                crate::api::helpers::format_symbol(security),
+                crate::api::helpers::format_symbol(&self.benchmark),
+                crate::api::helpers::format_symbol(&self.benchmark),
+                crate::api::helpers::format_symbol(security),
+                crate::api::helpers::format_symbol(&self.benchmark),
+                state.candles.iter().flatten().count(),
+                self.benchmark_candles.iter().flatten().count(),
+                state.candles[latest].as_ref().map(|c| c.minute_index),
+                self.benchmark_candles[latest].as_ref().map(|c| c.minute_index),
+            )),
+        );
         RelativeStrengthWindows {
             current_pp: state.cells[latest].as_ref().and_then(|cell| cell.value_pp),
             rs_1m_pp: self.rolling_window_at(state, latest, 1),

@@ -5,7 +5,7 @@ implementation_authorized = false
 ui_optimization_roadmap = "docs/tui_ui_optimization_roadmap.md"
 ui_optimization_phase = "Phase-070"
 ui_optimization_implementation_authorized = false
-oversized_module_count = 14
+oversized_module_count = 15
 known_scc_count = 0
 finalization_phase = 98
 feature_readiness_phase = 101
@@ -217,6 +217,21 @@ desired_outcome = "configuration remains under one resolved owner"
 [[candidates]]
 order = 7
 wave = 5
+path = "src/tui/relative_strength/engine.rs"
+owner = "relative-strength feature maintainers"
+responsibility = "RS engine computation and rolling-window source integrity"
+extraction = "extract only after benchmark-series source evidence and formula invariants are frozen"
+target_modules = ["src/tui/relative_strength/engine.rs", "existing relative-strength feature modules"]
+risk = "high"
+prerequisites = ["freeze benchmark series identity", "capture engine source diagnostics"]
+compatibility = "no formula or window semantics change"
+rollback = "restore engine source diagnostics and routing to engine.rs"
+focused_tests = ["relative-strength engine tests", "RS ingestion tests"]
+desired_outcome = "each rolling window identifies the assigned benchmark series"
+
+[[candidates]]
+order = 8
+wave = 5
 path = "src/tui/relative_strength/ingestion.rs"
 owner = "relative-strength feature maintainers"
 responsibility = "multi-benchmark K-line ingestion and per-subject engine routing"
@@ -230,7 +245,7 @@ focused_tests = ["phase327_tui_relative_strength_ingestion_tests", "relative-str
 desired_outcome = "each subject consumes its resolved benchmark without moving Watchlist ownership"
 
 [[candidates]]
-order = 8
+order = 9
 wave = 4
 path = "src/client.rs"
 owner = "client API maintainers"
@@ -245,7 +260,7 @@ focused_tests = ["api_boundary_tests", "protocol_mapping_tests", "daemon_tests"]
 desired_outcome = "stable facade with owner-local protocol families"
 
 [[candidates]]
-order = 9
+order = 10
 wave = 4
 path = "src/tui/app_actions.rs"
 owner = "TUI application maintainers"
@@ -260,7 +275,7 @@ focused_tests = ["tui_architecture_tests", "phase346_manual_add_focus_tests", "t
 desired_outcome = "a smaller central dispatcher only when the remaining action family has a proven existing feature owner"
 
 [[candidates]]
-order = 10
+order = 11
 wave = 5
 path = "src/daemon/us_industry_monitor.rs"
 owner = "daemon service maintainers"
@@ -275,7 +290,7 @@ focused_tests = ["domain_model_governance_tests", "daemon_tests", "performance_b
 desired_outcome = "explicit pure derivation and lifecycle boundaries under daemon ownership"
 
 [[candidates]]
-order = 11
+order = 12
 wave = 5
 path = "src/daemon/service_watchlist_reorder.rs"
 owner = "daemon service maintainers"
@@ -290,7 +305,7 @@ focused_tests = ["daemon_tests", "phase329_watchlist_runtime_tests", "state_owne
 desired_outcome = "pure validation isolated without fragmenting mutation authority"
 
 [[candidates]]
-order = 12
+order = 13
 wave = 5
 path = "src/tui/ipc.rs"
 owner = "TUI application maintainers"
@@ -305,7 +320,7 @@ focused_tests = ["ipc_tests", "tui_live_lifecycle_tests", "security_governance_t
 desired_outcome = "stable TUI operation facade over bounded connection mechanism"
 
 [[candidates]]
-order = 13
+order = 14
 wave = 5
 path = "src/tui/ipc_live.rs"
 owner = "TUI application maintainers"
@@ -320,7 +335,7 @@ focused_tests = ["tui_live_lifecycle_tests", "tui_live_soak_tests", "ipc_tests"]
 desired_outcome = "explicit live state machine with IPC adapter ownership retained"
 
 [[candidates]]
-order = 14
+order = 15
 wave = 5
 path = "src/tui/app_live.rs"
 owner = "TUI application maintainers"
@@ -335,7 +350,7 @@ focused_tests = ["tui_live_lifecycle_tests", "tui_live_refresh_tests", "state_ow
 desired_outcome = "cohesive live event application under the same App owner"
 
 [[candidates]]
-order = 15
+order = 16
 wave = 5
 path = "src/tui/app.rs"
 owner = "TUI application maintainers"
@@ -350,7 +365,7 @@ focused_tests = ["tui_startup_tests", "tui_live_lifecycle_tests", "state_ownersh
 desired_outcome = "App remains state root with cohesive lifecycle and accessor modules"
 
 [[candidates]]
-order = 16
+order = 17
 wave = 5
 path = "src/ipc/message.rs"
 owner = "IPC contract maintainers"

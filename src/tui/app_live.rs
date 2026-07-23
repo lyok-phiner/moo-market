@@ -78,6 +78,8 @@ impl App {
                 .collect()
         });
         self.relative_strength
+            .set_assignment_generation(self.benchmark_assignment_generation);
+        self.relative_strength
             .request_universe_with_benchmarks(rs_securities.clone(), assignments);
         // Replay valid cached raw benchmark histories into the newly bound
         // subject engines before waiting for network responses.

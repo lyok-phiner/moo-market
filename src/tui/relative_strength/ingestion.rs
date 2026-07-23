@@ -49,6 +49,7 @@ pub struct RelativeStrengthFeatureState {
     pub load_state: RelativeStrengthLoadState,
     live_overrides: HashMap<(Security, String), MinuteCandle>,
     subject_history: HashMap<Security, Vec<MinuteCandle>>,
+    assignment_generation: u64,
 }
 
 impl Default for RelativeStrengthFeatureState {
@@ -63,6 +64,7 @@ impl Default for RelativeStrengthFeatureState {
             load_state: RelativeStrengthLoadState::NotRequested,
             live_overrides: HashMap::new(),
             subject_history: HashMap::new(),
+            assignment_generation: 0,
         }
     }
 }
@@ -106,7 +108,12 @@ impl RelativeStrengthFeatureState {
             load_state: RelativeStrengthLoadState::NotRequested,
             live_overrides: HashMap::new(),
             subject_history: HashMap::new(),
+            assignment_generation: 0,
         }
+    }
+
+    pub fn set_assignment_generation(&mut self, generation: u64) {
+        self.assignment_generation = generation;
     }
 
     pub fn request_universe(
@@ -310,19 +317,34 @@ impl RelativeStrengthFeatureState {
             selected.sort_by_key(|c| c.minute_index);
             let selected_count = selected.len();
             let minute_zero = selected.iter().any(|c| c.minute_index == 0);
-            let result_benchmark = self
+            let target_benchmark = self
                 .subject_benchmarks
                 .get(&result.security)
                 .cloned()
-                .unwrap_or_else(|| default_benchmark.clone());
-            if result_benchmark == default_benchmark {
+                .or_else(|| {
+                    self.engines
+                        .contains_key(&result.security)
+                        .then_some(result.security.clone())
+                })
+                .unwrap_or(default_benchmark.clone());
+            if target_benchmark == self.engine.benchmark {
                 self.engine
                     .ingest_history(result.security.clone(), selected.clone());
             }
-            for engine in self.engines.values_mut() {
-                if engine.benchmark == result.security || engine.benchmark == result_benchmark {
-                    engine.ingest_history(result.security.clone(), selected.clone());
-                }
+            if let Some(engine) = self.engines.get_mut(&target_benchmark) {
+                engine.ingest_history(result.security.clone(), selected.clone());
+                crate::tui::diagnostics::emit(
+                    "rs_history_replay",
+                    Some(format!(
+                        "security={} role={} target_engine_benchmark={} engine_id={} bar_count={} generation={}",
+                        crate::api::helpers::format_symbol(&result.security),
+                        if result.security == target_benchmark { "benchmark" } else { "subject" },
+                        crate::api::helpers::format_symbol(&target_benchmark),
+                        engine as *const _ as usize,
+                        selected.len(),
+                        self.assignment_generation
+                    )),
+                );
             }
             let latest_value = self.latest_value(&result.security);
             tracing::info!(
@@ -365,18 +387,36 @@ impl RelativeStrengthFeatureState {
             (view.security.clone(), view.time_key.clone()),
             candle.clone(),
         );
-        let result_benchmark = self
+        let target_benchmark = self
             .subject_benchmarks
             .get(&view.security)
             .cloned()
+            .or_else(|| {
+                self.engines
+                    .contains_key(&view.security)
+                    .then_some(view.security.clone())
+            })
             .unwrap_or_else(|| self.engine.benchmark.clone());
-        if result_benchmark == self.engine.benchmark {
+        if target_benchmark == self.engine.benchmark {
             self.engine.ingest_update(candle.clone());
         }
-        for engine in self.engines.values_mut() {
-            if engine.benchmark == view.security || engine.benchmark == result_benchmark {
-                engine.ingest_update(candle.clone());
-            }
+        if let Some(engine) = self.engines.get_mut(&target_benchmark) {
+            engine.ingest_update(candle.clone());
+            crate::tui::diagnostics::emit(
+                "rs_live_ingest",
+                Some(format!(
+                    "security={} role={} target_engine_benchmark={} engine_id={} generation={}",
+                    crate::api::helpers::format_symbol(&view.security),
+                    if view.security == target_benchmark {
+                        "benchmark"
+                    } else {
+                        "subject"
+                    },
+                    crate::api::helpers::format_symbol(&target_benchmark),
+                    engine as *const _ as usize,
+                    self.assignment_generation
+                )),
+            );
         }
         self.states
             .insert(view.security.clone(), RelativeStrengthSecurityState::Ready);
