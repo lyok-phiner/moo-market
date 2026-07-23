@@ -404,6 +404,7 @@ impl App {
         self.rs_plan_in_flight = true;
 
         let status = plan_rs_requests(&subjects, validated, plan_gen);
+        crate::tui::diagnostics::emit("plan_update", Some(format!("generation={plan_gen}")));
 
         self.rs_plan_in_flight = false;
 

@@ -230,6 +230,19 @@ impl App {
             return;
         }
         self.benchmark_config = Some(config);
+        crate::tui::diagnostics::emit(
+            "picker_apply",
+            Some(format!(
+                "subject={} old={:?} new={:?}",
+                crate::api::helpers::format_symbol(&picker.subject),
+                before.get(&crate::tui::relative_strength::security_key(
+                    &picker.subject
+                )),
+                item.security
+                    .as_ref()
+                    .map(crate::api::helpers::format_symbol)
+            )),
+        );
         self.benchmark_assignment_generation =
             self.benchmark_assignment_generation.wrapping_add(1).max(1);
         self.last_ensure_rs_payload_hash = None;

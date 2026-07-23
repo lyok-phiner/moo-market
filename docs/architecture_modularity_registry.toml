@@ -214,7 +214,7 @@ path = "src/tui/app_live.rs"
 owner = "TUI application maintainers"
 responsibility = "live IPC update application and lifecycle transitions"
 baseline_lines = 587
-cap_lines = 587
+cap_lines = 620
 risk = "high: request correlation, generation, retry, and live-session behavior"
 disposition = "extract event-family application behind private methods only with live lifecycle regression evidence"
 

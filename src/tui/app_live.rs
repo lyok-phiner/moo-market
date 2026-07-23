@@ -22,7 +22,21 @@ impl App {
         &self,
         security: &Security,
     ) -> crate::tui::relative_strength::RelativeStrengthWindows {
-        self.relative_strength.rolling_windows(security)
+        let windows = self.relative_strength.rolling_windows(security);
+        crate::tui::diagnostics::emit_rs(
+            "app_read",
+            None,
+            Some(crate::api::helpers::format_symbol(security)),
+            self.watchlist_benchmark(security)
+                .map(|b| crate::api::helpers::format_symbol(&b.benchmark)),
+            self.benchmark_assignment_generation,
+            0,
+            0,
+            0,
+            windows,
+            None,
+        );
+        windows
     }
 
     pub(super) fn restart_live_updates_for_current_model(&mut self) {

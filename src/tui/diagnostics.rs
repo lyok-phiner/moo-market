@@ -57,6 +57,11 @@ pub struct TraceEvent {
     pub feature_state_id: u64,
     pub engine_id: u64,
     pub detail: Option<String>,
+    pub current: Option<f64>,
+    pub rs_5m: Option<f64>,
+    pub rs_15m: Option<f64>,
+    pub rs_30m: Option<f64>,
+    pub rs_60m: Option<f64>,
 }
 
 #[derive(Debug)]
@@ -116,6 +121,64 @@ pub fn emit(event_type: impl Into<String>, detail: Option<String>) {
         feature_state_id: 0,
         engine_id: 0,
         detail,
+        current: None,
+        rs_5m: None,
+        rs_15m: None,
+        rs_30m: None,
+        rs_60m: None,
+    };
+    if s.events.len() >= s.capacity {
+        s.events.pop_front();
+        s.dropped += 1;
+    }
+    s.events.push_back(event.clone());
+    if let Some(path) = s.path.clone() {
+        if let Ok(line) = serde_json::to_string(&event) {
+            let _ = crate::security::append_private_bounded(path, &line, 8 * 1024 * 1024, 4096);
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn emit_rs(
+    event_type: impl Into<String>,
+    trace_id: Option<String>,
+    subject: Option<String>,
+    benchmark: Option<String>,
+    generation: u64,
+    app_id: u64,
+    feature_state_id: u64,
+    engine_id: u64,
+    windows: crate::tui::relative_strength::RelativeStrengthWindows,
+    detail: Option<String>,
+) {
+    let Ok(mut s) = state().lock() else { return };
+    if !s.enabled {
+        return;
+    }
+    s.next += 1;
+    let event = TraceEvent {
+        schema_version: SCHEMA_VERSION,
+        sequence: s.next,
+        timestamp_ms: SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis(),
+        event_type: event_type.into(),
+        trace_id,
+        subject,
+        benchmark,
+        assignment_generation: generation,
+        frame: 0,
+        app_id,
+        feature_state_id,
+        engine_id,
+        detail,
+        current: windows.current_pp,
+        rs_5m: windows.rs_5m_pp,
+        rs_15m: windows.rs_15m_pp,
+        rs_30m: windows.rs_30m_pp,
+        rs_60m: windows.rs_60m_pp,
     };
     if s.events.len() >= s.capacity {
         s.events.pop_front();

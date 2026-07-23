@@ -288,6 +288,19 @@ fn render_loaded_content(
             cells.push(benchmark_cell);
             cells.extend(rs_columns.iter().map(|window| {
                 let value = window.value(windows);
+                crate::tui::diagnostics::emit_rs(
+                    "cell_format",
+                    None,
+                    Some(crate::api::helpers::format_symbol(&row.security)),
+                    app.watchlist_benchmark(&row.security)
+                        .map(|b| crate::api::helpers::format_symbol(&b.benchmark)),
+                    app.benchmark_assignment_generation,
+                    0,
+                    0,
+                    0,
+                    windows,
+                    Some(window.header().into()),
+                );
                 Cell::from(format_rs_window(value)).style(app.theme().change_style(value))
             }));
             Row::new(cells)
