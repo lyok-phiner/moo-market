@@ -27,6 +27,7 @@ impl App {
 
         match action {
             Action::ToggleDiagnostics => {
+                self.show_rs_inspector = !self.show_rs_inspector;
                 let enabled = crate::tui::diagnostics::toggle();
                 self.publish_status(
                     UiMessageSeverity::Info,

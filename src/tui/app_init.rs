@@ -39,6 +39,7 @@ impl App {
             show_status: false,
             show_detail: false,
             show_help: false,
+            show_rs_inspector: false,
             detail_scroll: DetailScroll::default(),
             detail_visible_body_rows: std::cell::Cell::new(0),
             industry_constituent_visible_rows: std::cell::Cell::new(0),

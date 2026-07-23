@@ -101,7 +101,15 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
         frame.render_widget(status, chunks[index]);
         index += 1;
     }
-    render_main_content(frame, app, chunks[index]);
+    if app.show_rs_inspector() {
+        let inspector = Paragraph::new(render_helpers::render_rs_inspector_text(app))
+            .style(app.theme().surface_style(SurfaceRole::Popup))
+            .block(popup_block(app.theme(), "RS Runtime Inspector"))
+            .wrap(Wrap { trim: true });
+        frame.render_widget(inspector, chunks[index]);
+    } else {
+        render_main_content(frame, app, chunks[index]);
+    }
     let status_line = render_bottom_status_bar(app);
     frame.render_widget(Paragraph::new(status_line), chunks[chunks.len() - 1]);
 }

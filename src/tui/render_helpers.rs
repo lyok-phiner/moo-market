@@ -81,6 +81,22 @@ pub(super) fn render_bottom_status_bar(app: &App) -> Line<'static> {
         style.status_style(StatusRole::Pending),
     ))
 }
+pub(super) fn render_rs_inspector_text(app: &App) -> String {
+    let Some(subject) = app.selected_security() else {
+        return "No selected symbol".to_string();
+    };
+    let label = crate::api::helpers::format_symbol(&subject);
+    let events = crate::tui::diagnostics::recent_events_for(&label);
+    let mut lines = vec![format!(
+        "RS Inspector · subject={label} · events={}",
+        events.len()
+    )];
+    for event in events.iter().rev().take(12).rev() {
+        lines.push(format!("{} trace={} benchmark={} gen={} current={:?} 5m={:?} 15m={:?} 30m={:?} 60m={:?} detail={}", event.event_type, event.trace_id.as_deref().unwrap_or("-"), event.benchmark.as_deref().unwrap_or("-"), event.assignment_generation, event.current, event.rs_5m, event.rs_15m, event.rs_30m, event.rs_60m, event.detail.as_deref().unwrap_or("-")));
+    }
+    lines.join("\n")
+}
+
 pub(super) fn render_expanded_diagnostics_text(
     app: &App,
     model: &crate::tui::model::LoadedViewModel,

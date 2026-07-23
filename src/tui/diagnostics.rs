@@ -241,6 +241,19 @@ pub fn emit_rs_stage(
         event_type, trace_id, subject, benchmark, generation, 0, 0, 0, windows, detail,
     );
 }
+pub fn recent_events_for(subject: &str) -> Vec<TraceEvent> {
+    state()
+        .lock()
+        .map(|s| {
+            s.events
+                .iter()
+                .filter(|event| event.subject.as_deref() == Some(subject))
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 pub fn toggle() -> bool {
     let Ok(mut s) = state().lock() else {
         return false;

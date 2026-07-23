@@ -93,6 +93,7 @@ pub struct App {
     show_status: bool,
     show_detail: bool,
     show_help: bool,
+    show_rs_inspector: bool,
     detail_scroll: DetailScroll,
     detail_visible_body_rows: std::cell::Cell<usize>,
     industry_constituent_visible_rows: std::cell::Cell<usize>,
@@ -707,6 +708,9 @@ impl App {
     }
     pub(super) fn main_poll_timeout_at(&self, _now: Instant) -> Duration {
         LIVE_UPDATE_POLL_INTERVAL
+    }
+    pub fn show_rs_inspector(&self) -> bool {
+        self.show_rs_inspector
     }
     pub(super) fn selected_security(&self) -> Option<crate::Security> {
         if self.main_panel_focus == MainPanelFocus::PeriodRank {

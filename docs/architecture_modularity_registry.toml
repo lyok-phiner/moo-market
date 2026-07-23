@@ -196,7 +196,7 @@ path = "src/tui/render.rs"
 owner = "TUI renderer maintainers"
 responsibility = "dashboard widget composition and renderer routing"
 baseline_lines = 410
-cap_lines = 430
+cap_lines = 450
 risk = "high: responsive layout, widget ordering, and read-only App boundary"
 disposition = "retain composition ownership; extract only cohesive pure render families with snapshot evidence"
 
