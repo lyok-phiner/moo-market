@@ -292,6 +292,14 @@ impl RelativeStrengthEngine {
 
     pub fn rolling_windows(&self, security: &Security) -> RelativeStrengthWindows {
         let Some(state) = self.symbols.get(security) else {
+            crate::tui::diagnostics::emit(
+                "engine_compute",
+                Some(format!(
+                    "subject={} benchmark={} unavailable",
+                    crate::api::helpers::format_symbol(security),
+                    crate::api::helpers::format_symbol(&self.benchmark)
+                )),
+            );
             return RelativeStrengthWindows::default();
         };
         let latest = (0..390).rev().find(|index| {
@@ -303,6 +311,14 @@ impl RelativeStrengthEngine {
                     .is_some_and(|candle| !candle.is_blank)
         });
         let Some(latest) = latest else {
+            crate::tui::diagnostics::emit(
+                "engine_compute",
+                Some(format!(
+                    "subject={} benchmark={} unavailable",
+                    crate::api::helpers::format_symbol(security),
+                    crate::api::helpers::format_symbol(&self.benchmark)
+                )),
+            );
             return RelativeStrengthWindows::default();
         };
         RelativeStrengthWindows {

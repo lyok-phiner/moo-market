@@ -376,7 +376,29 @@ impl RelativeStrengthFeatureState {
         security: &Security,
     ) -> crate::tui::relative_strength::RelativeStrengthWindows {
         self.engine_for_subject(security)
-            .map_or_else(Default::default, |engine| engine.rolling_windows(security))
+            .map_or_else(Default::default, |engine| {
+                let windows = engine.rolling_windows(security);
+                let benchmark = self
+                    .subject_benchmarks
+                    .get(security)
+                    .unwrap_or(&engine.benchmark);
+                let subject_label = crate::api::helpers::format_symbol(security);
+                let benchmark_label = crate::api::helpers::format_symbol(benchmark);
+                let trace = crate::tui::diagnostics::trace_id(&subject_label, &benchmark_label, 0);
+                crate::tui::diagnostics::emit_rs(
+                    "engine_compute",
+                    Some(trace),
+                    Some(subject_label),
+                    Some(benchmark_label),
+                    0,
+                    0,
+                    0,
+                    engine as *const _ as usize as u64,
+                    windows,
+                    Some("production RelativeStrengthEngine::rolling_windows".into()),
+                );
+                windows
+            })
     }
 
     fn engine_for_subject(&self, security: &Security) -> Option<&RelativeStrengthEngine> {

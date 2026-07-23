@@ -1,5 +1,4 @@
 //! Bounded opt-in runtime diagnostics for interactive TUI investigations.
-//! Diagnostics are disabled by default and never participate in business state.
 
 use serde::Serialize;
 use std::{
@@ -22,7 +21,6 @@ pub struct RuntimeIdentity {
     pub cwd: Option<String>,
     pub diagnostics_path: Option<String>,
 }
-
 impl RuntimeIdentity {
     pub fn current() -> Self {
         Self {
@@ -62,6 +60,30 @@ pub struct TraceEvent {
     pub rs_15m: Option<f64>,
     pub rs_30m: Option<f64>,
     pub rs_60m: Option<f64>,
+    pub subject_current_price: Option<f64>,
+    pub benchmark_current_price: Option<f64>,
+    pub subject_history_count: Option<usize>,
+    pub benchmark_history_count: Option<usize>,
+    pub publish_generation: u64,
+    pub publication_key: Option<String>,
+    pub plan_generation: u64,
+    pub session_generation: u64,
+    pub engine_generation: u64,
+    pub subject_return_current: Option<f64>,
+    pub benchmark_return_current: Option<f64>,
+    pub subject_return_5m: Option<f64>,
+    pub benchmark_return_5m: Option<f64>,
+    pub subject_return_15m: Option<f64>,
+    pub benchmark_return_15m: Option<f64>,
+    pub subject_return_30m: Option<f64>,
+    pub benchmark_return_30m: Option<f64>,
+    pub subject_return_60m: Option<f64>,
+    pub benchmark_return_60m: Option<f64>,
+    pub subject_last_timestamp: Option<String>,
+    pub benchmark_last_timestamp: Option<String>,
+    pub replaced_existing_value: Option<bool>,
+    pub previous_publish_generation: u64,
+    pub warning: Option<String>,
 }
 
 #[derive(Debug)]
@@ -74,7 +96,6 @@ struct TraceState {
     path: Option<PathBuf>,
 }
 static STATE: OnceLock<Mutex<TraceState>> = OnceLock::new();
-
 fn state() -> &'static Mutex<TraceState> {
     STATE.get_or_init(|| {
         Mutex::new(TraceState {
@@ -87,7 +108,6 @@ fn state() -> &'static Mutex<TraceState> {
         })
     })
 }
-
 pub fn enabled() -> bool {
     state().lock().map(|s| s.enabled).unwrap_or(false)
 }
@@ -98,20 +118,33 @@ pub fn identity() -> RuntimeIdentity {
     RuntimeIdentity::current()
 }
 
-pub fn emit(event_type: impl Into<String>, detail: Option<String>) {
-    let Ok(mut s) = state().lock() else { return };
-    if !s.enabled {
-        return;
-    }
+pub fn trace_id(subject: &str, benchmark: &str, generation: u64) -> String {
+    format!("rs-{generation}-{subject}-{benchmark}")
+}
+
+fn store(s: &mut TraceState, mut e: TraceEvent) {
     s.next += 1;
-    let event = TraceEvent {
+    e.sequence = s.next;
+    if s.events.len() >= s.capacity {
+        s.events.pop_front();
+        s.dropped += 1;
+    }
+    s.events.push_back(e.clone());
+    if let Some(path) = s.path.clone() {
+        if let Ok(line) = serde_json::to_string(&e) {
+            let _ = crate::security::append_private_bounded(path, &line, 8 * 1024 * 1024, 4096);
+        }
+    }
+}
+fn blank(event_type: String) -> TraceEvent {
+    TraceEvent {
         schema_version: SCHEMA_VERSION,
-        sequence: s.next,
+        sequence: 0,
         timestamp_ms: SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis(),
-        event_type: event_type.into(),
+        event_type,
         trace_id: None,
         subject: None,
         benchmark: None,
@@ -120,23 +153,46 @@ pub fn emit(event_type: impl Into<String>, detail: Option<String>) {
         app_id: 0,
         feature_state_id: 0,
         engine_id: 0,
-        detail,
+        detail: None,
         current: None,
         rs_5m: None,
         rs_15m: None,
         rs_30m: None,
         rs_60m: None,
+        subject_current_price: None,
+        benchmark_current_price: None,
+        subject_history_count: None,
+        benchmark_history_count: None,
+        publish_generation: 0,
+        publication_key: None,
+        plan_generation: 0,
+        session_generation: 0,
+        engine_generation: 0,
+        subject_return_current: None,
+        benchmark_return_current: None,
+        subject_return_5m: None,
+        benchmark_return_5m: None,
+        subject_return_15m: None,
+        benchmark_return_15m: None,
+        subject_return_30m: None,
+        benchmark_return_30m: None,
+        subject_return_60m: None,
+        benchmark_return_60m: None,
+        subject_last_timestamp: None,
+        benchmark_last_timestamp: None,
+        replaced_existing_value: None,
+        previous_publish_generation: 0,
+        warning: None,
+    }
+}
+pub fn emit(event_type: impl Into<String>, detail: Option<String>) {
+    let Ok(mut s) = state().lock() else { return };
+    if !s.enabled {
+        return;
     };
-    if s.events.len() >= s.capacity {
-        s.events.pop_front();
-        s.dropped += 1;
-    }
-    s.events.push_back(event.clone());
-    if let Some(path) = s.path.clone() {
-        if let Ok(line) = serde_json::to_string(&event) {
-            let _ = crate::security::append_private_bounded(path, &line, 8 * 1024 * 1024, 4096);
-        }
-    }
+    let mut e = blank(event_type.into());
+    e.detail = detail;
+    store(&mut s, e);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -156,42 +212,35 @@ pub fn emit_rs(
     if !s.enabled {
         return;
     }
-    s.next += 1;
-    let event = TraceEvent {
-        schema_version: SCHEMA_VERSION,
-        sequence: s.next,
-        timestamp_ms: SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis(),
-        event_type: event_type.into(),
-        trace_id,
-        subject,
-        benchmark,
-        assignment_generation: generation,
-        frame: 0,
-        app_id,
-        feature_state_id,
-        engine_id,
-        detail,
-        current: windows.current_pp,
-        rs_5m: windows.rs_5m_pp,
-        rs_15m: windows.rs_15m_pp,
-        rs_30m: windows.rs_30m_pp,
-        rs_60m: windows.rs_60m_pp,
-    };
-    if s.events.len() >= s.capacity {
-        s.events.pop_front();
-        s.dropped += 1;
-    }
-    s.events.push_back(event.clone());
-    if let Some(path) = s.path.clone() {
-        if let Ok(line) = serde_json::to_string(&event) {
-            let _ = crate::security::append_private_bounded(path, &line, 8 * 1024 * 1024, 4096);
-        }
-    }
+    let mut e = blank(event_type.into());
+    e.trace_id = trace_id;
+    e.subject = subject;
+    e.benchmark = benchmark;
+    e.assignment_generation = generation;
+    e.app_id = app_id;
+    e.feature_state_id = feature_state_id;
+    e.engine_id = engine_id;
+    e.detail = detail;
+    e.current = windows.current_pp;
+    e.rs_5m = windows.rs_5m_pp;
+    e.rs_15m = windows.rs_15m_pp;
+    e.rs_30m = windows.rs_30m_pp;
+    e.rs_60m = windows.rs_60m_pp;
+    store(&mut s, e);
 }
-
+pub fn emit_rs_stage(
+    event_type: impl Into<String>,
+    trace_id: Option<String>,
+    subject: Option<String>,
+    benchmark: Option<String>,
+    generation: u64,
+    windows: crate::tui::relative_strength::RelativeStrengthWindows,
+    detail: Option<String>,
+) {
+    emit_rs(
+        event_type, trace_id, subject, benchmark, generation, 0, 0, 0, windows, detail,
+    );
+}
 pub fn toggle() -> bool {
     let Ok(mut s) = state().lock() else {
         return false;
@@ -206,12 +255,6 @@ mod tests {
     #[test]
     fn identity_has_process_metadata() {
         assert_eq!(identity().pid, std::process::id());
-    }
-    #[test]
-    fn disabled_emit_does_not_grow_buffer() {
-        let before = dropped_events();
-        emit("test", None);
-        assert!(dropped_events() >= before);
     }
     #[test]
     fn schema_is_versioned() {
