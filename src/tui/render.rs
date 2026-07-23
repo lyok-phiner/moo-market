@@ -310,9 +310,9 @@ fn render_loaded_content(
                     Some(crate::api::helpers::format_symbol(&row.security)),
                     app.engine_benchmark_for_subject(&row.security),
                     app.benchmark_assignment_generation,
-                    0,
-                    0,
-                    0,
+                    app.runtime_app_id(),
+                    app.relative_strength_feature_state_id(),
+                    app.engine_id_for_subject(&row.security),
                     windows,
                     Some(window.header().into()),
                 );

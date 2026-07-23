@@ -34,12 +34,14 @@ impl App {
         let (reorder_cmd_tx, reorder_rx) = crate::tui::reorder_worker::start_worker();
 
         let (stock_detail_tx, stock_detail_rx) = ::std::sync::mpsc::channel();
+        let app_id = crate::tui::diagnostics::object_id(&client);
         Self {
             client,
             show_status: false,
             show_detail: false,
             show_help: false,
             show_rs_inspector: false,
+            app_id,
             detail_scroll: DetailScroll::default(),
             detail_visible_body_rows: std::cell::Cell::new(0),
             industry_constituent_visible_rows: std::cell::Cell::new(0),
@@ -112,6 +114,8 @@ impl App {
             membership_ttl: DEFAULT_MEMBERSHIP_TTL,
             daemon_status: None,
             live_session_generation: 0,
+            last_live_ingest_timestamp_ms: None,
+            last_history_ingest_timestamp_ms: None,
             market_breadth: MarketBreadthWorkflow::default(),
             etf_market: crate::tui::etf_market::EtfMarketState::default(),
             benchmark_config: None,

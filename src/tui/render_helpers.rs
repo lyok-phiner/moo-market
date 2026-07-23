@@ -88,8 +88,10 @@ pub(super) fn render_rs_inspector_text(app: &App) -> String {
     let label = crate::api::helpers::format_symbol(&subject);
     let events = crate::tui::diagnostics::recent_events_for(&label);
     let mut lines = vec![format!(
-        "RS Inspector · subject={label} · events={}",
-        events.len()
+        "RS Inspector · subject={label} · events={} · app_id={} · feature_state_id={} · session={} · build={} · RSDBG:{}:{}:{}",
+        events.len(), app.runtime_app_id(), app.relative_strength_feature_state_id(), app.runtime_session_id(),
+        crate::release::BUILD_IDENTITY.build_commit, app.engine_id_for_subject(&subject),
+        app.engine_benchmark_for_subject(&subject).unwrap_or_else(|| "-".into()), app.benchmark_assignment_generation
     )];
     for event in events.iter().rev().take(12).rev() {
         lines.push(format!("{} trace={} benchmark={} gen={} current={:?} 5m={:?} 15m={:?} 30m={:?} 60m={:?} detail={}", event.event_type, event.trace_id.as_deref().unwrap_or("-"), event.benchmark.as_deref().unwrap_or("-"), event.assignment_generation, event.current, event.rs_5m, event.rs_15m, event.rs_30m, event.rs_60m, event.detail.as_deref().unwrap_or("-")));

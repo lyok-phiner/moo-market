@@ -94,6 +94,7 @@ pub struct App {
     show_detail: bool,
     show_help: bool,
     show_rs_inspector: bool,
+    app_id: u64,
     detail_scroll: DetailScroll,
     detail_visible_body_rows: std::cell::Cell<usize>,
     industry_constituent_visible_rows: std::cell::Cell<usize>,
@@ -157,6 +158,10 @@ pub struct App {
     benchmark_validation_in_flight: bool,
     daemon_status: Option<crate::daemon::DaemonStatus>,
     live_session_generation: u64,
+    #[allow(dead_code)]
+    pub(crate) last_live_ingest_timestamp_ms: Option<u128>,
+    #[allow(dead_code)]
+    pub(crate) last_history_ingest_timestamp_ms: Option<u128>,
     market_breadth: MarketBreadthWorkflow,
     us_industry_monitor: IndustryMonitorWorkflow,
     pub etf_market: EtfMarketState,
@@ -729,6 +734,15 @@ impl App {
     }
     pub fn show_rs_inspector(&self) -> bool {
         self.show_rs_inspector
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn active_runtime_identity(&self) -> (u64, u64, u64) {
+        (
+            self.app_id,
+            self.live_session_generation,
+            self.relative_strength.feature_state_id(),
+        )
     }
     pub(super) fn selected_security(&self) -> Option<crate::Security> {
         if self.main_panel_focus == MainPanelFocus::PeriodRank {

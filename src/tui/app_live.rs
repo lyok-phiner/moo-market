@@ -27,6 +27,8 @@ impl App {
             .relative_strength
             .engine_benchmark_for_subject(security)
             .map(crate::api::helpers::format_symbol);
+        let feature_state_id = self.relative_strength.feature_state_id();
+        let engine_id = self.relative_strength.engine_id_for_subject(security);
         let trace_id = actual_benchmark.as_ref().map(|benchmark| {
             crate::tui::diagnostics::trace_id(
                 &crate::api::helpers::format_symbol(security),
@@ -40,9 +42,9 @@ impl App {
             Some(crate::api::helpers::format_symbol(security)),
             actual_benchmark,
             self.benchmark_assignment_generation,
-            0,
-            0,
-            0,
+            self.app_id,
+            feature_state_id,
+            engine_id,
             windows,
             None,
         );
@@ -308,9 +310,21 @@ impl App {
             }
             TuiLiveUpdate::KlineHistory(results) => {
                 let _bench_changed = self.ingest_benchmark_kline(&results);
+                self.last_history_ingest_timestamp_ms = Some(
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_millis(),
+                );
                 self.relative_strength.ingest_results(results)
             }
             TuiLiveUpdate::Event(IpcEvent::KlineUpdated { candle }) => {
+                self.last_live_ingest_timestamp_ms = Some(
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_millis(),
+                );
                 self.relative_strength.ingest_update(&candle)
             }
             TuiLiveUpdate::Event(_) => false,

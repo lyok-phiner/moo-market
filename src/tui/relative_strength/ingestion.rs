@@ -116,6 +116,16 @@ impl RelativeStrengthFeatureState {
         self.assignment_generation = generation;
     }
 
+    pub fn feature_state_id(&self) -> u64 {
+        crate::tui::diagnostics::object_id(self)
+    }
+
+    pub fn engine_id_for_subject(&self, security: &Security) -> u64 {
+        self.engine_for_subject(security)
+            .map(crate::tui::diagnostics::object_id)
+            .unwrap_or(0)
+    }
+
     pub fn request_universe(
         &mut self,
         watchlist: impl IntoIterator<Item = Security>,
@@ -137,12 +147,16 @@ impl RelativeStrengthFeatureState {
                 })
             });
             crate::tui::diagnostics::emit(
-                "engine_bind",
+                "rs_engine_bind",
                 Some(format!(
-                    "subject={} benchmark={} generation={}",
+                    "subject={} configured_benchmark={} resolved_engine_benchmark={} assignment_generation={} engine_id={} feature_state_id={} trace_id={}",
                     crate::api::helpers::format_symbol(subject),
                     crate::api::helpers::format_symbol(benchmark),
-                    self.subject_benchmarks.len()
+                    crate::api::helpers::format_symbol(benchmark),
+                    self.assignment_generation,
+                    self.engines.get(benchmark).map(crate::tui::diagnostics::object_id::<RelativeStrengthEngine>).unwrap_or(0),
+                    self.feature_state_id(),
+                    crate::tui::diagnostics::trace_id(&crate::api::helpers::format_symbol(subject), &crate::api::helpers::format_symbol(benchmark), self.assignment_generation)
                 )),
             );
         }

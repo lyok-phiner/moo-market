@@ -23,6 +23,22 @@ impl App {
     /// Resolve the Watchlist benchmark from the authoritative RS configuration.
     /// The renderer receives only this derived value and never reads persistence
     /// or configuration sources directly.
+    pub(crate) fn runtime_app_id(&self) -> u64 {
+        self.app_id
+    }
+
+    pub(crate) fn runtime_session_id(&self) -> u64 {
+        self.live_session_generation
+    }
+
+    pub(crate) fn relative_strength_feature_state_id(&self) -> u64 {
+        self.relative_strength.feature_state_id()
+    }
+
+    pub(crate) fn engine_id_for_subject(&self, subject: &crate::Security) -> u64 {
+        self.relative_strength.engine_id_for_subject(subject)
+    }
+
     pub(crate) fn engine_benchmark_for_subject(&self, subject: &crate::Security) -> Option<String> {
         self.relative_strength
             .engine_benchmark_for_subject(subject)

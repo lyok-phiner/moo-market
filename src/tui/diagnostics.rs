@@ -122,6 +122,10 @@ pub fn trace_id(subject: &str, benchmark: &str, generation: u64) -> String {
     format!("rs-{generation}-{subject}-{benchmark}")
 }
 
+pub fn object_id<T>(object: &T) -> u64 {
+    object as *const T as usize as u64
+}
+
 fn store(s: &mut TraceState, mut e: TraceEvent) {
     s.next += 1;
     e.sequence = s.next;
