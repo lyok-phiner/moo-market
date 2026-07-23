@@ -23,12 +23,22 @@ impl App {
         security: &Security,
     ) -> crate::tui::relative_strength::RelativeStrengthWindows {
         let windows = self.relative_strength.rolling_windows(security);
+        let actual_benchmark = self
+            .relative_strength
+            .engine_benchmark_for_subject(security)
+            .map(crate::api::helpers::format_symbol);
+        let trace_id = actual_benchmark.as_ref().map(|benchmark| {
+            crate::tui::diagnostics::trace_id(
+                &crate::api::helpers::format_symbol(security),
+                benchmark,
+                self.benchmark_assignment_generation,
+            )
+        });
         crate::tui::diagnostics::emit_rs(
             "app_read",
-            None,
+            trace_id,
             Some(crate::api::helpers::format_symbol(security)),
-            self.watchlist_benchmark(security)
-                .map(|b| crate::api::helpers::format_symbol(&b.benchmark)),
+            actual_benchmark,
             self.benchmark_assignment_generation,
             0,
             0,

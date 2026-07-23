@@ -122,6 +122,23 @@ impl RelativeStrengthFeatureState {
         assignments: impl IntoIterator<Item = (Security, Security)>,
     ) -> Vec<Security> {
         self.subject_benchmarks = assignments.into_iter().collect();
+        for (subject, benchmark) in &self.subject_benchmarks {
+            self.engines.entry(benchmark.clone()).or_insert_with(|| {
+                RelativeStrengthEngine::new(RelativeStrengthConfig {
+                    benchmark: benchmark.clone(),
+                    ..Default::default()
+                })
+            });
+            crate::tui::diagnostics::emit(
+                "engine_bind",
+                Some(format!(
+                    "subject={} benchmark={} generation={}",
+                    crate::api::helpers::format_symbol(subject),
+                    crate::api::helpers::format_symbol(benchmark),
+                    self.subject_benchmarks.len()
+                )),
+            );
+        }
         let watchlist: Vec<Security> = watchlist.into_iter().collect();
         self.subject_benchmarks
             .retain(|subject, _| watchlist.contains(subject));
@@ -399,6 +416,11 @@ impl RelativeStrengthFeatureState {
                 );
                 windows
             })
+    }
+
+    pub fn engine_benchmark_for_subject(&self, security: &Security) -> Option<&Security> {
+        self.engine_for_subject(security)
+            .map(|engine| &engine.benchmark)
     }
 
     fn engine_for_subject(&self, security: &Security) -> Option<&RelativeStrengthEngine> {

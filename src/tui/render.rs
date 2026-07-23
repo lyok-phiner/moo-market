@@ -298,10 +298,17 @@ fn render_loaded_content(
                 let value = window.value(windows);
                 crate::tui::diagnostics::emit_rs(
                     "cell_format",
-                    None,
+                    app.engine_benchmark_for_subject(&row.security)
+                        .as_ref()
+                        .map(|benchmark| {
+                            crate::tui::diagnostics::trace_id(
+                                &crate::api::helpers::format_symbol(&row.security),
+                                benchmark,
+                                app.benchmark_assignment_generation,
+                            )
+                        }),
                     Some(crate::api::helpers::format_symbol(&row.security)),
-                    app.watchlist_benchmark(&row.security)
-                        .map(|b| crate::api::helpers::format_symbol(&b.benchmark)),
+                    app.engine_benchmark_for_subject(&row.security),
                     app.benchmark_assignment_generation,
                     0,
                     0,

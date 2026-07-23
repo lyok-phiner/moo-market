@@ -405,6 +405,24 @@ impl App {
         self.rs_plan_in_flight = true;
 
         let status = plan_rs_requests(&subjects, validated, plan_gen);
+        if let RsRequestPlanningStatus::Ready(ref plan) = status {
+            for assignment in plan.subjects.values() {
+                crate::tui::diagnostics::emit(
+                    "plan_update",
+                    Some(format!(
+                        "subject={} benchmark={} generation={} trace_id={}",
+                        crate::api::helpers::format_symbol(&assignment.subject),
+                        crate::api::helpers::format_symbol(&assignment.benchmark),
+                        plan.plan_generation,
+                        crate::tui::diagnostics::trace_id(
+                            &crate::api::helpers::format_symbol(&assignment.subject),
+                            &crate::api::helpers::format_symbol(&assignment.benchmark),
+                            self.benchmark_assignment_generation,
+                        )
+                    )),
+                );
+            }
+        }
         crate::tui::diagnostics::emit("plan_update", Some(format!("generation={plan_gen}")));
 
         self.rs_plan_in_flight = false;

@@ -23,6 +23,12 @@ impl App {
     /// Resolve the Watchlist benchmark from the authoritative RS configuration.
     /// The renderer receives only this derived value and never reads persistence
     /// or configuration sources directly.
+    pub(crate) fn engine_benchmark_for_subject(&self, subject: &crate::Security) -> Option<String> {
+        self.relative_strength
+            .engine_benchmark_for_subject(subject)
+            .map(crate::api::helpers::format_symbol)
+    }
+
     pub fn watchlist_benchmark(&self, subject: &crate::Security) -> Option<ResolvedBenchmark> {
         let config = self.benchmark_config.as_ref().cloned().unwrap_or_default();
         let subject_key = crate::tui::relative_strength::security_key(subject);
