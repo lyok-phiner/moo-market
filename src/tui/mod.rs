@@ -31,6 +31,7 @@ pub mod render;
 pub mod render_selected_detail;
 mod reorder_worker;
 pub mod rs_widget;
+pub mod screen;
 mod startup;
 #[doc(hidden)]
 pub mod startup_test_support {
