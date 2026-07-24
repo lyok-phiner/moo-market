@@ -11,6 +11,7 @@ pub mod opend;
 pub mod opend_callback;
 pub mod opend_connection;
 pub mod rs_pipeline;
+pub mod rs_runtime;
 pub mod rs_store;
 pub mod session_cache_ingestion;
 pub mod session_cache_query;
