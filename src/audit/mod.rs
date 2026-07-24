@@ -1,7 +1,9 @@
-//! RS1m Phase 7.A — Audit-only utilities.
+//! RS1m Phase 7.A/7.B — Audit-only utilities.
 //!
 //! Audit-only compile-time ownership assertions and dependency checks.
 //! No production behavior is affected.
+
+pub mod dependency_audit;
 
 /// Compile-time check: Renderer has no RSStore dependency.
 /// This fails to compile if CurveRenderer directly imports RSStore.
