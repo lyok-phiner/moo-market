@@ -119,7 +119,7 @@ allowed_cross_layer_exceptions = 3
 known_sccs = 0
 known_scc_members = []
 external_dependencies = 24
-oversized_production_files = 8
+oversized_production_files = 9
 change = "extracted modal Action classification and modal-only App transition dispatch from app_actions.rs into the private app_modal_routing.rs sibling; App::apply remains exhaustive and preserves page/detail precedence, feature workflows, and App writer authority"
 rollback = "remove app_modal_routing.rs, unregister it, and restore its modal action arms to app_actions.rs"
 
@@ -179,6 +179,15 @@ baseline_lines = 454
 cap_lines = 454
 risk = "high: remote mutation and ordering invariants"
 disposition = "extract pure reorder validation only if it remains daemon-owned and behavior-identical"
+
+[[oversized_modules]]
+path = "src/tui/etf_market.rs"
+owner = "TUI application maintainers"
+responsibility = "identity-keyed ETF rank movement presentation state and lifetime reconciliation"
+baseline_lines = 435
+cap_lines = 450
+risk = "medium: ETF benchmark presentation lifecycle and monotonic expiration"
+disposition = "retain identity-keyed state and deterministic lifecycle tests"
 
 [[oversized_modules]]
 path = "src/tui/ipc.rs"

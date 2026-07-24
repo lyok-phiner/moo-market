@@ -52,7 +52,7 @@ pub(super) fn render_etf_market_panel(
         return;
     }
     let title = format!("ETF Benchmark ({total_etf})");
-    let rank_movement = state.active_rank_movement(std::time::Instant::now());
+    let now = std::time::Instant::now();
     let block = panel_block(
         app.theme(),
         etf_title(title, focused, true),
@@ -93,7 +93,7 @@ pub(super) fn render_etf_market_panel(
                 app,
                 entry.symbol.as_str(),
                 entry.movement,
-                rank_movement,
+                state.active_rank_movement_for(&entry.security, now),
             ))
             .style(app.theme().text_style(TextRole::Symbol)),
             Cell::from(change_percent).style(app.theme().change_style(Some(entry.change_rate_f64))),
