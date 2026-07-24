@@ -12,6 +12,7 @@ pub mod subscription_registry;
 pub mod subscription_state;
 
 pub use resubscription_planner::{ResubscriptionPlan, ResubscriptionPlanner, SubscriptionSnapshot};
+pub use subscription_contract::*;
 pub use subscription_error::{
     ExponentialBackoffRetry, RetryDecision, RetryPolicy, RetryState, SubscriptionError,
 };
@@ -21,3 +22,9 @@ pub use subscription_executor::{
 pub use subscription_queue::SubscriptionRequestQueue;
 pub use subscription_registry::SubscriptionRegistry;
 pub use subscription_state::SubscriptionState;
+
+pub mod test_helpers;
+pub use test_helpers::{
+    Clock, FakeClock, FakeSubscriptionExecutor, FixedDelayRetry, RecordingSubscriptionExecutor,
+    TestEventRecorder,
+};
