@@ -177,6 +177,19 @@ impl App {
         self.rs_runtime.reset();
     }
 
+    /// Route a raw market-data event through the full pipeline:
+    /// OpenD → Normalizer → BarAggregator (stops at completed bar).
+    pub fn ingest_market_data(
+        &mut self,
+        security: &str,
+        sub_type: &str,
+        data: &[u8],
+    ) -> Option<moo_domain::OneMinuteBar> {
+        let normalized = self.opend.process_push_data(security, sub_type, data)?;
+        let rollover = self.rs_runtime.aggregate_normalized_event(&normalized)?;
+        Some(rollover.bar)
+    }
+
     /// Initialize OpenD lifecycle with config.
     pub fn opend_init(&mut self, config: crate::MooConfig) {
         self.opend.init(config);

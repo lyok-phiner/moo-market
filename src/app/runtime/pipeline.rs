@@ -1,5 +1,8 @@
 use moo_domain::{MinuteIndex, RS1mSample, SessionCache, SessionId, Symbol};
 
+use crate::bar_aggregator::RolloverOutcome;
+use crate::normalizer::NormalizedMarketEvent;
+
 use crate::bar_aggregator::BarAggregator;
 use crate::normalizer::EventNormalizer;
 use crate::rs_pipeline::IncrementalRSUpdatePipeline;
@@ -56,6 +59,16 @@ impl RSPipelineRuntime {
         )));
         self.rs_store.clear();
         self.curve_widget.clear();
+    }
+
+    /// Route a normalized market event through the aggregator only.
+    /// Returns the completed OneMinuteBar if a minute rollover occurred.
+    /// Does NOT update SessionCache, RS pipeline, or TUI.
+    pub fn aggregate_normalized_event(
+        &mut self,
+        event: &NormalizedMarketEvent,
+    ) -> Option<RolloverOutcome> {
+        self.aggregator.as_mut()?.ingest(event)
     }
 
     /// Register a tracked symbol with its resolved benchmark.
