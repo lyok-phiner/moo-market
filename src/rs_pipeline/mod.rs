@@ -3,5 +3,7 @@
 //! Computes RS1m from SessionCache using the existing stateless calculator.
 //! Read-only access to SessionCache; calculator remains stateless.
 
+pub mod incremental;
 pub mod pipeline;
+pub use incremental::IncrementalRSUpdatePipeline;
 pub use pipeline::RSCalculationPipeline;
