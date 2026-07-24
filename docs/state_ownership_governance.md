@@ -93,6 +93,7 @@ The executable governance test requires every production public type whose name 
 | `IndustryMonitorState` | TUI App industry workflow | TUI App main thread | TUI process | Refresh result/stale |
 | `IndustryMonitorWorkflow` | TUI App | TUI App main thread | TUI process | Scheduled refresh/result |
 | `LiveRowState` | TUI App view model (`model_watchlist.rs`) | TUI App model builder | Current model | Rebuilt/replaced from accepted data |
+| `WidgetState` | TUI RS curve widget (`tui/rs_widget`) | Widget owner (App main thread) | TUI process | `set_buffer()`, `clear()`, `mark_resize()`/`clear_resize()`, TUI exit |
 | `DataState` | TUI App view model (`model_watchlist.rs`) | TUI App model builder | Current model | Rebuilt/replaced from accepted data |
 | `GroupPickerState` | TUI App (`model_picker.rs`) | TUI App main thread | Picker/TUI lifetime | Group refresh/action/close |
 | `WatchlistMembershipSnapshot` | TUI App membership workflow | TUI App after fenced IPC result | TTL/current group | TTL, group/generation/reconnect/mutation |

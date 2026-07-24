@@ -30,6 +30,7 @@ pub mod price_flash;
 pub mod render;
 pub mod render_selected_detail;
 mod reorder_worker;
+pub mod rs_widget;
 mod startup;
 #[doc(hidden)]
 pub mod startup_test_support {
