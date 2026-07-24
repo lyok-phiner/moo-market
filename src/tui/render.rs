@@ -1,5 +1,6 @@
 use crate::tui::{
     components::{panel_block, popup_block, table_header},
+    screen::render_rs_curve_panel,
     theme::{BorderRole, SelectionRole, StatusRole, SurfaceRole, TextRole},
 };
 use ratatui::{
@@ -173,6 +174,22 @@ fn render_loaded_content(
         );
         if let Some(etf_area) = etf_area {
             render_etf_market::render_etf_market_panel(frame, app, etf_area);
+        }
+    }
+
+    // RS1m curve panel (renders in a dedicated section when data is available)
+    if app.rs_runtime.curve_widget().has_data() {
+        let rs_height = 10u16.min(chunks[0].height / 4);
+        if rs_height >= 5 {
+            let mut rs_rect = chunks[0];
+            rs_rect.y += rs_rect.height.saturating_sub(rs_height);
+            rs_rect.height = rs_height;
+            render_rs_curve_panel(
+                frame,
+                app.rs_runtime.curve_widget(),
+                app.rs_runtime.panel_config(),
+                rs_rect,
+            );
         }
     }
 
