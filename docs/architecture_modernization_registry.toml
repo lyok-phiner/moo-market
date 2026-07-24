@@ -5,7 +5,7 @@ implementation_authorized = false
 ui_optimization_roadmap = "docs/tui_ui_optimization_roadmap.md"
 ui_optimization_phase = "Phase-070"
 ui_optimization_implementation_authorized = false
-oversized_module_count = 9
+oversized_module_count = 8
 known_scc_count = 0
 finalization_phase = 98
 feature_readiness_phase = 101
@@ -268,21 +268,6 @@ desired_outcome = "cohesive live event application under the same App owner"
 
 [[candidates]]
 order = 10
-wave = 4
-path = "src/tui/etf_market.rs"
-owner = "TUI application maintainers"
-responsibility = "identity-keyed ETF rank movement presentation state and lifetime reconciliation"
-extraction = "retain the ETF state owner and isolate only pure reconciliation helpers if future evidence requires it"
-target_modules = ["src/tui/etf_market.rs", "src/tui/render_etf_market.rs"]
-risk = "medium"
-prerequisites = ["freeze rank movement semantics", "retain deterministic monotonic-clock lifecycle tests"]
-compatibility = "no ETF ranking formula, membership, quote cadence, renderer layout, or input behavior change"
-rollback = "restore the prior ETF movement fields and renderer contract"
-focused_tests = ["ETF movement lifecycle tests", "tui_architecture_tests", "state_ownership_governance_tests"]
-desired_outcome = "ETF movement presentation remains identity-owned, monotonic, and lifecycle-safe"
-
-[[candidates]]
-order = 11
 wave = 5
 path = "src/tui/app.rs"
 owner = "TUI application maintainers"
