@@ -189,21 +189,33 @@ impl RSPipelineRuntime {
     }
 
     /// Update the curve widget with the latest data from the store.
-    fn update_widget(&mut self) {
-        if let Some(tracked) = self.tracked_symbols.first() {
-            let provider = RSCurveDataProvider::new(self.rs_store.clone());
-            let snapshot = provider.query_full(&tracked.0);
-            let layout = crate::tui_curve::CurveLayout::from_snapshot(
-                snapshot,
+    /// Refresh the curve widget for a specific symbol with a given viewport.
+    /// Wires: DataProvider → CurveLayout → CurveRenderer → CurveWidget.
+    pub fn refresh_widget_for_symbol(
+        &mut self,
+        symbol: &Symbol,
+        viewport: crate::tui_curve::ViewportLayout,
+    ) {
+        let provider = RSCurveDataProvider::new(self.rs_store.clone());
+        let snapshot = provider.query_full(symbol);
+        let layout = crate::tui_curve::CurveLayout::from_snapshot(snapshot, viewport);
+        let renderer = crate::tui_renderer::CurveRenderer;
+        let buffer = renderer.render(&layout);
+        self.curve_widget.set_buffer(buffer);
+        self.data_provider = Some(provider);
+    }
+
+    /// Refresh the curve widget for the first tracked symbol with default viewport.
+    pub fn update_widget(&mut self) {
+        let symbol = self.tracked_symbols.first().map(|(t, _)| t.clone());
+        if let Some(sym) = symbol {
+            self.refresh_widget_for_symbol(
+                &sym,
                 crate::tui_curve::ViewportLayout {
                     width: 80,
                     height: 20,
                 },
             );
-            let renderer = crate::tui_renderer::CurveRenderer;
-            let buffer = renderer.render(&layout);
-            self.curve_widget.set_buffer(buffer);
-            self.data_provider = Some(provider);
         }
     }
 
