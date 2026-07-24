@@ -75,12 +75,17 @@ impl OneMinuteBar {
         high: f64,
         low: f64,
         close: f64,
-        volume: u64,
+        volume: i64,
     ) -> Result<Self, DomainError> {
         let values = [open, high, low, close];
         if values.iter().any(|value| !value.is_finite()) {
             return Err(DomainError::InvalidBar {
                 reason: "OHLC must be finite",
+            });
+        }
+        if volume < 0 {
+            return Err(DomainError::InvalidBar {
+                reason: "volume must be nonnegative",
             });
         }
         if high < open.max(close).max(low) {
@@ -107,7 +112,7 @@ impl OneMinuteBar {
             high,
             low,
             close,
-            volume,
+            volume: volume as u64,
         })
     }
 }
@@ -208,7 +213,7 @@ mod tests {
         )
         .is_err());
         assert!(OneMinuteBar::try_new(
-            symbol,
+            symbol.clone(),
             UtcMillis::from_unix_millis(0),
             "s",
             1.0,
@@ -216,6 +221,17 @@ mod tests {
             1.5,
             1.0,
             1
+        )
+        .is_err());
+        assert!(OneMinuteBar::try_new(
+            symbol,
+            UtcMillis::from_unix_millis(0),
+            "s",
+            1.0,
+            2.0,
+            0.5,
+            1.0,
+            -1
         )
         .is_err());
     }
