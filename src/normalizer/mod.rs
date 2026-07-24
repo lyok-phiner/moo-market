@@ -4,4 +4,6 @@
 //! Pure normalization only — no business logic, no SessionCache, no RS.
 
 pub mod event_normalizer;
-pub use event_normalizer::{EventNormalizer, NormalizedMarketEvent, NormalizerError};
+pub use event_normalizer::{
+    EventNormalizer, NormalizedMarketEvent, NormalizedPayload, NormalizerError,
+};
