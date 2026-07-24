@@ -81,6 +81,27 @@ impl RSPipelineRuntime {
         ingest_completed_bar(cache, bar).ok()
     }
 
+    /// Compute RS1m for a tracked symbol at a specific minute.
+    /// Reads bars from SessionCache, uses the incremental calculator.
+    /// Does NOT store in RSStore or update TUI.
+    pub fn compute_rs_for_minute(
+        &self,
+        tracked: &Symbol,
+        minute: MinuteIndex,
+    ) -> Option<RS1mSample> {
+        let cache = self.session_cache.as_ref()?;
+        // Look up benchmark from tracked symbols list
+        let benchmark = self
+            .tracked_symbols
+            .iter()
+            .find(|(t, _)| t == tracked)
+            .map(|(_, b)| b)?;
+        let result = self
+            .incremental_pipeline
+            .update_minute(cache, tracked, benchmark, minute);
+        Some(result.sample)
+    }
+
     /// Register a tracked symbol with its resolved benchmark.
     pub fn add_tracked_symbol(&mut self, tracked: Symbol, benchmark: Symbol) {
         self.tracked_symbols.push((tracked, benchmark));
