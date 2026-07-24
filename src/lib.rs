@@ -5,6 +5,7 @@ pub mod daemon;
 pub mod error;
 pub mod etf_manifest;
 pub mod ipc;
+pub mod normalizer;
 pub mod opend;
 pub mod opend_callback;
 pub mod opend_connection;
