@@ -113,6 +113,27 @@ impl RSPipelineRuntime {
         self.rs_store.insert_sample(tracked, minute, sample)
     }
 
+    /// Create a read-only data provider from the current RSStore.
+    pub fn create_data_provider(&self) -> crate::tui_rs_data::RSCurveDataProvider {
+        crate::tui_rs_data::RSCurveDataProvider::new(self.rs_store.clone())
+    }
+
+    /// Query a curve snapshot for a symbol within a visible range.
+    pub fn query_curve(
+        &self,
+        symbol: &Symbol,
+        range: crate::tui_rs_data::VisibleRange,
+    ) -> crate::tui_rs_data::CurveSnapshot {
+        let provider = self.create_data_provider();
+        provider.query(symbol, range)
+    }
+
+    /// Query a full-day 390-minute curve snapshot for a symbol.
+    pub fn query_full_curve(&self, symbol: &Symbol) -> crate::tui_rs_data::CurveSnapshot {
+        let provider = self.create_data_provider();
+        provider.query_full(symbol)
+    }
+
     /// Register a tracked symbol with its resolved benchmark.
     pub fn add_tracked_symbol(&mut self, tracked: Symbol, benchmark: Symbol) {
         self.tracked_symbols.push((tracked, benchmark));
