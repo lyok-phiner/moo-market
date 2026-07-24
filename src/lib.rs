@@ -22,6 +22,7 @@ pub mod release;
 pub use moo_security as security;
 pub mod transport;
 pub mod tui;
+pub mod tui_rs_data;
 
 pub use api::{
     classify_constituents, BasicQuote, BasicQuoteStream, CandleView, CandlesView,
