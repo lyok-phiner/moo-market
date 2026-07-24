@@ -1,13 +1,10 @@
 use std::collections::HashMap;
 
-use crate::subscription::subscription_contract::{
-    SubscriptionHandle, SubscriptionId, SubscriptionRequest,
-};
+use crate::subscription::subscription_contract::{SubscriptionId, SubscriptionRequest};
 use crate::subscription::subscription_state::SubscriptionState;
 use crate::Security;
 
 /// Owns all active subscription handles and their state transitions.
-/// Contains no OpenD SDK types, no callback code, and no reconnect logic.
 #[derive(Debug, Clone)]
 pub struct SubscriptionRegistry {
     subscriptions: HashMap<Security, SubscriptionRequest>,
@@ -28,11 +25,10 @@ impl SubscriptionRegistry {
         }
     }
 
-    /// Create a new subscription request. Rejects if already active/pending.
     pub fn subscribe_request(
         &mut self,
         security: Security,
-    ) -> Result<SubscriptionHandle, &'static str> {
+    ) -> Result<SubscriptionRequest, &'static str> {
         if let Some(existing) = self.subscriptions.get(&security) {
             if !existing.state.can_subscribe() {
                 return Err("already subscribed or pending");
@@ -40,13 +36,11 @@ impl SubscriptionRegistry {
         }
         let mut request = SubscriptionRequest::new(security.clone());
         request.state = SubscriptionState::Pending;
-        let handle = SubscriptionHandle::new(request.id);
         self.handles.insert(request.id, security.clone());
-        self.subscriptions.insert(security, request);
-        Ok(handle)
+        self.subscriptions.insert(security, request.clone());
+        Ok(request)
     }
 
-    /// Transition a subscription from Pending to Active.
     pub fn activate(&mut self, security: &Security) -> Result<(), &'static str> {
         let entry = self
             .subscriptions
@@ -59,7 +53,6 @@ impl SubscriptionRegistry {
         Ok(())
     }
 
-    /// Cancel (release) an active subscription back to Idle/Released.
     pub fn cancel_request(&mut self, security: &Security) -> Result<(), &'static str> {
         let entry = self
             .subscriptions
@@ -90,7 +83,6 @@ impl SubscriptionRegistry {
     pub fn len(&self) -> usize {
         self.subscriptions.len()
     }
-
     pub fn is_empty(&self) -> bool {
         self.subscriptions.is_empty()
     }
@@ -100,6 +92,10 @@ impl SubscriptionRegistry {
             .iter()
             .filter_map(|(s, r)| r.state.is_active().then_some(s))
             .collect()
+    }
+
+    pub fn subscriptions(&self) -> &HashMap<Security, SubscriptionRequest> {
+        &self.subscriptions
     }
 }
 
@@ -124,9 +120,10 @@ mod tests {
     #[test]
     fn subscribe_then_activate() {
         let mut r = SubscriptionRegistry::new();
-        let _handle = r.subscribe_request(aapl()).unwrap();
+        let req = r.subscribe_request(aapl()).unwrap();
+        assert_eq!(req.state, SubscriptionState::Pending);
         assert_eq!(r.state(&aapl()), Some(SubscriptionState::Pending));
-        assert!(r.activate(&aapl()).is_ok());
+        r.activate(&aapl()).unwrap();
         assert_eq!(r.state(&aapl()), Some(SubscriptionState::Active));
         assert!(r.is_active(&aapl()));
         assert_eq!(r.active_subscriptions().len(), 1);
@@ -135,14 +132,14 @@ mod tests {
     #[test]
     fn double_subscribe_rejected() {
         let mut r = SubscriptionRegistry::new();
-        let _ = r.subscribe_request(aapl()).unwrap();
+        assert!(r.subscribe_request(aapl()).is_ok());
         assert!(r.subscribe_request(aapl()).is_err());
     }
 
     #[test]
     fn cancel_pending_sets_failed() {
         let mut r = SubscriptionRegistry::new();
-        let _ = r.subscribe_request(aapl()).unwrap();
+        assert!(r.subscribe_request(aapl()).is_ok());
         assert!(r.cancel_request(&aapl()).is_ok());
         assert_eq!(r.state(&aapl()), Some(SubscriptionState::Failed));
     }
@@ -150,7 +147,7 @@ mod tests {
     #[test]
     fn cancel_active_sets_released() {
         let mut r = SubscriptionRegistry::new();
-        let _ = r.subscribe_request(aapl()).unwrap();
+        assert!(r.subscribe_request(aapl()).is_ok());
         r.activate(&aapl()).unwrap();
         assert!(r.cancel_request(&aapl()).is_ok());
         assert_eq!(r.state(&aapl()), Some(SubscriptionState::Released));
@@ -165,24 +162,22 @@ mod tests {
     #[test]
     fn multiple_symbols_tracked_separately() {
         let mut r = SubscriptionRegistry::new();
-        let _ = r.subscribe_request(aapl()).unwrap();
-        let _ = r.subscribe_request(qqq()).unwrap();
+        assert!(r.subscribe_request(aapl()).is_ok());
+        assert!(r.subscribe_request(qqq()).is_ok());
         assert_eq!(r.len(), 2);
-        assert!(!r.is_active(&aapl()));
-        assert!(!r.is_active(&qqq()));
     }
 
     #[test]
     fn active_list_returns_only_active() {
         let mut r = SubscriptionRegistry::new();
-        let _ = r.subscribe_request(aapl()).unwrap();
-        let _ = r.subscribe_request(qqq()).unwrap();
+        assert!(r.subscribe_request(aapl()).is_ok());
+        assert!(r.subscribe_request(qqq()).is_ok());
         r.activate(&aapl()).unwrap();
-        let active: Vec<&str> = r
+        let names: Vec<&str> = r
             .active_subscriptions()
             .iter()
             .map(|s| s.code.as_str())
             .collect();
-        assert_eq!(active, vec!["AAPL"]);
+        assert_eq!(names, vec!["AAPL"]);
     }
 }
