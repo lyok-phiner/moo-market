@@ -7,7 +7,6 @@ use ratatui::{
 
 use crate::tui::etf_market::RankDirection;
 use crate::tui::model::MainPanelFocus;
-use crate::tui::period_rank::RankMovement;
 use crate::tui::theme::{BorderRole, SelectionRole, StatusRole, TextRole};
 use crate::tui::{
     app::App,
@@ -92,7 +91,6 @@ pub(super) fn render_etf_market_panel(
             Cell::from(etf_symbol_line(
                 app,
                 entry.symbol.as_str(),
-                entry.movement,
                 state.active_rank_movement_for(&entry.security, now),
             ))
             .style(app.theme().text_style(TextRole::Symbol)),
@@ -118,22 +116,19 @@ pub(super) fn render_etf_market_panel(
 fn etf_symbol_line<'a>(
     app: &'a App,
     symbol: &'a str,
-    movement: RankMovement,
     rank_movement: Option<(RankDirection, i32)>,
 ) -> Line<'a> {
     let mut spans = vec![Span::raw(symbol.to_string())];
-    if let Some(indicator) = movement.indicator() {
-        let indicator = rank_movement
-            .map(|(direction, movement)| format!("{} {:+}", direction.indicator(), movement))
-            .unwrap_or(indicator);
-        let role = match movement {
-            RankMovement::Up { .. } => StatusRole::Positive,
-            RankMovement::Down { .. } => StatusRole::Negative,
-            RankMovement::New { .. } => StatusRole::Pending,
-            RankMovement::Unchanged { .. } => unreachable!("unchanged has no indicator"),
+    if let Some((direction, movement)) = rank_movement {
+        let role = match direction {
+            RankDirection::Up => StatusRole::Positive,
+            RankDirection::Down => StatusRole::Negative,
         };
         spans.push(Span::raw(" "));
-        spans.push(Span::styled(indicator, app.theme().status_style(role)));
+        spans.push(Span::styled(
+            format!("{} {:+}", direction.indicator(), movement),
+            app.theme().status_style(role),
+        ));
     }
     Line::from(spans)
 }
@@ -146,4 +141,19 @@ fn etf_title(base: impl Into<String>, focused: bool, rows_available: bool) -> St
         title.push_str(" · Focus");
     }
     title
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn renderer_uses_only_identity_keyed_rank_movement_state() {
+        let source = include_str!("render_etf_market.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap();
+        assert!(source.contains("active_rank_movement_for(&entry.security, now)"));
+        assert!(!source.contains("period_rank::RankMovement"));
+        assert!(!source.contains("Unchanged"));
+        assert!(!source.contains("movement.indicator"));
+    }
 }
