@@ -1,5 +1,7 @@
 pub mod api;
 pub mod app;
+#[cfg(test)]
+pub mod audit;
 pub mod bar_aggregator;
 pub mod client;
 pub mod config;
