@@ -3,13 +3,14 @@
 //! Phase 4.2.1: Contracts & State Model (state, contracts, registry).
 //! Phase 4.2.2: Request Lifecycle (queue, executor trait, transitions).
 
+pub mod resubscription_planner;
 pub mod subscription_contract;
 pub mod subscription_executor;
 pub mod subscription_queue;
 pub mod subscription_registry;
 pub mod subscription_state;
 
-pub use subscription_contract::{SubscriptionHandle, SubscriptionId, SubscriptionRequest};
+pub use resubscription_planner::{ResubscriptionPlan, ResubscriptionPlanner, SubscriptionSnapshot};
 pub use subscription_executor::{
     NoopSubscriptionExecutor, SubscriptionExecutor, SubscriptionOutcome,
 };
