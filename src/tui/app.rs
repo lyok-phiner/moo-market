@@ -23,6 +23,7 @@ use super::{
         WatchlistMutationOutcome,
     },
 };
+use crate::app::opend_lifecycle::OpenDLifecycle;
 use crate::app::runtime::RSPipelineRuntime;
 use crossterm::event::{self, Event};
 use ratatui::{backend::Backend, Terminal};
@@ -151,6 +152,8 @@ pub struct App {
     pub selected_industry_code: Option<String>,
     /// RS1m pipeline runtime
     pub rs_runtime: RSPipelineRuntime,
+    /// OpenD connection lifecycle (connection + adapter + normalizer)
+    pub opend: OpenDLifecycle,
     pub page: TuiPage,
 
     pub stock_detail: Option<StockDetailPageState>,
@@ -172,6 +175,16 @@ impl App {
     /// Stop the RS pipeline and clear all session data.
     pub fn rs_reset(&mut self) {
         self.rs_runtime.reset();
+    }
+
+    /// Initialize OpenD lifecycle with config.
+    pub fn opend_init(&mut self, config: crate::MooConfig) {
+        self.opend.init(config);
+    }
+
+    /// Shut down OpenD connection and release resources.
+    pub fn opend_shutdown(&mut self) {
+        self.opend.shutdown();
     }
     /// Populate core symbol list from daemon diagnostics.
     /// Retains existing quote views for symbols that remain configured.

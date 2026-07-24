@@ -1,3 +1,4 @@
+use crate::app::opend_lifecycle::OpenDLifecycle;
 use crate::app::runtime::RSPipelineRuntime;
 use crate::tui::app::{App, ScreenState};
 use crate::tui::data_integrity::DataIntegrity;
@@ -97,6 +98,7 @@ impl App {
             etf_market: crate::tui::etf_market::EtfMarketState::default(),
             selected_industry_code: None,
             rs_runtime: RSPipelineRuntime::new(),
+            opend: OpenDLifecycle::new(),
             page: TuiPage::Dashboard,
             stock_detail: None,
             stock_detail_generation: 0,
