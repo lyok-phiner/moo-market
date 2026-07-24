@@ -39,9 +39,35 @@ pub fn etf_industry_name(ticker: &str) -> Option<&'static str> {
         .map(|(_, name)| *name)
 }
 
+/// Existing application ETF membership view over the domain-owned ETF25 list.
+/// `moo_domain::ETF25` is the single source of truth; QQQ is index 0 and the
+/// existing sector ETF membership universe occupies indices 1..=25.
 pub const APPROVED_ETF_CODES: [&str; 25] = [
-    "IGV", "SOXX", "CIBR", "SKYY", "FDN", "XBI", "IHI", "KBE", "KRE", "KIE", "XHB", "XRT", "IYT",
-    "ITA", "XOP", "OIH", "GDX", "XME", "TAN", "ICLN", "PAVE", "MOO", "VNQ", "SRVR", "JETS",
+    moo_domain::ETF25[1],
+    moo_domain::ETF25[2],
+    moo_domain::ETF25[3],
+    moo_domain::ETF25[4],
+    moo_domain::ETF25[5],
+    moo_domain::ETF25[6],
+    moo_domain::ETF25[7],
+    moo_domain::ETF25[8],
+    moo_domain::ETF25[9],
+    moo_domain::ETF25[10],
+    moo_domain::ETF25[11],
+    moo_domain::ETF25[12],
+    moo_domain::ETF25[13],
+    moo_domain::ETF25[14],
+    moo_domain::ETF25[15],
+    moo_domain::ETF25[16],
+    moo_domain::ETF25[17],
+    moo_domain::ETF25[18],
+    moo_domain::ETF25[19],
+    moo_domain::ETF25[20],
+    moo_domain::ETF25[21],
+    moo_domain::ETF25[22],
+    moo_domain::ETF25[23],
+    moo_domain::ETF25[24],
+    moo_domain::ETF25[25],
 ];
 
 pub fn approved_etf_manifest() -> Vec<Security> {
