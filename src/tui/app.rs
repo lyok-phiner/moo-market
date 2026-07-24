@@ -23,6 +23,7 @@ use super::{
         WatchlistMutationOutcome,
     },
 };
+use crate::app::runtime::RSPipelineRuntime;
 use crossterm::event::{self, Event};
 use ratatui::{backend::Backend, Terminal};
 use std::time::{Duration, Instant};
@@ -148,6 +149,8 @@ pub struct App {
     us_industry_monitor: IndustryMonitorWorkflow,
     pub etf_market: EtfMarketState,
     pub selected_industry_code: Option<String>,
+    /// RS1m pipeline runtime
+    pub rs_runtime: RSPipelineRuntime,
     pub page: TuiPage,
 
     pub stock_detail: Option<StockDetailPageState>,
@@ -161,6 +164,14 @@ impl App {
     }
     pub fn selected_etf_index(&self) -> Option<usize> {
         self.etf_market.selected_index()
+    }
+    /// Start or restart the RS pipeline with a new session.
+    pub fn rs_start_session(&mut self, session_id: moo_domain::SessionId) {
+        self.rs_runtime.start_session(session_id);
+    }
+    /// Stop the RS pipeline and clear all session data.
+    pub fn rs_reset(&mut self) {
+        self.rs_runtime.reset();
     }
     /// Populate core symbol list from daemon diagnostics.
     /// Retains existing quote views for symbols that remain configured.

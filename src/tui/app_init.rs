@@ -1,3 +1,4 @@
+use crate::app::runtime::RSPipelineRuntime;
 use crate::tui::app::{App, ScreenState};
 use crate::tui::data_integrity::DataIntegrity;
 use crate::tui::ipc::TuiIpcClient;
@@ -95,6 +96,7 @@ impl App {
             us_industry_monitor: IndustryMonitorWorkflow::default(),
             etf_market: crate::tui::etf_market::EtfMarketState::default(),
             selected_industry_code: None,
+            rs_runtime: RSPipelineRuntime::new(),
             page: TuiPage::Dashboard,
             stock_detail: None,
             stock_detail_generation: 0,
