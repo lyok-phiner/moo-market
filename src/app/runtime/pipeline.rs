@@ -102,6 +102,17 @@ impl RSPipelineRuntime {
         Some(result.sample)
     }
 
+    /// Store a computed RS1mSample in RSStore.
+    /// Does NOT recompute or update TUI.
+    pub fn store_rs_sample(
+        &mut self,
+        tracked: Symbol,
+        minute: MinuteIndex,
+        sample: RS1mSample,
+    ) -> moo_domain::InsertOutcome {
+        self.rs_store.insert_sample(tracked, minute, sample)
+    }
+
     /// Register a tracked symbol with its resolved benchmark.
     pub fn add_tracked_symbol(&mut self, tracked: Symbol, benchmark: Symbol) {
         self.tracked_symbols.push((tracked, benchmark));
