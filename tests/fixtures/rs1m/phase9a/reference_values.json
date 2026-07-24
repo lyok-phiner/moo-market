@@ -1,0 +1,53 @@
+{
+  "formula": "(tracked_close/tracked_open - 1) - (benchmark_close/benchmark_open - 1)",
+  "cases": [
+    {
+      "name": "A_rising",
+      "tracked_open": 100,
+      "tracked_close": 101,
+      "benchmark_open": 200,
+      "benchmark_close": 201,
+      "expected": 0.005
+    },
+    {
+      "name": "B_outperformance",
+      "tracked_open": 100,
+      "tracked_close": 101,
+      "benchmark_open": 200,
+      "benchmark_close": 201,
+      "expected": 0.005
+    },
+    {
+      "name": "C_underperformance",
+      "tracked_open": 100,
+      "tracked_close": 99.7,
+      "benchmark_open": 200,
+      "benchmark_close": 198.4,
+      "expected": 0.005
+    },
+    {
+      "name": "D_equal",
+      "tracked_open": 100,
+      "tracked_close": 101,
+      "benchmark_open": 200,
+      "benchmark_close": 202,
+      "expected": 0.0
+    },
+    {
+      "name": "E_flat_symbol",
+      "tracked_open": 100,
+      "tracked_close": 100,
+      "benchmark_open": 200,
+      "benchmark_close": 201,
+      "expected": -0.005
+    },
+    {
+      "name": "F_flat_benchmark",
+      "tracked_open": 100,
+      "tracked_close": 101,
+      "benchmark_open": 200,
+      "benchmark_close": 200,
+      "expected": 0.01
+    }
+  ]
+}

@@ -31,5 +31,13 @@ path = "ipc/heartbeat_event_v1.json"
 format = "json"
 category = "fixture"
 owner_test = "ipc_contract_governance_tests::event_schema_fixtures_remain_stable"
+
+[[entries]]
+path = "rs1m/phase9a/reference_values.json"
+generator = "scripts/validation/rs1m_reference_oracle.py"
+format = "json"
+category = "acceptance"
+owner_test = "rs1m_phase9a_acceptance"
+purpose = "RS1m reference oracle output for Phase 9.A functional correctness acceptance."
 purpose = "Protocol v1 heartbeat event compatibility fixture."
 external_dependencies = []

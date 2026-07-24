@@ -228,6 +228,10 @@ path = "tests/market_breadth_color_scaling_tests.rs"
 category = "Performance"
 
 [[targets]]
+path = "tests/rs1m_phase9a_acceptance.rs"
+category = "Unit"
+
+[[targets]]
 path = "tests/subscription_lifecycle_tests.rs"
 category = "Unit"
 
