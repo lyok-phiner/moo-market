@@ -322,10 +322,12 @@ fn render_visible_group_tabs(frame: &mut Frame<'_>, app: &App, area: Rect) {
         if used.saturating_add(width) > viewport {
             break;
         }
-        let style = if selected && focused {
+        let style = if active {
+            // Active group uses accent/bold text only; keep the terminal
+            // background unchanged while preserving the existing spacing.
+            app.theme().selection_style(SelectionRole::Marker)
+        } else if selected && focused {
             app.theme().selection_style(SelectionRole::AccentRow)
-        } else if active {
-            app.theme().selection_style(SelectionRole::Row)
         } else {
             app.theme().text_style(TextRole::Secondary)
         };
