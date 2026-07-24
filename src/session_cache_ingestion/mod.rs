@@ -5,4 +5,4 @@
 //! intraday minute history.
 
 pub mod session_ingestion;
-pub use session_ingestion::IngestionOutcome;
+pub use session_ingestion::{ingest_completed_bar, IngestionOutcome};

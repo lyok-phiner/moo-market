@@ -1,0 +1,7 @@
+//! RS1m Phase 7.1 — End-to-End Runtime Integration.
+//!
+//! Connects the complete runtime pipeline from market data ingestion
+//! through RS rendering. Single application runtime drives the full pipeline.
+
+pub mod pipeline;
+pub use pipeline::RSPipelineRuntime;

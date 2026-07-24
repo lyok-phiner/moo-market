@@ -1,4 +1,5 @@
 pub mod api;
+pub mod app;
 pub mod bar_aggregator;
 pub mod client;
 pub mod config;
