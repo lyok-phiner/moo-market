@@ -50,7 +50,6 @@ impact = "daemon foundation; no IPC, TUI, OpenD, persistence, or runtime policy 
 name = "moo-config-persistence"
 path = "crates/moo-config-persistence"
 owner = "configuration maintainers"
-responsibility = "relative-strength benchmark assignment persistence adapter"
 allowed_dependencies = ["moo-persistence-foundation"]
 public_surface = "configuration persistence remains available through moo::config"
 impact = "configuration adapter; no daemon, IPC, TUI, OpenD, or market-data dependencies"
@@ -234,7 +233,7 @@ forbidden_dependencies = ["opend", "proto", "transport", "tui", "ratatui", "cros
 
 [[modules]]
 name = "tui_application"
-path = "src/tui except render*.rs and relative_strength/**"
+path = "src/tui/**"
 layer = "presentation"
 owner = "TUI application maintainers"
 responsibility = "presentation state, user actions, IPC workflows, and bounded diagnostics"
@@ -243,10 +242,10 @@ forbidden_dependencies = ["daemon_internals", "opend", "proto", "transport"]
 
 [[modules]]
 name = "tui_feature_domain"
-path = "src/tui/relative_strength/**"
+path = "src/tui/**"
 layer = "presentation"
-owner = "relative-strength feature maintainers"
-responsibility = "TUI-owned relative-strength ingestion/calculation policy"
+owner = "TUI application maintainers"
+responsibility = "generic feature presentation workflows"
 allowed_dependencies = ["api_types", "ipc_contract", "foundation"]
 forbidden_dependencies = ["daemon", "opend", "proto", "transport", "renderers"]
 
@@ -283,7 +282,7 @@ allowed_modules = ["daemon"]
 [[external_dependencies]]
 name = "moo-config-persistence"
 owner = "configuration maintainers"
-purpose = "relative-strength benchmark assignment persistence adapter"
+purpose = "generic configuration persistence primitives"
 allowed_modules = ["config", "tui", "bin"]
 
 [[external_dependencies]]
@@ -372,9 +371,9 @@ allowed_modules = ["config", "tests"]
 
 [[external_dependencies]]
 name = "sha1"
-owner = "relative-strength maintainers"
-purpose = "stable benchmark/request payload identity"
-allowed_modules = ["tui_feature_domain"]
+owner = "shared infrastructure maintainers"
+purpose = "stable identifiers and checksums"
+allowed_modules = ["config", "ipc", "tests"]
 
 [[external_dependencies]]
 name = "thiserror"

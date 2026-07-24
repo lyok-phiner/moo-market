@@ -275,11 +275,6 @@ command = "cargo test --test architecture_modernization_roadmap_tests --locked"
 required = true
 
 [[gates]]
-name = "relative_strength_benchmark_modularization"
-command = "cargo test --test relative_strength_benchmark_modularization_tests --locked"
-required = true
-
-[[gates]]
 name = "ipc_handlers_modularization"
 command = "cargo test --test ipc_handlers_modularization_tests --locked"
 required = true

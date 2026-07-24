@@ -3,7 +3,6 @@ use crate::tui::{
     data_integrity::DataIntegritySnapshot,
     model::{DetailScroll, LoadedViewModel, MainPanelFocus, WatchlistFocus},
     price_flash::PriceFlashDirection,
-    relative_strength::{BenchmarkSource, BenchmarkValidationStatus, ResolvedBenchmark},
     theme::TuiTheme,
 };
 use std::time::Instant;
@@ -20,63 +19,14 @@ impl App {
         self.price_flash.direction_for(symbol, now)
     }
 
-    /// Resolve the Watchlist benchmark from the authoritative RS configuration.
-    /// The renderer receives only this derived value and never reads persistence
-    /// or configuration sources directly.
+    #[allow(dead_code)]
     pub(crate) fn runtime_app_id(&self) -> u64 {
         self.app_id
     }
 
+    #[allow(dead_code)]
     pub(crate) fn runtime_session_id(&self) -> u64 {
         self.live_session_generation
-    }
-
-    pub(crate) fn relative_strength_feature_state_id(&self) -> u64 {
-        self.relative_strength.feature_state_id()
-    }
-
-    pub(crate) fn engine_id_for_subject(&self, subject: &crate::Security) -> u64 {
-        self.relative_strength.engine_id_for_subject(subject)
-    }
-
-    pub(crate) fn engine_benchmark_for_subject(&self, subject: &crate::Security) -> Option<String> {
-        self.relative_strength
-            .engine_benchmark_for_subject(subject)
-            .map(crate::api::helpers::format_symbol)
-    }
-
-    pub fn watchlist_benchmark(&self, subject: &crate::Security) -> Option<ResolvedBenchmark> {
-        let config = self.benchmark_config.as_ref().cloned().unwrap_or_default();
-        let subject_key = crate::tui::relative_strength::security_key(subject);
-        match &self.benchmark_validation_status {
-            BenchmarkValidationStatus::Invalid { errors, .. }
-                if errors.iter().any(|error| error.subject_key == subject_key) =>
-            {
-                return None;
-            }
-            BenchmarkValidationStatus::WaitingForMembership { .. }
-                if config.overrides.contains_key(&subject_key) =>
-            {
-                return None;
-            }
-            _ => {}
-        }
-        let (benchmark, source) = config.resolve(subject);
-        Some(ResolvedBenchmark {
-            subject: subject.clone(),
-            benchmark,
-            source,
-        })
-    }
-
-    pub fn watchlist_benchmark_style(&self, source: BenchmarkSource) -> ratatui::style::Style {
-        match source {
-            BenchmarkSource::Default => self.theme().text_style(crate::tui::theme::TextRole::Muted),
-            BenchmarkSource::Explicit => self
-                .theme()
-                .text_style(crate::tui::theme::TextRole::Primary)
-                .add_modifier(ratatui::style::Modifier::BOLD),
-        }
     }
 
     pub fn main_panel_focus(&self) -> MainPanelFocus {

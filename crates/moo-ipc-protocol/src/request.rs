@@ -49,10 +49,6 @@ pub enum IpcRequest {
         period: KlinePeriod,
         limit: usize,
     },
-    EnsureRelativeStrengthK1m {
-        request_id: Option<u64>,
-        securities: Vec<Security>,
-    },
     GetTimelineView {
         request_id: Option<u64>,
         symbol: Security,

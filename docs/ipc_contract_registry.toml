@@ -73,12 +73,6 @@ kind = "query"
 event_relationship = false
 
 [[requests]]
-name = "EnsureRelativeStrengthK1m"
-owner = "client"
-kind = "mutation"
-event_relationship = true
-
-[[requests]]
 name = "GetTimelineView"
 owner = "client"
 kind = "query"
@@ -310,16 +304,6 @@ owner = "daemon"
 kind = "success"
 
 [[responses]]
-name = "KlineHistory"
-owner = "daemon"
-kind = "success"
-
-[[responses]]
-name = "KlineHistoryError"
-owner = "daemon"
-kind = "error"
-
-[[responses]]
 name = "TimelineView"
 owner = "daemon"
 kind = "success"
@@ -470,13 +454,6 @@ replay = "none"
 
 [[events]]
 name = "CandlesViewUpdated"
-owner = "daemon"
-delivery = "best_effort"
-persistence = "none"
-replay = "none"
-
-[[events]]
-name = "KlineUpdated"
 owner = "daemon"
 delivery = "best_effort"
 persistence = "none"

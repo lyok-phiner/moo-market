@@ -58,7 +58,6 @@ CPU and RSS depend on terminal size, symbol count, market traffic, and allocator
 
 ## Hot path ownership
 
-The registry assigns review ownership for renderer, market-data processing, ranking, industry, relative-strength, and IPC serialization paths. Changes must identify affected modules and inspect allocation, clone/copy, sort complexity, lock duration, queue pressure, and cache reuse.
 
 ## Allocation and clone review
 

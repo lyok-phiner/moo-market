@@ -27,13 +27,6 @@ pub enum Action {
     OpenPicker,
     PickerApply,
     PickerCancel,
-    OpenBenchmarkPicker,
-    BenchmarkPickerApply,
-    BenchmarkPickerCancel,
-    BenchmarkPickerSearch,
-    BenchmarkPickerChar(char),
-    BenchmarkPickerBackspace,
-    BenchmarkPickerClear,
     ToggleHelp,
     ToggleDiagnostics,
 
@@ -52,13 +45,12 @@ pub fn map_key_event(
     help_open: bool,
     manual_add_open: bool,
 ) -> Option<Action> {
-    map_key_event_with_benchmark_picker(event, picker_open, false, help_open, manual_add_open)
+    map_key_event_inner(event, picker_open, help_open, manual_add_open)
 }
 
-pub fn map_key_event_with_benchmark_picker(
+fn map_key_event_inner(
     event: KeyEvent,
     picker_open: bool,
-    benchmark_picker_open: bool,
     help_open: bool,
     manual_add_open: bool,
 ) -> Option<Action> {
@@ -87,23 +79,6 @@ pub fn map_key_event_with_benchmark_picker(
             _ => None,
         };
     }
-    if benchmark_picker_open {
-        return match event.code {
-            KeyCode::Char('/') => Some(Action::BenchmarkPickerSearch),
-            KeyCode::Enter => Some(Action::BenchmarkPickerApply),
-            KeyCode::Esc => Some(Action::BenchmarkPickerCancel),
-            KeyCode::Backspace => Some(Action::BenchmarkPickerBackspace),
-            KeyCode::Char('u') if event.modifiers.contains(KeyModifiers::CONTROL) => {
-                Some(Action::BenchmarkPickerClear)
-            }
-            KeyCode::Up | KeyCode::Char('k') => Some(Action::MoveUp),
-            KeyCode::Down | KeyCode::Char('j') => Some(Action::MoveDown),
-            KeyCode::Home => Some(Action::MoveFirst),
-            KeyCode::End => Some(Action::MoveLast),
-            KeyCode::Char(ch) => Some(Action::BenchmarkPickerChar(ch)),
-            _ => None,
-        };
-    }
     if picker_open {
         return match event.code {
             KeyCode::Enter => Some(Action::PickerApply),
@@ -128,7 +103,6 @@ pub fn map_key_event_with_benchmark_picker(
         (KeyCode::Char('s'), _) => Some(Action::ToggleStatus),
         (KeyCode::Char('d'), _) => Some(Action::ToggleDetail),
         (KeyCode::Char('g'), _) => Some(Action::OpenPicker),
-        (KeyCode::Char('b'), _) => Some(Action::OpenBenchmarkPicker),
         (KeyCode::Char('w'), _) => Some(Action::FocusWatchlistPanel),
         (KeyCode::Char('m'), _) => Some(Action::FocusRankPanel),
         (KeyCode::Char('z'), _) => Some(Action::AddSelectedSymbolToWatchlist),
@@ -219,56 +193,6 @@ mod tests {
             Some(Action::ManualAddSubmit)
         );
     }
-    #[test]
-    fn benchmark_shortcut_maps_in_normal_mode() {
-        assert_eq!(
-            map_key_event(press(KeyCode::Char('b')), false, false, false),
-            Some(Action::OpenBenchmarkPicker)
-        );
-    }
-
-    #[test]
-    fn benchmark_picker_owns_input_precedence() {
-        assert_eq!(
-            map_key_event_with_benchmark_picker(
-                press(KeyCode::Char('/')),
-                false,
-                true,
-                false,
-                false
-            ),
-            Some(Action::BenchmarkPickerSearch)
-        );
-        assert_eq!(
-            map_key_event_with_benchmark_picker(
-                press(KeyCode::Char('s')),
-                false,
-                true,
-                false,
-                false
-            ),
-            Some(Action::BenchmarkPickerChar('s'))
-        );
-        assert_eq!(
-            map_key_event_with_benchmark_picker(
-                press(KeyCode::Backspace),
-                false,
-                true,
-                false,
-                false
-            ),
-            Some(Action::BenchmarkPickerBackspace)
-        );
-        assert_eq!(
-            map_key_event_with_benchmark_picker(press(KeyCode::Enter), false, true, false, false),
-            Some(Action::BenchmarkPickerApply)
-        );
-        assert_eq!(
-            map_key_event_with_benchmark_picker(press(KeyCode::Esc), false, true, false, false),
-            Some(Action::BenchmarkPickerCancel)
-        );
-    }
-
     #[test]
     fn picker_and_help_precedence_remains() {
         assert_eq!(

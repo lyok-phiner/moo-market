@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use crate::{Market, MooError, Security};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -19,28 +17,7 @@ pub struct AppConfig {
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
-pub struct IndicatorsConfig {
-    #[serde(default)]
-    pub relative_strength: RelativeStrengthIndicatorConfig,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct RelativeStrengthIndicatorConfig {
-    #[serde(default = "default_rs_benchmark")]
-    pub benchmark: String,
-    /// Optional explicit per-subject benchmark overrides.
-    /// TOML: [indicators.relative_strength.benchmark_overrides]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub benchmark_overrides: Option<BTreeMap<String, String>>,
-}
-impl Default for RelativeStrengthIndicatorConfig {
-    fn default() -> Self {
-        Self {
-            benchmark: default_rs_benchmark(),
-            benchmark_overrides: None,
-        }
-    }
-}
+pub struct IndicatorsConfig {}
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct TuiConfig {
@@ -101,9 +78,6 @@ impl Default for DaemonConfig {
             log_level: default_log_level(),
         }
     }
-}
-fn default_rs_benchmark() -> String {
-    "US.QQQ".to_string()
 }
 fn default_core_symbols() -> Vec<String> {
     DEFAULT_CORE_SYMBOLS
@@ -167,7 +141,6 @@ pub struct AppConfigOverrides {
     pub request_timeout_ms: Option<String>,
     pub log_level: Option<String>,
     pub core_symbols: Option<String>,
-    pub rs_benchmark: Option<String>,
 }
 impl AppConfigOverrides {
     fn from_env() -> Self {
@@ -183,7 +156,6 @@ impl AppConfigOverrides {
                 .or_else(|_| std::env::var("RUST_LOG"))
                 .ok(),
             core_symbols: std::env::var("MOO_CORE_SYMBOLS").ok(),
-            rs_benchmark: std::env::var("MOO_RS_BENCHMARK").ok(),
         }
     }
 }
@@ -281,9 +253,6 @@ fn apply_overrides(config: &mut AppConfig, values: AppConfigOverrides) -> Result
             .map(ToOwned::to_owned)
             .collect();
     }
-    if let Some(value) = values.rs_benchmark {
-        config.indicators.relative_strength.benchmark = value;
-    }
     Ok(())
 }
 impl AppConfig {
@@ -299,16 +268,6 @@ impl AppConfig {
             ));
         }
         parse_core_symbols(self.market_data.core_symbols.iter().map(String::as_str))?;
-        parse_market_qualified_security(
-            &self.indicators.relative_strength.benchmark,
-            "relative-strength benchmark",
-        )?;
-        if let Some(overrides) = &self.indicators.relative_strength.benchmark_overrides {
-            for (subject, benchmark) in overrides {
-                parse_market_qualified_security(subject, "relative-strength benchmark subject")?;
-                parse_market_qualified_security(benchmark, "relative-strength benchmark override")?;
-            }
-        }
         if self.daemon.opend_port == 0 {
             return Err(MooError::InvalidConfig(
                 "opend_port must be non-zero".into(),
@@ -343,40 +302,6 @@ impl AppConfig {
     pub fn core_symbols_securities(&self) -> Vec<Security> {
         parse_core_symbols(self.market_data.core_symbols.iter().map(String::as_str))
             .expect("validated AppConfig contains valid core symbols")
-    }
-    pub fn rs_benchmark_security(&self) -> Security {
-        parse_market_qualified_security(
-            &self.indicators.relative_strength.benchmark,
-            "relative-strength benchmark",
-        )
-        .expect("validated AppConfig contains valid RS benchmark")
-    }
-
-    pub fn rs_benchmark_overrides(&self) -> BTreeMap<Security, Security> {
-        self.indicators
-            .relative_strength
-            .benchmark_overrides
-            .as_ref()
-            .map(|overrides| {
-                overrides
-                    .iter()
-                    .map(|(subject, benchmark)| {
-                        (
-                            parse_market_qualified_security(
-                                subject,
-                                "relative-strength benchmark subject",
-                            )
-                            .expect("validated AppConfig contains valid RS benchmark subject"),
-                            parse_market_qualified_security(
-                                benchmark,
-                                "relative-strength benchmark override",
-                            )
-                            .expect("validated AppConfig contains valid RS benchmark override"),
-                        )
-                    })
-                    .collect()
-            })
-            .unwrap_or_default()
     }
 }
 fn parse_market_qualified_security(entry: &str, field: &str) -> Result<Security, MooError> {

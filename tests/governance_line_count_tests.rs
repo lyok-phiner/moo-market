@@ -18,7 +18,6 @@ const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[
     ("src/tui/ipc_live.rs", 457),
     ("src/tui/app_live.rs", 650), // Diagnostics pipeline instrumentation
     ("src/api/types.rs", 450),
-    ("src/tui/relative_strength/ingestion.rs", 620),
 ];
 
 fn repo_root() -> PathBuf {

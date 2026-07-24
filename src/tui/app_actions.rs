@@ -5,9 +5,6 @@ use crate::tui::model::TuiPage;
 
 impl App {
     pub fn apply(&mut self, action: Action) -> bool {
-        if self.benchmark_picker_open() {
-            return self.apply_benchmark_picker_action(action);
-        }
         if self.page == TuiPage::StockDetail {
             if matches!(action, Action::Quit | Action::Back) {
                 self.restore_stock_detail_origin();
@@ -27,8 +24,7 @@ impl App {
 
         match action {
             Action::ToggleDiagnostics => {
-                self.show_rs_inspector = !self.show_rs_inspector;
-                let enabled = crate::tui::diagnostics::toggle();
+                let enabled = false;
                 self.publish_status(
                     UiMessageSeverity::Info,
                     UiMessageSource::System,
@@ -176,13 +172,6 @@ impl App {
             | Action::OpenPicker
             | Action::PickerApply
             | Action::PickerCancel
-            | Action::OpenBenchmarkPicker
-            | Action::BenchmarkPickerApply
-            | Action::BenchmarkPickerCancel
-            | Action::BenchmarkPickerSearch
-            | Action::BenchmarkPickerChar(_)
-            | Action::BenchmarkPickerBackspace
-            | Action::BenchmarkPickerClear
             | Action::BeginManualAdd
             | Action::ManualAddChar(_)
             | Action::ManualAddBackspace

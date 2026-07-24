@@ -42,17 +42,11 @@ pub enum FeedLeaseOwner {
     Session(SubscriberId),
     CoreSymbols,
     EtfRemoteGroup,
-    RelativeStrength,
-    RelativeStrengthSession(SubscriberId),
 }
 
 impl FeedLeaseOwner {
     pub fn session(subscriber: SubscriberId) -> Self {
         Self::Session(subscriber)
-    }
-
-    pub fn relative_strength_session(subscriber: SubscriberId) -> Self {
-        Self::RelativeStrengthSession(subscriber)
     }
 }
 

@@ -223,16 +223,8 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let mut app = App::with_benchmark_timeout(
         client,
-        app_config.rs_benchmark_security(),
         std::time::Duration::from_millis(app_config.daemon.request_timeout_ms),
     );
-    let mut indicator = app_config.indicators.relative_strength.clone();
-    if let Ok(Some(overrides)) = moo::config::rs_benchmark_persistence::load(
-        &moo::config::rs_benchmark_persistence::resolve_path(),
-    ) {
-        indicator.benchmark_overrides = Some(overrides);
-    }
-    app.set_benchmark_config_from_indicator(&indicator);
 
     // Determine CLI group override
     let cli_group_override: Option<Option<String>> =

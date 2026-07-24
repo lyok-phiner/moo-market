@@ -8,7 +8,6 @@ pub use moo_domain::{
     WatchlistMarketDataView, WatchlistModifyOperation, WatchlistMutationFence, WatchlistSnapshot,
     WatchlistView,
 };
-pub use moo_ipc_protocol::{KlineCandleView, KlineHistoryResult, KlineHistoryStatus};
 pub use moo_rate_limit::RateLimitStatus;
 pub use moo_service_contracts::{FeedOwnership, RefreshWatchlistDiff};
 
@@ -136,7 +135,6 @@ pub enum IpcEvent {
     OrderBookViewUpdated(OrderBookView),
     TickerViewUpdated(TickerView),
     CandlesViewUpdated(CandlesView),
-    KlineUpdated { candle: KlineCandleView },
     TimelineViewUpdated(TimelineView),
     Heartbeat { unix_ms: i64 },
 }

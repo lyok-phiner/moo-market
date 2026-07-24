@@ -626,7 +626,7 @@ fn tui_does_not_compute_local_indicators_or_rankings() {
 }
 
 #[test]
-fn renderer_does_not_mutate_relative_strength_engine() {
+fn renderers_do_not_mutate_removed_feature_state() {
     let render_sources = [
         "src/tui/render.rs",
         "src/tui/render_helpers.rs",
@@ -638,39 +638,6 @@ fn renderer_does_not_mutate_relative_strength_engine() {
         assert!(!text.contains("ingest_history"), "{source}");
         assert!(!text.contains("ingest_update"), "{source}");
         assert!(!text.contains("kline_view_to_minute_candle"), "{source}");
-    }
-}
-
-#[test]
-fn tui_relative_strength_ingestion_has_no_opend_dependency() {
-    let text = std::fs::read_to_string("src/tui/relative_strength/ingestion.rs").unwrap();
-    assert!(!text.contains("crate::opend"));
-    assert!(text.contains("kline_view_to_minute_candle"));
-}
-
-#[test]
-fn rs_graph_visualization_is_absent() {
-    let forbidden = [
-        "src/tui/render_rs_chart.rs",
-        "src/tui/relative_strength/rs_braille.rs",
-        "src/tui/relative_strength/rs_chart.rs",
-        "src/tui/relative_strength/rs_scale.rs",
-        "src/tui/relative_strength/rs_time_axis.rs",
-    ];
-    for path in forbidden {
-        assert!(
-            !repo_root().join(path).exists(),
-            "{path} must remain removed"
-        );
-    }
-    let source = read(&repo_root().join("src/tui/render.rs"));
-    for token in [
-        "render_rs_chart",
-        "RsAreaChartModel",
-        "BrailleCell",
-        "RS_Y_SCALE_LEVELS_PP",
-    ] {
-        assert!(!source.contains(token), "render.rs contains {token}");
     }
 }
 

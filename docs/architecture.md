@@ -4,11 +4,6 @@
 
 Production Rust code, Cargo metadata, examples, tests, configuration, and developer documentation live under `code/`. Phase reports live in the project-root `reports/` directory. Runtime probes under `examples/` are diagnostic clients and are not production dependencies.
 
-## Relative-strength benchmark
-
-Relative strength is measured from the official regular-session open: symbol return minus benchmark return, with RS equal to zero at the opening baseline. The default benchmark is the full security `US.QQQ`, configurable through `[indicators.relative_strength].benchmark` or `MOO_RS_BENCHMARK`. Optional per-subject overrides are configured under `[indicators.relative_strength.benchmark_overrides]`; each active Watchlist subject resolves to its explicit benchmark or the default. Missing assigned benchmark open or price data yields pending/None for dependent subjects only; the runtime never silently substitutes another benchmark.
-
-Daemon K_1M cache readiness is explicit rather than non-empty-based. A reusable series must be normalized, ordered, keyed to the requested full Security, contain a positive finite opening boundary (09:30 or OpenD end-labeled 09:31), and be fresh for an active US session. Inactive-session reuse additionally requires a recognized full-day 16:00 or half-day 13:00 completion boundary. Prior-session-only data is rejected during an active new session; valid current-session partial history is reusable after its opening boundary exists. Halted and unknown/unavailable state fail closed in explicit Eastern boundary buckets: a conservative opening-auction window from 09:25:00 through 09:29:59, regular session from 09:30:00 through 15:59:59, and a closing-auction/state-delivery grace window from 16:00:00 through 16:05:00 inclusive. They require current-date cache throughout those buckets; structurally completed history may be reused afterward. Explicit OpenD Regular/Auction remains active even outside the fallback clock window, while explicit Closed/AfterHours/PreMarket overrides the clock fallback as authoritative inactive state. RS ingestion independently requires symbol and benchmark histories to share the same trading date.
 
 ## Module responsibilities
 
@@ -73,8 +68,6 @@ Feed leases are keyed by symbol/feed and typed owner:
 ```text
 FeedLeaseOwner::Session(SubscriberId)
 FeedLeaseOwner::CoreSymbols
-FeedLeaseOwner::RelativeStrength
-FeedLeaseOwner::RelativeStrengthSession(SubscriberId)
 ```
 
 `FeedLeaseTable` is the sole effective feed-ownership authority. Multiple owners of the same full Security/feed key share one effective upstream subscription; different feed types remain distinct. Releasing a session removes only that session's ownership. Core symbols are neither Watchlist membership nor detail ownership.

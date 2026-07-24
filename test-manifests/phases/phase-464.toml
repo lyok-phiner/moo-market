@@ -1,7 +1,0 @@
-name = "qqq-response-cache-lifecycle"
-tier = "integration"
-changed = ["src/tui/app_live.rs", "src/tui/relative_strength/benchmark.rs"]
-tests = ["tui_live_lifecycle_tests", "tui_architecture_tests", "tui_live_refresh_tests"]
-live_profile = "benchmark-history-qqq-response"
-full_regression_required = false
-reason = "Proves one complete QQQ response/cache lifecycle from the daemon's KlineHistory reply."

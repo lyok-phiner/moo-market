@@ -46,7 +46,6 @@ IPC handlers delegate to these owners and do not recalculate them.
 
 ### TUI feature domain
 
-The relative-strength feature remains a registered TUI feature domain because its engine, benchmark validation, planning, and calculation are currently consumed only by the TUI feature. Its owner modules are `tui/relative_strength/*`; renderer modules only read produced values.
 
 Moving this feature into shared API/daemon ownership is an architecture migration, not an incidental refactor.
 

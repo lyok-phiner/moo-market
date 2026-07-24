@@ -101,11 +101,10 @@ fn shared_formatter_contracts_are_not_reimplemented_outside_formatter_module() {
         for (pattern, contract) in forbidden {
             let distinct_contract_exception = path.ends_with("render_industry_detail.rs")
                 && pattern == "format!(\"{value:.2}\")"
-                || path.ends_with("render_rs_windows.rs")
-                    && matches!(
-                        pattern,
-                        "format!(\"{value:.2}\")" | "format!(\"{value:+.2}\")"
-                    );
+                && matches!(
+                    pattern,
+                    "format!(\"{value:.2}\")" | "format!(\"{value:+.2}\")"
+                );
             assert!(
                 distinct_contract_exception || !source.contains(pattern),
                 "{} reimplements {contract} with {pattern:?}; use src/tui/formatter.rs",

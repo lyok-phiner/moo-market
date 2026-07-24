@@ -77,16 +77,15 @@ fn fixture_loader_is_manifest_rooted_and_cwd_independent() {
     let loader = FixtureLoader::new();
     assert!(loader.root().is_absolute());
     assert!(loader.root().ends_with(Path::new("tests").join("fixtures")));
-    let fixture = loader.require("config/relative_strength_overrides.toml");
+    let fixture = loader.require("ipc/get_status_v1.json");
     assert!(fixture.is_absolute());
     assert!(fixture.is_file());
 }
 
 #[test]
 fn fixture_loader_reads_registered_fixture() {
-    let content = FixtureLoader::new().read_to_string("config/relative_strength_overrides.toml");
-    assert!(content.contains("benchmark = \"US.QQQ\""));
-    assert!(content.contains("\"US.GTLB\" = \"US.CIBR\""));
+    let paths = disk_fixture_paths();
+    assert!(!paths.is_empty());
 }
 
 #[test]

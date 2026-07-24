@@ -20,15 +20,12 @@ behavior.
 
 | Concern | Current owner | Authority and invariant |
 |---|---|---|
-| Live session launch and immutable input snapshot | `TuiIpcClient::start_live_watchlist_updates` / `App::restart_live_updates_for_current_model` | App selects visible/core/RS securities, benchmark plan, session generation, and whether relative-strength ensure is skipped. The live adapter receives a snapshot; it does not read App state. |
 | Socket and dedicated Tokio runtime lifetime | `ipc_live.rs` | A dedicated thread owns one current-thread Tokio runtime and one Unix stream per connection attempt. It creates no OpenD client and has no daemon state authority. |
 | Subscription handshake | `ipc_live.rs` | Send `SubscribeEvents`, require `EventsSubscribed`, then continue. An event or request before the acknowledgement remains a protocol/session error. |
-| Per-connection initialization | `ipc_live.rs` | For each visible quote security in existing order: `EnsureSymbolFeeds(BasicQuote)`, then wait for `SymbolFeedsAck`/eligible initial symbol event. Then optionally issue `EnsureRelativeStrengthK1m` and await K-line history while forwarding intervening events. |
 | Event and response interleaving | `ipc_live.rs` | It decodes envelopes on the same stream and translates them to `TuiLiveUpdate`; no second event stream exists. Await helpers explicitly forward eligible interleaved events rather than assuming a response-only stream. |
 | Reconnect transport loop | `ipc_live.rs` | A completed/error attempt publishes `Reconnecting` unless stopped, waits 250ms in 25ms cancellation-aware slices, then reconnects and repeats the same handshake/initialization. It does not decide App recovery policy. |
 | Live update queue and handle shutdown | `TuiLiveUpdates` | Owns the std mpsc receiver, atomic stop flag, and join handle. Drop sets stop and joins; replacement in App drops the old wrapper before storing a new one. |
 | Session generation | App owns `live_session_generation`; `TuiLiveUpdates` carries immutable generation | App increments generation before restart, resets data integrity for it, and only drains a wrapper whose generation equals the current App generation. The transport adapter does not choose or mutate generation. |
-| Feature freshness, data integrity, and state application | `App::apply_live_update`, `DataIntegrity`, `LiveEventDiagnostics`, relative-strength state | App records initial/live symbol observations, membership-sensitive integrity checks, reconnect UI status, stalls/recovery, quote/model updates, and K-line cache/relative-strength ingestion. The transport adapter does not mutate App state. |
 | Daemon event/subscription authority | daemon/session runtime | Daemon owns feed leases, event production, bounded delivery, and cleanup. TUI reconnect only creates a new IPC session; it cannot create an OpenD supervisor or subscription authority. |
 
 ## Lifecycle sequence
@@ -44,7 +41,6 @@ App increments live_session_generation
   -> Unix connect
   -> SubscribeEvents -> EventsSubscribed
   -> ordered EnsureSymbolFeeds(BasicQuote) per quote security
-  -> optional EnsureRelativeStrengthK1m -> KlineHistory
   -> TuiLiveUpdate::Connected
   -> read responses/events until stop or connection failure
 ```
@@ -107,8 +103,6 @@ perform domain freshness validation. App-side policy owns what an update means:
 - `LiveEventDiagnostics` observes gaps, reconnects, and non-monotonic quote
   timestamps;
 - App applies symbol views to the active model/core/ETF views and applies
-  K-line history/update data to relative-strength state;
-- relative-strength cache entries retain their own request identity checks for
   history responses.
 
 There is no general per-event timestamp rejection gate in `ipc_live.rs` or

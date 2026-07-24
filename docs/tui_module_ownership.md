@@ -36,7 +36,6 @@ This document supplements the permanent state inventory in
 | Persistent live IPC session | `ipc_live.rs`; App lifecycle/application in `app_live.rs` | High: handshake, ensures, event/response interleaving, reconnect, cancellation, diagnostics | Keep as a cohesive persistent-session adapter. Do not reuse one-shot `TuiIpcConnection` here. |
 | One-shot IPC mechanism | private `ipc_connection.rs`; feature facades and `TuiIpcClient` | Medium/high: timeout, response and request-correlation compatibility | Keep transport mechanics private and narrow. Features retain IDs, timeouts, response validation, and App state policy. |
 | Presentation model construction and formatting | `model_build.rs`, `model_format.rs`, `model_types.rs` | Medium: shared types include page, selection, dashboard view, and picker types | Retain DTO-to-presentation conversion below App and above renderers. Plan page-family type extraction only with re-export/renderer inventory. |
-| Feature presentation workflows | `market_breadth.rs`, `period_rank.rs`, `us_industry_monitor.rs`, relative-strength modules, `etf_market.rs` | Medium: refresh/stale/cache semantics are feature-specific | Keep each workflow/cache feature-local and App-written; do not merge into a generic state manager. |
 | Status, freshness, integrity, and flash presentation | `status_arbitration.rs`, `live_diagnostics.rs`, `data_integrity.rs`, `price_flash.rs` | Medium: display correctness depends on bounded lifecycle semantics | Retain separate presentation subsystems with their documented invalidation/expiry policies. |
 | Top-level layout and panel rendering | `render.rs`, private `render_*` panels, `render_helpers.rs`, components/theme | Medium: broad terminal-size/layout regression surface | Retain renderer ownership and panel composition. Extract only a cohesive layout or watchlist panel boundary with fixture and frame-performance evidence. |
 
@@ -53,10 +52,8 @@ worker outcomes, live sessions, and rendering:
   state, and display-only price flash state;
 - worker handles/channels and pending request records;
 - startup, membership, group activation, stock-detail, live-session, and
-  relative-strength generation/fence values;
 - status arbitration, live diagnostics, and data-integrity observations; and
 - schedules/deadlines/in-flight markers for rank, breadth, industry, and
-  relative-strength presentation refreshes.
 
 These fields are not evidence that the TUI owns daemon authority. They are
 presentation copies, UI state, local workflow lifecycle, or the acceptance
@@ -123,7 +120,6 @@ Measured production line counts at audit time use physical lines and exclude
 | `live_diagnostics.rs` | 388 | bounded event observations, health/stall/recovery diagnostics | Medium. Keep together because health derivation and observation lifecycle share invariants. |
 | `watchlist_mutation.rs` | 367 | IDs, typed error classification, exact response validation, serialized worker | High behavior risk despite size. Cohesive mutation adapter; no split justified. |
 
-The relative-strength benchmark extraction is a completed precedent, not a
 reason to split unrelated TUI modules. `render_*` and `app_*` sibling modules
 already show that the codebase uses owner-local, responsibility-based
 extractions rather than line-range movement.
@@ -139,7 +135,6 @@ architecture tests enforce these boundaries.
 `model_build.rs` is the appropriate DTO-to-presentation construction boundary;
 `model_format.rs` and renderer helpers perform display formatting only. TUI
 workflows may derive display-only rank movement, breadth percentages,
-relative-strength windows, price flash, and status text, but must not duplicate
 daemon quote/rank/business authority.
 
 One deliberately narrow presentation coupling exists: `render_visible_group_tabs`

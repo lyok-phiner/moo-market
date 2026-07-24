@@ -10,7 +10,7 @@ requires_full_regression = true
 reason = "Module imports, re-exports, layers, crates, cycles, and ownership can cause architecture drift and require graph plus full validation."
 
 [[rules]]
-paths = ["src/performance.rs", "src/tui/render*.rs", "src/tui/theme.rs", "src/tui/market_breadth.rs", "src/daemon/service_market_data*.rs", "src/daemon/service_us_industry.rs", "src/daemon/us_industry_monitor.rs", "src/tui/relative_strength/**", "src/ipc/codec.rs", "src/ipc/frame.rs", "examples/performance_baseline.rs", "scripts/performance-benchmark.*", "docs/performance_governance.md", "docs/performance_benchmark_registry.toml", "docs/performance_baseline.json", "tests/performance_benchmark_governance_tests.rs"]
+paths = ["src/performance.rs", "src/tui/render*.rs", "src/tui/theme.rs", "src/tui/market_breadth.rs", "src/daemon/service_market_data*.rs", "src/daemon/service_us_industry.rs", "src/daemon/us_industry_monitor.rs", "src/ipc/codec.rs", "src/ipc/frame.rs", "examples/performance_baseline.rs", "scripts/performance-benchmark.*", "docs/performance_governance.md", "docs/performance_benchmark_registry.toml", "docs/performance_baseline.json", "tests/performance_benchmark_governance_tests.rs"]
 focused_tests = ["market_breadth_color_scaling_tests", "performance_benchmark_governance_tests", "runtime_performance_governance_tests"]
 component_tests = ["tui_live_soak_tests", "domain_model_governance_tests", "ipc_contract_governance_tests"]
 integration_tests = ["daemon_tests", "tui_live_lifecycle_tests"]
@@ -46,7 +46,7 @@ requires_full_regression = true
 reason = "Sensitive data, configuration, IPC input, local files, diagnostics, and dependency changes require security review and full regression."
 
 [[rules]]
-paths = ["src/performance.rs", "src/error.rs", "src/tui/benchmark_diagnostics.rs", "src/tui/industry_detail_diagnostics.rs", "src/tui/live_diagnostics.rs", "src/daemon/request_timeline.rs", "docs/observability_governance.md", "docs/observability_registry.toml", "tests/observability_governance_tests.rs"]
+paths = ["src/performance.rs", "src/error.rs", "src/tui/industry_detail_diagnostics.rs", "src/tui/live_diagnostics.rs", "src/daemon/request_timeline.rs", "docs/observability_governance.md", "docs/observability_registry.toml", "tests/observability_governance_tests.rs"]
 focused_tests = ["observability_governance_tests", "runtime_performance_governance_tests", "tui_live_lifecycle_tests"]
 component_tests = ["ipc_contract_governance_tests", "daemon_tui_boundary_governance_tests"]
 integration_tests = []
@@ -82,15 +82,6 @@ integration_tests = ["ipc_tests", "tui_architecture_tests"]
 requires_live = false
 requires_full_regression = true
 reason = "Shared domain models, validation, ordering, and business calculations affect daemon, IPC, and TUI semantics."
-
-[[rules]]
-paths = ["src/tui/relative_strength/**"]
-focused_tests = ["relative_strength_benchmark_modularization_tests", "domain_model_governance_tests", "phase320_rs_benchmark_tests", "phase322_rs_cache_readiness_tests", "phase327_tui_relative_strength_ingestion_tests"]
-component_tests = ["architecture_dependency_governance_tests", "architecture_refactoring_governance_tests", "architecture_modernization_roadmap_tests", "state_ownership_governance_tests", "phase323_rs_session_freshness_tests", "phase324_rs_auction_boundary_tests", "phase328_relative_strength_render_tests"]
-integration_tests = ["tui_live_lifecycle_tests"]
-requires_live = false
-requires_full_regression = false
-reason = "Relative-strength domain, cache, ingestion, and rendering tests."
 
 [[rules]]
 paths = ["tests/fixtures/**", "tests/support/**", "tests/fixture_registry.toml", "tests/test_category_registry.toml", "tests/test_infrastructure_governance_tests.rs", "docs/test_infrastructure_governance.md"]

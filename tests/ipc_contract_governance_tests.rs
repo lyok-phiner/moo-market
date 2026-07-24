@@ -7,7 +7,7 @@ use std::{collections::BTreeSet, fs, path::PathBuf};
 
 use moo::{
     ipc::{IpcCodec, DEFAULT_MAX_FRAME_LEN},
-    IpcEvent, IpcMessage, IpcRequest, JsonIpcCodec,
+    IpcEvent, IpcMessage, IpcRequest, IpcResponse, JsonIpcCodec,
 };
 use support::FixtureLoader;
 
@@ -212,45 +212,11 @@ fn representative_message_sizes_stay_within_regression_budgets() {
             },
         ],
     });
-    let response = IpcMessage::Response(moo::IpcResponse::KlineHistory {
+    let response = IpcMessage::Response(IpcResponse::SymbolViewError {
         request_id: Some(12),
-        results: vec![moo::ipc::KlineHistoryResult {
-            security: moo::Security::new(moo::Market::Us, "AAPL"),
-            period: moo::KlinePeriod::Min1,
-            status: moo::ipc::KlineHistoryStatus::Ready,
-            candles: (0..1_000)
-                .map(|index| moo::ipc::KlineCandleView {
-                    security: moo::Security::new(moo::Market::Us, "AAPL"),
-                    period: moo::KlinePeriod::Min1,
-                    time_key: format!("2026-06-22 09:{:02}:00", index % 60),
-                    open: 100.0,
-                    high: 101.0,
-                    low: 99.0,
-                    close: 100.5,
-                    volume: Some(1_000),
-                    turnover: Some(100_500.0),
-                    is_blank: false,
-                    update_time: None,
-                })
-                .collect(),
-            message: None,
-        }],
+        message: "example".into(),
     });
-    let event = IpcMessage::Event(IpcEvent::KlineUpdated {
-        candle: moo::ipc::KlineCandleView {
-            security: moo::Security::new(moo::Market::Us, "AAPL"),
-            period: moo::KlinePeriod::Min1,
-            time_key: "2026-06-22 09:31:00".into(),
-            open: 100.0,
-            high: 101.0,
-            low: 99.0,
-            close: 100.5,
-            volume: Some(1_000),
-            turnover: Some(100_500.0),
-            is_blank: false,
-            update_time: None,
-        },
-    });
+    let event = IpcMessage::Event(IpcEvent::Heartbeat { unix_ms: 1_000 });
 
     let request_len = encode(&request).len();
     let response_len = encode(&response).len();
@@ -294,9 +260,9 @@ fn event_stream_is_bounded_and_has_declared_backpressure_semantics() {
     assert!(session.contains("remove_subscriber(subscriber_id)"));
 
     let registry = registry();
-    assert_eq!(registry.matches("delivery = \"best_effort\"").count(), 8);
-    assert_eq!(registry.matches("persistence = \"none\"").count(), 8);
-    assert_eq!(registry.matches("replay = \"none\"").count(), 8);
+    assert_eq!(registry.matches("delivery = \"best_effort\"").count(), 7);
+    assert_eq!(registry.matches("persistence = \"none\"").count(), 7);
+    assert_eq!(registry.matches("replay = \"none\"").count(), 7);
 }
 
 #[test]
@@ -333,15 +299,7 @@ fn ipc_boundary_ownership_audit_documents_matrices_risks_and_deferral() {
 
 #[test]
 fn no_duplicate_ipc_contract_type_names_exist_outside_message_module() {
-    let names = [
-        "IpcRequest",
-        "IpcResponse",
-        "IpcEvent",
-        "IpcMessage",
-        "KlineCandleView",
-        "KlineHistoryResult",
-        "KlineHistoryStatus",
-    ];
+    let names = ["IpcRequest", "IpcResponse", "IpcEvent", "IpcMessage"];
     for area in ["src/daemon", "src/tui"] {
         for entry in walkdir(&root().join(area)) {
             let source = fs::read_to_string(&entry).unwrap();

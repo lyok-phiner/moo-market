@@ -50,10 +50,6 @@ pub enum IpcRequest {
         period: KlinePeriod,
         limit: usize,
     },
-    EnsureRelativeStrengthK1m {
-        request_id: Option<u64>,
-        securities: Vec<Security>,
-    },
     GetTimelineView {
         request_id: Option<u64>,
         symbol: Security,
@@ -257,15 +253,6 @@ pub enum IpcResponse {
         request_id: Option<u64>,
         view: CandlesView,
     },
-    KlineHistory {
-        request_id: Option<u64>,
-        results: Vec<KlineHistoryResult>,
-    },
-    KlineHistoryError {
-        request_id: Option<u64>,
-        status: KlineHistoryStatus,
-        message: String,
-    },
     TimelineView {
         request_id: Option<u64>,
         view: TimelineView,
@@ -387,8 +374,6 @@ pub enum IpcResponse {
 /// - slow receiver may drop or disconnect
 /// - events are daemon-originated, not client-issued
 /// - payloads are GUI-facing view models only (no OpenD proto types)
-pub use moo_ipc_protocol::{KlineCandleView, KlineHistoryResult, KlineHistoryStatus};
-
 pub use moo_daemon_models::IpcEvent;
 
 // Source inventory for contract governance; compiled ownership is in the daemon
@@ -402,7 +387,6 @@ pub enum IpcEvent {
     OrderBookViewUpdated(OrderBookView),
     TickerViewUpdated(TickerView),
     CandlesViewUpdated(CandlesView),
-    KlineUpdated { candle: KlineCandleView },
     TimelineViewUpdated(TimelineView),
     Heartbeat { unix_ms: i64 },
 }

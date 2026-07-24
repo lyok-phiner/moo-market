@@ -23,7 +23,6 @@ pub enum TuiLiveUpdate {
     Connected,
     Reconnecting(String),
     Event(IpcEvent),
-    KlineHistory(Vec<crate::ipc::KlineHistoryResult>),
     InitialSymbolView(crate::SymbolView),
 
     Error(String),
@@ -55,18 +54,12 @@ impl Drop for TuiLiveUpdates {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn start_live_watchlist_updates(
     socket_path: String,
     codec: JsonIpcCodec,
     session_generation: u64,
     quote_securities: Vec<Security>,
-    rs_securities: Vec<Security>,
-    plan_benchmarks: std::collections::BTreeSet<Security>,
-    benchmark: Security,
-    plan_generation: u64,
     diag_path: String,
-    skip_rs_ensure: bool,
 ) -> TuiLiveUpdates {
     let (tx, rx) = mpsc::channel();
     let stop = Arc::new(AtomicBool::new(false));
@@ -89,14 +82,9 @@ pub fn start_live_watchlist_updates(
                 socket_path,
                 codec,
                 quote_securities,
-                rs_securities,
-                plan_benchmarks,
-                benchmark,
-                plan_generation,
                 diag_path,
                 tx,
                 thread_stop,
-                skip_rs_ensure,
             )
             .await;
         });
@@ -114,28 +102,18 @@ async fn live_watchlist_reconnect_loop(
     socket_path: String,
     codec: JsonIpcCodec,
     quote_securities: Vec<Security>,
-    rs_securities: Vec<Security>,
-    plan_benchmarks: std::collections::BTreeSet<Security>,
-    benchmark: Security,
-    plan_generation: u64,
     diag_path: String,
     tx: mpsc::Sender<TuiLiveUpdate>,
     stop: Arc<AtomicBool>,
-    skip_rs_ensure: bool,
 ) {
     while !stop.load(Ordering::Relaxed) {
         match live_watchlist_update_loop(
             socket_path.clone(),
             codec,
             quote_securities.clone(),
-            rs_securities.clone(),
-            plan_benchmarks.clone(),
-            benchmark.clone(),
-            plan_generation,
             diag_path.clone(),
             tx.clone(),
             Arc::clone(&stop),
-            skip_rs_ensure,
         )
         .await
         {
@@ -171,19 +149,13 @@ async fn wait_before_reconnect(stop: &AtomicBool) {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 async fn live_watchlist_update_loop(
     socket_path: String,
     codec: JsonIpcCodec,
     quote_securities: Vec<Security>,
-    rs_securities: Vec<Security>,
-    plan_benchmarks: std::collections::BTreeSet<Security>,
-    benchmark: Security,
-    _plan_generation: u64,
-    diag_path: String,
+    _diag_path: String,
     tx: mpsc::Sender<TuiLiveUpdate>,
     stop: Arc<AtomicBool>,
-    skip_rs_ensure: bool,
 ) -> Result<(), String> {
     use tokio::net::UnixStream;
 
@@ -209,38 +181,6 @@ async fn live_watchlist_update_loop(
             let _ = tx.send(TuiLiveUpdate::InitialSymbolView(view));
         }
     }
-    // Build the real IPC payload and emit RequestIssued at the actual send
-    // point (not synthetically from planner/retry code).
-    // When skip_rs_ensure is true the payload identity hasn't changed;
-    // suppress both the Ensure request and the RequestIssued diagnostic.
-    if !skip_rs_ensure {
-        let payload =
-            build_ipc_payload_securities(rs_securities.clone(), &plan_benchmarks, &benchmark);
-        if !diag_path.is_empty() {
-            for sec in &payload {
-                let line = serde_json::json!({
-                    "event": "RequestIssued",
-                    "security": crate::api::helpers::format_symbol(sec),
-                    "request_generation": _plan_generation,
-                    "batch_id": _plan_generation,
-                    "ipc_request_id": 5000,
-                })
-                .to_string();
-                let _ =
-                    crate::security::append_private_bounded(&diag_path, &line, 1024 * 1024, 2048);
-            }
-        }
-        write_request(
-            &mut writer,
-            &codec,
-            build_relative_strength_request(rs_securities, &plan_benchmarks, &benchmark),
-        )
-        .await?;
-        if let Some(history) = expect_kline_history(&mut reader, &codec, &tx).await? {
-            let _ = tx.send(TuiLiveUpdate::KlineHistory(history));
-        }
-    }
-
     let _ = tx.send(TuiLiveUpdate::Connected);
 
     while !stop.load(Ordering::Relaxed) {
@@ -352,83 +292,6 @@ where
                 ));
             }
         }
-    }
-}
-
-async fn expect_kline_history<R>(
-    reader: &mut R,
-    codec: &JsonIpcCodec,
-    tx: &mpsc::Sender<TuiLiveUpdate>,
-) -> Result<Option<Vec<crate::ipc::KlineHistoryResult>>, String>
-where
-    R: tokio::io::AsyncRead + Unpin,
-{
-    loop {
-        match read_live_message(reader, codec).await? {
-            IpcMessage::Response(IpcResponse::KlineHistory { results, .. }) => {
-                return Ok(Some(results))
-            }
-            IpcMessage::Response(IpcResponse::ConnectionError { message }) => return Err(message),
-            IpcMessage::Event(event) => {
-                let _ = tx.send(TuiLiveUpdate::Event(event));
-            }
-            IpcMessage::Response(_) => continue,
-            IpcMessage::Request(request) => {
-                return Err(format!(
-                    "unexpected request while awaiting KlineHistory: {request:?}"
-                ))
-            }
-        }
-    }
-}
-
-/// Build the canonical IPC payload securities set from subjects and plan
-/// benchmarks.  Guarantees:
-/// - canonical `Security` identity (preserves full market/code)
-/// - stable deterministic ordering
-/// - deduplicated
-/// - the default benchmark is included only when it is part of the plan
-/// - each plan benchmark exactly once
-pub fn build_ipc_payload_securities(
-    subjects: Vec<Security>,
-    plan_benchmarks: &std::collections::BTreeSet<Security>,
-    default_benchmark: &Security,
-) -> Vec<Security> {
-    let mut result: Vec<Security> = subjects;
-    if plan_benchmarks.is_empty() && !result.is_empty() && !result.contains(default_benchmark) {
-        result.push(default_benchmark.clone());
-    }
-    for bench in plan_benchmarks {
-        if !result.contains(bench) {
-            result.push(bench.clone());
-        }
-    }
-    result.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    result.dedup();
-    result
-}
-
-/// Hash the sorted, deduplicated securities list for idempotency.
-pub fn hash_ensure_rs_payload(securities: &[Security]) -> u64 {
-    use std::hash::{Hash, Hasher};
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    for sec in securities {
-        sec.hash(&mut hasher);
-    }
-    hasher.finish()
-}
-
-/// Build the `EnsureRelativeStrengthK1m` IPC request from subjects, plan
-/// benchmarks, and the default benchmark.
-pub fn build_relative_strength_request(
-    subjects: Vec<Security>,
-    plan_benchmarks: &std::collections::BTreeSet<Security>,
-    default_benchmark: &Security,
-) -> IpcRequest {
-    let securities = build_ipc_payload_securities(subjects, plan_benchmarks, default_benchmark);
-    IpcRequest::EnsureRelativeStrengthK1m {
-        request_id: Some(5000),
-        securities,
     }
 }
 

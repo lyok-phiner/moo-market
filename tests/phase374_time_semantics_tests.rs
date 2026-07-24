@@ -352,36 +352,6 @@ fn ipc_heartbeat_uses_unix_ms_not_wall_clock() {
     }
 }
 
-#[test]
-fn ipc_kline_candle_time_key_is_market_event_time() {
-    // KlineCandleView time_key is MarketEventTime — should use server format.
-    // We test through the IpcEvent::KlineUpdated variant which carries KlineCandleView.
-    // KlineCandleView is in moo::ipc::message (not re-exported at crate root).
-    // Verify it exists and has a time_key field via the module path.
-    use moo::ipc::message::KlineCandleView;
-    let candle = KlineCandleView {
-        security: Security::new(Market::Us, "AAPL"),
-        period: moo::KlinePeriod::Min1,
-        time_key: "2026-07-13 11:21:00".to_string(),
-        open: 150.0,
-        high: 151.0,
-        low: 149.0,
-        close: 150.5,
-        volume: Some(1000),
-        turnover: None,
-        is_blank: false,
-        update_time: None,
-    };
-    assert!(
-        candle.time_key.len() >= 19,
-        "time_key should be 'YYYY-MM-DD HH:MM:SS'"
-    );
-    assert!(
-        candle.time_key.contains(' '),
-        "time_key should have space separator"
-    );
-}
-
 // ---------------------------------------------------------------------------
 // Local timezone != ET tests (run anywhere, validate structure)
 // ---------------------------------------------------------------------------

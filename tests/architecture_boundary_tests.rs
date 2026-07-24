@@ -109,15 +109,6 @@ fn feed_lease_table_is_single_effective_ownership_authority() {
 }
 
 #[test]
-fn rs_readiness_has_one_policy_entry_point_and_no_legacy_non_empty_shortcut() {
-    let policy = read("src/daemon/rs_cache_readiness.rs");
-    let service = read("src/daemon/service_relative_strength_kline.rs");
-    assert_eq!(policy.matches("pub fn assess_k1m_cache").count(), 1);
-    assert_eq!(service.matches("assess_k1m_cache(").count(), 1);
-    assert!(!service.contains("is_some_and(|candles| !candles.is_empty())"));
-}
-
-#[test]
 fn watchlist_remote_reads_and_mutations_have_separate_daemon_owners() {
     let remote = read("src/daemon/service_watchlist_remote.rs");
     let mutations = read("src/daemon/service_watchlist.rs");
@@ -196,26 +187,6 @@ fn renderers_use_shared_security_formatter() {
         assert!(!read(path).contains("fn format_symbol("), "{path}");
         assert!(!read(path).contains("fn format_security("), "{path}");
     }
-}
-
-#[test]
-fn rs_session_times_have_single_production_authority() {
-    let policy = read("src/daemon/rs_cache_readiness.rs");
-    for authority in [
-        "OPENING_AUCTION_START_SECONDS",
-        "REGULAR_OPEN_SECONDS",
-        "REGULAR_CLOSE_SECONDS",
-        "CLOSING_GRACE_END_SECONDS",
-        "OFFICIAL_OPEN_TIME",
-        "OPEND_END_LABELED_OPEN_TIME",
-        "HALF_DAY_COMPLETION_TIME",
-        "FULL_DAY_COMPLETION_TIME",
-        "EASTERN_SESSION_WINDOWS",
-    ] {
-        assert!(policy.contains(authority), "{authority}");
-    }
-    assert!(!policy.contains("9 * 3_600"));
-    assert!(!policy.contains("16 * 3_600"));
 }
 
 #[test]

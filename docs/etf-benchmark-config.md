@@ -26,19 +26,7 @@ This is the global fallback. No ETF membership validation is required.
 
 ## Manual override format
 
-Overrides are configured in `config/moo.toml`:
-
-```toml
-[indicators.relative_strength]
-benchmark = "US.QQQ"
-
-[indicators.relative_strength.benchmark_overrides]
-"US.AAPL" = "US.IGV"
-"US.NVDA" = "US.SOXX"
-```
-
-Key: subject canonical Security (`Market.Code`).  
-Value: benchmark canonical Security.
+Benchmark assignment configuration was removed in RS-DECOM-003. ETF membership and ranking remain runtime features, but no user configuration or persistence path assigns RS benchmarks.
 
 ## Validation rules
 
@@ -58,19 +46,7 @@ An explicitly configured non-QQQ benchmark that fails validation (not in ETF gro
 
 ## Configuration examples
 
-### Add override
-
-```toml
-[indicators.relative_strength.benchmark.overrides]
-"US.AAPL" = "US.IGV"
-```
-
-Effective benchmark for AAPL: IGV (Explicit).  
-Effective benchmark for NVDA (no override): QQQ (Default).
-
-### Remove override
-
-Delete the entry from the `overrides` table. The subject then uses the global default.
+Benchmark overrides are no longer accepted as application configuration.
 
 ## TUI picker workflow
 
@@ -87,7 +63,6 @@ path.
 
 The TUI resolves each active Watchlist subject to one benchmark, preserves the
 subject-to-benchmark association in the RS plan, and sends the existing batch
-`EnsureRelativeStrengthK1m` request with the deduplicated subject and benchmark
 securities. Benchmark series are cached by full `Security`; shared benchmarks
 are reused by multiple subjects. A missing assigned benchmark leaves only its
 dependent subject pending/unavailable and never silently substitutes QQQ.

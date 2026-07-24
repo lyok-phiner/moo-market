@@ -1,16 +1,44 @@
 registry_version = 1
 roadmap_baseline_commit = "f4809e92d617ec5c282d79db8943d4336f54035c"
-status = "in_progress"
+status = "complete"
 implementation_authorized = false
 ui_optimization_roadmap = "docs/tui_ui_optimization_roadmap.md"
 ui_optimization_phase = "Phase-070"
 ui_optimization_implementation_authorized = false
-oversized_module_count = 15
+oversized_module_count = 8
 known_scc_count = 0
 finalization_phase = 98
 feature_readiness_phase = 101
 technical_debt_register = "docs/architecture_technical_debt_register.md"
 architecture_governance_status = "frozen_for_feature_work"
+
+[[scc_migrations]]
+name = "daemon_ipc_contract_v1"
+current_members = ["daemon", "ipc_contract"]
+target_scc_count = 0
+target_layers = ["lower_contract_views", "application_daemon", "ipc_contract_adapter", "ipc_runtime_bridge"]
+remove_edges = ["ipc_contract -> daemon", "daemon -> ipc_contract when envelope creation moves to runtime bridge"]
+retain_edges = ["daemon -> lower_contract_views", "ipc_contract -> lower_contract_views", "ipc_session -> daemon", "ipc_session -> ipc_contract"]
+dto_strategy = "narrow data-only status/event views below daemon and IPC envelopes, with explicit pure daemon snapshot conversions"
+compatibility_requirements = [
+  "preserve protocol v1 unless separately versioned",
+  "decode all existing v1 fixtures",
+  "preserve variant and field names, defaults, optional behavior, and semantic values",
+  "remain within representative encoded-size budgets",
+  "document Rust public type identity and re-export impact",
+  "release daemon and TUI as a matching pair",
+  "keep mutable daemon authority and IPC runtime out of lower views",
+]
+phases = [
+  "evidence_freeze",
+  "lower_view_introduction",
+  "envelope_migration",
+  "event_bridge_migration",
+  "graph_closure",
+  "observation_and_cleanup",
+]
+rollback = "before closure revert the phase; after release restore both previous binaries and prior contract types; never mix versions"
+implementation_authorized = false
 
 [safety_model]
 required_evidence = [
@@ -39,13 +67,6 @@ name = "continuous_guardrails"
 intent = "retain executable caps, graph, owner, SCC, and crate-placement governance"
 entry_gate = "always active"
 exit_gate = "not applicable; permanent governance"
-
-[[waves]]
-order = 1
-name = "relative_strength_benchmark_cohesion"
-intent = "split configuration/validation, request planning, and series-cache lifecycle under one owner"
-entry_gate = "request identity, cache lifecycle, focused RS tests, and release benchmark evidence captured"
-exit_gate = "public surface and behavior unchanged; benchmark.rs reduced by semantic extraction"
 
 [[waves]]
 order = 2
@@ -81,20 +102,6 @@ name = "daemon_ipc_scc_removal"
 intent = "extract lower contract views and remove both cyclic directions through coordinated migration"
 entry_gate = "all SCC compatibility fixtures and phased migration prerequisites complete"
 exit_gate = "known SCC count is zero and matching daemon/TUI package passes rollback validation"
-
-[[completed_candidates]]
-order = 1
-wave = 1
-path = "src/tui/relative_strength/benchmark.rs"
-owner = "relative-strength feature maintainers"
-status = "completed"
-completed_phase = 23
-baseline_commit = "6120454b7e0d0e85a143ddeb84e762af99ad29ed"
-extracted_modules = ["src/tui/relative_strength/benchmark_config.rs", "src/tui/relative_strength/benchmark_validation.rs", "src/tui/relative_strength/benchmark_planner.rs", "src/tui/relative_strength/benchmark_series_cache.rs"]
-facade = "src/tui/relative_strength/benchmark.rs"
-compatibility = "34 public benchmark exports preserved through the facade; full-Security identity, validation, payload hashes, generations, sorting, and cache lifecycle unchanged"
-rollback = "revert the Phase-023 commit and restore the single benchmark.rs implementation"
-evidence = ["relative-strength unit and integration suites", "architecture/domain/state governance", "five-run release benchmark", "full locked regression"]
 
 [[completed_candidates]]
 order = 2
@@ -172,81 +179,6 @@ desired_outcome = "configuration projection remains cohesive and under its exist
 [[candidates]]
 order = 4
 wave = 4
-path = "src/bin/moo-tui.rs"
-owner = "TUI application maintainers"
-responsibility = "TUI composition root and startup lifecycle"
-extraction = "extract isolated startup setup helpers without changing composition ordering"
-target_modules = ["src/bin/moo-tui.rs", "existing startup modules"]
-risk = "high"
-prerequisites = ["freeze startup ordering", "capture configuration and preference precedence"]
-compatibility = "no startup, configuration, preference, terminal, or lifecycle behavior change"
-rollback = "restore setup helpers to moo-tui.rs"
-focused_tests = ["tui_startup_tests", "architecture_boundary_tests", "operational_readiness_governance_tests"]
-desired_outcome = "composition root remains orchestration-only and bounded"
-
-[[candidates]]
-order = 5
-wave = 4
-path = "src/tui/render.rs"
-owner = "TUI renderer maintainers"
-responsibility = "dashboard widget composition and renderer routing"
-extraction = "extract cohesive render families while preserving responsive layout and read-only App access"
-target_modules = ["src/tui/render.rs", "src/tui/render_*.rs"]
-risk = "high"
-prerequisites = ["freeze Watchlist column policy", "capture renderer layout and selection fixtures"]
-compatibility = "no widget ordering, column priority, selection, or App boundary behavior change"
-rollback = "restore extracted render family helpers to render.rs"
-focused_tests = ["tui_architecture_tests", "tui_theme_governance_tests", "full regression"]
-desired_outcome = "renderer composition remains bounded without a parallel layout engine"
-
-[[candidates]]
-order = 6
-wave = 4
-path = "src/config/app_config.rs"
-owner = "configuration maintainers"
-responsibility = "resolved application configuration and relative-strength benchmark assignments"
-extraction = "extract benchmark assignment parsing only after schema compatibility evidence"
-target_modules = ["existing configuration owner", "src/config/app_config.rs"]
-risk = "high"
-prerequisites = ["freeze configuration schema and environment precedence", "capture market-qualified validation behavior"]
-compatibility = "no configuration defaults, environment override, or validation behavior change"
-rollback = "restore assignment projection and validation to app_config.rs"
-focused_tests = ["config_tests", "phase320_rs_benchmark_tests", "phase329_watchlist_runtime_tests"]
-desired_outcome = "configuration remains under one resolved owner"
-
-[[candidates]]
-order = 7
-wave = 5
-path = "src/tui/relative_strength/engine.rs"
-owner = "relative-strength feature maintainers"
-responsibility = "RS engine computation and rolling-window source integrity"
-extraction = "extract only after benchmark-series source evidence and formula invariants are frozen"
-target_modules = ["src/tui/relative_strength/engine.rs", "existing relative-strength feature modules"]
-risk = "high"
-prerequisites = ["freeze benchmark series identity", "capture engine source diagnostics"]
-compatibility = "no formula or window semantics change"
-rollback = "restore engine source diagnostics and routing to engine.rs"
-focused_tests = ["relative-strength engine tests", "RS ingestion tests"]
-desired_outcome = "each rolling window identifies the assigned benchmark series"
-
-[[candidates]]
-order = 8
-wave = 5
-path = "src/tui/relative_strength/ingestion.rs"
-owner = "relative-strength feature maintainers"
-responsibility = "multi-benchmark K-line ingestion and per-subject engine routing"
-extraction = "extract benchmark routing only after session/date and partial-result evidence"
-target_modules = ["src/tui/relative_strength/ingestion.rs", "existing relative-strength feature modules"]
-risk = "high"
-prerequisites = ["freeze per-subject benchmark identity", "capture multi-benchmark date alignment and reconnect behavior"]
-compatibility = "no K-line conversion, session, generation, pending, or calculation semantics change"
-rollback = "restore multi-engine routing to ingestion.rs"
-focused_tests = ["phase327_tui_relative_strength_ingestion_tests", "relative-strength unit tests", "tui_live_lifecycle_tests"]
-desired_outcome = "each subject consumes its resolved benchmark without moving Watchlist ownership"
-
-[[candidates]]
-order = 9
-wave = 4
 path = "src/client.rs"
 owner = "client API maintainers"
 responsibility = "OpenD request facade and response normalization"
@@ -260,7 +192,7 @@ focused_tests = ["api_boundary_tests", "protocol_mapping_tests", "daemon_tests"]
 desired_outcome = "stable facade with owner-local protocol families"
 
 [[candidates]]
-order = 10
+order = 5
 wave = 4
 path = "src/tui/app_actions.rs"
 owner = "TUI application maintainers"
@@ -275,7 +207,7 @@ focused_tests = ["tui_architecture_tests", "phase346_manual_add_focus_tests", "t
 desired_outcome = "a smaller central dispatcher only when the remaining action family has a proven existing feature owner"
 
 [[candidates]]
-order = 11
+order = 6
 wave = 5
 path = "src/daemon/us_industry_monitor.rs"
 owner = "daemon service maintainers"
@@ -290,7 +222,7 @@ focused_tests = ["domain_model_governance_tests", "daemon_tests", "performance_b
 desired_outcome = "explicit pure derivation and lifecycle boundaries under daemon ownership"
 
 [[candidates]]
-order = 12
+order = 7
 wave = 5
 path = "src/daemon/service_watchlist_reorder.rs"
 owner = "daemon service maintainers"
@@ -305,7 +237,7 @@ focused_tests = ["daemon_tests", "phase329_watchlist_runtime_tests", "state_owne
 desired_outcome = "pure validation isolated without fragmenting mutation authority"
 
 [[candidates]]
-order = 13
+order = 8
 wave = 5
 path = "src/tui/ipc.rs"
 owner = "TUI application maintainers"
@@ -320,22 +252,7 @@ focused_tests = ["ipc_tests", "tui_live_lifecycle_tests", "security_governance_t
 desired_outcome = "stable TUI operation facade over bounded connection mechanism"
 
 [[candidates]]
-order = 14
-wave = 5
-path = "src/tui/ipc_live.rs"
-owner = "TUI application maintainers"
-responsibility = "TUI live IPC session and event delivery"
-extraction = "protocol-neutral live state transitions separated from IPC session mechanism"
-target_modules = ["src/tui/live_session_state.rs", "src/tui/ipc_live.rs"]
-risk = "high"
-prerequisites = ["map reconnect, generation, ensure, and event lifecycle"]
-compatibility = "no reconnect, subscription, generation, event order, or diagnostic change"
-rollback = "restore state transitions to ipc_live.rs"
-focused_tests = ["tui_live_lifecycle_tests", "tui_live_soak_tests", "ipc_tests"]
-desired_outcome = "explicit live state machine with IPC adapter ownership retained"
-
-[[candidates]]
-order = 15
+order = 9
 wave = 5
 path = "src/tui/app_live.rs"
 owner = "TUI application maintainers"
@@ -350,7 +267,7 @@ focused_tests = ["tui_live_lifecycle_tests", "tui_live_refresh_tests", "state_ow
 desired_outcome = "cohesive live event application under the same App owner"
 
 [[candidates]]
-order = 16
+order = 10
 wave = 5
 path = "src/tui/app.rs"
 owner = "TUI application maintainers"
@@ -363,46 +280,3 @@ compatibility = "no App field owner, first-frame, startup, polling timeout, inpu
 rollback = "restore event loop and accessors to app.rs"
 focused_tests = ["tui_startup_tests", "tui_live_lifecycle_tests", "state_ownership_governance_tests", "runtime_performance_governance_tests"]
 desired_outcome = "App remains state root with cohesive lifecycle and accessor modules"
-
-[[candidates]]
-order = 17
-wave = 5
-path = "src/ipc/message.rs"
-owner = "IPC contract maintainers"
-responsibility = "response and event compatibility facade over lower-layer DTO ownership"
-extraction = "retain the root facade while moving event/status identities into moo-daemon-models"
-target_modules = ["crates/moo-daemon-models/src/lib.rs", "src/ipc/message.rs"]
-risk = "high"
-prerequisites = ["freeze IPC v1 response and event fixtures"]
-compatibility = "no IPC schema, serialized variant, field, or public path change"
-rollback = "restore root event/status definitions and remove lower-layer facade exports"
-focused_tests = ["ipc_contract_governance_tests", "ipc_tests", "daemon_tests"]
-desired_outcome = "lower-layer event/status ownership with root runtime composition and compatibility facades"
-
-[[scc_migrations]]
-name = "daemon_ipc_contract_v1"
-current_members = ["daemon", "ipc_contract"]
-target_scc_count = 0
-target_layers = ["lower_contract_views", "application_daemon", "ipc_contract_adapter", "ipc_runtime_bridge"]
-remove_edges = ["ipc_contract -> daemon", "daemon -> ipc_contract when envelope creation moves to runtime bridge"]
-retain_edges = ["daemon -> lower_contract_views", "ipc_contract -> lower_contract_views", "ipc_session -> daemon", "ipc_session -> ipc_contract"]
-dto_strategy = "narrow data-only status/event views below daemon and IPC envelopes, with explicit pure daemon snapshot conversions"
-compatibility_requirements = [
-  "preserve protocol v1 unless separately versioned",
-  "decode all existing v1 fixtures",
-  "preserve variant and field names, defaults, optional behavior, and semantic values",
-  "remain within representative encoded-size budgets",
-  "document Rust public type identity and re-export impact",
-  "release daemon and TUI as a matching pair",
-  "keep mutable daemon authority and IPC runtime out of lower views",
-]
-phases = [
-  "evidence_freeze",
-  "lower_view_introduction",
-  "envelope_migration",
-  "event_bridge_migration",
-  "graph_closure",
-  "observation_and_cleanup",
-]
-rollback = "before closure revert the phase; after release restore both previous binaries and prior contract types; never mix versions"
-implementation_authorized = false

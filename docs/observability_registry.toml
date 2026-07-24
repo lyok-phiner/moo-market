@@ -77,14 +77,6 @@ enabled_by = "logging configuration"
 context = ["protocol_id", "group_name", "connection_id", "request_sequence", "result"]
 
 [[diagnostics]]
-name = "BenchmarkDiagnosticJsonl"
-owner = "TUI relative-strength diagnostic subsystem"
-sink = "private opt-in JSONL file capped at 1 MiB and 2048 characters per line"
-bounded = true
-enabled_by = "MOO_BENCHMARK_DIAGNOSTIC_PATH"
-context = ["security", "generation", "request_id", "batch_id", "status"]
-
-[[diagnostics]]
 name = "IndustryDetailDiagnostic"
 owner = "TUI industry-detail diagnostic subsystem"
 sink = "private opt-in text file capped at 1 MiB and 1024 characters per line"

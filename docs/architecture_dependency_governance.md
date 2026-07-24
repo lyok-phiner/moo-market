@@ -60,7 +60,6 @@ Ownership means approving responsibility and dependency changes, not sole author
 
 `src/api/mod.rs` is a facade/re-export layer and `src/api/helpers.rs` owns pure display identity helpers. Historical client re-export structure does not authorize domain types to import the client or infrastructure.
 
-Relative-strength remains a TUI feature-domain exception documented in domain governance. It may depend on shared API types but not daemon/OpenD/protobuf/transport/renderers.
 
 ## Daemon and infrastructure isolation
 

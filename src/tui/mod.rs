@@ -1,9 +1,7 @@
 pub mod app;
-pub mod benchmark_diagnostics;
 mod components;
 pub mod core_symbols;
 pub mod data_integrity;
-pub mod diagnostics;
 pub mod display_code;
 mod etf_market;
 mod formatter;
@@ -27,7 +25,6 @@ pub mod model;
 pub mod period_rank;
 pub mod preferences;
 pub mod price_flash;
-pub mod relative_strength;
 pub mod render;
 pub mod render_selected_detail;
 mod reorder_worker;

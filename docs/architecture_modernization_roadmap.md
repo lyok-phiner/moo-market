@@ -23,11 +23,8 @@ The executable roadmap is `docs/architecture_modernization_registry.toml`. Curre
 
 Keep all current oversized-module caps, dependency edges, exceptions, SCC membership, external crate placement, and owner registries executable. Every future architecture phase captures the same graph metrics before and after.
 
-### Wave 1 — TUI relative-strength benchmark cohesion
 
-First candidate: `src/tui/relative_strength/benchmark.rs`.
 
-Proposed private sibling boundaries under the unchanged relative-strength owner:
 
 1. benchmark configuration and validation;
 2. request planning and plan identity;
@@ -39,7 +36,6 @@ Migration must preserve all public re-exports, full-`Security` identity, cache g
 
 Second candidate: `src/ipc/handlers.rs`.
 
-Move remaining inline request families into named `handlers_*` adapter modules while retaining one exhaustive request dispatcher. This wave must not change `IpcRequest`, `IpcResponse`, `IpcEvent`, request IDs, error mapping, event ordering, codec framing, or daemon service ownership.
 
 ### Wave 3 — Daemon watchlist service cohesion
 
@@ -181,6 +177,8 @@ A migration order is sequencing guidance, not a mandate to refactor a cohesive f
 
 ## SCC target architecture
 
+The IPC-contract cleanup preserves the generic contract boundary while removing the RS-specific request, response, and event paths.
+
 Current graph:
 
 ```text
@@ -209,6 +207,8 @@ Target dependency result:
 - known SCC count becomes zero.
 
 ## DTO extraction strategy
+
+RS-only DTOs and their daemon entry points are removed; generic market-data DTOs remain governed by the existing lower contract foundation.
 
 1. Inventory every field and nested type reachable from v1 status responses and events.
 2. Freeze representative v1 JSON fixtures, defaults, optional-field behavior, variant names, encoded sizes, and old-fixture decoding.

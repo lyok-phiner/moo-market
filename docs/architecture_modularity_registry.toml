@@ -7,7 +7,7 @@ allowed_cross_layer_exceptions = 1
 known_sccs = 0
 known_scc_members = []
 external_dependencies = 24
-oversized_production_files = 15
+oversized_production_files = 11
 change = "completed architecture convergence: daemon status and IPC event DTOs now have lower-layer ownership and the historical SCC is removed"
 rollback = "restore the prior daemon/IPC DTO ownership and dependency registry entries"
 
@@ -119,7 +119,7 @@ allowed_cross_layer_exceptions = 3
 known_sccs = 0
 known_scc_members = []
 external_dependencies = 24
-oversized_production_files = 15
+oversized_production_files = 8
 change = "extracted modal Action classification and modal-only App transition dispatch from app_actions.rs into the private app_modal_routing.rs sibling; App::apply remains exhaustive and preserves page/detail precedence, feature workflows, and App writer authority"
 rollback = "remove app_modal_routing.rs, unregister it, and restore its modal action arms to app_actions.rs"
 
@@ -152,62 +152,6 @@ request_variants_before = 37
 request_variants_after = 37
 status = "completed"
 behavior = "request IDs, response variants, errors, ordering, framing, backpressure, daemon ownership, and IPC v1 serialization preserved"
-
-[[completed_modularizations]]
-path = "src/tui/relative_strength/benchmark.rs"
-owner = "relative-strength feature maintainers"
-baseline_lines = 1494
-facade_lines = 9
-production_module_lines = { benchmark_config = 207, benchmark_validation = 325, benchmark_planner = 107, benchmark_series_cache = 196 }
-public_exports_before = 34
-public_exports_after = 34
-status = "completed"
-behavior = "public paths, Security identity, payload hashes, generations, validation, sorting, and cache lifecycle preserved"
-
-[[oversized_modules]]
-path = "src/config/app_config.rs"
-owner = "configuration maintainers"
-responsibility = "resolved application configuration and relative-strength benchmark assignments"
-baseline_lines = 410
-cap_lines = 430
-risk = "high: configuration compatibility and market-qualified identity validation"
-disposition = "retain as the single configuration owner; extract only with schema and environment compatibility evidence"
-
-[[oversized_modules]]
-path = "src/tui/relative_strength/engine.rs"
-owner = "relative-strength feature maintainers"
-responsibility = "RS engine computation and rolling-window source diagnostics"
-baseline_lines = 400
-cap_lines = 430
-risk = "high: RS formulas and benchmark series integrity"
-disposition = "retain engine ownership; diagnostics and source instrumentation remain behavior-neutral"
-
-[[oversized_modules]]
-path = "src/tui/relative_strength/ingestion.rs"
-owner = "relative-strength feature maintainers"
-responsibility = "multi-benchmark K-line ingestion, per-subject engine routing, and lifecycle state"
-baseline_lines = 400
-cap_lines = 620
-risk = "high: session dates, partial availability, and benchmark-to-subject routing"
-disposition = "keep ingestion and engine routing cohesive until focused multi-benchmark lifecycle evidence supports extraction"
-
-[[oversized_modules]]
-path = "src/bin/moo-tui.rs"
-owner = "TUI application maintainers"
-responsibility = "TUI composition root and startup lifecycle"
-baseline_lines = 400
-cap_lines = 410
-risk = "high: startup/configuration composition and process lifecycle"
-disposition = "keep composition-only; extract only isolated setup helpers without changing startup ordering"
-
-[[oversized_modules]]
-path = "src/tui/render.rs"
-owner = "TUI renderer maintainers"
-responsibility = "dashboard widget composition and renderer routing"
-baseline_lines = 410
-cap_lines = 450
-risk = "high: responsive layout, widget ordering, and read-only App boundary"
-disposition = "retain composition ownership; extract only cohesive pure render families with snapshot evidence"
 
 [[oversized_modules]]
 path = "src/tui/app.rs"
@@ -246,16 +190,6 @@ risk = "high: process boundary, framing, timeout, and response correlation"
 disposition = "separate connection/framing mechanism from operation facade only with IPC tests"
 
 [[oversized_modules]]
-path = "src/tui/ipc_live.rs"
-owner = "TUI application maintainers"
-responsibility = "TUI live IPC session and event delivery"
-baseline_lines = 447
-cap_lines = 457
-risk = "high: reconnect and event lifecycle"
-disposition = "extract protocol-neutral live state transitions while retaining IPC adapter ownership"
-
-
-[[oversized_modules]]
 path = "src/tui/app_actions.rs"
 owner = "TUI application maintainers"
 responsibility = "keyboard action dispatch and user-triggered state transitions"
@@ -272,15 +206,6 @@ baseline_lines = 431
 cap_lines = 438
 risk = "high: daemon business policy and update lifecycle"
 disposition = "separate pure ranking/view derivation from monitor lifecycle only under daemon/domain review"
-
-[[oversized_modules]]
-path = "src/ipc/message.rs"
-owner = "IPC contract maintainers"
-responsibility = "response and event compatibility facade over lower-layer DTO ownership"
-baseline_lines = 398
-cap_lines = 416
-risk = "high: protocol source inventory and type identity compatibility"
-disposition = "retain as a governed compatibility facade while lower-layer response/event models are introduced"
 
 [[oversized_modules]]
 path = "src/client.rs"
@@ -309,12 +234,6 @@ phase_021_instances = 1
 status = "removed"
 reason = "pure canonical symbol formatting already existed in the API facade"
 
-[[refactoring_candidates]]
-priority = 1
-module = "src/tui/relative_strength/benchmark.rs"
-benefit = "separate configuration validation, request planning, and cache lifecycle into cohesive private modules"
-risk = "high"
-rollback = "revert module extraction as one behavior-neutral commit"
 
 [[refactoring_candidates]]
 priority = 2

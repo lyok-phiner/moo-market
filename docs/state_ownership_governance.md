@@ -33,7 +33,6 @@ Every row has one and only one owner/writer. `None` means deliberately uncached,
 | Rank | Business result + presentation snapshot | Daemon period-rank service | Daemon service | TUI `PeriodRankWorkflow` and renderer | Result until next refresh | Typed rank IPC request backed by OpenD | TUI retains latest result and previous ranks only for display movement | Successful refresh replaces; error marks last result stale; TUI exit drops |
 | Industry | Business result | `DaemonService::us_industry_monitor` and `industry_detail_cache` | Daemon industry services | IPC clients; TUI presentation workflows | Daemon process; entries TTL-bound | OpenD plate universe/snapshots/detail requests | Bounded daemon TTL/stale-if-error caches | TTL/stale TTL, force refresh, generation mismatch, LRU bound, daemon exit |
 | ETF | Business membership from OpenD; presentation ranking in TUI | Daemon for membership/quotes; TUI App for display derivation | Daemon updates source snapshots; TUI App replaces `EtfMarketState` | TUI renderer and RS planner | Daemon process plus TUI session copy | Watchlist group membership and quote IPC/events | TUI quote map is presentation-only and bounded by current ETF membership | Membership refresh prunes/replaces; quote event replaces by security; TUI exit |
-| Relative Strength | Derived feature state | TUI `App::relative_strength` | TUI App main thread after typed K-line results/events | TUI renderer | TUI live session/plan generation | Daemon-owned K-line data delivered through IPC | TUI feature buffers and benchmark series cache only; not upstream market authority | Plan/session generation change, subject removal, retry terminal state, or TUI exit |
 | Subscription | Business/resource authority | `DaemonService::Inner::table` and `feed_leases` | Daemon subscription/lease service | Daemon status; TUI receives counts/acks only | Daemon process; owner/session edges have narrower lifetimes | Typed IPC intent plus daemon startup policy | Persisted intent is not active authority; active tables are daemon-only | Last owner/session release, delayed drain, reconnect restore, shutdown |
 | Connection | Resource authority | Daemon OpenD supervisor and `SupervisedOpendClient` | Daemon supervisor | Daemon services; TUI receives `DaemonStatus` copy | One OpenD generation within daemon process | OpenD connect/handshake/reconnect | No TUI connection object; current daemon client slot only | Generation replacement, disconnect, supervisor clear, shutdown |
 | Session | Resource authority | IPC accepted-session task; TUI live worker owns only its local client lifetime | Owning daemon/TUI session controller | Session tasks and status diagnostics | One IPC connection | Socket accept/connect/reconnect | No persisted session; no TUI OpenD session | EOF/error/cancel/drop closes tasks and releases session resources |
@@ -63,7 +62,6 @@ Every row has one and only one owner/writer. `None` means deliberately uncached,
 | `EtfMarketState::quotes` | TUI App | TUI App after quote event | ETF display derivation | TUI process/current membership | ETF `Security`; bounded by membership | Daemon quote IPC/events | Presentation quote map | Membership replacement/pruning, quote replacement, TUI exit |
 | `core_quotes` | TUI App | TUI App after typed symbol view/event | Core-symbol renderer | TUI process/current configured core set | Configured core securities | Daemon cached symbol view/events | Presentation quote views | Core-set reconciliation, event replacement, TUI exit |
 | `PeriodRankWorkflow::previous_successful_ranks` | TUI App | TUI App on accepted rank success | Display movement derivation | TUI process | Current result securities | Accepted daemon rank result | Display-only prior-success baseline | Replaced atomically on success; TUI exit |
-| `RelativeStrengthFeatureState::live_overrides` | TUI App RS feature | TUI App after accepted K-line event | RS engine ingestion | Current TUI session/subject set | `(Security, time_key)`; session data | Daemon K-line events | Derived feature correction map | Session/plan reset, subject removal through feature rebuild, TUI exit |
 | `BenchmarkPickerState` | TUI App RS interaction | App action handler | Benchmark picker renderer | Modal lifetime | Selected subject and ordered ETF items | Selected Watchlist subject and benchmark config | Temporary interaction state only | Apply/cancel closes modal; subject/group/session transition or TUI exit |
 
 ## State declaration registry
@@ -105,13 +103,9 @@ The executable governance test requires every production public type whose name 
 | `StockDetailPageState` | TUI App | TUI App main thread | Stock page | Symbol/request/generation/page close |
 | `LiveEventDiagnosticsSnapshot` | TUI diagnostics | TUI diagnostics owner | Diagnostic snapshot | Replaced by newer observation |
 | `DataIntegritySnapshot` | TUI data-integrity owner | TUI data-integrity recorder | Diagnostic snapshot | Session generation/new observation |
-| `SymbolRelativeStrengthState` | TUI RS engine | TUI App through engine API | RS plan/session | Input/session reset |
 | `BenchmarkMembershipState` | TUI RS planner | TUI App main thread | Validation attempt | Membership generation replacement |
 | `BenchmarkRetryState` | TUI benchmark cache | TUI App main thread | Cache entry | Success/terminal error/backoff expiry |
 | `BenchmarkSeriesCache` | TUI App RS feature | TUI App main thread | Plan/session | Plan diff/generation/retry/drop |
-| `RelativeStrengthLoadState` | TUI App RS feature | TUI App main thread | Plan/session | Request/result/reconnect |
-| `RelativeStrengthSecurityState` | TUI App RS feature | TUI App main thread | Subject/plan | Result/retry/removal |
-| `RelativeStrengthFeatureState` | TUI App | TUI App main thread | TUI process/session | Plan/session/subject replacement |
 
 ## Enforced rules
 

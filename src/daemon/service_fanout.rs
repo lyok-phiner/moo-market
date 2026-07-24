@@ -104,7 +104,6 @@ impl FanoutState for Inner {
         let key = (result.security.clone(), result.period);
         self.candles_cache.insert(key.clone(), result.clone());
 
-        // Also seed the normalized K_1M cache for relative-strength use.
         if result.period == KlinePeriod::Min1 {
             for candle in &result.candles {
                 if let Some(normalized) = crate::daemon::kline_cache::normalize_candle(
@@ -118,28 +117,6 @@ impl FanoutState for Inner {
                         KlinePeriod::Min1,
                         normalized.clone(),
                     );
-                    let subscribers = self
-                        .kline_interests
-                        .subscribers_for_key(&result.security, KlinePeriod::Min1);
-                    let event = IpcEvent::KlineUpdated {
-                        candle: moo_daemon_models::KlineCandleView::from(&normalized),
-                    };
-                    for subscriber in subscribers {
-                        if let Some(sender) = self.subscriber_senders.get(&subscriber) {
-                            match sender
-                                .try_send(crate::daemon::DaemonEvent::Ipc(Box::new(event.clone())))
-                            {
-                                Ok(()) => {}
-                                Err(tokio::sync::mpsc::error::TrySendError::Full(_)) => {
-                                    tracing::warn!(
-                                        ?subscriber,
-                                        "dropping K_1M update for slow IPC subscriber"
-                                    )
-                                }
-                                Err(tokio::sync::mpsc::error::TrySendError::Closed(_)) => {}
-                            }
-                        }
-                    }
                 }
             }
         }

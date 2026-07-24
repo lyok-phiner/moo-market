@@ -8,7 +8,6 @@ use crate::{
             handle_remove_symbols_from_custom_group, handle_set_custom_group_symbols,
         },
         handlers_feed_views::handle_feed_view_request,
-        handlers_kline::handle_ensure_relative_strength_k1m,
         handlers_market_breadth::handle_get_market_breadth,
         handlers_period_rank::handle_get_us_five_minute_gainers,
         handlers_response::send_response,
@@ -63,19 +62,6 @@ pub(crate) async fn handle_request(
         }
         IpcRequest::GetSymbolView { request_id, symbol } => {
             handle_get_symbol_view(outbound, service, request_id, symbol).await
-        }
-        IpcRequest::EnsureRelativeStrengthK1m {
-            request_id,
-            securities,
-        } => {
-            handle_ensure_relative_strength_k1m(
-                outbound,
-                service,
-                subscriber_id,
-                request_id,
-                securities,
-            )
-            .await
         }
         IpcRequest::RefreshWatchlist { request_id } => {
             handle_refresh_watchlist(outbound, service, request_id).await

@@ -80,22 +80,21 @@ fn migration_order_is_unique_and_priority_candidates_lead() {
         .collect();
     assert_eq!(ordered[0], "src/daemon/lifecycle_config.rs");
     let completed = roadmap["completed_candidates"].as_array().unwrap();
-    assert_eq!(completed.len(), 5);
-    assert_eq!(completed[0]["order"].as_integer(), Some(1));
-    assert_eq!(completed[1]["order"].as_integer(), Some(2));
-    assert_eq!(completed[2]["order"].as_integer(), Some(3));
-    assert_eq!(completed[3]["order"].as_integer(), Some(4));
-    assert_eq!(completed[4]["order"].as_integer(), Some(6));
+    assert_eq!(completed.len(), 4);
+    assert_eq!(completed[0]["order"].as_integer(), Some(2));
+    assert_eq!(completed[1]["order"].as_integer(), Some(3));
+    assert_eq!(completed[2]["order"].as_integer(), Some(4));
+    assert_eq!(completed[3]["order"].as_integer(), Some(6));
+    assert_eq!(completed[0]["path"].as_str(), Some("src/ipc/handlers.rs"));
     assert_eq!(
-        completed[0]["path"].as_str(),
-        Some("src/tui/relative_strength/benchmark.rs")
-    );
-    assert_eq!(completed[1]["path"].as_str(), Some("src/ipc/handlers.rs"));
-    assert_eq!(
-        completed[2]["path"].as_str(),
+        completed[1]["path"].as_str(),
         Some("src/tui/model_types.rs")
     );
-    assert_eq!(completed[3]["path"].as_str(), Some("src/tui/render.rs"));
+    assert_eq!(completed[2]["path"].as_str(), Some("src/tui/render.rs"));
+    assert_eq!(
+        completed[3]["path"].as_str(),
+        Some("src/daemon/service_watchlist.rs")
+    );
 }
 
 #[test]

@@ -64,7 +64,6 @@ OpenD client, use OpenD protobufs, or bypass daemon authority.
 | Period rank | `GetUsFiveMinuteGainers`; App owns five-second refresh guard/cadence and stale panel state | refresh operation | `ipc.rs`, `app_rank.rs` | Keep cadence/stale state in rank feature; facade owns request/response mapping only |
 | Market breadth | `GetMarketBreadth`; workflow owns five-second cadence, in-flight guard, stale threshold | refresh operation | `ipc.rs`, `market_breadth.rs` | Keep cadence/error/stale policy in breadth workflow; facade owns operation mapping only |
 | US industry panel | facade method is currently a deliberately deprecated error-returning compatibility stub; App owns refresh state | compatibility residue, not a transport path to extract | `ipc.rs`, `app_us_industry.rs` | Leave unchanged in this phase; inventory consumer/removal criterion separately rather than hiding it in a transport extraction |
-| Live watchlist / relative strength | raw framed persistent Unix session: `SubscribeEvents`, per-symbol `EnsureSymbolFeeds`, optional `EnsureRelativeStrengthK1m`, event/read loop | session lifecycle, reconnect, event lifecycle, diagnostics | `ipc_live.rs`, called by `app_live.rs` | Retain as a separate live-session adapter; App keeps session generation, freshness/data-integrity acceptance, recovery decision, and state application |
 
 ## What feature code knows today
 
@@ -120,7 +119,6 @@ interleaving of events and responses. It also owns:
 1. connect;
 2. `SubscribeEvents` request and acknowledgement;
 3. ordered per-visible-symbol BasicQuote ensures and initial views;
-4. optional relative-strength ensure/history exchange;
 5. `Connected` publication;
 6. event/response forwarding while live;
 7. reconnect notification, 250ms wait, and full re-establishment; and

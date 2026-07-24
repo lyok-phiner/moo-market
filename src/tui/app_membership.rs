@@ -100,16 +100,6 @@ impl App {
                             // refresh. This also repairs a TUI that connected
                             // before daemon bootstrap populated its snapshot.
                             self.replace_watchlist_from_membership(&snapshot);
-                            self.sync_rs_universe_from_membership();
-                            self.revalidate_benchmark_config();
-                            // Rebuild RS request plan with updated subject universe
-                            // and benchmark overrides.
-                            self.rebuild_rs_plan();
-                            // One-time restart of live updates so the plan benchmarks
-                            // (e.g. CIBR from GTLB override) are included in the
-                            // actual IPC payload.  Subsequent retry ticks will not
-                            // restart again because retry_benchmark_requests no
-                            // longer triggers restarts for new-plan benchmarks.
                             self.restart_live_updates_for_current_model();
                             if pending.reason != MembershipRefreshReason::Startup {
                                 self.publish_status(
@@ -154,39 +144,6 @@ impl App {
     ) -> bool {
         self.membership.mark_stale();
         self.refresh_membership(reason)
-    }
-
-    fn sync_rs_universe_from_membership(&mut self) {
-        let Some(symbols) = self.membership.ready_symbols() else {
-            return;
-        };
-        let desired: std::collections::HashSet<_> = symbols.iter().cloned().collect();
-        let benchmarks: Vec<_> = self.relative_strength.engines.keys().cloned().collect();
-        for benchmark in benchmarks {
-            let tracked: Vec<_> = self
-                .relative_strength
-                .engines
-                .get(&benchmark)
-                .map(|engine| engine.symbols.keys().cloned().collect())
-                .unwrap_or_default();
-            for symbol in tracked {
-                if !desired.contains(&symbol) {
-                    if let Some(engine) = self.relative_strength.engines.get_mut(&benchmark) {
-                        engine.untrack_symbol(&symbol);
-                    }
-                    self.relative_strength.requested.remove(&symbol);
-                    self.relative_strength.states.remove(&symbol);
-                    self.relative_strength.last_error.remove(&symbol);
-                }
-            }
-        }
-        if symbols
-            .iter()
-            .any(|symbol| !self.relative_strength.requested.contains(symbol))
-        {
-            self.relative_strength.request_universe(symbols);
-            self.restart_live_updates_for_current_model();
-        }
     }
 
     pub(super) fn membership_reconnect(&mut self) -> bool {

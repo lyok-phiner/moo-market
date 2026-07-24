@@ -37,13 +37,7 @@ state without the daemon handler.
 
 | Request family / handler owner | Client-owned request variants | Daemon capability reached | Kind / event relationship |
 |---|---|---|---|
-| Subscription adapter (`handlers_subscriptions.rs`) | `Subscribe`, `Unsubscribe`, `GetSnapshot`, `EnsureSymbolFeeds`, `ReleaseSymbolFeeds` | subscriber interests, snapshot reads, session feed leases | mutations except `GetSnapshot`; feed ensure may produce events |
-| Feed-view adapter (`handlers_feed_views.rs`) | `GetOrderBookView`, `GetTickerView`, `GetCandlesView`, `GetTimelineView`, `GetMarketDataView` | daemon cache/view projection and history-on-cache-miss policy | query / no event relationship |
-| Status adapter (`handlers_status.rs`) | `GetStatus` | daemon status projection | query / no event relationship |
-| K-line adapter (`handlers_kline.rs`) | `EnsureRelativeStrengthK1m` | K1m readiness/subscription operation | mutation / response plus scoped K-line events |
 | Session protocol (`session.rs`) | `SubscribeEvents` | session event forwarder registration | query / response plus best-effort events |
-| Legacy custom-group adapter (`handlers_custom_groups.rs`) | `RefreshWatchlist`, `AddToWatchlist`, `RemoveFromWatchlist`, `ListCustomGroups`, `GetCustomGroupSymbols`, `AddSymbolsToCustomGroup`, `RemoveSymbolsFromCustomGroup`, `SetCustomGroupSymbols`, `MoveWatchlistItem` | watchlist refresh, remote custom-group reads/mutations, serialized reorder | refresh/mutations except list/get; no declared event relationship |
-| Watchlist foundation adapter (`handlers_watchlist.rs`) | `GetWatchlist`, `GetWatchlistView`, `GetSymbolView`, `GetWatchlistMarketDataView`, `GetWatchlistGroups`, `GetWatchlistGroupsFromOpend`, `GetWatchlistSecurities`, `ModifyWatchlist`, `GetConfiguredWatchlistGroup`, `GetConfiguredWatchlistSecurities`, `ModifyConfiguredWatchlist` | snapshot/view projection, remote group/member read, membership publication, configured mutation | queries except both modify requests; no declared event relationship |
 | Market-data adapters | `GetUsFiveMinuteGainers`, `GetUsIndustryMovers`, `GetMarketBreadth` | daemon rank, industry, and breadth reads | query / no event relationship |
 
 The exhaustive dispatcher in `src/ipc/handlers.rs` remains the sole routing
@@ -177,7 +171,6 @@ adds no implementation authorization.
 |---|---|
 | Variant inventory, fixtures, codec, sizes, data-only DTOs, event semantics | `ipc_contract_governance_tests` |
 | DTO/frame serialization and response shapes | `ipc_tests`, `frame_codec_tests` |
-| Exhaustive request routing | `ipc_handlers_modularization_tests` |
 | Daemon service behavior and IPC adapter outcomes | `daemon_tests`, `phase329_watchlist_runtime_tests` |
 | TUI flow/lifecycle and no protocol dependency | `tui_live_lifecycle_tests`, daemon/TUI and architecture boundary tests |
 | SCC containment and layer direction | `architecture_dependency_governance_tests` |

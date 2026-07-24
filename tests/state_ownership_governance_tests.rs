@@ -83,7 +83,6 @@ fn every_core_business_state_has_exactly_one_declared_owner_and_writer() {
         "Rank",
         "Industry",
         "ETF",
-        "Relative Strength",
         "Subscription",
         "Connection",
         "Session",
@@ -183,12 +182,10 @@ fn every_cache_declares_owner_and_invalidation_policy() {
         "| `UsIndustryMonitor` result cache |",
         "| `RateLimitState` |",
         "| `TtlCache` |",
-        "| `BenchmarkSeriesCache` |",
         "| `industry_detail_last_good` |",
         "| `EtfMarketState::quotes` |",
         "| `core_quotes` |",
         "| `PeriodRankWorkflow::previous_successful_ranks` |",
-        "| `RelativeStrengthFeatureState::live_overrides` |",
     ] {
         let rows: Vec<_> = registry
             .lines()

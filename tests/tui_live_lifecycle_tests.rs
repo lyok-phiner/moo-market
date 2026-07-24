@@ -82,26 +82,6 @@ async fn write_message(stream: &mut UnixStream, message: IpcMessage) {
     write_framed_message(stream, &bytes).await.expect("write");
 }
 
-async fn reply_to_relative_strength_request(stream: &mut UnixStream, expected: &[Security]) {
-    let request = read_request(stream).await;
-    let IpcRequest::EnsureRelativeStrengthK1m {
-        request_id,
-        securities,
-    } = request
-    else {
-        panic!("expected EnsureRelativeStrengthK1m, got {request:?}");
-    };
-    assert_eq!(securities, expected);
-    write_message(
-        stream,
-        IpcMessage::Response(IpcResponse::KlineHistory {
-            request_id,
-            results: Vec::new(),
-        }),
-    )
-    .await;
-}
-
 async fn expect_live_update(updates: &moo::tui::ipc::TuiLiveUpdates) -> TuiLiveUpdate {
     tokio::time::timeout(Duration::from_secs(2), async {
         loop {
@@ -129,12 +109,7 @@ async fn live_session_reconnects_and_reensures_visible_basic_quote_leases() {
         JsonIpcCodec,
         1,
         vec![us_aapl()],
-        vec![us_aapl()],
-        std::collections::BTreeSet::new(),
-        Security::new(Market::Us, "QQQ"),
-        0,
         String::new(),
-        false,
     );
 
     let (mut first, _) = listener.accept().await.expect("first accept");
@@ -165,12 +140,6 @@ async fn live_session_reconnects_and_reensures_visible_basic_quote_leases() {
     assert!(matches!(
         expect_live_update(&updates).await,
         TuiLiveUpdate::InitialSymbolView(_)
-    ));
-    reply_to_relative_strength_request(&mut first, &[us_aapl(), Security::new(Market::Us, "QQQ")])
-        .await;
-    assert!(matches!(
-        expect_live_update(&updates).await,
-        TuiLiveUpdate::KlineHistory(results) if results.is_empty()
     ));
     assert!(matches!(
         expect_live_update(&updates).await,
@@ -212,12 +181,6 @@ async fn live_session_reconnects_and_reensures_visible_basic_quote_leases() {
         TuiLiveUpdate::InitialSymbolView(view)
             if view.quote.as_ref().unwrap().last_price.as_deref() == Some("102.000000")
     ));
-    reply_to_relative_strength_request(&mut second, &[us_aapl(), Security::new(Market::Us, "QQQ")])
-        .await;
-    assert!(matches!(
-        expect_live_update(&updates).await,
-        TuiLiveUpdate::KlineHistory(results) if results.is_empty()
-    ));
     assert!(matches!(
         expect_live_update(&updates).await,
         TuiLiveUpdate::Connected
@@ -236,12 +199,7 @@ async fn live_session_ensures_each_visible_symbol_once_per_connection() {
         JsonIpcCodec,
         1,
         vec![us_aapl(), us_nvda()],
-        vec![us_aapl(), us_nvda()],
-        std::collections::BTreeSet::new(),
-        Security::new(Market::Us, "QQQ"),
-        0,
         String::new(),
-        false,
     );
 
     let (mut stream, _) = listener.accept().await.expect("accept");
@@ -288,12 +246,6 @@ async fn live_session_ensures_each_visible_symbol_once_per_connection() {
         })
         .collect::<Vec<_>>();
     assert_eq!(ensured, vec![us_aapl(), us_nvda()]);
-    reply_to_relative_strength_request(
-        &mut stream,
-        &[us_aapl(), us_nvda(), Security::new(Market::Us, "QQQ")],
-    )
-    .await;
-
     assert!(matches!(
         expect_live_update(&updates).await,
         TuiLiveUpdate::InitialSymbolView(_)
@@ -316,155 +268,4 @@ fn live_request_builders_do_not_use_snapshot_or_release_schema() {
         }
         other => panic!("unexpected request: {other:?}"),
     }
-}
-
-#[test]
-fn ensure_rs_payload_hash_is_stable_and_deterministic() {
-    use moo::tui::ipc::{build_ipc_payload_securities, hash_ensure_rs_payload};
-    use std::collections::BTreeSet;
-
-    let subjects = vec![
-        Security::new(Market::Us, "AAPL"),
-        Security::new(Market::Us, "NVDA"),
-    ];
-    let plan_benchmarks: BTreeSet<Security> = BTreeSet::new();
-    let benchmark = Security::new(Market::Us, "QQQ");
-
-    let payload = build_ipc_payload_securities(subjects.clone(), &plan_benchmarks, &benchmark);
-    let hash1 = hash_ensure_rs_payload(&payload);
-    let hash2 = hash_ensure_rs_payload(&payload);
-    assert_eq!(hash1, hash2, "payload hash must be deterministic");
-
-    let payload2 = build_ipc_payload_securities(subjects, &plan_benchmarks, &benchmark);
-    let hash3 = hash_ensure_rs_payload(&payload2);
-    assert_eq!(hash1, hash3, "identical inputs must yield identical hash");
-}
-
-#[test]
-fn ensure_rs_payload_hash_changes_with_membership() {
-    use moo::tui::ipc::{build_ipc_payload_securities, hash_ensure_rs_payload};
-    use std::collections::BTreeSet;
-
-    let benchmarks: BTreeSet<Security> = BTreeSet::new();
-    let benchmark = Security::new(Market::Us, "QQQ");
-
-    let payload1 = build_ipc_payload_securities(
-        vec![Security::new(Market::Us, "AAPL")],
-        &benchmarks,
-        &benchmark,
-    );
-    let hash1 = hash_ensure_rs_payload(&payload1);
-
-    let payload2 = build_ipc_payload_securities(
-        vec![
-            Security::new(Market::Us, "AAPL"),
-            Security::new(Market::Us, "NVDA"),
-        ],
-        &benchmarks,
-        &benchmark,
-    );
-    let hash2 = hash_ensure_rs_payload(&payload2);
-
-    assert_ne!(hash1, hash2, "membership change must change payload hash");
-}
-
-#[test]
-fn ensure_rs_payload_hash_changes_with_benchmark_override() {
-    use moo::tui::ipc::{build_ipc_payload_securities, hash_ensure_rs_payload};
-    use std::collections::BTreeSet;
-
-    let subjects = vec![Security::new(Market::Us, "AAPL")];
-
-    let empty_benchmarks: BTreeSet<Security> = BTreeSet::new();
-    let payload1 = build_ipc_payload_securities(
-        subjects.clone(),
-        &empty_benchmarks,
-        &Security::new(Market::Us, "QQQ"),
-    );
-    let hash1 = hash_ensure_rs_payload(&payload1);
-
-    let mut cibr_benchmarks: BTreeSet<Security> = BTreeSet::new();
-    cibr_benchmarks.insert(Security::new(Market::Us, "CIBR"));
-    let payload2 = build_ipc_payload_securities(
-        subjects,
-        &cibr_benchmarks,
-        &Security::new(Market::Us, "QQQ"),
-    );
-    let hash2 = hash_ensure_rs_payload(&payload2);
-
-    assert_ne!(
-        hash1, hash2,
-        "benchmark override change must change payload hash"
-    );
-}
-
-#[tokio::test]
-async fn skip_rs_ensure_suppresses_request_and_diag() {
-    use moo::tui::ipc_live;
-
-    let socket = temp_socket_path("skip-ensure");
-    let listener = UnixListener::bind(&socket).expect("bind");
-    let diag_path = temp_socket_path("skip-ensure-diag");
-    // Delete so we start with a clean file.
-    let _ = fs::remove_file(&diag_path);
-    let diag_str = diag_path.to_string_lossy().to_string();
-
-    let updates = ipc_live::start_live_watchlist_updates(
-        socket.to_string_lossy().to_string(),
-        JsonIpcCodec,
-        1,
-        vec![us_aapl()],
-        vec![us_aapl()],
-        std::collections::BTreeSet::new(),
-        Security::new(Market::Us, "QQQ"),
-        0,
-        diag_str.clone(),
-        true,
-    );
-
-    let (mut stream, _) = listener.accept().await.expect("accept");
-    assert!(matches!(
-        read_request(&mut stream).await,
-        IpcRequest::SubscribeEvents { .. }
-    ));
-    write_message(
-        &mut stream,
-        IpcMessage::Response(IpcResponse::EventsSubscribed { request_id: None }),
-    )
-    .await;
-    assert!(matches!(
-        read_request(&mut stream).await,
-        IpcRequest::EnsureSymbolFeeds { symbol, .. } if symbol == us_aapl()
-    ));
-    write_message(
-        &mut stream,
-        IpcMessage::Response(IpcResponse::SymbolFeedsAck {
-            request_id: None,
-            symbol: us_aapl(),
-            feeds: vec![MarketDataFeed::BasicQuote],
-            view: symbol_view(us_aapl(), "101.000000", "t1"),
-        }),
-    )
-    .await;
-    assert!(matches!(
-        expect_live_update(&updates).await,
-        TuiLiveUpdate::InitialSymbolView(_)
-    ));
-
-    assert!(matches!(
-        expect_live_update(&updates).await,
-        TuiLiveUpdate::Connected
-    ));
-
-    drop(updates);
-    drop(stream);
-
-    let diag_content = fs::read_to_string(&diag_path).unwrap_or_default();
-    assert!(
-        !diag_content.contains("RequestIssued"),
-        "skip_rs_ensure=true must not emit RequestIssued diagnostics"
-    );
-
-    fs::remove_file(socket).ok();
-    fs::remove_file(&diag_path).ok();
 }

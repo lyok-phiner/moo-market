@@ -19,7 +19,6 @@ fn full_test_command_preserves_all_governance_coverage_without_duplicate_invocat
         "architecture_dependency_governance_tests",
         "architecture_refactoring_governance_tests",
         "architecture_modernization_roadmap_tests",
-        "relative_strength_benchmark_modularization_tests",
         "security_governance_tests",
         "release_engineering_governance_tests",
         "operational_readiness_governance_tests",

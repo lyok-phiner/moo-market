@@ -9,8 +9,6 @@ use ratatui::{
     widgets::{Block, Borders, Cell, Paragraph, Row, Table, Wrap},
     Frame,
 };
-#[path = "render_benchmark_picker.rs"]
-mod render_benchmark_picker;
 #[path = "render_core_symbols.rs"]
 mod render_core_symbols;
 #[path = "render_etf_market.rs"]
@@ -24,17 +22,12 @@ mod render_market_breadth;
 mod render_market_breadth_tests;
 #[path = "render_rank.rs"]
 mod render_rank;
-#[path = "render_rs_windows.rs"]
-mod render_rs_windows;
 #[path = "render_stock_detail.rs"]
 mod render_stock_detail;
 use super::app::{App, ScreenState};
 use super::model::MainPanelFocus;
 
-use render_layout::{
-    CHANGE_RATE_WIDTH, LAST_WIDTH, RS_BENCHMARK_WIDTH, RS_COLUMN_WIDTH, SYMBOL_MIN_WIDTH,
-};
-use render_rs_windows::{format_rs_benchmark, format_rs_window, watchlist_rs_columns};
+use render_layout::{CHANGE_RATE_WIDTH, LAST_WIDTH, SYMBOL_MIN_WIDTH};
 pub fn draw(frame: &mut Frame<'_>, app: &App) {
     frame.render_widget(
         Block::default().style(app.theme().surface_style(SurfaceRole::Application)),
@@ -43,9 +36,6 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
     let mut constraints = Vec::new();
     if app.picker_open() {
         constraints.push(Constraint::Length(5));
-    }
-    if app.benchmark_picker_open() {
-        constraints.push(Constraint::Min(8));
     }
     if app.manual_add_open() {
         constraints.push(Constraint::Length(3));
@@ -67,10 +57,6 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
             .wrap(Wrap { trim: true })
             .block(popup_block(app.theme(), "Group Picker"));
         frame.render_widget(picker, chunks[index]);
-        index += 1;
-    }
-    if app.benchmark_picker_open() {
-        render_benchmark_picker::render(frame, app, chunks[index]);
         index += 1;
     }
     if app.manual_add_open() {
@@ -101,15 +87,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
         frame.render_widget(status, chunks[index]);
         index += 1;
     }
-    if app.show_rs_inspector() {
-        let inspector = Paragraph::new(render_helpers::render_rs_inspector_text(app))
-            .style(app.theme().surface_style(SurfaceRole::Popup))
-            .block(popup_block(app.theme(), "RS Runtime Inspector"))
-            .wrap(Wrap { trim: true });
-        frame.render_widget(inspector, chunks[index]);
-    } else {
-        render_main_content(frame, app, chunks[index]);
-    }
+    render_main_content(frame, app, chunks[index]);
     let status_line = render_bottom_status_bar(app);
     frame.render_widget(Paragraph::new(status_line), chunks[chunks.len() - 1]);
 }
@@ -204,7 +182,6 @@ fn render_loaded_content(
         .split(watchlist_rect);
     render_visible_group_tabs(frame, app, watchlist_parts[0]);
     let symbols_rect = watchlist_parts[1];
-    let rs_columns = watchlist_rs_columns(symbols_rect.width);
     if let Some(group) = app.group_activation_pending_label() {
         let loading = Paragraph::new(format!("Loading Watchlist group: {group}")).block(
             Block::default()
@@ -254,17 +231,12 @@ fn render_loaded_content(
         );
         frame.render_widget(empty, symbols_rect);
     } else {
-        // Real-time scan hierarchy: directional price/change fields lead, then
-        // the flexible symbol identity column, then responsive RS context.
-        // The selection marker remains first so keyboard focus is unchanged.
-        let mut header_cells = vec![
+        let header_cells = vec![
             Cell::from(""),
             Cell::from("Last"),
             Cell::from("Change%"),
             Cell::from("Symbol"),
-            Cell::from("RS ETF"),
         ];
-        header_cells.extend(rs_columns.iter().map(|window| Cell::from(window.header())));
         let header = table_header(app.theme(), header_cells);
         let visible_rows = app.visible_rows();
         let now = std::time::Instant::now();
@@ -273,8 +245,7 @@ fn render_loaded_content(
                 app.main_panel_focus() == MainPanelFocus::Watchlist && index == app.selected();
             let direction_style = app.theme().change_style_from_text(&row.change_rate);
             let marker_style = app.theme().selection_style(SelectionRole::Marker);
-            let windows = app.relative_strength_windows(&row.security);
-            let mut cells = vec![
+            let cells = vec![
                 Cell::from(format_selection_marker(selected)).style(marker_style),
                 Cell::from(price_cell(
                     app.theme(),
@@ -285,53 +256,14 @@ fn render_loaded_content(
                 Cell::from(format_change_percent(&row.change_rate)).style(direction_style),
                 Cell::from(row.symbol.clone()).style(app.theme().text_style(TextRole::Symbol)),
             ];
-            let benchmark = app.watchlist_benchmark(&row.security);
-            let benchmark_cell = benchmark
-                .as_ref()
-                .map(|resolved| {
-                    Cell::from(format_rs_benchmark(Some(&resolved.benchmark)))
-                        .style(app.watchlist_benchmark_style(resolved.source))
-                })
-                .unwrap_or_else(|| Cell::from("-").style(app.theme().text_style(TextRole::Muted)));
-            cells.push(benchmark_cell);
-            cells.extend(rs_columns.iter().map(|window| {
-                let value = window.value(windows);
-                crate::tui::diagnostics::emit_rs(
-                    "cell_format",
-                    app.engine_benchmark_for_subject(&row.security)
-                        .as_ref()
-                        .map(|benchmark| {
-                            crate::tui::diagnostics::trace_id(
-                                &crate::api::helpers::format_symbol(&row.security),
-                                benchmark,
-                                app.benchmark_assignment_generation,
-                            )
-                        }),
-                    Some(crate::api::helpers::format_symbol(&row.security)),
-                    app.engine_benchmark_for_subject(&row.security),
-                    app.benchmark_assignment_generation,
-                    app.runtime_app_id(),
-                    app.relative_strength_feature_state_id(),
-                    app.engine_id_for_subject(&row.security),
-                    windows,
-                    Some(window.header().into()),
-                );
-                Cell::from(format_rs_window(value)).style(app.theme().change_style(value))
-            }));
             Row::new(cells)
         });
-        let mut constraints = vec![
+        let constraints = vec![
             Constraint::Length(SELECTION_MARKER_WIDTH as u16),
             Constraint::Length(LAST_WIDTH as u16),
             Constraint::Length(CHANGE_RATE_WIDTH as u16),
             Constraint::Min(SYMBOL_MIN_WIDTH),
-            Constraint::Length(RS_BENCHMARK_WIDTH),
         ];
-        constraints.extend(
-            rs_columns
-                .iter()
-                .map(|_| Constraint::Length(RS_COLUMN_WIDTH)),
-        );
         let table = Table::new(rows, constraints).header(header).block(
             Block::default()
                 .title(
@@ -428,10 +360,6 @@ fn panel_border_style(app: &App, focus: MainPanelFocus) -> Style {
         app.theme().border_style(BorderRole::Normal)
     }
 }
-
-#[cfg(test)]
-#[path = "render_column_priority_tests.rs"]
-mod render_column_priority_tests;
 
 #[path = "render_helpers.rs"]
 mod render_helpers;

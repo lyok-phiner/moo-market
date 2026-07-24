@@ -6,42 +6,15 @@
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 
 use super::render_market_breadth;
-#[cfg(test)]
-use super::render_rs_windows::watchlist_rs_columns;
 
 // Watchlist scan hierarchy reserves compact fixed widths for market movement
 // before granting the flexible remainder to the symbol identity column.
 pub(super) const LAST_WIDTH: usize = 9;
 pub(super) const CHANGE_RATE_WIDTH: usize = 9;
 pub(super) const SYMBOL_MIN_WIDTH: u16 = 16;
-pub(super) const RS_COLUMN_WIDTH: u16 = 7;
-pub(super) const RS_BENCHMARK_WIDTH: u16 = 7;
-pub(super) const RS_SHOW_CURRENT_MIN_WIDTH: u16 = required_watchlist_width(1);
-pub(super) const RS_SHOW_CURRENT_1M_MIN_WIDTH: u16 = required_watchlist_width(2);
-pub(super) const RS_SHOW_THROUGH_5M_MIN_WIDTH: u16 = required_watchlist_width(3);
-pub(super) const RS_SHOW_THROUGH_15M_MIN_WIDTH: u16 = required_watchlist_width(4);
-pub(super) const RS_SHOW_THROUGH_30M_MIN_WIDTH: u16 = required_watchlist_width(5);
-pub(super) const RS_SHOW_ALL_MIN_WIDTH: u16 = required_watchlist_width(6);
-const TABLE_BORDER_WIDTH: u16 = 2;
-const TABLE_COLUMN_SPACING: u16 = 1;
 const TOP30_MIN_WIDTH: u16 = 55;
 const MARKET_BREADTH_STACK_HEIGHT: u16 = 11;
 const INDUSTRY_PANEL_MIN_HEIGHT: u16 = 3;
-
-const fn required_watchlist_width(rs_column_count: u16) -> u16 {
-    let fixed_widths = SELECTION_MARKER_WIDTH as u16
-        + SYMBOL_MIN_WIDTH
-        + LAST_WIDTH as u16
-        + CHANGE_RATE_WIDTH as u16
-        + RS_BENCHMARK_WIDTH;
-    let column_count = 5 + rs_column_count;
-    TABLE_BORDER_WIDTH
-        + fixed_widths
-        + rs_column_count * RS_COLUMN_WIDTH
-        + (column_count - 1) * TABLE_COLUMN_SPACING
-}
-
-use super::render_helpers::SELECTION_MARKER_WIDTH;
 
 pub(super) fn left_panel_rects(area: Rect) -> (Rect, Option<Rect>) {
     if area.height < MARKET_BREADTH_STACK_HEIGHT + INDUSTRY_PANEL_MIN_HEIGHT {
@@ -71,7 +44,7 @@ pub(super) fn main_panel_rects(area: Rect) -> (Option<Rect>, Rect, Rect) {
         let remaining = area.width.saturating_sub(breadth_width);
         let watchlist_width = remaining
             .saturating_sub(TOP30_MIN_WIDTH)
-            .clamp(WATCHLIST_BASE_MIN_WIDTH, RS_SHOW_ALL_MIN_WIDTH);
+            .max(WATCHLIST_BASE_MIN_WIDTH);
         let chunks = Layout::default()
             .direction(Direction::Horizontal)
             .constraints([
@@ -85,7 +58,7 @@ pub(super) fn main_panel_rects(area: Rect) -> (Option<Rect>, Rect, Rect) {
         let watchlist_width = area
             .width
             .saturating_sub(TOP30_MIN_WIDTH)
-            .clamp(WATCHLIST_BASE_MIN_WIDTH, RS_SHOW_ALL_MIN_WIDTH);
+            .max(WATCHLIST_BASE_MIN_WIDTH);
         let chunks = Layout::default()
             .direction(Direction::Horizontal)
             .constraints([
@@ -119,9 +92,8 @@ mod tests {
         );
         assert_eq!(rank.x, breadth.width);
         assert_eq!(watchlist.x, rank.x + rank.width);
-        assert_eq!(watchlist.width, RS_SHOW_ALL_MIN_WIDTH);
+        assert!(watchlist.width >= 40);
         assert_eq!(breadth.width + rank.width + watchlist.width, area.width);
-        assert_eq!(watchlist_rs_columns(watchlist.width).len(), 6);
     }
 
     #[test]

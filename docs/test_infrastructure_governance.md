@@ -62,7 +62,6 @@ The fixture governance suite fails when:
 The shared test loader is `tests/support/mod.rs`.
 
 ```rust
-let fixture = FixtureLoader::new().require("config/relative_strength_overrides.toml");
 ```
 
 `FixtureLoader`:
@@ -123,7 +122,6 @@ Forbidden:
 The former `artifacts/phase-469/live/config.toml` test dependency is replaced by the registered domain fixture:
 
 ```text
-tests/fixtures/config/relative_strength_overrides.toml
 ```
 
 Historical artifacts remain evidence only. They no longer participate in `cargo test`.

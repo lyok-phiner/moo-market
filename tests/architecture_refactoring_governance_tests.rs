@@ -288,7 +288,7 @@ fn coupling_report_schema_requires_benefit_risk_rollback_and_evidence() {
             .as_array()
             .unwrap()
             .len()
-            >= 3
+            >= 2
     );
     for candidate in modularity["refactoring_candidates"].as_array().unwrap() {
         for field in ["benefit", "risk", "rollback"] {

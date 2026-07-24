@@ -10,47 +10,6 @@ use crate::{
 
 use super::{App, ScreenState, UiMessageSeverity, UiMessageSource};
 impl App {
-    pub fn relative_strength_latest(&self, security: &Security) -> Option<f64> {
-        self.relative_strength.latest_value(security)
-    }
-
-    pub fn relative_strength_benchmark(&self) -> &Security {
-        &self.relative_strength.engine.benchmark
-    }
-
-    pub fn relative_strength_windows(
-        &self,
-        security: &Security,
-    ) -> crate::tui::relative_strength::RelativeStrengthWindows {
-        let windows = self.relative_strength.rolling_windows(security);
-        let actual_benchmark = self
-            .relative_strength
-            .engine_benchmark_for_subject(security)
-            .map(crate::api::helpers::format_symbol);
-        let feature_state_id = self.relative_strength.feature_state_id();
-        let engine_id = self.relative_strength.engine_id_for_subject(security);
-        let trace_id = actual_benchmark.as_ref().map(|benchmark| {
-            crate::tui::diagnostics::trace_id(
-                &crate::api::helpers::format_symbol(security),
-                benchmark,
-                self.benchmark_assignment_generation,
-            )
-        });
-        crate::tui::diagnostics::emit_rs(
-            "app_read",
-            trace_id,
-            Some(crate::api::helpers::format_symbol(security)),
-            actual_benchmark,
-            self.benchmark_assignment_generation,
-            self.app_id,
-            feature_state_id,
-            engine_id,
-            windows,
-            None,
-        );
-        windows
-    }
-
     pub(super) fn restart_live_updates_for_current_model(&mut self) {
         self.live_session_generation = self.live_session_generation.saturating_add(1);
         self.data_integrity
@@ -66,82 +25,11 @@ impl App {
                 quote_securities.push(security.clone());
             }
         }
-        let mut rs_securities = self
-            .membership
-            .ready_symbols()
-            .unwrap_or_else(|| quote_securities.clone());
-        let etf_set = self.etf_market.member_set();
-        rs_securities.retain(|s| !etf_set.contains(s));
-        self.rebuild_rs_plan();
-        let assignments = self.rs_active_plan.as_ref().map_or_else(Vec::new, |plan| {
-            plan.subjects
-                .values()
-                .map(|p| (p.subject.clone(), p.benchmark.clone()))
-                .collect()
-        });
-        self.relative_strength
-            .set_assignment_generation(self.benchmark_assignment_generation);
-        self.relative_strength
-            .request_universe_with_benchmarks(rs_securities.clone(), assignments);
-        // Replay valid cached raw benchmark histories into the newly bound
-        // subject engines before waiting for network responses.
-        let cached_history = self.benchmark_series_cache.ready_history_results();
-        if !cached_history.is_empty() {
-            self.relative_strength.ingest_results(cached_history);
-        }
-        self.relative_strength.replay_subject_history();
-        let rs_benchmark = self.relative_strength.engine.benchmark.clone();
-        let required_benchmarks = self
-            .rs_active_plan
-            .as_ref()
-            .map_or_else(std::collections::BTreeSet::new, |plan| {
-                plan.unique_benchmarks.clone()
-            });
-        let diff = self
-            .benchmark_series_cache
-            .compute_request_diff(&required_benchmarks);
-        for sec in &diff.to_request {
-            use crate::tui::benchmark_diagnostics::BenchmarkDiagEvent;
-            self.benchmark_diag
-                .emit(&BenchmarkDiagEvent::RequestPlanned {
-                    security: crate::api::helpers::format_symbol(sec),
-                    plan_generation: self.rs_plan_generation,
-                });
-            self.benchmark_series_cache.mark_loading(sec);
-            if *sec == rs_benchmark {
-                self.did_emit_request_planned_qqq = true;
-            }
-        }
-        let plan_benchmarks = self
-            .rs_active_plan
-            .as_ref()
-            .map_or_else(std::collections::BTreeSet::new, |p| {
-                p.unique_benchmarks.clone()
-            });
-        // Compute idempotency identity: skip Ensure RS when payload unchanged
-        // since last send.
-        let payload = crate::tui::ipc_live::build_ipc_payload_securities(
-            rs_securities.clone(),
-            &plan_benchmarks,
-            &self.relative_strength.engine.benchmark,
-        );
-        let payload_hash = crate::tui::ipc::hash_ensure_rs_payload(&payload);
-        let skip_rs_ensure = self.last_ensure_rs_payload_hash == Some(payload_hash);
-        if !skip_rs_ensure {
-            self.rs_plan_generation = self.rs_plan_generation.wrapping_add(1).max(1);
-            self.last_ensure_rs_payload_hash = Some(payload_hash);
-        }
-        self.live_updates = Some(self.client.start_live_watchlist_updates(
+        self.live_updates = Some(self.client.start_live_quote_updates(
             self.live_session_generation,
             quote_securities,
             self.core_symbols.clone(),
-            rs_securities.clone(),
-            plan_benchmarks,
-            self.relative_strength.engine.benchmark.clone(),
-            self.rs_plan_generation,
-            skip_rs_ensure,
         ));
-        self.last_ipc_plan_generation = self.rs_plan_generation;
     }
 
     pub(super) fn stop_live_updates(&mut self) {
@@ -252,7 +140,6 @@ impl App {
                 changed
             }
             TuiLiveUpdate::Reconnecting(message) => {
-                self.relative_strength.mark_reconnecting();
                 self.live_event_diagnostics.record_reconnecting(&message);
                 self.set_live_update_error(message)
             }
@@ -308,25 +195,6 @@ impl App {
                 }
                 self.apply_symbol_view_update(&view)
             }
-            TuiLiveUpdate::KlineHistory(results) => {
-                let _bench_changed = self.ingest_benchmark_kline(&results);
-                self.last_history_ingest_timestamp_ms = Some(
-                    std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .unwrap_or_default()
-                        .as_millis(),
-                );
-                self.relative_strength.ingest_results(results)
-            }
-            TuiLiveUpdate::Event(IpcEvent::KlineUpdated { candle }) => {
-                self.last_live_ingest_timestamp_ms = Some(
-                    std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .unwrap_or_default()
-                        .as_millis(),
-                );
-                self.relative_strength.ingest_update(&candle)
-            }
             TuiLiveUpdate::Event(_) => false,
             TuiLiveUpdate::Error(message) => self.set_live_update_error(message),
         }
@@ -366,95 +234,6 @@ impl App {
         current.last_price = new_price;
         current.change_percent = new_pct;
         current.live = new_live;
-        changed
-    }
-
-    /// Route kline results for benchmark securities to the series cache.
-    fn ingest_benchmark_kline(&mut self, results: &[crate::ipc::KlineHistoryResult]) -> bool {
-        use crate::tui::benchmark_diagnostics::BenchmarkDiagEvent;
-        use std::hash::{Hash, Hasher};
-        let mut changed = false;
-        for result in results {
-            let Some(entry) = self
-                .benchmark_series_cache
-                .entries
-                .get_mut(&result.security)
-            else {
-                continue;
-            };
-            let mut ph = std::collections::hash_map::DefaultHasher::new();
-            entry.params.hash(&mut ph);
-            let params_hash = ph.finish();
-            if !entry.matches_request(&result.security, entry.request_generation, params_hash) {
-                continue;
-            }
-            self.benchmark_diag
-                .emit(&BenchmarkDiagEvent::ResponseReceived {
-                    security: crate::api::helpers::format_symbol(&result.security),
-                    status: format!("{:?}", result.status),
-                    bar_count: result.candles.len(),
-                });
-            match &result.status {
-                crate::ipc::KlineHistoryStatus::Ready
-                | crate::ipc::KlineHistoryStatus::AlreadyReady => {
-                    let bar_count = result.candles.len();
-                    let first_ts = result
-                        .candles
-                        .first()
-                        .map(|c| c.time_key.clone())
-                        .unwrap_or_default();
-                    let last_ts = result
-                        .candles
-                        .last()
-                        .map(|c| c.time_key.clone())
-                        .unwrap_or_default();
-                    if bar_count == 0 {
-                        entry.status = crate::tui::relative_strength::BenchmarkSeriesStatus::Error(
-                            crate::tui::relative_strength::BenchmarkSeriesError::NoData,
-                        );
-                    } else if bar_count < 2 {
-                        entry.status = crate::tui::relative_strength::BenchmarkSeriesStatus::Error(
-                            crate::tui::relative_strength::BenchmarkSeriesError::InsufficientHistory {
-                                actual: bar_count,
-                                required: 2,
-                            },
-                        );
-                    } else {
-                        entry.status = crate::tui::relative_strength::BenchmarkSeriesStatus::Ready;
-                        self.benchmark_diag
-                            .emit(&BenchmarkDiagEvent::ResponseAccepted {
-                                security: crate::api::helpers::format_symbol(&result.security),
-                                generation: entry.request_generation,
-                                bar_count,
-                            });
-                        entry.ready_series =
-                            Some(crate::tui::relative_strength::BenchmarkReadySeries {
-                                bar_count,
-                                first_timestamp: first_ts,
-                                last_timestamp: last_ts,
-                                received_at: std::time::Instant::now(),
-                                candles: result.candles.clone(),
-                            });
-                        entry.retry.attempt_count = 0;
-                    }
-                    entry.updated_at = std::time::Instant::now();
-                    changed = true;
-                }
-                _ => {
-                    entry.status = crate::tui::relative_strength::BenchmarkSeriesStatus::Error(
-                        crate::tui::relative_strength::BenchmarkSeriesError::TemporaryUnavailable,
-                    );
-                    entry.retry.attempt_count = entry.retry.attempt_count.saturating_add(1);
-                    let delay = std::time::Duration::from_secs(
-                        2u64.saturating_pow(entry.retry.attempt_count.min(4)),
-                    );
-                    entry.retry.next_retry_at = std::time::Instant::now() + delay;
-                    entry.retry.last_err = result.message.clone();
-                    entry.updated_at = std::time::Instant::now();
-                    changed = true;
-                }
-            }
-        }
         changed
     }
 
