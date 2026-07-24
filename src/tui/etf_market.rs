@@ -69,6 +69,8 @@ pub struct EtfMarketState {
     previous_ranks: HashMap<Security, u32>,
     pub last_rank_change_at: Instant,
     pub last_rank_direction: Option<RankDirection>,
+    /// Net rank movement accumulated during the active direction window.
+    pub accumulated_rank_movement: i32,
 }
 
 #[derive(Debug, Clone)]
@@ -91,6 +93,7 @@ impl Default for EtfMarketState {
             previous_ranks: HashMap::new(),
             last_rank_change_at: Instant::now(),
             last_rank_direction: None,
+            accumulated_rank_movement: 0,
         }
     }
 }
@@ -163,6 +166,10 @@ impl EtfMarketState {
     }
 
     pub fn update_rank_movements_at(&mut self, now: Instant) {
+        if now.duration_since(self.last_rank_change_at) >= RANK_DIRECTION_DISPLAY_DURATION {
+            self.last_rank_direction = None;
+            self.accumulated_rank_movement = 0;
+        }
         let current = self
             .unified()
             .into_iter()
@@ -191,29 +198,45 @@ impl EtfMarketState {
                 (security.clone(), movement)
             })
             .collect();
-        let direction =
+        let movement =
             self.members
                 .iter()
                 .find_map(|security| match self.movements.get(security) {
-                    Some(crate::tui::period_rank::RankMovement::Up { .. }) => {
-                        Some(RankDirection::Up)
+                    Some(crate::tui::period_rank::RankMovement::Up { previous, current }) => {
+                        Some((RankDirection::Up, (*previous as i32) - (*current as i32)))
                     }
-                    Some(crate::tui::period_rank::RankMovement::Down { .. }) => {
-                        Some(RankDirection::Down)
+                    Some(crate::tui::period_rank::RankMovement::Down { previous, current }) => {
+                        Some((
+                            RankDirection::Down,
+                            -((*current as i32) - (*previous as i32)),
+                        ))
                     }
                     _ => None,
                 });
-        if let Some(direction) = direction {
+        if let Some((direction, delta)) = movement {
+            if self.last_rank_direction == Some(direction)
+                && now.duration_since(self.last_rank_change_at) < RANK_DIRECTION_DISPLAY_DURATION
+            {
+                self.accumulated_rank_movement += delta;
+            } else {
+                self.accumulated_rank_movement = delta;
+            }
             self.last_rank_change_at = now;
             self.last_rank_direction = Some(direction);
         }
         self.previous_ranks = current;
     }
 
-    pub fn active_rank_direction(&self, now: Instant) -> Option<RankDirection> {
+    pub fn active_rank_movement(&self, now: Instant) -> Option<(RankDirection, i32)> {
         (now.duration_since(self.last_rank_change_at) < RANK_DIRECTION_DISPLAY_DURATION)
             .then_some(self.last_rank_direction)
             .flatten()
+            .map(|direction| (direction, self.accumulated_rank_movement))
+    }
+
+    pub fn active_rank_direction(&self, now: Instant) -> Option<RankDirection> {
+        self.active_rank_movement(now)
+            .map(|(direction, _)| direction)
     }
 
     /// Return the set of ETF member Security values for RS exclusion.
