@@ -144,6 +144,7 @@ pub enum RS1mSampleStatus {
     Valid,
     MissingTrackedBar,
     MissingBenchmarkBar,
+    MissingBothBars,
     MismatchedMinute,
     InvalidTrackedBar,
     InvalidBenchmarkBar,

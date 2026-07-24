@@ -27,6 +27,14 @@ pub enum DomainError {
         symbol: crate::Symbol,
     },
     NonFiniteRs1mValue,
+    InvalidMinuteIndex {
+        value: u16,
+    },
+    OutsideRegularSession {
+        timestamp: crate::UtcMillis,
+    },
+    BarSessionMismatch,
+    MissingBothBars,
 }
 
 impl std::fmt::Display for DomainError {
@@ -53,6 +61,16 @@ impl std::fmt::Display for DomainError {
                 write!(f, "tracked and benchmark symbols are identical: {symbol}")
             }
             Self::NonFiniteRs1mValue => write!(f, "RS1m value is not finite"),
+            Self::InvalidMinuteIndex { value } => {
+                write!(f, "invalid session minute index: {value}")
+            }
+            Self::OutsideRegularSession { timestamp } => write!(
+                f,
+                "timestamp is outside regular session: {}",
+                timestamp.as_unix_millis()
+            ),
+            Self::BarSessionMismatch => write!(f, "bar belongs to a different session"),
+            Self::MissingBothBars => write!(f, "both bars are missing"),
         }
     }
 }
@@ -62,6 +80,7 @@ mod benchmark_registry;
 mod etf25;
 mod rs1m;
 mod rs1m_calculator;
+mod session_cache;
 mod types;
 mod types_candles;
 mod types_quotes;
@@ -72,5 +91,9 @@ pub use benchmark_registry::BenchmarkRegistry;
 pub use etf25::ETF25;
 pub use rs1m::*;
 pub use rs1m_calculator::{calculate_rs1m, Rs1mCalculator};
+pub use session_cache::{
+    AlignmentResult, BarStore, DaySeries, InsertOutcome, MarketDate, MinuteAligner, MinuteIndex,
+    RsStore, SessionCache, SessionId, REGULAR_SESSION_MINUTES,
+};
 pub use types::*;
 pub use types_us_industry::*;
