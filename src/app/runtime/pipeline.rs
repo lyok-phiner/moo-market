@@ -7,7 +7,7 @@ use crate::bar_aggregator::BarAggregator;
 use crate::normalizer::EventNormalizer;
 use crate::rs_pipeline::IncrementalRSUpdatePipeline;
 use crate::rs_store::RSStore;
-use crate::session_cache_ingestion::ingest_completed_bar;
+use crate::session_cache_ingestion::{ingest_completed_bar, IngestionOutcome};
 use crate::tui::rs_widget::CurveWidget;
 use crate::tui::screen::RSCurvePanelConfig;
 use crate::tui_rs_data::{CurveSnapshot, RSCurveDataProvider, VisibleRange};
@@ -69,6 +69,16 @@ impl RSPipelineRuntime {
         event: &NormalizedMarketEvent,
     ) -> Option<RolloverOutcome> {
         self.aggregator.as_mut()?.ingest(event)
+    }
+
+    /// Ingest a completed OneMinuteBar into SessionCache.
+    /// Does NOT trigger RS calculation or TUI update.
+    pub fn ingest_bar_to_session_cache(
+        &mut self,
+        bar: moo_domain::OneMinuteBar,
+    ) -> Option<IngestionOutcome> {
+        let cache = self.session_cache.as_mut()?;
+        ingest_completed_bar(cache, bar).ok()
     }
 
     /// Register a tracked symbol with its resolved benchmark.
