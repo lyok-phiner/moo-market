@@ -11,6 +11,7 @@ pub mod opend;
 pub mod opend_callback;
 pub mod opend_connection;
 pub mod session_cache_ingestion;
+pub mod session_cache_query;
 pub mod subscription;
 pub use moo_performance as performance;
 pub mod proto;
