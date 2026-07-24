@@ -1,0 +1,197 @@
+use std::collections::HashMap;
+
+use moo_domain::{DaySeries, InsertOutcome, MinuteIndex, RS1mSample, Symbol};
+
+/// Dedicated store for computed RS1mSample results.
+/// Each symbol has a 390-slot DaySeries (one per session minute).
+/// Replace-on-same-minute semantics: inserting a sample for the same
+/// (symbol, minute) replaces the previous sample.
+#[derive(Debug, Clone)]
+pub struct RSStore {
+    series_by_symbol: HashMap<Symbol, DaySeries<RS1mSample>>,
+}
+
+impl RSStore {
+    pub fn new() -> Self {
+        Self {
+            series_by_symbol: HashMap::new(),
+        }
+    }
+
+    /// Insert or replace an RS1mSample for a (symbol, minute) pair.
+    pub fn insert_sample(
+        &mut self,
+        symbol: Symbol,
+        minute: MinuteIndex,
+        sample: RS1mSample,
+    ) -> InsertOutcome {
+        self.series_by_symbol
+            .entry(symbol)
+            .or_default()
+            .insert(minute, sample)
+    }
+
+    /// Retrieve a sample by symbol and minute.
+    pub fn get_sample(&self, symbol: &Symbol, minute: MinuteIndex) -> Option<&RS1mSample> {
+        self.series_by_symbol.get(symbol)?.get(minute)
+    }
+
+    /// Get the full DaySeries for a symbol.
+    pub fn series(&self, symbol: &Symbol) -> Option<&DaySeries<RS1mSample>> {
+        self.series_by_symbol.get(symbol)
+    }
+
+    /// Number of symbols with data.
+    pub fn len(&self) -> usize {
+        self.series_by_symbol.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.series_by_symbol.is_empty()
+    }
+
+    /// List all symbols that have RS data.
+    pub fn symbols(&self) -> Vec<Symbol> {
+        self.series_by_symbol.keys().cloned().collect()
+    }
+
+    /// Clear all data (e.g., for a new session).
+    pub fn clear(&mut self) {
+        self.series_by_symbol.clear();
+    }
+}
+
+impl Default for RSStore {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use moo_domain::{RS1mSampleStatus, Rs1mValue, UtcMillis};
+
+    fn sample(symbol: &str, minute: u16, value: f64) -> RS1mSample {
+        let sym = Symbol::parse(symbol).unwrap();
+        let bench = Symbol::parse("QQQ").unwrap();
+        RS1mSample {
+            symbol: sym,
+            benchmark: bench,
+            minute_ts: UtcMillis::from_unix_millis(minute as i64 * 60_000),
+            value: Some(Rs1mValue::try_new(value).unwrap()),
+            symbol_return: Some(value),
+            benchmark_return: Some(0.0),
+            status: RS1mSampleStatus::Valid,
+        }
+    }
+
+    #[test]
+    fn first_insert_store_has_data() {
+        let mut store = RSStore::new();
+        assert!(store.is_empty());
+
+        let sym = Symbol::parse("AAPL").unwrap();
+        let minute = MinuteIndex::try_new(0).unwrap();
+        let outcome = store.insert_sample(sym.clone(), minute, sample("AAPL", 0, 0.005));
+        assert_eq!(outcome, InsertOutcome::Inserted);
+        assert_eq!(store.len(), 1);
+        assert!(!store.is_empty());
+    }
+
+    #[test]
+    fn same_minute_replaces() {
+        let mut store = RSStore::new();
+        let sym = Symbol::parse("AAPL").unwrap();
+        let minute = MinuteIndex::try_new(0).unwrap();
+
+        assert_eq!(
+            store.insert_sample(sym.clone(), minute, sample("AAPL", 0, 0.005)),
+            InsertOutcome::Inserted
+        );
+        assert_eq!(
+            store.insert_sample(sym.clone(), minute, sample("AAPL", 0, 0.010)),
+            InsertOutcome::Replaced
+        );
+
+        let stored = store.get_sample(&sym, minute).unwrap();
+        assert!((stored.value.unwrap().as_decimal() - 0.010).abs() < 1e-12);
+    }
+
+    #[test]
+    fn multi_symbol_isolation() {
+        let mut store = RSStore::new();
+        let aapl = Symbol::parse("AAPL").unwrap();
+        let qqq = Symbol::parse("QQQ").unwrap();
+        let m0 = MinuteIndex::try_new(0).unwrap();
+
+        store.insert_sample(aapl.clone(), m0, sample("AAPL", 0, 0.005));
+        store.insert_sample(qqq.clone(), m0, sample("QQQ", 0, 0.010));
+
+        assert_eq!(store.len(), 2);
+        assert!(store.get_sample(&aapl, m0).is_some());
+        assert!(store.get_sample(&qqq, m0).is_some());
+
+        let symbols = store.symbols();
+        assert_eq!(symbols.len(), 2);
+    }
+
+    #[test]
+    fn missing_symbol_returns_none() {
+        let store = RSStore::new();
+        let minute = MinuteIndex::try_new(0).unwrap();
+        let sym = Symbol::parse("AAPL").unwrap();
+
+        assert!(store.get_sample(&sym, minute).is_none());
+        assert!(store.series(&sym).is_none());
+    }
+
+    #[test]
+    fn clear_removes_all_data() {
+        let mut store = RSStore::new();
+        let sym = Symbol::parse("AAPL").unwrap();
+        let minute = MinuteIndex::try_new(0).unwrap();
+
+        store.insert_sample(sym.clone(), minute, sample("AAPL", 0, 0.005));
+        assert_eq!(store.len(), 1);
+
+        store.clear();
+        assert!(store.is_empty());
+        assert_eq!(store.len(), 0);
+    }
+
+    #[test]
+    fn series_has_correct_capacity() {
+        let mut store = RSStore::new();
+        let sym = Symbol::parse("AAPL").unwrap();
+
+        for i in 0..390u16 {
+            let minute = MinuteIndex::try_new(i).unwrap();
+            store.insert_sample(sym.clone(), minute, sample("AAPL", i, i as f64 * 0.001));
+        }
+
+        let series = store.series(&sym).unwrap();
+        assert_eq!(series.capacity_minutes(), 390);
+        assert_eq!(series.len_present(), 390);
+    }
+
+    #[test]
+    fn deterministic_insert_order() {
+        let mut store = RSStore::new();
+        let sym = Symbol::parse("AAPL").unwrap();
+
+        let m1 = MinuteIndex::try_new(1).unwrap();
+        let m0 = MinuteIndex::try_new(0).unwrap();
+
+        // Insert out of order
+        store.insert_sample(sym.clone(), m1, sample("AAPL", 1, 0.010));
+        store.insert_sample(sym.clone(), m0, sample("AAPL", 0, 0.005));
+
+        // Iteration should be in minute order
+        let series = store.series(&sym).unwrap();
+        let values: Vec<_> = series
+            .iter_present()
+            .map(|(_, s)| s.value.unwrap().as_decimal())
+            .collect();
+        assert_eq!(values, vec![0.005, 0.010]);
+    }
+}
