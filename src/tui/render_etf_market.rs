@@ -5,6 +5,7 @@ use ratatui::{
     Frame,
 };
 
+use crate::tui::etf_market::RankDirection;
 use crate::tui::model::MainPanelFocus;
 use crate::tui::period_rank::RankMovement;
 use crate::tui::theme::{BorderRole, SelectionRole, StatusRole, TextRole};
@@ -51,6 +52,7 @@ pub(super) fn render_etf_market_panel(
         return;
     }
     let title = format!("ETF Benchmark ({total_etf})");
+    let rank_direction = state.active_rank_direction(std::time::Instant::now());
     let block = panel_block(
         app.theme(),
         etf_title(title, focused, true),
@@ -87,8 +89,13 @@ pub(super) fn render_etf_market_panel(
         Row::new(vec![
             Cell::from(format_selection_marker(selected_and_focused))
                 .style(app.theme().selection_style(SelectionRole::Marker)),
-            Cell::from(etf_symbol_line(app, entry.symbol.as_str(), entry.movement))
-                .style(app.theme().text_style(TextRole::Symbol)),
+            Cell::from(etf_symbol_line(
+                app,
+                entry.symbol.as_str(),
+                entry.movement,
+                rank_direction,
+            ))
+            .style(app.theme().text_style(TextRole::Symbol)),
             Cell::from(change_percent).style(app.theme().change_style(Some(entry.change_rate_f64))),
         ])
         .style(row_style)
@@ -108,9 +115,17 @@ pub(super) fn render_etf_market_panel(
     );
 }
 
-fn etf_symbol_line<'a>(app: &'a App, symbol: &'a str, movement: RankMovement) -> Line<'a> {
+fn etf_symbol_line<'a>(
+    app: &'a App,
+    symbol: &'a str,
+    movement: RankMovement,
+    rank_direction: Option<RankDirection>,
+) -> Line<'a> {
     let mut spans = vec![Span::raw(symbol.to_string())];
     if let Some(indicator) = movement.indicator() {
+        let indicator = rank_direction
+            .map(|direction| direction.indicator().to_string())
+            .unwrap_or(indicator);
         let role = match movement {
             RankMovement::Up { .. } => StatusRole::Positive,
             RankMovement::Down { .. } => StatusRole::Negative,

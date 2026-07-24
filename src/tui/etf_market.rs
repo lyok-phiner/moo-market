@@ -1,4 +1,24 @@
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    time::{Duration, Instant},
+};
+
+pub const RANK_DIRECTION_DISPLAY_DURATION: Duration = Duration::from_secs(5);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RankDirection {
+    Up,
+    Down,
+}
+
+impl RankDirection {
+    pub fn indicator(self) -> &'static str {
+        match self {
+            Self::Up => "↑",
+            Self::Down => "↓",
+        }
+    }
+}
 
 use crate::Security;
 
@@ -47,6 +67,8 @@ pub struct EtfMarketState {
     /// Presentation-only rank movement state for the current ETF ordering.
     pub movements: HashMap<Security, crate::tui::period_rank::RankMovement>,
     previous_ranks: HashMap<Security, u32>,
+    pub last_rank_change_at: Instant,
+    pub last_rank_direction: Option<RankDirection>,
 }
 
 #[derive(Debug, Clone)]
@@ -67,6 +89,8 @@ impl Default for EtfMarketState {
             selected_index: None,
             movements: HashMap::new(),
             previous_ranks: HashMap::new(),
+            last_rank_change_at: Instant::now(),
+            last_rank_direction: None,
         }
     }
 }
@@ -135,6 +159,10 @@ impl EtfMarketState {
 
     /// Reconcile presentation-only movement against the prior sorted ETF order.
     pub fn update_rank_movements(&mut self) {
+        self.update_rank_movements_at(Instant::now());
+    }
+
+    pub fn update_rank_movements_at(&mut self, now: Instant) {
         let current = self
             .unified()
             .into_iter()
@@ -163,7 +191,29 @@ impl EtfMarketState {
                 (security.clone(), movement)
             })
             .collect();
+        let direction =
+            self.members
+                .iter()
+                .find_map(|security| match self.movements.get(security) {
+                    Some(crate::tui::period_rank::RankMovement::Up { .. }) => {
+                        Some(RankDirection::Up)
+                    }
+                    Some(crate::tui::period_rank::RankMovement::Down { .. }) => {
+                        Some(RankDirection::Down)
+                    }
+                    _ => None,
+                });
+        if let Some(direction) = direction {
+            self.last_rank_change_at = now;
+            self.last_rank_direction = Some(direction);
+        }
         self.previous_ranks = current;
+    }
+
+    pub fn active_rank_direction(&self, now: Instant) -> Option<RankDirection> {
+        (now.duration_since(self.last_rank_change_at) < RANK_DIRECTION_DISPLAY_DURATION)
+            .then_some(self.last_rank_direction)
+            .flatten()
     }
 
     /// Return the set of ETF member Security values for RS exclusion.
