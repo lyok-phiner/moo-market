@@ -10,6 +10,7 @@ pub mod normalizer;
 pub mod opend;
 pub mod opend_callback;
 pub mod opend_connection;
+pub mod rs_pipeline;
 pub mod session_cache_ingestion;
 pub mod session_cache_query;
 pub mod subscription;
