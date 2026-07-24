@@ -23,6 +23,7 @@ pub use moo_security as security;
 pub mod transport;
 pub mod tui;
 pub mod tui_curve;
+pub mod tui_renderer;
 pub mod tui_rs_data;
 
 pub use api::{
