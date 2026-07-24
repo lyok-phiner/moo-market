@@ -7,6 +7,7 @@ pub mod etf_manifest;
 pub mod ipc;
 pub mod opend;
 pub mod opend_connection;
+pub mod subscription;
 pub use moo_performance as performance;
 pub mod proto;
 pub mod release;
