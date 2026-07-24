@@ -5,12 +5,16 @@
 
 pub mod resubscription_planner;
 pub mod subscription_contract;
+pub mod subscription_error;
 pub mod subscription_executor;
 pub mod subscription_queue;
 pub mod subscription_registry;
 pub mod subscription_state;
 
 pub use resubscription_planner::{ResubscriptionPlan, ResubscriptionPlanner, SubscriptionSnapshot};
+pub use subscription_error::{
+    ExponentialBackoffRetry, RetryDecision, RetryPolicy, RetryState, SubscriptionError,
+};
 pub use subscription_executor::{
     NoopSubscriptionExecutor, SubscriptionExecutor, SubscriptionOutcome,
 };
