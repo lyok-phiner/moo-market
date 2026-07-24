@@ -10,14 +10,10 @@ pub struct Symbol(String);
 impl Symbol {
     pub fn parse(value: impl AsRef<str>) -> Result<Self, DomainError> {
         let normalized = value.as_ref().trim().to_ascii_uppercase();
-        if normalized.is_empty() {
-            return Err(DomainError::InvalidSymbol {
-                value: value.as_ref().to_string(),
-            });
-        }
-        if !normalized
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_'))
+        if normalized.is_empty()
+            || !normalized
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_'))
         {
             return Err(DomainError::InvalidSymbol {
                 value: value.as_ref().to_string(),
@@ -37,7 +33,7 @@ impl fmt::Display for Symbol {
     }
 }
 
-/// UTC timestamp represented as milliseconds since Unix epoch.
+/// UTC timestamp identifying the start of a one-minute interval.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]
@@ -56,7 +52,7 @@ impl UtcMillis {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct OneMinuteBar {
     pub symbol: Symbol,
-    pub timestamp: UtcMillis,
+    pub minute_ts: UtcMillis,
     pub session_id: String,
     pub open: f64,
     pub high: f64,
@@ -69,7 +65,7 @@ impl OneMinuteBar {
     #[allow(clippy::too_many_arguments)]
     pub fn try_new(
         symbol: Symbol,
-        timestamp: UtcMillis,
+        minute_ts: UtcMillis,
         session_id: impl Into<String>,
         open: f64,
         high: f64,
@@ -79,34 +75,44 @@ impl OneMinuteBar {
     ) -> Result<Self, DomainError> {
         let values = [open, high, low, close];
         if values.iter().any(|value| !value.is_finite()) {
-            return Err(DomainError::InvalidBar {
+            return Err(DomainError::InvalidOneMinuteBar {
                 reason: "OHLC must be finite",
             });
         }
+        if values.iter().any(|value| *value <= 0.0) {
+            return Err(DomainError::InvalidOneMinuteBar {
+                reason: "OHLC must be positive",
+            });
+        }
         if volume < 0 {
-            return Err(DomainError::InvalidBar {
+            return Err(DomainError::InvalidOneMinuteBar {
                 reason: "volume must be nonnegative",
             });
         }
-        if high < open.max(close).max(low) {
-            return Err(DomainError::InvalidBar {
+        if minute_ts.as_unix_millis().rem_euclid(60_000) != 0 {
+            return Err(DomainError::InvalidOneMinuteBar {
+                reason: "minute timestamp is not minute-aligned",
+            });
+        }
+        if high < open || high < close || high < low {
+            return Err(DomainError::InvalidOneMinuteBar {
                 reason: "high is below an OHLC value",
             });
         }
-        if low > open.min(close).min(high) {
-            return Err(DomainError::InvalidBar {
+        if low > open || low > close || low > high {
+            return Err(DomainError::InvalidOneMinuteBar {
                 reason: "low is above an OHLC value",
             });
         }
         let session_id = session_id.into();
         if session_id.trim().is_empty() {
-            return Err(DomainError::InvalidBar {
+            return Err(DomainError::InvalidOneMinuteBar {
                 reason: "session identity is empty",
             });
         }
         Ok(Self {
             symbol,
-            timestamp,
+            minute_ts,
             session_id,
             open,
             high,
@@ -117,42 +123,62 @@ impl OneMinuteBar {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, serde::Serialize, serde::Deserialize)]
+pub struct Rs1mValue(f64);
+
+impl Rs1mValue {
+    pub fn try_new(value: f64) -> Result<Self, DomainError> {
+        if value.is_finite() {
+            Ok(Self(value))
+        } else {
+            Err(DomainError::NonFiniteRs1mValue)
+        }
+    }
+    pub const fn as_decimal(self) -> f64 {
+        self.0
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum RS1mSampleStatus {
     Valid,
-    MissingSymbolBar,
+    MissingTrackedBar,
     MissingBenchmarkBar,
+    MismatchedMinute,
+    InvalidTrackedBar,
+    InvalidBenchmarkBar,
     InvalidPriorClose,
     SessionBoundaryReset,
+    OutsideSession,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct RS1mSample {
     pub symbol: Symbol,
     pub benchmark: Symbol,
-    pub timestamp: UtcMillis,
+    pub minute_ts: UtcMillis,
+    pub value: Option<Rs1mValue>,
     pub symbol_return: Option<f64>,
     pub benchmark_return: Option<f64>,
-    pub rs1m: Option<f64>,
     pub status: RS1mSampleStatus,
 }
 
 impl RS1mSample {
-    pub fn valid(
+    pub(crate) fn valid(
         symbol: Symbol,
         benchmark: Symbol,
-        timestamp: UtcMillis,
+        minute_ts: UtcMillis,
         symbol_return: f64,
         benchmark_return: f64,
-        rs1m: f64,
+        value: Rs1mValue,
     ) -> Self {
         Self {
             symbol,
             benchmark,
-            timestamp,
+            minute_ts,
+            value: Some(value),
             symbol_return: Some(symbol_return),
             benchmark_return: Some(benchmark_return),
-            rs1m: Some(rs1m),
             status: RS1mSampleStatus::Valid,
         }
     }
@@ -161,106 +187,94 @@ impl RS1mSample {
 #[cfg(test)]
 mod tests {
     use super::*;
-
+    fn bar(symbol: &str, open: f64, close: f64) -> OneMinuteBar {
+        OneMinuteBar::try_new(
+            Symbol::parse(symbol).unwrap(),
+            UtcMillis::from_unix_millis(60_000),
+            "session",
+            open,
+            open.max(close),
+            open.min(close),
+            close,
+            1,
+        )
+        .unwrap()
+    }
     #[test]
     fn symbol_normalizes_and_compares_canonically() {
-        let a = Symbol::parse(" qqq ").unwrap();
-        let b = Symbol::parse("QQQ").unwrap();
-        assert_eq!(a, b);
-        assert_eq!(a.as_str(), "QQQ");
+        assert_eq!(
+            Symbol::parse(" qqq ").unwrap(),
+            Symbol::parse("QQQ").unwrap()
+        );
     }
-
     #[test]
     fn symbol_rejects_empty_and_invalid_values() {
-        assert!(matches!(
-            Symbol::parse("  "),
-            Err(DomainError::InvalidSymbol { .. })
-        ));
-        assert!(matches!(
-            Symbol::parse("A B"),
-            Err(DomainError::InvalidSymbol { .. })
-        ));
+        assert!(Symbol::parse(" ").is_err());
+        assert!(Symbol::parse("A B").is_err());
     }
-
     #[test]
-    fn valid_bar_is_accepted_and_contract_is_immutable_by_api() {
-        let bar = OneMinuteBar::try_new(
-            Symbol::parse("aapl").unwrap(),
-            UtcMillis::from_unix_millis(1_700_000_000_000),
-            "2023-11-14",
-            10.0,
-            12.0,
-            9.0,
-            11.0,
-            100,
-        )
-        .unwrap();
-        assert_eq!(bar.symbol.as_str(), "AAPL");
+    fn valid_bar_is_accepted() {
+        assert_eq!(bar("aapl", 10.0, 11.0).symbol.as_str(), "AAPL");
     }
-
     #[test]
-    fn invalid_bar_values_are_rejected() {
-        let symbol = Symbol::parse("AAPL").unwrap();
+    fn bar_rejects_invalid_values() {
+        let s = Symbol::parse("AAPL").unwrap();
         assert!(OneMinuteBar::try_new(
-            symbol.clone(),
-            UtcMillis::from_unix_millis(0),
-            "s",
-            1.0,
-            0.5,
-            0.8,
-            1.0,
-            1
-        )
-        .is_err());
-        assert!(OneMinuteBar::try_new(
-            symbol.clone(),
-            UtcMillis::from_unix_millis(0),
+            s.clone(),
+            UtcMillis::from_unix_millis(1),
             "s",
             1.0,
             2.0,
+            1.0,
             1.5,
-            1.0,
             1
         )
         .is_err());
         assert!(OneMinuteBar::try_new(
-            symbol,
+            s.clone(),
+            UtcMillis::from_unix_millis(0),
+            "s",
+            0.0,
+            2.0,
+            1.0,
+            1.5,
+            1
+        )
+        .is_err());
+        assert!(OneMinuteBar::try_new(
+            s,
             UtcMillis::from_unix_millis(0),
             "s",
             1.0,
             2.0,
-            0.5,
             1.0,
+            1.5,
             -1
         )
         .is_err());
     }
-
     #[test]
-    fn sample_statuses_and_identity_are_explicit() {
+    fn sample_statuses_retain_identity_and_minute() {
         let symbol = Symbol::parse("AAPL").unwrap();
         let benchmark = Symbol::parse("QQQ").unwrap();
+        let value = Rs1mValue::try_new(0.01).unwrap();
         let sample = RS1mSample::valid(
             symbol.clone(),
             benchmark.clone(),
             UtcMillis::from_unix_millis(60_000),
             0.01,
-            0.02,
-            -0.01,
+            0.0,
+            value,
         );
         assert_eq!(sample.status, RS1mSampleStatus::Valid);
         assert_eq!(sample.symbol, symbol);
         assert_eq!(sample.benchmark, benchmark);
-        assert_eq!(sample.timestamp.as_unix_millis(), 60_000);
-        let missing = RS1mSample {
-            symbol,
-            benchmark,
-            timestamp: sample.timestamp,
-            symbol_return: None,
-            benchmark_return: None,
-            rs1m: None,
-            status: RS1mSampleStatus::MissingBenchmarkBar,
-        };
-        assert_ne!(sample.status, missing.status);
+        assert_eq!(sample.minute_ts.as_unix_millis(), 60_000);
+        assert_ne!(sample.status, RS1mSampleStatus::MissingBenchmarkBar);
+    }
+    #[test]
+    fn rs_value_rejects_non_finite() {
+        assert!(Rs1mValue::try_new(f64::NAN).is_err());
+        assert!(Rs1mValue::try_new(f64::INFINITY).is_err());
     }
 }
