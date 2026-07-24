@@ -2,6 +2,8 @@ pub mod app;
 mod components;
 pub mod core_symbols;
 pub mod data_integrity;
+#[cfg(debug_assertions)]
+pub mod debug_etf_rank_lifetime;
 pub mod display_code;
 mod etf_market;
 mod formatter;

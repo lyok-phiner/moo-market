@@ -30,6 +30,7 @@ Launch options:
   --group NAME   initial watchlist group name
   --all          initial group = all symbols (default)
   --live-probe   non-interactive live-first probe using membership + BasicQuote events
+  --verify-etf-rank-lifetime  Debug-only deterministic ETF movement verification
   --version      print release/build identity
   --help         print this usage message
 
@@ -155,6 +156,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     if std::env::args().any(|a| a == "--help") {
         print_usage();
         return Ok(());
+    }
+    #[cfg(debug_assertions)]
+    if std::env::args().any(|a| a == "--verify-etf-rank-lifetime") {
+        return moo::tui::debug_etf_rank_lifetime::run().map_err(Into::into);
     }
 
     let options = match parse_launch_options() {

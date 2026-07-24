@@ -121,6 +121,14 @@ impl EtfMarketState {
         }
     }
 
+    #[cfg(debug_assertions)]
+    pub(crate) fn with_members(members: Vec<Security>) -> Self {
+        Self {
+            members,
+            ..Default::default()
+        }
+    }
+
     pub fn unified(&self) -> Vec<EtfMarketRow> {
         self.unified_at()
     }
@@ -226,9 +234,13 @@ impl EtfMarketState {
             .map(|(security, _)| security.clone())
             .collect();
         for security in expired {
+            #[cfg(debug_assertions)]
             if let Some(state) = self.rank_movement_states.remove(&security) {
-                #[cfg(debug_assertions)]
                 tracing::debug!(etf = %security.code, direction = state.direction.indicator(), movement = state.accumulated_movement, changed_at = ?state.changed_at, elapsed = ?now.duration_since(state.changed_at), reason = "TimerExpired", "ETF movement expired");
+            }
+            #[cfg(not(debug_assertions))]
+            {
+                self.rank_movement_states.remove(&security);
             }
         }
     }
