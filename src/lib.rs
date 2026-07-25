@@ -28,6 +28,7 @@ pub mod tui;
 pub mod tui_curve;
 pub mod tui_renderer;
 pub mod tui_rs_data;
+pub mod watchlist_runtime;
 
 pub use api::{
     classify_constituents, BasicQuote, BasicQuoteStream, CandleView, CandlesView,
