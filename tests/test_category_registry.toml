@@ -232,6 +232,10 @@ path = "tests/rs1m_phase9a_acceptance.rs"
 category = "Unit"
 
 [[targets]]
+path = "tests/rs1m_phase9b_boundary_recovery.rs"
+category = "Unit"
+
+[[targets]]
 path = "tests/subscription_lifecycle_tests.rs"
 category = "Unit"
 
