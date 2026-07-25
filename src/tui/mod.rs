@@ -30,6 +30,7 @@ pub mod price_flash;
 pub mod render;
 pub mod render_selected_detail;
 mod reorder_worker;
+pub mod rs_watchlist;
 pub mod rs_widget;
 pub mod screen;
 mod startup;
