@@ -240,6 +240,10 @@ path = "tests/rs1m_phase9c_performance_capacity.rs"
 category = "Unit"
 
 [[targets]]
+path = "tests/cv5_snapshot_tests.rs"
+category = "Unit"
+
+[[targets]]
 path = "tests/subscription_lifecycle_tests.rs"
 category = "Unit"
 
