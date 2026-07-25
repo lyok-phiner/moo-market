@@ -5,6 +5,7 @@
 
 pub mod manager;
 pub mod ranking;
+pub mod scanner;
 pub mod service;
 pub use ranking::{RankedEntry, RankingEngine, RankingResult};
 pub use service::{WatchlistEntry, WatchlistService, WatchlistSnapshot};
