@@ -1,6 +1,6 @@
-//! RS Curve Visualization — Phase CV1.
+//! RS Curve Visualization — Phases CV1–CV4.
 //!
-//! Curve data model and provider contract. No renderer or TUI code.
+//! Curve data model, provider contract, viewport, sampler, and Unicode renderer.
 
 pub mod error;
 pub mod model;
@@ -10,6 +10,7 @@ pub mod session_axis;
 pub use error::CurveProviderError;
 pub use model::{CurveMetadata, CurvePoint, CurvePointStatus, CurveSeries};
 pub use provider::{CurveProvider, CurveProviderAdapter};
+pub mod renderer;
 pub mod sampler;
 pub mod viewport;
 pub use session_axis::{session_index_for_minute, SessionDate, SessionMinute};
