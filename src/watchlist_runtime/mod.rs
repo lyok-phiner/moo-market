@@ -3,6 +3,7 @@
 //! Production watchlist engine consuming RS1m core data through read-only
 //! DataProvider. No direct RSStore access.
 
+pub mod manager;
 pub mod ranking;
 pub mod service;
 pub use ranking::{RankedEntry, RankingEngine, RankingResult};
