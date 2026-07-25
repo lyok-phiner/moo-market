@@ -5,6 +5,7 @@ pub mod audit;
 pub mod bar_aggregator;
 pub mod client;
 pub mod config;
+pub mod curve;
 pub mod daemon;
 pub mod error;
 pub mod etf_manifest;
