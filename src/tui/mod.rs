@@ -1,6 +1,7 @@
 pub mod app;
 mod components;
 pub mod core_symbols;
+pub mod curve_widget;
 pub mod data_integrity;
 #[cfg(debug_assertions)]
 pub mod debug_etf_rank_lifetime;
