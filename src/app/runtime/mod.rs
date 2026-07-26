@@ -4,4 +4,5 @@
 //! through RS rendering. Single application runtime drives the full pipeline.
 
 pub mod pipeline;
+pub mod rs_health;
 pub use pipeline::RSPipelineRuntime;

@@ -5,7 +5,7 @@ implementation_authorized = false
 ui_optimization_roadmap = "docs/tui_ui_optimization_roadmap.md"
 ui_optimization_phase = "Phase-070"
 ui_optimization_implementation_authorized = false
-oversized_module_count = 8
+oversized_module_count = 9
 known_scc_count = 0
 finalization_phase = 98
 feature_readiness_phase = 101
@@ -266,6 +266,21 @@ compatibility = "no behavioral change"
 rollback = "remove watchlist_charts module and its mod declaration"
 focused_tests = ["watchlist_charts::layout::tests"]
 desired_outcome = "deterministic 4-row 3-column layout for chart panel"
+
+[[candidates]]
+order = 12
+wave = 5
+path = "src/app/runtime/pipeline.rs"
+owner = "runtime composition maintainers"
+responsibility = "RS pipeline runtime, session lifecycle, and health diagnostics"
+extraction = "stable; keep as-is — RS pipeline is core to chart functionality"
+target_modules = ["app::runtime::pipeline"]
+risk = "low"
+prerequisites = ["RS-TUI-012A health instrumentation complete"]
+compatibility = "no behavioral change"
+rollback = "remove process_normalized_event and health instrumentation"
+focused_tests = ["app::runtime::pipeline::tests"]
+desired_outcome = "instrumented RS pipeline with production health counters"
 
 [[candidates]]
 order = 10

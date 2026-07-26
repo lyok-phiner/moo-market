@@ -1,5 +1,6 @@
 use moo_domain::{MinuteIndex, RS1mSample, SessionCache, SessionId, Symbol};
 
+use crate::app::runtime::rs_health::RSLiveDiagnostics;
 use crate::bar_aggregator::RolloverOutcome;
 use crate::normalizer::NormalizedMarketEvent;
 
@@ -33,6 +34,8 @@ pub struct RSPipelineRuntime {
     incremental_pipeline: IncrementalRSUpdatePipeline,
     /// Event normalizer
     normalizer: EventNormalizer,
+    /// Runtime health diagnostics
+    pub health: RSLiveDiagnostics,
 }
 
 impl RSPipelineRuntime {
@@ -47,6 +50,7 @@ impl RSPipelineRuntime {
             tracked_symbols: Vec::new(),
             incremental_pipeline: IncrementalRSUpdatePipeline,
             normalizer: EventNormalizer,
+            health: RSLiveDiagnostics::new(),
         }
     }
 
@@ -64,6 +68,11 @@ impl RSPipelineRuntime {
         )));
         self.rs_store.clear();
         self.curve_widget.clear();
+        self.health.session_active = true;
+        self.health.session_date = format!(
+            "{:04}-{:02}-{:02}",
+            session_id.market_date.year, session_id.market_date.month, session_id.market_date.day,
+        );
     }
 
     /// Route a normalized market event through the aggregator only.
@@ -73,7 +82,24 @@ impl RSPipelineRuntime {
         &mut self,
         event: &NormalizedMarketEvent,
     ) -> Option<RolloverOutcome> {
-        self.aggregator.as_mut()?.ingest(event)
+        self.health.aggregator_ingest_total += 1;
+        let result = self.aggregator.as_mut()?.ingest(event);
+        if result.is_some() {
+            self.health.rollover_total += 1;
+            let sym = &event.security;
+            *self
+                .health
+                .rollover_by_symbol
+                .entry(sym.clone())
+                .or_insert(0) += 1;
+            if sym.contains("QQQ") || sym == "QQQ" || sym.ends_with(".QQQ") {
+                self.health.qqq_rollover_total += 1;
+            }
+            self.health
+                .last_rollover_timestamp_by_symbol
+                .insert(sym.clone(), format!("{}", event.timestamp_ms));
+        }
+        result
     }
 
     /// Ingest a completed OneMinuteBar into SessionCache.
@@ -92,28 +118,72 @@ impl RSPipelineRuntime {
         &mut self,
         event: &NormalizedMarketEvent,
     ) -> Option<RS1mSample> {
-        let rollover = self.aggregate_normalized_event(event)?;
+        self.health.live_updates_total += 1;
+        let sym = &event.security;
+        *self.health.events_by_symbol.entry(sym.clone()).or_insert(0) += 1;
+        if sym.contains("QQQ") || sym == "QQQ" || sym.ends_with(".QQQ") {
+            self.health.qqq_events_total += 1;
+        }
+        self.health
+            .last_event_timestamp_by_symbol
+            .insert(sym.clone(), format!("{}", event.timestamp_ms));
+
+        let rollover = match self.aggregate_normalized_event(event) {
+            Some(r) => r,
+            None => return None,
+        };
         let minute_ts = rollover.bar.minute_ts;
         let session_id = self.session_cache.as_ref().map(|c| c.session_id());
         // Ingest bar into session cache
         if let Some(cache) = self.session_cache.as_mut() {
-            ingest_completed_bar(cache, rollover.bar).ok()?;
+            if ingest_completed_bar(cache, rollover.bar).is_err() {
+                self.health.diag_error = "ingest bar failed".into();
+                return None;
+            }
         } else {
+            self.health.diag_error = "no session cache".into();
             return None;
         };
-        let minute_idx = MinuteIndex::from_session_timestamp(session_id?, minute_ts).ok()?;
+        let minute_idx = match MinuteIndex::from_session_timestamp(session_id?, minute_ts) {
+            Ok(idx) => idx,
+            Err(_) => {
+                self.health.diag_error = "invalid minute index".into();
+                return None;
+            }
+        };
         let mut last_sample = None;
         let tracked_list: Vec<(Symbol, Symbol)> = self.tracked_symbols.clone();
         for (tracked, benchmark) in &tracked_list {
+            self.health.samples_attempted_total += 1;
             if let Some(cache) = self.session_cache.as_mut() {
+                // Check for both bars before computing
+                let has_tracked = cache.bar(tracked, minute_idx).is_some();
+                let has_benchmark = cache.bar(benchmark, minute_idx).is_some();
+                if has_tracked {
+                    self.health.tracked_bars_total += 1;
+                }
+                if has_benchmark {
+                    self.health.benchmark_bars_total += 1;
+                }
+                if has_tracked && has_benchmark {
+                    self.health.matched_pairs_total += 1;
+                }
+
                 let result = self
                     .incremental_pipeline
                     .update_minute(cache, tracked, benchmark, minute_idx);
+                let status = &result.sample.status;
+                let status_str = format!("{status:?}");
+                *self.health.samples_by_status.entry(status_str).or_insert(0) += 1;
+                if matches!(result.sample.status, moo_domain::RS1mSampleStatus::Valid) {
+                    self.health.samples_valid_total += 1;
+                }
                 self.rs_store
                     .insert_sample(tracked.clone(), minute_idx, result.sample.clone());
                 last_sample = Some(result.sample);
             }
         }
+        self.update_store_health();
         self.update_widget();
         last_sample
     }
@@ -173,7 +243,12 @@ impl RSPipelineRuntime {
 
     /// Register a tracked symbol with its resolved benchmark.
     pub fn add_tracked_symbol(&mut self, tracked: Symbol, benchmark: Symbol) {
+        let bench_str = benchmark.as_str().to_string();
         self.tracked_symbols.push((tracked, benchmark));
+        self.health.tracked_symbol_count = self.tracked_symbols.len();
+        if !self.health.benchmark_symbols.contains(&bench_str) {
+            self.health.benchmark_symbols.push(bench_str);
+        }
     }
 
     /// Process a raw market data event through the full pipeline.
@@ -264,6 +339,37 @@ impl RSPipelineRuntime {
     /// Get the panel configuration.
     pub fn panel_config(&self) -> &RSCurvePanelConfig {
         &self.panel_config
+    }
+
+    /// Update store health counters from current RSStore state.
+    fn update_store_health(&mut self) {
+        self.health.store_symbol_count.set(self.rs_store.len());
+        let mut total: u64 = 0;
+        self.health.store_samples_by_symbol.clear();
+        for sym in self.rs_store.symbols() {
+            if let Some(series) = self.rs_store.series(&sym) {
+                let count = series.len_present() as u64;
+                total += count;
+                self.health
+                    .store_samples_by_symbol
+                    .insert(sym.as_str().to_string(), count);
+            }
+        }
+        self.health.store_total_samples.set(total);
+    }
+
+    /// Expose the live health snapshot.
+    pub fn health_snapshot(&self) -> String {
+        // Update store stats before snapshot
+        let mut total: u64 = 0;
+        for sym in self.rs_store.symbols() {
+            if let Some(series) = self.rs_store.series(&sym) {
+                total += series.len_present() as u64;
+            }
+        }
+        self.health.store_symbol_count.set(self.rs_store.len());
+        self.health.store_total_samples.set(total);
+        self.health.snapshot()
     }
 
     /// Get the RS store reference.
