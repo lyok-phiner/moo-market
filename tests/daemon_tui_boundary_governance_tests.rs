@@ -712,8 +712,7 @@ fn tui_ui_optimization_roadmap_preserves_presentation_and_action_boundaries() {
         );
     }
     for required in [
-        "fn render_visible_group_tabs(frame: &mut Frame<'_>, app: &App, area: Rect)",
-        "app.set_visible_group_viewport_width(viewport);",
+        "render_top4_chart_panel(frame, app, watchlist_rect)",
         "render_layout::main_panel_rects(chunks[0])",
     ] {
         assert!(
