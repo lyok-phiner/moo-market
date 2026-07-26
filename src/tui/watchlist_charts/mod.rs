@@ -9,6 +9,7 @@
 
 #![allow(dead_code)]
 
+pub mod intraday_contract;
 pub mod layout;
 pub mod model;
 pub mod series;
