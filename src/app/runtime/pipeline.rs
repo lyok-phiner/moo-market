@@ -7,7 +7,6 @@ use crate::normalizer::NormalizedMarketEvent;
 
 use crate::bar_aggregator::BarAggregator;
 use crate::normalizer::EventNormalizer;
-use crate::rs_store::RSStore;
 use crate::session_cache_ingestion::{ingest_completed_bar, IngestionOutcome};
 use crate::tui::rs_widget::CurveWidget;
 use crate::tui::screen::RSCurvePanelConfig;
@@ -394,14 +393,8 @@ impl RSPipelineRuntime {
     }
 
     /// Query RS series for a symbol through the engine's store.
-    /// This is the preferred read-only query API. Prefer over `rs_store()`.
     pub fn rs_series(&self, symbol: &Symbol) -> Option<&moo_domain::DaySeries<RS1mSample>> {
         self.engine.rs_store.series(symbol)
-    }
-
-    /// Get the RS store reference (deprecated — use `rs_series`).
-    pub fn rs_store(&self) -> &RSStore {
-        &self.engine.rs_store
     }
 
     /// Get the data provider.
