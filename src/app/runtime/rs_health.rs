@@ -55,15 +55,6 @@ pub struct RSLiveDiagnostics {
     pub store_total_samples: Cell<u64>,
     pub store_samples_by_symbol: BTreeMap<String, u64>,
 
-    // ── Panel lookup ──
-    // Use Cell for counters updated from &self render path
-    pub panel_lookup_total: Cell<u64>,
-    pub panel_lookup_hits: Cell<u64>,
-    pub panel_lookup_misses: Cell<u64>,
-    pub panel_series_ready: Cell<u64>,
-    pub panel_series_empty: Cell<u64>,
-    pub panel_series_error: Cell<u64>,
-
     // ── Debug ──
     pub debug_rollover_minute_ts: String,
     pub debug_bench_bucket_minute: String,
@@ -102,12 +93,6 @@ impl RSLiveDiagnostics {
             store_symbol_count: Cell::new(0),
             store_total_samples: Cell::new(0),
             store_samples_by_symbol: BTreeMap::new(),
-            panel_lookup_total: Cell::new(0),
-            panel_lookup_hits: Cell::new(0),
-            panel_lookup_misses: Cell::new(0),
-            panel_series_ready: Cell::new(0),
-            panel_series_empty: Cell::new(0),
-            panel_series_error: Cell::new(0),
             debug_rollover_minute_ts: String::new(),
             debug_bench_bucket_minute: String::new(),
             debug_bench_bucket_key: String::new(),
@@ -170,27 +155,6 @@ impl RSLiveDiagnostics {
             self.store_total_samples.get()
         ));
 
-        lines.push(format!(
-            "panel_lookup_total={}",
-            self.panel_lookup_total.get()
-        ));
-        lines.push(format!(
-            "panel_lookup_hits={}",
-            self.panel_lookup_hits.get()
-        ));
-        lines.push(format!(
-            "panel_lookup_misses={}",
-            self.panel_lookup_misses.get()
-        ));
-        lines.push(format!(
-            "panel_series_ready={}",
-            self.panel_series_ready.get()
-        ));
-        lines.push(format!(
-            "panel_series_empty={}",
-            self.panel_series_empty.get()
-        ));
-
         if !self.diag_error.is_empty() {
             lines.push(format!("diag_error={}", self.diag_error));
         }
@@ -230,7 +194,6 @@ mod tests {
         let d = RSLiveDiagnostics::new();
         assert_eq!(d.live_updates_total, 0);
         assert_eq!(d.events_by_symbol.len(), 0);
-        assert_eq!(d.panel_lookup_total.get(), 0);
         assert_eq!(d.session_active, false);
     }
 
@@ -245,8 +208,6 @@ mod tests {
         assert!(s.contains("matched_pairs_total="));
         assert!(s.contains("samples_valid_total="));
         assert!(s.contains("store_symbol_count="));
-        assert!(s.contains("panel_lookup_total="));
-        assert!(s.contains("panel_series_ready="));
     }
 
     #[test]
@@ -260,9 +221,7 @@ mod tests {
         d.rollover_total = 3;
         d.matched_pairs_total = 0;
         d.samples_valid_total = 0;
-        d.panel_lookup_hits = Cell::new(0);
-        d.panel_lookup_misses = Cell::new(4);
-        d.panel_series_empty = Cell::new(4);
+
         d.diag_error = "missing benchmark bar".into();
 
         let s = d.snapshot();

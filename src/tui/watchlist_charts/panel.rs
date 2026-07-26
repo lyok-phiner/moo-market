@@ -74,46 +74,14 @@ fn build_rs_series(
     row_data: &crate::tui::watchlist_charts::model::WatchlistChartRowView,
 ) -> SeriesView {
     let sym_str = format_symbol(&row_data.security);
-    let result = match Symbol::parse(&sym_str) {
-        Ok(sym) => {
-            let store_has = app.rs_runtime.rs_store().series(&sym).is_some();
-            let health = &app.rs_runtime.health;
-            health
-                .panel_lookup_total
-                .set(health.panel_lookup_total.get() + 1);
-            if store_has {
-                health
-                    .panel_lookup_hits
-                    .set(health.panel_lookup_hits.get() + 1);
-                app.rs_runtime
-                    .rs_store()
-                    .series(&sym)
-                    .map(|ds| rs_series_from(ds, &sym))
-                    .unwrap_or_else(|| SeriesView::empty(SeriesState::Empty, &row_data.symbol))
-            } else {
-                health
-                    .panel_lookup_misses
-                    .set(health.panel_lookup_misses.get() + 1);
-                SeriesView::empty(SeriesState::Empty, &row_data.symbol)
-            }
-        }
+    match Symbol::parse(&sym_str) {
+        Ok(sym) => app
+            .rs_runtime
+            .rs_series(&sym)
+            .map(|ds| rs_series_from(ds, &sym))
+            .unwrap_or_else(|| SeriesView::empty(SeriesState::Empty, &row_data.symbol)),
         Err(_) => SeriesView::empty(SeriesState::Empty, &row_data.symbol),
-    };
-    // Track the resulting state
-    let health = &app.rs_runtime.health;
-    match result.state {
-        SeriesState::Ready => health
-            .panel_series_ready
-            .set(health.panel_series_ready.get() + 1),
-        SeriesState::Empty => health
-            .panel_series_empty
-            .set(health.panel_series_empty.get() + 1),
-        SeriesState::Error => health
-            .panel_series_error
-            .set(health.panel_series_error.get() + 1),
-        _ => {}
     }
-    result
 }
 
 fn render_header(frame: &mut Frame<'_>, theme: &TuiTheme, app: &App, area: Rect) {
