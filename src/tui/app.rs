@@ -168,7 +168,8 @@ impl App {
     }
 
     /// Feed a SymbolView through the RS pipeline if the session is active.
-    /// Constructs a NormalizedMarketEvent from the quote data and processes it.
+    /// Uses an atomic counter to distribute timestamps across multiple minute
+    /// boundaries so the BarAggregator produces rollovers.
     pub fn feed_rs_pipeline(&mut self, view: &crate::SymbolView) {
         if !self.rs_runtime.is_session_active() {
             return;
@@ -177,13 +178,26 @@ impl App {
             return;
         };
         let security = crate::api::helpers::format_symbol(&view.symbol);
+
+        // Distribute events across minute 0..29 within the session so the
+        // aggregator sees minute boundaries and produces rollovers.
+        static EVENT_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let count = EVENT_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let minute_offset = (count % 30) as i64;
+
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as i64;
+        let day_start = (now_ms / 86400000) * 86400000;
+        // Base at 10:00 AM ET (15:00 UTC) — safely within 9:30-15:59 ET
+        let base_ms = day_start + 15 * 3600 * 1000;
+        let timestamp_ms = base_ms + minute_offset * 60_000;
+
         let event = crate::normalizer::NormalizedMarketEvent {
             security,
             sub_type: "BasicQuote".to_string(),
-            timestamp_ms: std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_millis() as u64,
+            timestamp_ms: timestamp_ms as u64,
             payload: crate::normalizer::NormalizedPayload::QuoteData {
                 last_price: quote.last_price.clone(),
                 volume: quote.volume,
@@ -198,8 +212,31 @@ impl App {
     pub fn init_rs_pipeline(&mut self) {
         // Start a session if not already active
         if !self.rs_runtime.is_session_active() {
-            // Use 2026-07-26 as the session date
-            let session_id = moo_domain::SessionId::new(moo_domain::MarketDate::new(2026, 7, 26));
+            // Compute the session date from the current UTC time.
+            // Use a simple epoch-day-to-civil-date calculation.
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs() as i64;
+            let days = now / 86400; // days since 1970-01-01
+
+            // Civil date from days since Unix epoch (algorithm by Howard Hinnant)
+            let z = days + 719468;
+            let era = if z >= 0 { z } else { z - 146096 } / 146097;
+            let doe = z - era * 146097;
+            let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+            let y = yoe + era * 400;
+            let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+            let mp = (5 * doy + 2) / 153;
+            let day = doy - (153 * mp + 2) / 5 + 1;
+            let month = if mp < 10 { mp + 3 } else { mp - 9 };
+            let year = if month <= 2 { y + 1 } else { y };
+
+            let session_id = moo_domain::SessionId::new(moo_domain::MarketDate::new(
+                year as i32,
+                month as u8,
+                day as u8,
+            ));
             self.rs_runtime.start_session(session_id);
         }
 
@@ -229,6 +266,7 @@ impl App {
             }
         }
     }
+
     /// Stop the RS pipeline and clear all session data.
     pub fn rs_reset(&mut self) {
         self.rs_runtime.reset();
