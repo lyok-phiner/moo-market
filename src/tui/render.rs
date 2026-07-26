@@ -1,11 +1,9 @@
 use crate::tui::{
     components::{panel_block, popup_block},
-    theme::{BorderRole, SelectionRole, StatusRole, SurfaceRole, TextRole},
+    theme::{BorderRole, StatusRole, SurfaceRole},
 };
 use ratatui::{
-    layout::{Constraint, Direction, Layout, Rect},
-    style::Style,
-    text::{Line, Span},
+    layout::{Constraint, Direction, Layout},
     widgets::{Block, Borders, Paragraph, Wrap},
     Frame,
 };
@@ -23,8 +21,6 @@ mod render_market_breadth_tests;
 #[path = "render_stock_detail.rs"]
 mod render_stock_detail;
 use super::app::{App, ScreenState};
-use super::model::MainPanelFocus;
-
 pub fn draw(frame: &mut Frame<'_>, app: &App) {
     frame.render_widget(
         Block::default().style(app.theme().surface_style(SurfaceRole::Application)),
@@ -178,84 +174,6 @@ fn render_loaded_content(
     crate::tui::watchlist_charts::panel::render_top4_chart_panel(frame, app, watchlist_rect);
     if detail_h > 0 {
         super::render_selected_detail::render_selected_detail(frame, app, chunks[1]);
-    }
-}
-
-#[allow(dead_code)]
-fn render_visible_group_tabs(frame: &mut Frame<'_>, app: &App, area: Rect) {
-    let focused = app.main_panel_focus() == MainPanelFocus::Watchlist
-        && app.visible_watchlist_focus() == super::model::VisibleWatchlistFocus::Groups;
-    let viewport = area.width.saturating_sub(2) as usize;
-    app.set_visible_group_viewport_width(viewport);
-    let items = app.visible_group_items();
-    let offset = app
-        .visible_group_scroll_offset()
-        .min(items.len().saturating_sub(1));
-    let mut used = usize::from(offset > 0);
-    let mut spans = Vec::new();
-    if offset > 0 {
-        spans.push(Span::styled(
-            "‹",
-            app.theme().selection_style(SelectionRole::Marker),
-        ));
-    }
-    for (index, item) in items.iter().enumerate().skip(offset) {
-        let available = viewport.saturating_sub(used);
-        if available < 4 {
-            break;
-        }
-        let selected = index == app.visible_group_index();
-        let active = item.group_name.as_deref() == app.current_group();
-        let max_label = available.saturating_sub(3).min(24);
-        let mut label: String = item.label.chars().take(max_label).collect();
-        if item.label.chars().count() > max_label && max_label > 1 {
-            label.pop();
-            label.push('…');
-        }
-        let text = format!("[{label}] ");
-        let width = text.chars().count();
-        if used.saturating_add(width) > viewport {
-            break;
-        }
-        let style = if active {
-            // Active group uses accent/bold text only; keep the terminal
-            // background unchanged while preserving the existing spacing.
-            app.theme().selection_style(SelectionRole::Marker)
-        } else if selected && focused {
-            app.theme().selection_style(SelectionRole::AccentRow)
-        } else {
-            app.theme().text_style(TextRole::Secondary)
-        };
-        spans.push(Span::styled(text, style));
-        used += width;
-    }
-    if offset.saturating_add(spans.len()) < items.len() && used < viewport {
-        spans.push(Span::styled(
-            "›",
-            app.theme().selection_style(SelectionRole::Marker),
-        ));
-    }
-    let block = Block::default()
-        .title(Line::from("Watchlist Groups").style(if focused {
-            app.theme().text_style(TextRole::Title)
-        } else {
-            app.theme().text_style(TextRole::Secondary)
-        }))
-        .borders(Borders::ALL)
-        .border_style(if focused {
-            app.theme().selection_style(SelectionRole::Marker)
-        } else {
-            app.theme().border_style(BorderRole::Normal)
-        });
-    frame.render_widget(Paragraph::new(Line::from(spans)).block(block), area);
-}
-
-#[allow(dead_code)]
-fn panel_border_style(app: &App, focus: MainPanelFocus) -> Style {
-    if app.main_panel_focus() == focus {
-        app.theme().border_style(BorderRole::Focused)
-    } else {
-        app.theme().border_style(BorderRole::Normal)
     }
 }
 

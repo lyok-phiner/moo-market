@@ -172,7 +172,6 @@ fn every_renderer_is_automatically_governed_by_theme_api_whitelist() {
 #[test]
 fn renderer_style_entry_points_are_owned_by_theme() {
     let helpers = fs::read_to_string(root().join("src/tui/render_helpers.rs")).unwrap();
-    assert!(helpers.contains("theme.price_flash_style(direction, flash)"));
     assert!(helpers.contains("style.status_style(StatusRole::"));
     assert!(helpers.contains("style.text_style(TextRole::"));
     assert!(!helpers.contains("Style::default()"));

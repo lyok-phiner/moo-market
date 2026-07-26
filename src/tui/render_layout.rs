@@ -9,12 +9,6 @@ use super::render_market_breadth;
 
 // Watchlist scan hierarchy reserves compact fixed widths for market movement
 // before granting the flexible remainder to the symbol identity column.
-#[allow(dead_code)]
-pub(super) const LAST_WIDTH: usize = 9;
-#[allow(dead_code)]
-pub(super) const CHANGE_RATE_WIDTH: usize = 9;
-#[allow(dead_code)]
-pub(super) const SYMBOL_MIN_WIDTH: u16 = 30;
 const MARKET_BREADTH_STACK_HEIGHT: u16 = 11;
 const INDUSTRY_PANEL_MIN_HEIGHT: u16 = 3;
 

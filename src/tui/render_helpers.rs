@@ -3,7 +3,7 @@ use ratatui::text::{Line, Span};
 
 use crate::tui::status_arbitration::UiMessageSeverity;
 
-use crate::tui::{app::App, price_flash::PriceFlashDirection, theme};
+use crate::tui::app::App;
 
 pub(crate) const SELECTION_MARKER_WIDTH: usize = 2;
 pub(crate) const SELECTED_PREFIX: &str = "● ";
@@ -16,27 +16,7 @@ pub(crate) fn format_selection_marker(selected: bool) -> &'static str {
         UNSELECTED_PREFIX
     }
 }
-#[allow(dead_code)]
-pub(super) fn format_change_percent(value: &str) -> String {
-    if value == "-" || value == "--" {
-        return value.to_string();
-    }
-    match value.trim_end_matches('%').parse::<f64>() {
-        Ok(v) if v.is_finite() && v > 0.0 => format!("+{v:.2}%"),
-        Ok(v) if v.is_finite() => format!("{v:.2}%"),
-        _ => value.to_string(),
-    }
-}
-#[allow(dead_code)]
-pub(super) fn price_cell(
-    theme: &theme::TuiTheme,
-    direction: &str,
-    value: &str,
-    flash: Option<PriceFlashDirection>,
-) -> Line<'static> {
-    let style = theme.price_flash_style(direction, flash);
-    Line::from(Span::styled(value.to_string(), style))
-}
+
 pub(super) fn render_picker_text(app: &App) -> String {
     let mut text = String::new();
     if let Some(picker) = app.picker_state() {
