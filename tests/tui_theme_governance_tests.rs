@@ -183,8 +183,9 @@ fn renderer_style_entry_points_are_owned_by_theme() {
     let render = fs::read_to_string(root().join("src/tui/render.rs")).unwrap();
     assert!(render.contains("surface_style(SurfaceRole::Popup)"));
     assert!(render.contains("surface_style(SurfaceRole::Application)"));
-    assert!(render.contains("table_header(app.theme(), header_cells)"));
-    assert!(render.contains("change_style_from_text(&row.change_rate)"));
+    assert!(render.contains("surface_style(SurfaceRole::Panel)"));
+    let core_symbols = fs::read_to_string(root().join("src/tui/render_core_symbols.rs")).unwrap();
+    assert!(core_symbols.contains("change_style_from_text"));
 }
 
 #[test]

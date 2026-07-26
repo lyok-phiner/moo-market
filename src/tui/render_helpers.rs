@@ -16,6 +16,7 @@ pub(crate) fn format_selection_marker(selected: bool) -> &'static str {
         UNSELECTED_PREFIX
     }
 }
+#[allow(dead_code)]
 pub(super) fn format_change_percent(value: &str) -> String {
     if value == "-" || value == "--" {
         return value.to_string();
@@ -26,6 +27,7 @@ pub(super) fn format_change_percent(value: &str) -> String {
         _ => value.to_string(),
     }
 }
+#[allow(dead_code)]
 pub(super) fn price_cell(
     theme: &theme::TuiTheme,
     direction: &str,

@@ -12,6 +12,7 @@
 pub mod intraday_contract;
 pub mod layout;
 pub mod model;
+pub mod panel;
 pub mod renderer;
 pub mod series;
 

@@ -1,13 +1,12 @@
 use crate::tui::{
-    components::{panel_block, popup_block, table_header},
-    screen::render_rs_curve_panel,
+    components::{panel_block, popup_block},
     theme::{BorderRole, SelectionRole, StatusRole, SurfaceRole, TextRole},
 };
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::Style,
     text::{Line, Span},
-    widgets::{Block, Borders, Cell, Paragraph, Row, Table, Wrap},
+    widgets::{Block, Borders, Paragraph, Wrap},
     Frame,
 };
 #[path = "render_core_symbols.rs"]
@@ -26,7 +25,6 @@ mod render_stock_detail;
 use super::app::{App, ScreenState};
 use super::model::MainPanelFocus;
 
-use render_layout::{CHANGE_RATE_WIDTH, LAST_WIDTH, SYMBOL_MIN_WIDTH};
 pub fn draw(frame: &mut Frame<'_>, app: &App) {
     frame.render_widget(
         Block::default().style(app.theme().surface_style(SurfaceRole::Application)),
@@ -146,7 +144,7 @@ fn render_main_content(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::
 fn render_loaded_content(
     frame: &mut Frame<'_>,
     app: &App,
-    model: &super::model::LoadedViewModel,
+    _model: &super::model::LoadedViewModel,
     area: ratatui::layout::Rect,
 ) {
     let detail_h = super::render_selected_detail::detail_panel_height(app);
@@ -175,131 +173,15 @@ fn render_loaded_content(
         }
     }
 
-    // RS1m curve panel (renders in a dedicated section when data is available)
-    if app.rs_runtime.curve_widget().has_data() {
-        let rs_height = 10u16.min(chunks[0].height / 4);
-        if rs_height >= 5 {
-            let mut rs_rect = chunks[0];
-            rs_rect.y += rs_rect.height.saturating_sub(rs_height);
-            rs_rect.height = rs_height;
-            render_rs_curve_panel(
-                frame,
-                app.rs_runtime.curve_widget(),
-                app.rs_runtime.panel_config(),
-                rs_rect,
-            );
-        }
-    }
-
-    let watchlist_parts = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([Constraint::Length(3), Constraint::Min(3)])
-        .split(watchlist_rect);
-    render_visible_group_tabs(frame, app, watchlist_parts[0]);
-    let symbols_rect = watchlist_parts[1];
-    if let Some(group) = app.group_activation_pending_label() {
-        let loading = Paragraph::new(format!("Loading Watchlist group: {group}")).block(
-            Block::default()
-                .title(
-                    Line::from(format!("Watchlist ({})", app.current_group_label())).style(
-                        if app.main_panel_focus() == MainPanelFocus::Watchlist {
-                            app.theme().text_style(TextRole::Title)
-                        } else {
-                            app.theme().text_style(TextRole::Secondary)
-                        },
-                    ),
-                )
-                .borders(Borders::ALL)
-                .border_style(panel_border_style(app, MainPanelFocus::Watchlist)),
-        );
-        frame.render_widget(loading, symbols_rect);
-    } else if let Some(message) = app.group_activation_error() {
-        let error = Paragraph::new(message).block(
-            Block::default()
-                .title(
-                    Line::from(format!("Watchlist ({})", app.current_group_label())).style(
-                        if app.main_panel_focus() == MainPanelFocus::Watchlist {
-                            app.theme().text_style(TextRole::Title)
-                        } else {
-                            app.theme().text_style(TextRole::Secondary)
-                        },
-                    ),
-                )
-                .borders(Borders::ALL)
-                .border_style(panel_border_style(app, MainPanelFocus::Watchlist)),
-        );
-        frame.render_widget(error, symbols_rect);
-    } else if let Some(message) = &model.empty_message {
-        let empty = Paragraph::new(message.as_str()).block(
-            Block::default()
-                .title(
-                    Line::from(format!("Watchlist ({})", app.current_group_label())).style(
-                        if app.main_panel_focus() == MainPanelFocus::Watchlist {
-                            app.theme().text_style(TextRole::Title)
-                        } else {
-                            app.theme().text_style(TextRole::Secondary)
-                        },
-                    ),
-                )
-                .borders(Borders::ALL)
-                .border_style(panel_border_style(app, MainPanelFocus::Watchlist)),
-        );
-        frame.render_widget(empty, symbols_rect);
-    } else {
-        let header_cells = vec![
-            Cell::from(""),
-            Cell::from("Last"),
-            Cell::from("Change%"),
-            Cell::from("Symbol"),
-        ];
-        let header = table_header(app.theme(), header_cells);
-        let visible_rows = app.visible_rows();
-        let now = std::time::Instant::now();
-        let rows = visible_rows.iter().enumerate().map(|(index, row)| {
-            let selected =
-                app.main_panel_focus() == MainPanelFocus::Watchlist && index == app.selected();
-            let direction_style = app.theme().change_style_from_text(&row.change_rate);
-            let marker_style = app.theme().selection_style(SelectionRole::Marker);
-            let cells = vec![
-                Cell::from(format_selection_marker(selected)).style(marker_style),
-                Cell::from(price_cell(
-                    app.theme(),
-                    &row.change_rate,
-                    &row.last,
-                    app.price_flash_direction(&row.symbol, now),
-                )),
-                Cell::from(format_change_percent(&row.change_rate)).style(direction_style),
-                Cell::from(row.symbol.clone()).style(app.theme().text_style(TextRole::Symbol)),
-            ];
-            Row::new(cells)
-        });
-        let constraints = vec![
-            Constraint::Length(SELECTION_MARKER_WIDTH as u16),
-            Constraint::Length(LAST_WIDTH as u16),
-            Constraint::Length(CHANGE_RATE_WIDTH as u16),
-            Constraint::Min(SYMBOL_MIN_WIDTH),
-        ];
-        let table = Table::new(rows, constraints).header(header).block(
-            Block::default()
-                .title(
-                    Line::from(format!("Watchlist ({})", app.current_group_label())).style(
-                        if app.main_panel_focus() == MainPanelFocus::Watchlist {
-                            app.theme().text_style(TextRole::Title)
-                        } else {
-                            app.theme().text_style(TextRole::Secondary)
-                        },
-                    ),
-                )
-                .borders(Borders::ALL)
-                .border_style(panel_border_style(app, MainPanelFocus::Watchlist)),
-        );
-        frame.render_widget(table, symbols_rect);
-    }
+    // Replace old inline watchlist table + RS curve panel with Top4 chart panel
+    // The new panel handles both loading, error, empty, and real states internally
+    crate::tui::watchlist_charts::panel::render_top4_chart_panel(frame, app, watchlist_rect);
     if detail_h > 0 {
         super::render_selected_detail::render_selected_detail(frame, app, chunks[1]);
     }
 }
 
+#[allow(dead_code)]
 fn render_visible_group_tabs(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let focused = app.main_panel_focus() == MainPanelFocus::Watchlist
         && app.visible_watchlist_focus() == super::model::VisibleWatchlistFocus::Groups;
@@ -368,6 +250,7 @@ fn render_visible_group_tabs(frame: &mut Frame<'_>, app: &App, area: Rect) {
     frame.render_widget(Paragraph::new(Line::from(spans)).block(block), area);
 }
 
+#[allow(dead_code)]
 fn panel_border_style(app: &App, focus: MainPanelFocus) -> Style {
     if app.main_panel_focus() == focus {
         app.theme().border_style(BorderRole::Focused)
