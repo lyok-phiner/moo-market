@@ -119,8 +119,8 @@ allowed_cross_layer_exceptions = 3
 known_sccs = 0
 known_scc_members = []
 external_dependencies = 24
-oversized_production_files = 7
-change = "removed defunct Top30 action handlers; app_actions.rs dropped below 400 lines"
+oversized_production_files = 8
+change = "added watchlist_charts/layout.rs (407 lines) — pure geometry contract; UI-008 removed defunct Top30 action handlers; app_actions.rs dropped below 400 lines"
 rollback = "remove app_modal_routing.rs, unregister it, and restore its modal action arms to app_actions.rs"
 
 [phase_095_after]
@@ -215,6 +215,15 @@ baseline_lines = 406
 cap_lines = 422
 risk = "medium: startup configuration compatibility"
 disposition = "extract typed parsers by configuration family without changing defaults or environment semantics"
+
+[[oversized_modules]]
+path = "src/tui/watchlist_charts/layout.rs"
+owner = "TUI application maintainers"
+responsibility = "pure geometry contract for top-4 chart panel rows and columns"
+baseline_lines = 407
+cap_lines = 450
+risk = "low: pure geometry, no data, no IPC, no renderer"
+disposition = "stable layout contract; extend rows/columns only when chart semantics require new split strategy"
 
 [[duplicate_helpers]]
 name = "security display formatting"

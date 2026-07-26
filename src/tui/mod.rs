@@ -41,5 +41,6 @@ pub mod startup_test_support {
 pub mod status_arbitration;
 pub mod theme;
 pub mod us_industry_monitor;
+pub mod watchlist_charts;
 pub mod watchlist_membership;
 mod watchlist_mutation;

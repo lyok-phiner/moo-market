@@ -5,7 +5,7 @@ implementation_authorized = false
 ui_optimization_roadmap = "docs/tui_ui_optimization_roadmap.md"
 ui_optimization_phase = "Phase-070"
 ui_optimization_implementation_authorized = false
-oversized_module_count = 7
+oversized_module_count = 8
 known_scc_count = 0
 finalization_phase = 98
 feature_readiness_phase = 101
@@ -251,6 +251,21 @@ compatibility = "no state ownership, live-first behavior, retry, event, or diagn
 rollback = "restore event-family methods to app_live.rs"
 focused_tests = ["tui_live_lifecycle_tests", "tui_live_refresh_tests", "state_ownership_governance_tests"]
 desired_outcome = "cohesive live event application under the same App owner"
+
+[[candidates]]
+order = 11
+wave = 5
+path = "src/tui/watchlist_charts/layout.rs"
+owner = "TUI application maintainers"
+responsibility = "pure geometry contract for top-4 chart panel rows and columns"
+extraction = "stable; keep as-is — no extraction needed"
+target_modules = ["watchlist_charts::layout"]
+risk = "low"
+prerequisites = ["RS-TUI-001 architecture audit complete", "builds on existing render_layout.rs"]
+compatibility = "no behavioral change"
+rollback = "remove watchlist_charts module and its mod declaration"
+focused_tests = ["watchlist_charts::layout::tests"]
+desired_outcome = "deterministic 4-row 3-column layout for chart panel"
 
 [[candidates]]
 order = 10
