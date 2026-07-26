@@ -64,6 +64,12 @@ pub struct RSLiveDiagnostics {
     pub panel_series_empty: Cell<u64>,
     pub panel_series_error: Cell<u64>,
 
+    // ── Debug ──
+    pub debug_rollover_minute_ts: String,
+    pub debug_bench_bucket_minute: String,
+    pub debug_bench_bucket_key: String,
+    pub debug_bench_bucket_found: bool,
+    pub debug_bench_same_minute: bool,
     // ── Error ──
     pub diag_error: String,
 }
@@ -102,6 +108,11 @@ impl RSLiveDiagnostics {
             panel_series_ready: Cell::new(0),
             panel_series_empty: Cell::new(0),
             panel_series_error: Cell::new(0),
+            debug_rollover_minute_ts: String::new(),
+            debug_bench_bucket_minute: String::new(),
+            debug_bench_bucket_key: String::new(),
+            debug_bench_bucket_found: false,
+            debug_bench_same_minute: false,
             diag_error: String::new(),
         }
     }
@@ -182,6 +193,28 @@ impl RSLiveDiagnostics {
 
         if !self.diag_error.is_empty() {
             lines.push(format!("diag_error={}", self.diag_error));
+        }
+        if !self.debug_rollover_minute_ts.is_empty() {
+            lines.push(format!(
+                "debug_rollover_minute_ts={}",
+                self.debug_rollover_minute_ts
+            ));
+            lines.push(format!(
+                "debug_bench_bucket_key={}",
+                self.debug_bench_bucket_key
+            ));
+            lines.push(format!(
+                "debug_bench_bucket_minute={}",
+                self.debug_bench_bucket_minute
+            ));
+            lines.push(format!(
+                "debug_bench_bucket_found={}",
+                self.debug_bench_bucket_found
+            ));
+            lines.push(format!(
+                "debug_bench_same_minute={}",
+                self.debug_bench_same_minute
+            ));
         }
 
         lines.join("\n")

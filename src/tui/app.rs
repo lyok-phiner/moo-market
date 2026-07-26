@@ -468,7 +468,8 @@ impl App {
         };
         *next_health_at = Some(now + interval);
         let snapshot = self.rs_runtime.health_snapshot();
-        tracing::info!("\n{}", snapshot);
+        // Use eprintln! because tracing subscriber is not initialized in TUI
+        eprintln!("\n{}", snapshot);
     }
 
     pub fn run<B: Backend>(&mut self, terminal: &mut Terminal<B>) -> ::std::io::Result<()> {

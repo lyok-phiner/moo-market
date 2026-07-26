@@ -151,6 +151,39 @@ impl RSPipelineRuntime {
                 return None;
             }
         };
+        // Force-finalize and ingest the benchmark aggregator bucket at this minute.
+        self.health.debug_rollover_minute_ts = format!("{:?}", minute_ts);
+        let mut bench_bars: Vec<moo_domain::OneMinuteBar> = Vec::new();
+        if let Some(agg) = self.aggregator.as_ref() {
+            let mut bench_seen = std::collections::BTreeSet::new();
+            for (_, benchmark) in &self.tracked_symbols {
+                let key = format!("US.{}", benchmark.as_str());
+                self.health.debug_bench_bucket_key = key.clone();
+                if !bench_seen.insert(key.clone()) {
+                    continue;
+                }
+                if let Some(bucket) = agg.active_bucket(&key) {
+                    self.health.debug_bench_bucket_found = true;
+                    self.health.debug_bench_bucket_minute = format!("{:?}", bucket.minute_ts);
+                    let same = bucket.is_same_minute(minute_ts);
+                    self.health.debug_bench_same_minute = same;
+                    if same {
+                        if let Ok(bar) = bucket.clone().into_bar() {
+                            bench_bars.push(bar);
+                        }
+                    }
+                } else {
+                    self.health.debug_bench_bucket_found = false;
+                }
+            }
+        }
+        // Ingest collected benchmark bars
+        if let Some(cache) = self.session_cache.as_mut() {
+            for bar in bench_bars {
+                let _ = ingest_completed_bar(cache, bar);
+            }
+        }
+
         let mut last_sample = None;
         let tracked_list: Vec<(Symbol, Symbol)> = self.tracked_symbols.clone();
         for (tracked, benchmark) in &tracked_list {
