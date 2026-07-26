@@ -18,6 +18,7 @@ const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[
     ("src/tui/ipc_live.rs", 457),
     ("src/tui/app_live.rs", 650), // Diagnostics pipeline instrumentation
     ("src/tui/etf_market.rs", 450), // Identity-keyed rank movement lifecycle state
+    ("src/tui/watchlist_charts/layout.rs", 450), // RS-TUI-002 geometry contract
     ("src/api/types.rs", 450),
 ];
 

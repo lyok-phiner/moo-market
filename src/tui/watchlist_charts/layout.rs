@@ -51,10 +51,15 @@ pub struct RowRects {
     pub intraday_chart: Rect,
 }
 
+/// Height reserved for the panel header (group tabs / title line).
+pub const HEADER_HEIGHT: u16 = 3;
+
 /// Complete layout result for the 4-row chart panel.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ChartPanelLayout {
-    /// Rect for each of the 4 rows, top to bottom.
+    /// Rect for the header row (group tabs / title).
+    pub header: Rect,
+    /// Rect for each of the 4 symbol rows, top to bottom.
     pub rows: [RowRects; 4],
 }
 
@@ -170,19 +175,33 @@ fn split_row_columns(row: Rect, info_width: u16) -> RowRects {
     }
 }
 
-/// Compute the full 4-row chart panel layout within `inner_area`.
+/// Compute the full chart panel layout (header + 4 symbol rows) within `inner_area`.
 ///
+/// `inner_area` is the full area allocated to the chart panel (including header).
 /// `info_width_hint` is the measured width of the Symbol/Last/Change% text
 /// for the current row (clamped internally).
 pub fn compute_chart_panel_layout(inner_area: Rect, info_width_hint: u16) -> ChartPanelLayout {
-    let row_rects = split_rows(inner_area);
+    let header_h = HEADER_HEIGHT.min(inner_area.height);
+    let header = Rect {
+        x: inner_area.x,
+        y: inner_area.y,
+        width: inner_area.width,
+        height: header_h,
+    };
+    let body_area = Rect {
+        x: inner_area.x,
+        y: inner_area.y + header_h,
+        width: inner_area.width,
+        height: inner_area.height.saturating_sub(header_h),
+    };
+    let row_rects = split_rows(body_area);
     let mut rows = [RowRects::default(); 4];
 
     for (i, row_rect) in row_rects.iter().enumerate() {
         rows[i] = split_row_columns(*row_rect, info_width_hint);
     }
 
-    ChartPanelLayout { rows }
+    ChartPanelLayout { header, rows }
 }
 
 /// Determine the display mode for the panel based on the first row's width.
@@ -332,11 +351,16 @@ mod tests {
 
     #[test]
     fn panel_4_rows_exactly_fill_area() {
-        let area = Rect::new(2, 1, 120, 20);
+        let area = Rect::new(2, 1, 120, 23);
         let layout = compute_chart_panel_layout(area, 24);
-        let total_height: u16 = layout.rows.iter().map(|r| r.info.height).sum();
-        assert_eq!(total_height, area.height);
-        assert_eq!(layout.rows[0].info.y, area.y);
+        // Header consumes HEADER_HEIGHT, rows fill the rest
+        assert_eq!(layout.header.height, HEADER_HEIGHT);
+        assert_eq!(layout.header.y, area.y);
+        assert_eq!(layout.header.x, area.x);
+        assert_eq!(layout.header.width, area.width);
+        let rows_total: u16 = layout.rows.iter().map(|r| r.info.height).sum();
+        assert_eq!(layout.header.height + rows_total, area.height);
+        assert_eq!(layout.rows[0].info.y, area.y + HEADER_HEIGHT);
         assert_eq!(
             layout.rows[3].info.y + layout.rows[3].info.height,
             area.y + area.height
@@ -344,8 +368,17 @@ mod tests {
     }
 
     #[test]
-    fn panel_rows_have_consistent_column_widths() {
+    fn panel_header_is_first_row() {
         let area = Rect::new(0, 0, 120, 20);
+        let layout = compute_chart_panel_layout(area, 24);
+        assert_eq!(layout.header.y, area.y);
+        assert!(layout.rows[0].info.y > layout.header.y);
+        assert!(layout.header.height <= HEADER_HEIGHT);
+    }
+
+    #[test]
+    fn panel_rows_have_consistent_column_widths() {
+        let area = Rect::new(0, 0, 120, 23);
         let layout = compute_chart_panel_layout(area, 24);
         for row in &layout.rows {
             assert_eq!(row.info.width, 24);

@@ -1,7 +1,15 @@
-//! RS-TUI Phase 002 — Watchlist Chart Panel Layout
+//! Watchlist Chart Panel — Geometry + Presentation Model
 //!
-//! Pure geometry contract. No data, no renderer, no IPC access.
-//! All functions are deterministic — given the same Rect, they produce the same result.
+//! RS-TUI Phase 002 (layout): Pure geometry contract. No data, no renderer, no IPC access.
+//! RS-TUI Phase 003 (model): Immutable presentation view-models. No charts, no store access.
+//!
+//! The `pub use model::*` re-export is veiled (uses `pub(crate)` in the submodule)
+//! because the model types are Phase 003 deliverables awaiting Phase 004 consumption.
+//! `dead_code` is allowed at module level until Phase 004 wires them into the render path.
+
+#![allow(dead_code)]
 
 pub mod layout;
+pub mod model;
+
 pub use layout::*;
