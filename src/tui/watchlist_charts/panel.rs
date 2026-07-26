@@ -45,15 +45,12 @@ pub(crate) fn render_top4_chart_panel(frame: &mut Frame<'_>, app: &App, area: Re
                 let rs_series = build_rs_series(app, row_data);
                 render_chart(frame, theme, row_rects.rs_chart, &rs_series);
 
-                // Intraday: placeholder in Full/Compact, hidden in Narrow
+                // Intraday chart: real data or placeholder
                 match display_mode {
                     RowDisplayMode::Narrow => { /* skip */ }
                     _ => {
-                        crate::tui::watchlist_charts::renderer::render_intraday_placeholder(
-                            frame,
-                            theme,
-                            row_rects.intraday_chart,
-                        );
+                        let intraday_series = build_intraday_series(app, &row_data.security);
+                        render_chart(frame, theme, row_rects.intraday_chart, &intraday_series);
                     }
                 }
             }
@@ -81,6 +78,17 @@ fn build_rs_series(
             .map(|ds| rs_series_from(ds, &sym))
             .unwrap_or_else(|| SeriesView::empty(SeriesState::Empty, &row_data.symbol)),
         Err(_) => SeriesView::empty(SeriesState::Empty, &row_data.symbol),
+    }
+}
+
+/// Extract intraday price series for one symbol from App's intraday store.
+fn build_intraday_series(app: &App, security: &crate::Security) -> SeriesView {
+    let sym_str = format_symbol(security);
+    match app.intraday_series(&sym_str) {
+        Some(points) => crate::tui::watchlist_charts::intraday_contract::intraday_points_to_series(
+            points, &sym_str,
+        ),
+        None => SeriesView::empty(SeriesState::Empty, &sym_str),
     }
 }
 

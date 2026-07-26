@@ -247,6 +247,8 @@ impl App {
         let changed = self.update_core_quote(view);
         // Feed quote data through the RS pipeline
         self.feed_rs_pipeline(view);
+        // Feed quote data through the intraday price series store
+        self.feed_intraday(view);
         if self.etf_market.members.contains(&view.symbol) {
             self.etf_market.quotes.insert(
                 view.symbol.clone(),

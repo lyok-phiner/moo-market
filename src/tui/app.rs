@@ -146,6 +146,8 @@ pub struct App {
     pub selected_industry_code: Option<String>,
     /// RS1m pipeline runtime
     pub rs_runtime: RSPipelineRuntime,
+    /// Intraday price series store (per-symbol bounded VecDeque of live BasicQuote prices)
+    pub intraday_store: crate::tui::watchlist_charts::intraday_contract::IntradaySeriesStore,
     /// OpenD connection lifecycle (connection + adapter + normalizer)
     pub opend: OpenDLifecycle,
     pub page: TuiPage,
@@ -165,6 +167,64 @@ impl App {
     /// Start or restart the RS pipeline with a new session.
     pub fn rs_start_session(&mut self, session_id: moo_domain::SessionId) {
         self.rs_runtime.start_session(session_id);
+    }
+
+    /// Feed a SymbolView into the intraday price series store.
+    /// Extracts the market timestamp (or falls back to SystemTime) and
+    /// the last price from the quote, then inserts into the per-symbol
+    /// bounded VecDeque. No RS dependency.
+    pub fn feed_intraday(&mut self, view: &crate::SymbolView) {
+        let Some(quote) = &view.quote else {
+            return;
+        };
+        let Some(price_str) = &quote.last_price else {
+            return;
+        };
+        let price = match price_str.parse::<f64>() {
+            Ok(p) if p.is_finite() && p > 0.0 => p,
+            _ => return,
+        };
+        let symbol = crate::api::helpers::format_symbol(&view.symbol);
+        let raw_ms = view
+            .freshness
+            .as_ref()
+            .and_then(|f| f.last_update_ms)
+            .unwrap_or_else(|| {
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_millis() as i64
+            });
+        crate::tui::watchlist_charts::intraday_contract::feed_intraday_point(
+            &mut self.intraday_store,
+            &symbol,
+            raw_ms,
+            price,
+        );
+    }
+
+    /// Query intraday price points for a symbol (read-only).
+    /// Returns None if no points have been accumulated for this symbol.
+    pub fn intraday_series(
+        &self,
+        symbol: &str,
+    ) -> Option<
+        &std::collections::VecDeque<
+            crate::tui::watchlist_charts::intraday_contract::IntradayPricePoint,
+        >,
+    > {
+        let result = self.intraday_store.get(symbol);
+        match &result {
+            Some(_) => {
+                crate::tui::watchlist_charts::intraday_contract::INTRADAY_QUERY_HITS
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+            None => {
+                crate::tui::watchlist_charts::intraday_contract::INTRADAY_QUERY_MISSES
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+        }
+        result
     }
 
     /// Feed a SymbolView through the RS pipeline.
@@ -499,6 +559,9 @@ impl App {
         static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         let enabled =
             *ENABLED.get_or_init(|| std::env::var("MOO_RS_HEALTH_LOG").as_deref() == Ok("1"));
+        if enabled {
+            crate::tui::watchlist_charts::intraday_contract::enable_intraday_diagnostics();
+        }
         if !enabled {
             return;
         }
@@ -516,6 +579,7 @@ impl App {
         let snapshot = self.rs_runtime.health_snapshot();
         // Use eprintln! because tracing subscriber is not initialized in TUI
         eprintln!("\n{}", snapshot);
+        crate::tui::watchlist_charts::intraday_contract::emit_intraday_diagnostics_snapshot();
     }
 
     pub fn run<B: Backend>(&mut self, terminal: &mut Terminal<B>) -> ::std::io::Result<()> {

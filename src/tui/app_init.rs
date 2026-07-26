@@ -93,6 +93,8 @@ impl App {
             rs_benchmark_symbols: Vec::new(),
             selected_industry_code: None,
             rs_runtime: RSPipelineRuntime::new(),
+            intraday_store:
+                crate::tui::watchlist_charts::intraday_contract::IntradaySeriesStore::new(),
             opend: OpenDLifecycle::new(),
             page: TuiPage::Dashboard,
             stock_detail: None,
