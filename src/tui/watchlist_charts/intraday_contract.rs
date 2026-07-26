@@ -41,7 +41,7 @@ use crate::tui::watchlist_charts::series::SeriesView;
 /// A single intraday data point at a specific minute.
 /// This is the renderer-facing point type, independent of OneMinuteBar.
 #[derive(Debug, Clone, PartialEq)]
-pub struct IntradayPoint {
+pub(crate) struct IntradayPoint {
     /// Minute index within the trading session (0..389).
     pub minute_index: u16,
     /// Price at this minute (typically the close of the minute bar).
@@ -53,7 +53,7 @@ pub struct IntradayPoint {
 /// The complete intraday view for one symbol.
 /// This is the typed IPC contract between daemon and TUI.
 #[derive(Debug, Clone, PartialEq)]
-pub struct IntradayView {
+pub(crate) struct IntradayView {
     /// Symbol this data is for.
     pub symbol: String,
     /// Ordered minute-by-minute price points.
@@ -68,7 +68,7 @@ pub struct IntradayView {
 
 /// Current market session state for intraday rendering.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MarketSessionState {
+pub(crate) enum MarketSessionState {
     /// Pre-market trading.
     PreMarket,
     /// Regular trading hours.
@@ -91,7 +91,7 @@ pub enum MarketSessionState {
 /// - Ignores non-finite price values
 /// - Never queries daemon/IPC/Store
 /// - Pure function: same input always produces same output
-pub fn intraday_view_to_series(view: &IntradayView) -> SeriesView {
+pub(crate) fn intraday_view_to_series(view: &IntradayView) -> SeriesView {
     let mut points = Vec::with_capacity(view.points.len());
 
     for pt in &view.points {
@@ -147,7 +147,7 @@ pub fn intraday_view_to_series(view: &IntradayView) -> SeriesView {
 
 /// Create an empty intraday SeriesView with Loading state.
 /// Used before the daemon IPC contract is implemented.
-pub fn intraday_placeholder_loading(symbol: &str) -> SeriesView {
+pub(crate) fn intraday_placeholder_loading(symbol: &str) -> SeriesView {
     SeriesView::empty(SeriesState::Loading, symbol)
 }
 
