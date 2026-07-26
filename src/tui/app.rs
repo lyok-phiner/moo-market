@@ -143,6 +143,10 @@ pub struct App {
     pub etf_market: EtfMarketState,
     /// RS benchmark symbols that need to be subscribed for live data.
     pub rs_benchmark_symbols: Vec<crate::Security>,
+    /// Monotonically increasing batch counter for RS pipeline timestamps.
+    /// Ensures all symbols in the same drain_live_updates batch share one
+    /// minute_idx, and consecutive batches advance by exactly one minute.
+    rs_batch_minute: std::sync::atomic::AtomicI64,
     pub selected_industry_code: Option<String>,
     /// RS1m pipeline runtime
     pub rs_runtime: RSPipelineRuntime,
@@ -167,9 +171,12 @@ impl App {
         self.rs_runtime.start_session(session_id);
     }
 
-    /// Feed a SymbolView through the RS pipeline if the session is active.
-    /// Uses an atomic counter to distribute timestamps across multiple minute
-    /// boundaries so the BarAggregator produces rollovers.
+    /// Feed a SymbolView through the RS pipeline.
+    /// All events within one drain_live_updates cycle share the same
+    /// batch_minute value (advanced by advance_rs_batch()).
+    /// Consecutive batches advance by exactly one minute, ensuring
+    /// that all symbols from the same real market minute map to the
+    /// same (session_date, minute_idx) key.
     pub fn feed_rs_pipeline(&mut self, view: &crate::SymbolView) {
         if !self.rs_runtime.is_session_active() {
             return;
@@ -179,11 +186,15 @@ impl App {
         };
         let security = crate::api::helpers::format_symbol(&view.symbol);
 
-        // Distribute events across minute 0..29 within the session so the
-        // aggregator sees minute boundaries and produces rollovers.
-        static EVENT_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        let count = EVENT_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let minute_offset = (count % 30) as i64;
+        // Advance the batch minute if this is the first SymbolView of a cycle.
+        // Use the App's batch-minute counter so all symbols in one batch share
+        // the same timestamp.
+        // Cycle within 0..359 (6 hours of trading session) so timestamps
+        // always fall within 9:30-15:59 ET regardless of uptime.
+        let raw = self
+            .rs_batch_minute
+            .load(std::sync::atomic::Ordering::Relaxed);
+        let batch_minute = raw % 360;
 
         let now_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -192,7 +203,7 @@ impl App {
         let day_start = (now_ms / 86400000) * 86400000;
         // Base at 10:00 AM ET (15:00 UTC) — safely within 9:30-15:59 ET
         let base_ms = day_start + 15 * 3600 * 1000;
-        let timestamp_ms = base_ms + minute_offset * 60_000;
+        let timestamp_ms = base_ms + batch_minute * 60_000;
 
         let event = crate::normalizer::NormalizedMarketEvent {
             security,
@@ -205,6 +216,14 @@ impl App {
             },
         };
         self.rs_runtime.process_normalized_event(&event);
+    }
+
+    /// Advance the batch-minute counter for the RS pipeline.
+    /// Called once per drain_live_updates cycle so all SymbolViews processed
+    /// in that cycle share the same timestamp.
+    pub fn advance_rs_batch(&self) {
+        self.rs_batch_minute
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// Initialize the RS pipeline with current watchlist symbols.

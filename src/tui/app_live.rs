@@ -43,6 +43,7 @@ impl App {
     }
 
     pub(super) fn drain_live_updates(&mut self) -> bool {
+        self.advance_rs_batch();
         let mut changed = false;
         let mut updates = Vec::new();
         if let Some(live_updates) = &self.live_updates {
