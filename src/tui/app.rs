@@ -164,6 +164,63 @@ impl App {
     pub fn rs_start_session(&mut self, session_id: moo_domain::SessionId) {
         self.rs_runtime.start_session(session_id);
     }
+
+    /// Feed a SymbolView through the RS pipeline if the session is active.
+    /// Constructs a NormalizedMarketEvent from the quote data and processes it.
+    pub fn feed_rs_pipeline(&mut self, view: &crate::SymbolView) {
+        if !self.rs_runtime.is_session_active() {
+            return;
+        }
+        let Some(quote) = &view.quote else {
+            return;
+        };
+        let security = crate::api::helpers::format_symbol(&view.symbol);
+        let event = crate::normalizer::NormalizedMarketEvent {
+            security,
+            sub_type: "BasicQuote".to_string(),
+            timestamp_ms: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis() as u64,
+            payload: crate::normalizer::NormalizedPayload::QuoteData {
+                last_price: quote.last_price.clone(),
+                volume: quote.volume,
+                change_rate: quote.change_rate.clone(),
+            },
+        };
+        self.rs_runtime.process_normalized_event(&event);
+    }
+
+    /// Initialize the RS pipeline with current watchlist symbols.
+    /// Must be called after the membership/watchlist is loaded.
+    pub fn init_rs_pipeline(&mut self) {
+        // Start a session if not already active
+        if !self.rs_runtime.is_session_active() {
+            // Use 2026-07-26 as the session date
+            let session_id = moo_domain::SessionId::new(moo_domain::MarketDate::new(2026, 7, 26));
+            self.rs_runtime.start_session(session_id);
+        }
+
+        // Collect symbol strings from the model, then add them to the pipeline
+        let symbols: Vec<String> = self
+            .current_model()
+            .map(|model| {
+                model
+                    .rows
+                    .iter()
+                    .map(|row| crate::api::helpers::format_symbol(&row.security))
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        for sym_str in symbols {
+            if let Ok(sym) = moo_domain::Symbol::parse(&sym_str) {
+                if let Ok(bench) = moo_domain::Symbol::parse("QQQ") {
+                    self.rs_runtime.add_tracked_symbol(sym, bench);
+                }
+            }
+        }
+    }
     /// Stop the RS pipeline and clear all session data.
     pub fn rs_reset(&mut self) {
         self.rs_runtime.reset();

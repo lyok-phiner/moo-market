@@ -96,6 +96,8 @@ impl App {
                 // Fetch cached BasicQuote views for core symbols so the panel
                 // populates immediately without waiting for the next market push.
                 self.refresh_core_quotes();
+                // Initialize the RS pipeline to compute chart data
+                self.init_rs_pipeline();
             }
             Err(message) => {
                 self.stop_live_updates();
@@ -144,6 +146,8 @@ impl App {
 
                 self.clamp_selection_to_rows();
                 self.clamp_detail_scroll();
+                // Initialize the RS pipeline to compute chart data
+                self.init_rs_pipeline();
             }
             Err(message) => {
                 if let Some(model) = previous_loaded {

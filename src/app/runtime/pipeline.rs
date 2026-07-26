@@ -51,6 +51,11 @@ impl RSPipelineRuntime {
     }
 
     /// Start a new trading session.
+    /// Whether a session has been initialized.
+    pub fn is_session_active(&self) -> bool {
+        self.session_cache.is_some()
+    }
+
     pub fn start_session(&mut self, session_id: SessionId) {
         self.session_cache = Some(SessionCache::new(session_id));
         self.aggregator = Some(BarAggregator::new(format!(
@@ -79,6 +84,38 @@ impl RSPipelineRuntime {
     ) -> Option<IngestionOutcome> {
         let cache = self.session_cache.as_mut()?;
         ingest_completed_bar(cache, bar).ok()
+    }
+
+    /// Process a normalized market event through the complete RS pipeline:
+    /// aggregate → (on rollover) ingest bar → compute RS → store → update widget.
+    pub fn process_normalized_event(
+        &mut self,
+        event: &NormalizedMarketEvent,
+    ) -> Option<RS1mSample> {
+        let rollover = self.aggregate_normalized_event(event)?;
+        let minute_ts = rollover.bar.minute_ts;
+        let session_id = self.session_cache.as_ref().map(|c| c.session_id());
+        // Ingest bar into session cache
+        if let Some(cache) = self.session_cache.as_mut() {
+            ingest_completed_bar(cache, rollover.bar).ok()?;
+        } else {
+            return None;
+        };
+        let minute_idx = MinuteIndex::from_session_timestamp(session_id?, minute_ts).ok()?;
+        let mut last_sample = None;
+        let tracked_list: Vec<(Symbol, Symbol)> = self.tracked_symbols.clone();
+        for (tracked, benchmark) in &tracked_list {
+            if let Some(cache) = self.session_cache.as_mut() {
+                let result = self
+                    .incremental_pipeline
+                    .update_minute(cache, tracked, benchmark, minute_idx);
+                self.rs_store
+                    .insert_sample(tracked.clone(), minute_idx, result.sample.clone());
+                last_sample = Some(result.sample);
+            }
+        }
+        self.update_widget();
+        last_sample
     }
 
     /// Compute RS1m for a tracked symbol at a specific minute.
@@ -252,10 +289,6 @@ impl RSPipelineRuntime {
         self.data_provider = None;
         self.curve_widget.clear();
         self.tracked_symbols.clear();
-    }
-
-    pub fn is_session_active(&self) -> bool {
-        self.session_cache.is_some()
     }
 }
 

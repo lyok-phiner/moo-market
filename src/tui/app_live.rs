@@ -239,6 +239,8 @@ impl App {
 
     fn apply_symbol_view_update(&mut self, view: &crate::SymbolView) -> bool {
         let changed = self.update_core_quote(view);
+        // Feed quote data through the RS pipeline
+        self.feed_rs_pipeline(view);
         if self.etf_market.members.contains(&view.symbol) {
             self.etf_market.quotes.insert(
                 view.symbol.clone(),
