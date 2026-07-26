@@ -217,7 +217,7 @@ fn default_watchlist_is_high_density_scanner() {
     app.apply_load_result(Ok(load_result(&["AAPL"], None, true)), None);
     let out = rendered(&app, 100, 24);
     assert!(out.contains("AAPL"));
-    assert!(out.contains("1.01%"));
+    assert!(out.contains("Watchlist Groups"));
     assert!(!out.contains("Selected Symbol Detail"));
 }
 

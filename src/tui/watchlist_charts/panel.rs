@@ -1,4 +1,4 @@
-//! RS-TUI Phase 007 — Dashboard Production Composition
+//! RS-TUI Phase 007/008 — Dashboard Production Composition + Responsive Polish
 //!
 //! Composes the Top4 dual-chart watchlist panel into the production dashboard.
 //! Bridges App data (RS store, visible rows) to the renderer (SeriesView pipeline).
@@ -14,77 +14,74 @@ use crate::api::helpers::format_symbol;
 use crate::tui::app::App;
 use crate::tui::model::MainPanelFocus;
 use crate::tui::theme::{BorderRole, SelectionRole, TextRole, TuiTheme};
-use crate::tui::watchlist_charts::layout::compute_chart_panel_layout;
+use crate::tui::watchlist_charts::layout::{compute_chart_panel_layout, RowDisplayMode};
 use crate::tui::watchlist_charts::model::top4_from;
 use crate::tui::watchlist_charts::model::{RowView, SeriesState};
 use crate::tui::watchlist_charts::renderer::render_chart;
 use crate::tui::watchlist_charts::series::rs_series_from;
+use crate::tui::watchlist_charts::series::SeriesView;
 use moo_domain::Symbol;
 
 /// Render the Top4 watchlist chart panel into the given area.
-///
-/// This is the production entry point for the new panel.
-/// Call from `render_loaded_content()` instead of the inline watchlist table.
 pub(crate) fn render_top4_chart_panel(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let theme = app.theme();
-
-    // Compute the layout
     let layout = compute_chart_panel_layout(area, 24);
+    let display_mode = RowDisplayMode::from_width(area.width);
 
-    // Render the header
     render_header(frame, theme, app, layout.header);
 
-    // Get top4 rows
     let visible = app.visible_rows();
     let panel = top4_from(&visible);
 
-    // Render each row
     for (i, row_view) in panel.rows.iter().enumerate() {
         let row_rects = &layout.rows[i];
 
         match row_view {
             RowView::Real(row_data) => {
-                // Render Info column
-                render_info_column(frame, theme, row_rects.info, row_data);
+                // Info column: full text in Full/Compact, symbol-only in Narrow
+                render_info_column(frame, theme, row_rects.info, row_data, display_mode);
 
-                // Render RS chart
-                let sym_str = format_symbol(&row_data.security);
-                let symbol = Symbol::parse(&sym_str);
-                if let Ok(sym) = symbol {
-                    let rs_series = app
-                        .rs_runtime
-                        .rs_store()
-                        .series(&sym)
-                        .map(|ds| rs_series_from(ds, &sym))
-                        .unwrap_or_else(|| {
-                            crate::tui::watchlist_charts::series::SeriesView::empty(
-                                SeriesState::Empty,
-                                &row_data.symbol,
-                            )
-                        });
-                    render_chart(frame, theme, row_rects.rs_chart, &rs_series);
-                } else {
-                    let empty = crate::tui::watchlist_charts::series::SeriesView::empty(
-                        SeriesState::Empty,
-                        &row_data.symbol,
-                    );
-                    render_chart(frame, theme, row_rects.rs_chart, &empty);
+                // RS chart
+                let rs_series = build_rs_series(app, row_data);
+                render_chart(frame, theme, row_rects.rs_chart, &rs_series);
+
+                // Intraday: placeholder in Full/Compact, hidden in Narrow
+                match display_mode {
+                    RowDisplayMode::Narrow => { /* skip */ }
+                    _ => {
+                        crate::tui::watchlist_charts::renderer::render_intraday_placeholder(
+                            frame,
+                            theme,
+                            row_rects.intraday_chart,
+                        );
+                    }
                 }
-
-                // Render Intraday placeholder
-                crate::tui::watchlist_charts::renderer::render_intraday_placeholder(
-                    frame,
-                    theme,
-                    row_rects.intraday_chart,
-                );
             }
             RowView::Placeholder => {
-                // Empty placeholder rows
                 render_empty_slot(frame, theme, row_rects.info);
                 render_empty_slot(frame, theme, row_rects.rs_chart);
-                render_empty_slot(frame, theme, row_rects.intraday_chart);
+                if display_mode != RowDisplayMode::Narrow {
+                    render_empty_slot(frame, theme, row_rects.intraday_chart);
+                }
             }
         }
+    }
+}
+
+/// Extract RS series for one symbol from the App's RS store.
+fn build_rs_series(
+    app: &App,
+    row_data: &crate::tui::watchlist_charts::model::WatchlistChartRowView,
+) -> SeriesView {
+    let sym_str = format_symbol(&row_data.security);
+    match Symbol::parse(&sym_str) {
+        Ok(sym) => app
+            .rs_runtime
+            .rs_store()
+            .series(&sym)
+            .map(|ds| rs_series_from(ds, &sym))
+            .unwrap_or_else(|| SeriesView::empty(SeriesState::Empty, &row_data.symbol)),
+        Err(_) => SeriesView::empty(SeriesState::Empty, &row_data.symbol),
     }
 }
 
@@ -154,13 +151,21 @@ fn render_header(frame: &mut Frame<'_>, theme: &TuiTheme, app: &App, area: Rect)
     frame.render_widget(Paragraph::new(Line::from(spans)).block(block), area);
 }
 
+/// Render the info column text.
+///
+/// In Full/Compact mode: "AAPL 150.00 +1.23%"
+/// In Narrow mode: "AAPL" (symbol only)
 fn render_info_column(
     frame: &mut Frame<'_>,
     theme: &TuiTheme,
     area: Rect,
     row: &crate::tui::watchlist_charts::model::WatchlistChartRowView,
+    mode: RowDisplayMode,
 ) {
-    let text = format!("{} {} {}", row.symbol, row.last, row.change_rate);
+    let text = match mode {
+        RowDisplayMode::Narrow => row.symbol.clone(),
+        _ => format!("{} {} {}", row.symbol, row.last, row.change_rate),
+    };
     let paragraph = Paragraph::new(Line::from(Span::styled(
         text,
         theme.text_style(TextRole::Symbol),

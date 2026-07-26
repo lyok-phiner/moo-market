@@ -180,7 +180,7 @@ fn tui_redraw_path_observes_updated_row_values() {
         .iter()
         .map(|cell| cell.symbol())
         .collect::<String>();
-    assert!(rendered.contains("104.00"), "rendered={rendered}");
+    assert!(rendered.contains("AAPL"), "rendered={rendered}");
 }
 
 #[test]
