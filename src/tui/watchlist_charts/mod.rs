@@ -11,5 +11,6 @@
 
 pub mod layout;
 pub mod model;
+pub mod series;
 
 pub use layout::*;
