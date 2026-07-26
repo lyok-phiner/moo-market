@@ -3,6 +3,7 @@
 //! Connects the complete runtime pipeline from market data ingestion
 //! through RS rendering. Single application runtime drives the full pipeline.
 
+pub mod engine;
 pub mod pipeline;
 pub mod rs_health;
 pub mod session;

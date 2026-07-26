@@ -1,5 +1,6 @@
 use moo_domain::{MinuteIndex, RS1mSample, SessionCache, SessionId, Symbol};
 
+use crate::app::runtime::engine::RsEngine;
 use crate::app::runtime::rs_health::RSLiveDiagnostics;
 use crate::bar_aggregator::RolloverOutcome;
 use crate::normalizer::NormalizedMarketEvent;
@@ -16,62 +17,47 @@ use crate::tui_rs_data::{CurveSnapshot, RSCurveDataProvider, VisibleRange};
 /// End-to-end RS pipeline runtime that connects all components.
 /// Manages session lifecycle, data flow, and widget state.
 pub struct RSPipelineRuntime {
-    /// Current trading session cache
-    session_cache: Option<SessionCache>,
-    /// Bar aggregator for converting normalized events to OneMinuteBar
-    aggregator: Option<BarAggregator>,
-    /// RS result store
-    rs_store: RSStore,
+    /// Private RS engine owning all mutable domain state.
+    engine: RsEngine,
     /// RS data provider (bridge to TUI)
     data_provider: Option<RSCurveDataProvider>,
     /// Curve widget for rendering
     curve_widget: CurveWidget,
     /// Screen panel configuration
     panel_config: RSCurvePanelConfig,
-    /// Tracked symbols and their resolved benchmarks
-    tracked_symbols: Vec<(Symbol, Symbol)>,
-    /// Incremental RS update pipeline
-    incremental_pipeline: IncrementalRSUpdatePipeline,
     /// Event normalizer
     normalizer: EventNormalizer,
     /// Runtime health diagnostics
     pub health: RSLiveDiagnostics,
-    /// Set of already-computed pairs to prevent duplicate RS computation.
-    computed_pairs: std::collections::BTreeSet<(String, String, u16)>,
 }
 
 impl RSPipelineRuntime {
     pub fn new() -> Self {
         Self {
-            session_cache: None,
-            aggregator: None,
-            rs_store: RSStore::new(),
+            engine: RsEngine::new(),
             data_provider: None,
             curve_widget: CurveWidget::new(),
             panel_config: RSCurvePanelConfig::default(),
-            tracked_symbols: Vec::new(),
-            incremental_pipeline: IncrementalRSUpdatePipeline,
             normalizer: EventNormalizer,
             health: RSLiveDiagnostics::new(),
-            computed_pairs: std::collections::BTreeSet::new(),
         }
     }
 
     /// Start a new trading session.
     /// Whether a session has been initialized.
     pub fn is_session_active(&self) -> bool {
-        self.session_cache.is_some()
+        self.engine.session_cache.is_some()
     }
 
     pub fn start_session(&mut self, session_id: SessionId) {
-        self.session_cache = Some(SessionCache::new(session_id));
-        self.aggregator = Some(BarAggregator::new(format!(
+        self.engine.session_cache = Some(SessionCache::new(session_id));
+        self.engine.aggregator = Some(BarAggregator::new(format!(
             "{:04}-{:02}-{:02}",
             session_id.market_date.year, session_id.market_date.month, session_id.market_date.day,
         )));
-        self.rs_store.clear();
+        self.engine.rs_store.clear();
         self.curve_widget.clear();
-        self.computed_pairs.clear();
+        self.engine.computed_pairs.clear();
         self.health.session_active = true;
         self.health.session_date = format!(
             "{:04}-{:02}-{:02}",
@@ -87,7 +73,7 @@ impl RSPipelineRuntime {
         event: &NormalizedMarketEvent,
     ) -> Option<RolloverOutcome> {
         self.health.aggregator_ingest_total += 1;
-        let result = self.aggregator.as_mut()?.ingest(event);
+        let result = self.engine.aggregator.as_mut()?.ingest(event);
         if result.is_some() {
             self.health.rollover_total += 1;
             let sym = &event.security;
@@ -112,7 +98,7 @@ impl RSPipelineRuntime {
         &mut self,
         bar: moo_domain::OneMinuteBar,
     ) -> Option<IngestionOutcome> {
-        let cache = self.session_cache.as_mut()?;
+        let cache = self.engine.session_cache.as_mut()?;
         ingest_completed_bar(cache, bar).ok()
     }
 
@@ -140,9 +126,9 @@ impl RSPipelineRuntime {
             }
         };
         let minute_ts = rollover.bar.minute_ts;
-        let session_id = self.session_cache.as_ref().map(|c| c.session_id());
+        let session_id = self.engine.session_cache.as_ref().map(|c| c.session_id());
         // Ingest bar into session cache
-        if let Some(cache) = self.session_cache.as_mut() {
+        if let Some(cache) = self.engine.session_cache.as_mut() {
             if ingest_completed_bar(cache, rollover.bar).is_err() {
                 self.health.diag_error = "ingest bar failed".into();
                 return None;
@@ -163,7 +149,7 @@ impl RSPipelineRuntime {
         let is_qqq = completed_sym_str.contains("QQQ") || completed_sym_str == "QQQ";
 
         let mut last_sample = None;
-        let tracked_list: Vec<(Symbol, Symbol)> = self.tracked_symbols.clone();
+        let tracked_list: Vec<(Symbol, Symbol)> = self.engine.tracked_symbols.clone();
 
         if is_qqq {
             // Benchmark completed a bar → match against all tracked symbols
@@ -173,17 +159,18 @@ impl RSPipelineRuntime {
                     benchmark.as_str().to_string(),
                     minute_idx.as_usize() as u16,
                 );
-                if self.computed_pairs.contains(&pair_key) {
+                if self.engine.computed_pairs.contains(&pair_key) {
                     continue; // already computed
                 }
-                if let Some(cache) = self.session_cache.as_mut() {
+                if let Some(cache) = self.engine.session_cache.as_mut() {
                     if cache.bar(tracked, minute_idx).is_some() {
-                        self.computed_pairs.insert(pair_key);
+                        self.engine.computed_pairs.insert(pair_key);
                         self.health.tracked_bars_total += 1;
                         self.health.benchmark_bars_total += 1;
                         self.health.matched_pairs_total += 1;
                         self.health.samples_attempted_total += 1;
                         let result = self
+                            .engine
                             .incremental_pipeline
                             .update_minute(cache, tracked, benchmark, minute_idx);
                         let status = &result.sample.status;
@@ -192,7 +179,7 @@ impl RSPipelineRuntime {
                         if matches!(result.sample.status, moo_domain::RS1mSampleStatus::Valid) {
                             self.health.samples_valid_total += 1;
                         }
-                        self.rs_store.insert_sample(
+                        self.engine.rs_store.insert_sample(
                             tracked.clone(),
                             minute_idx,
                             result.sample.clone(),
@@ -212,10 +199,10 @@ impl RSPipelineRuntime {
                     benchmark.as_str().to_string(),
                     minute_idx.as_usize() as u16,
                 );
-                if !self.computed_pairs.insert(pair_key) {
+                if !self.engine.computed_pairs.insert(pair_key) {
                     continue; // already computed
                 }
-                if let Some(cache) = self.session_cache.as_mut() {
+                if let Some(cache) = self.engine.session_cache.as_mut() {
                     // DEBUG: check what's in cache
                     let has_bench = cache.bar(benchmark, minute_idx).is_some();
                     let has_track = cache.bar(tracked, minute_idx).is_some();
@@ -227,6 +214,7 @@ impl RSPipelineRuntime {
                         self.health.matched_pairs_total += 1;
                         self.health.samples_attempted_total += 1;
                         let result = self
+                            .engine
                             .incremental_pipeline
                             .update_minute(cache, tracked, benchmark, minute_idx);
                         let status = &result.sample.status;
@@ -235,7 +223,7 @@ impl RSPipelineRuntime {
                         if matches!(result.sample.status, moo_domain::RS1mSampleStatus::Valid) {
                             self.health.samples_valid_total += 1;
                         }
-                        self.rs_store.insert_sample(
+                        self.engine.rs_store.insert_sample(
                             tracked.clone(),
                             minute_idx,
                             result.sample.clone(),
@@ -258,14 +246,16 @@ impl RSPipelineRuntime {
         tracked: &Symbol,
         minute: MinuteIndex,
     ) -> Option<RS1mSample> {
-        let cache = self.session_cache.as_ref()?;
+        let cache = self.engine.session_cache.as_ref()?;
         // Look up benchmark from tracked symbols list
         let benchmark = self
+            .engine
             .tracked_symbols
             .iter()
             .find(|(t, _)| t == tracked)
             .map(|(_, b)| b)?;
         let result = self
+            .engine
             .incremental_pipeline
             .update_minute(cache, tracked, benchmark, minute);
         Some(result.sample)
@@ -279,12 +269,12 @@ impl RSPipelineRuntime {
         minute: MinuteIndex,
         sample: RS1mSample,
     ) -> moo_domain::InsertOutcome {
-        self.rs_store.insert_sample(tracked, minute, sample)
+        self.engine.rs_store.insert_sample(tracked, minute, sample)
     }
 
     /// Create a read-only data provider from the current RSStore.
     pub fn create_data_provider(&self) -> crate::tui_rs_data::RSCurveDataProvider {
-        crate::tui_rs_data::RSCurveDataProvider::new(self.rs_store.clone())
+        crate::tui_rs_data::RSCurveDataProvider::new(self.engine.rs_store.clone())
     }
 
     /// Query a curve snapshot for a symbol within a visible range.
@@ -306,8 +296,8 @@ impl RSPipelineRuntime {
     /// Register a tracked symbol with its resolved benchmark.
     pub fn add_tracked_symbol(&mut self, tracked: Symbol, benchmark: Symbol) {
         let bench_str = benchmark.as_str().to_string();
-        self.tracked_symbols.push((tracked, benchmark));
-        self.health.tracked_symbol_count = self.tracked_symbols.len();
+        self.engine.tracked_symbols.push((tracked, benchmark));
+        self.health.tracked_symbol_count = self.engine.tracked_symbols.len();
         if !self.health.benchmark_symbols.contains(&bench_str) {
             self.health.benchmark_symbols.push(bench_str);
         }
@@ -336,7 +326,7 @@ impl RSPipelineRuntime {
         symbol: &Symbol,
         viewport: crate::tui_curve::ViewportLayout,
     ) {
-        let provider = RSCurveDataProvider::new(self.rs_store.clone());
+        let provider = RSCurveDataProvider::new(self.engine.rs_store.clone());
         let snapshot = provider.query_full(symbol);
         let layout = crate::tui_curve::CurveLayout::from_snapshot(snapshot, viewport);
         let renderer = crate::tui_renderer::CurveRenderer;
@@ -347,7 +337,7 @@ impl RSPipelineRuntime {
 
     /// Refresh the curve widget for the first tracked symbol with default viewport.
     pub fn update_widget(&mut self) {
-        let symbol = self.tracked_symbols.first().map(|(t, _)| t.clone());
+        let symbol = self.engine.tracked_symbols.first().map(|(t, _)| t.clone());
         if let Some(sym) = symbol {
             self.refresh_widget_for_symbol(
                 &sym,
@@ -371,11 +361,13 @@ impl RSPipelineRuntime {
 
     /// Update store health counters from current RSStore state.
     fn update_store_health(&mut self) {
-        self.health.store_symbol_count.set(self.rs_store.len());
+        self.health
+            .store_symbol_count
+            .set(self.engine.rs_store.len());
         let mut total: u64 = 0;
         self.health.store_samples_by_symbol.clear();
-        for sym in self.rs_store.symbols() {
-            if let Some(series) = self.rs_store.series(&sym) {
+        for sym in self.engine.rs_store.symbols() {
+            if let Some(series) = self.engine.rs_store.series(&sym) {
                 let count = series.len_present() as u64;
                 total += count;
                 self.health
@@ -390,19 +382,21 @@ impl RSPipelineRuntime {
     pub fn health_snapshot(&self) -> String {
         // Update store stats before snapshot
         let mut total: u64 = 0;
-        for sym in self.rs_store.symbols() {
-            if let Some(series) = self.rs_store.series(&sym) {
+        for sym in self.engine.rs_store.symbols() {
+            if let Some(series) = self.engine.rs_store.series(&sym) {
                 total += series.len_present() as u64;
             }
         }
-        self.health.store_symbol_count.set(self.rs_store.len());
+        self.health
+            .store_symbol_count
+            .set(self.engine.rs_store.len());
         self.health.store_total_samples.set(total);
         self.health.snapshot()
     }
 
     /// Get the RS store reference.
     pub fn rs_store(&self) -> &RSStore {
-        &self.rs_store
+        &self.engine.rs_store
     }
 
     /// Get the data provider.
@@ -417,12 +411,12 @@ impl RSPipelineRuntime {
 
     /// Reset for a new session.
     pub fn reset(&mut self) {
-        self.session_cache = None;
-        self.aggregator = None;
-        self.rs_store.clear();
+        self.engine.session_cache = None;
+        self.engine.aggregator = None;
+        self.engine.rs_store.clear();
         self.data_provider = None;
         self.curve_widget.clear();
-        self.tracked_symbols.clear();
+        self.engine.tracked_symbols.clear();
     }
 }
 
