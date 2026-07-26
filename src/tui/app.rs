@@ -141,6 +141,8 @@ pub struct App {
     market_breadth: MarketBreadthWorkflow,
     us_industry_monitor: IndustryMonitorWorkflow,
     pub etf_market: EtfMarketState,
+    /// RS benchmark symbols that need to be subscribed for live data.
+    pub rs_benchmark_symbols: Vec<crate::Security>,
     pub selected_industry_code: Option<String>,
     /// RS1m pipeline runtime
     pub rs_runtime: RSPipelineRuntime,
@@ -199,6 +201,12 @@ impl App {
             // Use 2026-07-26 as the session date
             let session_id = moo_domain::SessionId::new(moo_domain::MarketDate::new(2026, 7, 26));
             self.rs_runtime.start_session(session_id);
+        }
+
+        // Register QQQ as the benchmark — ensure it's subscribed for events
+        let qqq = crate::Security::new(crate::Market::Us, "QQQ");
+        if !self.rs_benchmark_symbols.contains(&qqq) {
+            self.rs_benchmark_symbols.push(qqq);
         }
 
         // Collect symbol strings from the model, then add them to the pipeline

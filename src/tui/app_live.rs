@@ -25,6 +25,12 @@ impl App {
                 quote_securities.push(security.clone());
             }
         }
+        // Add RS benchmark symbols so the RS pipeline receives benchmark data.
+        for security in &self.rs_benchmark_symbols {
+            if !quote_securities.contains(security) {
+                quote_securities.push(security.clone());
+            }
+        }
         self.live_updates = Some(self.client.start_live_quote_updates(
             self.live_session_generation,
             quote_securities,

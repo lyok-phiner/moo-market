@@ -90,6 +90,7 @@ impl App {
             market_breadth: MarketBreadthWorkflow::default(),
             us_industry_monitor: IndustryMonitorWorkflow::default(),
             etf_market: crate::tui::etf_market::EtfMarketState::default(),
+            rs_benchmark_symbols: Vec::new(),
             selected_industry_code: None,
             rs_runtime: RSPipelineRuntime::new(),
             opend: OpenDLifecycle::new(),
