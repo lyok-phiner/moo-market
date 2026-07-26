@@ -38,7 +38,7 @@ fn routed_variants(source: &str) -> BTreeSet<String> {
 }
 
 #[test]
-fn exhaustive_dispatch_still_covers_all_37_v1_requests() {
+fn exhaustive_dispatch_still_covers_all_v1_requests() {
     let mut actual = BTreeSet::new();
     for file in [
         "handlers.rs",
@@ -50,7 +50,7 @@ fn exhaustive_dispatch_still_covers_all_37_v1_requests() {
         ));
     }
     let expected = request_names();
-    assert_eq!(expected.len(), 35);
+    assert_eq!(expected.len(), 34);
     assert_eq!(actual, expected);
     let dispatcher = fs::read_to_string(root().join("src/ipc/handlers.rs")).unwrap();
     assert!(dispatcher.contains("match request"));
@@ -193,8 +193,8 @@ fn phase_025_updates_modularity_and_roadmap_completion() {
         "[phase_025_after]",
         "oversized_production_files = 16",
         "path = \"src/ipc/handlers.rs\"",
-        "request_variants_before = 37",
-        "request_variants_after = 37",
+        "request_variants_before = 36",
+        "request_variants_after = 36",
     ] {
         assert!(
             modularity.contains(marker),

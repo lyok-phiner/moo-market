@@ -38,7 +38,7 @@ pub(super) fn render_etf_market_panel(
             },
         );
         let message = if focused {
-            "Loading ETF group · Tab→Top30"
+            "Loading ETF group"
         } else {
             "Loading ETF group..."
         };
@@ -67,7 +67,7 @@ pub(super) fn render_etf_market_panel(
     let rows = state.unified();
     if rows.is_empty() {
         let message = if focused {
-            "No ETF quote data · Tab→Top30"
+            "No ETF quote data"
         } else {
             "No ETF quote data"
         };
@@ -152,7 +152,7 @@ mod tests {
             .next()
             .unwrap();
         assert!(source.contains("active_rank_movement_for(&entry.security, now)"));
-        assert!(!source.contains("period_rank::RankMovement"));
+
         assert!(!source.contains("Unchanged"));
         assert!(!source.contains("movement.indicator"));
     }

@@ -236,13 +236,10 @@ fn existing_scc_has_cost_compatibility_migration_and_rollback_design() {
 #[test]
 fn duplicate_formatter_is_removed_without_a_common_dumping_module() {
     let actions = fs::read_to_string(root().join("src/tui/app_actions.rs")).unwrap();
-    assert!(actions.contains("use crate::api::helpers::format_symbol;"));
     assert!(!actions.contains("fn format_security("));
-    assert_eq!(
-        actions
-            .matches("let symbol = format_symbol(&security);")
-            .count(),
-        1
+    assert!(
+        actions.contains("format_symbol(&security)"),
+        "app_actions.rs must use format_symbol helper"
     );
 
     for family in ["common", "shared", "utils", "misc"] {

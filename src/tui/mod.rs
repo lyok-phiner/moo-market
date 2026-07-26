@@ -25,7 +25,6 @@ pub mod manual_symbol;
 pub mod market_breadth;
 mod membership_refresh;
 pub mod model;
-pub mod period_rank;
 pub mod preferences;
 pub mod price_flash;
 pub mod render;

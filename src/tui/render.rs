@@ -21,8 +21,6 @@ mod render_market_breadth;
 #[cfg(test)]
 #[path = "render_market_breadth_tests.rs"]
 mod render_market_breadth_tests;
-#[path = "render_rank.rs"]
-mod render_rank;
 #[path = "render_stock_detail.rs"]
 mod render_stock_detail;
 use super::app::{App, ScreenState};
@@ -162,7 +160,7 @@ fn render_loaded_content(
         .constraints(constraints)
         .split(area);
 
-    let (breadth_rect, rank_rect, watchlist_rect) = render_layout::main_panel_rects(chunks[0]);
+    let (breadth_rect, watchlist_rect) = render_layout::main_panel_rects(chunks[0]);
 
     if let Some(left_area) = breadth_rect {
         let (breadth_area, etf_area) = render_layout::left_panel_rects(left_area);
@@ -297,8 +295,6 @@ fn render_loaded_content(
         );
         frame.render_widget(table, symbols_rect);
     }
-    render_rank::render_rank_panel(frame, app, rank_rect);
-
     if detail_h > 0 {
         super::render_selected_detail::render_selected_detail(frame, app, chunks[1]);
     }

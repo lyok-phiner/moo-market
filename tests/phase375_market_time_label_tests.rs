@@ -397,7 +397,7 @@ fn no_ipc_schema_changes() {
 #[test]
 fn no_ambiguous_rendered_market_timestamps() {
     // The only currently rendered market-event time is the duplicate-tick alarm.
-    // Verify format_title (breadth) and period_rank title use local labels only.
+    // Verify format_title (breadth) uses local labels only.
     let local_label = moo::tui::local_time::format_local_now();
     assert!(!local_label.contains("UTC"));
 
@@ -411,9 +411,4 @@ fn no_ambiguous_rendered_market_timestamps() {
     // The title should contain the time but not "Market" as a label prefix
     assert!(!breadth_title.contains("Market updated"));
     assert!(!breadth_title.contains("Market time"));
-
-    let rank_suffix = moo::tui::period_rank::PeriodRankPanelState::Loading
-        .title_suffix(None, std::time::Instant::now());
-    assert!(!rank_suffix.contains("Market "));
-    assert!(rank_suffix.contains("Updated:"));
 }

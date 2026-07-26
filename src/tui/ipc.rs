@@ -2,8 +2,8 @@ use crate::{
     client::{send_recv, with_ipc_runtime},
     tui::ipc_live,
     DaemonStatus, IpcRequest, IpcResponse, JsonIpcCodec, KlinePeriod, Market,
-    MarketBreadthSnapshot, OrderBookView, PeriodRankResult, Security, TickerView, TimelineView,
-    WatchlistGroupsView, WatchlistMarketDataView, WatchlistView,
+    MarketBreadthSnapshot, OrderBookView, Security, TickerView, TimelineView, WatchlistGroupsView,
+    WatchlistMarketDataView, WatchlistView,
 };
 pub use ipc_live::{
     build_ensure_basic_quote_request, build_subscribe_events_request, TuiLiveUpdate, TuiLiveUpdates,
@@ -13,8 +13,7 @@ const REQUEST_ID_WATCHLIST_VIEW: u64 = 1004;
 const REQUEST_ID_ORDER_BOOK: u64 = 2001;
 const REQUEST_ID_TICKER: u64 = 2002;
 const REQUEST_ID_TIMELINE: u64 = 2003;
-pub(super) const REQUEST_ID_US_5M_GAINERS: u64 = 3001;
-const REQUEST_ID_ADD_RANK_SYMBOL: u64 = 3002;
+const REQUEST_ID_ADD_TO_CUSTOM_GROUP: u64 = 3002;
 const REQUEST_ID_MARKET_BREADTH: u64 = 3003;
 #[derive(Debug, Clone)]
 pub struct TuiLoadResult {
@@ -111,7 +110,7 @@ impl TuiIpcClient {
                     &socket_path,
                     &codec,
                     IpcRequest::AddSymbolsToCustomGroup {
-                        request_id: Some(REQUEST_ID_ADD_RANK_SYMBOL),
+                        request_id: Some(REQUEST_ID_ADD_TO_CUSTOM_GROUP),
                         group_name,
                         securities,
                     },
@@ -123,23 +122,6 @@ impl TuiIpcClient {
                     | IpcResponse::WatchlistError { message, .. } => Err(message),
                     other => Err(format!(
                         "unexpected AddSymbolsToCustomGroup response: {other:?}"
-                    )),
-                }
-            })
-        })
-    }
-    pub fn load_us_five_minute_gainers(&self) -> Result<PeriodRankResult, String> {
-        let socket_path = self.socket_path.clone();
-        let codec = self.codec;
-        with_ipc_runtime(|rt| {
-            rt.block_on(async move {
-                match send_recv(&socket_path, &codec, build_us_five_minute_gainers_request())
-                    .await?
-                {
-                    IpcResponse::UsFiveMinuteGainersResult { result, .. } => Ok(result),
-                    IpcResponse::MarketDataViewError { message, .. } => Err(message),
-                    other => Err(format!(
-                        "unexpected GetUsFiveMinuteGainers response: {other:?}"
                     )),
                 }
             })
@@ -324,11 +306,6 @@ pub fn build_watchlist_request(group_name: Option<String>) -> IpcRequest {
 pub fn build_groups_request() -> IpcRequest {
     IpcRequest::GetWatchlistGroups {
         request_id: Some(1003),
-    }
-}
-pub fn build_us_five_minute_gainers_request() -> IpcRequest {
-    IpcRequest::GetUsFiveMinuteGainers {
-        request_id: Some(REQUEST_ID_US_5M_GAINERS),
     }
 }
 pub fn build_market_breadth_request() -> IpcRequest {

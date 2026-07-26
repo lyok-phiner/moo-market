@@ -28,8 +28,6 @@ mod service_market_data_candles;
 mod service_market_data_quote;
 #[path = "service_opend_feeds.rs"]
 mod service_opend_feeds;
-#[path = "service_period_rank.rs"]
-mod service_period_rank;
 #[path = "service_persistence.rs"]
 mod service_persistence;
 #[path = "service_refresh.rs"]

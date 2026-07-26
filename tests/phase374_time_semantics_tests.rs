@@ -309,19 +309,6 @@ fn gap_violation_alarm_includes_local_label() {
 }
 
 // ---------------------------------------------------------------------------
-// Updated label tests — PeriodRank and MarketBreadth
-// ---------------------------------------------------------------------------
-
-#[test]
-fn period_rank_title_uses_updated_label() {
-    let state = moo::tui::period_rank::PeriodRankPanelState::Loading;
-    let suffix = state.title_suffix(None, std::time::Instant::now());
-    assert!(
-        suffix.contains("Updated:"),
-        "period rank title must use Updated: label: {suffix}"
-    );
-}
-
 #[test]
 fn market_breadth_title_includes_time_label() {
     let label = moo::tui::local_time::format_local_now();

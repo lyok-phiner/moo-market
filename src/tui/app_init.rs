@@ -7,7 +7,6 @@ use crate::tui::live_diagnostics::LiveEventDiagnostics;
 use crate::tui::market_breadth::MarketBreadthWorkflow;
 use crate::tui::membership_refresh::MembershipRefreshWorker;
 use crate::tui::model::{DetailScroll, MainPanelFocus, TuiPage, WatchlistContext};
-use crate::tui::period_rank::PeriodRankWorkflow;
 use crate::tui::price_flash::PriceFlashState;
 use crate::tui::status_arbitration::{StatusArbitrator, UiStatusDurations};
 use crate::tui::us_industry_monitor::IndustryMonitorWorkflow;
@@ -57,11 +56,6 @@ impl App {
             live_event_diagnostics: LiveEventDiagnostics::default(),
             data_integrity: DataIntegrity::default(),
             price_flash: PriceFlashState::default(),
-            period_rank: PeriodRankWorkflow::default(),
-            period_rank_next_refresh_at: None,
-            period_rank_selection: None,
-            period_rank_selection_index: None,
-            period_rank_refresh_in_flight: false,
             main_panel_focus: MainPanelFocus::Watchlist,
             core_symbols: Vec::new(),
             core_quotes: std::collections::HashMap::new(),

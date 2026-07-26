@@ -139,7 +139,6 @@ pub enum MainPanelFocus {
     Watchlist,
     Industry,
     EtfBenchmark,
-    PeriodRank,
     DetailPanel,
 }
 

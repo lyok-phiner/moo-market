@@ -204,7 +204,6 @@ fn quote_change_and_rank_business_calculations_are_not_duplicated_in_tui() {
             "cur_price - quote.last_close_price",
             "change / quote.last_close_price",
             "sort_by(|a, b| b.change_rate",
-            "get_us_five_minute_gainers(&self)",
         ] {
             assert!(
                 !source.contains(forbidden),
@@ -383,7 +382,6 @@ fn tui_app_event_loop_audit_retains_single_writer_and_composition_loop_boundarie
         "self.drain_group_activation();",
         "self.drain_live_updates();",
         "terminal.draw(|frame| render::draw(frame, self))?;",
-        "self.refresh_period_rank_if_due();",
         "self.refresh_market_breadth_if_due();",
     ] {
         assert!(
@@ -594,7 +592,6 @@ fn tui_remaining_action_routing_evidence_gate_rejects_unproven_non_modal_moves()
         "if self.page == TuiPage::StockDetail",
         "self.apply_detail_scroll_action(&action)",
         "super::app_modal_routing::modal_route(&action)",
-        "Action::AddSelectedRankToWatchlist",
         "Action::ReorderUp",
     ] {
         assert!(
@@ -722,52 +719,6 @@ fn tui_ui_optimization_roadmap_preserves_presentation_and_action_boundaries() {
         assert!(
             render.contains(required),
             "renderer boundary changed {required}"
-        );
-    }
-}
-
-#[test]
-fn top_rank_move_indicator_is_compact_and_preserves_rank_workflow_boundary() {
-    let rank_render = fs::read_to_string(root().join("src/tui/render_rank.rs")).unwrap();
-    let rank_workflow = fs::read_to_string(root().join("src/tui/period_rank.rs")).unwrap();
-    let app_rank = fs::read_to_string(root().join("src/tui/app_rank.rs")).unwrap();
-
-    for required in [
-        "table_header(app.theme(), [\"\", \"5m%\", \"Symbol\", \"Last\"])",
-        "fn format_movement_indicator(movement: RankMovement) -> Option<String>",
-        "Some(format!(\"▲{}\", previous - current))",
-        "Some(format!(\"▼{}\", current - previous))",
-        "Some(\"NEW\".to_string())",
-        "format_movement_indicator(movement)",
-        "assert_eq!(constraints().len(), 4);",
-    ] {
-        assert!(
-            rank_render.contains(required),
-            "TopRank compact movement presentation missing {required}"
-        );
-    }
-    assert!(!rank_render.contains("MOVE_WIDTH"));
-    assert!(!rank_render.contains("\"Move\""));
-    for required in [
-        "RankMovement::Up",
-        "RankMovement::Down",
-        "RankMovement::Unchanged",
-        "previous_successful_ranks",
-        "self.movements = result",
-    ] {
-        assert!(
-            rank_workflow.contains(required),
-            "rank movement derivation boundary changed {required}"
-        );
-    }
-    for required in [
-        "pub fn period_rank_movement(&self, security: &Security) -> RankMovement",
-        "self.period_rank.movement(security)",
-        "commit_period_rank_success",
-    ] {
-        assert!(
-            app_rank.contains(required),
-            "App rank selection/workflow boundary changed {required}"
         );
     }
 }
@@ -930,7 +881,6 @@ fn tui_navigation_focus_audit_preserves_app_authority_and_explicit_deferrals() {
         "state.request_generation == generation",
         "state.active_connection_generation",
         "StockDetailOrigin::Watchlist",
-        "StockDetailOrigin::PeriodRank",
         "StockDetailOrigin::EtfBenchmark",
     ] {
         assert!(
@@ -976,7 +926,6 @@ fn tui_action_routing_audit_preserves_dispatcher_and_feature_authority() {
         "self.apply_detail_scroll_action(&action)",
         "self.activate_visible_group()",
         "self.watchlist_mutation(",
-        "self.add_selected_rank_to_watchlist()",
     ] {
         assert!(actions.contains(route), "dispatcher lost route {route}");
     }

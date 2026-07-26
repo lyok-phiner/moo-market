@@ -27,7 +27,7 @@ use crate::Security;
 pub enum EtfNavigationTarget {
     /// Open the generic Stock Detail page for the ETF itself.
     StockDetail,
-    /// Open the Sector Detail page (Top30 Gainers/Losers) for the represented industry.
+    /// Open the Sector Detail page for the represented industry.
     /// Carries the expected industry name to resolve against the industry monitor data.
     SectorDetail {
         /// Expected MooMoo industry name (e.g., "Software & IT Services").

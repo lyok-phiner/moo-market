@@ -55,8 +55,6 @@ fn canonical_protocol_ids_match_official_mapping() {
     assert_eq!(canonical::QOT_MODIFY_USER_SECURITY, 3214);
     assert_eq!(canonical::QOT_GET_USER_SECURITY_GROUP, 3222);
     assert_eq!(canonical::GET_MARKET_STATE, 3223);
-    assert_eq!(canonical::QOT_GET_PERIOD_CHANGE_RANK, 3416);
-
     // --- Update / callback IDs ---
     assert_eq!(canonical::QOT_UPDATE_BASIC_QOT, 3005);
     assert_eq!(canonical::QOT_UPDATE_RT, 3009);
@@ -72,8 +70,8 @@ fn canonical_protocol_ids_match_official_mapping() {
 fn site_local_constants_match_canonical() {
     use moo::opend::{
         GET_MARKET_STATE_PROTO_ID, INIT_CONNECT_PROTO_ID, QOT_GET_BASIC_QOT_PROTO_ID,
-        QOT_GET_KL_PROTO_ID, QOT_GET_ORDER_BOOK_PROTO_ID, QOT_GET_PERIOD_CHANGE_RANK_PROTO_ID,
-        QOT_GET_RT_PROTO_ID, QOT_GET_SECURITY_SNAPSHOT_PROTO_ID, QOT_GET_TICKER_PROTO_ID,
+        QOT_GET_KL_PROTO_ID, QOT_GET_ORDER_BOOK_PROTO_ID, QOT_GET_RT_PROTO_ID,
+        QOT_GET_SECURITY_SNAPSHOT_PROTO_ID, QOT_GET_TICKER_PROTO_ID,
         QOT_GET_USER_SECURITY_GROUP_PROTO_ID, QOT_GET_USER_SECURITY_PROTO_ID,
         QOT_MODIFY_USER_SECURITY_PROTO_ID, QOT_SUB_PROTO_ID, QOT_UPDATE_BASIC_QOT_PROTO_ID,
         QOT_UPDATE_KL_PROTO_ID, QOT_UPDATE_ORDER_BOOK_PROTO_ID, QOT_UPDATE_RT_PROTO_ID,
@@ -103,10 +101,6 @@ fn site_local_constants_match_canonical() {
     assert_eq!(QOT_GET_KL_PROTO_ID, canonical::QOT_GET_KL);
     assert_eq!(QOT_SUB_PROTO_ID, canonical::QOT_SUB);
     assert_eq!(GET_MARKET_STATE_PROTO_ID, canonical::GET_MARKET_STATE);
-    assert_eq!(
-        QOT_GET_PERIOD_CHANGE_RANK_PROTO_ID,
-        canonical::QOT_GET_PERIOD_CHANGE_RANK
-    );
     assert_eq!(INIT_CONNECT_PROTO_ID, canonical::INIT_CONNECT);
     assert_eq!(
         QOT_UPDATE_BASIC_QOT_PROTO_ID,
@@ -185,10 +179,6 @@ fn rate_limit_policy_protocol_ids_match_canonical() {
         (
             canonical::QOT_GET_SECURITY_SNAPSHOT,
             "QuoteGetSecuritySnapshot",
-        ),
-        (
-            canonical::QOT_GET_PERIOD_CHANGE_RANK,
-            "QuoteGetPeriodChangeRank",
         ),
     ];
 

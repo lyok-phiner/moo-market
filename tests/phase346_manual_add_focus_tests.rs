@@ -44,12 +44,3 @@ fn manual_add_reuses_mutation_pipeline() {
     assert!(!manual.contains("send_recv"));
     assert!(!manual.contains("opend"));
 }
-
-#[test]
-fn top30_renderer_has_no_rs_access_and_focus_is_visible() {
-    let rank = source("src/tui/render_rank.rs");
-    assert!(!rank.contains("RsWindow"));
-    assert!(rank.contains("main_panel_focus"));
-    assert!(rank.contains("selection_style(SelectionRole::Marker)"));
-    assert!(rank.contains("BorderRole::Focused"));
-}

@@ -11,8 +11,7 @@ use super::render_market_breadth;
 // before granting the flexible remainder to the symbol identity column.
 pub(super) const LAST_WIDTH: usize = 9;
 pub(super) const CHANGE_RATE_WIDTH: usize = 9;
-pub(super) const SYMBOL_MIN_WIDTH: u16 = 16;
-const TOP30_MIN_WIDTH: u16 = 55;
+pub(super) const SYMBOL_MIN_WIDTH: u16 = 30;
 const MARKET_BREADTH_STACK_HEIGHT: u16 = 11;
 const INDUSTRY_PANEL_MIN_HEIGHT: u16 = 3;
 
@@ -30,49 +29,26 @@ pub(super) fn left_panel_rects(area: Rect) -> (Rect, Option<Rect>) {
     (chunks[0], Some(chunks[1]))
 }
 
-pub(super) fn main_panel_rects(area: Rect) -> (Option<Rect>, Rect, Rect) {
+pub(super) fn main_panel_rects(area: Rect) -> (Option<Rect>, Rect) {
     const WATCHLIST_BASE_MIN_WIDTH: u16 = 40;
-    const HORIZONTAL_MAIN_MIN_WIDTH: u16 = TOP30_MIN_WIDTH + WATCHLIST_BASE_MIN_WIDTH;
 
     let breadth_width = area
         .width
-        .saturating_sub(HORIZONTAL_MAIN_MIN_WIDTH)
+        .saturating_sub(WATCHLIST_BASE_MIN_WIDTH)
         .min(render_market_breadth::BREADTH_PREFERRED_WIDTH);
     let show_breadth = breadth_width >= render_market_breadth::BREADTH_MIN_WIDTH;
 
     if show_breadth {
-        let remaining = area.width.saturating_sub(breadth_width);
-        let watchlist_width = remaining
-            .saturating_sub(TOP30_MIN_WIDTH)
-            .max(WATCHLIST_BASE_MIN_WIDTH);
         let chunks = Layout::default()
             .direction(Direction::Horizontal)
             .constraints([
                 Constraint::Length(breadth_width),
-                Constraint::Min(TOP30_MIN_WIDTH),
-                Constraint::Length(watchlist_width),
+                Constraint::Min(WATCHLIST_BASE_MIN_WIDTH),
             ])
             .split(area);
-        (Some(chunks[0]), chunks[1], chunks[2])
-    } else if area.width >= HORIZONTAL_MAIN_MIN_WIDTH {
-        let watchlist_width = area
-            .width
-            .saturating_sub(TOP30_MIN_WIDTH)
-            .max(WATCHLIST_BASE_MIN_WIDTH);
-        let chunks = Layout::default()
-            .direction(Direction::Horizontal)
-            .constraints([
-                Constraint::Min(TOP30_MIN_WIDTH),
-                Constraint::Length(watchlist_width),
-            ])
-            .split(area);
-        (None, chunks[0], chunks[1])
+        (Some(chunks[0]), chunks[1])
     } else {
-        let chunks = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([Constraint::Percentage(40), Constraint::Percentage(60)])
-            .split(area);
-        (None, chunks[0], chunks[1])
+        (None, area)
     }
 }
 
@@ -81,50 +57,45 @@ mod tests {
     use super::*;
 
     #[test]
-    fn wide_layout_puts_breadth_left_top30_middle_watchlist_right() {
+    fn wide_layout_puts_breadth_left_and_watchlist_right() {
         let area = Rect::new(0, 0, 200, 30);
-        let (breadth, rank, watchlist) = main_panel_rects(area);
+        let (breadth, watchlist) = main_panel_rects(area);
         let breadth = breadth.unwrap();
         assert_eq!(breadth.x, 0);
         assert_eq!(
             breadth.width,
             render_market_breadth::BREADTH_PREFERRED_WIDTH
         );
-        assert_eq!(rank.x, breadth.width);
-        assert_eq!(watchlist.x, rank.x + rank.width);
+        assert_eq!(watchlist.x, breadth.x + breadth.width);
         assert!(watchlist.width >= 40);
-        assert_eq!(breadth.width + rank.width + watchlist.width, area.width);
+        assert_eq!(breadth.width + watchlist.width, area.width);
     }
 
     #[test]
-    fn constrained_three_column_layout_shrinks_breadth_before_hiding_it() {
-        let area = Rect::new(0, 0, 125, 30);
-        let (breadth, rank, watchlist) = main_panel_rects(area);
-        let breadth = breadth.expect("breadth remains visible at its minimum width");
-        assert_eq!(breadth.width, 30);
-        assert_eq!(rank.width, TOP30_MIN_WIDTH);
-        assert_eq!(watchlist.width, 40);
-        assert_eq!(watchlist.x, rank.x + rank.width);
-    }
-
-    #[test]
-    fn narrow_layout_hides_only_breadth_and_preserves_top30() {
-        let area = Rect::new(0, 0, 100, 30);
-        let (breadth, rank, watchlist) = main_panel_rects(area);
-        assert!(breadth.is_none(), "breadth should not show at width 100");
-        assert_eq!(rank.width + watchlist.width, area.width);
-        assert!(rank.width >= TOP30_MIN_WIDTH);
+    fn constrained_two_column_layout_shrinks_breadth_before_hiding_it() {
+        let area = Rect::new(0, 0, 80, 30);
+        let (breadth, watchlist) = main_panel_rects(area);
+        let breadth = breadth.expect("breadth remains visible");
+        assert!(breadth.width >= render_market_breadth::BREADTH_MIN_WIDTH);
+        assert_eq!(watchlist.x, breadth.x + breadth.width);
         assert!(watchlist.width >= 40);
+        assert!(breadth.width + watchlist.width <= area.width);
     }
 
     #[test]
-    fn tiny_layout_stacks_top30_and_watchlist_without_panicking() {
-        let area = Rect::new(0, 0, 20, 5);
-        let (breadth, rank, watchlist) = main_panel_rects(area);
-        assert!(breadth.is_none());
-        assert_eq!(rank.width, area.width);
+    fn narrow_layout_hides_breadth_when_insufficient_width() {
+        let area = Rect::new(0, 0, 50, 30);
+        let (breadth, watchlist) = main_panel_rects(area);
+        assert!(breadth.is_none(), "breadth should not show at width 50");
         assert_eq!(watchlist.width, area.width);
-        assert_eq!(rank.height + watchlist.height, area.height);
+    }
+
+    #[test]
+    fn any_width_assigns_full_area_to_watchlist_when_breadth_hidden() {
+        let area = Rect::new(0, 0, 20, 5);
+        let (breadth, watchlist) = main_panel_rects(area);
+        assert!(breadth.is_none());
+        assert_eq!(watchlist, area);
     }
 
     #[test]

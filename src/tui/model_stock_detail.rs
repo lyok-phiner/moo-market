@@ -13,10 +13,6 @@ pub enum StockDetailOrigin {
         index: usize,
         scroll_offset: usize,
     },
-    PeriodRank {
-        security: crate::Security,
-        index: usize,
-    },
     EtfBenchmark {
         security: crate::Security,
         index: usize,

@@ -204,11 +204,6 @@ owner = "client"
 kind = "mutation"
 event_relationship = false
 
-[[requests]]
-name = "GetUsFiveMinuteGainers"
-owner = "client"
-kind = "query"
-event_relationship = false
 
 [[requests]]
 name = "GetUsIndustryMovers"
@@ -408,10 +403,6 @@ name = "ConfiguredWatchlistGroup"
 owner = "daemon"
 kind = "success"
 
-[[responses]]
-name = "UsFiveMinuteGainersResult"
-owner = "daemon"
-kind = "success"
 
 [[responses]]
 name = "UsIndustryDirectionalRankings"

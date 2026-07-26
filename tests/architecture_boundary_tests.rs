@@ -173,27 +173,3 @@ fn startup_order_is_explicit_and_shutdown_owns_spawned_tasks() {
         assert!(runtime.contains(&format!("\"{task}\"")));
     }
 }
-
-#[test]
-fn renderers_use_shared_security_formatter() {
-    for path in [
-        "src/tui/render_rank.rs",
-        "src/tui/app_live.rs",
-        "src/tui/app_reload.rs",
-        "src/tui/app_rank.rs",
-        "src/tui/data_integrity.rs",
-        "src/tui/live_diagnostics.rs",
-    ] {
-        assert!(!read(path).contains("fn format_symbol("), "{path}");
-        assert!(!read(path).contains("fn format_security("), "{path}");
-    }
-}
-
-#[test]
-fn rank_refresh_duration_has_single_authority_and_theme_feedback_is_removed() {
-    let rank = read("src/tui/period_rank.rs");
-    let rank_app = read("src/tui/app_rank.rs");
-    assert!(rank.contains("pub const RANK_REFRESH_INTERVAL: Duration"));
-    assert!(!rank_app.contains("Duration::from_secs(5)"));
-    assert!(!root().join("src/tui/theme_feedback.rs").exists());
-}

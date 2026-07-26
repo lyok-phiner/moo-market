@@ -99,18 +99,6 @@ impl App {
                     },
                 ))
             }
-            MainPanelFocus::PeriodRank => {
-                let index = self.period_rank_selection_index?;
-                let entry = self.period_rank().result()?.entries.get(index)?;
-                Some((
-                    entry.security.clone(),
-                    entry.name.clone(),
-                    StockDetailOrigin::PeriodRank {
-                        security: entry.security.clone(),
-                        index,
-                    },
-                ))
-            }
             MainPanelFocus::EtfBenchmark => {
                 let unified = self.etf_market.unified();
                 let index = self.etf_market.selected_index().unwrap_or(0);
@@ -157,26 +145,6 @@ impl App {
                 }
                 self.detail_scroll.offset = scroll_offset;
                 self.clamp_detail_scroll();
-            }
-            StockDetailOrigin::PeriodRank { security, index } => {
-                self.page = TuiPage::Dashboard;
-                self.main_panel_focus = MainPanelFocus::PeriodRank;
-                let (resolved, resolved_security) = {
-                    let entries = self
-                        .period_rank()
-                        .result()
-                        .map(|result| result.entries.as_slice())
-                        .unwrap_or_default();
-                    let resolved = entries
-                        .iter()
-                        .position(|entry| entry.security == security)
-                        .or_else(|| (!entries.is_empty()).then(|| index.min(entries.len() - 1)));
-                    let resolved_security = resolved
-                        .and_then(|index| entries.get(index).map(|entry| entry.security.clone()));
-                    (resolved, resolved_security)
-                };
-                self.period_rank_selection_index = resolved;
-                self.period_rank_selection = resolved_security;
             }
             StockDetailOrigin::EtfBenchmark { security, index } => {
                 self.page = TuiPage::Dashboard;

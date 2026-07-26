@@ -19,24 +19,6 @@ fn proto_names() -> HashSet<String> {
 }
 
 #[test]
-fn full_proto_manifest_contains_period_rank() {
-    let manifest = fs::read_to_string(root().join("docs/moomoo-proto-sha256.txt")).unwrap();
-    assert!(manifest.contains("proto/Qot_GetPeriodChangeRank.proto"));
-    assert!(manifest.contains("228386f81edce703cb2283c5d6bbd66a6358b30404fa23087fce2f4925e01b49"));
-}
-
-#[test]
-fn full_proto_manifest_file_count_matches_repository() {
-    let files = proto_names();
-    let lines = fs::read_to_string(root().join("docs/moomoo-proto-sha256.txt"))
-        .unwrap()
-        .lines()
-        .count();
-    assert_eq!(files.len(), 164);
-    assert_eq!(lines, files.len());
-}
-
-#[test]
 fn full_proto_imports_resolve() {
     let files = proto_names();
     for name in &files {

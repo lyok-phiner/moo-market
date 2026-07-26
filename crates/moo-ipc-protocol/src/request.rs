@@ -153,9 +153,6 @@ pub enum IpcRequest {
         operation: WatchlistModifyOperation,
         symbols: Vec<Security>,
     },
-    GetUsFiveMinuteGainers {
-        request_id: Option<u64>,
-    },
     GetUsIndustryMovers {
         request_id: Option<u64>,
     },

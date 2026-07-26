@@ -1,5 +1,4 @@
 use super::{App, MainPanelFocus, UiMessageSeverity, UiMessageSource};
-use crate::api::helpers::format_symbol;
 use crate::tui::input::Action;
 use crate::tui::model::TuiPage;
 
@@ -66,9 +65,7 @@ impl App {
                     self.activate_visible_group();
                 } else if matches!(
                     self.main_panel_focus,
-                    MainPanelFocus::Watchlist
-                        | MainPanelFocus::PeriodRank
-                        | MainPanelFocus::EtfBenchmark
+                    MainPanelFocus::Watchlist | MainPanelFocus::EtfBenchmark
                 ) {
                     self.open_stock_detail_from_current_selection();
                 }
@@ -81,8 +78,6 @@ impl App {
             Action::MoveUp => {
                 if self.picker_open() {
                     self.move_picker_up();
-                } else if self.main_panel_focus == MainPanelFocus::PeriodRank {
-                    self.move_rank_selection_previous();
                 } else if self.main_panel_focus == MainPanelFocus::EtfBenchmark {
                     self.etf_market.move_selection(-1);
                 } else if !self.visible_groups_focused()
@@ -103,8 +98,6 @@ impl App {
             Action::MoveDown => {
                 if self.picker_open() {
                     self.move_picker_down();
-                } else if self.main_panel_focus == MainPanelFocus::PeriodRank {
-                    self.move_rank_selection_next();
                 } else if self.main_panel_focus == MainPanelFocus::EtfBenchmark {
                     self.etf_market.move_selection(1);
                 } else if !self.visible_groups_focused()
@@ -148,10 +141,6 @@ impl App {
                 }
                 false
             }
-            Action::FocusRankPanel => {
-                self.main_panel_focus = MainPanelFocus::PeriodRank;
-                false
-            }
             Action::AddSelectedSymbolToWatchlist => {
                 if self.visible_symbols_focused() {
                     self.watchlist_mutation(crate::WatchlistModifyOperation::Add);
@@ -162,10 +151,6 @@ impl App {
                 if self.visible_symbols_focused() {
                     self.watchlist_mutation(crate::WatchlistModifyOperation::MoveOut);
                 }
-                false
-            }
-            Action::AddSelectedRankToWatchlist => {
-                self.add_selected_rank_to_watchlist();
                 false
             }
             Action::ToggleHelp
@@ -182,10 +167,6 @@ impl App {
     }
 
     pub(super) fn move_selection_page_up(&mut self) {
-        if self.main_panel_focus == MainPanelFocus::PeriodRank {
-            self.move_rank_selection_by_page(false);
-            return;
-        }
         if self.main_panel_focus == MainPanelFocus::EtfBenchmark {
             self.etf_market.move_selection(-10);
             return;
@@ -200,10 +181,6 @@ impl App {
     }
 
     pub(super) fn move_selection_page_down(&mut self) {
-        if self.main_panel_focus == MainPanelFocus::PeriodRank {
-            self.move_rank_selection_by_page(true);
-            return;
-        }
         if self.main_panel_focus == MainPanelFocus::EtfBenchmark {
             self.etf_market.move_selection(10);
             return;
@@ -218,10 +195,6 @@ impl App {
     }
 
     pub(super) fn move_selection_first(&mut self) {
-        if self.main_panel_focus == MainPanelFocus::PeriodRank {
-            self.set_rank_selection_index(0);
-            return;
-        }
         if self.main_panel_focus == MainPanelFocus::EtfBenchmark {
             self.etf_market.selected_index = Some(0);
             self.etf_market.move_selection(0);
@@ -233,10 +206,6 @@ impl App {
     }
 
     pub(super) fn move_selection_last(&mut self) {
-        if self.main_panel_focus == MainPanelFocus::PeriodRank {
-            self.set_rank_selection_index(self.period_rank.rows_len().saturating_sub(1));
-            return;
-        }
         if self.main_panel_focus == MainPanelFocus::EtfBenchmark {
             let len = self.etf_market.unified().len();
             if len == 0 {
@@ -340,109 +309,25 @@ impl App {
         }
     }
 
-    pub(super) fn add_selected_rank_to_watchlist(&mut self) {
-        if self.main_panel_focus != MainPanelFocus::PeriodRank {
-            return;
-        }
-        let Some(group) = self.current_group.clone() else {
-            self.publish_status(
-                UiMessageSeverity::Warning,
-                UiMessageSource::System,
-                "select a custom group before adding rank symbols".into(),
-            );
-            return;
-        };
-        let Some(security) = self.selected_rank_security() else {
-            self.publish_status(
-                UiMessageSeverity::Warning,
-                UiMessageSource::System,
-                "No selected rank symbol to add".into(),
-            );
-            return;
-        };
-        let symbol = format_symbol(&security);
-        if self.rank_symbol_is_watchlist_member(&security) {
-            self.publish_status(
-                UiMessageSeverity::Info,
-                UiMessageSource::System,
-                format!("Already in Watchlist: {symbol}"),
-            );
-            return;
-        }
-        match self
-            .client
-            .add_symbols_to_custom_group(&group, vec![security])
-        {
-            Ok(()) => {
-                self.reload_for_group(Some(group));
-                self.publish_status(
-                    UiMessageSeverity::Success,
-                    UiMessageSource::System,
-                    format!("Added {symbol} to Watchlist"),
-                );
-            }
-            Err(error) => {
-                self.publish_status(
-                    UiMessageSeverity::Error,
-                    UiMessageSource::System,
-                    format!("Add failed: {error}"),
-                );
-            }
-        }
-    }
-
-    pub(super) fn move_rank_selection_previous(&mut self) {
-        let index = self
-            .period_rank_selection_index
-            .unwrap_or(0)
-            .saturating_sub(1);
-        self.set_rank_selection_index(index);
-    }
-
-    pub(super) fn move_rank_selection_next(&mut self) {
-        let index = self
-            .period_rank_selection_index
-            .unwrap_or(0)
-            .saturating_add(1);
-        self.set_rank_selection_index(index);
-    }
-
-    fn move_rank_selection_by_page(&mut self, down: bool) {
-        let current = self.period_rank_selection_index.unwrap_or(0);
-        let next = if down {
-            current.saturating_add(10)
-        } else {
-            current.saturating_sub(10)
-        };
-        self.set_rank_selection_index(next);
-    }
-
-    fn set_rank_selection_index(&mut self, index: usize) {
-        let Some(result) = self.period_rank().result() else {
-            self.period_rank_selection = None;
-            self.period_rank_selection_index = None;
-            return;
-        };
-        let resolved = index.min(result.entries.len().saturating_sub(1));
-        self.period_rank_selection = result
-            .entries
-            .get(resolved)
-            .map(|entry| entry.security.clone());
-        self.period_rank_selection_index = self.period_rank_selection.as_ref().map(|_| resolved);
-    }
-
     pub(super) fn toggle_panel_focus(&mut self) {
         self.main_panel_focus = match self.main_panel_focus {
             MainPanelFocus::Watchlist => {
                 if self.etf_market_has_items() {
                     MainPanelFocus::EtfBenchmark
+                } else if self.show_detail {
+                    MainPanelFocus::DetailPanel
                 } else {
-                    MainPanelFocus::PeriodRank
+                    MainPanelFocus::Watchlist
                 }
             }
-            MainPanelFocus::EtfBenchmark => MainPanelFocus::PeriodRank,
-            MainPanelFocus::Industry => MainPanelFocus::PeriodRank,
-            MainPanelFocus::PeriodRank => {
+            MainPanelFocus::EtfBenchmark => {
+                if self.show_detail {
+                    MainPanelFocus::DetailPanel
+                } else {
+                    MainPanelFocus::Watchlist
+                }
+            }
+            MainPanelFocus::Industry => {
                 if self.show_detail {
                     MainPanelFocus::DetailPanel
                 } else {

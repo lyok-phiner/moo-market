@@ -3,8 +3,6 @@
 //! These tests exercise existing App entry/exit and accepted-outcome paths. They
 //! deliberately add no production transition abstraction or second state owner.
 
-use std::time::Instant;
-
 use super::{
     app_stock_detail::test_support::{drain_events, send_failed_event},
     app_test_fixtures::{load_result, membership_result, sample_status},
@@ -14,7 +12,7 @@ use crate::{
     tui::{
         group_activation::GroupActivationResponse, input::Action, ipc::TuiIpcClient, model::TuiPage,
     },
-    Market, PeriodRankEntry, PeriodRankResult, Security,
+    Market, Security,
 };
 
 fn app_with_watchlist(symbols: &[&str], group: Option<&str>) -> App {
@@ -24,23 +22,6 @@ fn app_with_watchlist(symbols: &[&str], group: Option<&str>) -> App {
         group.map(str::to_string),
     );
     app
-}
-
-fn rank_result(entries: &[(Market, &str)]) -> PeriodRankResult {
-    PeriodRankResult {
-        all_count: entries.len() as u32,
-        entries: entries
-            .iter()
-            .enumerate()
-            .map(|(index, (market, code))| PeriodRankEntry {
-                rank: (index + 1) as u32,
-                security: Security::new(market.clone(), *code),
-                name: (*code).to_string(),
-                current_price: 1.0,
-                change_ratio: 1.0,
-            })
-            .collect(),
-    }
 }
 
 #[test]
@@ -96,30 +77,7 @@ fn transition_fixture_watchlist_falls_back_to_saved_index_when_security_disappea
 }
 
 #[test]
-fn transition_fixture_rank_and_etf_origins_restore_identity_before_index_fallback() {
-    let mut rank_app = app_with_watchlist(&["A"], None);
-    rank_app.commit_period_rank_success(
-        rank_result(&[(Market::Us, "R1"), (Market::Hk, "R2")]),
-        Instant::now(),
-    );
-    rank_app.main_panel_focus = MainPanelFocus::PeriodRank;
-    rank_app.move_rank_selection_next();
-    rank_app.apply(Action::Enter);
-    let rank_detail = rank_app.stock_detail_state().cloned().expect("rank detail");
-    rank_app.commit_period_rank_success(
-        rank_result(&[(Market::Hk, "R2"), (Market::Us, "R1")]),
-        Instant::now(),
-    );
-    rank_app.page = TuiPage::StockDetail;
-    rank_app.stock_detail = Some(rank_detail);
-    rank_app.apply(Action::Back);
-    assert_eq!(rank_app.main_panel_focus(), MainPanelFocus::PeriodRank);
-    assert_eq!(
-        rank_app.selected_rank_security(),
-        Some(Security::new(Market::Hk, "R2"))
-    );
-    assert_eq!(rank_app.period_rank_selected(), Some(0));
-
+fn transition_fixture_etf_origins_restore_identity_before_index_fallback() {
     let mut etf_app = app_with_watchlist(&["A"], None);
     etf_app.etf_market.members = vec![Security::new(Market::Us, "QQQ")];
     etf_app.etf_market.quotes.insert(
@@ -259,9 +217,6 @@ fn transition_fixture_cross_panel_precedence_preserves_detail_scroll_and_group_t
 
     app.apply(Action::TogglePanelFocus);
     assert_eq!(app.main_panel_focus(), MainPanelFocus::Watchlist);
-    app.apply(Action::FocusRankPanel);
-    assert_eq!(app.main_panel_focus(), MainPanelFocus::PeriodRank);
-
     // Existing membership result fixture keeps the App-owned membership path
     // available to future transition scripts without a new runtime seam.
     app.apply_membership_result(

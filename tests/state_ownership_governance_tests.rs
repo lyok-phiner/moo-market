@@ -185,7 +185,6 @@ fn every_cache_declares_owner_and_invalidation_policy() {
         "| `industry_detail_last_good` |",
         "| `EtfMarketState::quotes` |",
         "| `core_quotes` |",
-        "| `PeriodRankWorkflow::previous_successful_ranks` |",
     ] {
         let rows: Vec<_> = registry
             .lines()

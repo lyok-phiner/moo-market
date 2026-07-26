@@ -119,8 +119,8 @@ allowed_cross_layer_exceptions = 3
 known_sccs = 0
 known_scc_members = []
 external_dependencies = 24
-oversized_production_files = 8
-change = "extracted modal Action classification and modal-only App transition dispatch from app_actions.rs into the private app_modal_routing.rs sibling; App::apply remains exhaustive and preserves page/detail precedence, feature workflows, and App writer authority"
+oversized_production_files = 7
+change = "removed defunct Top30 action handlers; app_actions.rs dropped below 400 lines"
 rollback = "remove app_modal_routing.rs, unregister it, and restore its modal action arms to app_actions.rs"
 
 [phase_095_after]
@@ -148,8 +148,8 @@ owner = "IPC runtime maintainers"
 baseline_lines = 453
 dispatcher_lines = 251
 production_module_lines = { handlers_feed_views = 80, handlers_subscriptions = 176, handlers_response = 34 }
-request_variants_before = 37
-request_variants_after = 37
+request_variants_before = 36
+request_variants_after = 36
 status = "completed"
 behavior = "request IDs, response variants, errors, ordering, framing, backpressure, daemon ownership, and IPC v1 serialization preserved"
 
@@ -188,15 +188,6 @@ baseline_lines = 451
 cap_lines = 453
 risk = "high: process boundary, framing, timeout, and response correlation"
 disposition = "separate connection/framing mechanism from operation facade only with IPC tests"
-
-[[oversized_modules]]
-path = "src/tui/app_actions.rs"
-owner = "TUI application maintainers"
-responsibility = "keyboard action dispatch and user-triggered state transitions"
-baseline_lines = 520
-cap_lines = 470
-risk = "medium: broad action routing; remaining cross-panel navigation, mutation, and rank-add routes share App state and compatibility-sensitive precedence"
-disposition = "Phase-057 completed the modal-only extraction; retain central page/detail precedence and defer the remaining routes until dedicated navigation/mutation/rank compatibility evidence exists"
 
 [[oversized_modules]]
 path = "src/daemon/us_industry_monitor.rs"

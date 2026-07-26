@@ -154,9 +154,6 @@ pub enum IpcRequest {
         operation: WatchlistModifyOperation,
         symbols: Vec<Security>,
     },
-    GetUsFiveMinuteGainers {
-        request_id: Option<u64>,
-    },
     GetUsIndustryMovers {
         request_id: Option<u64>,
     },
@@ -177,10 +174,10 @@ const _IPC_REQUEST_VARIANT_NAMES: &[&str] = &[
 use crate::{
     api::{
         BasicQuote, CandlesView, CustomGroupMutationResult, CustomGroupSetResult,
-        GetSnapshotResult, MarketBreadthSnapshot, MarketDataFeed, OrderBookView, PeriodRankResult,
-        Security, SubType, SymbolView, TickerView, TimelineView, UsIndustryDirectionalRankings,
-        WatchlistGroup, WatchlistGroupName, WatchlistGroupsView, WatchlistModifyOp,
-        WatchlistModifyOperation, WatchlistSnapshot, WatchlistView,
+        GetSnapshotResult, MarketBreadthSnapshot, MarketDataFeed, OrderBookView, Security, SubType,
+        SymbolView, TickerView, TimelineView, UsIndustryDirectionalRankings, WatchlistGroup,
+        WatchlistGroupName, WatchlistGroupsView, WatchlistModifyOp, WatchlistModifyOperation,
+        WatchlistSnapshot, WatchlistView,
     },
     daemon::DaemonStatus,
 };
@@ -351,10 +348,6 @@ pub enum IpcResponse {
     ConfiguredWatchlistGroup {
         request_id: Option<u64>,
         group_name: Option<WatchlistGroupName>,
-    },
-    UsFiveMinuteGainersResult {
-        request_id: Option<u64>,
-        result: PeriodRankResult,
     },
     UsIndustryDirectionalRankings {
         request_id: Option<u64>,

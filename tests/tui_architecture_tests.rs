@@ -459,55 +459,6 @@ fn tui_header_no_long_command_prompt_list_in_render_source() {
 }
 
 #[test]
-fn workflow_preserves_live_first_boundary_and_no_auto_subscription_from_rank() {
-    let workflow = read(&repo_root().join("src/tui/period_rank.rs"));
-    let rank_render = read(&repo_root().join("src/tui/render_rank.rs"));
-    let app_rank = read(&repo_root().join("src/tui/app_rank.rs"));
-    let live = read(&repo_root().join("src/tui/ipc_live.rs"));
-    assert!(workflow.contains("previous_successful_ranks"));
-    assert!(!workflow.contains("IpcRequest"));
-    assert!(!rank_render.contains("load_us_five_minute_gainers"));
-    assert!(!rank_render.contains("EnsureSymbolFeeds"));
-    assert!(app_rank.contains("RANK_REFRESH_INTERVAL"));
-    assert!(!app_rank.contains("GetSnapshot"));
-    assert!(!live.contains("PeriodRank"));
-    assert!(!app_rank.contains("start_live_watchlist_updates"));
-    assert!(!app_rank.contains("EnsureSymbolFeeds"));
-}
-
-#[test]
-fn rank_refresh_hardening_adds_no_auto_watchlist_mutation() {
-    let actions = read(&repo_root().join("src/tui/app_actions.rs"));
-    let rank = read(&repo_root().join("src/tui/app_rank.rs"));
-    assert!(actions.contains("Action::AddSelectedRankToWatchlist"));
-    assert!(actions.contains("add_symbols_to_custom_group"));
-    assert!(!rank.contains("add_symbols_to_custom_group"));
-}
-
-#[test]
-fn rank_refresh_hardening_adds_no_snapshot_or_new_ipc_surface() {
-    let rank = read(&repo_root().join("src/tui/app_rank.rs"));
-    assert!(!rank.contains("GetSnapshot"));
-    assert!(!rank.contains("GetWatchlistMarketDataView"));
-    assert!(!rank.contains("IpcRequest"));
-    assert!(!rank.contains("IpcResponse"));
-}
-
-#[test]
-fn official_price_filtered_rank_has_no_local_post_filter_or_overfetch() {
-    let opend = read(&repo_root().join("src/opend/period_rank.rs"));
-    let daemon = read(&repo_root().join("src/daemon/service_period_rank.rs"));
-    let tui = read(&repo_root().join("src/tui/app_rank.rs"));
-    assert!(opend.contains("IndicatorType::Price"));
-    assert!(opend.contains("includes: true"));
-    assert!(!daemon.contains("current_price >="));
-    assert!(!tui.contains("current_price >="));
-    assert!(!opend.contains("US_FIVE_MINUTE_GAINERS_COUNT +"));
-    assert!(!opend.contains("get_snapshot"));
-    assert!(!opend.contains("get_basic_qot"));
-}
-
-#[test]
 fn core_data_path_has_no_snapshot_or_polling() {
     for file in [
         "src/tui/app.rs",
@@ -578,27 +529,6 @@ fn refresh_core_quotes_uses_get_symbol_view_only() {
 }
 
 #[test]
-fn core_symbols_do_not_create_fake_watchlist_rank_or_snapshot_coupling() {
-    let config = read(&repo_root().join("src/config/app_config.rs"));
-    let feeds = read(&repo_root().join("src/daemon/service_feed_leases.rs"));
-    let rank = read(&repo_root().join("src/tui/app_rank.rs"));
-    assert_eq!(config.matches("US.SPY,US.QQQ,US.IWM,US.IWB").count(), 1);
-    assert!(feeds.contains("FeedLeaseOwner::CoreSymbols"));
-    assert!(!feeds.contains("GetSnapshot"));
-    assert!(!feeds.contains("WatchlistGroup"));
-    assert!(!rank.contains("core_symbols"));
-}
-
-#[test]
-fn rank_refresh_hardening_has_no_removed_detail_ownership() {
-    let rank = read(&repo_root().join("src/tui/app_rank.rs"));
-    let actions = read(&repo_root().join("src/tui/app_actions.rs"));
-    assert!(!rank.contains("rank_symbol_is_current_detail"));
-    assert!(!rank.contains("secondary_feeds"));
-    assert!(!actions.contains("RefreshDetailFeeds"));
-}
-
-#[test]
 fn tui_does_not_compute_local_indicators_or_rankings() {
     let paths = tui_runtime_module_paths();
     let forbidden = [
@@ -622,22 +552,6 @@ fn tui_does_not_compute_local_indicators_or_rankings() {
                 path.display()
             );
         }
-    }
-}
-
-#[test]
-fn renderers_do_not_mutate_removed_feature_state() {
-    let render_sources = [
-        "src/tui/render.rs",
-        "src/tui/render_helpers.rs",
-        "src/tui/render_core_symbols.rs",
-        "src/tui/render_rank.rs",
-    ];
-    for source in render_sources {
-        let text = std::fs::read_to_string(source).unwrap();
-        assert!(!text.contains("ingest_history"), "{source}");
-        assert!(!text.contains("ingest_update"), "{source}");
-        assert!(!text.contains("kline_view_to_minute_candle"), "{source}");
     }
 }
 

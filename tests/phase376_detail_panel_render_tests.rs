@@ -617,7 +617,6 @@ fn panels_intact_with_detail() {
     a.apply(Action::ToggleDetail);
     let t = rf(&a, 120, 40);
     assert!(t.contains("Watchlist"));
-    assert!(t.contains("Updated:"));
     assert!(t.contains("AAPL"));
 }
 
@@ -628,6 +627,5 @@ fn panels_intact_without_detail() {
     assert!(!a.show_detail());
     let t = rf(&a, 120, 40);
     assert!(t.contains("Watchlist"));
-    assert!(t.contains("Updated:"));
     assert!(!t.contains("SymbolDetail"));
 }

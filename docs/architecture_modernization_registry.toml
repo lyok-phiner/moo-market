@@ -5,7 +5,7 @@ implementation_authorized = false
 ui_optimization_roadmap = "docs/tui_ui_optimization_roadmap.md"
 ui_optimization_phase = "Phase-070"
 ui_optimization_implementation_authorized = false
-oversized_module_count = 8
+oversized_module_count = 7
 known_scc_count = 0
 finalization_phase = 98
 feature_readiness_phase = 101
@@ -191,20 +191,6 @@ rollback = "restore private implementations to client.rs"
 focused_tests = ["api_boundary_tests", "protocol_mapping_tests", "daemon_tests"]
 desired_outcome = "stable facade with owner-local protocol families"
 
-[[candidates]]
-order = 5
-wave = 4
-path = "src/tui/app_actions.rs"
-owner = "TUI application maintainers"
-responsibility = "keyboard action dispatch and user-triggered state transitions"
-extraction = "retain the central precedence dispatcher; move only a future evidence-backed non-modal action family to an existing private App feature module"
-target_modules = ["existing app_* feature modules"]
-risk = "medium/high"
-prerequisites = ["retain Phase-057 modal route partition and central precedence", "Phase-068 non-modal Action-family matrix/evidence gate and Phase-069 maintenance baseline remain current", "complete Phase-061/062 Stock Detail origin, successful-result, wrong-security, repeated-open/close, and connection-generation fixtures", "complete group activation current success/error/timeout/dispatch-failure/stale-success/exact-request/live-replacement fixtures", "complete mutation/reorder/rank-add request/fence/status/reload/live equivalence evidence where affected", "freeze full actual page/focus/modal/subfocus transition outcomes including current detail-scroll fallthrough and no-action/quit behavior", "prove one non-modal family has an existing feature owner with no request/fence/lifecycle/selection/render authority leak", "run before/after fixture equivalence and preserve local rollback", "reject App facade, command bus, workflow engine, navigation framework, event abstraction, state container, generic outcome envelope, and shared lifecycle manager"]
-compatibility = "no keyboard, focus, status, mutation, navigation, page/detail precedence, worker, request/fence, or stale-result behavior change"
-rollback = "restore the affected action arms to app_actions.rs while retaining the Phase-057 modal helper"
-focused_tests = ["tui_architecture_tests", "phase346_manual_add_focus_tests", "tui_live_lifecycle_tests", "detail scroll tests", "group picker tests"]
-desired_outcome = "a smaller central dispatcher only when the remaining action family has a proven existing feature owner"
 
 [[candidates]]
 order = 6

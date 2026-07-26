@@ -4,7 +4,7 @@ use crate::{
     api::{
         BasicQuoteStream, GetBasicQuoteResult, GetCandlesResult, GetMarketSnapshotResult,
         GetOrderBookResult, GetPlateSetResult, GetTickerResult, GetTimelineResult, KlinePeriod,
-        MarketBreadthSnapshot, PeriodRankResult, PlateSetType, Security, SubType, WatchlistGroup,
+        MarketBreadthSnapshot, PlateSetType, Security, SubType, WatchlistGroup,
         WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
     },
     daemon::{DaemonQuoteClient, DaemonWatchlistClient, SupervisedOpendClient},
@@ -179,11 +179,6 @@ impl DaemonQuoteClient for SupervisedOpendClient {
         securities: Vec<Security>,
     ) -> Pin<Box<dyn Future<Output = Result<Vec<crate::MarketState>, MooError>> + Send + 'a>> {
         Box::pin(async move { self.current().await?.get_market_state(securities).await })
-    }
-    fn get_us_five_minute_gainers<'a>(
-        &'a self,
-    ) -> Pin<Box<dyn Future<Output = Result<PeriodRankResult, MooError>> + Send + 'a>> {
-        Box::pin(async move { self.current().await?.get_us_five_minute_gainers().await })
     }
     fn get_rise_fall_distribution<'a>(
         &'a self,

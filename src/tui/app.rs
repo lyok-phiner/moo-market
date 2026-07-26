@@ -7,7 +7,6 @@ use super::{
     membership_refresh::MembershipRefreshWorker,
     model::{DetailScroll, GroupPickerState, LoadedViewModel, MainPanelFocus, WatchlistContext},
     model::{StockDetailPageState, TuiPage},
-    period_rank::{PeriodRankPanelState, PeriodRankWorkflow, RankMovement, RANK_REFRESH_INTERVAL},
     preferences::{TuiUiPreferences, CURRENT_TUI_PREFS_VERSION},
     price_flash::PriceFlashState,
     render,
@@ -51,8 +50,6 @@ mod app_membership;
 mod app_membership_rows;
 #[path = "app_modal_routing.rs"]
 mod app_modal_routing;
-#[path = "app_rank.rs"]
-mod app_rank;
 #[path = "app_reload.rs"]
 mod app_reload;
 #[path = "app_reorder.rs"]
@@ -108,11 +105,6 @@ pub struct App {
     live_event_diagnostics: LiveEventDiagnostics,
     data_integrity: DataIntegrity,
     price_flash: PriceFlashState,
-    period_rank: PeriodRankWorkflow,
-    period_rank_next_refresh_at: Option<Instant>,
-    period_rank_selection: Option<crate::Security>,
-    period_rank_selection_index: Option<usize>,
-    period_rank_refresh_in_flight: bool,
     main_panel_focus: MainPanelFocus,
     core_symbols: Vec<crate::Security>,
     core_quotes:
@@ -317,14 +309,6 @@ impl App {
                         );
                     }
                 }
-                StartupEvent::Rank(result) => {
-                    let now = Instant::now();
-                    match result {
-                        Ok(result) => self.commit_period_rank_success(result, now),
-                        Err(error) => self.period_rank.record_error(error),
-                    }
-                    self.period_rank_next_refresh_at = Some(now + RANK_REFRESH_INTERVAL);
-                }
                 StartupEvent::Breadth(result) => {
                     self.market_breadth
                         .apply_refresh_result(result, Instant::now());
@@ -448,7 +432,6 @@ impl App {
                 }
             }
             self.drain_live_updates();
-            self.refresh_period_rank_if_due();
             self.refresh_market_breadth_if_due();
         }
     }
@@ -484,9 +467,6 @@ impl App {
         (self.app_id, self.live_session_generation, 0)
     }
     pub(super) fn selected_security(&self) -> Option<crate::Security> {
-        if self.main_panel_focus == MainPanelFocus::PeriodRank {
-            return self.selected_rank_security();
-        }
         if self.main_panel_focus == MainPanelFocus::EtfBenchmark {
             return None;
         }
@@ -504,10 +484,6 @@ mod app_live_tests;
 #[cfg(test)]
 #[path = "app_load_tests.rs"]
 mod app_load_tests;
-#[cfg(test)]
-#[path = "app_rank_tests.rs"]
-mod app_rank_tests;
-
 #[cfg(test)]
 #[path = "app_status_help_tests.rs"]
 mod app_status_help_tests;

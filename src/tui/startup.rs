@@ -6,13 +6,12 @@ use std::{
 
 use crate::{
     tui::ipc::{TuiIpcClient, TuiMembershipResult},
-    MarketBreadthSnapshot, PeriodRankResult, Security,
+    MarketBreadthSnapshot, Security,
 };
 
 #[derive(Debug)]
 pub(crate) enum StartupEvent {
     Membership(Box<Result<TuiMembershipResult, String>>),
-    Rank(Result<PeriodRankResult, String>),
     Breadth(Result<MarketBreadthSnapshot, String>),
     EtfMembership(Result<Vec<Security>, String>),
     Complete,
@@ -37,7 +36,6 @@ impl StartupWorker {
                 record_timing("startup_attempt_failed", started, "background_ipc_wait");
                 return;
             }
-            let _ = tx.send(StartupEvent::Rank(client.load_us_five_minute_gainers()));
             let _ = tx.send(StartupEvent::Breadth(client.load_market_breadth()));
             let etf = client
                 .load_watchlist_membership(Some("ETF".to_string()))

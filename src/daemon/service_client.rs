@@ -3,9 +3,9 @@ use crate::{
         BasicQuoteStream, GetBasicQuoteResult, GetCandlesResult, GetMarketSnapshotResult,
         GetOrderBookResult, GetPlateSetResult, GetTickerResult, GetTimelineResult,
         GetWatchlistGroupsResult, GetWatchlistSecuritiesResult, KlinePeriod, MarketBreadthSnapshot,
-        ModifyWatchlistRequest, ModifyWatchlistResult, MooClient, PeriodRankResult, PlateSetType,
-        Security, SubType, WatchlistGroup, WatchlistGroupFilter, WatchlistGroupName,
-        WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
+        ModifyWatchlistRequest, ModifyWatchlistResult, MooClient, PlateSetType, Security, SubType,
+        WatchlistGroup, WatchlistGroupFilter, WatchlistGroupName, WatchlistGroupTypeFilter,
+        WatchlistItem, WatchlistModifyOp,
     },
     MooError,
 };
@@ -175,10 +175,6 @@ pub trait DaemonQuoteClient: DaemonWatchlistClient + Send + Sync {
         &'a self,
         securities: Vec<Security>,
     ) -> Pin<Box<dyn Future<Output = Result<Vec<crate::MarketState>, MooError>> + Send + 'a>>;
-
-    fn get_us_five_minute_gainers<'a>(
-        &'a self,
-    ) -> Pin<Box<dyn Future<Output = Result<PeriodRankResult, MooError>> + Send + 'a>>;
 
     fn get_rise_fall_distribution<'a>(
         &'a self,
@@ -364,12 +360,6 @@ impl DaemonQuoteClient for MooClient {
         securities: Vec<Security>,
     ) -> Pin<Box<dyn Future<Output = Result<Vec<crate::MarketState>, MooError>> + Send + 'a>> {
         Box::pin(MooClient::get_market_state(self, securities))
-    }
-
-    fn get_us_five_minute_gainers<'a>(
-        &'a self,
-    ) -> Pin<Box<dyn Future<Output = Result<PeriodRankResult, MooError>> + Send + 'a>> {
-        Box::pin(MooClient::get_us_five_minute_gainers(self))
     }
 
     fn get_rise_fall_distribution<'a>(
