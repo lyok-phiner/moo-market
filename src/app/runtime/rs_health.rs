@@ -55,6 +55,13 @@ pub struct RSLiveDiagnostics {
     pub store_total_samples: Cell<u64>,
     pub store_samples_by_symbol: BTreeMap<String, u64>,
 
+    // ── Timestamp provenance ──
+    pub ts_events_with_market_time: u64,
+    pub ts_events_with_fallback_time: u64,
+    pub ts_distinct_minutes: u64,
+    pub ts_last_market_source: String,
+    pub ts_last_market_ms: i64,
+    pub ts_last_fallback_ms: i64,
     // ── Debug ──
     pub debug_rollover_minute_ts: String,
     pub debug_bench_bucket_minute: String,
@@ -93,6 +100,12 @@ impl RSLiveDiagnostics {
             store_symbol_count: Cell::new(0),
             store_total_samples: Cell::new(0),
             store_samples_by_symbol: BTreeMap::new(),
+            ts_events_with_market_time: 0,
+            ts_events_with_fallback_time: 0,
+            ts_distinct_minutes: 0,
+            ts_last_market_source: String::new(),
+            ts_last_market_ms: 0,
+            ts_last_fallback_ms: 0,
             debug_rollover_minute_ts: String::new(),
             debug_bench_bucket_minute: String::new(),
             debug_bench_bucket_key: String::new(),
@@ -154,6 +167,24 @@ impl RSLiveDiagnostics {
             "store_total_samples={}",
             self.store_total_samples.get()
         ));
+        lines.push(format!(
+            "ts_events_with_market_time={}",
+            self.ts_events_with_market_time
+        ));
+        lines.push(format!(
+            "ts_events_with_fallback_time={}",
+            self.ts_events_with_fallback_time
+        ));
+        lines.push(format!(
+            "ts_distinct_minutes_observed={}",
+            self.ts_distinct_minutes
+        ));
+        if !self.ts_last_market_source.is_empty() {
+            lines.push(format!(
+                "ts_last_market_source={}",
+                self.ts_last_market_source
+            ));
+        }
 
         if !self.diag_error.is_empty() {
             lines.push(format!("diag_error={}", self.diag_error));

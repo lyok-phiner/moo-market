@@ -186,19 +186,37 @@ impl App {
         // timestamp, then fall back to the current wall clock truncated to
         // the minute boundary.  Truncation to minute guarantees all symbols
         // in the same clock minute resolve to the same minute_idx.
-        let raw_ms = view
-            .freshness
-            .as_ref()
-            .and_then(|f| f.last_update_ms)
-            .unwrap_or_else(|| {
-                std::time::SystemTime::now()
+        let (raw_ms, used_fallback) = match view.freshness.as_ref().and_then(|f| f.last_update_ms) {
+            Some(ms) => {
+                self.rs_runtime.health.ts_events_with_market_time += 1;
+                self.rs_runtime.health.ts_last_market_source = "freshness.last_update_ms".into();
+                self.rs_runtime.health.ts_last_market_ms = ms;
+                (ms, false)
+            }
+            None => {
+                let fallback = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .unwrap_or_default()
-                    .as_millis() as i64
-            });
+                    .as_millis() as i64;
+                self.rs_runtime.health.ts_events_with_fallback_time += 1;
+                self.rs_runtime.health.ts_last_fallback_ms = fallback;
+                (fallback, true)
+            }
+        };
         // Truncate to minute boundary so all events in same clock minute
         // share the same canonical timestamp.
         let timestamp_ms = ((raw_ms / 60_000) * 60_000) as u64;
+        // Track distinct minutes observed
+        if used_fallback {
+            // When using fallback, track minute changes relative to first event
+            static FIRST_FALLBACK_MINUTE: std::sync::atomic::AtomicI64 =
+                std::sync::atomic::AtomicI64::new(-1);
+            let this_min = (raw_ms / 60_000) as i64;
+            let prev = FIRST_FALLBACK_MINUTE.swap(this_min, std::sync::atomic::Ordering::Relaxed);
+            if prev >= 0 && prev != this_min {
+                self.rs_runtime.health.ts_distinct_minutes += 1;
+            }
+        }
 
         let event = crate::normalizer::NormalizedMarketEvent {
             security,
