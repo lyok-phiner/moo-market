@@ -91,7 +91,6 @@ impl App {
             us_industry_monitor: IndustryMonitorWorkflow::default(),
             etf_market: crate::tui::etf_market::EtfMarketState::default(),
             rs_benchmark_symbols: Vec::new(),
-            rs_batch_minute: std::sync::atomic::AtomicI64::new(0),
             selected_industry_code: None,
             rs_runtime: RSPipelineRuntime::new(),
             opend: OpenDLifecycle::new(),
