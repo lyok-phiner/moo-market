@@ -448,6 +448,29 @@ impl App {
         }
     }
 
+    /// Emit RS health snapshot if MOO_RS_HEALTH_LOG=1, throttled to every 60s.
+    fn maybe_emit_rs_health(&self, now: Instant, next_health_at: &mut Option<Instant>) {
+        static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let enabled =
+            *ENABLED.get_or_init(|| std::env::var("MOO_RS_HEALTH_LOG").as_deref() == Ok("1"));
+        if !enabled {
+            return;
+        }
+        let threshold = next_health_at.unwrap_or(now);
+        if now < threshold {
+            return;
+        }
+        // First emission after 5s, then every 60s
+        let interval = if next_health_at.is_none() {
+            Duration::from_secs(5)
+        } else {
+            Duration::from_secs(60)
+        };
+        *next_health_at = Some(now + interval);
+        let snapshot = self.rs_runtime.health_snapshot();
+        tracing::info!("\n{}", snapshot);
+    }
+
     pub fn run<B: Backend>(&mut self, terminal: &mut Terminal<B>) -> ::std::io::Result<()> {
         let first_frame_started = Instant::now();
         terminal.draw(|frame| render::draw(frame, self))?;
@@ -467,8 +490,11 @@ impl App {
             "TUI first frame ready"
         );
         self.load_initial();
+        let mut next_health_at: Option<Instant> = None;
         loop {
-            self.sync_status_to_last_error(Instant::now());
+            let now = Instant::now();
+            self.maybe_emit_rs_health(now, &mut next_health_at);
+            self.sync_status_to_last_error(now);
             self.clear_expired_status(Instant::now());
             self.drain_startup_events();
             self.drain_membership_refresh();
