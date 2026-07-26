@@ -5,4 +5,5 @@
 
 pub mod pipeline;
 pub mod rs_health;
+pub mod session;
 pub use pipeline::RSPipelineRuntime;
