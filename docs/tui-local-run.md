@@ -79,10 +79,7 @@ With OpenD running locally:
 cargo run --bin moo-daemon
 cargo run --bin moo-tui
 cargo run --bin moo-tui -- --live-probe
-cargo run --example phase003_live
 ```
-
-Examples are diagnostics only and are not production dependencies.
 
 ## Non-goals
 

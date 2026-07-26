@@ -127,39 +127,12 @@ MOO_LOG_LEVEL=info
 MOO_WATCHLIST_BOOTSTRAP_MODE=CustomGroupsOnly
 ```
 
-## Running the operational acceptance probe
-
-```bash
-# With daemon running:
-cargo run --example phase163_operational_acceptance_probe
-
-# Expected output:
-# === GetStatus ===
-# diagnostics.startup_feed_force_fail = false
-# startup_feed = Success
-#   ...
-# === GetCandlesView ===
-# symbol: US.AAPL
-#   3m   ok bars=100 ...
-# ...
-# probe_result: ACCEPTED
-
-# Diagnostic force-fail verification:
-# Terminal 1:
-MOO_STARTUP_FEED_FORCE_FAIL=1 cargo run --bin moo-daemon
-
-# Terminal 2:
-cargo run --example phase163_operational_acceptance_probe
-# Expected: startup_feed = Failed, kind = DiagnosticForceFail
-```
-
 ## Quality gate command list
 
 ```bash
 cargo fmt --check
 cargo check
 cargo test
-cargo check --examples
 cargo check --bins
 cargo clippy --all-targets --all-features -- -D warnings
 cargo tree -e normal | grep -Ei "iced|wgpu|winit" || true
