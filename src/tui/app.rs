@@ -213,7 +213,7 @@ impl App {
             crate::tui::watchlist_charts::intraday_contract::IntradayPricePoint,
         >,
     > {
-        let result = self.intraday_store.get(symbol);
+        let result = self.intraday_store.get(symbol).map(|s| &s.points);
         match &result {
             Some(_) => {
                 crate::tui::watchlist_charts::intraday_contract::INTRADAY_QUERY_HITS

@@ -59,7 +59,7 @@ pub fn emit_intraday_diagnostics_snapshot() {
         return;
     }
     eprintln!(
-        "INTRADAY DIAG: events={} accepted={} replaced={} rejected={} symbols={} query_hits={} query_misses={}",
+        "INTRADAY DIAG: events={} accepted={} replaced={} rejected={} symbols={} query_hits={} query_misses={} resets={} stale_rejected={}",
         INTRADAY_EVENTS_RECEIVED.load(Ordering::Relaxed),
         INTRADAY_POINTS_ACCEPTED.load(Ordering::Relaxed),
         INTRADAY_POINTS_REPLACED.load(Ordering::Relaxed),
@@ -67,6 +67,8 @@ pub fn emit_intraday_diagnostics_snapshot() {
         INTRADAY_DISTINCT_SYMBOLS.load(Ordering::Relaxed),
         INTRADAY_QUERY_HITS.load(Ordering::Relaxed),
         INTRADAY_QUERY_MISSES.load(Ordering::Relaxed),
+        INTRADAY_SESSION_RESETS.load(Ordering::Relaxed),
+        INTRADAY_STALE_SESSION_REJECTIONS.load(Ordering::Relaxed),
     );
 }
 
@@ -97,16 +99,49 @@ pub struct IntradayPricePoint {
 /// 390 = one full regular US trading session (6.5 hours × 60).
 pub const MAX_INTRADAY_POINTS: usize = 390;
 
-/// Bounded per-symbol store of intraday price points.
-pub type IntradaySeriesStore = std::collections::HashMap<String, VecDeque<IntradayPricePoint>>;
+/// Per-symbol intraday series with session tracking.
+#[derive(Debug, Clone)]
+pub struct IntradaySeries {
+    /// Session day boundary timestamp (truncated to 00:00 UTC).
+    /// Used to detect session rollover.
+    pub session_day_ts: i64,
+    /// Ordered price points for the current session.
+    pub points: VecDeque<IntradayPricePoint>,
+}
+
+impl IntradaySeries {
+    fn new(timestamp_ms: i64) -> Self {
+        Self {
+            session_day_ts: (timestamp_ms / 86_400_000) * 86_400_000,
+            points: VecDeque::with_capacity(MAX_INTRADAY_POINTS),
+        }
+    }
+
+    fn is_same_session(&self, timestamp_ms: i64) -> bool {
+        let day = (timestamp_ms / 86_400_000) * 86_400_000;
+        day == self.session_day_ts
+    }
+
+    fn is_newer_session(&self, timestamp_ms: i64) -> bool {
+        let day = (timestamp_ms / 86_400_000) * 86_400_000;
+        day > self.session_day_ts
+    }
+}
+
+pub(crate) static INTRADAY_SESSION_RESETS: AtomicU64 = AtomicU64::new(0);
+pub(crate) static INTRADAY_STALE_SESSION_REJECTIONS: AtomicU64 = AtomicU64::new(0);
+
+/// Bounded per-symbol store of intraday price points with session tracking.
+pub type IntradaySeriesStore = std::collections::HashMap<String, IntradaySeries>;
 
 /// Feed a new price point into the per-symbol intraday store.
 ///
 /// # Policy
+/// - **Session-aware**: Points from a different session day clear old data.
 /// - **Duplicate timestamp**: Replaces the latest point at the same timestamp.
 /// - **Out-of-order**: Inserted in sorted position by timestamp_ms.
 /// - **Bounded**: Trims oldest entries when `MAX_INTRADAY_POINTS` is exceeded.
-pub(crate) fn feed_intraday_point(
+pub fn feed_intraday_point(
     store: &mut IntradaySeriesStore,
     symbol: &str,
     timestamp_ms: i64,
@@ -119,23 +154,38 @@ pub(crate) fn feed_intraday_point(
         return;
     }
 
+    // Ensure a series exists, handling session transitions
     let is_new_symbol = !store.contains_key(symbol);
-    let deque = store.entry(symbol.to_string()).or_default();
-    if is_new_symbol {
+    let series = store.entry(symbol.to_string()).or_insert_with(|| {
         INTRADAY_DISTINCT_SYMBOLS.fetch_add(1, Ordering::Relaxed);
+        IntradaySeries::new(timestamp_ms)
+    });
+
+    if !is_new_symbol {
+        // Session transition: newer session clears old data
+        if series.is_newer_session(timestamp_ms) {
+            INTRADAY_SESSION_RESETS.fetch_add(1, Ordering::Relaxed);
+            *series = IntradaySeries::new(timestamp_ms);
+        } else if !series.is_same_session(timestamp_ms) {
+            // Stale (older) session — reject
+            INTRADAY_STALE_SESSION_REJECTIONS.fetch_add(1, Ordering::Relaxed);
+            return;
+        }
     }
 
+    let points = &mut series.points;
+
     // Check for duplicate timestamp at the end (most common case)
-    if let Some(last) = deque.back() {
+    if let Some(last) = points.back() {
         if last.timestamp_ms == timestamp_ms {
             // Replace latest value for the same timestamp
-            deque.back_mut().unwrap().price = price;
+            points.back_mut().unwrap().price = price;
             return;
         }
     }
 
     // Insert in sorted order (handles out-of-order arrivals)
-    let pos = deque.binary_search_by(|p| {
+    let pos = points.binary_search_by(|p| {
         p.timestamp_ms.cmp(&timestamp_ms).then(
             p.price
                 .partial_cmp(&price)
@@ -145,12 +195,12 @@ pub(crate) fn feed_intraday_point(
     match pos {
         Ok(idx) => {
             // Replace value at the same timestamp (deeper in deque)
-            deque[idx].price = price;
+            points[idx].price = price;
             INTRADAY_POINTS_REPLACED.fetch_add(1, Ordering::Relaxed);
         }
         Err(idx) => {
             // Insert at sorted position
-            deque.insert(
+            points.insert(
                 idx,
                 IntradayPricePoint {
                     timestamp_ms,
@@ -162,8 +212,8 @@ pub(crate) fn feed_intraday_point(
     }
 
     // Enforce bound: remove oldest entries
-    while deque.len() > MAX_INTRADAY_POINTS {
-        deque.pop_front();
+    while points.len() > MAX_INTRADAY_POINTS {
+        points.pop_front();
     }
 }
 
@@ -254,15 +304,22 @@ mod tests {
         }
     }
 
+    fn points<'a>(
+        store: &'a IntradaySeriesStore,
+        symbol: &str,
+    ) -> &'a VecDeque<IntradayPricePoint> {
+        &store.get(symbol).unwrap().points
+    }
+
     #[test]
     fn feed_inserts_points() {
         let mut store = IntradaySeriesStore::new();
         feed_intraday_point(&mut store, "AAPL", 1000, 150.0);
         feed_intraday_point(&mut store, "AAPL", 2000, 151.0);
-        let points = store.get("AAPL").unwrap();
-        assert_eq!(points.len(), 2);
-        assert_eq!(points[0].price, 150.0);
-        assert_eq!(points[1].price, 151.0);
+        let pts = points(&store, "AAPL");
+        assert_eq!(pts.len(), 2);
+        assert_eq!(pts[0].price, 150.0);
+        assert_eq!(pts[1].price, 151.0);
     }
 
     #[test]
@@ -270,9 +327,9 @@ mod tests {
         let mut store = IntradaySeriesStore::new();
         feed_intraday_point(&mut store, "AAPL", 1000, 150.0);
         feed_intraday_point(&mut store, "AAPL", 1000, 151.0);
-        let points = store.get("AAPL").unwrap();
-        assert_eq!(points.len(), 1);
-        assert_eq!(points[0].price, 151.0);
+        let pts = points(&store, "AAPL");
+        assert_eq!(pts.len(), 1);
+        assert_eq!(pts[0].price, 151.0);
     }
 
     #[test]
@@ -281,11 +338,11 @@ mod tests {
         feed_intraday_point(&mut store, "AAPL", 3000, 152.0);
         feed_intraday_point(&mut store, "AAPL", 1000, 150.0);
         feed_intraday_point(&mut store, "AAPL", 2000, 151.0);
-        let points = store.get("AAPL").unwrap();
-        assert_eq!(points.len(), 3);
-        assert_eq!(points[0].timestamp_ms, 1000);
-        assert_eq!(points[1].timestamp_ms, 2000);
-        assert_eq!(points[2].timestamp_ms, 3000);
+        let pts = points(&store, "AAPL");
+        assert_eq!(pts.len(), 3);
+        assert_eq!(pts[0].timestamp_ms, 1000);
+        assert_eq!(pts[1].timestamp_ms, 2000);
+        assert_eq!(pts[2].timestamp_ms, 3000);
     }
 
     #[test]
@@ -295,7 +352,7 @@ mod tests {
         feed_intraday_point(&mut store, "AAPL", 2000, f64::INFINITY);
         feed_intraday_point(&mut store, "AAPL", 3000, -1.0);
         feed_intraday_point(&mut store, "AAPL", 4000, 0.0);
-        assert!(store.is_empty() || store.get("AAPL").is_some_and(|v| v.is_empty()));
+        assert!(store.is_empty() || store.get("AAPL").is_some_and(|s| s.points.is_empty()));
     }
 
     #[test]
@@ -304,10 +361,9 @@ mod tests {
         for i in 0..500 {
             feed_intraday_point(&mut store, "AAPL", i * 1000, 150.0 + (i as f64 * 0.01));
         }
-        let points = store.get("AAPL").unwrap();
-        assert!(points.len() <= MAX_INTRADAY_POINTS);
-        // Should have the most recent points
-        assert!(points.back().unwrap().timestamp_ms > 0);
+        let pts = points(&store, "AAPL");
+        assert!(pts.len() <= MAX_INTRADAY_POINTS);
+        assert!(pts.back().unwrap().timestamp_ms > 0);
     }
 
     #[test]
@@ -315,9 +371,39 @@ mod tests {
         let mut store = IntradaySeriesStore::new();
         feed_intraday_point(&mut store, "AAPL", 1000, 150.0);
         feed_intraday_point(&mut store, "MSFT", 1000, 300.0);
-        assert_eq!(store.get("AAPL").unwrap().len(), 1);
-        assert_eq!(store.get("MSFT").unwrap().len(), 1);
+        assert_eq!(points(&store, "AAPL").len(), 1);
+        assert_eq!(points(&store, "MSFT").len(), 1);
         assert!(!store.contains_key("GOOG"));
+    }
+
+    #[test]
+    fn new_session_clears_old_points() {
+        let mut store = IntradaySeriesStore::new();
+        // Session day 1: timestamp in day 1
+        let day1 = 100_000_000i64; // some day
+        let day2 = day1 + 86_400_000; // next day
+        feed_intraday_point(&mut store, "AAPL", day1, 150.0);
+        assert_eq!(points(&store, "AAPL").len(), 1);
+        // Session day 2: should clear day 1
+        feed_intraday_point(&mut store, "AAPL", day2, 151.0);
+        let pts = points(&store, "AAPL");
+        assert_eq!(pts.len(), 1);
+        assert_eq!(pts[0].price, 151.0);
+    }
+
+    #[test]
+    fn stale_session_rejected() {
+        let mut store = IntradaySeriesStore::new();
+        let day1 = 200_000_000i64;
+        let day2 = day1 + 86_400_000;
+        // Feed day 2 first
+        feed_intraday_point(&mut store, "AAPL", day2, 151.0);
+        assert_eq!(points(&store, "AAPL").len(), 1);
+        // Stale day 1: should be rejected
+        feed_intraday_point(&mut store, "AAPL", day1, 150.0);
+        let pts = points(&store, "AAPL");
+        assert_eq!(pts.len(), 1);
+        assert_eq!(pts[0].price, 151.0);
     }
 
     #[test]

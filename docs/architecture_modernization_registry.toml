@@ -5,7 +5,7 @@ implementation_authorized = false
 ui_optimization_roadmap = "docs/tui_ui_optimization_roadmap.md"
 ui_optimization_phase = "Phase-070"
 ui_optimization_implementation_authorized = false
-oversized_module_count = 9
+oversized_module_count = 10
 known_scc_count = 0
 finalization_phase = 98
 feature_readiness_phase = 101
@@ -281,6 +281,21 @@ compatibility = "no behavioral change"
 rollback = "remove process_normalized_event and health instrumentation"
 focused_tests = ["app::runtime::pipeline::tests"]
 desired_outcome = "instrumented RS pipeline with production health counters"
+
+[[candidates]]
+order = 13
+wave = 5
+path = "src/tui/watchlist_charts/intraday_contract.rs"
+owner = "TUI application maintainers"
+responsibility = "intraday price point type, session-aware bounded store, presentation adapter, and diagnostics counters"
+extraction = "not planned — stable single module for point accumulation, adapter, and tests"
+target_modules = ["src/tui/watchlist_charts/intraday_contract.rs"]
+risk = "low"
+prerequisites = ["RS-UI-010 complete"]
+compatibility = "no compatibility impact — fully internal to TUI"
+rollback = "keep current location"
+focused_tests = ["intraday_contract_tests"]
+desired_outcome = "stable single-module intraday chart infrastructure"
 
 [[candidates]]
 order = 10

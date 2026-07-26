@@ -45,11 +45,21 @@ pub(crate) fn render_top4_chart_panel(frame: &mut Frame<'_>, app: &App, area: Re
                 let rs_series = build_rs_series(app, row_data);
                 render_chart(frame, theme, row_rects.rs_chart, &rs_series);
 
-                // Intraday chart: real data or placeholder
+                // Intraday: always query the data first, then decide how to display
+                let intraday_series = build_intraday_series(app, &row_data.security);
                 match display_mode {
-                    RowDisplayMode::Narrow => { /* skip */ }
+                    RowDisplayMode::Narrow => {
+                        // Narrow: show compact intraday status text in the info area
+                        // or directly below the symbol line
+                        render_intraday_compact_state(
+                            frame,
+                            theme,
+                            row_rects.info,
+                            &intraday_series,
+                            &row_data.symbol,
+                        );
+                    }
                     _ => {
-                        let intraday_series = build_intraday_series(app, &row_data.security);
                         render_chart(frame, theme, row_rects.intraday_chart, &intraday_series);
                     }
                 }
@@ -178,6 +188,34 @@ fn render_info_column(
         theme.text_style(TextRole::Symbol),
     )));
     frame.render_widget(paragraph, area);
+}
+
+/// Render a compact intraday state summary suitable for narrow layouts.
+/// Shows point count and status text when a full chart is not possible.
+fn render_intraday_compact_state(
+    frame: &mut Frame<'_>,
+    theme: &TuiTheme,
+    area: Rect,
+    series: &SeriesView,
+    symbol: &str,
+) {
+    if area.width < 5 || area.height < 1 {
+        return;
+    }
+    let text = match series.state {
+        SeriesState::Loading => format!("{}: 1 pt", symbol),
+        SeriesState::Ready => format!("{}: {} pts", symbol, series.points.len()),
+        SeriesState::Empty => String::new(),
+        SeriesState::Stale => format!("{}: stale", symbol),
+        SeriesState::Error => format!("{}: err", symbol),
+    };
+    if !text.is_empty() {
+        let paragraph = Paragraph::new(Line::from(Span::styled(
+            text,
+            theme.text_style(TextRole::Secondary),
+        )));
+        frame.render_widget(paragraph, area);
+    }
 }
 
 fn render_empty_slot(frame: &mut Frame<'_>, theme: &TuiTheme, area: Rect) {

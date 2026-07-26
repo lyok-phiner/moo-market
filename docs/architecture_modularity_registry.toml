@@ -119,8 +119,8 @@ allowed_cross_layer_exceptions = 3
 known_sccs = 0
 known_scc_members = []
 external_dependencies = 24
-oversized_production_files = 9
-change = "added watchlist_charts/layout.rs (407 lines) — pure geometry contract; UI-008 removed defunct Top30 action handlers; app_actions.rs dropped below 400 lines"
+oversized_production_files = 10
+change = "added watchlist_charts/layout.rs (407 lines) — pure geometry contract; UI-008 removed defunct Top30 action handlers; app_actions.rs dropped below 400 lines; intraday_contract.rs added as oversized module"
 rollback = "remove app_modal_routing.rs, unregister it, and restore its modal action arms to app_actions.rs"
 
 [phase_095_after]
@@ -233,6 +233,15 @@ baseline_lines = 510
 cap_lines = 550
 risk = "medium: core RS data path and session management"
 disposition = "stable; split only if RS and non-RS responsibilities diverge"
+
+[[oversized_modules]]
+path = "src/tui/watchlist_charts/intraday_contract.rs"
+owner = "TUI application maintainers"
+responsibility = "intraday price point type, session-aware bounded store, presentation adapter, and diagnostics counters"
+baseline_lines = 454
+cap_lines = 500
+risk = "low: pure data accumulation and adapter, no IPC, no RS"
+disposition = "stable; acceptable size for combined type definitions, store, adapter, diagnostics, and tests"
 
 [[duplicate_helpers]]
 name = "security display formatting"
