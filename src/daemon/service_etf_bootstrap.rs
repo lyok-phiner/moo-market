@@ -104,14 +104,18 @@ impl DaemonService {
         }
         let mut ordered: Vec<_> = unique.into_iter().collect();
         ordered.sort_by(|left, right| left.code.cmp(&right.code));
-        for security in &ordered {
-            self.ensure_symbol_feeds_for(
-                FeedLeaseOwner::EtfRemoteGroup,
-                security.clone(),
-                vec![MarketDataFeed::BasicQuote],
-            )
-            .await?;
-        }
+        let started = std::time::Instant::now();
+        tracing::info!(
+            benchmark_request_id = %started.elapsed().as_nanos(),
+            benchmark_count = ordered.len(),
+            "ETF_BENCHMARK_DIAG stage=request_created"
+        );
+        self.ensure_symbol_feeds_batch(
+            FeedLeaseOwner::EtfRemoteGroup,
+            ordered.clone(),
+            vec![MarketDataFeed::BasicQuote],
+        )
+        .await?;
         let failed = self.inner.lock().await.basic_quote_subscribe_failed.clone();
         let failures: Vec<_> = ordered
             .iter()

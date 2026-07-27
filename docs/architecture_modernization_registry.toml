@@ -313,7 +313,7 @@ focused_tests = ["startup_tests"]
 desired_outcome = "stable thin composition root"
 
 [[candidates]]
-order = 16
+order = 17
 wave = 5
 path = "src/tui/chart_graphics/runtime.rs"
 owner = "TUI application maintainers"

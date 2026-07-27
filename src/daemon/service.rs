@@ -1,3 +1,5 @@
+#[path = "service_benchmark_batch.rs"]
+mod service_benchmark_batch;
 #[path = "service_core.rs"]
 mod service_core;
 #[path = "service_drainers.rs"]
