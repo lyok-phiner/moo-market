@@ -347,13 +347,16 @@ fn render_graphics_chart(
 
     // Update the protocol
     if gs.update_protocol(cell_w, cell_h) {
-        tracing::info!(?symbol, points = points.len(), "INTRADAY_RENDER_GRAPHICS");
-        // Protocol created successfully but Image widget rendering requires
-        // ratatui 0.30+ for type compatibility. For now, fall through to
-        // Unicode renderer. The cache is populated for future use.
+        // Render using Image widget (ratatui-image 8.1.1 uses ratatui 0.29 types)
+        if let Some(protocol) = &gs.protocol {
+            let image = ratatui_image::Image::new(protocol);
+            frame.render_widget(image, area);
+            tracing::info!(?symbol, points = points.len(), "INTRADAY_RENDER_GRAPHICS");
+            return;
+        }
     }
 
-    // Fall back to Unicode renderer until ratatui is upgraded
+    // Fall back to Unicode renderer
     render_chart(frame, app.theme(), area, series);
 }
 
