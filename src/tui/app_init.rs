@@ -95,6 +95,9 @@ impl App {
             rs_runtime: RSPipelineRuntime::new(),
             intraday_store:
                 crate::tui::watchlist_charts::intraday_contract::IntradaySeriesStore::new(),
+            chart_graphics: std::cell::RefCell::new(
+                crate::tui::chart_graphics::state::GraphicsChartState::new(),
+            ),
             opend: OpenDLifecycle::new(),
             page: TuiPage::Dashboard,
             stock_detail: None,
