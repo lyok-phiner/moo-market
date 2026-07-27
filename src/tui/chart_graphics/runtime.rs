@@ -35,6 +35,7 @@ pub struct GraphicsRenderKey {
     pub cell_height: u16,
     pub pixel_width: u32,
     pub pixel_height: u32,
+    pub session_minutes: u16,
     pub theme_revision: u64,
 }
 
@@ -160,6 +161,7 @@ impl GraphicsRuntime {
         cell_height: u16,
         pixel_width: u32,
         pixel_height: u32,
+        session_minutes: u16,
     ) -> bool {
         if slot >= self.slots.len() {
             return false;
@@ -180,6 +182,7 @@ impl GraphicsRuntime {
             cell_height,
             pixel_width,
             pixel_height,
+            session_minutes,
             theme_revision: self.theme_revision,
         };
 
@@ -422,6 +425,7 @@ fn graphics_worker_loop(
             points: &request.points,
             pixel_width: key.pixel_width,
             pixel_height: key.pixel_height,
+            session_minutes: key.session_minutes,
             previous_close: request.previous_close,
             theme: &request.theme,
         };

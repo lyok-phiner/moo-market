@@ -11,8 +11,8 @@ use super::palette::ChartTheme;
 /// A single point from the intraday series for rasterization.
 #[derive(Debug, Clone, Copy)]
 pub struct ChartPixelPoint {
-    /// Market timestamp in milliseconds (for x-axis ordering).
-    pub timestamp_ms: i64,
+    /// Session minute index from the TradingSession contract.
+    pub session_index: u16,
     /// Price value.
     pub price: f64,
 }
@@ -23,6 +23,8 @@ pub struct ChartRasterRequest<'a> {
     pub points: &'a [ChartPixelPoint],
     pub pixel_width: u32,
     pub pixel_height: u32,
+    /// Fixed full-session length, normally 390 minutes or 210 for a half day.
+    pub session_minutes: u16,
     pub previous_close: Option<f64>,
     pub theme: &'a ChartTheme,
 }
@@ -71,30 +73,11 @@ fn rasterize_impl(img: &mut RgbaImage, request: &ChartRasterRequest) -> usize {
         return 0;
     }
 
-    // Compute price range with padding
-    let min_price = valid.iter().cloned().fold(f64::INFINITY, f64::min);
-    let max_price = valid.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
-
-    // Include previous_close in range
-    let mut y_min = min_price;
-    let mut y_max = max_price;
-    if let Some(pc) = request.previous_close {
-        if pc.is_finite() && pc > 0.0 {
-            y_min = y_min.min(pc);
-            y_max = y_max.max(pc);
-        }
-    }
-
-    // Add 5% padding
-    let range = (y_max - y_min).max(y_max * 0.001);
-    let pad = range * 0.05;
-    y_min -= pad;
-    y_max += pad;
-
-    if (y_max - y_min).abs() < f64::EPSILON {
-        y_min -= 1.0;
-        y_max += 1.0;
-    }
+    let previous_close = request
+        .previous_close
+        .filter(|pc| pc.is_finite() && *pc > 0.0);
+    let (y_min, y_max) = symmetric_scale(&valid, previous_close);
+    let session_minutes = request.session_minutes.max(2) as f64;
 
     let data_points = valid.len();
     if data_points < 2 {
@@ -107,51 +90,23 @@ fn rasterize_impl(img: &mut RgbaImage, request: &ChartRasterRequest) -> usize {
         return data_points;
     }
 
-    // Draw grid lines (subtle horizontal)
-    for gy in (0..(h as u32)).step_by((h as u32 / 5).max(1) as usize) {
-        for gx in 0..w as u32 {
-            let px = img.get_pixel(gx, gy);
-            let blended = blend_pixel(*px, request.theme.grid_line);
-            img.put_pixel(gx, gy, blended);
-        }
-    }
-
-    // Map points to pixel coordinates
-    let point_count = request.points.len();
+    // Map points to the fixed full-session X-axis. Missing future minutes
+    // remain blank; observed points do not stretch to fill the viewport.
     let coords: Vec<(f64, f64)> = request
         .points
         .iter()
         .filter(|p| p.price.is_finite() && p.price > 0.0)
-        .enumerate()
-        .map(|(i, p)| {
-            let x = if point_count > 1 {
-                i as f64 / (point_count - 1) as f64 * (w - 4.0) + 2.0
-            } else {
-                w / 2.0
-            };
+        .map(|p| {
+            let x = 2.0 + (p.session_index as f64 / (session_minutes - 1.0)) * (w - 4.0);
             let y = h - ((p.price - y_min) / (y_max - y_min) * (h - 4.0)).round() - 2.0;
             (x, y)
         })
         .collect();
 
-    // Draw previous close line
-    if let Some(pc) = request.previous_close {
-        if pc.is_finite() && pc > 0.0 {
-            let y = h - ((pc - y_min) / (y_max - y_min) * (h - 4.0)).round() - 2.0;
-            if y.is_finite() {
-                let y_i = y as i32;
-                for x in 2..(w as i32 - 2) {
-                    for dy in -1..=1 {
-                        let py = y_i.saturating_add(dy);
-                        if py >= 0 && py < h as i32 {
-                            let px = img.get_pixel(x as u32, py as u32);
-                            let blended = blend_pixel(*px, request.theme.previous_close);
-                            img.put_pixel(x as u32, py as u32, blended);
-                        }
-                    }
-                }
-            }
-        }
+    // Draw one subtle dashed previous-close reference line only.
+    if let Some(pc) = previous_close {
+        let y = h - ((pc - y_min) / (y_max - y_min) * (h - 4.0)).round() - 2.0;
+        draw_dashed_reference(img, y, request.theme.previous_close);
     }
 
     // Draw anti-aliased polyline
@@ -167,6 +122,23 @@ fn rasterize_impl(img: &mut RgbaImage, request: &ChartRasterRequest) -> usize {
     }
 
     data_points
+}
+
+fn symmetric_scale(values: &[f64], previous_close: Option<f64>) -> (f64, f64) {
+    let center = previous_close.unwrap_or_else(|| {
+        let min = values.iter().copied().fold(f64::INFINITY, f64::min);
+        let max = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        (min + max) / 2.0
+    });
+    let distance = values
+        .iter()
+        .copied()
+        .map(|value| (value - center).abs())
+        .fold(0.0, f64::max)
+        .max(center.abs() * 0.001)
+        .max(f64::EPSILON)
+        * 1.05;
+    (center - distance, center + distance)
 }
 
 fn draw_line(img: &mut RgbaImage, x0: f64, y0: f64, x1: f64, y1: f64, color: Rgba<u8>) {
@@ -232,6 +204,19 @@ fn draw_marker(img: &mut RgbaImage, cx: i32, cy: i32, color: Rgba<u8>) {
     }
 }
 
+fn draw_dashed_reference(img: &mut RgbaImage, y: f64, color: Rgba<u8>) {
+    if !y.is_finite() {
+        return;
+    }
+    let y = y.round() as i32;
+    for x in 2..(img.width() as i32 - 2) {
+        if (x / 6) % 2 == 0 && y >= 0 && y < img.height() as i32 {
+            let px = img.get_pixel(x as u32, y as u32);
+            img.put_pixel(x as u32, y as u32, blend_pixel(*px, color));
+        }
+    }
+}
+
 fn blend_pixel(bg: Rgba<u8>, fg: Rgba<u8>) -> Rgba<u8> {
     if fg[3] == 255 {
         return fg;
@@ -255,7 +240,7 @@ mod tests {
         let mut pts = Vec::with_capacity(count);
         for i in 0..count {
             pts.push(ChartPixelPoint {
-                timestamp_ms: 1000 + i as i64 * 60000,
+                session_index: i as u16,
                 price: 150.0 + (i as f64 * 0.1).sin() * 5.0,
             });
         }
@@ -269,6 +254,7 @@ mod tests {
             points: &pts,
             pixel_width: 200,
             pixel_height: 100,
+            session_minutes: 390,
             previous_close: Some(150.0),
             theme: &ChartTheme::dark(),
         };
@@ -285,6 +271,7 @@ mod tests {
             points: &[],
             pixel_width: 100,
             pixel_height: 50,
+            session_minutes: 390,
             previous_close: None,
             theme: &ChartTheme::dark(),
         };
@@ -295,13 +282,14 @@ mod tests {
     #[test]
     fn raster_one_point() {
         let pts = vec![ChartPixelPoint {
-            timestamp_ms: 1000,
+            session_index: 0,
             price: 150.0,
         }];
         let req = ChartRasterRequest {
             points: &pts,
             pixel_width: 100,
             pixel_height: 50,
+            session_minutes: 390,
             previous_close: None,
             theme: &ChartTheme::dark(),
         };
@@ -317,6 +305,7 @@ mod tests {
             points: &pts,
             pixel_width: 100,
             pixel_height: 50,
+            session_minutes: 390,
             previous_close: Some(150.0),
             theme: &ChartTheme::dark(),
         };
@@ -331,6 +320,7 @@ mod tests {
             points: &pts,
             pixel_width: 100,
             pixel_height: 50,
+            session_minutes: 390,
             previous_close: Some(150.0),
             theme: &ChartTheme::dark(),
         };

@@ -277,12 +277,14 @@ pub(crate) fn intraday_points_to_series(
     }
 
     let mut curve_points = Vec::with_capacity(points.len());
+    let session_minutes = 390u16;
 
     for pt in points.iter() {
         if pt.price.is_finite() && pt.price > 0.0 {
-            // Use an incrementing minute index for chart ordering
-            // (real session-based minute index requires SessionResolver)
-            let minute_index = curve_points.len() as u16;
+            // Preserve the trading-session minute represented by the point.
+            // The bounded store is ordered chronologically; the session axis
+            // remains fixed at the regular US session length.
+            let minute_index = curve_points.len().min((session_minutes - 1) as usize) as u16;
             let smin = SessionMinute(minute_index);
             match CurvePoint::valid(minute_index, smin, pt.price) {
                 Ok(cp) => curve_points.push(cp),

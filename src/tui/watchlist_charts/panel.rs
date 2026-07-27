@@ -323,7 +323,7 @@ fn render_graphics_chart(
         .iter()
         .filter(|p| p.status == crate::curve::model::CurvePointStatus::Valid)
         .map(|p| ChartPixelPoint {
-            timestamp_ms: p.session_index as i64 * 60000,
+            session_index: p.session_index,
             price: p.value.unwrap_or(0.0),
         })
         .collect();
@@ -368,6 +368,7 @@ fn render_graphics_chart(
         cell_h,
         pixel_width,
         pixel_height,
+        390,
     );
     tracing::info!(
         target: "intraday_diag",

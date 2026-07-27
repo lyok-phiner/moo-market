@@ -155,6 +155,7 @@ impl GraphicsChartState {
                 points,
                 pixel_width,
                 pixel_height,
+                session_minutes: 390,
                 previous_close,
                 theme,
             };
@@ -247,7 +248,7 @@ mod tests {
 
     fn make_point(ts: i64, price: f64) -> ChartPixelPoint {
         ChartPixelPoint {
-            timestamp_ms: ts,
+            session_index: (ts / 60_000).clamp(0, 389) as u16,
             price,
         }
     }

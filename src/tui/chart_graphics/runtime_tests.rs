@@ -11,7 +11,7 @@ mod tests {
     fn points() -> Vec<ChartPixelPoint> {
         (0..60)
             .map(|i| ChartPixelPoint {
-                timestamp_ms: 1_750_000_000_000 + i * 60_000,
+                session_index: i as u16,
                 price: 100.0 + i as f64 * 0.1,
             })
             .collect()
@@ -21,7 +21,7 @@ mod tests {
     fn worker_produces_ready_rgba_for_fixture_points() {
         let mut runtime = GraphicsRuntime::new();
         let points = points();
-        assert!(runtime.request_render(0, "FIXTURE", 1, &points, None, 20, 8, 440, 140));
+        assert!(runtime.request_render(0, "FIXTURE", 1, &points, None, 20, 8, 440, 140, 390));
         for _ in 0..100 {
             if runtime.poll_results() > 0 {
                 let (key, frame) = runtime.ready_frame(0).expect("ready frame");

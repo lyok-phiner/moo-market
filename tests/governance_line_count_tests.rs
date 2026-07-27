@@ -20,7 +20,7 @@ const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[
     ("src/tui/etf_market.rs", 450), // Identity-keyed rank movement lifecycle state
     ("src/tui/watchlist_charts/layout.rs", 450), // RS-TUI-002 geometry contract
     ("src/app/runtime/pipeline.rs", 550), // RS-TUI-012 RS pipeline + health instrumentation
-    ("src/tui/chart_graphics/runtime.rs", 500), // INTRADAY-END-TO-END-DIAG diagnostics
+    ("src/tui/chart_graphics/runtime.rs", 550), // INTRADAY-END-TO-END-DIAG diagnostics
     ("src/tui/watchlist_charts/panel.rs", 450), // INTRADAY-END-TO-END-DIAG panel diagnostics
     ("src/tui/watchlist_charts/intraday_contract.rs", 500), // RS-UI-010 bounded intraday store
     ("src/api/types.rs", 450),

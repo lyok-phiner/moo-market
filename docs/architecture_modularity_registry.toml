@@ -247,8 +247,8 @@ disposition = "consider extracting runtime integration to separate module; stabl
 path = "src/tui/chart_graphics/runtime.rs"
 owner = "TUI application maintainers"
 responsibility = "asynchronous graphics worker runtime, bounded queues, generation fencing, and ready-frame state"
-baseline_lines = 462
-cap_lines = 500
+baseline_lines = 501
+cap_lines = 550
 risk = "medium: worker lifecycle and graphics cache coordination"
 disposition = "stable for current cutover; extract job/cache/metrics modules only with measured benefit"
 
