@@ -218,14 +218,61 @@ impl DaemonService {
             }
         }
 
-        match self.client.get_timeline(security.clone()).await {
-            Ok(result) => {
+        // Step 1: Try GetRT
+        let rt_result = self.client.get_timeline(security.clone()).await;
+        let rt_ok_with_points = rt_result.as_ref().ok().map_or(false, |r| !r.points.is_empty());
+
+        let final_result = if rt_ok_with_points {
+            // GetRT returned usable data — use it directly
+            rt_result.ok()
+        } else {
+            // Step 2: GetRT empty or failed — fall back to GetKL K_1M
+            let failure_reason = match &rt_result {
+                Ok(_) => "empty",
+                Err(e) => {
+                    tracing::warn!(?security, error=%e, "GetRT failed");
+                    "error"
+                }
+            };
+            tracing::info!(
+                ?security,
+                reason = failure_reason,
+                "GetRT returned no usable data, falling back to GetKL K_1M"
+            );
+            // Ensure KL_1M subscription then call GetKL
+            self.ensure_kline_opend_subscription(security, crate::KlinePeriod::Min1).await;
+            self.client.get_candles(security.clone(), crate::KlinePeriod::Min1, 390).await.ok().map(|kl_result| {
+                let points: Vec<crate::TimelinePointView> = kl_result.candles.into_iter().map(|candle| {
+                    crate::TimelinePointView {
+                        time: candle.time,
+                        price: candle.close,
+                        volume: Some(candle.volume),
+                        avg_price: None,
+                    }
+                }).collect();
+                tracing::info!(
+                    ?security,
+                    bars = points.len(),
+                    first_time = %points.first().map(|p| &p.time).unwrap_or(&String::new()),
+                    last_time = %points.last().map(|p| &p.time).unwrap_or(&String::new()),
+                    "GetKL K_1M fallback succeeded"
+                );
+                crate::GetTimelineResult {
+                    security: security.clone(),
+                    points,
+                    update_time: None,
+                    freshness: None,
+                }
+            })
+        };
+
+        match final_result {
+            Some(result) => {
                 let mut inner = self.inner.lock().await;
                 let has_lease = inner
                     .feed_leases
                     .has_active_lease(&security, &MarketDataFeed::Timeline);
-                inner.timeline_cache.insert(result.security.clone(), result);
-                // Broadcast the initial snapshot to the TUI
+                inner.timeline_cache.insert(security.clone(), result);
                 if has_lease {
                     let tl_view = crate::daemon::view::timeline_view(
                         security.clone(),
@@ -237,11 +284,10 @@ impl DaemonService {
                         .send(crate::IpcEvent::TimelineViewUpdated(tl_view));
                 }
             }
-            Err(err) => {
+            None => {
                 tracing::warn!(
                     ?security,
-                    error = %err,
-                    "Timeline cache refresh failed during EnsureSymbolFeeds"
+                    "GetRT and GetKL fallback both failed"
                 );
             }
         }
