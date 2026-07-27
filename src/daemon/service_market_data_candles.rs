@@ -221,7 +221,21 @@ impl DaemonService {
         match self.client.get_timeline(security.clone()).await {
             Ok(result) => {
                 let mut inner = self.inner.lock().await;
+                let has_lease = inner
+                    .feed_leases
+                    .has_active_lease(&security, &MarketDataFeed::Timeline);
                 inner.timeline_cache.insert(result.security.clone(), result);
+                // Broadcast the initial snapshot to the TUI
+                if has_lease {
+                    let tl_view = crate::daemon::view::timeline_view(
+                        security.clone(),
+                        inner.timeline_cache.get(security),
+                        true,
+                    );
+                    let _ = inner
+                        .event_broadcast
+                        .send(crate::IpcEvent::TimelineViewUpdated(tl_view));
+                }
             }
             Err(err) => {
                 tracing::warn!(

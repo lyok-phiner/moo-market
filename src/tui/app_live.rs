@@ -201,6 +201,11 @@ impl App {
                 }
                 self.apply_symbol_view_update(&view)
             }
+            TuiLiveUpdate::Event(IpcEvent::TimelineViewUpdated(tl_view)) => {
+                // Feed timeline data into the intraday store
+                self.apply_timeline_view_update(&tl_view);
+                false
+            }
             TuiLiveUpdate::Event(_) => false,
             TuiLiveUpdate::Error(message) => self.set_live_update_error(message),
         }
@@ -241,6 +246,31 @@ impl App {
         current.change_percent = new_pct;
         current.live = new_live;
         changed
+    }
+
+    /// Apply a TimelineViewUpdate event to the intraday price series store.
+    /// Extracts timestamp and price from each timeline point and feeds it
+    /// into the bounded per-symbol intraday store.
+    fn apply_timeline_view_update(&mut self, tl_view: &crate::TimelineView) {
+        let symbol = crate::api::helpers::format_symbol(&tl_view.symbol);
+        for pt in &tl_view.items {
+            // Parse the time string into milliseconds
+            // TimelinePointView.time is a String like "2026-07-24 09:30:00"
+            let timestamp_ms = parse_timeline_timestamp(&pt.time);
+            let Some(ts) = timestamp_ms else { continue };
+            let Some(price) = pt.price.parse::<f64>().ok() else {
+                continue;
+            };
+            if !price.is_finite() || price <= 0.0 {
+                continue;
+            }
+            crate::tui::watchlist_charts::intraday_contract::feed_intraday_point(
+                &mut self.intraday_store,
+                &symbol,
+                ts,
+                price,
+            );
+        }
     }
 
     fn apply_symbol_view_update(&mut self, view: &crate::SymbolView) -> bool {
@@ -293,6 +323,57 @@ impl App {
         }
         row_changed || model.details[index] != before_detail
     }
+}
+
+/// Parse a timeline timestamp into milliseconds since Unix epoch.
+/// Supports "YYYY-MM-DD HH:MM:SS" format and integer epoch milliseconds.
+fn parse_timeline_timestamp(timestamp: &str) -> Option<i64> {
+    if timestamp.is_empty() {
+        return None;
+    }
+    // Try integer milliseconds first (epoch timestamp)
+    if let Ok(ms) = timestamp.parse::<i64>() {
+        return Some(ms);
+    }
+    // Parse "YYYY-MM-DD HH:MM:SS" format
+    // Expected length: "2026-07-24 09:30:00" = 19 chars
+    if timestamp.len() >= 19
+        && timestamp.as_bytes().get(4) == Some(&b'-')
+        && timestamp.as_bytes().get(7) == Some(&b'-')
+        && timestamp.as_bytes().get(10) == Some(&b' ')
+        && timestamp.as_bytes().get(13) == Some(&b':')
+        && timestamp.as_bytes().get(16) == Some(&b':')
+    {
+        let year = timestamp[0..4].parse::<i64>().ok()?;
+        let month = timestamp[5..7].parse::<u32>().ok()?;
+        let day = timestamp[8..10].parse::<u32>().ok()?;
+        let hour = timestamp[11..13].parse::<u32>().ok()?;
+        let min = timestamp[14..16].parse::<u32>().ok()?;
+        let sec = timestamp[17..19].parse::<u32>().ok()?;
+        // Days from Unix epoch (1970-01-01) to given date
+        // Using a simplified days-from-epoch calculation
+        let days_from_epoch = days_before_year(year) + day_of_year(year, month, day) - 1;
+        let unix_secs =
+            days_from_epoch as i64 * 86400 + hour as i64 * 3600 + min as i64 * 60 + sec as i64;
+        return Some(unix_secs * 1000);
+    }
+    None
+}
+
+fn is_leap(year: i64) -> bool {
+    (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)
+}
+
+fn days_before_year(year: i64) -> i64 {
+    let y = year - 1;
+    y * 365 + y / 4 - y / 100 + y / 400
+}
+
+fn day_of_year(year: i64, month: u32, day: u32) -> i64 {
+    let days_in_months = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365];
+    let base = days_in_months[(month - 1) as usize];
+    let leap_extra = if month > 2 && is_leap(year) { 1 } else { 0 };
+    base as i64 + leap_extra + day as i64
 }
 
 fn securities_from_details(details: &[SelectedSymbolDetail]) -> Vec<Security> {

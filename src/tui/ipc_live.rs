@@ -171,10 +171,11 @@ async fn live_watchlist_update_loop(
         if stop.load(Ordering::Relaxed) {
             return Ok(());
         }
+        // Request both BasicQuote and Timeline feeds for chart rendering
         write_request(
             &mut writer,
             &codec,
-            build_ensure_basic_quote_request(security, index),
+            build_ensure_chart_feeds_request(security, index),
         )
         .await?;
         if let Some(view) = expect_symbol_feeds_ack(&mut reader, &codec).await? {
@@ -306,5 +307,15 @@ pub fn build_ensure_basic_quote_request(security: Security, index: usize) -> Ipc
         request_id: Some(REQUEST_ID_ENSURE_BASE + index as u64),
         symbol: security,
         feeds: vec![MarketDataFeed::BasicQuote],
+    }
+}
+
+/// Build an EnsureSymbolFeeds request that includes both BasicQuote and Timeline feeds.
+/// Timeline is required for intraday chart rendering.
+pub fn build_ensure_chart_feeds_request(security: Security, index: usize) -> IpcRequest {
+    IpcRequest::EnsureSymbolFeeds {
+        request_id: Some(REQUEST_ID_ENSURE_BASE + index as u64),
+        symbol: security,
+        feeds: vec![MarketDataFeed::BasicQuote, MarketDataFeed::Timeline],
     }
 }
