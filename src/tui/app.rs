@@ -277,7 +277,7 @@ impl App {
             // When using fallback, track minute changes relative to first event
             static FIRST_FALLBACK_MINUTE: std::sync::atomic::AtomicI64 =
                 std::sync::atomic::AtomicI64::new(-1);
-            let this_min = (raw_ms / 60_000) as i64;
+            let this_min = raw_ms / 60_000;
             let prev = FIRST_FALLBACK_MINUTE.swap(this_min, std::sync::atomic::Ordering::Relaxed);
             if prev >= 0 && prev != this_min {
                 self.rs_runtime.health.ts_distinct_minutes += 1;

@@ -220,7 +220,10 @@ impl DaemonService {
 
         // Step 1: Try GetRT
         let rt_result = self.client.get_timeline(security.clone()).await;
-        let rt_ok_with_points = rt_result.as_ref().ok().map_or(false, |r| !r.points.is_empty());
+        let rt_ok_with_points = rt_result
+            .as_ref()
+            .ok()
+            .is_some_and(|r| !r.points.is_empty());
 
         let final_result = if rt_ok_with_points {
             // GetRT returned usable data — use it directly
@@ -240,30 +243,37 @@ impl DaemonService {
                 "GetRT returned no usable data, falling back to GetKL K_1M"
             );
             // Ensure KL_1M subscription then call GetKL
-            self.ensure_kline_opend_subscription(security, crate::KlinePeriod::Min1).await;
-            self.client.get_candles(security.clone(), crate::KlinePeriod::Min1, 390).await.ok().map(|kl_result| {
-                let points: Vec<crate::TimelinePointView> = kl_result.candles.into_iter().map(|candle| {
-                    crate::TimelinePointView {
-                        time: candle.time,
-                        price: candle.close,
-                        volume: Some(candle.volume),
-                        avg_price: None,
+            self.ensure_kline_opend_subscription(security, crate::KlinePeriod::Min1)
+                .await;
+            self.client
+                .get_candles(security.clone(), crate::KlinePeriod::Min1, 390)
+                .await
+                .ok()
+                .map(|kl_result| {
+                    let points: Vec<crate::TimelinePointView> = kl_result
+                        .candles
+                        .into_iter()
+                        .map(|candle| crate::TimelinePointView {
+                            time: candle.time,
+                            price: candle.close,
+                            volume: Some(candle.volume),
+                            avg_price: None,
+                        })
+                        .collect();
+                    tracing::info!(
+                        ?security,
+                        bars = points.len(),
+                        first_time = %points.first().map(|p| &p.time).unwrap_or(&String::new()),
+                        last_time = %points.last().map(|p| &p.time).unwrap_or(&String::new()),
+                        "GetKL K_1M fallback succeeded"
+                    );
+                    crate::GetTimelineResult {
+                        security: security.clone(),
+                        points,
+                        update_time: None,
+                        freshness: None,
                     }
-                }).collect();
-                tracing::info!(
-                    ?security,
-                    bars = points.len(),
-                    first_time = %points.first().map(|p| &p.time).unwrap_or(&String::new()),
-                    last_time = %points.last().map(|p| &p.time).unwrap_or(&String::new()),
-                    "GetKL K_1M fallback succeeded"
-                );
-                crate::GetTimelineResult {
-                    security: security.clone(),
-                    points,
-                    update_time: None,
-                    freshness: None,
-                }
-            })
+                })
         };
 
         match final_result {
@@ -271,7 +281,7 @@ impl DaemonService {
                 let mut inner = self.inner.lock().await;
                 let has_lease = inner
                     .feed_leases
-                    .has_active_lease(&security, &MarketDataFeed::Timeline);
+                    .has_active_lease(security, &MarketDataFeed::Timeline);
                 let pt_count = result.points.len();
                 inner.timeline_cache.insert(security.clone(), result);
                 tracing::info!(
@@ -298,10 +308,7 @@ impl DaemonService {
                 }
             }
             None => {
-                tracing::warn!(
-                    ?security,
-                    "GetRT and GetKL fallback both failed"
-                );
+                tracing::warn!(?security, "GetRT and GetKL fallback both failed");
             }
         }
     }

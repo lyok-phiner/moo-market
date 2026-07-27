@@ -363,8 +363,7 @@ fn parse_timeline_timestamp(timestamp: &str) -> Option<i64> {
         // Days from Unix epoch (1970-01-01) to given date
         // Using a simplified days-from-epoch calculation
         let days_from_epoch = days_before_year(year) + day_of_year(year, month, day) - 1;
-        let unix_secs =
-            days_from_epoch as i64 * 86400 + hour as i64 * 3600 + min as i64 * 60 + sec as i64;
+        let unix_secs = days_from_epoch * 86400 + hour as i64 * 3600 + min as i64 * 60 + sec as i64;
         return Some(unix_secs * 1000);
     }
     None
