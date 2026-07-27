@@ -239,6 +239,23 @@ pub fn log_intraday_store_state(store: &IntradaySeriesStore, symbol: &str) {
 // Adapter — IntradayPricePoint → SeriesView
 // ──────────────────────────────────────────────
 
+/// Create a deterministic development fixture using the production SeriesView adapter.
+/// Enabled only by `MOO_INTRADAY_FIXTURE=1`; it does not bypass the graphics runtime.
+pub(crate) fn fixture_intraday_series(symbol: &str) -> SeriesView {
+    let base = 100.0;
+    let points: Vec<IntradayPricePoint> = (0..60)
+        .map(|index| {
+            let wave = ((index as f64) * 0.35).sin() * 2.0;
+            let slope = index as f64 * 0.08;
+            IntradayPricePoint {
+                timestamp_ms: 1_750_000_000_000 + index * 60_000,
+                price: base + slope + wave,
+            }
+        })
+        .collect();
+    intraday_points_to_series(&points.into_iter().collect(), symbol)
+}
+
 /// Convert accumulated intraday price points into a renderer-facing SeriesView.
 ///
 /// # Contract

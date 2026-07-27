@@ -259,17 +259,29 @@ impl App {
     /// into the bounded per-symbol intraday store.
     fn apply_timeline_view_update(&mut self, tl_view: &crate::TimelineView) {
         let symbol = crate::api::helpers::format_symbol(&tl_view.symbol);
+        let before = self
+            .intraday_store
+            .get(&symbol)
+            .map_or(0, |s| s.points.len());
+        let mut accepted = 0usize;
+        let mut rejected = 0usize;
         for pt in &tl_view.items {
             // Parse the time string into milliseconds
             // TimelinePointView.time is a String like "2026-07-24 09:30:00"
             let timestamp_ms = parse_timeline_timestamp(&pt.time);
-            let Some(ts) = timestamp_ms else { continue };
+            let Some(ts) = timestamp_ms else {
+                rejected += 1;
+                continue;
+            };
             let Some(price) = pt.price.parse::<f64>().ok() else {
+                rejected += 1;
                 continue;
             };
             if !price.is_finite() || price <= 0.0 {
+                rejected += 1;
                 continue;
             }
+            accepted += 1;
             crate::tui::watchlist_charts::intraday_contract::feed_intraday_point(
                 &mut self.intraday_store,
                 &symbol,
@@ -277,6 +289,19 @@ impl App {
                 price,
             );
         }
+        let after = self
+            .intraday_store
+            .get(&symbol)
+            .map_or(0, |s| s.points.len());
+        tracing::info!(
+            symbol = %symbol,
+            input_count = tl_view.items.len(),
+            accepted_count = accepted,
+            rejected_count = rejected,
+            store_count_before = before,
+            store_count_after = after,
+            "INTRADAY_DIAG stage=store_updated"
+        );
         crate::tui::watchlist_charts::intraday_contract::log_intraday_store_state(
             &self.intraday_store,
             &symbol,

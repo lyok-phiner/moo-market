@@ -126,7 +126,8 @@ impl GraphicsRuntime {
             stop,
             worker_handle,
             slots: (0..4).map(|_| SlotState::new()).collect(),
-            last_request_time: Instant::now(),
+            // Permit the first request immediately; subsequent requests are rate-limited.
+            last_request_time: Instant::now() - GRAPHICS_MIN_INTERVAL,
             picker: None,
             theme_revision: 0,
             protocol_create_count: 0,
@@ -235,7 +236,10 @@ impl GraphicsRuntime {
 
         // Non-blocking send; a full queue is reported without blocking the UI.
         match self.request_tx.try_send(request) {
-            Ok(()) => true,
+            Ok(()) => {
+                tracing::info!(slot, symbol, "GRAPHICS_DIAG stage=request_enqueued");
+                true
+            }
             Err(mpsc::TrySendError::Full(_)) | Err(mpsc::TrySendError::Disconnected(_)) => {
                 state.pending_key = None;
                 self.requests_dropped = self.requests_dropped.saturating_add(1);
@@ -350,6 +354,13 @@ impl GraphicsRuntime {
         self.slots.get(slot)
     }
 
+    /// Return the current generation for one slot.
+    pub fn current_generation(&self, slot: usize) -> GraphicsGeneration {
+        self.slots
+            .get(slot)
+            .map_or(GraphicsGeneration(0), |state| state.generation)
+    }
+
     /// Return protocol and queue counters for diagnostics.
     pub fn metrics(&self) -> (u64, u64, u64) {
         (
@@ -385,6 +396,7 @@ fn graphics_worker_loop(
     res_tx: mpsc::SyncSender<GraphicsResult>,
     stop: Arc<AtomicBool>,
 ) {
+    tracing::info!("GRAPHICS_DIAG stage=worker_start");
     while !stop.load(Ordering::Relaxed) {
         let request = match req_rx.recv_timeout(Duration::from_millis(100)) {
             Ok(r) => r,
@@ -394,6 +406,7 @@ fn graphics_worker_loop(
 
         let start = Instant::now();
         let key = request.key.clone();
+        tracing::info!(slot = key.slot, symbol = %key.symbol, "GRAPHICS_DIAG stage=worker_start_job");
         let gen = request.generation;
 
         let raster_req = ChartRasterRequest {
@@ -406,6 +419,23 @@ fn graphics_worker_loop(
 
         let result = rasterize_chart(&raster_req);
         let elapsed = start.elapsed().as_micros() as u64;
+
+        if std::env::var("MOO_INTRADAY_DIAG_PNG").as_deref() == Ok("1") {
+            let safe_symbol = key.symbol.replace(['.', '/', '\\'], "_");
+            let path = format!("/tmp/moo-intraday-diag-{safe_symbol}.png");
+            if let Err(error) = result.rgba.save(&path) {
+                tracing::warn!(?key.symbol, %error, "INTRADAY_DIAG stage=rgba_save result=error");
+            } else {
+                let non_transparent = result.rgba.pixels().filter(|pixel| pixel[3] > 0).count();
+                tracing::info!(
+                    ?key.symbol,
+                    path = %path,
+                    total_pixels = result.rgba.width() * result.rgba.height(),
+                    non_transparent_pixels = non_transparent,
+                    "INTRADAY_DIAG stage=rgba_ready"
+                );
+            }
+        }
 
         tracing::info!(
             slot = key.slot,

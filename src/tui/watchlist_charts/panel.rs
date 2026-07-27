@@ -104,6 +104,9 @@ fn build_rs_series(
 /// Extract intraday price series for one symbol from App's intraday store.
 fn build_intraday_series(app: &App, security: &crate::Security) -> SeriesView {
     let sym_str = format_symbol(security);
+    if std::env::var("MOO_INTRADAY_FIXTURE").as_deref() == Ok("1") {
+        return crate::tui::watchlist_charts::intraday_contract::fixture_intraday_series(&sym_str);
+    }
     match app.intraday_series(&sym_str) {
         Some(points) => crate::tui::watchlist_charts::intraday_contract::intraday_points_to_series(
             points, &sym_str,
@@ -277,6 +280,14 @@ fn render_intraday_chart(
     }
     let mode = determine_intraday_mode(app, series);
     tracing::info!(
+        target: "intraday_diag",
+        symbol = %symbol,
+        series_state = ?series.state,
+        area_width = area.width,
+        area_height = area.height,
+        "PANEL_DIAG"
+    );
+    tracing::info!(
         ?symbol,
         ?mode,
         points = series.points.len(),
@@ -334,9 +345,20 @@ fn render_graphics_chart(
     let pixel_width = cell_w as u32 * font_w as u32;
     let pixel_height = cell_h as u32 * font_h as u32;
     let revision = crate::tui::chart_graphics::state::current_series_revision();
+    tracing::info!(
+        target: "intraday_diag",
+        slot,
+        symbol = %symbol,
+        generation = app.graphics_runtime.borrow().current_generation(slot).0,
+        series_revision = revision,
+        point_count = points.len(),
+        pixel_width,
+        pixel_height,
+        "GRAPHICS_DIAG stage=request"
+    );
 
     let mut runtime = app.graphics_runtime.borrow_mut();
-    let _ = runtime.request_render(
+    let enqueued = runtime.request_render(
         slot,
         symbol,
         revision,
@@ -346,6 +368,13 @@ fn render_graphics_chart(
         cell_h,
         pixel_width,
         pixel_height,
+    );
+    tracing::info!(
+        target: "intraday_diag",
+        slot,
+        symbol = %symbol,
+        enqueued,
+        "GRAPHICS_DIAG stage=request_result"
     );
     let Some(state) = runtime.slot_state(slot) else {
         render_label_with_theme(frame, app.theme(), area, "loading..", StatusRole::Pending);

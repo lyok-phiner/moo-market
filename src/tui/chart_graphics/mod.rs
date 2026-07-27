@@ -8,6 +8,8 @@ pub mod backend;
 pub mod palette;
 pub mod rasterizer;
 pub mod runtime;
+#[cfg(test)]
+mod runtime_tests;
 pub mod state;
 
 pub use backend::{probe_backend, ChartGraphicsBackend};
