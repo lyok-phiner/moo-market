@@ -7,7 +7,7 @@ allowed_cross_layer_exceptions = 1
 known_sccs = 0
 known_scc_members = []
 external_dependencies = 24
-oversized_production_files = 11
+oversized_production_files = 12
 change = "completed architecture convergence: daemon status and IPC event DTOs now have lower-layer ownership and the historical SCC is removed"
 rollback = "restore the prior daemon/IPC DTO ownership and dependency registry entries"
 
@@ -119,7 +119,7 @@ allowed_cross_layer_exceptions = 3
 known_sccs = 0
 known_scc_members = []
 external_dependencies = 27
-oversized_production_files = 11
+oversized_production_files = 12
 change = "added watchlist_charts/layout.rs (407 lines) — pure geometry contract; UI-008 removed defunct Top30 action handlers; app_actions.rs dropped below 400 lines; intraday_contract.rs added as oversized module; moo-tui.rs added as oversized module; added ratatui-image and image for Kitty pixel chart"
 rollback = "remove app_modal_routing.rs, unregister it, and restore its modal action arms to app_actions.rs"
 
@@ -233,6 +233,15 @@ baseline_lines = 510
 cap_lines = 550
 risk = "medium: core RS data path and session management"
 disposition = "stable; split only if RS and non-RS responsibilities diverge"
+
+[[oversized_modules]]
+path = "src/tui/watchlist_charts/panel.rs"
+owner = "TUI application maintainers"
+responsibility = "production Top4 chart panel, render dispatcher, graphics chart integration, and compact state"
+baseline_lines = 409
+cap_lines = 450
+risk = "medium: render dispatch and graphics integration; graphics/runtime separation can reduce size"
+disposition = "consider extracting runtime integration to separate module; stable for current scope"
 
 [[oversized_modules]]
 path = "src/tui/watchlist_charts/intraday_contract.rs"

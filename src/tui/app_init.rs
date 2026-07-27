@@ -98,6 +98,9 @@ impl App {
             chart_graphics: std::cell::RefCell::new(
                 crate::tui::chart_graphics::state::GraphicsChartState::new(),
             ),
+            graphics_runtime: std::cell::RefCell::new(
+                crate::tui::chart_graphics::runtime::GraphicsRuntime::new(),
+            ),
             opend: OpenDLifecycle::new(),
             page: TuiPage::Dashboard,
             stock_detail: None,

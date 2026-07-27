@@ -150,6 +150,9 @@ pub struct App {
     pub intraday_store: crate::tui::watchlist_charts::intraday_contract::IntradaySeriesStore,
     /// Kitty pixel chart graphics state (interior mutability for &App render path)
     pub chart_graphics: std::cell::RefCell<crate::tui::chart_graphics::state::GraphicsChartState>,
+    /// Async graphics runtime for offloaded rasterize/protocol (worker thread + cache).
+    pub graphics_runtime:
+        std::cell::RefCell<crate::tui::chart_graphics::runtime::GraphicsRuntime>,
     /// OpenD connection lifecycle (connection + adapter + normalizer)
     pub opend: OpenDLifecycle,
     pub page: TuiPage,

@@ -7,7 +7,9 @@
 pub mod backend;
 pub mod palette;
 pub mod rasterizer;
+pub mod runtime;
 pub mod state;
 
 pub use backend::{probe_backend, ChartGraphicsBackend};
+pub use runtime::GraphicsRuntime;
 pub use state::GraphicsChartState;

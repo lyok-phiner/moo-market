@@ -5,7 +5,7 @@ implementation_authorized = false
 ui_optimization_roadmap = "docs/tui_ui_optimization_roadmap.md"
 ui_optimization_phase = "Phase-070"
 ui_optimization_implementation_authorized = false
-oversized_module_count = 11
+oversized_module_count = 12
 known_scc_count = 0
 finalization_phase = 98
 feature_readiness_phase = 101
@@ -311,6 +311,21 @@ compatibility = "no compatibility impact — fully internal"
 rollback = "keep current location"
 focused_tests = ["startup_tests"]
 desired_outcome = "stable thin composition root"
+
+[[candidates]]
+order = 15
+wave = 5
+path = "src/tui/watchlist_charts/panel.rs"
+owner = "TUI application maintainers"
+responsibility = "production Top4 chart panel with render dispatch and graphics integration"
+extraction = "not planned — render dispatch and graphics integration stable at current size"
+target_modules = ["src/tui/watchlist_charts/panel.rs"]
+risk = "low"
+prerequisites = ["GRAPHICS-RUNTIME-001 complete"]
+compatibility = "no compatibility impact"
+rollback = "keep current location"
+focused_tests = ["panel_render_tests"]
+desired_outcome = "stable sized panel module"
 
 [[candidates]]
 order = 10
