@@ -346,6 +346,12 @@ fn render_graphics_chart(
     let pixel_height = cell_h as u32 * font_h as u32;
     let revision = crate::tui::chart_graphics::state::current_series_revision();
     tracing::info!(
+        symbol = %symbol,
+        point_count = points.len(),
+        series_revision = revision,
+        "REFRESH_DIAG stage=series_rebuilt"
+    );
+    tracing::info!(
         target: "intraday_diag",
         slot,
         symbol = %symbol,
@@ -369,6 +375,9 @@ fn render_graphics_chart(
         pixel_width,
         pixel_height,
         390,
+        series.metadata.session_date.year as i64 * 10_000
+            + series.metadata.session_date.month as i64 * 100
+            + series.metadata.session_date.day as i64,
     );
     tracing::info!(
         target: "intraday_diag",

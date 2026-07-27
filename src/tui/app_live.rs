@@ -282,11 +282,30 @@ impl App {
                 continue;
             }
             accepted += 1;
-            crate::tui::watchlist_charts::intraday_contract::feed_intraday_point(
-                &mut self.intraday_store,
-                &symbol,
-                ts,
-                price,
+            let day_ts = (ts / 86_400_000) * 86_400_000;
+            let minute_of_day = ts.div_euclid(60_000).rem_euclid(1_440);
+            let Some(session_index) = minute_of_day
+                .checked_sub(570)
+                .filter(|index| *index < 390)
+                .map(|index| index as u16)
+            else {
+                rejected += 1;
+                continue;
+            };
+            let changed =
+                crate::tui::watchlist_charts::intraday_contract::feed_intraday_point_at_session(
+                    &mut self.intraday_store,
+                    &symbol,
+                    ts,
+                    day_ts,
+                    session_index,
+                    price,
+                );
+            tracing::info!(
+                symbol = %symbol,
+                session_index,
+                changed,
+                "REFRESH_DIAG stage=store_upsert"
             );
         }
         let after = self

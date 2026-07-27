@@ -22,7 +22,7 @@ const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[
     ("src/app/runtime/pipeline.rs", 550), // RS-TUI-012 RS pipeline + health instrumentation
     ("src/tui/chart_graphics/runtime.rs", 550), // INTRADAY-END-TO-END-DIAG diagnostics
     ("src/tui/watchlist_charts/panel.rs", 450), // INTRADAY-END-TO-END-DIAG panel diagnostics
-    ("src/tui/watchlist_charts/intraday_contract.rs", 500), // RS-UI-010 bounded intraday store
+    ("src/tui/watchlist_charts/intraday_contract.rs", 550), // INTRADAY-SESSION-REFRESH-FIX session mapping
     ("src/api/types.rs", 450),
 ];
 

@@ -36,6 +36,7 @@ pub struct GraphicsRenderKey {
     pub pixel_width: u32,
     pub pixel_height: u32,
     pub session_minutes: u16,
+    pub session_date: i64,
     pub theme_revision: u64,
 }
 
@@ -162,6 +163,7 @@ impl GraphicsRuntime {
         pixel_width: u32,
         pixel_height: u32,
         session_minutes: u16,
+        session_date: i64,
     ) -> bool {
         if slot >= self.slots.len() {
             return false;
@@ -183,6 +185,7 @@ impl GraphicsRuntime {
             pixel_width,
             pixel_height,
             session_minutes,
+            session_date,
             theme_revision: self.theme_revision,
         };
 

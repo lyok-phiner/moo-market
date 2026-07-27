@@ -21,7 +21,9 @@ mod tests {
     fn worker_produces_ready_rgba_for_fixture_points() {
         let mut runtime = GraphicsRuntime::new();
         let points = points();
-        assert!(runtime.request_render(0, "FIXTURE", 1, &points, None, 20, 8, 440, 140, 390));
+        assert!(
+            runtime.request_render(0, "FIXTURE", 1, &points, None, 20, 8, 440, 140, 390, 20260726)
+        );
         for _ in 0..100 {
             if runtime.poll_results() > 0 {
                 let (key, frame) = runtime.ready_frame(0).expect("ready frame");

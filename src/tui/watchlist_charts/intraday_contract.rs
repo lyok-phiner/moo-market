@@ -87,6 +87,8 @@ pub fn emit_intraday_diagnostics_snapshot() {
 pub struct IntradayPricePoint {
     /// Market timestamp in milliseconds since Unix epoch.
     pub timestamp_ms: i64,
+    /// Trading-session minute index (09:30 regular US open = 0).
+    pub session_index: u16,
     /// Last price at this timestamp.
     pub price: f64,
 }
@@ -147,74 +149,80 @@ pub fn feed_intraday_point(
     timestamp_ms: i64,
     price: f64,
 ) {
-    INTRADAY_EVENTS_RECEIVED.fetch_add(1, Ordering::Relaxed);
+    let day_ts = timestamp_ms.div_euclid(86_400_000) * 86_400_000;
+    let session_index = session_minute_index(timestamp_ms).unwrap_or(0);
+    let _ =
+        feed_intraday_point_at_session(store, symbol, timestamp_ms, day_ts, session_index, price);
+}
 
+fn session_minute_index(timestamp_ms: i64) -> Option<u16> {
+    timestamp_ms
+        .div_euclid(60_000)
+        .rem_euclid(1_440)
+        .checked_sub(570)
+        .filter(|index| *index < 390)
+        .map(|index| index as u16)
+}
+
+pub fn feed_intraday_point_at_session(
+    store: &mut IntradaySeriesStore,
+    symbol: &str,
+    timestamp_ms: i64,
+    session_day_ts: i64,
+    session_index: u16,
+    price: f64,
+) -> bool {
+    INTRADAY_EVENTS_RECEIVED.fetch_add(1, Ordering::Relaxed);
     if !price.is_finite() || price <= 0.0 {
         INTRADAY_POINTS_REJECTED.fetch_add(1, Ordering::Relaxed);
-        return;
+        return false;
     }
 
-    // Ensure a series exists, handling session transitions
     let is_new_symbol = !store.contains_key(symbol);
     let series = store.entry(symbol.to_string()).or_insert_with(|| {
         INTRADAY_DISTINCT_SYMBOLS.fetch_add(1, Ordering::Relaxed);
-        IntradaySeries::new(timestamp_ms)
+        IntradaySeries::new(session_day_ts)
     });
-
     if !is_new_symbol {
-        // Session transition: newer session clears old data
         if series.is_newer_session(timestamp_ms) {
             INTRADAY_SESSION_RESETS.fetch_add(1, Ordering::Relaxed);
-            *series = IntradaySeries::new(timestamp_ms);
+            *series = IntradaySeries::new(session_day_ts);
         } else if !series.is_same_session(timestamp_ms) {
-            // Stale (older) session — reject
             INTRADAY_STALE_SESSION_REJECTIONS.fetch_add(1, Ordering::Relaxed);
-            return;
+            return false;
         }
     }
 
     let points = &mut series.points;
-
-    // Check for duplicate timestamp at the end (most common case)
-    if let Some(last) = points.back() {
-        if last.timestamp_ms == timestamp_ms {
-            // Replace latest value for the same timestamp
-            points.back_mut().unwrap().price = price;
-            return;
+    if let Some(index) = points
+        .iter()
+        .position(|point| point.timestamp_ms == timestamp_ms)
+    {
+        if points[index].price == price && points[index].session_index == session_index {
+            return false;
         }
+        points[index].price = price;
+        points[index].session_index = session_index;
+        INTRADAY_POINTS_REPLACED.fetch_add(1, Ordering::Relaxed);
+        crate::tui::chart_graphics::state::bump_series_revision();
+        return true;
     }
 
-    // Insert in sorted order (handles out-of-order arrivals)
-    let pos = points.binary_search_by(|p| {
-        p.timestamp_ms.cmp(&timestamp_ms).then(
-            p.price
-                .partial_cmp(&price)
-                .unwrap_or(std::cmp::Ordering::Equal),
-        )
-    });
-    match pos {
-        Ok(idx) => {
-            // Replace value at the same timestamp (deeper in deque)
-            points[idx].price = price;
-            INTRADAY_POINTS_REPLACED.fetch_add(1, Ordering::Relaxed);
-        }
-        Err(idx) => {
-            // Insert at sorted position
-            points.insert(
-                idx,
-                IntradayPricePoint {
-                    timestamp_ms,
-                    price,
-                },
-            );
-            INTRADAY_POINTS_ACCEPTED.fetch_add(1, Ordering::Relaxed);
-        }
-    }
-
-    // Enforce bound: remove oldest entries
+    let index = points.partition_point(|point| point.timestamp_ms < timestamp_ms);
+    points.insert(
+        index,
+        IntradayPricePoint {
+            timestamp_ms,
+            session_index,
+            price,
+        },
+    );
+    INTRADAY_POINTS_ACCEPTED.fetch_add(1, Ordering::Relaxed);
+    crate::tui::chart_graphics::state::bump_series_revision();
     while points.len() > MAX_INTRADAY_POINTS {
         points.pop_front();
     }
+    true
 }
 
 /// Log intraday store state for a given symbol.
@@ -249,6 +257,7 @@ pub(crate) fn fixture_intraday_series(symbol: &str) -> SeriesView {
             let slope = index as f64 * 0.08;
             IntradayPricePoint {
                 timestamp_ms: 1_750_000_000_000 + index * 60_000,
+                session_index: index as u16,
                 price: base + slope + wave,
             }
         })
@@ -281,10 +290,12 @@ pub(crate) fn intraday_points_to_series(
 
     for pt in points.iter() {
         if pt.price.is_finite() && pt.price > 0.0 {
-            // Preserve the trading-session minute represented by the point.
-            // The bounded store is ordered chronologically; the session axis
-            // remains fixed at the regular US session length.
-            let minute_index = curve_points.len().min((session_minutes - 1) as usize) as u16;
+            // Derive the session position from market timestamp, not arrival
+            // order. OpenD timeline strings are market-local timestamps.
+            let minute_index = pt.session_index;
+            if minute_index >= session_minutes {
+                continue;
+            }
             let smin = SessionMinute(minute_index);
             match CurvePoint::valid(minute_index, smin, pt.price) {
                 Ok(cp) => curve_points.push(cp),
@@ -307,7 +318,6 @@ pub(crate) fn intraday_points_to_series(
     } else {
         SeriesState::Empty
     };
-
     let metadata = CurveMetadata {
         symbol: symbol.to_string(),
         benchmark: String::new(),
@@ -336,7 +346,8 @@ mod tests {
 
     fn make_point(ts: i64, price: f64) -> IntradayPricePoint {
         IntradayPricePoint {
-            timestamp_ms: ts,
+            timestamp_ms: 34_200_000 + ts,
+            session_index: (ts / 60_000).clamp(0, 389) as u16,
             price,
         }
     }

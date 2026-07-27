@@ -256,8 +256,8 @@ disposition = "stable for current cutover; extract job/cache/metrics modules onl
 path = "src/tui/watchlist_charts/intraday_contract.rs"
 owner = "TUI application maintainers"
 responsibility = "intraday price point type, session-aware bounded store, presentation adapter, and diagnostics counters"
-baseline_lines = 454
-cap_lines = 500
+baseline_lines = 505
+cap_lines = 550
 risk = "low: pure data accumulation and adapter, no IPC, no RS"
 disposition = "stable; acceptable size for combined type definitions, store, adapter, diagnostics, and tests"
 
