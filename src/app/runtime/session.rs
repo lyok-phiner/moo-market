@@ -95,8 +95,7 @@ fn civil_from_days(days: i64) -> Option<(i32, u8, u8)> {
     let day = doy - (153 * mp + 2) / 5 + 1;
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = if month <= 2 { y + 1 } else { y };
-    #[allow(clippy::manual_range_contains)]
-    if year < 2000 || year > 2100 {
+    if !(2000..=2100).contains(&year) {
         return None;
     }
     Some((year as i32, month as u8, day as u8))

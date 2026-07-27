@@ -1,0 +1,929 @@
+[?1049h[39m[49m[59m[0m[?25l2026-07-27T01:51:27.664316Z  INFO moo::tui::app: TUI first frame ready elapsed_ms=1 wait_kind="synchronous_terminal_setup"
+2026-07-27T01:51:27.664392Z  INFO moo::tui::app: TUI startup tasks scheduled generation=1 attempt=1 elapsed_ms=1 wait_kind="background_ipc_wait"
+
+RS LIVE HEALTH
+session_active=false
+session_date=
+tracked_symbols=0
+benchmark_symbols=[]
+live_updates_total=0
+qqq_events_total=0
+events_by_symbol={}
+normalization_accepted=0
+normalization_rejected=0
+aggregator_ingest_total=0
+rollover_total=0
+qqq_rollover_total=0
+tracked_bars_total=0
+benchmark_bars_total=0
+matched_pairs_total=0
+samples_attempted_total=0
+samples_valid_total=0
+samples_by_status={}
+store_symbol_count=0
+store_total_samples=0
+ts_events_with_market_time=0
+ts_events_with_fallback_time=0
+ts_distinct_minutes_observed=0
+INTRADAY DIAG: events=0 accepted=0 replaced=0 rejected=0 symbols=0 query_hits=0 query_misses=0 resets=0 stale_rejected=0
+[39m[49m[59m[0m[?25l2026-07-27T01:51:28.439082Z  INFO moo::tui::startup: TUI startup data load completed generation=1 elapsed_ms=774 wait_kind="background_ipc_wait"
+[39m[49m[59m[0m[?25l[39m[49m[59m[0m[?25l2026-07-27T01:51:29.659352Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2001 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+[39m[49m[59m[0m[?25l[39m[49m[59m[0m[?25l[39m[49m[59m[0m[?25l[39m[49m[59m[0m[?25l[39m[49m[59m[0m[?25l[39m[49m[59m[0m[?25l[39m[49m[59m[0m[?25l[39m[49m[59m[0m[?25l2026-07-27T01:51:30.628886Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:30.729383Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:30.829756Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:30.930486Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:30.930527Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:31.031008Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:31.031050Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:31.131515Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:31.131557Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:31.232066Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:31.232107Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:31.332563Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:31.332604Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:31.433065Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:31.433107Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:31.533587Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:31.533628Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:31.634115Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:31.634158Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:31.734635Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:31.734677Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:31.835061Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:31.835125Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:31.935754Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:31.935793Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:32.036383Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:32.036423Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:32.136792Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:32.136832Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:32.237239Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:32.237289Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:32.337630Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:32.337669Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:32.438068Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:32.438109Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:32.538695Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:32.538733Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:32.538747Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:32.639114Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:32.639155Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:32.639168Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+[39m[49m[59m[0m[?25l
+RS LIVE HEALTH
+session_active=true
+session_date=2026-07-27
+tracked_symbols=25
+benchmark_symbols=["QQQ"]
+live_updates_total=6
+qqq_events_total=0
+events_by_symbol={"US.JETS": 1, "US.SOXX": 1, "US.SRVR": 2, "US.TAN": 1, "US.VNQ": 1}
+normalization_accepted=0
+normalization_rejected=0
+aggregator_ingest_total=6
+rollover_total=0
+qqq_rollover_total=0
+tracked_bars_total=0
+benchmark_bars_total=0
+matched_pairs_total=0
+samples_attempted_total=0
+samples_valid_total=0
+samples_by_status={}
+store_symbol_count=0
+store_total_samples=0
+ts_events_with_market_time=6
+ts_events_with_fallback_time=0
+ts_distinct_minutes_observed=0
+ts_last_market_source=freshness.last_update_ms
+diag_error=no rollover
+INTRADAY DIAG: events=6 accepted=5 replaced=0 rejected=0 symbols=5 query_hits=41 query_misses=83 resets=0 stale_rejected=0
+2026-07-27T01:51:32.739579Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:32.739614Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:32.739628Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:32.839974Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:32.840020Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:32.840035Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:32.940364Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:32.940404Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:32.940418Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:33.040817Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:33.040855Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:33.040869Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:33.141242Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:33.141290Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:33.141305Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:33.241745Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:33.241806Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:33.241821Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:33.342182Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:33.342223Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:33.342236Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:33.442608Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:33.442649Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:33.442663Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:33.542999Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:33.543038Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:33.543052Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:33.643502Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:33.643547Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:33.643561Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:33.743944Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:33.743986Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:33.744000Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:33.844365Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:33.844405Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:33.844420Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:33.945071Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:33.945110Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:33.945124Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:34.045505Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:34.045547Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:34.045561Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:34.146183Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:34.146222Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:34.146236Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:34.246609Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:34.246652Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:34.246666Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:34.347040Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:34.347083Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:34.347097Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:34.447468Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:34.447510Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:34.447525Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:34.765750Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:34.765792Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:34.765808Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:34.765822Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:34.866434Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:34.866527Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:34.866573Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:34.866609Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:34.967189Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:34.967232Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:34.967247Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:34.967262Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:35.068127Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:35.068164Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:35.068178Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:35.068190Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:35.168582Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:35.168624Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:35.168638Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:35.168651Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:35.269021Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:35.269062Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:35.269077Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:35.269089Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:35.369480Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:35.369522Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:35.369536Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:35.369549Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:35.469917Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:35.469956Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:35.469971Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:35.469983Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:35.570652Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:35.570698Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:35.570712Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:35.570725Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:35.671283Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:35.671320Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:35.671335Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:35.671348Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:35.771733Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:35.771775Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:35.771789Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:35.771801Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:35.872170Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:35.872211Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:35.872225Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:35.872238Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:35.972619Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:35.972661Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:35.972675Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:35.972688Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:36.073081Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:36.073131Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:36.073149Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:36.073166Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:36.173798Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:36.173840Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:36.173855Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:36.173867Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:36.274238Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:36.274280Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:36.274295Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:36.274313Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:36.374667Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:36.374711Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:36.374726Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:36.374739Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:36.475052Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:36.475093Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:36.475108Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:36.475122Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:36.575512Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:36.575557Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:36.575572Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:36.575585Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:36.676291Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:36.676329Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:36.676343Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:36.676356Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:36.776822Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:36.776864Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:36.776879Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:36.776892Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:36.877321Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:36.877389Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:36.877423Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:36.877446Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:36.977870Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:36.977912Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:36.977926Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:36.977939Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:37.078677Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:37.078718Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:37.078733Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:37.078745Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:37.179148Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:37.179190Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:37.179204Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:37.179217Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:37.279591Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:37.279635Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:37.279651Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:37.279664Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:37.380370Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:37.380409Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:37.380422Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:37.380435Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:37.480810Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:37.480854Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:37.480869Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:37.480882Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:37.581248Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:37.581302Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:37.581317Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:37.581330Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:37.681684Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:37.681729Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:37.681744Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:37.681757Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:37.782205Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:37.782248Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:37.782263Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:37.782276Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:37.882670Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:37.882716Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:37.882730Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:37.882743Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:37.983162Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:37.983203Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:37.983217Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:37.983229Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:38.084003Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:38.084045Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:38.084058Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:38.084071Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:38.184446Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:38.184489Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:38.184504Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:38.184518Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:38.284911Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:38.284965Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:38.284979Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:38.284992Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:38.385387Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:38.385433Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:38.385447Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:38.385460Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:38.485836Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:38.485880Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:38.485894Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:38.485906Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:38.586696Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:38.586737Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:38.586750Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:38.586763Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:38.687133Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:38.687174Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:38.687188Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:38.687203Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:38.787623Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:38.787671Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:38.787685Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:38.787698Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:38.888126Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:38.888174Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:38.888187Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:38.888200Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:38.988659Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:38.988700Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:38.988715Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:38.988727Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:39.089156Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:39.089201Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:39.089215Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:39.089228Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:39.190014Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:39.190054Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:39.190068Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:39.190080Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:39.290480Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:39.290525Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:39.290540Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:39.290552Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:39.390954Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:39.390997Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:39.391012Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:39.391026Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:39.491415Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:39.491460Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:39.491473Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:39.491486Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:39.927091Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:39.927141Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:39.927160Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:39.927179Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:40.027694Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:40.027737Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:40.027751Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:40.027763Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:40.128200Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:40.128245Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:40.128259Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:40.128272Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:40.229012Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:40.229052Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:40.229067Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:40.229079Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:40.329579Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:40.329621Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:40.329635Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:40.329648Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:40.430082Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:40.430123Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:40.430137Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:40.430149Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:40.530502Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:40.530552Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:40.530566Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:40.530579Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:40.631012Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:40.631054Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:40.631068Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:40.631081Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:40.731838Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:40.731882Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:40.731896Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:40.731909Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:40.832284Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:40.832326Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:40.832342Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:40.832355Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:40.932702Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:40.932743Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:40.932757Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:40.932770Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:41.033427Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:41.033513Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:41.033529Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:41.033543Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:41.133952Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:41.133997Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:41.134011Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:41.134024Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:41.648766Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2002 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:51:41.747139Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:41.747179Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:41.747193Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:41.747210Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:41.863183Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:41.863281Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:41.863337Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:41.863387Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:41.963844Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:41.963885Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:41.963901Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:41.963913Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:42.064293Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:42.064334Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:42.064348Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:42.064361Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:42.164743Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:42.164785Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:42.164799Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:42.164811Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:42.265185Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:42.265227Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:42.265242Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:42.265255Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:42.365606Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:42.365651Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:42.365666Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:42.365679Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:42.466479Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:42.466519Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:42.466534Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:42.466547Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:42.566924Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:42.566966Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:42.566980Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:42.566993Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:42.667371Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:42.667412Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:42.667426Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:42.667439Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:42.767867Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:42.767914Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:42.767987Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:42.768003Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:42.868804Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:42.868843Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:42.868860Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:42.868873Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:42.969345Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:42.969384Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:42.969398Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:42.969411Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:43.069881Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:43.069922Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:43.069937Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:43.069950Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:43.170803Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:43.170848Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:43.170862Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:43.170875Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:43.271234Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:43.271277Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:43.271292Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:43.271305Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:43.371695Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:43.371736Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:43.371750Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:43.371763Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:43.472625Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:43.472666Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:43.472680Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:43.472693Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:43.573079Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:43.573120Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:43.573135Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:43.573148Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:43.673505Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:43.673547Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:43.673562Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:43.673575Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:43.773944Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:43.773985Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:43.774000Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:43.774013Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:43.874822Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:43.874882Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:43.874896Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:43.874909Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:43.975284Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:43.975326Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:43.975341Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:43.975354Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:44.075737Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:44.075779Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:44.075794Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:44.075806Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:44.176197Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:44.176236Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:44.176250Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:44.176263Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:44.276670Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:44.276713Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:44.276728Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:44.276741Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:44.377166Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:44.377209Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:44.377223Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:44.377237Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:44.478143Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:44.478184Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:44.478197Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:44.478210Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:44.578625Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:44.578668Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:44.578683Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:44.578696Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:44.991620Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:44.991658Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:44.991675Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:44.991689Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:45.092163Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:45.092203Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:45.092217Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:45.092230Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:45.192687Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:45.192730Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:45.192749Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:45.192765Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:45.293868Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:45.293907Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:45.293922Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:45.293934Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:45.394307Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:45.394349Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:45.394364Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:45.394376Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:45.842883Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2003 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:51:45.904610Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:45.904649Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:45.904664Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:45.904677Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:46.014785Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:46.014825Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:46.014840Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:46.014852Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:46.115234Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:46.115278Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:46.115292Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:46.115305Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:46.216240Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:46.216279Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:46.216293Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:46.216306Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:46.316617Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:46.316658Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:46.316672Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:46.316684Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:46.417087Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:46.417129Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:46.417144Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:46.417165Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:46.517507Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:46.517549Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:46.517564Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:46.517577Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:46.617956Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:46.617997Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:46.618012Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:46.618024Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:46.718406Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:46.718447Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:46.718461Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:46.718475Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:46.818855Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:46.818912Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:46.818926Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:46.818939Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:46.919391Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:46.919430Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:46.919445Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:46.919458Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:47.019881Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:47.019922Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:47.019936Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:47.019949Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:47.120333Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:47.120375Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:47.120389Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:47.120402Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:47.220874Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:47.220915Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:47.220929Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:47.220941Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:47.321331Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:47.321372Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:47.321386Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:47.321399Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:47.421773Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:47.421815Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:47.421830Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:47.421843Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:47.522288Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:47.522330Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:47.522345Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:47.522358Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:47.622756Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:47.622800Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:47.622819Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:47.622846Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:47.723228Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:47.723276Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:47.723294Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:47.723316Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:47.823722Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:47.823763Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:47.823777Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:47.823789Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:47.924130Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:47.924172Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:47.924188Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:47.924202Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:48.024663Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:48.024720Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:48.024743Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:48.024767Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:48.125196Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:48.125237Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:48.125252Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:48.125265Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:48.685090Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2004 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:51:48.699066Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:48.699112Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:48.699127Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:48.699140Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:48.799508Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:48.799549Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:48.799563Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:48.799576Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:49.234649Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2005 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:51:49.370502Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:49.370553Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:49.370570Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:49.370584Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:49.470901Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:49.470942Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:49.470957Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:49.470970Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:50.162869Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2006 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:51:50.251365Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:50.251435Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:50.251450Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:50.251463Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:50.351795Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:50.351834Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:50.351848Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:50.351861Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:50.858849Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2007 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:51:50.872385Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:50.872431Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:50.872445Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:50.872459Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:50.972857Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:50.972901Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:50.972915Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:50.972928Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:51.476643Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2008 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:51:51.501964Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:51.502055Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:51.502083Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:51.502105Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:51.602499Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:51.602541Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:51.602555Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:51.602568Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:52.149170Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2009 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:51:52.151742Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:52.151798Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:52.151817Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:52.151834Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:52.252257Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:52.252331Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:52.252354Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:52.252376Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:52.689433Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2010 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:51:52.837400Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:52.837498Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:52.837524Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:52.837544Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:52.941983Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:52.942131Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:52.942185Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:52.942211Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:53.416059Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2011 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:51:53.452535Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:53.452576Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:53.452590Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:53.452602Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:53.553006Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:53.553049Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:53.553067Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:53.553092Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:54.056337Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2012 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:51:54.103367Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:54.103430Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:54.103444Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:54.103457Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:54.203821Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:54.203864Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:54.203879Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:54.203892Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:54.717350Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2013 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:51:54.731435Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:54.731521Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:54.731609Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:54.731636Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:54.832119Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:54.832169Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:54.832185Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:54.832268Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:55.512354Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2014 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:51:55.657264Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:55.657393Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:55.657418Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:55.657437Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:56.141972Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:56.142015Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:56.142030Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:56.142043Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:56.242366Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2015 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:51:56.267310Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:56.267391Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:56.267406Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:56.267419Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:56.367804Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:56.367847Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:56.367861Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:56.367873Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:56.931825Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2016 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:51:57.136741Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:57.136788Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:57.136804Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:57.136816Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:57.237291Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:57.237334Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:57.237350Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:57.237364Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:57.751400Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2017 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:51:57.761819Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:57.761868Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:57.761883Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:57.761896Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:57.862271Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:57.862312Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:57.862327Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:57.862340Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:58.325175Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2018 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:51:58.438408Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:58.438903Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:58.438933Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:58.438947Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:58.539347Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:58.539394Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:58.539409Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:58.539423Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:59.179397Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2019 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:51:59.309929Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:59.309978Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:59.309997Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:59.310018Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:59.410440Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:59.410487Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:59.410501Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:59.410514Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:51:59.854079Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2020 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:51:59.931650Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:51:59.931695Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:51:59.931715Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:51:59.931730Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:00.032206Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:00.032272Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:00.032286Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:00.032300Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:00.132731Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:00.132772Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:00.132786Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:00.132798Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:00.986676Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2021 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:52:01.188624Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:01.188671Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:01.188688Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:01.188703Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:01.289086Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:01.289125Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:01.289139Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:01.289152Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:01.740978Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2022 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:52:01.842446Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:01.842493Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:01.842508Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:01.842521Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:01.942920Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:01.942960Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:01.942975Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:01.942987Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:02.482590Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2023 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:52:02.723189Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:02.723297Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:02.723341Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:02.723379Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:03.213450Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2024 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:52:03.324589Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:03.324639Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:03.324656Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:03.324670Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:03.425063Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:03.425107Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:03.425121Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:03.425134Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:03.943121Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2025 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:52:03.957043Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:03.957113Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:03.957195Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:03.957223Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:04.057614Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:04.057655Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:04.057669Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:04.057682Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:04.551704Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2026 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:52:04.607965Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:04.608267Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:04.608326Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:04.608346Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:04.708809Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:04.708850Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:04.708865Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:04.708879Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:05.202650Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2027 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:52:05.226773Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:05.226818Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:05.226832Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:05.226845Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:05.327255Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:05.327296Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:05.327311Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:05.327323Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:05.999142Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2028 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:52:06.142924Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:06.142965Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:06.142980Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:06.142993Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:06.243377Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:06.243417Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:06.243432Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:06.243445Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:06.799757Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2029 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:52:07.033306Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:07.033347Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:07.033362Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:07.033374Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:07.133776Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:07.133820Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:07.133834Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:07.133847Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:07.630793Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2030 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:52:07.663506Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:07.663552Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:07.663567Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:07.663579Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:07.763976Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:07.764017Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:07.764031Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:07.764044Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:08.415692Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2031 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:52:08.526088Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:08.526130Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:08.526154Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:08.526168Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:08.626647Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:08.626688Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:08.626702Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:08.626715Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:09.146687Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2032 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:52:09.396859Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:09.397159Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:09.397221Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:09.397250Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:09.497696Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:09.497739Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:09.497753Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:09.497766Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:09.909191Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2033 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:52:10.022608Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:10.022661Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:10.022681Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:10.022698Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:10.123190Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:10.123233Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:10.123247Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:10.123259Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:10.583110Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2034 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:52:10.651596Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:10.651637Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:10.651651Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:10.651664Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:10.752325Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:10.752369Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:10.752384Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:10.752398Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:11.638731Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:11.638838Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:11.638884Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:11.638923Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:11.739268Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2035 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:52:11.798171Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:11.798247Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:11.798262Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:11.798274Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:11.903410Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:11.903469Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:11.903493Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:11.903509Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:12.321404Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2036 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
+2026-07-27T01:52:12.412432Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:12.412471Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:12.412486Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:12.412499Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:12.512878Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.JETS" stage="query" points=1
+2026-07-27T01:52:12.512919Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.SRVR" stage="query" points=1
+2026-07-27T01:52:12.512934Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.VNQ" stage="query" points=1
+2026-07-27T01:52:12.512946Z  INFO moo::tui::app: INTRADAY_TRACE symbol="US.MOO" stage="query" points=1
+[39m[49m[59m[0m[?25l2026-07-27T01:52:12.997117Z  INFO moo::tui::app::app_membership: Watchlist membership state transition to Ready configured_group_request_id=2037 configured_group_response_kind="configured" configured_group_name="ETF" membership_generation=1
