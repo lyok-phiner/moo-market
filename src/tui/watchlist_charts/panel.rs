@@ -25,6 +25,7 @@ use moo_domain::Symbol;
 
 /// Render the Top4 watchlist chart panel into the given area.
 pub(crate) fn render_top4_chart_panel(frame: &mut Frame<'_>, app: &App, area: Rect) {
+    app.graphics_runtime.borrow_mut().poll_results();
     let theme = app.theme();
     let layout = compute_chart_panel_layout(area, 24);
     let display_mode = RowDisplayMode::from_width(area.width);
@@ -67,6 +68,7 @@ pub(crate) fn render_top4_chart_panel(frame: &mut Frame<'_>, app: &App, area: Re
                             theme,
                             row_rects.intraday_chart,
                             &row_data.symbol,
+                            i,
                             &intraday_series,
                         );
                     }
@@ -267,6 +269,7 @@ fn render_intraday_chart(
     theme: &TuiTheme,
     area: Rect,
     symbol: &str,
+    slot: usize,
     series: &SeriesView,
 ) {
     if area.width < 3 || area.height < 2 {
@@ -287,7 +290,7 @@ fn render_intraday_chart(
             render_label_with_theme(frame, theme, area, "no data", StatusRole::Warning);
         }
         IntradayRenderMode::Graphics => {
-            render_graphics_chart(frame, app, area, symbol, series);
+            render_graphics_chart(frame, app, area, symbol, slot, series);
         }
         IntradayRenderMode::UnicodeFallback => {
             render_chart(frame, theme, area, series);
@@ -301,9 +304,9 @@ fn render_graphics_chart(
     app: &App,
     area: Rect,
     symbol: &str,
+    slot: usize,
     series: &SeriesView,
 ) {
-    // Convert SeriesView points to ChartPixelPoint
     let points: Vec<ChartPixelPoint> = series
         .points
         .iter()
@@ -313,76 +316,66 @@ fn render_graphics_chart(
             price: p.value.unwrap_or(0.0),
         })
         .collect();
-
     if points.is_empty() {
         render_label_with_theme(frame, app.theme(), area, "no data", StatusRole::Warning);
+        app.graphics_runtime.borrow_mut().clear_slot(slot);
         return;
     }
 
-    // Compute pixel dimensions from cell area using actual font size
     let cell_w = area.width.saturating_sub(2).max(1);
     let cell_h = area.height.saturating_sub(2).max(1);
-
-    let start = std::time::Instant::now();
-
-    let mut gs = app.chart_graphics.borrow_mut();
-    let theme_colors = crate::tui::chart_graphics::palette::ChartTheme::dark();
-
-    // Get actual font size (fallback 10x20)
-    let (font_w, font_h) = gs
+    let (font_w, font_h) = app
+        .chart_graphics
+        .borrow()
         .picker
         .as_ref()
         .map(|p| (p.font_size().width, p.font_size().height))
         .unwrap_or((10, 20));
+    let pixel_width = cell_w as u32 * font_w as u32;
+    let pixel_height = cell_h as u32 * font_h as u32;
+    let revision = crate::tui::chart_graphics::state::current_series_revision();
 
-    // Cache lookup
-    let t_cache = start.elapsed().as_micros();
-
-    // Render into the cache
-    if gs
-        .render(
-            symbol,
-            &points,
-            cell_w as u32 * font_w as u32,
-            cell_h as u32 * font_h as u32,
-            None,
-            &theme_colors,
-        )
-        .is_none()
-    {
-        render_label_with_theme(frame, app.theme(), area, "no data", StatusRole::Warning);
+    let mut runtime = app.graphics_runtime.borrow_mut();
+    let _ = runtime.request_render(
+        slot,
+        symbol,
+        revision,
+        &points,
+        None,
+        cell_w,
+        cell_h,
+        pixel_width,
+        pixel_height,
+    );
+    let Some(state) = runtime.slot_state(slot) else {
+        render_label_with_theme(frame, app.theme(), area, "loading..", StatusRole::Pending);
+        return;
+    };
+    let key_matches = state.ready_key.as_ref().is_some_and(|key| {
+        key.slot == slot
+            && key.symbol == symbol
+            && key.series_revision == revision
+            && key.cell_width == cell_w
+            && key.cell_height == cell_h
+            && key.pixel_width == pixel_width
+            && key.pixel_height == pixel_height
+    });
+    if !key_matches {
+        tracing::debug!(slot, ?symbol, "GRAPHICS_CUTOVER event=loading_rendered");
+        render_label_with_theme(frame, app.theme(), area, "loading..", StatusRole::Pending);
         return;
     }
-
-    let t_raster = start.elapsed().as_micros();
-
-    // Update the protocol (cache hit skips this)
-    if gs.update_protocol(cell_w, cell_h) {
-        let t_protocol = start.elapsed().as_micros();
-
-        if let Some(protocol) = &gs.protocol {
-            let image = ratatui_image::Image::new(protocol);
-            frame.render_widget(image, area);
-            let t_total = start.elapsed().as_micros();
-
-            tracing::info!(
-                ?symbol,
-                points = points.len(),
-                cache_us = t_cache,
-                raster_us = t_raster - t_cache,
-                protocol_us = t_protocol - t_raster,
-                total_us = t_total,
-                "GRAPHICS_PERF"
-            );
-            return;
-        }
+    if !runtime.update_protocol_for_slot(slot) {
+        tracing::debug!(slot, ?symbol, "GRAPHICS_CUTOVER event=fallback_rendered");
+        render_chart(frame, app.theme(), area, series);
+        return;
     }
-
-    let t_total = start.elapsed().as_micros();
-    tracing::info!(?symbol, total_us = t_total, "GRAPHICS_PERF fallback=unicode");
-
-    // Fall back to Unicode renderer
-    render_chart(frame, app.theme(), area, series);
+    if let Some(protocol) = runtime.slot_protocol(slot) {
+        tracing::debug!(slot, ?symbol, "GRAPHICS_CUTOVER event=ready_hit");
+        frame.render_widget(ratatui_image::Image::new(protocol), area);
+    } else {
+        render_chart(frame, app.theme(), area, series);
+    }
 }
 
 /// Render a themed label (helper)

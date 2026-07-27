@@ -119,7 +119,7 @@ allowed_cross_layer_exceptions = 3
 known_sccs = 0
 known_scc_members = []
 external_dependencies = 27
-oversized_production_files = 12
+oversized_production_files = 13
 change = "added watchlist_charts/layout.rs (407 lines) — pure geometry contract; UI-008 removed defunct Top30 action handlers; app_actions.rs dropped below 400 lines; intraday_contract.rs added as oversized module; moo-tui.rs added as oversized module; added ratatui-image and image for Kitty pixel chart"
 rollback = "remove app_modal_routing.rs, unregister it, and restore its modal action arms to app_actions.rs"
 
@@ -242,6 +242,15 @@ baseline_lines = 409
 cap_lines = 450
 risk = "medium: render dispatch and graphics integration; graphics/runtime separation can reduce size"
 disposition = "consider extracting runtime integration to separate module; stable for current scope"
+
+[[oversized_modules]]
+path = "src/tui/chart_graphics/runtime.rs"
+owner = "TUI application maintainers"
+responsibility = "asynchronous graphics worker runtime, bounded queues, generation fencing, and ready-frame state"
+baseline_lines = 401
+cap_lines = 450
+risk = "medium: worker lifecycle and graphics cache coordination"
+disposition = "stable for current cutover; extract job/cache/metrics modules only with measured benefit"
 
 [[oversized_modules]]
 path = "src/tui/watchlist_charts/intraday_contract.rs"

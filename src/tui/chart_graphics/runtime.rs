@@ -70,6 +70,7 @@ pub struct SlotState {
     pub ready_key: Option<GraphicsRenderKey>,
     pub ready_rgba: Option<RenderedChartImage>,
     pub protocol: Option<Protocol>,
+    pub protocol_key: Option<GraphicsRenderKey>,
     pub last_backend: ChartGraphicsBackend,
     pub failure_cooldown_until: Option<Instant>,
 }
@@ -82,6 +83,7 @@ impl SlotState {
             ready_key: None,
             ready_rgba: None,
             protocol: None,
+            protocol_key: None,
             last_backend: ChartGraphicsBackend::UnicodeFallback,
             failure_cooldown_until: None,
         }
@@ -90,7 +92,7 @@ impl SlotState {
 
 /// The graphics runtime owns the worker thread and slot states.
 pub struct GraphicsRuntime {
-    request_tx: mpsc::Sender<GraphicsRequest>,
+    request_tx: mpsc::SyncSender<GraphicsRequest>,
     result_rx: mpsc::Receiver<GraphicsResult>,
     stop: Arc<AtomicBool>,
     worker_handle: Option<thread::JoinHandle<()>>,
@@ -98,13 +100,16 @@ pub struct GraphicsRuntime {
     last_request_time: Instant,
     picker: Option<Picker>,
     theme_revision: u64,
+    protocol_create_count: u64,
+    protocol_reuse_count: u64,
+    requests_dropped: u64,
 }
 
 impl GraphicsRuntime {
     #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
-        let (req_tx, req_rx) = mpsc::channel::<GraphicsRequest>();
-        let (res_tx, res_rx) = mpsc::channel::<GraphicsResult>();
+        let (req_tx, req_rx) = mpsc::sync_channel::<GraphicsRequest>(8);
+        let (res_tx, res_rx) = mpsc::sync_channel::<GraphicsResult>(8);
         let stop = Arc::new(AtomicBool::new(false));
         let worker_stop = Arc::clone(&stop);
 
@@ -124,6 +129,9 @@ impl GraphicsRuntime {
             last_request_time: Instant::now(),
             picker: None,
             theme_revision: 0,
+            protocol_create_count: 0,
+            protocol_reuse_count: 0,
+            requests_dropped: 0,
         }
     }
 
@@ -200,6 +208,18 @@ impl GraphicsRuntime {
         });
         if needs_new_gen {
             state.generation = GraphicsGeneration(state.generation.0.wrapping_add(1));
+            if state.ready_key.as_ref().is_none_or(|ready| {
+                ready.symbol != key.symbol
+                    || ready.cell_width != key.cell_width
+                    || ready.cell_height != key.cell_height
+                    || ready.pixel_width != key.pixel_width
+                    || ready.pixel_height != key.pixel_height
+            }) {
+                state.ready_key = None;
+                state.ready_rgba = None;
+                state.protocol = None;
+                state.protocol_key = None;
+            }
         }
 
         state.pending_key = Some(key.clone());
@@ -213,9 +233,16 @@ impl GraphicsRuntime {
             theme: ChartTheme::dark(),
         };
 
-        // Non-blocking send; drop oldest if queue full
-        let _ = self.request_tx.send(request);
-        true
+        // Non-blocking send; a full queue is reported without blocking the UI.
+        match self.request_tx.try_send(request) {
+            Ok(()) => true,
+            Err(mpsc::TrySendError::Full(_)) | Err(mpsc::TrySendError::Disconnected(_)) => {
+                state.pending_key = None;
+                self.requests_dropped = self.requests_dropped.saturating_add(1);
+                tracing::debug!(slot, symbol, "GRAPHICS_CUTOVER event=request_dropped");
+                false
+            }
+        }
     }
 
     /// Poll completed results and update slot states. Returns number of slots updated.
@@ -230,10 +257,13 @@ impl GraphicsRuntime {
                     ..
                 } => {
                     if let Some(state) = self.slots.get_mut(key.slot) {
-                        if state.generation == generation && state.pending_key.as_ref() == Some(&key)
+                        if state.generation == generation
+                            && state.pending_key.as_ref() == Some(&key)
                         {
                             state.ready_key = Some(key);
                             state.ready_rgba = Some(rgba);
+                            state.protocol = None;
+                            state.protocol_key = None;
                             state.pending_key = None;
                             state.failure_cooldown_until = None;
                             updated += 1;
@@ -268,6 +298,10 @@ impl GraphicsRuntime {
         let Some(cached) = &state.ready_rgba else {
             return false;
         };
+        if state.protocol_key.as_ref() == state.ready_key.as_ref() && state.protocol.is_some() {
+            self.protocol_reuse_count = self.protocol_reuse_count.saturating_add(1);
+            return true;
+        }
         let pixel_w = cached.pixel_width.max(1);
         let pixel_h = cached.pixel_height.max(1);
         let dyn_img = image::DynamicImage::ImageRgba8(cached.rgba.clone());
@@ -275,12 +309,34 @@ impl GraphicsRuntime {
         match picker.new_protocol(dyn_img, size, Resize::Fit(None)) {
             Ok(protocol) => {
                 state.protocol = Some(protocol);
+                state.protocol_key = state.ready_key.clone();
+                self.protocol_create_count = self.protocol_create_count.saturating_add(1);
+                tracing::debug!(slot, "GRAPHICS_CUTOVER event=protocol_created");
                 true
             }
             Err(e) => {
                 tracing::warn!(slot, error = %e, "GRAPHICS_RUNTIME event=protocol_created_failed");
                 false
             }
+        }
+    }
+
+    /// Get a clone of a ready frame for the UI cache handoff.
+    pub fn ready_frame(&self, slot: usize) -> Option<(GraphicsRenderKey, RenderedChartImage)> {
+        let state = self.slots.get(slot)?;
+        Some((state.ready_key.clone()?, state.ready_rgba.clone()?))
+    }
+
+    /// Clear all cached state for one slot, such as after a symbol change.
+    pub fn clear_slot(&mut self, slot: usize) {
+        if let Some(state) = self.slots.get_mut(slot) {
+            state.generation = GraphicsGeneration(state.generation.0.wrapping_add(1));
+            state.pending_key = None;
+            state.ready_key = None;
+            state.ready_rgba = None;
+            state.protocol = None;
+            state.protocol_key = None;
+            state.failure_cooldown_until = None;
         }
     }
 
@@ -294,11 +350,18 @@ impl GraphicsRuntime {
         self.slots.get(slot)
     }
 
+    /// Return protocol and queue counters for diagnostics.
+    pub fn metrics(&self) -> (u64, u64, u64) {
+        (
+            self.protocol_create_count,
+            self.protocol_reuse_count,
+            self.requests_dropped,
+        )
+    }
+
     /// Check if a slot has a valid ready frame.
     pub fn is_slot_ready(&self, slot: usize) -> bool {
-        self.slots
-            .get(slot)
-            .is_some_and(|s| s.ready_rgba.is_some())
+        self.slots.get(slot).is_some_and(|s| s.ready_rgba.is_some())
     }
 
     /// Stop the worker thread.
@@ -319,7 +382,7 @@ impl Drop for GraphicsRuntime {
 /// Worker loop: receives requests, rasterizes, and sends results back.
 fn graphics_worker_loop(
     req_rx: mpsc::Receiver<GraphicsRequest>,
-    res_tx: mpsc::Sender<GraphicsResult>,
+    res_tx: mpsc::SyncSender<GraphicsResult>,
     stop: Arc<AtomicBool>,
 ) {
     while !stop.load(Ordering::Relaxed) {
@@ -355,15 +418,19 @@ fn graphics_worker_loop(
             "GRAPHICS_RUNTIME event=raster_complete"
         );
 
+        let result_slot = key.slot;
         let gen_result = GraphicsResult::Ready {
             key,
             generation: gen,
             rgba: result,
             elapsed_us: elapsed,
         };
-
-        if res_tx.send(gen_result).is_err() {
-            break;
+        match res_tx.try_send(gen_result) {
+            Ok(()) => {}
+            Err(mpsc::TrySendError::Full(_)) => {
+                tracing::debug!(slot = result_slot, "GRAPHICS_CUTOVER event=result_dropped");
+            }
+            Err(mpsc::TrySendError::Disconnected(_)) => break,
         }
     }
     tracing::info!("GRAPHICS_RUNTIME event=worker_stop");

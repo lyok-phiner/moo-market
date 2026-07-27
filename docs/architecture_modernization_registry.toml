@@ -5,7 +5,7 @@ implementation_authorized = false
 ui_optimization_roadmap = "docs/tui_ui_optimization_roadmap.md"
 ui_optimization_phase = "Phase-070"
 ui_optimization_implementation_authorized = false
-oversized_module_count = 12
+oversized_module_count = 13
 known_scc_count = 0
 finalization_phase = 98
 feature_readiness_phase = 101
@@ -311,6 +311,21 @@ compatibility = "no compatibility impact — fully internal"
 rollback = "keep current location"
 focused_tests = ["startup_tests"]
 desired_outcome = "stable thin composition root"
+
+[[candidates]]
+order = 16
+wave = 5
+path = "src/tui/chart_graphics/runtime.rs"
+owner = "TUI application maintainers"
+responsibility = "asynchronous graphics worker runtime, bounded queues, generation fencing, and ready-frame state"
+extraction = "stable for current cutover; split job/cache/metrics only with measured benefit"
+target_modules = ["src/tui/chart_graphics/runtime.rs"]
+risk = "medium"
+prerequisites = ["GRAPHICS-RUNTIME-001 complete"]
+compatibility = "no behavioral change outside graphics rendering"
+rollback = "restore prior synchronous graphics path and remove runtime integration"
+focused_tests = ["chart_graphics_runtime_tests"]
+desired_outcome = "production panel uses bounded asynchronous graphics runtime"
 
 [[candidates]]
 order = 15
