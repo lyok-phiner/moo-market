@@ -1,0 +1,6 @@
+error[E0277]: `?` couldn't convert the error to `std::io::Error`
+error[E0277]: `?` couldn't convert the error to `std::io::Error`
+error[E0277]: `?` couldn't convert the error to `std::io::Error`
+error[E0277]: `?` couldn't convert the error to `std::io::Error`
+error: could not compile `moo` (lib) due to 2 previous errors
+error: could not compile `moo` (lib test) due to 2 previous errors

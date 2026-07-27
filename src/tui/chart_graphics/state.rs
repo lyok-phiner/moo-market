@@ -5,6 +5,7 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use ratatui_core::layout::Size as TunSize;
 use ratatui_image::{picker::Picker, protocol::Protocol, Resize};
 
 use super::backend::ChartGraphicsBackend;
@@ -191,15 +192,15 @@ impl GraphicsChartState {
             return false;
         };
         let font_size = picker.font_size();
-        let pixel_w = cell_width as u32 * font_size.0 as u32;
-        let pixel_h = cell_height as u32 * font_size.1 as u32;
+        let pixel_w = cell_width as u32 * font_size.width as u32;
+        let pixel_h = cell_height as u32 * font_size.height as u32;
         if pixel_w == 0 || pixel_h == 0 {
             return false;
         }
         let dyn_img = image::DynamicImage::ImageRgba8(cached.rgba.clone());
-        // ratatui-image 8.1.1 uses ratatui 0.29 Rect for size
-        let rect = ratatui::layout::Rect::new(0, 0, pixel_w as u16, pixel_h as u16);
-        match picker.new_protocol(dyn_img, rect, Resize::Fit(None)) {
+        // ratatui-image 11.0.6 uses ratatui_core::layout::Size
+        let size = TunSize::new(pixel_w as u16, pixel_h as u16);
+        match picker.new_protocol(dyn_img, size, Resize::Fit(None)) {
             Ok(protocol) => {
                 tracing::info!(
                     pixel_width = pixel_w,

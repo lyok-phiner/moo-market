@@ -25,7 +25,7 @@ use super::{
 use crate::app::opend_lifecycle::OpenDLifecycle;
 use crate::app::runtime::RSPipelineRuntime;
 use crossterm::event::{self, Event};
-use ratatui::{backend::Backend, Terminal};
+use ratatui::Terminal;
 use std::time::{Duration, Instant};
 const LIVE_UPDATE_POLL_INTERVAL: Duration = Duration::from_millis(100);
 #[path = "app_accessors.rs"]
@@ -590,7 +590,10 @@ impl App {
         crate::tui::watchlist_charts::intraday_contract::emit_intraday_diagnostics_snapshot();
     }
 
-    pub fn run<B: Backend>(&mut self, terminal: &mut Terminal<B>) -> ::std::io::Result<()> {
+    pub fn run(
+        &mut self,
+        terminal: &mut Terminal<ratatui::backend::CrosstermBackend<std::io::Stdout>>,
+    ) -> ::std::io::Result<()> {
         let first_frame_started = Instant::now();
         terminal.draw(|frame| render::draw(frame, self))?;
         crate::performance::record(

@@ -412,6 +412,12 @@ purpose = "terminal presentation"
 allowed_modules = ["tui", "moo-tui", "performance benchmark"]
 
 [[external_dependencies]]
+name = "ratatui-core"
+owner = "TUI maintainers"
+purpose = "terminal UI core types (Size, Rect, Buffer, Widget) shared by ratatui 0.30 and ratatui-image 11"
+allowed_modules = ["tui"]
+
+[[external_dependencies]]
 name = "ratatui-image"
 owner = "TUI maintainers"
 purpose = "terminal graphics protocol (Kitty) for pixel chart rendering"
