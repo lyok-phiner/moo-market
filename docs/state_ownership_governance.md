@@ -86,6 +86,9 @@ The executable governance test requires every production public type whose name 
 | `ScreenState` | TUI App | TUI App main thread | TUI process | Startup/reload result transitions |
 | `PeriodRankPanelState` | TUI App rank workflow | TUI App main thread | TUI process | Refresh success/error/stale |
 | `PeriodRankWorkflow` | TUI App | TUI App main thread | TUI process | Accepted rank refresh |
+| `GraphicsChartState` | TUI App | TUI graphics panel/runtime | TUI process; per panel | Render-key changes, symbol/size/backend changes, TUI exit |
+| `GraphicsRuntime` | TUI App | Graphics worker plus UI result application | TUI process; worker lifetime | Generation replacement, slot clear, worker shutdown |
+| `SlotState` | GraphicsRuntime | GraphicsRuntime UI result application | One Top-4 slot for the TUI process | Generation/key replacement, slot clear, runtime shutdown |
 | `EtfMarketState` | TUI App | TUI App main thread | TUI process | Membership/quote reconciliation |
 | `PriceFlashState` | TUI App | TUI App main thread | TUI process | Timed expiry/new quote |
 | `MarketBreadthState` | TUI App breadth workflow | TUI App main thread | TUI process | Refresh success/failure/stale |

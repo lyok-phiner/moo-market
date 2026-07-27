@@ -44,7 +44,7 @@ fn removed_logging_transitives_are_absent_from_lockfile() {
 #[test]
 fn required_tui_tokio_and_logging_capabilities_are_preserved() {
     let cargo = fs::read_to_string(root().join("Cargo.toml")).unwrap();
-    assert!(cargo.contains("ratatui = \"0.29\""));
+    assert!(cargo.contains("ratatui = { version = \"0.30\""));
     assert!(cargo.contains("crossterm = \"0.28\""));
     for feature in [
         "net",

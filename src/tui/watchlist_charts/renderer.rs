@@ -52,12 +52,6 @@ pub(crate) fn render_chart(
             render_label(frame, theme, area, "loading..", StatusRole::Pending);
         }
         SeriesState::Ready => {
-            tracing::info!(
-                symbol = %series.metadata.symbol,
-                stage = "renderer_input",
-                points = series.points.len(),
-                "INTRADAY_TRACE"
-            );
             if let Some(curve) = series_view_to_curve(series) {
                 let viewport = Viewport::auto().map(&curve);
                 let sampler = Sampler;

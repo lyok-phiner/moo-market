@@ -9,7 +9,7 @@ fn root() -> PathBuf {
 #[test]
 fn first_frame_precedes_startup_network_work() {
     let source = fs::read_to_string(root().join("src/tui/app.rs")).unwrap();
-    let run = source.find("pub fn run<B: Backend>").unwrap();
+    let run = source.find("pub fn run(").unwrap();
     let draw = source[run..].find("terminal.draw(").unwrap();
     let load = source[run..].find("self.load_initial();").unwrap();
     assert!(
