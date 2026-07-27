@@ -55,7 +55,13 @@ pub struct GraphicsChartState {
 impl GraphicsChartState {
     pub fn new() -> Self {
         let backend = super::backend::probe_backend();
-        let picker = if backend.is_graphical() {
+        let picker = if backend.is_graphical() && super::backend::is_safe_mode() {
+            // Safe mode: skip terminal query, use Halfblocks directly
+            tracing::info!(
+                "GRAPHICS_TRACE stage=protocol_init backend=halfblocks reason=safe_mode"
+            );
+            Some(Picker::halfblocks())
+        } else if backend.is_graphical() {
             match Picker::from_query_stdio() {
                 Ok(p) => {
                     tracing::info!(

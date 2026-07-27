@@ -295,11 +295,7 @@ fn render_intraday_chart(
     }
 }
 
-/// Render the chart using ratatui-image graphics protocol.
-/// Currently falls back to Unicode renderer because of type compatibility
-/// issues between ratatui 0.29 and ratatui-image 11.0.6.
-/// When ratatui is upgraded to 0.30+, this function will render via
-/// Image::new(&protocol) directly.
+/// Render the chart using ratatui-image graphics protocol with performance tracing.
 fn render_graphics_chart(
     frame: &mut Frame<'_>,
     app: &App,
@@ -327,8 +323,13 @@ fn render_graphics_chart(
     let cell_w = area.width.saturating_sub(2).max(1);
     let cell_h = area.height.saturating_sub(2).max(1);
 
+    let start = std::time::Instant::now();
+
     let mut gs = app.chart_graphics.borrow_mut();
     let theme_colors = crate::tui::chart_graphics::palette::ChartTheme::dark();
+
+    // Cache lookup
+    let t_cache = start.elapsed().as_micros();
 
     // Render into the cache
     if gs
@@ -346,16 +347,32 @@ fn render_graphics_chart(
         return;
     }
 
-    // Update the protocol
+    let t_raster = start.elapsed().as_micros();
+
+    // Update the protocol (cache hit skips this)
     if gs.update_protocol(cell_w, cell_h) {
-        // Render using Image widget (ratatui-image 8.1.1 uses ratatui 0.29 types)
+        let t_protocol = start.elapsed().as_micros();
+
         if let Some(protocol) = &gs.protocol {
             let image = ratatui_image::Image::new(protocol);
             frame.render_widget(image, area);
-            tracing::info!(?symbol, points = points.len(), "INTRADAY_RENDER_GRAPHICS");
+            let t_total = start.elapsed().as_micros();
+
+            tracing::info!(
+                ?symbol,
+                points = points.len(),
+                cache_us = t_cache,
+                raster_us = t_raster - t_cache,
+                protocol_us = t_protocol - t_raster,
+                total_us = t_total,
+                "GRAPHICS_PERF"
+            );
             return;
         }
     }
+
+    let t_total = start.elapsed().as_micros();
+    tracing::info!(?symbol, total_us = t_total, "GRAPHICS_PERF fallback=unicode");
 
     // Fall back to Unicode renderer
     render_chart(frame, app.theme(), area, series);

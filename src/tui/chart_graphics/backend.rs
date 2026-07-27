@@ -23,6 +23,16 @@ impl ChartGraphicsBackend {
 
 static BACKEND: AtomicU8 = AtomicU8::new(0); // 0=unset, 1=Kitty, 2=Unicode
 
+/// Check if graphics rendering is force-disabled via MOO_GRAPHICS=0.
+pub fn is_graphics_disabled() -> bool {
+    std::env::var("MOO_GRAPHICS").as_deref() == Ok("0")
+}
+
+/// Check if safe-mode graphics is requested (Halfblocks only, no terminal queries).
+pub fn is_safe_mode() -> bool {
+    std::env::var("MOO_GRAPHICS_SAFE_MODE").as_deref() == Ok("1")
+}
+
 /// Detect the Kitty graphics protocol backend using environment hints.
 /// Returns true if the environment suggests Kitty is available.
 fn env_hints_kitty() -> bool {
@@ -54,6 +64,13 @@ pub fn probe_backend() -> ChartGraphicsBackend {
         1 => return ChartGraphicsBackend::Kitty,
         2 => return ChartGraphicsBackend::UnicodeFallback,
         _ => {}
+    }
+
+    // Respect MOO_GRAPHICS=0 disable switch
+    if is_graphics_disabled() {
+        tracing::info!("GRAPHICS_TRACE backend=unicode_fallback reason=\"MOO_GRAPHICS=0\"");
+        BACKEND.store(2, Ordering::Relaxed);
+        return ChartGraphicsBackend::UnicodeFallback;
     }
 
     let selected = if env_hints_kitty() {
