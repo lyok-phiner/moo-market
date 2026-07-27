@@ -250,9 +250,10 @@ fn determine_intraday_mode(app: &App, series: &SeriesView) -> IntradayRenderMode
     if series.points.is_empty() {
         return IntradayRenderMode::NoData;
     }
-    // Check if a graphics backend is available
+    // Check if a graphics backend is potentially available.
+    // Protocol may not be created yet (created lazily in render_graphics_chart).
     let gs = app.chart_graphics.borrow();
-    if gs.backend.is_graphical() && gs.protocol.is_some() && gs.picker.is_some() {
+    if gs.backend.is_graphical() && gs.picker.is_some() {
         IntradayRenderMode::Graphics
     } else {
         IntradayRenderMode::UnicodeFallback
