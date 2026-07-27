@@ -1,4 +1,5 @@
 pub mod app;
+pub mod chart_graphics;
 mod components;
 pub mod core_symbols;
 pub mod curve_widget;

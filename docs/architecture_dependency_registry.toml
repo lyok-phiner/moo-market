@@ -411,6 +411,18 @@ owner = "TUI maintainers"
 purpose = "terminal presentation"
 allowed_modules = ["tui", "moo-tui", "performance benchmark"]
 
+[[external_dependencies]]
+name = "ratatui-image"
+owner = "TUI maintainers"
+purpose = "terminal graphics protocol (Kitty) for pixel chart rendering"
+allowed_modules = ["tui"]
+
+[[external_dependencies]]
+name = "image"
+owner = "TUI maintainers"
+purpose = "in-memory RGBA pixel buffer for chart rasterization"
+allowed_modules = ["tui"]
+
 [[allowed_cross_layer_edges]]
 from = "tui_application"
 to = "client"

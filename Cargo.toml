@@ -20,6 +20,8 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt"] }
 crossterm = "0.28"
 ratatui = "0.29"
+ratatui-image = { version = "11", default-features = false, features = ["image-defaults"] }
+image = { version = "0.25", default-features = false }
 moo-security = { path = "crates/moo-security" }
 moo-performance = { path = "crates/moo-performance" }
 moo-config-foundation = { path = "crates/moo-config-foundation" }
