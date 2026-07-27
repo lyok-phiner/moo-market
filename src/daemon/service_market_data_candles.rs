@@ -242,9 +242,8 @@ impl DaemonService {
                 reason = failure_reason,
                 "GetRT returned no usable data, falling back to GetKL K_1M"
             );
-            // Ensure KL_1M subscription then call GetKL
-            self.ensure_kline_opend_subscription(security, crate::KlinePeriod::Min1)
-                .await;
+            // GetKL is a historical read; Timeline lease ownership remains
+            // the sole lifecycle authority for this refresh.
             self.client
                 .get_candles(security.clone(), crate::KlinePeriod::Min1, 390)
                 .await
@@ -290,7 +289,7 @@ impl DaemonService {
                     points = pt_count,
                     "INTRADAY_TRACE"
                 );
-                if has_lease {
+                if has_lease && pt_count > 0 {
                     let tl_view = crate::daemon::view::timeline_view(
                         security.clone(),
                         inner.timeline_cache.get(security),
