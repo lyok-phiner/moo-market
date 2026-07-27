@@ -138,14 +138,16 @@ fn rasterize_impl(img: &mut RgbaImage, request: &ChartRasterRequest) -> usize {
     if let Some(pc) = request.previous_close {
         if pc.is_finite() && pc > 0.0 {
             let y = h - ((pc - y_min) / (y_max - y_min) * (h - 4.0)).round() - 2.0;
-            let y_i = y as i32;
-            for x in 2..(w as i32 - 2) {
-                for dy in -1..=1 {
-                    let py = y_i + dy;
-                    if py >= 0 && py < h as i32 {
-                        let px = img.get_pixel(x as u32, py as u32);
-                        let blended = blend_pixel(*px, request.theme.previous_close);
-                        img.put_pixel(x as u32, py as u32, blended);
+            if y.is_finite() {
+                let y_i = y as i32;
+                for x in 2..(w as i32 - 2) {
+                    for dy in -1..=1 {
+                        let py = y_i.saturating_add(dy);
+                        if py >= 0 && py < h as i32 {
+                            let px = img.get_pixel(x as u32, py as u32);
+                            let blended = blend_pixel(*px, request.theme.previous_close);
+                            img.put_pixel(x as u32, py as u32, blended);
+                        }
                     }
                 }
             }
@@ -168,6 +170,17 @@ fn rasterize_impl(img: &mut RgbaImage, request: &ChartRasterRequest) -> usize {
 }
 
 fn draw_line(img: &mut RgbaImage, x0: f64, y0: f64, x1: f64, y1: f64, color: Rgba<u8>) {
+    // Clamp coordinates to safe range to prevent i32 overflow
+    let clamp = |v: f64| v.clamp(-1e6f64, 1e6f64);
+    let x0 = clamp(x0);
+    let y0 = clamp(y0);
+    let x1 = clamp(x1);
+    let y1 = clamp(y1);
+
+    if !x0.is_finite() || !y0.is_finite() || !x1.is_finite() || !y1.is_finite() {
+        return;
+    }
+
     let dx = (x1 - x0).abs();
     let dy = -(y1 - y0).abs();
     let sx = if x0 < x1 { 1 } else { -1 };
@@ -190,11 +203,11 @@ fn draw_line(img: &mut RgbaImage, x0: f64, y0: f64, x1: f64, y1: f64, color: Rgb
         let e2 = 2.0 * err;
         if e2 >= dy {
             err += dy;
-            x += sx;
+            x = x.saturating_add(sx);
         }
         if e2 <= dx {
             err += dx;
-            y += sy;
+            y = y.saturating_add(sy);
         }
     }
 }
@@ -203,8 +216,8 @@ fn draw_marker(img: &mut RgbaImage, cx: i32, cy: i32, color: Rgba<u8>) {
     for dy in -2..=2 {
         for dx in -2..=2 {
             if dx * dx + dy * dy <= 4 {
-                let px = cx + dx;
-                let py = cy + dy;
+                let px = cx.saturating_add(dx);
+                let py = cy.saturating_add(dy);
                 if px >= 0 && px < img.width() as i32 && py >= 0 && py < img.height() as i32 {
                     img.put_pixel(px as u32, py as u32, color);
                 }
