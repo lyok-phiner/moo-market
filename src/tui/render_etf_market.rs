@@ -66,11 +66,7 @@ pub(super) fn render_etf_market_panel(
 
     let rows = state.unified();
     if rows.is_empty() {
-        let message = if focused {
-            "No ETF quote data"
-        } else {
-            "No ETF quote data"
-        };
+        let message = "No ETF quote data";
         frame.render_widget(
             ratatui::widgets::Paragraph::new(message)
                 .style(app.theme().text_style(TextRole::Secondary)),

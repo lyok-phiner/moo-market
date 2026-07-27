@@ -5,7 +5,7 @@ implementation_authorized = false
 ui_optimization_roadmap = "docs/tui_ui_optimization_roadmap.md"
 ui_optimization_phase = "Phase-070"
 ui_optimization_implementation_authorized = false
-oversized_module_count = 10
+oversized_module_count = 11
 known_scc_count = 0
 finalization_phase = 98
 feature_readiness_phase = 101
@@ -296,6 +296,21 @@ compatibility = "no compatibility impact — fully internal to TUI"
 rollback = "keep current location"
 focused_tests = ["intraday_contract_tests"]
 desired_outcome = "stable single-module intraday chart infrastructure"
+
+[[candidates]]
+order = 14
+wave = 5
+path = "src/bin/moo-tui.rs"
+owner = "TUI application maintainers"
+responsibility = "TUI binary root: CLI parsing, terminal setup, tracing init, event loop, and shutdown"
+extraction = "not planned — thin composition root"
+target_modules = ["src/bin/moo-tui.rs"]
+risk = "low"
+prerequisites = ["BRINGUP-003 complete"]
+compatibility = "no compatibility impact — fully internal"
+rollback = "keep current location"
+focused_tests = ["startup_tests"]
+desired_outcome = "stable thin composition root"
 
 [[candidates]]
 order = 10

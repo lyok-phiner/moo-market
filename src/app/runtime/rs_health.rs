@@ -225,7 +225,7 @@ mod tests {
         let d = RSLiveDiagnostics::new();
         assert_eq!(d.live_updates_total, 0);
         assert_eq!(d.events_by_symbol.len(), 0);
-        assert_eq!(d.session_active, false);
+        assert!(!d.session_active);
     }
 
     #[test]

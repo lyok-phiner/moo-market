@@ -17,24 +17,19 @@ use crate::tui::model::WatchlistTableRow;
 
 /// Universal series state enum. All chart types (RS, Intraday, Volume, etc.)
 /// MUST reuse this enum. No chart-specific state types.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum SeriesState {
     /// Data is being loaded or is pending.
     Loading,
     /// Data is available and current.
     Ready,
     /// No data exists for this symbol.
+    #[default]
     Empty,
     /// Previous data is still displayed but may be outdated.
     Stale,
     /// Series data is in an error state.
     Error,
-}
-
-impl Default for SeriesState {
-    fn default() -> Self {
-        Self::Empty
-    }
 }
 
 // ──────────────────────────────────────────────

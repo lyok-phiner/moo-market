@@ -12,7 +12,12 @@ use crate::rs_store::RSStore;
 use crate::session_cache_ingestion::ingest_completed_bar;
 
 /// Engine-owned RS diagnostics.
+///
+/// Fields are incremented by the engine during RS computation but
+/// are not yet surfaced through the runtime query API. They remain
+/// available for future diagnostics integration.
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 pub(crate) struct EngineDiagnostics {
     pub samples_attempted_total: u64,
     pub samples_valid_total: u64,
@@ -43,6 +48,7 @@ pub(crate) struct RsEngine {
     pub tracked_symbols: Vec<(Symbol, Symbol)>,
     pub incremental_pipeline: IncrementalRSUpdatePipeline,
     pub computed_pairs: std::collections::BTreeSet<(String, String, u16)>,
+    #[allow(dead_code)]
     pub diagnostics: EngineDiagnostics,
 }
 
@@ -59,6 +65,7 @@ impl RsEngine {
         }
     }
 
+    #[allow(dead_code)]
     pub(crate) fn start_session(&mut self, session_id: SessionId) {
         self.session_cache = Some(SessionCache::new(session_id));
         self.aggregator = Some(BarAggregator::new(format!(
@@ -69,15 +76,18 @@ impl RsEngine {
         self.computed_pairs.clear();
     }
 
+    #[allow(dead_code)]
     pub(crate) fn is_session_active(&self) -> bool {
         self.session_cache.is_some()
     }
 
+    #[allow(dead_code)]
     pub(crate) fn add_tracked_symbol(&mut self, tracked: Symbol, benchmark: Symbol) {
         self.tracked_symbols.push((tracked, benchmark));
     }
 
     /// Aggregate a normalized event. Returns the rollover if a minute boundary was crossed.
+    #[allow(dead_code)]
     pub(crate) fn aggregate_event(
         &mut self,
         event: &NormalizedMarketEvent,
@@ -86,6 +96,7 @@ impl RsEngine {
     }
 
     /// Ingest a completed bar into the session cache.
+    #[allow(dead_code)]
     pub(crate) fn ingest_bar(&mut self, bar: OneMinuteBar) -> bool {
         if let Some(cache) = self.session_cache.as_mut() {
             ingest_completed_bar(cache, bar).is_ok()
@@ -95,6 +106,7 @@ impl RsEngine {
     }
 
     /// Check if a bar exists in the cache.
+    #[allow(dead_code)]
     pub(crate) fn has_bar(&self, symbol: &Symbol, minute: MinuteIndex) -> bool {
         self.session_cache
             .as_ref()
@@ -103,6 +115,7 @@ impl RsEngine {
     }
 
     /// Compute RS for a tracked/benchmark pair at a given minute.
+    #[allow(dead_code)]
     pub(crate) fn compute_rs(
         &mut self,
         tracked: &Symbol,
@@ -142,11 +155,13 @@ impl RsEngine {
     }
 
     /// Store sample count for health.
+    #[allow(dead_code)]
     pub(crate) fn store_sample_count(&self) -> usize {
         self.rs_store.len()
     }
 
     /// RSStore symbol count.
+    #[allow(dead_code)]
     pub(crate) fn store_symbol_count(&self) -> usize {
         self.rs_store.len()
     }
