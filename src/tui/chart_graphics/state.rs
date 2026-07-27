@@ -1,9 +1,12 @@
 //! Kitty chart state management.
 //!
-//! Owns the rasterized image cache and render key invalidation logic.
-//! No Ratatui frame or terminal protocol knowledge.
+//! Owns the rasterized image cache, render key invalidation logic,
+//! and the ratatui-image Picker/Protocol for Kitty graphics protocol.
 
 use std::sync::atomic::{AtomicU64, Ordering};
+
+use ratatui_core::layout::Size as TunSize;
+use ratatui_image::{picker::Picker, protocol::Protocol, Resize};
 
 use super::backend::ChartGraphicsBackend;
 use super::palette::ChartTheme;
@@ -35,9 +38,13 @@ pub struct ChartRenderKey {
 pub struct GraphicsChartState {
     /// Selected graphics backend.
     pub backend: ChartGraphicsBackend,
+    /// ratatui-image Picker for protocol detection and font sizing.
+    pub picker: Option<Picker>,
+    /// Rendered Protocol (Kitty/Sixel/Halfblock image data).
+    pub protocol: Option<Protocol>,
     /// Current render key (None = no valid image).
     render_key: Option<ChartRenderKey>,
-    /// Cached rendered image.
+    /// Cached rendered image (RGBA source for protocol).
     cached_image: Option<RenderedChartImage>,
     /// Theme revision for invalidation.
     theme_revision: u64,
@@ -48,8 +55,31 @@ pub struct GraphicsChartState {
 impl GraphicsChartState {
     pub fn new() -> Self {
         let backend = super::backend::probe_backend();
+        let picker = if backend.is_graphical() {
+            match Picker::from_query_stdio() {
+                Ok(p) => {
+                    tracing::info!(
+                        backend = ?p.protocol_type(),
+                        font_size = ?p.font_size(),
+                        "GRAPHICS_TRACE stage=protocol_init result=success"
+                    );
+                    Some(p)
+                }
+                Err(e) => {
+                    tracing::warn!(
+                        error = %e,
+                        "GRAPHICS_TRACE stage=protocol_init backend=unicode_fallback result=failure"
+                    );
+                    None
+                }
+            }
+        } else {
+            None
+        };
         Self {
             backend,
+            picker,
+            protocol: None,
             render_key: None,
             cached_image: None,
             theme_revision: 0,
@@ -150,6 +180,45 @@ impl GraphicsChartState {
     /// Get a reference to the cached image, if any.
     pub fn cached_image_ref(&self) -> Option<&RenderedChartImage> {
         self.cached_image.as_ref()
+    }
+
+    /// Create or update the ratatui-image Protocol from the cached image.
+    /// Returns true if the protocol was successfully created.
+    pub fn update_protocol(&mut self, cell_width: u16, cell_height: u16) -> bool {
+        let Some(picker) = &self.picker else {
+            return false;
+        };
+        let Some(cached) = &self.cached_image else {
+            return false;
+        };
+        let font_size = picker.font_size();
+        let pixel_w = cell_width as u32 * font_size.width as u32;
+        let pixel_h = cell_height as u32 * font_size.height as u32;
+        if pixel_w == 0 || pixel_h == 0 {
+            return false;
+        }
+        let dyn_img = image::DynamicImage::ImageRgba8(cached.rgba.clone());
+        let size = TunSize::new(pixel_w as u16, pixel_h as u16);
+        match picker.new_protocol(dyn_img, size, Resize::Fit(None)) {
+            Ok(protocol) => {
+                tracing::info!(
+                    pixel_width = pixel_w,
+                    pixel_height = pixel_h,
+                    "GRAPHICS_TRACE stage=protocol_update result=success"
+                );
+                self.protocol = Some(protocol);
+                true
+            }
+            Err(e) => {
+                tracing::warn!(
+                    error = %e,
+                    "GRAPHICS_TRACE stage=protocol_update result=failure fallback=unicode"
+                );
+                self.last_error = Some(format!("Protocol update failed: {e}"));
+                self.backend = ChartGraphicsBackend::UnicodeFallback;
+                false
+            }
+        }
     }
 
     /// Re-probe the backend (e.g., after terminal reconnect).

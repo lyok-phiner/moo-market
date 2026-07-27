@@ -87,16 +87,20 @@ mod tests {
 
     #[test]
     fn non_kitty_env_falls_back() {
-        // Without env vars, should fall back to Unicode
-        // This test assumes the test env doesn't have Kitty vars
-        let backend = probe_backend();
-        // Reset for next test
+        // Save and clear Kitty env vars for this test
+        let saved_kw = std::env::var("KITTY_WINDOW_ID").ok();
+        let saved_term = std::env::var("TERM").ok();
+        let saved_tp = std::env::var("TERM_PROGRAM").ok();
+        std::env::remove_var("KITTY_WINDOW_ID");
+        std::env::remove_var("TERM");
+        std::env::remove_var("TERM_PROGRAM");
         BACKEND.store(0, Ordering::Relaxed);
-        // In CI/test environments, UnicodeFallback is expected
-        // unless Kitty env vars are explicitly set
-        if !env_hints_kitty() {
-            assert_eq!(backend, ChartGraphicsBackend::UnicodeFallback);
-        }
+        let backend = probe_backend();
+        assert_eq!(backend, ChartGraphicsBackend::UnicodeFallback);
+        // Restore
+        if let Some(v) = saved_kw { std::env::set_var("KITTY_WINDOW_ID", v); }
+        if let Some(v) = saved_term { std::env::set_var("TERM", v); }
+        if let Some(v) = saved_tp { std::env::set_var("TERM_PROGRAM", v); }
     }
 
     #[test]
