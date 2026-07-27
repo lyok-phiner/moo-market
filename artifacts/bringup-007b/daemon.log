@@ -2250,3 +2250,46 @@
 2026-07-27T01:52:12.995869Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "IWB", security_type: Unknown }
 2026-07-27T01:52:13.085415Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(276)
 2026-07-27T01:52:13.108077Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(270)
+2026-07-27T01:52:43.878985Z  WARN moo::daemon::service::service_drainers_timeline: Timeline delayed OpenD unsubscribe failed; rescheduled security=Security { market: Us, code: "IGV", security_type: Unknown } error=unexpected response: The RT subscription duration for US.IGV is too short. Minimum subscription duration is 1 minute. retry_delay_ms=30000
+2026-07-27T01:52:46.491624Z  WARN moo::daemon::service::service_drainers_timeline: Timeline delayed OpenD unsubscribe failed; rescheduled security=Security { market: Us, code: "IWB", security_type: Unknown } error=unexpected response: The RT subscription duration for US.IWB is too short. Minimum subscription duration is 1 minute. retry_delay_ms=30000
+2026-07-27T01:52:46.925231Z  WARN moo::daemon::service::service_drainers_timeline: Timeline delayed OpenD unsubscribe failed; rescheduled security=Security { market: Us, code: "IWM", security_type: Unknown } error=unexpected response: The RT subscription duration for US.IWM is too short. Minimum subscription duration is 1 minute. retry_delay_ms=30000
+2026-07-27T01:54:24.686750Z  WARN moo_daemon::supervisor: OpenD connection lost generation=1
+2026-07-27T01:54:24.686801Z  INFO moo_daemon::supervisor: OpenD connection attempt started attempt=1 generation=1
+2026-07-27T01:54:24.687506Z  INFO moo_daemon::supervisor: OpenD connection established generation=2 server_version=Some("10.8") protocol_version=Some(1008) connect_duration_ms=0
+2026-07-27T01:54:24.687535Z  INFO moo_daemon::bootstrap: OpenD generation bootstrap step started bootstrap_step="subscription_restore" generation=2 attempt=1 state="running"
+2026-07-27T01:54:24.687562Z  INFO moo::daemon::service::service_subscriptions: OpenD subscription restore completed subscription_count=0
+2026-07-27T01:54:24.687574Z  INFO moo_daemon::bootstrap: OpenD generation bootstrap step completed bootstrap_step="subscription_restore" generation=2 attempt=1 state="ready" duration_ms=0
+2026-07-27T01:54:24.687587Z  INFO moo_daemon::bootstrap: OpenD generation bootstrap step started bootstrap_step="watchlist" generation=2 attempt=1 state="running"
+2026-07-27T01:54:24.688013Z  INFO moo::daemon::service::service_watchlist_remote: OpenD custom-group discovery completed group_count=2 groups=[("RustTest", Custom), ("ETF", Custom)]
+2026-07-27T01:54:24.688054Z  INFO moo_daemon::bootstrap: configured Watchlist group resolved generation=2 group_name="ETF" custom_group_count=2
+2026-07-27T01:54:24.853674Z  INFO request_timeline: {"timestamp_ms":1785117264853,"kind":"remote_request","protocol_id":3213,"group_name":"ETF","daemon_pid":742472,"connection_id":2,"request_sequence":39,"rate_limit_state_before":{"is_rate_limited":false,"in_flight":false},"result":"ok"}
+2026-07-27T01:54:31.208621Z  INFO moo_daemon::bootstrap: watchlist bootstrap populated generation=2 member_count=29 load_status=Complete
+2026-07-27T01:54:31.208692Z  INFO moo_daemon::bootstrap: OpenD generation bootstrap step completed bootstrap_step="watchlist" generation=2 attempt=1 state="ready" duration_ms=6521
+2026-07-27T01:54:31.208712Z  INFO moo_daemon::bootstrap: OpenD generation bootstrap step started bootstrap_step="etf_group_quote" generation=2 attempt=1 state="running"
+2026-07-27T01:54:34.395618Z  INFO moo::daemon::service::service_etf_bootstrap: remote ETF QUOTE bootstrap completed etf_group_name="ETF" authoritative_member_count=25 unique_member_count=25 overlap_count=0 required_new=25 total_used_quota=52 remaining_quota=48 subscription_subtype="QUOTE"
+2026-07-27T01:54:34.395671Z  INFO moo_daemon::bootstrap: OpenD generation bootstrap step completed bootstrap_step="etf_group_quote" generation=2 attempt=1 state="ready" duration_ms=3186
+2026-07-27T01:54:34.395729Z  INFO moo_daemon::bootstrap: OpenD generation bootstrap step started bootstrap_step="startup_feeds" generation=2 attempt=1 state="running"
+2026-07-27T01:54:34.593760Z  INFO moo::daemon::service::service_startup: Startup feed acquisition completed total=29 watchlist=29 restored=0 open=0 closed=0 unknown=29 fallback=0 subscribed=0 skipped=29
+2026-07-27T01:54:34.593852Z  INFO moo_daemon::bootstrap: OpenD generation bootstrap step completed bootstrap_step="startup_feeds" generation=2 attempt=1 state="ready" duration_ms=198
+2026-07-27T01:54:34.593871Z  INFO moo_daemon::bootstrap: OpenD generation bootstrap step started bootstrap_step="core_symbols" generation=2 attempt=1 state="running"
+2026-07-27T01:54:34.594054Z  INFO moo_daemon::bootstrap: OpenD generation bootstrap step completed bootstrap_step="core_symbols" generation=2 attempt=1 state="ready" duration_ms=0
+2026-07-27T01:56:38.174977Z  WARN moo_daemon::supervisor: OpenD connection lost generation=2
+2026-07-27T01:56:38.175050Z  INFO moo_daemon::supervisor: OpenD connection attempt started attempt=1 generation=2
+2026-07-27T01:56:38.176068Z  INFO moo_daemon::supervisor: OpenD connection established generation=3 server_version=Some("10.8") protocol_version=Some(1008) connect_duration_ms=1
+2026-07-27T01:56:38.176112Z  INFO moo_daemon::bootstrap: OpenD generation bootstrap step started bootstrap_step="subscription_restore" generation=3 attempt=1 state="running"
+2026-07-27T01:56:38.176187Z  INFO moo::daemon::service::service_subscriptions: OpenD subscription restore completed subscription_count=0
+2026-07-27T01:56:38.176204Z  INFO moo_daemon::bootstrap: OpenD generation bootstrap step completed bootstrap_step="subscription_restore" generation=3 attempt=1 state="ready" duration_ms=0
+2026-07-27T01:56:38.176221Z  INFO moo_daemon::bootstrap: OpenD generation bootstrap step started bootstrap_step="watchlist" generation=3 attempt=1 state="running"
+2026-07-27T01:56:38.176796Z  INFO moo::daemon::service::service_watchlist_remote: OpenD custom-group discovery completed group_count=2 groups=[("RustTest", Custom), ("ETF", Custom)]
+2026-07-27T01:56:38.176854Z  INFO moo_daemon::bootstrap: configured Watchlist group resolved generation=3 group_name="ETF" custom_group_count=2
+2026-07-27T01:56:38.282008Z  INFO request_timeline: {"timestamp_ms":1785117398281,"kind":"remote_request","protocol_id":3213,"group_name":"ETF","daemon_pid":742472,"connection_id":3,"request_sequence":40,"rate_limit_state_before":{"is_rate_limited":false,"in_flight":false},"result":"ok"}
+2026-07-27T01:56:44.681640Z  INFO moo_daemon::bootstrap: watchlist bootstrap populated generation=3 member_count=29 load_status=Complete
+2026-07-27T01:56:44.681701Z  INFO moo_daemon::bootstrap: OpenD generation bootstrap step completed bootstrap_step="watchlist" generation=3 attempt=1 state="ready" duration_ms=6505
+2026-07-27T01:56:44.681718Z  INFO moo_daemon::bootstrap: OpenD generation bootstrap step started bootstrap_step="etf_group_quote" generation=3 attempt=1 state="running"
+2026-07-27T01:56:47.882312Z  INFO moo::daemon::service::service_etf_bootstrap: remote ETF QUOTE bootstrap completed etf_group_name="ETF" authoritative_member_count=25 unique_member_count=25 overlap_count=0 required_new=25 total_used_quota=12 remaining_quota=88 subscription_subtype="QUOTE"
+2026-07-27T01:56:47.882364Z  INFO moo_daemon::bootstrap: OpenD generation bootstrap step completed bootstrap_step="etf_group_quote" generation=3 attempt=1 state="ready" duration_ms=3200
+2026-07-27T01:56:47.882437Z  INFO moo_daemon::bootstrap: OpenD generation bootstrap step started bootstrap_step="startup_feeds" generation=3 attempt=1 state="running"
+2026-07-27T01:56:48.110615Z  INFO moo::daemon::service::service_startup: Startup feed acquisition completed total=29 watchlist=29 restored=0 open=0 closed=0 unknown=29 fallback=0 subscribed=0 skipped=29
+2026-07-27T01:56:48.110704Z  INFO moo_daemon::bootstrap: OpenD generation bootstrap step completed bootstrap_step="startup_feeds" generation=3 attempt=1 state="ready" duration_ms=228
+2026-07-27T01:56:48.110722Z  INFO moo_daemon::bootstrap: OpenD generation bootstrap step started bootstrap_step="core_symbols" generation=3 attempt=1 state="running"
+2026-07-27T01:56:48.110902Z  INFO moo_daemon::bootstrap: OpenD generation bootstrap step completed bootstrap_step="core_symbols" generation=3 attempt=1 state="ready" duration_ms=0

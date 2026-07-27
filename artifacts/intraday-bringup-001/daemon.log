@@ -1,0 +1,914 @@
+2026-07-27T01:57:20.629070Z  INFO moo_daemon::runtime: moo daemon starting process_id=743750 package_version="0.1.0" build_commit="13d2a44ba649291638eb84a80e0c2b8145074bd9" build_timestamp="1785117153" build_rustc="rustc 1.95.0 (59807616e 2026-04-14)" build_target="x86_64-unknown-linux-gnu"
+2026-07-27T01:57:20.629121Z  INFO moo_daemon::runtime: daemon configuration loaded opend_host=127.0.0.1 opend_port=11111 ipc_socket_path=/tmp/moo.sock subscription_state_path=data/subscriptions.json bootstrap_source=Watchlist watchlist_bootstrap_mode=CustomGroupsOnly watchlist_groups=All watchlist_max_groups=10 configured_watchlist_group=Some(WatchlistGroupName("ETF")) basic_quote_unsub_delay_ms=30000 basic_quote_unsub_drain_interval_ms=1000 order_book_unsub_delay_ms=30000 order_book_unsub_drain_interval_ms=1000 ticker_unsub_delay_ms=30000 ticker_unsub_drain_interval_ms=1000 kline_unsub_delay_ms=30000 kline_unsub_drain_interval_ms=1000 timeline_unsub_delay_ms=30000 timeline_unsub_drain_interval_ms=1000 startup_feed_force_fail=false core_symbol_count=4 core_symbols=[Security { market: Us, code: "SPY", security_type: Unknown }, Security { market: Us, code: "QQQ", security_type: Unknown }, Security { market: Us, code: "IWM", security_type: Unknown }, Security { market: Us, code: "IWB", security_type: Unknown }]
+2026-07-27T01:57:20.629651Z  INFO moo::daemon::service::service_fanout: OpenD push routers ready router_task_count=5
+2026-07-27T01:57:20.629689Z  INFO moo_daemon::runtime: BasicQuote delayed unsubscribe drain loop started interval_ms=1000
+2026-07-27T01:57:20.629706Z  INFO moo_daemon::runtime: OrderBook delayed unsubscribe drain loop started interval_ms=1000
+2026-07-27T01:57:20.629721Z  INFO moo_daemon::runtime: Ticker delayed unsubscribe drain loop started interval_ms=1000
+2026-07-27T01:57:20.629735Z  INFO moo_daemon::runtime: Kline delayed unsubscribe drain loop started interval_ms=1000
+2026-07-27T01:57:20.629753Z  INFO moo_daemon::runtime: Timeline delayed unsubscribe drain loop started interval_ms=1000
+2026-07-27T01:57:20.629895Z  INFO moo::ipc::server: IPC server listening socket_path=/tmp/moo.sock
+2026-07-27T01:57:20.629951Z  INFO moo_daemon::supervisor: OpenD connection attempt started attempt=1 generation=0
+2026-07-27T01:57:20.630753Z  INFO moo_daemon::supervisor: OpenD connection established generation=1 server_version=Some("10.8") protocol_version=Some(1008) connect_duration_ms=0
+2026-07-27T01:57:20.630796Z  INFO moo_daemon::bootstrap: OpenD generation bootstrap step started bootstrap_step="subscription_restore" generation=1 attempt=1 state="running"
+2026-07-27T01:57:20.630825Z  INFO moo::daemon::service::service_subscriptions: OpenD subscription restore completed subscription_count=0
+2026-07-27T01:57:20.630836Z  INFO moo_daemon::bootstrap: OpenD generation bootstrap step completed bootstrap_step="subscription_restore" generation=1 attempt=1 state="ready" duration_ms=0
+2026-07-27T01:57:20.630848Z  INFO moo_daemon::bootstrap: OpenD generation bootstrap step started bootstrap_step="watchlist" generation=1 attempt=1 state="running"
+2026-07-27T01:57:20.631274Z  INFO moo::daemon::service::service_watchlist_remote: OpenD custom-group discovery completed group_count=2 groups=[("RustTest", Custom), ("ETF", Custom)]
+2026-07-27T01:57:20.631313Z  INFO moo_daemon::bootstrap: configured Watchlist group resolved generation=1 group_name="ETF" custom_group_count=2
+2026-07-27T01:57:20.731812Z  INFO request_timeline: {"timestamp_ms":1785117440731,"kind":"remote_request","protocol_id":3213,"group_name":"ETF","daemon_pid":743750,"connection_id":1,"request_sequence":0,"rate_limit_state_before":{"is_rate_limited":false,"in_flight":false},"result":"ok"}
+2026-07-27T01:57:27.142309Z  INFO moo_daemon::bootstrap: watchlist bootstrap populated generation=1 member_count=29 load_status=Complete
+2026-07-27T01:57:27.142374Z  INFO moo_daemon::bootstrap: OpenD generation bootstrap step completed bootstrap_step="watchlist" generation=1 attempt=1 state="ready" duration_ms=6511
+2026-07-27T01:57:27.142392Z  INFO moo_daemon::bootstrap: OpenD generation bootstrap step started bootstrap_step="etf_group_quote" generation=1 attempt=1 state="running"
+2026-07-27T01:57:39.766337Z  INFO moo::daemon::service::service_etf_bootstrap: remote ETF QUOTE bootstrap completed etf_group_name="ETF" authoritative_member_count=25 unique_member_count=25 overlap_count=0 required_new=25 total_used_quota=18 remaining_quota=82 subscription_subtype="QUOTE"
+2026-07-27T01:57:39.766399Z  INFO moo_daemon::bootstrap: OpenD generation bootstrap step completed bootstrap_step="etf_group_quote" generation=1 attempt=1 state="ready" duration_ms=12624
+2026-07-27T01:57:39.766468Z  INFO moo_daemon::bootstrap: OpenD generation bootstrap step started bootstrap_step="startup_feeds" generation=1 attempt=1 state="running"
+2026-07-27T01:57:39.962445Z  INFO moo::daemon::service::service_startup: Startup feed acquisition completed total=29 watchlist=29 restored=0 open=0 closed=0 unknown=29 fallback=0 subscribed=0 skipped=29
+2026-07-27T01:57:39.962523Z  INFO moo_daemon::bootstrap: OpenD generation bootstrap step completed bootstrap_step="startup_feeds" generation=1 attempt=1 state="ready" duration_ms=196
+2026-07-27T01:57:39.962540Z  INFO moo_daemon::bootstrap: OpenD generation bootstrap step started bootstrap_step="core_symbols" generation=1 attempt=1 state="running"
+2026-07-27T01:57:44.267255Z  INFO moo_daemon::bootstrap: OpenD generation bootstrap step completed bootstrap_step="core_symbols" generation=1 attempt=1 state="ready" duration_ms=4304
+2026-07-27T01:57:54.236797Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:57:54.305480Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(1)
+2026-07-27T01:57:54.305705Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:57:54.305849Z  INFO moo::ipc::handlers_status: IPC GetStatus request request_id=Some(1001)
+2026-07-27T01:57:54.307555Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:57:54.373318Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(2)
+2026-07-27T01:57:54.373943Z  INFO moo::ipc::handlers_watchlist: IPC GetWatchlistGroups request request_id=Some(1003)
+2026-07-27T01:57:54.395977Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(1)
+2026-07-27T01:57:54.395998Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(3)
+2026-07-27T01:57:54.473706Z  INFO request_timeline: {"timestamp_ms":1785117474473,"kind":"remote_request","protocol_id":3213,"group_name":"RustTest","daemon_pid":743750,"connection_id":1,"request_sequence":1,"rate_limit_state_before":{"is_rate_limited":false,"in_flight":false},"result":"ok"}
+2026-07-27T01:57:57.681080Z  INFO request_timeline: {"timestamp_ms":1785117477681,"kind":"remote_request","protocol_id":3213,"group_name":"ETF","daemon_pid":743750,"connection_id":1,"request_sequence":2,"rate_limit_state_before":{"is_rate_limited":false,"in_flight":false},"result":"ok"}
+2026-07-27T01:57:57.682356Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:57:57.752198Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(4)
+2026-07-27T01:57:57.752204Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(3)
+2026-07-27T01:57:57.752484Z  INFO moo::ipc::handlers_watchlist: IPC GetWatchlistGroups request request_id=Some(1003)
+2026-07-27T01:57:57.753380Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:57:57.819906Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(4)
+2026-07-27T01:57:57.841696Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(5)
+2026-07-27T01:57:57.841855Z  INFO moo::ipc::handlers_market_breadth: IPC GetMarketBreadth request request_id=Some(3003) market=Us
+2026-07-27T01:57:58.029208Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:57:58.075911Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(5)
+2026-07-27T01:57:58.075930Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(6)
+2026-07-27T01:57:58.076316Z  INFO moo::ipc::handlers_status: IPC GetStatus request request_id=Some(1001)
+2026-07-27T01:57:58.079443Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:57:58.143518Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(6)
+2026-07-27T01:57:58.165480Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(7)
+2026-07-27T01:57:58.166879Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:57:58.244039Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(7)
+2026-07-27T01:57:58.266307Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(8)
+2026-07-27T01:57:58.266493Z  INFO moo::ipc::handlers_watchlist: IPC GetWatchlistGroups request request_id=Some(1003)
+2026-07-27T01:57:58.311543Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(8)
+2026-07-27T01:58:00.880321Z  INFO request_timeline: {"timestamp_ms":1785117480880,"kind":"remote_request","protocol_id":3213,"group_name":"ETF","daemon_pid":743750,"connection_id":1,"request_sequence":3,"rate_limit_state_before":{"is_rate_limited":false,"in_flight":false},"result":"ok"}
+2026-07-27T01:58:00.934542Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(2)
+2026-07-27T01:58:00.981675Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:01.035299Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(9)
+2026-07-27T01:58:01.035517Z  INFO moo::ipc::handlers_market_breadth: IPC GetMarketBreadth request request_id=Some(3003) market=Us
+2026-07-27T01:58:01.133776Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:01.133891Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:01.202643Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(9)
+2026-07-27T01:58:01.225144Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(10)
+2026-07-27T01:58:01.225146Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(11)
+2026-07-27T01:58:01.225602Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "SPY", security_type: Unknown }
+2026-07-27T01:58:01.225948Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4000) symbol=Security { market: Us, code: "CIBR", security_type: Unknown } feeds=2
+2026-07-27T01:58:01.226386Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:01.270338Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(12)
+2026-07-27T01:58:01.270339Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(11)
+2026-07-27T01:58:01.270599Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "QQQ", security_type: Unknown }
+2026-07-27T01:58:01.270622Z  INFO moo::daemon::service::service_market_data_candles: GetRT returned no usable data, falling back to GetKL K_1M security=Security { market: Us, code: "CIBR", security_type: Unknown } reason="empty"
+2026-07-27T01:58:01.271334Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:01.326796Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(12)
+2026-07-27T01:58:01.348964Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(13)
+2026-07-27T01:58:01.349155Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "IWM", security_type: Unknown }
+2026-07-27T01:58:01.350048Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:01.394272Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(13)
+2026-07-27T01:58:01.416503Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(14)
+2026-07-27T01:58:01.416704Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "IWB", security_type: Unknown }
+2026-07-27T01:58:01.418411Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:01.485652Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(14)
+2026-07-27T01:58:01.508151Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(15)
+2026-07-27T01:58:01.508307Z  INFO moo::ipc::handlers_watchlist: IPC configured Watchlist group discovery request_id=Some(2001) configured_group_response="configured" configured_group_name="ETF"
+2026-07-27T01:58:01.508748Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:01.564542Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(15)
+2026-07-27T01:58:01.582956Z  INFO moo::daemon::service::service_market_data_candles: GetKL K_1M fallback succeeded security=Security { market: Us, code: "CIBR", security_type: Unknown } bars=390 first_time=2026-07-24 09:31:00 last_time=2026-07-24 16:00:00
+2026-07-27T01:58:01.583025Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "CIBR", security_type: Unknown } stage="daemon_cache" points=390
+2026-07-27T01:58:01.583172Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "CIBR", security_type: Unknown } stage="ipc_send" points=390
+2026-07-27T01:58:01.586648Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(16)
+2026-07-27T01:58:01.586890Z  INFO request_timeline: {"timestamp_ms":1785117481586,"kind":"local_cache_hit","protocol_id":3213,"group_name":"ETF","daemon_pid":743750,"connection_id":0,"request_sequence":4,"rate_limit_state_before":{"is_rate_limited":false,"in_flight":false},"result":"cache_hit"}
+2026-07-27T01:58:01.631974Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(16)
+2026-07-27T01:58:01.682176Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:01.766046Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(10)
+2026-07-27T01:58:01.788538Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(17)
+2026-07-27T01:58:01.788999Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4000) symbol=Security { market: Us, code: "JETS", security_type: Unknown } feeds=2
+2026-07-27T01:58:01.789597Z  INFO moo::daemon::service::service_market_data_candles: GetRT returned no usable data, falling back to GetKL K_1M security=Security { market: Us, code: "JETS", security_type: Unknown } reason="empty"
+2026-07-27T01:58:02.101778Z  INFO moo::daemon::service::service_market_data_candles: GetKL K_1M fallback succeeded security=Security { market: Us, code: "JETS", security_type: Unknown } bars=390 first_time=2026-07-24 09:31:00 last_time=2026-07-24 16:00:00
+2026-07-27T01:58:02.101842Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "JETS", security_type: Unknown } stage="daemon_cache" points=390
+2026-07-27T01:58:02.101974Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "JETS", security_type: Unknown } stage="ipc_send" points=390
+2026-07-27T01:58:02.200509Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4001) symbol=Security { market: Us, code: "SRVR", security_type: Unknown } feeds=2
+2026-07-27T01:58:02.201044Z  INFO moo::daemon::service::service_market_data_candles: GetRT returned no usable data, falling back to GetKL K_1M security=Security { market: Us, code: "SRVR", security_type: Unknown } reason="empty"
+2026-07-27T01:58:02.616618Z  INFO moo::daemon::service::service_market_data_candles: GetKL K_1M fallback succeeded security=Security { market: Us, code: "SRVR", security_type: Unknown } bars=390 first_time=2026-07-24 09:31:00 last_time=2026-07-24 16:00:00
+2026-07-27T01:58:02.616698Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "SRVR", security_type: Unknown } stage="daemon_cache" points=390
+2026-07-27T01:58:02.616826Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "SRVR", security_type: Unknown } stage="ipc_send" points=390
+2026-07-27T01:58:02.716335Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4002) symbol=Security { market: Us, code: "VNQ", security_type: Unknown } feeds=2
+2026-07-27T01:58:02.716927Z  INFO moo::daemon::service::service_market_data_candles: GetRT returned no usable data, falling back to GetKL K_1M security=Security { market: Us, code: "VNQ", security_type: Unknown } reason="empty"
+2026-07-27T01:58:03.155332Z  INFO moo::daemon::service::service_market_data_candles: GetKL K_1M fallback succeeded security=Security { market: Us, code: "VNQ", security_type: Unknown } bars=390 first_time=2026-07-24 09:31:00 last_time=2026-07-24 16:00:00
+2026-07-27T01:58:03.155418Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "VNQ", security_type: Unknown } stage="daemon_cache" points=390
+2026-07-27T01:58:03.155532Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "VNQ", security_type: Unknown } stage="ipc_send" points=390
+2026-07-27T01:58:03.252385Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4003) symbol=Security { market: Us, code: "MOO", security_type: Unknown } feeds=2
+2026-07-27T01:58:03.252973Z  INFO moo::daemon::service::service_market_data_candles: GetRT returned no usable data, falling back to GetKL K_1M security=Security { market: Us, code: "MOO", security_type: Unknown } reason="empty"
+2026-07-27T01:58:03.612748Z  INFO moo::daemon::service::service_market_data_candles: GetKL K_1M fallback succeeded security=Security { market: Us, code: "MOO", security_type: Unknown } bars=390 first_time=2026-07-24 09:31:00 last_time=2026-07-24 16:00:00
+2026-07-27T01:58:03.612812Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "MOO", security_type: Unknown } stage="daemon_cache" points=390
+2026-07-27T01:58:03.612946Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "MOO", security_type: Unknown } stage="ipc_send" points=390
+2026-07-27T01:58:03.712405Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4004) symbol=Security { market: Us, code: "XME", security_type: Unknown } feeds=2
+2026-07-27T01:58:03.712920Z  INFO moo::daemon::service::service_market_data_candles: GetRT returned no usable data, falling back to GetKL K_1M security=Security { market: Us, code: "XME", security_type: Unknown } reason="empty"
+2026-07-27T01:58:04.014156Z  INFO moo::daemon::service::service_market_data_candles: GetKL K_1M fallback succeeded security=Security { market: Us, code: "XME", security_type: Unknown } bars=390 first_time=2026-07-24 09:31:00 last_time=2026-07-24 16:00:00
+2026-07-27T01:58:04.014220Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "XME", security_type: Unknown } stage="daemon_cache" points=390
+2026-07-27T01:58:04.014349Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "XME", security_type: Unknown } stage="ipc_send" points=390
+2026-07-27T01:58:04.243909Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4005) symbol=Security { market: Us, code: "PAVE", security_type: Unknown } feeds=2
+2026-07-27T01:58:04.244458Z  INFO moo::daemon::service::service_market_data_candles: GetRT returned no usable data, falling back to GetKL K_1M security=Security { market: Us, code: "PAVE", security_type: Unknown } reason="empty"
+2026-07-27T01:58:04.538624Z  INFO moo::daemon::service::service_market_data_candles: GetKL K_1M fallback succeeded security=Security { market: Us, code: "PAVE", security_type: Unknown } bars=390 first_time=2026-07-24 09:31:00 last_time=2026-07-24 16:00:00
+2026-07-27T01:58:04.538688Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "PAVE", security_type: Unknown } stage="daemon_cache" points=390
+2026-07-27T01:58:04.538809Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "PAVE", security_type: Unknown } stage="ipc_send" points=390
+2026-07-27T01:58:04.752264Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4006) symbol=Security { market: Us, code: "ICLN", security_type: Unknown } feeds=2
+2026-07-27T01:58:04.753065Z  INFO moo::daemon::service::service_market_data_candles: GetRT returned no usable data, falling back to GetKL K_1M security=Security { market: Us, code: "ICLN", security_type: Unknown } reason="empty"
+2026-07-27T01:58:05.053058Z  INFO moo::daemon::service::service_market_data_candles: GetKL K_1M fallback succeeded security=Security { market: Us, code: "ICLN", security_type: Unknown } bars=390 first_time=2026-07-24 09:31:00 last_time=2026-07-24 16:00:00
+2026-07-27T01:58:05.053154Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "ICLN", security_type: Unknown } stage="daemon_cache" points=390
+2026-07-27T01:58:05.053263Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "ICLN", security_type: Unknown } stage="ipc_send" points=390
+2026-07-27T01:58:05.273165Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4007) symbol=Security { market: Us, code: "TAN", security_type: Unknown } feeds=2
+2026-07-27T01:58:05.273700Z  INFO moo::daemon::service::service_market_data_candles: GetRT returned no usable data, falling back to GetKL K_1M security=Security { market: Us, code: "TAN", security_type: Unknown } reason="empty"
+2026-07-27T01:58:05.558296Z  INFO moo::daemon::service::service_market_data_candles: GetKL K_1M fallback succeeded security=Security { market: Us, code: "TAN", security_type: Unknown } bars=390 first_time=2026-07-24 09:31:00 last_time=2026-07-24 16:00:00
+2026-07-27T01:58:05.558358Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "TAN", security_type: Unknown } stage="daemon_cache" points=390
+2026-07-27T01:58:05.558487Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "TAN", security_type: Unknown } stage="ipc_send" points=390
+2026-07-27T01:58:05.771843Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4008) symbol=Security { market: Us, code: "GDX", security_type: Unknown } feeds=2
+2026-07-27T01:58:05.772342Z  INFO moo::daemon::service::service_market_data_candles: GetRT returned no usable data, falling back to GetKL K_1M security=Security { market: Us, code: "GDX", security_type: Unknown } reason="empty"
+2026-07-27T01:58:06.091130Z  INFO moo::daemon::service::service_market_data_candles: GetKL K_1M fallback succeeded security=Security { market: Us, code: "GDX", security_type: Unknown } bars=390 first_time=2026-07-24 09:31:00 last_time=2026-07-24 16:00:00
+2026-07-27T01:58:06.091195Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "GDX", security_type: Unknown } stage="daemon_cache" points=390
+2026-07-27T01:58:06.091322Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "GDX", security_type: Unknown } stage="ipc_send" points=390
+2026-07-27T01:58:06.315852Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4009) symbol=Security { market: Us, code: "OIH", security_type: Unknown } feeds=2
+2026-07-27T01:58:06.316378Z  INFO moo::daemon::service::service_market_data_candles: GetRT returned no usable data, falling back to GetKL K_1M security=Security { market: Us, code: "OIH", security_type: Unknown } reason="empty"
+2026-07-27T01:58:06.505369Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:06.557341Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(18)
+2026-07-27T01:58:06.557610Z  INFO moo::ipc::handlers_market_breadth: IPC GetMarketBreadth request request_id=Some(3003) market=Us
+2026-07-27T01:58:06.682707Z  INFO moo::daemon::service::service_market_data_candles: GetKL K_1M fallback succeeded security=Security { market: Us, code: "OIH", security_type: Unknown } bars=390 first_time=2026-07-24 09:31:00 last_time=2026-07-24 16:00:00
+2026-07-27T01:58:06.682775Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "OIH", security_type: Unknown } stage="daemon_cache" points=390
+2026-07-27T01:58:06.682900Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "OIH", security_type: Unknown } stage="ipc_send" points=390
+2026-07-27T01:58:06.724611Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(18)
+2026-07-27T01:58:06.900292Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4010) symbol=Security { market: Us, code: "XOP", security_type: Unknown } feeds=2
+2026-07-27T01:58:06.900804Z  INFO moo::daemon::service::service_market_data_candles: GetRT returned no usable data, falling back to GetKL K_1M security=Security { market: Us, code: "XOP", security_type: Unknown } reason="empty"
+2026-07-27T01:58:07.191370Z  INFO moo::daemon::service::service_market_data_candles: GetKL K_1M fallback succeeded security=Security { market: Us, code: "XOP", security_type: Unknown } bars=390 first_time=2026-07-24 09:31:00 last_time=2026-07-24 16:00:00
+2026-07-27T01:58:07.191436Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "XOP", security_type: Unknown } stage="daemon_cache" points=390
+2026-07-27T01:58:07.191562Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "XOP", security_type: Unknown } stage="ipc_send" points=390
+2026-07-27T01:58:07.406445Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4011) symbol=Security { market: Us, code: "ITA", security_type: Unknown } feeds=2
+2026-07-27T01:58:07.406920Z  INFO moo::daemon::service::service_market_data_candles: GetRT returned no usable data, falling back to GetKL K_1M security=Security { market: Us, code: "ITA", security_type: Unknown } reason="empty"
+2026-07-27T01:58:07.845843Z  INFO moo::daemon::service::service_market_data_candles: GetKL K_1M fallback succeeded security=Security { market: Us, code: "ITA", security_type: Unknown } bars=390 first_time=2026-07-24 09:31:00 last_time=2026-07-24 16:00:00
+2026-07-27T01:58:07.845913Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "ITA", security_type: Unknown } stage="daemon_cache" points=390
+2026-07-27T01:58:07.846034Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "ITA", security_type: Unknown } stage="ipc_send" points=390
+2026-07-27T01:58:08.059427Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4012) symbol=Security { market: Us, code: "IYT", security_type: Unknown } feeds=2
+2026-07-27T01:58:08.060259Z  INFO moo::daemon::service::service_market_data_candles: GetRT returned no usable data, falling back to GetKL K_1M security=Security { market: Us, code: "IYT", security_type: Unknown } reason="empty"
+2026-07-27T01:58:08.364010Z  INFO moo::daemon::service::service_market_data_candles: GetKL K_1M fallback succeeded security=Security { market: Us, code: "IYT", security_type: Unknown } bars=390 first_time=2026-07-24 09:31:00 last_time=2026-07-24 16:00:00
+2026-07-27T01:58:08.364072Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "IYT", security_type: Unknown } stage="daemon_cache" points=390
+2026-07-27T01:58:08.364198Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "IYT", security_type: Unknown } stage="ipc_send" points=390
+2026-07-27T01:58:08.595827Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4013) symbol=Security { market: Us, code: "XRT", security_type: Unknown } feeds=2
+2026-07-27T01:58:08.596340Z  INFO moo::daemon::service::service_market_data_candles: GetRT returned no usable data, falling back to GetKL K_1M security=Security { market: Us, code: "XRT", security_type: Unknown } reason="empty"
+2026-07-27T01:58:08.881915Z  INFO moo::daemon::service::service_market_data_candles: GetKL K_1M fallback succeeded security=Security { market: Us, code: "XRT", security_type: Unknown } bars=390 first_time=2026-07-24 09:31:00 last_time=2026-07-24 16:00:00
+2026-07-27T01:58:08.882130Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "XRT", security_type: Unknown } stage="daemon_cache" points=390
+2026-07-27T01:58:08.882285Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "XRT", security_type: Unknown } stage="ipc_send" points=390
+2026-07-27T01:58:09.107914Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4014) symbol=Security { market: Us, code: "XHB", security_type: Unknown } feeds=2
+2026-07-27T01:58:09.108385Z  INFO moo::daemon::service::service_market_data_candles: GetRT returned no usable data, falling back to GetKL K_1M security=Security { market: Us, code: "XHB", security_type: Unknown } reason="empty"
+2026-07-27T01:58:09.392864Z  INFO moo::daemon::service::service_market_data_candles: GetKL K_1M fallback succeeded security=Security { market: Us, code: "XHB", security_type: Unknown } bars=390 first_time=2026-07-24 09:31:00 last_time=2026-07-24 16:00:00
+2026-07-27T01:58:09.392962Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "XHB", security_type: Unknown } stage="daemon_cache" points=390
+2026-07-27T01:58:09.393090Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "XHB", security_type: Unknown } stage="ipc_send" points=390
+2026-07-27T01:58:09.615937Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4015) symbol=Security { market: Us, code: "KIE", security_type: Unknown } feeds=2
+2026-07-27T01:58:09.616522Z  INFO moo::daemon::service::service_market_data_candles: GetRT returned no usable data, falling back to GetKL K_1M security=Security { market: Us, code: "KIE", security_type: Unknown } reason="empty"
+2026-07-27T01:58:09.921124Z  INFO moo::daemon::service::service_market_data_candles: GetKL K_1M fallback succeeded security=Security { market: Us, code: "KIE", security_type: Unknown } bars=390 first_time=2026-07-24 09:31:00 last_time=2026-07-24 16:00:00
+2026-07-27T01:58:09.921201Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "KIE", security_type: Unknown } stage="daemon_cache" points=390
+2026-07-27T01:58:09.921347Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "KIE", security_type: Unknown } stage="ipc_send" points=390
+2026-07-27T01:58:10.158172Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4016) symbol=Security { market: Us, code: "KRE", security_type: Unknown } feeds=2
+2026-07-27T01:58:10.158637Z  INFO moo::daemon::service::service_market_data_candles: GetRT returned no usable data, falling back to GetKL K_1M security=Security { market: Us, code: "KRE", security_type: Unknown } reason="empty"
+2026-07-27T01:58:10.452652Z  INFO moo::daemon::service::service_market_data_candles: GetKL K_1M fallback succeeded security=Security { market: Us, code: "KRE", security_type: Unknown } bars=390 first_time=2026-07-24 09:31:00 last_time=2026-07-24 16:00:00
+2026-07-27T01:58:10.452723Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "KRE", security_type: Unknown } stage="daemon_cache" points=390
+2026-07-27T01:58:10.452859Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "KRE", security_type: Unknown } stage="ipc_send" points=390
+2026-07-27T01:58:10.666477Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4017) symbol=Security { market: Us, code: "KBE", security_type: Unknown } feeds=2
+2026-07-27T01:58:10.666935Z  INFO moo::daemon::service::service_market_data_candles: GetRT returned no usable data, falling back to GetKL K_1M security=Security { market: Us, code: "KBE", security_type: Unknown } reason="empty"
+2026-07-27T01:58:10.994392Z  INFO moo::daemon::service::service_market_data_candles: GetKL K_1M fallback succeeded security=Security { market: Us, code: "KBE", security_type: Unknown } bars=390 first_time=2026-07-24 09:31:00 last_time=2026-07-24 16:00:00
+2026-07-27T01:58:10.994455Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "KBE", security_type: Unknown } stage="daemon_cache" points=390
+2026-07-27T01:58:10.994560Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "KBE", security_type: Unknown } stage="ipc_send" points=390
+2026-07-27T01:58:11.205888Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4018) symbol=Security { market: Us, code: "IHI", security_type: Unknown } feeds=2
+2026-07-27T01:58:11.206713Z  INFO moo::daemon::service::service_market_data_candles: GetRT returned no usable data, falling back to GetKL K_1M security=Security { market: Us, code: "IHI", security_type: Unknown } reason="empty"
+2026-07-27T01:58:11.496971Z  INFO moo::daemon::service::service_market_data_candles: GetKL K_1M fallback succeeded security=Security { market: Us, code: "IHI", security_type: Unknown } bars=390 first_time=2026-07-24 09:31:00 last_time=2026-07-24 16:00:00
+2026-07-27T01:58:11.497038Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "IHI", security_type: Unknown } stage="daemon_cache" points=390
+2026-07-27T01:58:11.497164Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "IHI", security_type: Unknown } stage="ipc_send" points=390
+2026-07-27T01:58:11.599730Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:11.650008Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(19)
+2026-07-27T01:58:11.650224Z  INFO moo::ipc::handlers_market_breadth: IPC GetMarketBreadth request request_id=Some(3003) market=Us
+2026-07-27T01:58:11.723577Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4019) symbol=Security { market: Us, code: "XBI", security_type: Unknown } feeds=2
+2026-07-27T01:58:11.724089Z  INFO moo::daemon::service::service_market_data_candles: GetRT returned no usable data, falling back to GetKL K_1M security=Security { market: Us, code: "XBI", security_type: Unknown } reason="empty"
+2026-07-27T01:58:11.873474Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(19)
+2026-07-27T01:58:12.075121Z  INFO moo::daemon::service::service_market_data_candles: GetKL K_1M fallback succeeded security=Security { market: Us, code: "XBI", security_type: Unknown } bars=390 first_time=2026-07-24 09:31:00 last_time=2026-07-24 16:00:00
+2026-07-27T01:58:12.075196Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "XBI", security_type: Unknown } stage="daemon_cache" points=390
+2026-07-27T01:58:12.075321Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "XBI", security_type: Unknown } stage="ipc_send" points=390
+2026-07-27T01:58:12.269853Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4020) symbol=Security { market: Us, code: "FDN", security_type: Unknown } feeds=2
+2026-07-27T01:58:12.270314Z  INFO moo::daemon::service::service_market_data_candles: GetRT returned no usable data, falling back to GetKL K_1M security=Security { market: Us, code: "FDN", security_type: Unknown } reason="empty"
+2026-07-27T01:58:12.572240Z  INFO moo::daemon::service::service_market_data_candles: GetKL K_1M fallback succeeded security=Security { market: Us, code: "FDN", security_type: Unknown } bars=390 first_time=2026-07-24 09:31:00 last_time=2026-07-24 16:00:00
+2026-07-27T01:58:12.572305Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "FDN", security_type: Unknown } stage="daemon_cache" points=390
+2026-07-27T01:58:12.572436Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "FDN", security_type: Unknown } stage="ipc_send" points=390
+2026-07-27T01:58:12.775560Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4021) symbol=Security { market: Us, code: "SKYY", security_type: Unknown } feeds=2
+2026-07-27T01:58:12.776107Z  INFO moo::daemon::service::service_market_data_candles: GetRT returned no usable data, falling back to GetKL K_1M security=Security { market: Us, code: "SKYY", security_type: Unknown } reason="empty"
+2026-07-27T01:58:13.207068Z  INFO moo::daemon::service::service_market_data_candles: GetKL K_1M fallback succeeded security=Security { market: Us, code: "SKYY", security_type: Unknown } bars=390 first_time=2026-07-24 09:31:00 last_time=2026-07-24 16:00:00
+2026-07-27T01:58:13.207132Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "SKYY", security_type: Unknown } stage="daemon_cache" points=390
+2026-07-27T01:58:13.207263Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "SKYY", security_type: Unknown } stage="ipc_send" points=390
+2026-07-27T01:58:13.305426Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4022) symbol=Security { market: Us, code: "CIBR", security_type: Unknown } feeds=2
+2026-07-27T01:58:13.305581Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4023) symbol=Security { market: Us, code: "SOXX", security_type: Unknown } feeds=2
+2026-07-27T01:58:13.306118Z  INFO moo::daemon::service::service_market_data_candles: GetRT returned no usable data, falling back to GetKL K_1M security=Security { market: Us, code: "SOXX", security_type: Unknown } reason="empty"
+2026-07-27T01:58:13.767556Z  INFO moo::daemon::service::service_market_data_candles: GetKL K_1M fallback succeeded security=Security { market: Us, code: "SOXX", security_type: Unknown } bars=390 first_time=2026-07-24 09:31:00 last_time=2026-07-24 16:00:00
+2026-07-27T01:58:13.767639Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "SOXX", security_type: Unknown } stage="daemon_cache" points=390
+2026-07-27T01:58:13.767768Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "SOXX", security_type: Unknown } stage="ipc_send" points=390
+2026-07-27T01:58:13.864310Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4024) symbol=Security { market: Us, code: "IGV", security_type: Unknown } feeds=2
+2026-07-27T01:58:13.864783Z  INFO moo::daemon::service::service_market_data_candles: GetRT returned no usable data, falling back to GetKL K_1M security=Security { market: Us, code: "IGV", security_type: Unknown } reason="empty"
+2026-07-27T01:58:14.179294Z  INFO moo::daemon::service::service_market_data_candles: GetKL K_1M fallback succeeded security=Security { market: Us, code: "IGV", security_type: Unknown } bars=390 first_time=2026-07-24 09:31:00 last_time=2026-07-24 16:00:00
+2026-07-27T01:58:14.179368Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "IGV", security_type: Unknown } stage="daemon_cache" points=390
+2026-07-27T01:58:14.179501Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "IGV", security_type: Unknown } stage="ipc_send" points=390
+2026-07-27T01:58:14.398031Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4025) symbol=Security { market: Us, code: "QQQ", security_type: Unknown } feeds=2
+2026-07-27T01:58:14.398485Z  INFO moo::daemon::service::service_market_data_candles: GetRT returned no usable data, falling back to GetKL K_1M security=Security { market: Us, code: "QQQ", security_type: Unknown } reason="empty"
+2026-07-27T01:58:14.702558Z  INFO moo::daemon::service::service_market_data_candles: GetKL K_1M fallback succeeded security=Security { market: Us, code: "QQQ", security_type: Unknown } bars=390 first_time=2026-07-24 09:31:00 last_time=2026-07-24 16:00:00
+2026-07-27T01:58:14.702647Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "QQQ", security_type: Unknown } stage="daemon_cache" points=390
+2026-07-27T01:58:14.702769Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "QQQ", security_type: Unknown } stage="ipc_send" points=390
+2026-07-27T01:58:14.915426Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4026) symbol=Security { market: Us, code: "SPY", security_type: Unknown } feeds=2
+2026-07-27T01:58:14.915903Z  INFO moo::daemon::service::service_market_data_candles: GetRT returned no usable data, falling back to GetKL K_1M security=Security { market: Us, code: "SPY", security_type: Unknown } reason="empty"
+2026-07-27T01:58:15.200229Z  INFO moo::daemon::service::service_market_data_candles: GetKL K_1M fallback succeeded security=Security { market: Us, code: "SPY", security_type: Unknown } bars=390 first_time=2026-07-24 09:31:00 last_time=2026-07-24 16:00:00
+2026-07-27T01:58:15.200293Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "SPY", security_type: Unknown } stage="daemon_cache" points=390
+2026-07-27T01:58:15.200422Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "SPY", security_type: Unknown } stage="ipc_send" points=390
+2026-07-27T01:58:15.416275Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4027) symbol=Security { market: Us, code: "IWM", security_type: Unknown } feeds=2
+2026-07-27T01:58:15.416842Z  INFO moo::daemon::service::service_market_data_candles: GetRT returned no usable data, falling back to GetKL K_1M security=Security { market: Us, code: "IWM", security_type: Unknown } reason="empty"
+2026-07-27T01:58:15.441633Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:15.441707Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:15.498203Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(20)
+2026-07-27T01:58:15.498203Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(21)
+2026-07-27T01:58:15.498349Z  INFO moo::ipc::handlers_watchlist: IPC configured Watchlist group discovery request_id=Some(2002) configured_group_response="configured" configured_group_name="ETF"
+2026-07-27T01:58:15.498354Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "SPY", security_type: Unknown }
+2026-07-27T01:58:15.498776Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:15.554526Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(20)
+2026-07-27T01:58:15.554525Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(22)
+2026-07-27T01:58:15.554722Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:15.610755Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(21)
+2026-07-27T01:58:15.666837Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(23)
+2026-07-27T01:58:15.666992Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "QQQ", security_type: Unknown }
+2026-07-27T01:58:15.667254Z  INFO request_timeline: {"timestamp_ms":1785117495667,"kind":"local_cache_hit","protocol_id":3213,"group_name":"ETF","daemon_pid":743750,"connection_id":0,"request_sequence":5,"rate_limit_state_before":{"is_rate_limited":false,"in_flight":false},"result":"cache_hit"}
+2026-07-27T01:58:15.668230Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:15.756676Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(23)
+2026-07-27T01:58:15.779049Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(24)
+2026-07-27T01:58:15.779192Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(22)
+2026-07-27T01:58:15.779380Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "IWM", security_type: Unknown }
+2026-07-27T01:58:15.781258Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:15.846424Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(24)
+2026-07-27T01:58:15.869173Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(25)
+2026-07-27T01:58:15.869411Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "IWB", security_type: Unknown }
+2026-07-27T01:58:15.872073Z  INFO moo::daemon::service::service_market_data_candles: GetKL K_1M fallback succeeded security=Security { market: Us, code: "IWM", security_type: Unknown } bars=390 first_time=2026-07-24 09:31:00 last_time=2026-07-24 16:00:00
+2026-07-27T01:58:15.872136Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "IWM", security_type: Unknown } stage="daemon_cache" points=390
+2026-07-27T01:58:15.872268Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "IWM", security_type: Unknown } stage="ipc_send" points=390
+2026-07-27T01:58:15.877354Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:15.936381Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(25)
+2026-07-27T01:58:15.958950Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(26)
+2026-07-27T01:58:15.959430Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4000) symbol=Security { market: Us, code: "JETS", security_type: Unknown } feeds=2
+2026-07-27T01:58:15.960074Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4001) symbol=Security { market: Us, code: "SRVR", security_type: Unknown } feeds=2
+2026-07-27T01:58:15.960649Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4002) symbol=Security { market: Us, code: "VNQ", security_type: Unknown } feeds=2
+2026-07-27T01:58:15.961147Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4003) symbol=Security { market: Us, code: "MOO", security_type: Unknown } feeds=2
+2026-07-27T01:58:15.961605Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4004) symbol=Security { market: Us, code: "XME", security_type: Unknown } feeds=2
+2026-07-27T01:58:15.962096Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4005) symbol=Security { market: Us, code: "PAVE", security_type: Unknown } feeds=2
+2026-07-27T01:58:15.962660Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4006) symbol=Security { market: Us, code: "ICLN", security_type: Unknown } feeds=2
+2026-07-27T01:58:15.963250Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4007) symbol=Security { market: Us, code: "TAN", security_type: Unknown } feeds=2
+2026-07-27T01:58:15.963763Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4008) symbol=Security { market: Us, code: "GDX", security_type: Unknown } feeds=2
+2026-07-27T01:58:15.964311Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4009) symbol=Security { market: Us, code: "OIH", security_type: Unknown } feeds=2
+2026-07-27T01:58:15.964804Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4010) symbol=Security { market: Us, code: "XOP", security_type: Unknown } feeds=2
+2026-07-27T01:58:15.965342Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4011) symbol=Security { market: Us, code: "ITA", security_type: Unknown } feeds=2
+2026-07-27T01:58:15.965917Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4012) symbol=Security { market: Us, code: "IYT", security_type: Unknown } feeds=2
+2026-07-27T01:58:15.966394Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4013) symbol=Security { market: Us, code: "XRT", security_type: Unknown } feeds=2
+2026-07-27T01:58:15.966940Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4014) symbol=Security { market: Us, code: "XHB", security_type: Unknown } feeds=2
+2026-07-27T01:58:15.967405Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4015) symbol=Security { market: Us, code: "KIE", security_type: Unknown } feeds=2
+2026-07-27T01:58:15.967915Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4016) symbol=Security { market: Us, code: "KRE", security_type: Unknown } feeds=2
+2026-07-27T01:58:15.968453Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4017) symbol=Security { market: Us, code: "KBE", security_type: Unknown } feeds=2
+2026-07-27T01:58:15.968915Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4028) symbol=Security { market: Us, code: "IWB", security_type: Unknown } feeds=2
+2026-07-27T01:58:15.969220Z  WARN moo::ipc::session: failed to write outbound message error=frame encode failed: Broken pipe (os error 32)
+2026-07-27T01:58:15.969388Z  INFO moo::daemon::service::service_market_data_candles: GetRT returned no usable data, falling back to GetKL K_1M security=Security { market: Us, code: "IWB", security_type: Unknown } reason="empty"
+2026-07-27T01:58:15.969440Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4018) symbol=Security { market: Us, code: "IHI", security_type: Unknown } feeds=2
+2026-07-27T01:58:15.970108Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4019) symbol=Security { market: Us, code: "XBI", security_type: Unknown } feeds=2
+2026-07-27T01:58:15.970604Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4020) symbol=Security { market: Us, code: "FDN", security_type: Unknown } feeds=2
+2026-07-27T01:58:15.971090Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4021) symbol=Security { market: Us, code: "SKYY", security_type: Unknown } feeds=2
+2026-07-27T01:58:15.971565Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4022) symbol=Security { market: Us, code: "CIBR", security_type: Unknown } feeds=2
+2026-07-27T01:58:15.972047Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4023) symbol=Security { market: Us, code: "SOXX", security_type: Unknown } feeds=2
+2026-07-27T01:58:15.972755Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4024) symbol=Security { market: Us, code: "IGV", security_type: Unknown } feeds=2
+2026-07-27T01:58:15.973528Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4025) symbol=Security { market: Us, code: "QQQ", security_type: Unknown } feeds=2
+2026-07-27T01:58:15.974100Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4026) symbol=Security { market: Us, code: "SPY", security_type: Unknown } feeds=2
+2026-07-27T01:58:15.974631Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4027) symbol=Security { market: Us, code: "IWM", security_type: Unknown } feeds=2
+2026-07-27T01:58:15.975189Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4028) symbol=Security { market: Us, code: "IWB", security_type: Unknown } feeds=2
+2026-07-27T01:58:16.067158Z  INFO moo::daemon::service::service_market_data_candles: GetRT returned no usable data, falling back to GetKL K_1M security=Security { market: Us, code: "IWB", security_type: Unknown } reason="empty"
+2026-07-27T01:58:16.251035Z  INFO moo::daemon::service::service_market_data_candles: GetKL K_1M fallback succeeded security=Security { market: Us, code: "IWB", security_type: Unknown } bars=390 first_time=2026-07-24 09:31:00 last_time=2026-07-24 16:00:00
+2026-07-27T01:58:16.251141Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "IWB", security_type: Unknown } stage="daemon_cache" points=390
+2026-07-27T01:58:16.251269Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "IWB", security_type: Unknown } stage="ipc_send" points=390
+2026-07-27T01:58:16.255957Z  INFO moo::daemon::service::service_market_data_candles: GetKL K_1M fallback succeeded security=Security { market: Us, code: "IWB", security_type: Unknown } bars=390 first_time=2026-07-24 09:31:00 last_time=2026-07-24 16:00:00
+2026-07-27T01:58:16.256067Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "IWB", security_type: Unknown } stage="daemon_cache" points=390
+2026-07-27T01:58:16.256204Z  INFO moo::daemon::service::service_market_data_candles: INTRADAY_TRACE security=Security { market: Us, code: "IWB", security_type: Unknown } stage="ipc_send" points=390
+2026-07-27T01:58:16.559649Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(17)
+2026-07-27T01:58:16.559738Z  WARN moo::ipc::server: IPC client session ended with protocol or service error error=internal error: outbound channel closed
+2026-07-27T01:58:16.590644Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:16.590716Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:16.649205Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(27)
+2026-07-27T01:58:16.649205Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(28)
+2026-07-27T01:58:16.649366Z  INFO moo::ipc::handlers_watchlist: IPC configured Watchlist group discovery request_id=Some(2003) configured_group_response="configured" configured_group_name="ETF"
+2026-07-27T01:58:16.649371Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "SPY", security_type: Unknown }
+2026-07-27T01:58:16.649904Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:16.650012Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:16.728283Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(29)
+2026-07-27T01:58:16.728474Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "QQQ", security_type: Unknown }
+2026-07-27T01:58:16.772989Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(27)
+2026-07-27T01:58:16.773049Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(28)
+2026-07-27T01:58:16.773129Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(30)
+2026-07-27T01:58:16.773186Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:16.773348Z  INFO request_timeline: {"timestamp_ms":1785117496773,"kind":"local_cache_hit","protocol_id":3213,"group_name":"ETF","daemon_pid":743750,"connection_id":0,"request_sequence":6,"rate_limit_state_before":{"is_rate_limited":false,"in_flight":false},"result":"cache_hit"}
+2026-07-27T01:58:16.840320Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(29)
+2026-07-27T01:58:16.863214Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(30)
+2026-07-27T01:58:16.863237Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(31)
+2026-07-27T01:58:16.863500Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "IWM", security_type: Unknown }
+2026-07-27T01:58:16.864795Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:16.919660Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(31)
+2026-07-27T01:58:16.941968Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(32)
+2026-07-27T01:58:16.942328Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "IWB", security_type: Unknown }
+2026-07-27T01:58:16.944086Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:17.010952Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(32)
+2026-07-27T01:58:17.033192Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(33)
+2026-07-27T01:58:17.033373Z  INFO moo::ipc::handlers_market_breadth: IPC GetMarketBreadth request request_id=Some(3003) market=Us
+2026-07-27T01:58:17.189281Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(33)
+2026-07-27T01:58:17.315131Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:17.368012Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(26)
+2026-07-27T01:58:17.413070Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(34)
+2026-07-27T01:58:17.413671Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4000) symbol=Security { market: Us, code: "JETS", security_type: Unknown } feeds=2
+2026-07-27T01:58:17.414292Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4001) symbol=Security { market: Us, code: "SRVR", security_type: Unknown } feeds=2
+2026-07-27T01:58:17.414796Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4002) symbol=Security { market: Us, code: "VNQ", security_type: Unknown } feeds=2
+2026-07-27T01:58:17.415291Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4003) symbol=Security { market: Us, code: "MOO", security_type: Unknown } feeds=2
+2026-07-27T01:58:17.415789Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4004) symbol=Security { market: Us, code: "XME", security_type: Unknown } feeds=2
+2026-07-27T01:58:17.416364Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4005) symbol=Security { market: Us, code: "PAVE", security_type: Unknown } feeds=2
+2026-07-27T01:58:17.416923Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4006) symbol=Security { market: Us, code: "ICLN", security_type: Unknown } feeds=2
+2026-07-27T01:58:17.417419Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4007) symbol=Security { market: Us, code: "TAN", security_type: Unknown } feeds=2
+2026-07-27T01:58:17.417930Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4008) symbol=Security { market: Us, code: "GDX", security_type: Unknown } feeds=2
+2026-07-27T01:58:17.418425Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4009) symbol=Security { market: Us, code: "OIH", security_type: Unknown } feeds=2
+2026-07-27T01:58:17.419009Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4010) symbol=Security { market: Us, code: "XOP", security_type: Unknown } feeds=2
+2026-07-27T01:58:17.419699Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4011) symbol=Security { market: Us, code: "ITA", security_type: Unknown } feeds=2
+2026-07-27T01:58:17.420293Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4012) symbol=Security { market: Us, code: "IYT", security_type: Unknown } feeds=2
+2026-07-27T01:58:17.420804Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4013) symbol=Security { market: Us, code: "XRT", security_type: Unknown } feeds=2
+2026-07-27T01:58:17.421247Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4014) symbol=Security { market: Us, code: "XHB", security_type: Unknown } feeds=2
+2026-07-27T01:58:17.421814Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4015) symbol=Security { market: Us, code: "KIE", security_type: Unknown } feeds=2
+2026-07-27T01:58:17.422317Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4016) symbol=Security { market: Us, code: "KRE", security_type: Unknown } feeds=2
+2026-07-27T01:58:17.422851Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4017) symbol=Security { market: Us, code: "KBE", security_type: Unknown } feeds=2
+2026-07-27T01:58:17.423399Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4018) symbol=Security { market: Us, code: "IHI", security_type: Unknown } feeds=2
+2026-07-27T01:58:17.423906Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4019) symbol=Security { market: Us, code: "XBI", security_type: Unknown } feeds=2
+2026-07-27T01:58:17.424398Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4020) symbol=Security { market: Us, code: "FDN", security_type: Unknown } feeds=2
+2026-07-27T01:58:17.424914Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4021) symbol=Security { market: Us, code: "SKYY", security_type: Unknown } feeds=2
+2026-07-27T01:58:17.425418Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4022) symbol=Security { market: Us, code: "CIBR", security_type: Unknown } feeds=2
+2026-07-27T01:58:17.425918Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4023) symbol=Security { market: Us, code: "SOXX", security_type: Unknown } feeds=2
+2026-07-27T01:58:17.426395Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4024) symbol=Security { market: Us, code: "IGV", security_type: Unknown } feeds=2
+2026-07-27T01:58:17.426910Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4025) symbol=Security { market: Us, code: "QQQ", security_type: Unknown } feeds=2
+2026-07-27T01:58:17.427380Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4026) symbol=Security { market: Us, code: "SPY", security_type: Unknown } feeds=2
+2026-07-27T01:58:17.427865Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4027) symbol=Security { market: Us, code: "IWM", security_type: Unknown } feeds=2
+2026-07-27T01:58:17.428353Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4028) symbol=Security { market: Us, code: "IWB", security_type: Unknown } feeds=2
+2026-07-27T01:58:17.526015Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:17.526084Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:17.591677Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(36)
+2026-07-27T01:58:17.591669Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(35)
+2026-07-27T01:58:17.591919Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "SPY", security_type: Unknown }
+2026-07-27T01:58:17.592135Z  INFO moo::ipc::handlers_watchlist: IPC configured Watchlist group discovery request_id=Some(2004) configured_group_response="configured" configured_group_name="ETF"
+2026-07-27T01:58:17.592802Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:17.593508Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:17.636658Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(35)
+2026-07-27T01:58:17.726575Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(37)
+2026-07-27T01:58:17.748980Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(36)
+2026-07-27T01:58:17.794541Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(38)
+2026-07-27T01:58:17.794691Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "QQQ", security_type: Unknown }
+2026-07-27T01:58:17.795117Z  INFO request_timeline: {"timestamp_ms":1785117497795,"kind":"local_cache_hit","protocol_id":3213,"group_name":"ETF","daemon_pid":743750,"connection_id":0,"request_sequence":7,"rate_limit_state_before":{"is_rate_limited":false,"in_flight":false},"result":"cache_hit"}
+2026-07-27T01:58:17.795477Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:17.872946Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(38)
+2026-07-27T01:58:17.929347Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(39)
+2026-07-27T01:58:17.929664Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "IWM", security_type: Unknown }
+2026-07-27T01:58:17.931568Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:18.029925Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(37)
+2026-07-27T01:58:18.052468Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(40)
+2026-07-27T01:58:18.052468Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(39)
+2026-07-27T01:58:18.052653Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "IWB", security_type: Unknown }
+2026-07-27T01:58:18.108790Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(40)
+2026-07-27T01:58:18.181959Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:18.220547Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(34)
+2026-07-27T01:58:18.276641Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(41)
+2026-07-27T01:58:18.277125Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4000) symbol=Security { market: Us, code: "JETS", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.277782Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4001) symbol=Security { market: Us, code: "SRVR", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.278302Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4002) symbol=Security { market: Us, code: "VNQ", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.278817Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4003) symbol=Security { market: Us, code: "MOO", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.279300Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4004) symbol=Security { market: Us, code: "XME", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.279793Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4005) symbol=Security { market: Us, code: "PAVE", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.280295Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4006) symbol=Security { market: Us, code: "ICLN", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.280773Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4007) symbol=Security { market: Us, code: "TAN", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.281257Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4008) symbol=Security { market: Us, code: "GDX", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.281762Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4009) symbol=Security { market: Us, code: "OIH", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.282243Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4010) symbol=Security { market: Us, code: "XOP", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.282789Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4011) symbol=Security { market: Us, code: "ITA", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.283351Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4012) symbol=Security { market: Us, code: "IYT", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.283856Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4013) symbol=Security { market: Us, code: "XRT", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.284357Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4014) symbol=Security { market: Us, code: "XHB", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.284851Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4015) symbol=Security { market: Us, code: "KIE", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.285420Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4016) symbol=Security { market: Us, code: "KRE", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.285984Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4017) symbol=Security { market: Us, code: "KBE", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.286612Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4018) symbol=Security { market: Us, code: "IHI", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.287225Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4019) symbol=Security { market: Us, code: "XBI", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.287766Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4020) symbol=Security { market: Us, code: "FDN", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.288262Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4021) symbol=Security { market: Us, code: "SKYY", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.288785Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4022) symbol=Security { market: Us, code: "CIBR", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.289355Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4023) symbol=Security { market: Us, code: "SOXX", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.289934Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4024) symbol=Security { market: Us, code: "IGV", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.290497Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4025) symbol=Security { market: Us, code: "QQQ", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.291079Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4026) symbol=Security { market: Us, code: "SPY", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.291598Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4027) symbol=Security { market: Us, code: "IWM", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.292082Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4028) symbol=Security { market: Us, code: "IWB", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.393667Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:18.393739Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:18.456642Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(43)
+2026-07-27T01:58:18.456642Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(42)
+2026-07-27T01:58:18.456850Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "SPY", security_type: Unknown }
+2026-07-27T01:58:18.456961Z  INFO moo::ipc::handlers_watchlist: IPC configured Watchlist group discovery request_id=Some(2005) configured_group_response="configured" configured_group_name="ETF"
+2026-07-27T01:58:18.457627Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:18.457675Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:18.523956Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(42)
+2026-07-27T01:58:18.524315Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(43)
+2026-07-27T01:58:18.546749Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(45)
+2026-07-27T01:58:18.546750Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(44)
+2026-07-27T01:58:18.547001Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "QQQ", security_type: Unknown }
+2026-07-27T01:58:18.547013Z  INFO request_timeline: {"timestamp_ms":1785117498546,"kind":"local_cache_hit","protocol_id":3213,"group_name":"ETF","daemon_pid":743750,"connection_id":0,"request_sequence":8,"rate_limit_state_before":{"is_rate_limited":false,"in_flight":false},"result":"cache_hit"}
+2026-07-27T01:58:18.548037Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:18.603240Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(45)
+2026-07-27T01:58:18.603307Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(46)
+2026-07-27T01:58:18.603534Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "IWM", security_type: Unknown }
+2026-07-27T01:58:18.604709Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:18.659144Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(44)
+2026-07-27T01:58:18.681695Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(47)
+2026-07-27T01:58:18.681695Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(46)
+2026-07-27T01:58:18.681888Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "IWB", security_type: Unknown }
+2026-07-27T01:58:18.726895Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(47)
+2026-07-27T01:58:18.795155Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:18.849738Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(41)
+2026-07-27T01:58:18.905985Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(48)
+2026-07-27T01:58:18.906491Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4000) symbol=Security { market: Us, code: "JETS", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.907112Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4001) symbol=Security { market: Us, code: "SRVR", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.907672Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4002) symbol=Security { market: Us, code: "VNQ", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.908172Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4003) symbol=Security { market: Us, code: "MOO", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.908657Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4004) symbol=Security { market: Us, code: "XME", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.909174Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4005) symbol=Security { market: Us, code: "PAVE", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.909686Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4006) symbol=Security { market: Us, code: "ICLN", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.910229Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4007) symbol=Security { market: Us, code: "TAN", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.910688Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4008) symbol=Security { market: Us, code: "GDX", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.911184Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4009) symbol=Security { market: Us, code: "OIH", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.911688Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4010) symbol=Security { market: Us, code: "XOP", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.912150Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4011) symbol=Security { market: Us, code: "ITA", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.912614Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4012) symbol=Security { market: Us, code: "IYT", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.913113Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4013) symbol=Security { market: Us, code: "XRT", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.913609Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4014) symbol=Security { market: Us, code: "XHB", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.914126Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4015) symbol=Security { market: Us, code: "KIE", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.914624Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4016) symbol=Security { market: Us, code: "KRE", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.915185Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4017) symbol=Security { market: Us, code: "KBE", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.915679Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4018) symbol=Security { market: Us, code: "IHI", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.916171Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4019) symbol=Security { market: Us, code: "XBI", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.916691Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4020) symbol=Security { market: Us, code: "FDN", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.917188Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4021) symbol=Security { market: Us, code: "SKYY", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.917688Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4022) symbol=Security { market: Us, code: "CIBR", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.918213Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4023) symbol=Security { market: Us, code: "SOXX", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.918772Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4024) symbol=Security { market: Us, code: "IGV", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.919318Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4025) symbol=Security { market: Us, code: "QQQ", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.919820Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4026) symbol=Security { market: Us, code: "SPY", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.920326Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4027) symbol=Security { market: Us, code: "IWM", security_type: Unknown } feeds=2
+2026-07-27T01:58:18.920815Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4028) symbol=Security { market: Us, code: "IWB", security_type: Unknown } feeds=2
+2026-07-27T01:58:19.007345Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:19.007419Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:19.062125Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(49)
+2026-07-27T01:58:19.062128Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(50)
+2026-07-27T01:58:19.062337Z  INFO moo::ipc::handlers_watchlist: IPC configured Watchlist group discovery request_id=Some(2006) configured_group_response="configured" configured_group_name="ETF"
+2026-07-27T01:58:19.062345Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "SPY", security_type: Unknown }
+2026-07-27T01:58:19.062844Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:19.118478Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(49)
+2026-07-27T01:58:19.118775Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:19.174220Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(51)
+2026-07-27T01:58:19.196881Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(50)
+2026-07-27T01:58:19.252923Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(52)
+2026-07-27T01:58:19.253072Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "QQQ", security_type: Unknown }
+2026-07-27T01:58:19.253149Z  INFO request_timeline: {"timestamp_ms":1785117499253,"kind":"local_cache_hit","protocol_id":3213,"group_name":"ETF","daemon_pid":743750,"connection_id":0,"request_sequence":9,"rate_limit_state_before":{"is_rate_limited":false,"in_flight":false},"result":"cache_hit"}
+2026-07-27T01:58:19.253939Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:19.309318Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(52)
+2026-07-27T01:58:19.309366Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(53)
+2026-07-27T01:58:19.309577Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "IWM", security_type: Unknown }
+2026-07-27T01:58:19.310375Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:19.376417Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(51)
+2026-07-27T01:58:19.398996Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(54)
+2026-07-27T01:58:19.398996Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(53)
+2026-07-27T01:58:19.399181Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "IWB", security_type: Unknown }
+2026-07-27T01:58:19.423970Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:19.477701Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(54)
+2026-07-27T01:58:19.500370Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(48)
+2026-07-27T01:58:19.556444Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(55)
+2026-07-27T01:58:19.556967Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4000) symbol=Security { market: Us, code: "JETS", security_type: Unknown } feeds=2
+2026-07-27T01:58:19.557612Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4001) symbol=Security { market: Us, code: "SRVR", security_type: Unknown } feeds=2
+2026-07-27T01:58:19.558190Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4002) symbol=Security { market: Us, code: "VNQ", security_type: Unknown } feeds=2
+2026-07-27T01:58:19.558692Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4003) symbol=Security { market: Us, code: "MOO", security_type: Unknown } feeds=2
+2026-07-27T01:58:19.559203Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4004) symbol=Security { market: Us, code: "XME", security_type: Unknown } feeds=2
+2026-07-27T01:58:19.559765Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4005) symbol=Security { market: Us, code: "PAVE", security_type: Unknown } feeds=2
+2026-07-27T01:58:19.560335Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4006) symbol=Security { market: Us, code: "ICLN", security_type: Unknown } feeds=2
+2026-07-27T01:58:19.560925Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4007) symbol=Security { market: Us, code: "TAN", security_type: Unknown } feeds=2
+2026-07-27T01:58:19.561543Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4008) symbol=Security { market: Us, code: "GDX", security_type: Unknown } feeds=2
+2026-07-27T01:58:19.562089Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4009) symbol=Security { market: Us, code: "OIH", security_type: Unknown } feeds=2
+2026-07-27T01:58:19.562662Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4010) symbol=Security { market: Us, code: "XOP", security_type: Unknown } feeds=2
+2026-07-27T01:58:19.563219Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4011) symbol=Security { market: Us, code: "ITA", security_type: Unknown } feeds=2
+2026-07-27T01:58:19.563742Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4012) symbol=Security { market: Us, code: "IYT", security_type: Unknown } feeds=2
+2026-07-27T01:58:19.564248Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4013) symbol=Security { market: Us, code: "XRT", security_type: Unknown } feeds=2
+2026-07-27T01:58:19.564788Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4014) symbol=Security { market: Us, code: "XHB", security_type: Unknown } feeds=2
+2026-07-27T01:58:19.565366Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4015) symbol=Security { market: Us, code: "KIE", security_type: Unknown } feeds=2
+2026-07-27T01:58:19.565859Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4016) symbol=Security { market: Us, code: "KRE", security_type: Unknown } feeds=2
+2026-07-27T01:58:19.566340Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4017) symbol=Security { market: Us, code: "KBE", security_type: Unknown } feeds=2
+2026-07-27T01:58:19.566834Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4018) symbol=Security { market: Us, code: "IHI", security_type: Unknown } feeds=2
+2026-07-27T01:58:19.567395Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4019) symbol=Security { market: Us, code: "XBI", security_type: Unknown } feeds=2
+2026-07-27T01:58:19.567934Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4020) symbol=Security { market: Us, code: "FDN", security_type: Unknown } feeds=2
+2026-07-27T01:58:19.568708Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4021) symbol=Security { market: Us, code: "SKYY", security_type: Unknown } feeds=2
+2026-07-27T01:58:19.569414Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4022) symbol=Security { market: Us, code: "CIBR", security_type: Unknown } feeds=2
+2026-07-27T01:58:19.569973Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4023) symbol=Security { market: Us, code: "SOXX", security_type: Unknown } feeds=2
+2026-07-27T01:58:19.570540Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4024) symbol=Security { market: Us, code: "IGV", security_type: Unknown } feeds=2
+2026-07-27T01:58:19.571068Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4025) symbol=Security { market: Us, code: "QQQ", security_type: Unknown } feeds=2
+2026-07-27T01:58:19.571630Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4026) symbol=Security { market: Us, code: "SPY", security_type: Unknown } feeds=2
+2026-07-27T01:58:19.572133Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4027) symbol=Security { market: Us, code: "IWM", security_type: Unknown } feeds=2
+2026-07-27T01:58:19.572647Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4028) symbol=Security { market: Us, code: "IWB", security_type: Unknown } feeds=2
+2026-07-27T01:58:19.635196Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:19.635272Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:19.692208Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(56)
+2026-07-27T01:58:19.692348Z  INFO moo::ipc::handlers_watchlist: IPC configured Watchlist group discovery request_id=Some(2007) configured_group_response="configured" configured_group_name="ETF"
+2026-07-27T01:58:19.692719Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:19.752037Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(57)
+2026-07-27T01:58:19.752298Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "SPY", security_type: Unknown }
+2026-07-27T01:58:19.753433Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:19.826430Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(58)
+2026-07-27T01:58:19.826461Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(56)
+2026-07-27T01:58:19.826635Z  INFO request_timeline: {"timestamp_ms":1785117499826,"kind":"local_cache_hit","protocol_id":3213,"group_name":"ETF","daemon_pid":743750,"connection_id":0,"request_sequence":10,"rate_limit_state_before":{"is_rate_limited":false,"in_flight":false},"result":"cache_hit"}
+2026-07-27T01:58:19.882899Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(59)
+2026-07-27T01:58:19.882969Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(57)
+2026-07-27T01:58:19.883065Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "QQQ", security_type: Unknown }
+2026-07-27T01:58:19.883886Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:19.939005Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(58)
+2026-07-27T01:58:19.961675Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(60)
+2026-07-27T01:58:19.961675Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(59)
+2026-07-27T01:58:19.961842Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "IWM", security_type: Unknown }
+2026-07-27T01:58:19.962858Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:20.017978Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(61)
+2026-07-27T01:58:20.017972Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(60)
+2026-07-27T01:58:20.018131Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "IWB", security_type: Unknown }
+2026-07-27T01:58:20.074271Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(61)
+2026-07-27T01:58:20.075801Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:20.130399Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(55)
+2026-07-27T01:58:20.175542Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(62)
+2026-07-27T01:58:20.176029Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4000) symbol=Security { market: Us, code: "JETS", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.176711Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4001) symbol=Security { market: Us, code: "SRVR", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.177251Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4002) symbol=Security { market: Us, code: "VNQ", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.177803Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4003) symbol=Security { market: Us, code: "MOO", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.178370Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4004) symbol=Security { market: Us, code: "XME", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.179080Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4005) symbol=Security { market: Us, code: "PAVE", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.179757Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4006) symbol=Security { market: Us, code: "ICLN", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.180385Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4007) symbol=Security { market: Us, code: "TAN", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.180955Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4008) symbol=Security { market: Us, code: "GDX", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.181470Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4009) symbol=Security { market: Us, code: "OIH", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.181978Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4010) symbol=Security { market: Us, code: "XOP", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.182477Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4011) symbol=Security { market: Us, code: "ITA", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.183022Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4012) symbol=Security { market: Us, code: "IYT", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.183555Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4013) symbol=Security { market: Us, code: "XRT", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.184100Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4014) symbol=Security { market: Us, code: "XHB", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.184656Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4015) symbol=Security { market: Us, code: "KIE", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.185154Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4016) symbol=Security { market: Us, code: "KRE", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.185668Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4017) symbol=Security { market: Us, code: "KBE", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.186121Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4018) symbol=Security { market: Us, code: "IHI", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.186638Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4019) symbol=Security { market: Us, code: "XBI", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.187136Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4020) symbol=Security { market: Us, code: "FDN", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.187655Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4021) symbol=Security { market: Us, code: "SKYY", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.188127Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4022) symbol=Security { market: Us, code: "CIBR", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.188630Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4023) symbol=Security { market: Us, code: "SOXX", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.189204Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4024) symbol=Security { market: Us, code: "IGV", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.189779Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4025) symbol=Security { market: Us, code: "QQQ", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.190311Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4026) symbol=Security { market: Us, code: "SPY", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.190827Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4027) symbol=Security { market: Us, code: "IWM", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.191358Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4028) symbol=Security { market: Us, code: "IWB", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.287158Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:20.287231Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:20.365128Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(63)
+2026-07-27T01:58:20.365131Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(64)
+2026-07-27T01:58:20.365356Z  INFO moo::ipc::handlers_watchlist: IPC configured Watchlist group discovery request_id=Some(2008) configured_group_response="configured" configured_group_name="ETF"
+2026-07-27T01:58:20.365385Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "SPY", security_type: Unknown }
+2026-07-27T01:58:20.365726Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:20.366340Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:20.466305Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(65)
+2026-07-27T01:58:20.466506Z  INFO request_timeline: {"timestamp_ms":1785117500466,"kind":"local_cache_hit","protocol_id":3213,"group_name":"ETF","daemon_pid":743750,"connection_id":0,"request_sequence":11,"rate_limit_state_before":{"is_rate_limited":false,"in_flight":false},"result":"cache_hit"}
+2026-07-27T01:58:20.522851Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(63)
+2026-07-27T01:58:20.522921Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(64)
+2026-07-27T01:58:20.523019Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(66)
+2026-07-27T01:58:20.523157Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "QQQ", security_type: Unknown }
+2026-07-27T01:58:20.523936Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:20.578939Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(65)
+2026-07-27T01:58:20.601635Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(67)
+2026-07-27T01:58:20.601635Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(66)
+2026-07-27T01:58:20.601868Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "IWM", security_type: Unknown }
+2026-07-27T01:58:20.602898Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:20.657836Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(67)
+2026-07-27T01:58:20.680173Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(68)
+2026-07-27T01:58:20.680322Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "IWB", security_type: Unknown }
+2026-07-27T01:58:20.694453Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:20.771528Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(68)
+2026-07-27T01:58:20.794043Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(62)
+2026-07-27T01:58:20.839148Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(69)
+2026-07-27T01:58:20.839705Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4000) symbol=Security { market: Us, code: "JETS", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.840379Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4001) symbol=Security { market: Us, code: "SRVR", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.840955Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4002) symbol=Security { market: Us, code: "VNQ", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.841477Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4003) symbol=Security { market: Us, code: "MOO", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.841975Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4004) symbol=Security { market: Us, code: "XME", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.842478Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4005) symbol=Security { market: Us, code: "PAVE", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.843055Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4006) symbol=Security { market: Us, code: "ICLN", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.843614Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4007) symbol=Security { market: Us, code: "TAN", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.844188Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4008) symbol=Security { market: Us, code: "GDX", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.844726Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4009) symbol=Security { market: Us, code: "OIH", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.845451Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4010) symbol=Security { market: Us, code: "XOP", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.846129Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4011) symbol=Security { market: Us, code: "ITA", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.846646Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4012) symbol=Security { market: Us, code: "IYT", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.847147Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4013) symbol=Security { market: Us, code: "XRT", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.847656Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4014) symbol=Security { market: Us, code: "XHB", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.848147Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4015) symbol=Security { market: Us, code: "KIE", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.848643Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4016) symbol=Security { market: Us, code: "KRE", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.849128Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4017) symbol=Security { market: Us, code: "KBE", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.849685Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4018) symbol=Security { market: Us, code: "IHI", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.850193Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4019) symbol=Security { market: Us, code: "XBI", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.850742Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4020) symbol=Security { market: Us, code: "FDN", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.851252Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4021) symbol=Security { market: Us, code: "SKYY", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.851782Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4022) symbol=Security { market: Us, code: "CIBR", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.852363Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4023) symbol=Security { market: Us, code: "SOXX", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.852924Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4024) symbol=Security { market: Us, code: "IGV", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.853416Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4025) symbol=Security { market: Us, code: "QQQ", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.853967Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4026) symbol=Security { market: Us, code: "SPY", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.854474Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4027) symbol=Security { market: Us, code: "IWM", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.854967Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4028) symbol=Security { market: Us, code: "IWB", security_type: Unknown } feeds=2
+2026-07-27T01:58:20.905189Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:20.905262Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:20.950828Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(70)
+2026-07-27T01:58:20.951036Z  INFO moo::ipc::handlers_watchlist: IPC configured Watchlist group discovery request_id=Some(2009) configured_group_response="configured" configured_group_name="ETF"
+2026-07-27T01:58:20.951531Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:21.040758Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(71)
+2026-07-27T01:58:21.041010Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "SPY", security_type: Unknown }
+2026-07-27T01:58:21.042324Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:21.109517Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(70)
+2026-07-27T01:58:21.109866Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(72)
+2026-07-27T01:58:21.110031Z  INFO request_timeline: {"timestamp_ms":1785117501109,"kind":"local_cache_hit","protocol_id":3213,"group_name":"ETF","daemon_pid":743750,"connection_id":0,"request_sequence":12,"rate_limit_state_before":{"is_rate_limited":false,"in_flight":false},"result":"cache_hit"}
+2026-07-27T01:58:21.164479Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(73)
+2026-07-27T01:58:21.164566Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(71)
+2026-07-27T01:58:21.164690Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "QQQ", security_type: Unknown }
+2026-07-27T01:58:21.165810Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:21.231554Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(72)
+2026-07-27T01:58:21.254244Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(74)
+2026-07-27T01:58:21.254244Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(73)
+2026-07-27T01:58:21.254503Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "IWM", security_type: Unknown }
+2026-07-27T01:58:21.255364Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:21.299677Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(74)
+2026-07-27T01:58:21.322007Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(75)
+2026-07-27T01:58:21.322198Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "IWB", security_type: Unknown }
+2026-07-27T01:58:21.358759Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:21.366943Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(75)
+2026-07-27T01:58:21.411955Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(69)
+2026-07-27T01:58:21.468189Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(76)
+2026-07-27T01:58:21.468680Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4000) symbol=Security { market: Us, code: "JETS", security_type: Unknown } feeds=2
+2026-07-27T01:58:21.469302Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4001) symbol=Security { market: Us, code: "SRVR", security_type: Unknown } feeds=2
+2026-07-27T01:58:21.469892Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4002) symbol=Security { market: Us, code: "VNQ", security_type: Unknown } feeds=2
+2026-07-27T01:58:21.470493Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4003) symbol=Security { market: Us, code: "MOO", security_type: Unknown } feeds=2
+2026-07-27T01:58:21.471054Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4004) symbol=Security { market: Us, code: "XME", security_type: Unknown } feeds=2
+2026-07-27T01:58:21.471559Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4005) symbol=Security { market: Us, code: "PAVE", security_type: Unknown } feeds=2
+2026-07-27T01:58:21.472050Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4006) symbol=Security { market: Us, code: "ICLN", security_type: Unknown } feeds=2
+2026-07-27T01:58:21.472548Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4007) symbol=Security { market: Us, code: "TAN", security_type: Unknown } feeds=2
+2026-07-27T01:58:21.473039Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4008) symbol=Security { market: Us, code: "GDX", security_type: Unknown } feeds=2
+2026-07-27T01:58:21.473614Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4009) symbol=Security { market: Us, code: "OIH", security_type: Unknown } feeds=2
+2026-07-27T01:58:21.474231Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4010) symbol=Security { market: Us, code: "XOP", security_type: Unknown } feeds=2
+2026-07-27T01:58:21.474791Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4011) symbol=Security { market: Us, code: "ITA", security_type: Unknown } feeds=2
+2026-07-27T01:58:21.475301Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4012) symbol=Security { market: Us, code: "IYT", security_type: Unknown } feeds=2
+2026-07-27T01:58:21.475801Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4013) symbol=Security { market: Us, code: "XRT", security_type: Unknown } feeds=2
+2026-07-27T01:58:21.476292Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4014) symbol=Security { market: Us, code: "XHB", security_type: Unknown } feeds=2
+2026-07-27T01:58:21.476782Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4015) symbol=Security { market: Us, code: "KIE", security_type: Unknown } feeds=2
+2026-07-27T01:58:21.477242Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4016) symbol=Security { market: Us, code: "KRE", security_type: Unknown } feeds=2
+2026-07-27T01:58:21.477894Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4017) symbol=Security { market: Us, code: "KBE", security_type: Unknown } feeds=2
+2026-07-27T01:58:21.478485Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4018) symbol=Security { market: Us, code: "IHI", security_type: Unknown } feeds=2
+2026-07-27T01:58:21.479044Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4019) symbol=Security { market: Us, code: "XBI", security_type: Unknown } feeds=2
+2026-07-27T01:58:21.479553Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4020) symbol=Security { market: Us, code: "FDN", security_type: Unknown } feeds=2
+2026-07-27T01:58:21.480095Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4021) symbol=Security { market: Us, code: "SKYY", security_type: Unknown } feeds=2
+2026-07-27T01:58:21.480597Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4022) symbol=Security { market: Us, code: "CIBR", security_type: Unknown } feeds=2
+2026-07-27T01:58:21.481127Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4023) symbol=Security { market: Us, code: "SOXX", security_type: Unknown } feeds=2
+2026-07-27T01:58:21.481638Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4024) symbol=Security { market: Us, code: "IGV", security_type: Unknown } feeds=2
+2026-07-27T01:58:21.482137Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4025) symbol=Security { market: Us, code: "QQQ", security_type: Unknown } feeds=2
+2026-07-27T01:58:21.482629Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4026) symbol=Security { market: Us, code: "SPY", security_type: Unknown } feeds=2
+2026-07-27T01:58:21.483166Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4027) symbol=Security { market: Us, code: "IWM", security_type: Unknown } feeds=2
+2026-07-27T01:58:21.483672Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4028) symbol=Security { market: Us, code: "IWB", security_type: Unknown } feeds=2
+2026-07-27T01:58:21.569920Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:21.569992Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:21.635765Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(77)
+2026-07-27T01:58:21.635766Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(78)
+2026-07-27T01:58:21.635909Z  INFO moo::ipc::handlers_watchlist: IPC configured Watchlist group discovery request_id=Some(2010) configured_group_response="configured" configured_group_name="ETF"
+2026-07-27T01:58:21.635915Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "SPY", security_type: Unknown }
+2026-07-27T01:58:21.636747Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:21.636799Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:21.725507Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(77)
+2026-07-27T01:58:21.748094Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(79)
+2026-07-27T01:58:21.748187Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(80)
+2026-07-27T01:58:21.748270Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "QQQ", security_type: Unknown }
+2026-07-27T01:58:21.748365Z  INFO request_timeline: {"timestamp_ms":1785117501748,"kind":"local_cache_hit","protocol_id":3213,"group_name":"ETF","daemon_pid":743750,"connection_id":0,"request_sequence":13,"rate_limit_state_before":{"is_rate_limited":false,"in_flight":false},"result":"cache_hit"}
+2026-07-27T01:58:21.748089Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(78)
+2026-07-27T01:58:21.749080Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:21.806111Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(79)
+2026-07-27T01:58:21.851422Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(81)
+2026-07-27T01:58:21.851633Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "IWM", security_type: Unknown }
+2026-07-27T01:58:21.853239Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:21.930074Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(80)
+2026-07-27T01:58:21.952574Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(81)
+2026-07-27T01:58:21.952597Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(82)
+2026-07-27T01:58:21.952894Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "IWB", security_type: Unknown }
+2026-07-27T01:58:21.954841Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:22.008990Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(82)
+2026-07-27T01:58:22.031091Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(83)
+2026-07-27T01:58:22.031235Z  INFO moo::ipc::handlers_market_breadth: IPC GetMarketBreadth request request_id=Some(3003) market=Us
+2026-07-27T01:58:22.187360Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(83)
+2026-07-27T01:58:22.239162Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:22.299098Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(76)
+2026-07-27T01:58:22.355231Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(84)
+2026-07-27T01:58:22.355761Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4000) symbol=Security { market: Us, code: "JETS", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.356385Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4001) symbol=Security { market: Us, code: "SRVR", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.356975Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4002) symbol=Security { market: Us, code: "VNQ", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.357567Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4003) symbol=Security { market: Us, code: "MOO", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.358052Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4004) symbol=Security { market: Us, code: "XME", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.358598Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4005) symbol=Security { market: Us, code: "PAVE", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.359084Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4006) symbol=Security { market: Us, code: "ICLN", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.359631Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4007) symbol=Security { market: Us, code: "TAN", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.360140Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4008) symbol=Security { market: Us, code: "GDX", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.360614Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4009) symbol=Security { market: Us, code: "OIH", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.361104Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4010) symbol=Security { market: Us, code: "XOP", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.361586Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4011) symbol=Security { market: Us, code: "ITA", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.362102Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4012) symbol=Security { market: Us, code: "IYT", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.362600Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4013) symbol=Security { market: Us, code: "XRT", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.363104Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4014) symbol=Security { market: Us, code: "XHB", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.363593Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4015) symbol=Security { market: Us, code: "KIE", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.364102Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4016) symbol=Security { market: Us, code: "KRE", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.364601Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4017) symbol=Security { market: Us, code: "KBE", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.365159Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4018) symbol=Security { market: Us, code: "IHI", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.365738Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4019) symbol=Security { market: Us, code: "XBI", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.366307Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4020) symbol=Security { market: Us, code: "FDN", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.366798Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4021) symbol=Security { market: Us, code: "SKYY", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.367279Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4022) symbol=Security { market: Us, code: "CIBR", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.367719Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4023) symbol=Security { market: Us, code: "SOXX", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.368206Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4024) symbol=Security { market: Us, code: "IGV", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.368736Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4025) symbol=Security { market: Us, code: "QQQ", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.369299Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4026) symbol=Security { market: Us, code: "SPY", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.369941Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4027) symbol=Security { market: Us, code: "IWM", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.370492Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4028) symbol=Security { market: Us, code: "IWB", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.450057Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:22.450128Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:22.511455Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(86)
+2026-07-27T01:58:22.511455Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(85)
+2026-07-27T01:58:22.511605Z  INFO moo::ipc::handlers_watchlist: IPC configured Watchlist group discovery request_id=Some(2011) configured_group_response="configured" configured_group_name="ETF"
+2026-07-27T01:58:22.511652Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "SPY", security_type: Unknown }
+2026-07-27T01:58:22.511971Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:22.512338Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:22.612381Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(85)
+2026-07-27T01:58:22.634869Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(87)
+2026-07-27T01:58:22.634869Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(88)
+2026-07-27T01:58:22.635020Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "QQQ", security_type: Unknown }
+2026-07-27T01:58:22.635087Z  INFO request_timeline: {"timestamp_ms":1785117502635,"kind":"local_cache_hit","protocol_id":3213,"group_name":"ETF","daemon_pid":743750,"connection_id":0,"request_sequence":14,"rate_limit_state_before":{"is_rate_limited":false,"in_flight":false},"result":"cache_hit"}
+2026-07-27T01:58:22.635721Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(86)
+2026-07-27T01:58:22.635865Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:22.713769Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(89)
+2026-07-27T01:58:22.713877Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(88)
+2026-07-27T01:58:22.713997Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "IWM", security_type: Unknown }
+2026-07-27T01:58:22.715100Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:22.783411Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(87)
+2026-07-27T01:58:22.814714Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(90)
+2026-07-27T01:58:22.814725Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(89)
+2026-07-27T01:58:22.815062Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "IWB", security_type: Unknown }
+2026-07-27T01:58:22.859730Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(90)
+2026-07-27T01:58:22.873613Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:22.926983Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(84)
+2026-07-27T01:58:22.983216Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(91)
+2026-07-27T01:58:22.983738Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4000) symbol=Security { market: Us, code: "JETS", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.984401Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4001) symbol=Security { market: Us, code: "SRVR", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.984881Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4002) symbol=Security { market: Us, code: "VNQ", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.985424Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4003) symbol=Security { market: Us, code: "MOO", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.985947Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4004) symbol=Security { market: Us, code: "XME", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.986442Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4005) symbol=Security { market: Us, code: "PAVE", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.986948Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4006) symbol=Security { market: Us, code: "ICLN", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.987443Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4007) symbol=Security { market: Us, code: "TAN", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.987970Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4008) symbol=Security { market: Us, code: "GDX", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.988473Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4009) symbol=Security { market: Us, code: "OIH", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.988962Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4010) symbol=Security { market: Us, code: "XOP", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.989436Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4011) symbol=Security { market: Us, code: "ITA", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.989987Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4012) symbol=Security { market: Us, code: "IYT", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.990486Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4013) symbol=Security { market: Us, code: "XRT", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.991035Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4014) symbol=Security { market: Us, code: "XHB", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.991544Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4015) symbol=Security { market: Us, code: "KIE", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.992047Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4016) symbol=Security { market: Us, code: "KRE", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.992534Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4017) symbol=Security { market: Us, code: "KBE", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.993026Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4018) symbol=Security { market: Us, code: "IHI", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.993533Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4019) symbol=Security { market: Us, code: "XBI", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.994041Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4020) symbol=Security { market: Us, code: "FDN", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.994525Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4021) symbol=Security { market: Us, code: "SKYY", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.995024Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4022) symbol=Security { market: Us, code: "CIBR", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.995531Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4023) symbol=Security { market: Us, code: "SOXX", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.996070Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4024) symbol=Security { market: Us, code: "IGV", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.996588Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4025) symbol=Security { market: Us, code: "QQQ", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.997087Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4026) symbol=Security { market: Us, code: "SPY", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.997592Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4027) symbol=Security { market: Us, code: "IWM", security_type: Unknown } feeds=2
+2026-07-27T01:58:22.998068Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4028) symbol=Security { market: Us, code: "IWB", security_type: Unknown } feeds=2
+2026-07-27T01:58:23.084774Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:23.084847Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:23.141097Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(92)
+2026-07-27T01:58:23.141098Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(93)
+2026-07-27T01:58:23.141245Z  INFO moo::ipc::handlers_watchlist: IPC configured Watchlist group discovery request_id=Some(2012) configured_group_response="configured" configured_group_name="ETF"
+2026-07-27T01:58:23.141250Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "SPY", security_type: Unknown }
+2026-07-27T01:58:23.142051Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:23.142100Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:23.219821Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(92)
+2026-07-27T01:58:23.242513Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(95)
+2026-07-27T01:58:23.242513Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(93)
+2026-07-27T01:58:23.242524Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(94)
+2026-07-27T01:58:23.242672Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "QQQ", security_type: Unknown }
+2026-07-27T01:58:23.242736Z  INFO request_timeline: {"timestamp_ms":1785117503242,"kind":"local_cache_hit","protocol_id":3213,"group_name":"ETF","daemon_pid":743750,"connection_id":0,"request_sequence":15,"rate_limit_state_before":{"is_rate_limited":false,"in_flight":false},"result":"cache_hit"}
+2026-07-27T01:58:23.243559Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:23.321374Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(94)
+2026-07-27T01:58:23.343920Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(96)
+2026-07-27T01:58:23.343911Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(95)
+2026-07-27T01:58:23.344119Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "IWM", security_type: Unknown }
+2026-07-27T01:58:23.345177Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:23.411211Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(96)
+2026-07-27T01:58:23.433533Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(97)
+2026-07-27T01:58:23.433682Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "IWB", security_type: Unknown }
+2026-07-27T01:58:23.478766Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(97)
+2026-07-27T01:58:23.502027Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:23.557157Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(91)
+2026-07-27T01:58:23.613333Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(98)
+2026-07-27T01:58:23.613765Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4000) symbol=Security { market: Us, code: "JETS", security_type: Unknown } feeds=2
+2026-07-27T01:58:23.614459Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4001) symbol=Security { market: Us, code: "SRVR", security_type: Unknown } feeds=2
+2026-07-27T01:58:23.615023Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4002) symbol=Security { market: Us, code: "VNQ", security_type: Unknown } feeds=2
+2026-07-27T01:58:23.615524Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4003) symbol=Security { market: Us, code: "MOO", security_type: Unknown } feeds=2
+2026-07-27T01:58:23.616016Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4004) symbol=Security { market: Us, code: "XME", security_type: Unknown } feeds=2
+2026-07-27T01:58:23.616556Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4005) symbol=Security { market: Us, code: "PAVE", security_type: Unknown } feeds=2
+2026-07-27T01:58:23.617060Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4006) symbol=Security { market: Us, code: "ICLN", security_type: Unknown } feeds=2
+2026-07-27T01:58:23.617565Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4007) symbol=Security { market: Us, code: "TAN", security_type: Unknown } feeds=2
+2026-07-27T01:58:23.618112Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4008) symbol=Security { market: Us, code: "GDX", security_type: Unknown } feeds=2
+2026-07-27T01:58:23.618633Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4009) symbol=Security { market: Us, code: "OIH", security_type: Unknown } feeds=2
+2026-07-27T01:58:23.619208Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4010) symbol=Security { market: Us, code: "XOP", security_type: Unknown } feeds=2
+2026-07-27T01:58:23.619710Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4011) symbol=Security { market: Us, code: "ITA", security_type: Unknown } feeds=2
+2026-07-27T01:58:23.620184Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4012) symbol=Security { market: Us, code: "IYT", security_type: Unknown } feeds=2
+2026-07-27T01:58:23.620613Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4013) symbol=Security { market: Us, code: "XRT", security_type: Unknown } feeds=2
+2026-07-27T01:58:23.621131Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4014) symbol=Security { market: Us, code: "XHB", security_type: Unknown } feeds=2
+2026-07-27T01:58:23.621656Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4015) symbol=Security { market: Us, code: "KIE", security_type: Unknown } feeds=2
+2026-07-27T01:58:23.622166Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4016) symbol=Security { market: Us, code: "KRE", security_type: Unknown } feeds=2
+2026-07-27T01:58:23.622655Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4017) symbol=Security { market: Us, code: "KBE", security_type: Unknown } feeds=2
+2026-07-27T01:58:23.623191Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4018) symbol=Security { market: Us, code: "IHI", security_type: Unknown } feeds=2
+2026-07-27T01:58:23.623693Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4019) symbol=Security { market: Us, code: "XBI", security_type: Unknown } feeds=2
+2026-07-27T01:58:23.624232Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4020) symbol=Security { market: Us, code: "FDN", security_type: Unknown } feeds=2
+2026-07-27T01:58:23.624752Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4021) symbol=Security { market: Us, code: "SKYY", security_type: Unknown } feeds=2
+2026-07-27T01:58:23.625309Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4022) symbol=Security { market: Us, code: "CIBR", security_type: Unknown } feeds=2
+2026-07-27T01:58:23.625820Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4023) symbol=Security { market: Us, code: "SOXX", security_type: Unknown } feeds=2
+2026-07-27T01:58:23.626380Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4024) symbol=Security { market: Us, code: "IGV", security_type: Unknown } feeds=2
+2026-07-27T01:58:23.626890Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4025) symbol=Security { market: Us, code: "QQQ", security_type: Unknown } feeds=2
+2026-07-27T01:58:23.627352Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4026) symbol=Security { market: Us, code: "SPY", security_type: Unknown } feeds=2
+2026-07-27T01:58:23.627848Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4027) symbol=Security { market: Us, code: "IWM", security_type: Unknown } feeds=2
+2026-07-27T01:58:23.628333Z  INFO moo::ipc::handlers_subscriptions: IPC EnsureSymbolFeeds request request_id=Some(4028) symbol=Security { market: Us, code: "IWB", security_type: Unknown } feeds=2
+2026-07-27T01:58:23.713167Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:23.713264Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:23.769524Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(99)
+2026-07-27T01:58:23.769526Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(100)
+2026-07-27T01:58:23.769669Z  INFO moo::ipc::handlers_watchlist: IPC configured Watchlist group discovery request_id=Some(2013) configured_group_response="configured" configured_group_name="ETF"
+2026-07-27T01:58:23.769676Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "SPY", security_type: Unknown }
+2026-07-27T01:58:23.770098Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:23.837134Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(99)
+2026-07-27T01:58:23.837491Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:23.881778Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(101)
+2026-07-27T01:58:23.904614Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(100)
+2026-07-27T01:58:23.960745Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(102)
+2026-07-27T01:58:23.960901Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "QQQ", security_type: Unknown }
+2026-07-27T01:58:23.960986Z  INFO request_timeline: {"timestamp_ms":1785117503960,"kind":"local_cache_hit","protocol_id":3213,"group_name":"ETF","daemon_pid":743750,"connection_id":0,"request_sequence":16,"rate_limit_state_before":{"is_rate_limited":false,"in_flight":false},"result":"cache_hit"}
+2026-07-27T01:58:23.962087Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:24.050510Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(102)
+2026-07-27T01:58:24.072906Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(103)
+2026-07-27T01:58:24.072899Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(101)
+2026-07-27T01:58:24.073059Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "IWM", security_type: Unknown }
+2026-07-27T01:58:24.073839Z  INFO moo::ipc::server: accepted IPC client connection
+2026-07-27T01:58:24.140741Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(103)
+2026-07-27T01:58:24.162921Z  INFO moo::ipc::session: IPC client connected subscriber_id=SubscriberId(104)
+2026-07-27T01:58:24.163271Z  INFO moo::ipc::handlers_watchlist: IPC GetSymbolView request request_id=Some(9000) symbol=Security { market: Us, code: "IWB", security_type: Unknown }
+2026-07-27T01:58:24.209551Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(104)
+2026-07-27T01:58:24.254601Z  INFO moo::ipc::session: IPC client disconnected and subscriber cleaned up subscriber_id=SubscriberId(98)
+2026-07-27T01:58:47.377421Z  INFO moo_daemon::runtime: termination signal received
+2026-07-27T01:58:47.377577Z  INFO moo_daemon::runtime: shutdown started
+2026-07-27T01:58:47.377879Z  INFO moo_daemon::runtime: OpenD push routers stopped
+2026-07-27T01:58:47.377963Z  INFO moo_daemon::runtime: delayed unsubscribe drain loop stopped task="BasicQuote"
+2026-07-27T01:58:47.378134Z  INFO moo_daemon::runtime: delayed unsubscribe drain loop stopped task="OrderBook"
+2026-07-27T01:58:47.378298Z  INFO moo_daemon::runtime: delayed unsubscribe drain loop stopped task="Ticker"
+2026-07-27T01:58:47.378455Z  INFO moo_daemon::runtime: delayed unsubscribe drain loop stopped task="Kline"
+2026-07-27T01:58:47.378624Z  INFO moo_daemon::runtime: delayed unsubscribe drain loop stopped task="Timeline"
+2026-07-27T01:58:47.427535Z  INFO moo_daemon::runtime: subscription state persisted status=DaemonStatus { opend: OpenDConnectionStatus { state: ShuttingDown, generation: 1 }, stats: DaemonStats { opend_subscribe_requests: 88, opend_unsubscribe_requests: 0, opend_get_basic_quote_requests: 25 }, subscriber_count: 0, subscription_count: 0, pending_unsubscribe_count: 0, basic_quote_policy: BasicQuotePolicyStats { active_lease_count: 29, active_symbol_count: 29, opend_subscribed_count: 29, pending_unsubscribe_count: 0, subscribe_failed_count: 0, unsubscribe_failed_count: 0 }, order_book_policy: OrderBookPolicyStats { active_lease_count: 0, active_symbol_count: 0, backend_subscribed_count: 0, pending_unsubscribe_count: 0, subscribe_failed_count: 0, unsubscribe_failed_count: 0 }, ticker_policy: TickerPolicyStats { active_lease_count: 0, active_symbol_count: 0, backend_subscribed_count: 0, pending_unsubscribe_count: 0, subscribe_failed_count: 0, unsubscribe_failed_count: 0 }, kline_policy: KlinePolicyStats { active_lease_count: 0, active_symbol_count: 0, active_symbol_period_count: 29, backend_subscribed_count: 29, pending_unsubscribe_count: 0, subscribe_failed_count: 0, unsubscribe_failed_count: 0 }, timeline_policy: TimelinePolicyStats { active_lease_count: 0, active_symbol_count: 0, backend_subscribed_count: 29, pending_unsubscribe_count: 29, subscribe_failed_count: 0, unsubscribe_failed_count: 0 }, startup_feed: Success(StartupFeedAcquisitionResult { total_candidates: 29, watchlist_candidates: 29, restored_candidates: 0, open: 0, closed: 0, unknown: 29, fallback: 0, subscribed: 0, skipped: 29, decisions: [StartupFeedDecision { security: Security { market: Us, code: "CIBR", security_type: Unknown }, state: Unknown, source: OpenD, action: SkipAutoSubscribe, reason: "OpenD market state: unknown raw=37", raw_state: Some(37) }, StartupFeedDecision { security: Security { market: Us, code: "FDN", security_type: Unknown }, state: Unknown, source: OpenD, action: SkipAutoSubscribe, reason: "OpenD market state: unknown raw=37", raw_state: Some(37) }, StartupFeedDecision { security: Security { market: Us, code: "GDX", security_type: Unknown }, state: Unknown, source: OpenD, action: SkipAutoSubscribe, reason: "OpenD market state: unknown raw=37", raw_state: Some(37) }, StartupFeedDecision { security: Security { market: Us, code: "GTLB", security_type: Unknown }, state: Unknown, source: OpenD, action: SkipAutoSubscribe, reason: "OpenD market state: unknown raw=37", raw_state: Some(37) }, StartupFeedDecision { security: Security { market: Us, code: "ICLN", security_type: Unknown }, state: Unknown, source: OpenD, action: SkipAutoSubscribe, reason: "OpenD market state: unknown raw=37", raw_state: Some(37) }, StartupFeedDecision { security: Security { market: Us, code: "IGV", security_type: Unknown }, state: Unknown, source: OpenD, action: SkipAutoSubscribe, reason: "OpenD market state: unknown raw=37", raw_state: Some(37) }, StartupFeedDecision { security: Security { market: Us, code: "IHI", security_type: Unknown }, state: Unknown, source: OpenD, action: SkipAutoSubscribe, reason: "OpenD market state: unknown raw=37", raw_state: Some(37) }, StartupFeedDecision { security: Security { market: Us, code: "ITA", security_type: Unknown }, state: Unknown, source: OpenD, action: SkipAutoSubscribe, reason: "OpenD market state: unknown raw=37", raw_state: Some(37) }, StartupFeedDecision { security: Security { market: Us, code: "IYT", security_type: Unknown }, state: Unknown, source: OpenD, action: SkipAutoSubscribe, reason: "OpenD market state: unknown raw=37", raw_state: Some(37) }, StartupFeedDecision { security: Security { market: Us, code: "JETS", security_type: Unknown }, state: Unknown, source: OpenD, action: SkipAutoSubscribe, reason: "OpenD market state: unknown raw=37", raw_state: Some(37) }, StartupFeedDecision { security: Security { market: Us, code: "KBE", security_type: Unknown }, state: Unknown, source: OpenD, action: SkipAutoSubscribe, reason: "OpenD market state: unknown raw=37", raw_state: Some(37) }, StartupFeedDecision { security: Security { market: Us, code: "KIE", security_type: Unknown }, state: Unknown, source: OpenD, action: SkipAutoSubscribe, reason: "OpenD market state: unknown raw=37", raw_state: Some(37) }, StartupFeedDecision { security: Security { market: Us, code: "KRE", security_type: Unknown }, state: Unknown, source: OpenD, action: SkipAutoSubscribe, reason: "OpenD market state: unknown raw=37", raw_state: Some(37) }, StartupFeedDecision { security: Security { market: Us, code: "MOO", security_type: Unknown }, state: Unknown, source: OpenD, action: SkipAutoSubscribe, reason: "OpenD market state: unknown raw=37", raw_state: Some(37) }, StartupFeedDecision { security: Security { market: Us, code: "NOW", security_type: Unknown }, state: Unknown, source: OpenD, action: SkipAutoSubscribe, reason: "OpenD market state: unknown raw=37", raw_state: Some(37) }, StartupFeedDecision { security: Security { market: Us, code: "OIH", security_type: Unknown }, state: Unknown, source: OpenD, action: SkipAutoSubscribe, reason: "OpenD market state: unknown raw=37", raw_state: Some(37) }, StartupFeedDecision { security: Security { market: Us, code: "ORCL", security_type: Unknown }, state: Unknown, source: OpenD, action: SkipAutoSubscribe, reason: "OpenD market state: unknown raw=37", raw_state: Some(37) }, StartupFeedDecision { security: Security { market: Us, code: "PATH", security_type: Unknown }, state: Unknown, source: OpenD, action: SkipAutoSubscribe, reason: "OpenD market state: unknown raw=37", raw_state: Some(37) }, StartupFeedDecision { security: Security { market: Us, code: "PAVE", security_type: Unknown }, state: Unknown, source: OpenD, action: SkipAutoSubscribe, reason: "OpenD market state: unknown raw=37", raw_state: Some(37) }, StartupFeedDecision { security: Security { market: Us, code: "SKYY", security_type: Unknown }, state: Unknown, source: OpenD, action: SkipAutoSubscribe, reason: "OpenD market state: unknown raw=37", raw_state: Some(37) }, StartupFeedDecision { security: Security { market: Us, code: "SOXX", security_type: Unknown }, state: Unknown, source: OpenD, action: SkipAutoSubscribe, reason: "OpenD market state: unknown raw=37", raw_state: Some(37) }, StartupFeedDecision { security: Security { market: Us, code: "SRVR", security_type: Unknown }, state: Unknown, source: OpenD, action: SkipAutoSubscribe, reason: "OpenD market state: unknown raw=37", raw_state: Some(37) }, StartupFeedDecision { security: Security { market: Us, code: "TAN", security_type: Unknown }, state: Unknown, source: OpenD, action: SkipAutoSubscribe, reason: "OpenD market state: unknown raw=37", raw_state: Some(37) }, StartupFeedDecision { security: Security { market: Us, code: "VNQ", security_type: Unknown }, state: Unknown, source: OpenD, action: SkipAutoSubscribe, reason: "OpenD market state: unknown raw=37", raw_state: Some(37) }, StartupFeedDecision { security: Security { market: Us, code: "XBI", security_type: Unknown }, state: Unknown, source: OpenD, action: SkipAutoSubscribe, reason: "OpenD market state: unknown raw=37", raw_state: Some(37) }, StartupFeedDecision { security: Security { market: Us, code: "XHB", security_type: Unknown }, state: Unknown, source: OpenD, action: SkipAutoSubscribe, reason: "OpenD market state: unknown raw=37", raw_state: Some(37) }, StartupFeedDecision { security: Security { market: Us, code: "XME", security_type: Unknown }, state: Unknown, source: OpenD, action: SkipAutoSubscribe, reason: "OpenD market state: unknown raw=37", raw_state: Some(37) }, StartupFeedDecision { security: Security { market: Us, code: "XOP", security_type: Unknown }, state: Unknown, source: OpenD, action: SkipAutoSubscribe, reason: "OpenD market state: unknown raw=37", raw_state: Some(37) }, StartupFeedDecision { security: Security { market: Us, code: "XRT", security_type: Unknown }, state: Unknown, source: OpenD, action: SkipAutoSubscribe, reason: "OpenD market state: unknown raw=37", raw_state: Some(37) }] }), diagnostics: DaemonDiagnosticsStatus { process_id: 743750, build_commit: "13d2a44ba649291638eb84a80e0c2b8145074bd9", build_timestamp: "1785117153", ipc_socket_path: "/tmp/moo.sock", opend_host: "127.0.0.1", opend_port: 11111, configured_watchlist_group: Some(WatchlistGroupName("ETF")), config_path: None, startup_feed_force_fail: false, core_symbols: [Security { market: Us, code: "SPY", security_type: Unknown }, Security { market: Us, code: "QQQ", security_type: Unknown }, Security { market: Us, code: "IWM", security_type: Unknown }, Security { market: Us, code: "IWB", security_type: Unknown }], watchlist_group_configured: true }, last_refresh: NotRun, rate_limit_status: [] }
+2026-07-27T01:58:47.427740Z  INFO moo_daemon::runtime: IPC socket cleaned up socket_path=/tmp/moo.sock
+2026-07-27T01:58:47.479147Z  INFO moo_daemon::runtime: shutdown complete

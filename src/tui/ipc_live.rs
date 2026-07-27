@@ -178,7 +178,12 @@ async fn live_watchlist_update_loop(
             build_ensure_chart_feeds_request(security, index),
         )
         .await?;
-        if let Some(view) = expect_symbol_feeds_ack(&mut reader, &codec).await? {
+        let (maybe_view, buffered_events) = expect_symbol_feeds_ack(&mut reader, &codec).await?;
+        // Forward any buffered events that arrived during the EnsureSymbolFeeds handshake
+        for event in buffered_events {
+            let _ = tx.send(TuiLiveUpdate::Event(event));
+        }
+        if let Some(view) = maybe_view {
             let _ = tx.send(TuiLiveUpdate::InitialSymbolView(view));
         }
     }
@@ -267,14 +272,15 @@ where
 async fn expect_symbol_feeds_ack<R>(
     reader: &mut R,
     codec: &JsonIpcCodec,
-) -> Result<Option<crate::SymbolView>, String>
+) -> Result<(Option<crate::SymbolView>, Vec<IpcEvent>), String>
 where
     R: tokio::io::AsyncRead + Unpin,
 {
+    let mut buffered_events = Vec::new();
     loop {
         match read_live_message(reader, codec).await? {
             IpcMessage::Response(IpcResponse::SymbolFeedsAck { view, .. }) => {
-                return Ok(Some(view));
+                return Ok((Some(view), buffered_events));
             }
             IpcMessage::Response(IpcResponse::SymbolViewError { message, .. }) => {
                 return Err(format!("EnsureSymbolFeeds failed: {message}"));
@@ -284,8 +290,16 @@ where
             }
             IpcMessage::Response(_) => continue,
             IpcMessage::Event(event) => match event {
-                IpcEvent::SymbolViewUpdated(view) => return Ok(Some(view)),
-                _ => continue,
+                IpcEvent::SymbolViewUpdated(view) => {
+                    // Discard buffered events (they have timestamps before this view)
+                    return Ok((Some(view), Vec::new()));
+                }
+                _ => {
+                    // Buffer unrecognized events (e.g. TimelineViewUpdated)
+                    // that arrived during the handshake phase
+                    buffered_events.push(event);
+                    continue;
+                }
             },
             IpcMessage::Request(request) => {
                 return Err(format!(
