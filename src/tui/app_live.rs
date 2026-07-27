@@ -203,6 +203,12 @@ impl App {
             }
             TuiLiveUpdate::Event(IpcEvent::TimelineViewUpdated(tl_view)) => {
                 // Feed timeline data into the intraday store
+                tracing::info!(
+                    symbol = %crate::api::helpers::format_symbol(&tl_view.symbol),
+                    stage = "tui_recv",
+                    points = tl_view.items.len(),
+                    "INTRADAY_TRACE"
+                );
                 self.apply_timeline_view_update(&tl_view);
                 false
             }
@@ -271,6 +277,10 @@ impl App {
                 price,
             );
         }
+        crate::tui::watchlist_charts::intraday_contract::log_intraday_store_state(
+            &self.intraday_store,
+            &symbol,
+        );
     }
 
     fn apply_symbol_view_update(&mut self, view: &crate::SymbolView) -> bool {

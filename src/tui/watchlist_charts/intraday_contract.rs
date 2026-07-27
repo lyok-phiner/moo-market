@@ -217,6 +217,24 @@ pub fn feed_intraday_point(
     }
 }
 
+/// Log intraday store state for a given symbol.
+/// Used for trace diagnostics.
+pub fn log_intraday_store_state(store: &IntradaySeriesStore, symbol: &str) {
+    if let Some(series) = store.get(symbol) {
+        let count = series.points.len();
+        let first_ts = series.points.front().map(|p| p.timestamp_ms).unwrap_or(0);
+        let last_ts = series.points.back().map(|p| p.timestamp_ms).unwrap_or(0);
+        tracing::info!(
+            ?symbol,
+            stage = "tui_store",
+            points = count,
+            first_ts = first_ts,
+            last_ts = last_ts,
+            "INTRADAY_TRACE"
+        );
+    }
+}
+
 // ──────────────────────────────────────────────
 // Adapter — IntradayPricePoint → SeriesView
 // ──────────────────────────────────────────────

@@ -144,6 +144,12 @@ fn parse_flags(flags: &[&str]) -> Result<Option<TuiLaunchOptions>, String> {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
+    // Initialize tracing subscriber for diagnostics
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+        .with_writer(std::io::stderr)
+        .try_init();
+
     if std::env::args().any(|argument| argument == "--version") {
         println!("{}", moo::release::version_line("moo-tui"));
         return Ok(());

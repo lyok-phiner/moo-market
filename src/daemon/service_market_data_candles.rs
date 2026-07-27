@@ -272,7 +272,14 @@ impl DaemonService {
                 let has_lease = inner
                     .feed_leases
                     .has_active_lease(&security, &MarketDataFeed::Timeline);
+                let pt_count = result.points.len();
                 inner.timeline_cache.insert(security.clone(), result);
+                tracing::info!(
+                    ?security,
+                    stage = "daemon_cache",
+                    points = pt_count,
+                    "INTRADAY_TRACE"
+                );
                 if has_lease {
                     let tl_view = crate::daemon::view::timeline_view(
                         security.clone(),
@@ -282,6 +289,12 @@ impl DaemonService {
                     let _ = inner
                         .event_broadcast
                         .send(crate::IpcEvent::TimelineViewUpdated(tl_view));
+                    tracing::info!(
+                        ?security,
+                        stage = "ipc_send",
+                        points = pt_count,
+                        "INTRADAY_TRACE"
+                    );
                 }
             }
             None => {

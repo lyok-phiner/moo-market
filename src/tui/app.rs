@@ -215,9 +215,15 @@ impl App {
     > {
         let result = self.intraday_store.get(symbol).map(|s| &s.points);
         match &result {
-            Some(_) => {
+            Some(points) => {
                 crate::tui::watchlist_charts::intraday_contract::INTRADAY_QUERY_HITS
                     .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                tracing::info!(
+                    ?symbol,
+                    stage = "query",
+                    points = points.len(),
+                    "INTRADAY_TRACE"
+                );
             }
             None => {
                 crate::tui::watchlist_charts::intraday_contract::INTRADAY_QUERY_MISSES
