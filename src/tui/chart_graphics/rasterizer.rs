@@ -191,7 +191,13 @@ fn draw_line(img: &mut RgbaImage, x0: f64, y0: f64, x1: f64, y1: f64, color: Rgb
     let x_end = x1.round() as i32;
     let y_end = y1.round() as i32;
 
-    loop {
+    // Bound the loop defensively. Floating-point Bresenham arithmetic must
+    // never be able to stall the graphics worker indefinitely.
+    let max_steps = (img.width() as usize)
+        .saturating_add(img.height() as usize)
+        .saturating_mul(4)
+        .max(1);
+    for _ in 0..max_steps {
         if x >= 0 && x < img.width() as i32 && y >= 0 && y < img.height() as i32 {
             let px = img.get_pixel(x as u32, y as u32);
             let blended = blend_pixel(*px, color);

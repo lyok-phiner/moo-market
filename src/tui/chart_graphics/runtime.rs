@@ -97,7 +97,7 @@ pub struct GraphicsRuntime {
     stop: Arc<AtomicBool>,
     worker_handle: Option<thread::JoinHandle<()>>,
     slots: Vec<SlotState>,
-    last_request_time: Instant,
+    last_request_times: Vec<Instant>,
     picker: Option<Picker>,
     theme_revision: u64,
     protocol_create_count: u64,
@@ -126,8 +126,9 @@ impl GraphicsRuntime {
             stop,
             worker_handle,
             slots: (0..4).map(|_| SlotState::new()).collect(),
-            // Permit the first request immediately; subsequent requests are rate-limited.
-            last_request_time: Instant::now() - GRAPHICS_MIN_INTERVAL,
+            // Permit the first request for every slot immediately; subsequent
+            // requests are rate-limited independently per slot.
+            last_request_times: vec![Instant::now() - GRAPHICS_MIN_INTERVAL; 4],
             picker: None,
             theme_revision: 0,
             protocol_create_count: 0,
@@ -166,7 +167,8 @@ impl GraphicsRuntime {
 
         // Rate limit
         let now = Instant::now();
-        if now - self.last_request_time < GRAPHICS_MIN_INTERVAL {
+        if now - self.last_request_times[slot] < GRAPHICS_MIN_INTERVAL {
+            tracing::debug!(slot, symbol, "GRAPHICS_DIAG event=slot_rate_limited");
             return false;
         }
 
@@ -224,7 +226,7 @@ impl GraphicsRuntime {
         }
 
         state.pending_key = Some(key.clone());
-        self.last_request_time = now;
+        self.last_request_times[slot] = now;
 
         let request = GraphicsRequest {
             key,
@@ -253,6 +255,7 @@ impl GraphicsRuntime {
     pub fn poll_results(&mut self) -> usize {
         let mut updated = 0;
         while let Ok(result) = self.result_rx.try_recv() {
+            tracing::info!("GRAPHICS_DIAG stage=result_polled");
             match result {
                 GraphicsResult::Ready {
                     key,
@@ -260,7 +263,8 @@ impl GraphicsRuntime {
                     rgba,
                     ..
                 } => {
-                    if let Some(state) = self.slots.get_mut(key.slot) {
+                    let result_slot = key.slot;
+                    if let Some(state) = self.slots.get_mut(result_slot) {
                         if state.generation == generation
                             && state.pending_key.as_ref() == Some(&key)
                         {
@@ -270,6 +274,10 @@ impl GraphicsRuntime {
                             state.protocol_key = None;
                             state.pending_key = None;
                             state.failure_cooldown_until = None;
+                            tracing::info!(
+                                slot = result_slot,
+                                "GRAPHICS_DIAG stage=result_applied"
+                            );
                             updated += 1;
                         }
                     }
@@ -304,6 +312,7 @@ impl GraphicsRuntime {
         };
         if state.protocol_key.as_ref() == state.ready_key.as_ref() && state.protocol.is_some() {
             self.protocol_reuse_count = self.protocol_reuse_count.saturating_add(1);
+            tracing::debug!(slot, "PROTOCOL_DIAG stage=reuse");
             return true;
         }
         let pixel_w = cached.pixel_width.max(1);
@@ -315,11 +324,11 @@ impl GraphicsRuntime {
                 state.protocol = Some(protocol);
                 state.protocol_key = state.ready_key.clone();
                 self.protocol_create_count = self.protocol_create_count.saturating_add(1);
-                tracing::debug!(slot, "GRAPHICS_CUTOVER event=protocol_created");
+                tracing::info!(slot, "PROTOCOL_DIAG stage=create result=success");
                 true
             }
             Err(e) => {
-                tracing::warn!(slot, error = %e, "GRAPHICS_RUNTIME event=protocol_created_failed");
+                tracing::warn!(slot, error = %e, "PROTOCOL_DIAG stage=create result=failure");
                 false
             }
         }
@@ -417,8 +426,27 @@ fn graphics_worker_loop(
             theme: &request.theme,
         };
 
-        let result = rasterize_chart(&raster_req);
+        tracing::info!(slot = key.slot, symbol = %key.symbol, "GRAPHICS_DIAG stage=raster_start");
+        let rasterized = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            rasterize_chart(&raster_req)
+        }));
         let elapsed = start.elapsed().as_micros() as u64;
+        let Ok(result) = rasterized else {
+            tracing::error!(
+                slot = key.slot,
+                symbol = %key.symbol,
+                elapsed_us = elapsed,
+                "GRAPHICS_DIAG stage=raster_panic"
+            );
+            let _ = res_tx.try_send(GraphicsResult::Failed {
+                key,
+                generation: gen,
+                error: "rasterizer panic".to_string(),
+                elapsed_us: elapsed,
+            });
+            continue;
+        };
+        tracing::info!(slot = key.slot, symbol = %key.symbol, "GRAPHICS_DIAG stage=raster_done");
 
         if std::env::var("MOO_INTRADAY_DIAG_PNG").as_deref() == Ok("1") {
             let safe_symbol = key.symbol.replace(['.', '/', '\\'], "_");
@@ -456,7 +484,9 @@ fn graphics_worker_loop(
             elapsed_us: elapsed,
         };
         match res_tx.try_send(gen_result) {
-            Ok(()) => {}
+            Ok(()) => {
+                tracing::info!(slot = result_slot, "GRAPHICS_DIAG stage=result_sent");
+            }
             Err(mpsc::TrySendError::Full(_)) => {
                 tracing::debug!(slot = result_slot, "GRAPHICS_CUTOVER event=result_dropped");
             }
