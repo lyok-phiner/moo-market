@@ -149,9 +149,7 @@ pub struct App {
     /// Intraday price series store (per-symbol bounded VecDeque of live BasicQuote prices)
     pub intraday_store: crate::tui::watchlist_charts::intraday_contract::IntradaySeriesStore,
     /// Kitty pixel chart graphics state (interior mutability for &App render path)
-    pub chart_graphics: std::cell::RefCell<
-        crate::tui::chart_graphics::state::GraphicsChartState,
-    >,
+    pub chart_graphics: std::cell::RefCell<crate::tui::chart_graphics::state::GraphicsChartState>,
     /// OpenD connection lifecycle (connection + adapter + normalizer)
     pub opend: OpenDLifecycle,
     pub page: TuiPage,

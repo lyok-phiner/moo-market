@@ -98,9 +98,15 @@ mod tests {
         let backend = probe_backend();
         assert_eq!(backend, ChartGraphicsBackend::UnicodeFallback);
         // Restore
-        if let Some(v) = saved_kw { std::env::set_var("KITTY_WINDOW_ID", v); }
-        if let Some(v) = saved_term { std::env::set_var("TERM", v); }
-        if let Some(v) = saved_tp { std::env::set_var("TERM_PROGRAM", v); }
+        if let Some(v) = saved_kw {
+            std::env::set_var("KITTY_WINDOW_ID", v);
+        }
+        if let Some(v) = saved_term {
+            std::env::set_var("TERM", v);
+        }
+        if let Some(v) = saved_tp {
+            std::env::set_var("TERM_PROGRAM", v);
+        }
     }
 
     #[test]

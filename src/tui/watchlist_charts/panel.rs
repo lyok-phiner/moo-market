@@ -12,8 +12,9 @@ use ratatui::{
 
 use crate::api::helpers::format_symbol;
 use crate::tui::app::App;
+use crate::tui::chart_graphics::rasterizer::ChartPixelPoint;
 use crate::tui::model::MainPanelFocus;
-use crate::tui::theme::{BorderRole, SelectionRole, TextRole, TuiTheme};
+use crate::tui::theme::{BorderRole, SelectionRole, StatusRole, TextRole, TuiTheme};
 use crate::tui::watchlist_charts::layout::{compute_chart_panel_layout, RowDisplayMode};
 use crate::tui::watchlist_charts::model::top4_from;
 use crate::tui::watchlist_charts::model::{RowView, SeriesState};
@@ -60,7 +61,14 @@ pub(crate) fn render_top4_chart_panel(frame: &mut Frame<'_>, app: &App, area: Re
                         );
                     }
                     _ => {
-                        render_chart(frame, theme, row_rects.intraday_chart, &intraday_series);
+                        render_intraday_chart(
+                            frame,
+                            app,
+                            theme,
+                            row_rects.intraday_chart,
+                            &row_data.symbol,
+                            &intraday_series,
+                        );
                     }
                 }
             }
@@ -216,6 +224,149 @@ fn render_intraday_compact_state(
         )));
         frame.render_widget(paragraph, area);
     }
+}
+
+// ──────────────────────────────────────────────
+// Graphics-aware intraday renderer
+// ──────────────────────────────────────────────
+
+/// Determines which renderer to use for the intraday chart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum IntradayRenderMode {
+    Loading,
+    NoData,
+    Graphics,
+    UnicodeFallback,
+}
+
+/// Determine the intraday render mode based on series state and backend.
+fn determine_intraday_mode(app: &App, series: &SeriesView) -> IntradayRenderMode {
+    match series.state {
+        SeriesState::Loading => return IntradayRenderMode::Loading,
+        SeriesState::Empty => return IntradayRenderMode::NoData,
+        SeriesState::Error => return IntradayRenderMode::NoData,
+        SeriesState::Ready | SeriesState::Stale => {}
+    }
+    if series.points.is_empty() {
+        return IntradayRenderMode::NoData;
+    }
+    // Check if a graphics backend is available
+    let gs = app.chart_graphics.borrow();
+    if gs.backend.is_graphical() && gs.protocol.is_some() && gs.picker.is_some() {
+        IntradayRenderMode::Graphics
+    } else {
+        IntradayRenderMode::UnicodeFallback
+    }
+}
+
+/// Render the intraday chart, dispatching to graphics or Unicode renderer.
+fn render_intraday_chart(
+    frame: &mut Frame<'_>,
+    app: &App,
+    theme: &TuiTheme,
+    area: Rect,
+    symbol: &str,
+    series: &SeriesView,
+) {
+    if area.width < 3 || area.height < 2 {
+        return;
+    }
+    let mode = determine_intraday_mode(app, series);
+    tracing::info!(
+        ?symbol,
+        ?mode,
+        points = series.points.len(),
+        "INTRADAY_RENDER_MODE"
+    );
+    match mode {
+        IntradayRenderMode::Loading => {
+            render_label_with_theme(frame, theme, area, "loading..", StatusRole::Pending);
+        }
+        IntradayRenderMode::NoData => {
+            render_label_with_theme(frame, theme, area, "no data", StatusRole::Warning);
+        }
+        IntradayRenderMode::Graphics => {
+            render_graphics_chart(frame, app, area, symbol, series);
+        }
+        IntradayRenderMode::UnicodeFallback => {
+            render_chart(frame, theme, area, series);
+        }
+    }
+}
+
+/// Render the chart using ratatui-image graphics protocol.
+/// Currently falls back to Unicode renderer because of type compatibility
+/// issues between ratatui 0.29 and ratatui-image 11.0.6.
+/// When ratatui is upgraded to 0.30+, this function will render via
+/// Image::new(&protocol) directly.
+fn render_graphics_chart(
+    frame: &mut Frame<'_>,
+    app: &App,
+    area: Rect,
+    symbol: &str,
+    series: &SeriesView,
+) {
+    // Convert SeriesView points to ChartPixelPoint
+    let points: Vec<ChartPixelPoint> = series
+        .points
+        .iter()
+        .filter(|p| p.status == crate::curve::model::CurvePointStatus::Valid)
+        .map(|p| ChartPixelPoint {
+            timestamp_ms: p.session_index as i64 * 60000,
+            price: p.value.unwrap_or(0.0),
+        })
+        .collect();
+
+    if points.is_empty() {
+        render_label_with_theme(frame, app.theme(), area, "no data", StatusRole::Warning);
+        return;
+    }
+
+    // Compute pixel dimensions from cell area
+    let cell_w = area.width.saturating_sub(2).max(1);
+    let cell_h = area.height.saturating_sub(2).max(1);
+
+    let mut gs = app.chart_graphics.borrow_mut();
+    let theme_colors = crate::tui::chart_graphics::palette::ChartTheme::dark();
+
+    // Render into the cache
+    if gs
+        .render(
+            symbol,
+            &points,
+            cell_w as u32 * 10,
+            cell_h as u32 * 20,
+            None,
+            &theme_colors,
+        )
+        .is_none()
+    {
+        render_label_with_theme(frame, app.theme(), area, "no data", StatusRole::Warning);
+        return;
+    }
+
+    // Update the protocol
+    if gs.update_protocol(cell_w, cell_h) {
+        tracing::info!(?symbol, points = points.len(), "INTRADAY_RENDER_GRAPHICS");
+        // Protocol created successfully but Image widget rendering requires
+        // ratatui 0.30+ for type compatibility. For now, fall through to
+        // Unicode renderer. The cache is populated for future use.
+    }
+
+    // Fall back to Unicode renderer until ratatui is upgraded
+    render_chart(frame, app.theme(), area, series);
+}
+
+/// Render a themed label (helper)
+fn render_label_with_theme(
+    frame: &mut Frame<'_>,
+    theme: &TuiTheme,
+    area: Rect,
+    text: &str,
+    role: StatusRole,
+) {
+    let paragraph = Paragraph::new(Line::from(Span::styled(text, theme.status_style(role))));
+    frame.render_widget(paragraph, area);
 }
 
 fn render_empty_slot(frame: &mut Frame<'_>, theme: &TuiTheme, area: Rect) {
