@@ -319,7 +319,7 @@ fn render_graphics_chart(
         return;
     }
 
-    // Compute pixel dimensions from cell area
+    // Compute pixel dimensions from cell area using actual font size
     let cell_w = area.width.saturating_sub(2).max(1);
     let cell_h = area.height.saturating_sub(2).max(1);
 
@@ -327,6 +327,13 @@ fn render_graphics_chart(
 
     let mut gs = app.chart_graphics.borrow_mut();
     let theme_colors = crate::tui::chart_graphics::palette::ChartTheme::dark();
+
+    // Get actual font size (fallback 10x20)
+    let (font_w, font_h) = gs
+        .picker
+        .as_ref()
+        .map(|p| (p.font_size().width, p.font_size().height))
+        .unwrap_or((10, 20));
 
     // Cache lookup
     let t_cache = start.elapsed().as_micros();
@@ -336,8 +343,8 @@ fn render_graphics_chart(
         .render(
             symbol,
             &points,
-            cell_w as u32 * 10,
-            cell_h as u32 * 20,
+            cell_w as u32 * font_w as u32,
+            cell_h as u32 * font_h as u32,
             None,
             &theme_colors,
         )
