@@ -1,0 +1,159 @@
+version = 1
+
+[[specifications]]
+name = "Timeline Behavioral Specification v1.0"
+path = "../design/TIMELINE-BEHAVIORAL-SPECIFICATION-v1.0.md"
+
+[[symbols]]
+id = "timeline.normalizer"
+symbol = "normalize_timeline_bars"
+path = "src/timeline_normalization.rs"
+owner = "TimelineNormalizer"
+authority = "HistoricalBaseline"
+specification = "Timeline Behavioral Specification v1.0"
+introduced_phase = "076D"
+status = "active"
+replacement = ""
+rationale = "Authoritative America/New_York RTH date, slot, validation, duplicate, and normalization owner."
+production = true
+test_only = false
+
+[[symbols]]
+id = "timeline.rt_adapter"
+symbol = "timeline_point_from_proto"
+path = "src/opend/get_timeline.rs"
+owner = "OpenDTimelineAdapter"
+authority = "RTCompatibility"
+specification = "Timeline Behavioral Specification v1.0"
+introduced_phase = "071"
+status = "active"
+replacement = ""
+rationale = "Compatibility conversion for the legacy RT timeline adapter; not the historical baseline owner."
+production = true
+test_only = false
+
+[[symbols]]
+id = "timeline.push_adapter"
+symbol = "timeline_point_from_proto"
+path = "src/opend/subscribe.rs"
+owner = "OpenDPushAdapter"
+authority = "RTPushCompatibility"
+specification = "Timeline Behavioral Specification v1.0"
+introduced_phase = "071"
+status = "active"
+replacement = ""
+rationale = "Compatibility conversion for OpenD timeline push input; not the historical baseline owner."
+production = true
+test_only = false
+
+[[symbols]]
+id = "timeline.diagnostic_adapter"
+symbol = "timeline"
+path = "src/diagnostics/services.rs"
+owner = "TimelineDiagnostics"
+authority = "DiagnosticEvidence"
+specification = "Timeline Behavioral Specification v1.0"
+introduced_phase = "076B"
+status = "active"
+replacement = ""
+rationale = "Diagnostic evidence projection only; must not own historical normalization semantics."
+production = true
+test_only = false
+
+[[symbols]]
+id = "timeline.domain_test_support"
+symbol = "point"
+path = "crates/moo-domain/src/timeline.rs"
+owner = "TimelineAggregateTests"
+authority = "TestSupport"
+specification = "Timeline Behavioral Specification v1.0"
+introduced_phase = "076E.1B"
+status = "active"
+replacement = ""
+rationale = "Unit-test point builder for aggregate behavior."
+production = false
+test_only = true
+
+[[symbols]]
+id = "timeline.tui_test_support"
+symbol = "snapshot"
+path = "src/tui/ipc_adapter/timeline.rs"
+owner = "TimelineTuiAdapterTests"
+authority = "TestSupportTui"
+specification = "Timeline Behavioral Specification v1.0"
+introduced_phase = "076E.1B"
+status = "active"
+replacement = ""
+rationale = "TUI adapter fixture used by unit tests; not a normalization owner."
+production = false
+test_only = true
+
+[[symbols]]
+id = "timeline.tui_live_test_support"
+symbol = "fixture"
+path = "src/tui/ipc_live.rs"
+owner = "TimelineTuiLiveTests"
+authority = "TestSupportTuiLive"
+specification = "Timeline Behavioral Specification v1.0"
+introduced_phase = "076E.1B"
+status = "active"
+replacement = ""
+rationale = "TUI live fixture used by tests; not a normalization owner."
+production = false
+test_only = true
+
+[[symbols]]
+id = "timeline.integration_test_support"
+symbol = "TimelinePointView"
+path = "tests/daemon_tests.rs"
+owner = "TimelineIntegrationTests"
+authority = "TestSupportIntegration"
+specification = "Timeline Behavioral Specification v1.0"
+introduced_phase = "076E.1B"
+status = "active"
+replacement = ""
+rationale = "Integration-test snapshots and event fixtures."
+production = false
+test_only = true
+
+[[symbols]]
+id = "timeline.legacy_reference"
+symbol = "legacy_convert_candles"
+path = "tests/support/timeline_legacy_reference.rs"
+owner = "TimelineEquivalenceTests"
+authority = "LegacyReference"
+specification = "Timeline Behavioral Specification v1.0"
+introduced_phase = "076E.1B"
+status = "active"
+replacement = ""
+rationale = "Frozen test-only legacy conversion used for equivalence comparison."
+production = false
+test_only = true
+
+[[symbols]]
+id = "timeline.equivalence_test_support"
+symbol = "TimelinePointView"
+path = "tests/support/timeline_equivalence.rs"
+owner = "TimelineEquivalenceTests"
+authority = "TestSupportEquivalence"
+specification = "Timeline Behavioral Specification v1.0"
+introduced_phase = "076E.1B"
+status = "active"
+replacement = ""
+rationale = "Test-only projection used by aggregate and IPC equivalence comparison."
+production = false
+test_only = true
+
+[[symbols]]
+id = "timeline.aggregate_ipc_test_support"
+symbol = "TimelinePointView"
+path = "tests/integration/timeline/timeline_aggregate_ipc_equivalence.rs"
+owner = "TimelineAggregateIpcTests"
+authority = "TestSupportAggregateIpc"
+specification = "Timeline Behavioral Specification v1.0"
+introduced_phase = "076E.1B.4"
+status = "active"
+replacement = ""
+rationale = "Test-only aggregate and IPC lifecycle point fixture."
+production = false
+test_only = true

@@ -1,0 +1,89 @@
+version = 1
+
+[[constructors]]
+path = "src/timeline_normalization.rs"
+symbol = "normalize_timeline_bars"
+classification = "authoritative_historical_baseline_normalizer"
+metadata_id = "timeline.normalizer"
+production = true
+allowed = true
+
+[[constructors]]
+path = "src/opend/get_timeline.rs"
+symbol = "timeline_point_from_proto"
+classification = "rt_compatibility_adapter"
+metadata_id = "timeline.rt_adapter"
+production = true
+allowed = true
+
+[[constructors]]
+path = "src/opend/subscribe.rs"
+symbol = "timeline_point_from_proto"
+classification = "push_adapter"
+metadata_id = "timeline.push_adapter"
+production = true
+allowed = true
+
+[[constructors]]
+path = "src/diagnostics/services.rs"
+symbol = "timeline"
+classification = "diagnostic_evidence_adapter"
+metadata_id = "timeline.diagnostic_adapter"
+production = true
+allowed = true
+
+[[constructors]]
+path = "crates/moo-domain/src/timeline.rs"
+symbol = "point"
+classification = "test_support"
+metadata_id = "timeline.domain_test_support"
+production = false
+allowed = true
+
+[[constructors]]
+path = "src/tui/ipc_adapter/timeline.rs"
+symbol = "snapshot"
+classification = "test_support"
+metadata_id = "timeline.tui_test_support"
+production = false
+allowed = true
+
+[[constructors]]
+path = "src/tui/ipc_live.rs"
+symbol = "fixture"
+classification = "test_support"
+metadata_id = "timeline.tui_live_test_support"
+production = false
+allowed = true
+
+[[constructors]]
+path = "tests/daemon_tests.rs"
+symbol = "TimelinePointView"
+classification = "integration_test_support"
+metadata_id = "timeline.integration_test_support"
+production = false
+allowed = true
+
+[[constructors]]
+path = "tests/support/timeline_legacy_reference.rs"
+symbol = "legacy_convert_candles"
+classification = "legacy_reference_test_support"
+metadata_id = "timeline.legacy_reference"
+production = false
+allowed = true
+
+[[constructors]]
+path = "tests/support/timeline_equivalence.rs"
+symbol = "TimelinePointView"
+classification = "equivalence_test_support"
+metadata_id = "timeline.equivalence_test_support"
+production = false
+allowed = true
+
+[[constructors]]
+path = "tests/integration/timeline/timeline_aggregate_ipc_equivalence.rs"
+symbol = "TimelinePointView"
+classification = "aggregate_ipc_test_support"
+metadata_id = "timeline.aggregate_ipc_test_support"
+production = false
+allowed = true

@@ -354,7 +354,7 @@ category = "Integration"
 path = "tests/governance_policy.rs"
 category = "Integration"
 [[targets]]
-path = "tests/intraday_chart_correctness_002.rs"
+path = "tests/regression/intraday/intraday_chart_correctness_002.rs"
 category = "Integration"
 [[targets]]
 path = "tests/knowledge_services.rs"
@@ -438,19 +438,19 @@ category = "Integration"
 path = "tests/repository_metadata.rs"
 category = "Integration"
 [[targets]]
-path = "tests/timeline_aggregate_ipc_equivalence.rs"
+path = "tests/integration/timeline/timeline_aggregate_ipc_equivalence.rs"
 category = "Integration"
 [[targets]]
-path = "tests/timeline_architecture_governance.rs"
+path = "tests/integration/timeline/timeline_architecture_governance.rs"
 category = "Integration"
 [[targets]]
-path = "tests/timeline_baseline_orchestration.rs"
+path = "tests/integration/timeline/timeline_baseline_orchestration.rs"
 category = "Integration"
 [[targets]]
-path = "tests/timeline_equivalence.rs"
+path = "tests/integration/timeline/timeline_equivalence.rs"
 category = "Integration"
 [[targets]]
-path = "tests/timeline_plugin_conformance.rs"
+path = "tests/integration/timeline/timeline_plugin_conformance.rs"
 category = "Integration"
 [[targets]]
 path = "tests/unified_assurance.rs"
@@ -474,8 +474,8 @@ category = "Integration"
 path = "tests/unified_services.rs"
 category = "Integration"
 [[targets]]
-path = "tests/daemon_timeline_tests.rs"
+path = "tests/integration/timeline/daemon_timeline_tests.rs"
 category = "Integration"
 [[targets]]
-path = "tests/intraday_placement_001.rs"
+path = "tests/regression/intraday/intraday_placement_001.rs"
 category = "Integration"

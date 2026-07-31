@@ -170,6 +170,27 @@ fn governance_defines_all_test_categories() {
     }
 }
 
+fn walk_rs_files(dir: PathBuf) -> Vec<PathBuf> {
+    fn visit(dir: &Path, paths: &mut Vec<PathBuf>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                // Shared test-support modules are imported, not category-registered targets.
+                if path.file_name().is_some_and(|name| name == "support") {
+                    continue;
+                }
+                visit(&path, paths);
+            } else if path.extension().and_then(|value| value.to_str()) == Some("rs") {
+                paths.push(path);
+            }
+        }
+    }
+    let mut paths = Vec::new();
+    visit(&dir, &mut paths);
+    paths.sort();
+    paths
+}
+
 #[test]
 fn every_integration_test_target_has_exactly_one_category() {
     let registry = fs::read_to_string(root().join("tests/test_category_registry.toml")).unwrap();
@@ -185,12 +206,17 @@ fn every_integration_test_target_has_exactly_one_category() {
         "duplicate test category entry"
     );
 
-    let actual: BTreeSet<_> = fs::read_dir(root().join("tests"))
-        .unwrap()
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| path.extension().and_then(|value| value.to_str()) == Some("rs"))
-        .map(|path| format!("tests/{}", path.file_name().unwrap().to_string_lossy()))
+    let actual: BTreeSet<_> = walk_rs_files(root().join("tests"))
+        .into_iter()
+        .map(|path| {
+            format!(
+                "tests/{}",
+                path.strip_prefix(root().join("tests"))
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/")
+            )
+        })
         .collect();
     assert_eq!(registered_set, actual);
 
@@ -227,4 +253,15 @@ fn fixture_registry_entries_declare_required_metadata() {
     ] {
         assert!(registry.contains(marker), "registry missing {marker}");
     }
+}
+
+#[test]
+fn daemon_tests_growth_guard_requires_dedicated_domain_files() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let path = root.join("tests/daemon_tests.rs");
+    let lines = fs::read_to_string(&path).unwrap().lines().count();
+    assert!(
+        lines <= 8490,
+        "Do not add tests to daemon_tests.rs; create a dedicated test file. Current lines: {lines}"
+    );
 }
