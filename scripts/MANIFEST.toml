@@ -1,0 +1,66 @@
+# Scripts manifest — identity-based script governance.
+#
+# Each script belongs to exactly one category. Paths are relative to the
+# repository root (code/). Wrappers at the historical top-level paths are
+# preserved for compatibility and delegate to the categorized location.
+#
+# This manifest is the source of truth for script purpose; it is intentionally
+# layout-tolerant so scripts can be reorganized without rewriting governance.
+
+registry_version = 1
+
+[run]
+purpose = "application and development runtime entry points"
+paths = ["scripts/run/run-tui.sh"]
+wrappers = ["scripts/run-tui.sh"]
+
+[validation]
+purpose = "build, test, and release validation workflows"
+paths = [
+  "scripts/validation/validate.sh",
+  "scripts/validation/validate-fast.sh",
+  "scripts/validation/validate-full.sh",
+  "scripts/validation/validate-phase.sh",
+  "scripts/validation/test-phase.sh",
+  "scripts/validation/developer-validation.sh",
+  "scripts/validation/production-acceptance.sh",
+  "scripts/validation/performance-benchmark.sh",
+  "scripts/validation/performance-benchmark.py",
+  "scripts/validation/profile-incremental.sh",
+  "scripts/validation/profile-validation.sh",
+  "scripts/validation/measure_phase009.sh",
+  "scripts/validation/measure_phase010.sh",
+  "scripts/validation/verify-etf-rank-lifetime.sh",
+  "scripts/validation/validate-benchmark-diagnostics.py",
+  "scripts/validation/release-check.sh",
+  "scripts/validation/release-check.py",
+  "scripts/validation/rs1m_reference_oracle.py",
+]
+wrappers = ["scripts/validate.sh"]
+
+[diagnostics]
+purpose = "runtime diagnostics, acceptance harnesses, and operational inspection"
+paths = [
+  "scripts/diagnostics/diagnose-runtime.sh",
+  "scripts/diagnostics/operational-readiness.sh",
+  "scripts/diagnostics/operational-readiness.py",
+  "scripts/diagnostics/run-live-acceptance.py",
+  "scripts/diagnostics/cleanup-live-acceptance.py",
+  "scripts/diagnostics/collect-phase-artifacts.py",
+]
+wrappers = ["scripts/diagnose-runtime.sh"]
+
+[maintenance]
+purpose = "developer and maintenance tooling"
+paths = ["scripts/maintenance/kitty-agent.sh"]
+wrappers = ["scripts/kitty-agent.sh"]
+
+[legacy]
+purpose = "historical top-level scripts retained for compatibility"
+paths = [
+  "scripts/test-phase.py",
+  "scripts/testing/acceptance_lib.py",
+  "scripts/testing/test_acceptance_tools.py",
+  "scripts/run-local.sh",
+]
+wrappers = []
