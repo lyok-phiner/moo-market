@@ -1,4 +1,0 @@
-ratatui v0.29.0
-├── moo v0.1.0 (/home/phiner/projects/moo/code)
-└── ratatui-image v8.1.1
-    └── moo v0.1.0 (/home/phiner/projects/moo/code)

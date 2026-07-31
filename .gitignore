@@ -3,4 +3,7 @@
 .env
 
 /data/*.json
+/data/.*.tmp-*
+artifacts/
+
 scripts/__pycache__/
