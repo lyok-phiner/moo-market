@@ -26,7 +26,7 @@ dependency_edges = 25
 allowed_cross_layer_exceptions = 1
 known_sccs = 0
 known_scc_members = []
-external_dependencies = 24
+external_dependencies = 29
 oversized_production_files = 15
 change = "certified the post-modularization architecture baseline after workspace-wide governance, compatibility, and report-path audit"
 rollback = "revert the certification metadata only; no production behavior or contract migration is involved"
@@ -114,12 +114,12 @@ change = "extracted deterministic responsive dashboard geometry and its terminal
 rollback = "remove render_layout.rs, unregister it, and restore its constants, layout functions, and layout tests to render.rs"
 
 [phase_057_after]
-dependency_edges = 27
-allowed_cross_layer_exceptions = 3
+dependency_edges = 25
+allowed_cross_layer_exceptions = 1
 known_sccs = 0
 known_scc_members = []
-external_dependencies = 27
-oversized_production_files = 13
+external_dependencies = 29
+oversized_production_files = 16
 change = "added watchlist_charts/layout.rs (407 lines) — pure geometry contract; UI-008 removed defunct Top30 action handlers; app_actions.rs dropped below 400 lines; intraday_contract.rs added as oversized module; moo-tui.rs added as oversized module; added ratatui-image and image for Kitty pixel chart"
 rollback = "remove app_modal_routing.rs, unregister it, and restore its modal action arms to app_actions.rs"
 
@@ -129,7 +129,7 @@ allowed_cross_layer_exceptions = 3
 known_sccs = 0
 known_scc_members = []
 external_dependencies = 27
-oversized_production_files = 13
+oversized_production_files = 14
 change = "moved the complete IPC request DTO enum into moo-ipc-protocol; the root message module retains only response/event envelopes and a compatibility facade, preserving protocol v1 serialization and public re-exports; added ratatui-image and image for Kitty pixel chart"
 rollback = "restore IpcRequest to src/ipc/message.rs, remove moo-ipc-protocol/src/request.rs and its re-export, then rerun IPC contract fixtures"
 
@@ -217,6 +217,15 @@ risk = "medium: startup configuration compatibility"
 disposition = "extract typed parsers by configuration family without changing defaults or environment semantics"
 
 [[oversized_modules]]
+path = "src/daemon/service_market_data_timeline.rs"
+owner = "daemon service maintainers"
+responsibility = "historical and current timeline writer orchestration"
+baseline_lines = 401
+cap_lines = 470
+risk = "medium: timeline acquisition and repository integration"
+disposition = "extract writer orchestration only after production dataset cutover"
+
+[[oversized_modules]]
 path = "src/tui/watchlist_charts/layout.rs"
 owner = "TUI application maintainers"
 responsibility = "pure geometry contract for top-4 chart panel rows and columns"
@@ -233,33 +242,6 @@ baseline_lines = 510
 cap_lines = 550
 risk = "medium: core RS data path and session management"
 disposition = "stable; split only if RS and non-RS responsibilities diverge"
-
-[[oversized_modules]]
-path = "src/tui/watchlist_charts/panel.rs"
-owner = "TUI application maintainers"
-responsibility = "production Top4 chart panel, render dispatcher, graphics chart integration, and compact state"
-baseline_lines = 409
-cap_lines = 450
-risk = "medium: render dispatch and graphics integration; graphics/runtime separation can reduce size"
-disposition = "consider extracting runtime integration to separate module; stable for current scope"
-
-[[oversized_modules]]
-path = "src/tui/chart_graphics/runtime.rs"
-owner = "TUI application maintainers"
-responsibility = "asynchronous graphics worker runtime, bounded queues, generation fencing, and ready-frame state"
-baseline_lines = 501
-cap_lines = 550
-risk = "medium: worker lifecycle and graphics cache coordination"
-disposition = "stable for current cutover; extract job/cache/metrics modules only with measured benefit"
-
-[[oversized_modules]]
-path = "src/tui/watchlist_charts/intraday_contract.rs"
-owner = "TUI application maintainers"
-responsibility = "intraday price point type, session-aware bounded store, presentation adapter, and diagnostics counters"
-baseline_lines = 505
-cap_lines = 550
-risk = "low: pure data accumulation and adapter, no IPC, no RS"
-disposition = "stable; acceptable size for combined type definitions, store, adapter, diagnostics, and tests"
 
 [[oversized_modules]]
 path = "src/bin/moo-tui.rs"
@@ -378,3 +360,48 @@ facade_lines = 233
 status = "completed"
 behavior = "IpcRequest now has a single Rust type identity in moo-ipc-protocol; the root IPC facade continues to re-export it while response/event envelopes remain unchanged"
 rollback = "restore the request enum in src/ipc/message.rs and remove the protocol request module and re-export"
+
+
+[[oversized_modules]]
+path = "src/ipc/message.rs"
+owner = "IPC contract maintainers"
+responsibility = "IPC request/response/event contract facade"
+baseline_lines = 428
+cap_lines = 500
+risk = "high: wire-compatible IPC schema"
+disposition = "governed oversized module; preserve protocol compatibility"
+
+[[oversized_modules]]
+path = "src/timeline_normalization.rs"
+owner = "daemon service maintainers"
+responsibility = "authoritative Timeline date, session, slot, and normalization semantics"
+baseline_lines = 437
+cap_lines = 550
+risk = "high: behavioral specification owner"
+disposition = "governed oversized module; split only without creating a second normalization owner"
+
+[[oversized_modules]]
+path = "src/tui/ipc_live.rs"
+owner = "TUI application maintainers"
+responsibility = "live IPC event intake and Timeline event adaptation"
+baseline_lines = 631
+cap_lines = 700
+risk = "high: event ordering and generation filtering"
+disposition = "governed oversized module; extract only with lifecycle evidence"
+[[oversized_modules]]
+path = "src/timeline_handoff_trace.rs"
+owner = "daemon service maintainers"
+responsibility = "default-off Timeline handoff and refresh correlation diagnostics shared by daemon and TUI"
+baseline_lines = 447
+cap_lines = 480
+risk = "low: diagnostics are default-off; no runtime behavior depends on the trace path"
+disposition = "retain as a cohesive diagnostics module; extract structured emit/correlation helpers only if the module grows further"
+
+[[oversized_modules]]
+path = "src/tui/watchlist_charts/pixel_renderer.rs"
+owner = "TUI application maintainers"
+responsibility = "Kitty pixel chart transport: raster identity, row-scoped protocol slots, and renderer cache decisions"
+baseline_lines = 539
+cap_lines = 600
+risk = "medium: central Kitty transport; cache/placement behavior must remain consistent"
+disposition = "retain as the single chart transport boundary; split only the raster-identity helpers after further growth"

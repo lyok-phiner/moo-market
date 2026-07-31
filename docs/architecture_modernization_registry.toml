@@ -5,7 +5,7 @@ implementation_authorized = false
 ui_optimization_roadmap = "docs/tui_ui_optimization_roadmap.md"
 ui_optimization_phase = "Phase-070"
 ui_optimization_implementation_authorized = false
-oversized_module_count = 13
+oversized_module_count = 16
 known_scc_count = 0
 finalization_phase = 98
 feature_readiness_phase = 101
@@ -283,21 +283,6 @@ focused_tests = ["app::runtime::pipeline::tests"]
 desired_outcome = "instrumented RS pipeline with production health counters"
 
 [[candidates]]
-order = 13
-wave = 5
-path = "src/tui/watchlist_charts/intraday_contract.rs"
-owner = "TUI application maintainers"
-responsibility = "intraday price point type, session-aware bounded store, presentation adapter, and diagnostics counters"
-extraction = "not planned — stable single module for point accumulation, adapter, and tests"
-target_modules = ["src/tui/watchlist_charts/intraday_contract.rs"]
-risk = "low"
-prerequisites = ["RS-UI-010 complete"]
-compatibility = "no compatibility impact — fully internal to TUI"
-rollback = "keep current location"
-focused_tests = ["intraday_contract_tests"]
-desired_outcome = "stable single-module intraday chart infrastructure"
-
-[[candidates]]
 order = 14
 wave = 5
 path = "src/bin/moo-tui.rs"
@@ -313,36 +298,6 @@ focused_tests = ["startup_tests"]
 desired_outcome = "stable thin composition root"
 
 [[candidates]]
-order = 17
-wave = 5
-path = "src/tui/chart_graphics/runtime.rs"
-owner = "TUI application maintainers"
-responsibility = "asynchronous graphics worker runtime, bounded queues, generation fencing, ready-frame state, and diagnostics"
-extraction = "stable for current cutover; split job/cache/metrics only with measured benefit"
-target_modules = ["src/tui/chart_graphics/runtime.rs"]
-risk = "medium"
-prerequisites = ["GRAPHICS-RUNTIME-001 complete"]
-compatibility = "no behavioral change outside graphics rendering"
-rollback = "restore prior synchronous graphics path and remove runtime integration"
-focused_tests = ["chart_graphics_runtime_tests"]
-desired_outcome = "production panel uses bounded asynchronous graphics runtime"
-
-[[candidates]]
-order = 15
-wave = 5
-path = "src/tui/watchlist_charts/panel.rs"
-owner = "TUI application maintainers"
-responsibility = "production Top4 chart panel with render dispatch and graphics integration"
-extraction = "not planned — render dispatch and graphics integration stable at current size"
-target_modules = ["src/tui/watchlist_charts/panel.rs"]
-risk = "low"
-prerequisites = ["GRAPHICS-RUNTIME-001 complete"]
-compatibility = "no compatibility impact"
-rollback = "keep current location"
-focused_tests = ["panel_render_tests"]
-desired_outcome = "stable sized panel module"
-
-[[candidates]]
 order = 10
 wave = 5
 path = "src/tui/app.rs"
@@ -356,3 +311,92 @@ compatibility = "no App field owner, first-frame, startup, polling timeout, inpu
 rollback = "restore event loop and accessors to app.rs"
 focused_tests = ["tui_startup_tests", "tui_live_lifecycle_tests", "state_ownership_governance_tests", "runtime_performance_governance_tests"]
 desired_outcome = "App remains state root with cohesive lifecycle and accessor modules"
+
+[[candidates]]
+order = 20
+wave = 5
+path = "src/ipc/message.rs"
+owner = "IPC contract maintainers"
+responsibility = "IPC request/response/event contract facade"
+extraction = "deferred; preserve wire-compatible schema"
+target_modules = ["src/ipc/message.rs"]
+risk = "high"
+prerequisites = ["IPC contract freeze"]
+compatibility = "no IPC schema change"
+rollback = "keep current location"
+focused_tests = ["ipc_tests", "ipc_contract_governance_tests"]
+desired_outcome = "stable IPC contract facade"
+
+[[candidates]]
+order = 21
+wave = 5
+path = "src/timeline_normalization.rs"
+owner = "daemon service maintainers"
+responsibility = "authoritative Timeline date, session, slot, and normalization semantics"
+extraction = "deferred; never create a second normalization owner"
+target_modules = ["src/timeline_normalization.rs"]
+risk = "high"
+prerequisites = ["Timeline Behavioral Specification v1.0"]
+compatibility = "preserve normalization semantics"
+rollback = "keep current location"
+focused_tests = ["timeline_equivalence", "repository_metadata"]
+desired_outcome = "single authoritative Timeline normalizer"
+
+[[candidates]]
+order = 22
+wave = 5
+path = "src/daemon/service_market_data_timeline.rs"
+owner = "daemon service maintainers"
+responsibility = "historical and current timeline writer orchestration"
+extraction = "extract writer orchestration only after production dataset cutover"
+target_modules = ["src/daemon/service_market_data_timeline.rs"]
+risk = "medium"
+prerequisites = ["TimelineService writer migration"]
+compatibility = "preserve historical baseline, current baseline, UpdateRT, and recovery behavior"
+rollback = "restore prior writer calls while retaining repository tests"
+focused_tests = ["daemon_tests", "timeline_equivalence"]
+desired_outcome = "all production timeline writers use TimelineService"
+
+[[candidates]]
+order = 23
+wave = 5
+path = "src/tui/ipc_live.rs"
+owner = "TUI application maintainers"
+responsibility = "live IPC event intake and Timeline event adaptation"
+extraction = "deferred; extract only with lifecycle evidence"
+target_modules = ["src/tui/ipc_live.rs"]
+risk = "high"
+prerequisites = ["live lifecycle evidence"]
+compatibility = "preserve event ordering and generation filtering"
+rollback = "keep current location"
+focused_tests = ["tui_live_lifecycle_tests", "tui_live_refresh_tests"]
+desired_outcome = "stable live event intake boundary"
+[[candidates]]
+order = 24
+wave = 8
+path = "src/timeline_handoff_trace.rs"
+owner = "daemon service maintainers"
+responsibility = "default-off Timeline handoff and refresh correlation diagnostics shared by daemon and TUI"
+extraction = "structured emit/correlation helpers into a diagnostics-support module when the file grows beyond its cap"
+target_modules = ["src/diagnostics/", "src/timeline_handoff_trace.rs"]
+risk = "low"
+prerequisites = ["decide supported diagnostic status", "keep normal runtime independent of trace path"]
+compatibility = "diagnostics remain default-off; no runtime behavior or environment contract change"
+rollback = "restore helpers into timeline_handoff_trace.rs"
+focused_tests = ["timeline_handoff_trace", "tui::output_trace"]
+desired_outcome = "diagnostics remain cohesive and default-off under an explicit owner"
+
+[[candidates]]
+order = 25
+wave = 8
+path = "src/tui/watchlist_charts/pixel_renderer.rs"
+owner = "TUI application maintainers"
+responsibility = "Kitty pixel chart transport: raster identity, row-scoped protocol slots, and renderer cache decisions"
+extraction = "raster-identity helpers into a pure geometry module when the file grows beyond its cap"
+target_modules = ["src/tui/watchlist_charts/raster_identity.rs", "src/tui/watchlist_charts/pixel_renderer.rs"]
+risk = "medium"
+prerequisites = ["keep cache and placement behavior identical", "add focused raster-identity tests before extraction"]
+compatibility = "no chart output, protocol, or cache behavior change"
+rollback = "restore raster helpers into pixel_renderer.rs"
+focused_tests = ["tui::watchlist_charts"]
+desired_outcome = "Kitty transport remains the single chart-render boundary with extractable pure helpers"
