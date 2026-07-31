@@ -47,6 +47,10 @@ built-in defaults
 
 `AppConfig` is the single resolved configuration authority. TOML/default/environment precedence and environment reads occur in `config::app_config`; the market-qualified RS benchmark parser and core-symbol parsing each have one owner there. TUI colors are not configurable: the single Fable palette is owned by `tui::theme`. Core-symbol defaults, validation, canonicalization, and deduplication are owned by the config module. `DaemonRuntimeConfig` retains only legacy runtime settings that are not part of the TOML schema; it does not parse core symbols.
 
+## Timeline identity and ownership
+
+Timeline identity is always `TimelineDatasetKey` internally. The daemon `TimelineRepository` is keyed by symbol, requested trading date, interval, and session scope. IPC keyed events carry the same identity into the keyed TuiStore, and Presentation reads only the active exact key. Legacy symbol-oriented IPC remains an external compatibility surface only; it is not an internal Timeline storage or selection authority. Diagnostics retain a compatibility adapter until their repository-backed projection is migrated.
+
 ## State ownership
 
 | State | Authority |
@@ -92,6 +96,52 @@ Initial core values use one cache-only `GetSymbolView` request per configured sy
 - Rank is discovery-only using official US 5-minute gainers protocol 3416 with inclusive server-side Price >= USD 10 filtering.
 - Only explicit `a` adds the selected rank symbol to a custom group.
 - Rank rows do not acquire feeds, become detail owners, or fabricate Watchlist/live markers.
+
+## TUI presentation architecture
+
+Compatible symbol/price/change list-style TUI views must reuse the shared presentation layer before introducing panel-local styling. The authoritative path is:
+
+```text
+Panel state
+  -> panel RenderModel
+  -> src/tui/presentation
+  -> themed spans/cells
+  -> Ratatui renderer
+```
+
+Mandatory shared components, where applicable:
+
+```text
+presentation::list_row
+presentation::selection
+presentation::market_text
+presentation::price_flash
+presentation::spacing
+```
+
+`src/tui/theme.rs` remains the authoritative source for semantic palette and theme roles. Presentation code must not hard-code local symbol, selection, positive, negative, neutral, or flash colors.
+
+A panel may avoid `MarketListRow` only when its rendering contract is materially incompatible, such as chart/series geometry, a fixed multi-column dashboard strip, or a complex table with incompatible cell behavior. The exception must be documented in the implementation report and code review. An exception does not permit duplicating compatible marker, theme, flash, or spacing helpers.
+
+Required review evidence for every new list-style TUI implementation:
+
+```text
+Shared presentation component reused: YES/NO
+If NO, incompatible contract:
+Reason:
+Duplicate presentation logic introduced: NO
+Theme roles reused: YES
+```
+
+Review checklist:
+
+```text
+[ ] New market-list UI reuses src/tui/presentation where compatible.
+[ ] Any presentation-framework exclusion is documented.
+[ ] No semantic market colors are hard-coded locally.
+[ ] No duplicate selection-marker or flash-presentation logic was introduced.
+[ ] Presentation changes do not alter data ownership or subscription behavior.
+```
 
 ## TUI state update flow
 

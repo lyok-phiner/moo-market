@@ -379,7 +379,19 @@ allowed_modules = ["config", "ipc", "tests"]
 name = "thiserror"
 owner = "foundation maintainers"
 purpose = "typed error display"
-allowed_modules = ["error"]
+allowed_modules = ["error", "timeline_normalization"]
+
+[[external_dependencies]]
+name = "chrono"
+owner = "timeline domain maintainers"
+purpose = "timezone-aware exchange date and timestamp semantics"
+allowed_modules = ["timeline_normalization"]
+
+[[external_dependencies]]
+name = "chrono-tz"
+owner = "timeline domain maintainers"
+purpose = "America/New_York timezone database for Timeline semantics"
+allowed_modules = ["timeline_normalization"]
 
 [[external_dependencies]]
 name = "tokio"

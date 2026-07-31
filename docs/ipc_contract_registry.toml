@@ -79,6 +79,60 @@ kind = "query"
 event_relationship = false
 
 [[requests]]
+name = "WatchTimeline"
+owner = "client"
+kind = "mutation"
+event_relationship = true
+
+[[requests]]
+name = "UnwatchTimeline"
+owner = "client"
+kind = "mutation"
+event_relationship = false
+
+[[requests]]
+name = "GetTimelineSnapshot"
+owner = "client"
+kind = "query"
+event_relationship = false
+
+[[requests]]
+name = "ResyncTimeline"
+owner = "client"
+kind = "query"
+event_relationship = false
+
+[[requests]]
+name = "GetTimelineViewByKey"
+owner = "client"
+kind = "query"
+event_relationship = false
+
+[[requests]]
+name = "GetTimelineSnapshotByKey"
+owner = "client"
+kind = "query"
+event_relationship = false
+
+[[requests]]
+name = "WatchTimelineByKey"
+owner = "client"
+kind = "mutation"
+event_relationship = true
+
+[[requests]]
+name = "UnwatchTimelineByKey"
+owner = "client"
+kind = "mutation"
+event_relationship = false
+
+[[requests]]
+name = "ResyncTimelineByKey"
+owner = "client"
+kind = "query"
+event_relationship = false
+
+[[requests]]
 name = "EnsureSymbolFeeds"
 owner = "client"
 kind = "mutation"
@@ -304,6 +358,21 @@ owner = "daemon"
 kind = "success"
 
 [[responses]]
+name = "TimelineSnapshot"
+owner = "daemon"
+kind = "success"
+
+[[responses]]
+name = "TimelineStatus"
+owner = "daemon"
+kind = "status"
+
+[[responses]]
+name = "TimelineResetRequired"
+owner = "daemon"
+kind = "reset"
+
+[[responses]]
 name = "MarketDataViewError"
 owner = "daemon"
 kind = "error"
@@ -452,6 +521,62 @@ replay = "none"
 
 [[events]]
 name = "TimelineViewUpdated"
+owner = "daemon"
+delivery = "best_effort"
+persistence = "none"
+replay = "none"
+
+[[events]]
+name = "TimelineSnapshotUpdated"
+owner = "daemon"
+delivery = "best_effort"
+persistence = "none"
+replay = "none"
+
+[[events]]
+name = "TimelineReplacement"
+owner = "daemon"
+delivery = "best_effort"
+persistence = "none"
+replay = "none"
+
+[[events]]
+name = "TimelineStatus"
+owner = "daemon"
+delivery = "best_effort"
+persistence = "none"
+replay = "none"
+
+[[events]]
+name = "TimelineResetRequired"
+owner = "daemon"
+delivery = "best_effort"
+persistence = "none"
+replay = "none"
+
+[[events]]
+name = "TimelineSnapshotUpdatedByKey"
+owner = "daemon"
+delivery = "best_effort"
+persistence = "none"
+replay = "none"
+
+[[events]]
+name = "TimelineReplacementByKey"
+owner = "daemon"
+delivery = "best_effort"
+persistence = "none"
+replay = "none"
+
+[[events]]
+name = "TimelineStatusByKey"
+owner = "daemon"
+delivery = "best_effort"
+persistence = "none"
+replay = "none"
+
+[[events]]
+name = "TimelineResetRequiredByKey"
 owner = "daemon"
 delivery = "best_effort"
 persistence = "none"

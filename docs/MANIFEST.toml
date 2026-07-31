@@ -1,0 +1,115 @@
+# Documentation manifest — identity-based documentation organization.
+#
+# Every active document belongs to exactly one category. Historical
+# engineering records are archived under docs/history/ and preserved, not
+# deleted. Paths are relative to the repository root (code/).
+#
+# This manifest is layout-tolerant: governance validation may derive category
+# membership from this file rather than hard-coded document paths.
+
+registry_version = 1
+
+[architecture]
+purpose = "current and forward-looking architecture, ownership, and registry records"
+paths = [
+  "docs/architecture.md",
+  "docs/architecture_dependency_governance.md",
+  "docs/architecture_dependency_registry.toml",
+  "docs/architecture_modernization_registry.toml",
+  "docs/architecture_modernization_roadmap.md",
+  "docs/architecture_modularity_registry.toml",
+  "docs/architecture_refactoring_governance.md",
+  "docs/architecture_technical_debt_register.md",
+  "docs/ipc_boundary_ownership.md",
+  "docs/ipc_contract_governance.md",
+  "docs/ipc_contract_registry.toml",
+  "docs/domain_model_governance.md",
+  "docs/domain_model_registry.toml",
+  "docs/state_ownership_governance.md",
+  "docs/tui_module_ownership.md",
+  "docs/tui_app_event_loop_ownership.md",
+  "docs/tui_action_routing_ownership.md",
+]
+
+[development]
+purpose = "developer guides and feature development reference"
+paths = [
+  "docs/developer_validation_workflow.md",
+  "docs/feature_development_readiness.md",
+  "docs/post_baseline_change_governance.md",
+  "docs/testing-strategy.md",
+  "docs/phase-template.md",
+  "docs/tui-local-run.md",
+  "docs/tui_modal_routing_helper.md",
+  "docs/tui_action_routing_maintenance_baseline.md",
+  "docs/tui_read_only_client_baseline.md",
+]
+
+[operations]
+purpose = "daemon and runtime operational guides"
+paths = [
+  "docs/operational-runbook.md",
+  "docs/operational_readiness_governance.md",
+  "docs/operational_readiness_registry.toml",
+  "docs/daemon_diagnostics.md",
+  "docs/daemon_operational_acceptance.md",
+  "docs/daemon_operational_baseline.md",
+  "docs/daemon_market_session_policy.md",
+  "docs/daemon_no_hardcoding_policy.md",
+  "docs/daemon_runtime_logic.md",
+  "docs/daemon_startup_feed_acquisition.md",
+  "docs/live-acceptance-harness.md",
+  "docs/official_market_data_flow.md",
+]
+
+[validation]
+purpose = "validation, acceptance, and performance records"
+paths = [
+  "docs/validation_target_taxonomy.toml",
+  "docs/validation_tier_registry.toml",
+  "docs/performance_governance.md",
+  "docs/performance_benchmark_registry.toml",
+  "docs/observability_governance.md",
+  "docs/observability_registry.toml",
+  "docs/security_governance.md",
+  "docs/security_data_registry.toml",
+  "docs/test_infrastructure_governance.md",
+  "docs/tui_acceptance_checklist.md",
+]
+
+[history]
+purpose = "historical engineering records, archived and preserved"
+paths = [
+  "docs/history/rs1m_phase1_architecture.md",
+  "docs/history/rs1m_phase2_architecture.md",
+  "docs/history/rs1m_phase3_architecture.md",
+  "docs/history/rs1m_phase4_bar_aggregator.md",
+  "docs/history/rs1m_phase4_callback_adapter.md",
+  "docs/history/rs1m_phase4_connection_layer.md",
+  "docs/history/rs1m_phase4_event_normalizer.md",
+  "docs/history/rs1m_phase4_session_cache_ingestion.md",
+  "docs/history/rs1m_phase4_subscription_contracts.md",
+  "docs/history/rs1m_phase4_subscription_request_lifecycle.md",
+  "docs/history/rs1m_phase5_calculation_pipeline.md",
+  "docs/history/rs1m_phase5_incremental_update.md",
+  "docs/history/rs1m_phase5_rs_store.md",
+  "docs/history/rs1m_phase5_runtime_coordinator.md",
+  "docs/history/rs1m_phase6_tui_curve_layout.md",
+  "docs/history/rs1m_phase6_tui_curve_renderer.md",
+  "docs/history/rs1m_phase6_tui_data_provider.md",
+  "docs/history/rs1m_phase6_tui_screen_integration.md",
+  "docs/history/rs1m_phase6_tui_widget_integration.md",
+  "docs/history/rs1m_phase7_end_to_end_runtime.md",
+]
+
+[uncategorized]
+purpose = "documents not yet assigned to a category (no governance path coupling)"
+paths = [
+  "docs/project-status.md",
+  "docs/etf-benchmark-config.md",
+  "docs/industry-detail-architecture.md",
+  "docs/market_data_view_baseline.md",
+  "docs/stock-detail-snapshot.md",
+  "docs/rs-architecture.md",
+  "docs/rs-review-checklist.md",
+]
