@@ -117,6 +117,7 @@ impl MooClient {
             points: result.points,
             update_time: result.update_time,
             freshness: result.freshness,
+            session: result.session,
         })
     }
 
@@ -157,6 +158,78 @@ impl MooClient {
             max_count,
         )
         .await
+    }
+
+    pub async fn request_history_kline_page(
+        &self,
+        security: Security,
+        period: KlinePeriod,
+        begin_time: &str,
+        end_time: &str,
+        max_count: i32,
+        next_req_key: Option<Vec<u8>>,
+    ) -> Result<opend::request_history_kline::GetHistoryKlineResult, MooError> {
+        opend::request_history_kline::request_history_kline_page(
+            &self.requester,
+            &security,
+            period,
+            begin_time,
+            end_time,
+            max_count,
+            next_req_key,
+        )
+        .await
+    }
+
+    pub async fn request_history_kline_all_pages(
+        &self,
+        security: Security,
+        period: KlinePeriod,
+        begin_time: &str,
+        end_time: &str,
+        max_count: i32,
+    ) -> Result<opend::request_history_kline::GetHistoryKlineResult, MooError> {
+        let mut page_key = None;
+        let mut seen = std::collections::HashSet::new();
+        let mut combined = Vec::new();
+        let mut page_count = 0usize;
+        let mut result = loop {
+            page_count += 1;
+            if page_count > 16 {
+                return Err(MooError::UnexpectedResponse(
+                    "Qot_RequestHistoryKL pagination exceeded 16 pages".into(),
+                ));
+            }
+            let result = self
+                .request_history_kline_page(
+                    security.clone(),
+                    period,
+                    begin_time,
+                    end_time,
+                    max_count,
+                    page_key,
+                )
+                .await?;
+            combined.extend(result.candles.clone());
+            page_key = result.next_req_key.clone();
+            let Some(key) = page_key.clone() else {
+                break result;
+            };
+            if !seen.insert(key) {
+                return Err(MooError::UnexpectedResponse(
+                    "Qot_RequestHistoryKL repeated page key".into(),
+                ));
+            }
+            if combined.len() > 2_000 {
+                return Err(MooError::UnexpectedResponse(
+                    "Qot_RequestHistoryKL accumulated more than 2000 bars".into(),
+                ));
+            }
+        };
+        result.candles = combined;
+        result.next_req_key = None;
+        tracing::info!(target: "timeline_baseline", page_count, raw_count = result.candles.len(), "TIMELINE_K1M_PAGES_COMPLETE");
+        Ok(result)
     }
 
     pub async fn get_user_security_groups(&self) -> Result<Vec<WatchlistGroup>, MooError> {

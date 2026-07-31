@@ -67,9 +67,9 @@ fn data_subscription_and_ipc_surfaces_are_unchanged() {
     assert!(!renderer.contains("subscribe"));
 
     let registry = fs::read_to_string(root().join("docs/ipc_contract_registry.toml")).unwrap();
-    assert_eq!(registry.matches("[[requests]]").count(), 34);
-    assert_eq!(registry.matches("[[responses]]").count(), 39);
-    assert_eq!(registry.matches("[[events]]").count(), 7);
+    assert_eq!(registry.matches("[[requests]]").count(), 43);
+    assert_eq!(registry.matches("[[responses]]").count(), 42);
+    assert_eq!(registry.matches("[[events]]").count(), 15);
 }
 
 #[test]

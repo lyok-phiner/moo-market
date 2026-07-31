@@ -46,10 +46,11 @@ impl App {
     }
 
     /// Clear any expired status message. Call periodically from the main loop.
-    pub fn clear_expired_status(&mut self, now: Instant) {
+    pub fn clear_expired_status(&mut self, now: Instant) -> bool {
         if self.status_arb.clear_expired(now) {
-            self.sync_status_to_last_error(now);
+            return self.sync_status_to_last_error(now);
         }
+        false
     }
 
     /// Legacy compatibility: publish as LiveIpc Error.

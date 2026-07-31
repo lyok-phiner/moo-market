@@ -29,6 +29,18 @@ fn tui_runtime_module_paths() -> Vec<std::path::PathBuf> {
 }
 
 #[test]
+fn headless_presentation_boundaries_are_isolated() {
+    let root = repo_root();
+    let widget = read(&root.join("src/tui/presentation/timeline/widget_model.rs"));
+    let policy = read(&root.join("src/tui/presentation/timeline/policy.rs"));
+    let renderer = read(&root.join("src/tui/watchlist_charts/renderer.rs"));
+    assert!(!widget.contains("ratatui") && !widget.contains("Rect") && !widget.contains("Frame"));
+    assert!(!policy.contains("ratatui") && !policy.contains("Rect") && !policy.contains("Frame"));
+    assert!(!renderer.contains("&App") && !renderer.contains("TuiStore"));
+    assert!(!renderer.contains("TimelineView") && !renderer.contains("IpcEvent"));
+}
+
+#[test]
 fn tui_binary_exists() {
     assert!(repo_root().join("src/bin/moo-tui.rs").exists());
 }
@@ -275,8 +287,9 @@ fn tui_ipc_surface_is_read_only() {
         "tui/ipc.rs must build GetStatus requests"
     );
     assert!(
-        source.contains("IpcRequest::GetWatchlistView"),
-        "tui/ipc.rs must build GetWatchlistView membership requests"
+        source.contains("GetWatchlistSecurities")
+            || source.contains("ipc_group_membership::load_group"),
+        "tui/ipc.rs must build custom-group membership requests"
     );
     assert!(
         source.contains("IpcRequest::GetWatchlistMarketDataView"),

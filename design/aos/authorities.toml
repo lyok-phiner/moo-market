@@ -1,0 +1,14 @@
+[[authorities]]
+id = "authority.timeline.historical-baseline"
+kind = "authority"
+name = "HistoricalBaseline"
+owner = "Timeline Governance"
+status = "active"
+introduced_phase = "076E"
+plugin = "plugin.timeline"
+specification = "spec.timeline.behavior"
+implementation_symbols = ["normalize_timeline_bars"]
+implementation_paths = ["src/timeline_normalization.rs"]
+permitted_callers = ["src/daemon/service_market_data_candles.rs"]
+prohibited_bypasses = ["Qot_GetRT", "Qot_UpdateRT", "inline CandleView to TimelinePointView conversion"]
+partition_key = ""

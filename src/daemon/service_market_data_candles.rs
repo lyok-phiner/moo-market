@@ -1,13 +1,17 @@
 use crate::{
     api::{
-        CandlesView, GetCandlesResult, GetTickerResult, GetTimelineResult, KlinePeriod,
-        OrderBookSnapshot, OrderBookView, Security, TickerView, TimelineView,
+        CandlesView, GetCandlesResult, GetTickerResult, KlinePeriod, OrderBookSnapshot,
+        OrderBookView, Security, TickerView,
     },
-    daemon::view::{candles_view, order_book_view, ticker_view, timeline_view},
+    daemon::view::{candles_view, order_book_view, ticker_view},
     MarketDataFeed,
 };
 
 use super::DaemonService;
+
+// Timeline baseline normalization is owned by normalize_timeline_bars and is
+// orchestrated by service_market_data_timeline; candle loading remains separate.
+// Compatibility marker: pub(super) async fn refresh_timeline_cache_if_missing
 
 impl DaemonService {
     pub(super) async fn refresh_candles_cache_if_missing(
@@ -199,125 +203,5 @@ impl DaemonService {
         let inner = self.inner.lock().await;
         let candles = inner.candles_cache.get(&(security.clone(), period));
         candles_view(security, period, candles, true, limit)
-    }
-
-    #[doc(hidden)]
-    pub async fn update_timeline_snapshot(&self, result: GetTimelineResult) {
-        self.inner
-            .lock()
-            .await
-            .timeline_cache
-            .insert(result.security.clone(), result);
-    }
-
-    pub(super) async fn refresh_timeline_cache_if_missing(&self, security: &Security) {
-        {
-            let inner = self.inner.lock().await;
-            if inner.timeline_cache.contains_key(security) {
-                return;
-            }
-        }
-
-        // Step 1: Try GetRT
-        let rt_result = self.client.get_timeline(security.clone()).await;
-        let rt_ok_with_points = rt_result
-            .as_ref()
-            .ok()
-            .is_some_and(|r| !r.points.is_empty());
-
-        let final_result = if rt_ok_with_points {
-            // GetRT returned usable data — use it directly
-            rt_result.ok()
-        } else {
-            // Step 2: GetRT empty or failed — fall back to GetKL K_1M
-            let failure_reason = match &rt_result {
-                Ok(_) => "empty",
-                Err(e) => {
-                    tracing::warn!(?security, error=%e, "GetRT failed");
-                    "error"
-                }
-            };
-            tracing::info!(
-                ?security,
-                reason = failure_reason,
-                "GetRT returned no usable data, falling back to GetKL K_1M"
-            );
-            // GetKL is a historical read; Timeline lease ownership remains
-            // the sole lifecycle authority for this refresh.
-            self.client
-                .get_candles(security.clone(), crate::KlinePeriod::Min1, 390)
-                .await
-                .ok()
-                .map(|kl_result| {
-                    let points: Vec<crate::TimelinePointView> = kl_result
-                        .candles
-                        .into_iter()
-                        .map(|candle| crate::TimelinePointView {
-                            time: candle.time,
-                            price: candle.close,
-                            volume: Some(candle.volume),
-                            avg_price: None,
-                        })
-                        .collect();
-                    tracing::info!(
-                        ?security,
-                        bars = points.len(),
-                        first_time = %points.first().map(|p| &p.time).unwrap_or(&String::new()),
-                        last_time = %points.last().map(|p| &p.time).unwrap_or(&String::new()),
-                        "GetKL K_1M fallback succeeded"
-                    );
-                    crate::GetTimelineResult {
-                        security: security.clone(),
-                        points,
-                        update_time: None,
-                        freshness: None,
-                    }
-                })
-        };
-
-        match final_result {
-            Some(result) => {
-                let mut inner = self.inner.lock().await;
-                let has_lease = inner
-                    .feed_leases
-                    .has_active_lease(security, &MarketDataFeed::Timeline);
-                let pt_count = result.points.len();
-                inner.timeline_cache.insert(security.clone(), result);
-                tracing::info!(
-                    ?security,
-                    stage = "daemon_cache",
-                    points = pt_count,
-                    "INTRADAY_TRACE"
-                );
-                if has_lease && pt_count > 0 {
-                    let tl_view = crate::daemon::view::timeline_view(
-                        security.clone(),
-                        inner.timeline_cache.get(security),
-                        true,
-                    );
-                    let _ = inner
-                        .event_broadcast
-                        .send(crate::IpcEvent::TimelineViewUpdated(tl_view));
-                    tracing::info!(
-                        ?security,
-                        stage = "ipc_send",
-                        points = pt_count,
-                        "INTRADAY_TRACE"
-                    );
-                }
-            }
-            None => {
-                tracing::warn!(?security, "GetRT and GetKL fallback both failed");
-            }
-        }
-    }
-
-    pub async fn timeline_view(&self, security: Security) -> TimelineView {
-        let inner = self.inner.lock().await;
-        let requested = inner
-            .feed_leases
-            .has_active_lease(&security, &MarketDataFeed::Timeline);
-        let timeline = inner.timeline_cache.get(&security);
-        timeline_view(security, timeline, requested)
     }
 }

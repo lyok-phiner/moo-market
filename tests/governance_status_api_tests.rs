@@ -33,7 +33,6 @@ fn status_writers_use_publish_status() {
             || file_name == "app.rs"
             || file_name == "model_types.rs"
             || file_name == "model_test_fixtures.rs"
-            || path.to_string_lossy().contains("src/tui/chart_graphics/")
         {
             return;
         }

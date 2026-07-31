@@ -15,7 +15,7 @@ pub fn format_symbol(symbol: &Security) -> String {
         Market::Cn => "CN",
         Market::Unknown(s) => s.as_str(),
     };
-    format!("{market_str}.{}", symbol.code)
+    format!("{market_str}.{}", symbol.code.trim().to_uppercase())
 }
 
 /// Return the first symbol from the first non-empty watchlist group, or `None` if empty.

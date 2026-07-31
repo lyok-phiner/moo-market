@@ -19,22 +19,15 @@ impl App {
             .current_model()
             .map(|model| securities_from_details(&model.details))
             .unwrap_or_default();
-        // Add ETF members to the subscription so ETF ranking receives quote updates.
-        for security in &self.etf_market.members {
-            if !quote_securities.contains(security) {
-                quote_securities.push(security.clone());
-            }
-        }
-        // Add RS benchmark symbols so the RS pipeline receives benchmark data.
-        for security in &self.rs_benchmark_symbols {
-            if !quote_securities.contains(security) {
-                quote_securities.push(security.clone());
-            }
-        }
+        quote_securities.retain(|security| self.active_custom_group_members.contains(security));
+        let timeline_symbols = quote_securities.clone();
+        // BasicQuote transport may include independent feature symbols. Their
+        // events are routed to feature-owned state and cannot create Watchlist rows.
         self.live_updates = Some(self.client.start_live_quote_updates(
             self.live_session_generation,
             quote_securities,
             self.core_symbols.clone(),
+            Some(timeline_symbols),
         ));
     }
 
@@ -44,6 +37,15 @@ impl App {
 
     pub(super) fn drain_live_updates(&mut self) -> bool {
         let mut changed = false;
+        if let Some(symbol) = self.current_detail().map(|detail| detail.security.clone()) {
+            self.data_store
+                .dispatch(crate::tui::data::TuiDataEvent::SelectSymbol(symbol.clone()));
+            // Keep Presentation's exact keyed Timeline selection synchronized
+            // with the watchlist row selected by the user.
+            if self.data_store.activate_timeline_for_symbol(&symbol) {
+                changed = true;
+            }
+        }
         let mut updates = Vec::new();
         if let Some(live_updates) = &self.live_updates {
             if live_updates.generation() != self.live_session_generation {
@@ -119,6 +121,10 @@ impl App {
     pub fn apply_live_update(&mut self, update: TuiLiveUpdate) -> bool {
         match update {
             TuiLiveUpdate::Connected => {
+                self.data_store
+                    .dispatch(crate::tui::data::TuiDataEvent::IpcConnected {
+                        client_generation: self.live_session_generation,
+                    });
                 crate::tui::startup::record_timing(
                     "daemon_live_connected",
                     self.process_started_at,
@@ -146,6 +152,8 @@ impl App {
                 changed
             }
             TuiLiveUpdate::Reconnecting(message) => {
+                self.data_store
+                    .dispatch(crate::tui::data::TuiDataEvent::IpcDisconnected);
                 self.live_event_diagnostics.record_reconnecting(&message);
                 self.set_live_update_error(message)
             }
@@ -175,6 +183,30 @@ impl App {
                 }
                 self.apply_symbol_view_update(&view)
             }
+            update @ TuiLiveUpdate::Event(IpcEvent::TimelineSnapshotUpdated(_))
+            | update @ TuiLiveUpdate::Event(IpcEvent::TimelineReplacement(_))
+            | update @ TuiLiveUpdate::Event(IpcEvent::TimelineStatus(_))
+            | update @ TuiLiveUpdate::Event(IpcEvent::TimelineResetRequired(_))
+            | update @ TuiLiveUpdate::Event(IpcEvent::TimelineSnapshotUpdatedByKey(_))
+            | update @ TuiLiveUpdate::Event(IpcEvent::TimelineReplacementByKey(_))
+            | update @ TuiLiveUpdate::Event(IpcEvent::TimelineStatusByKey(_))
+            | update @ TuiLiveUpdate::Event(IpcEvent::TimelineResetRequiredByKey(_)) => {
+                if let TuiLiveUpdate::Event(event) = update {
+                    crate::timeline_handoff_trace::event(&event, "event_dequeue");
+                    if let Some(data_event) =
+                        crate::tui::ipc_adapter::timeline::event_to_data_event(&event)
+                    {
+                        let accepted = self.data_store.dispatch(data_event);
+                        tracing::info!(target: "timeline_handoff", accepted, "TIMELINE_HANDOFF_DISPATCH");
+                        if crate::timeline_handoff_trace::refresh_enabled() {
+                            tracing::info!(target: "timeline_refresh", stage = "APP_RENDER_SCHEDULE", accepted, render_will_run = true, "TIMELINE_REFRESH_TRACE");
+                        }
+                        return true;
+                    }
+                    tracing::info!(target: "timeline_handoff", conversion = false, "TIMELINE_HANDOFF_ADAPTER");
+                }
+                false
+            }
             TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(view)) => {
                 let now = Instant::now();
                 if self
@@ -200,17 +232,6 @@ impl App {
                     self.data_integrity.check(&view, now);
                 }
                 self.apply_symbol_view_update(&view)
-            }
-            TuiLiveUpdate::Event(IpcEvent::TimelineViewUpdated(tl_view)) => {
-                // Feed timeline data into the intraday store
-                tracing::info!(
-                    symbol = %crate::api::helpers::format_symbol(&tl_view.symbol),
-                    stage = "tui_recv",
-                    points = tl_view.items.len(),
-                    "INTRADAY_TRACE"
-                );
-                self.apply_timeline_view_update(&tl_view);
-                false
             }
             TuiLiveUpdate::Event(_) => false,
             TuiLiveUpdate::Error(message) => self.set_live_update_error(message),
@@ -254,85 +275,10 @@ impl App {
         changed
     }
 
-    /// Apply a TimelineViewUpdate event to the intraday price series store.
-    /// Extracts timestamp and price from each timeline point and feeds it
-    /// into the bounded per-symbol intraday store.
-    fn apply_timeline_view_update(&mut self, tl_view: &crate::TimelineView) {
-        let symbol = crate::api::helpers::format_symbol(&tl_view.symbol);
-        let before = self
-            .intraday_store
-            .get(&symbol)
-            .map_or(0, |s| s.points.len());
-        let mut accepted = 0usize;
-        let mut rejected = 0usize;
-        for pt in &tl_view.items {
-            // Parse the time string into milliseconds
-            // TimelinePointView.time is a String like "2026-07-24 09:30:00"
-            let timestamp_ms = parse_timeline_timestamp(&pt.time);
-            let Some(ts) = timestamp_ms else {
-                rejected += 1;
-                continue;
-            };
-            let Some(price) = pt.price.parse::<f64>().ok() else {
-                rejected += 1;
-                continue;
-            };
-            if !price.is_finite() || price <= 0.0 {
-                rejected += 1;
-                continue;
-            }
-            accepted += 1;
-            let day_ts = (ts / 86_400_000) * 86_400_000;
-            let minute_of_day = ts.div_euclid(60_000).rem_euclid(1_440);
-            let Some(session_index) = minute_of_day
-                .checked_sub(570)
-                .filter(|index| *index < 390)
-                .map(|index| index as u16)
-            else {
-                rejected += 1;
-                continue;
-            };
-            let changed =
-                crate::tui::watchlist_charts::intraday_contract::feed_intraday_point_at_session(
-                    &mut self.intraday_store,
-                    &symbol,
-                    ts,
-                    day_ts,
-                    session_index,
-                    price,
-                );
-            tracing::info!(
-                symbol = %symbol,
-                session_index,
-                changed,
-                "REFRESH_DIAG stage=store_upsert"
-            );
-        }
-        let after = self
-            .intraday_store
-            .get(&symbol)
-            .map_or(0, |s| s.points.len());
-        tracing::info!(
-            symbol = %symbol,
-            input_count = tl_view.items.len(),
-            accepted_count = accepted,
-            rejected_count = rejected,
-            store_count_before = before,
-            store_count_after = after,
-            "INTRADAY_DIAG stage=store_updated"
-        );
-        crate::tui::watchlist_charts::intraday_contract::log_intraday_store_state(
-            &self.intraday_store,
-            &symbol,
-        );
-    }
-
     fn apply_symbol_view_update(&mut self, view: &crate::SymbolView) -> bool {
         let changed = self.update_core_quote(view);
-        // Feed quote data through the RS pipeline
+        // Independent benchmark owners receive updates regardless of Watchlist membership.
         self.feed_rs_pipeline(view);
-        // Feed quote data through the intraday price series store
-        self.feed_intraday(view);
         if self.etf_market.members.contains(&view.symbol) {
             self.etf_market.quotes.insert(
                 view.symbol.clone(),
@@ -349,6 +295,13 @@ impl App {
                 },
             );
             self.etf_market.update_rank_movements();
+        }
+        if !self.active_custom_group_members.contains(&view.symbol) {
+            tracing::debug!(
+                symbol = %crate::api::helpers::format_symbol(&view.symbol),
+                "routed outside-group live symbol to independent feature state"
+            );
+            return changed;
         }
         let ScreenState::Loaded { model, .. } = &mut self.state else {
             return changed;
@@ -377,56 +330,6 @@ impl App {
         }
         row_changed || model.details[index] != before_detail
     }
-}
-
-/// Parse a timeline timestamp into milliseconds since Unix epoch.
-/// Supports "YYYY-MM-DD HH:MM:SS" format and integer epoch milliseconds.
-fn parse_timeline_timestamp(timestamp: &str) -> Option<i64> {
-    if timestamp.is_empty() {
-        return None;
-    }
-    // Try integer milliseconds first (epoch timestamp)
-    if let Ok(ms) = timestamp.parse::<i64>() {
-        return Some(ms);
-    }
-    // Parse "YYYY-MM-DD HH:MM:SS" format
-    // Expected length: "2026-07-24 09:30:00" = 19 chars
-    if timestamp.len() >= 19
-        && timestamp.as_bytes().get(4) == Some(&b'-')
-        && timestamp.as_bytes().get(7) == Some(&b'-')
-        && timestamp.as_bytes().get(10) == Some(&b' ')
-        && timestamp.as_bytes().get(13) == Some(&b':')
-        && timestamp.as_bytes().get(16) == Some(&b':')
-    {
-        let year = timestamp[0..4].parse::<i64>().ok()?;
-        let month = timestamp[5..7].parse::<u32>().ok()?;
-        let day = timestamp[8..10].parse::<u32>().ok()?;
-        let hour = timestamp[11..13].parse::<u32>().ok()?;
-        let min = timestamp[14..16].parse::<u32>().ok()?;
-        let sec = timestamp[17..19].parse::<u32>().ok()?;
-        // Days from Unix epoch (1970-01-01) to given date
-        // Using a simplified days-from-epoch calculation
-        let days_from_epoch = days_before_year(year) + day_of_year(year, month, day) - 1;
-        let unix_secs = days_from_epoch * 86400 + hour as i64 * 3600 + min as i64 * 60 + sec as i64;
-        return Some(unix_secs * 1000);
-    }
-    None
-}
-
-fn is_leap(year: i64) -> bool {
-    (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)
-}
-
-fn days_before_year(year: i64) -> i64 {
-    let y = year - 1;
-    y * 365 + y / 4 - y / 100 + y / 400
-}
-
-fn day_of_year(year: i64, month: u32, day: u32) -> i64 {
-    let days_in_months = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365];
-    let base = days_in_months[(month - 1) as usize];
-    let leap_extra = if month > 2 && is_leap(year) { 1 } else { 0 };
-    base as i64 + leap_extra + day as i64
 }
 
 fn securities_from_details(details: &[SelectedSymbolDetail]) -> Vec<Security> {

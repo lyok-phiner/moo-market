@@ -1,0 +1,84 @@
+schema_version = 1
+fact_domain = "repository-module-inventory"
+scanner = "scanner.repository.modules"
+repository_revision = "3bb343ff37d4e7bf7ca37de5d71d12e9f7d48fa8"
+generated_phase = "000A.6"
+threshold_lines = 400
+
+[[modules]]
+path = "src/app/runtime/pipeline.rs"
+line_count = 542
+owner = "AOS Kernel"
+modernization_status = "governed"
+
+[[modules]]
+path = "src/bin/moo-tui.rs"
+line_count = 408
+owner = "AOS Kernel"
+modernization_status = "governed"
+
+[[modules]]
+path = "src/client.rs"
+line_count = 410
+owner = "AOS Kernel"
+modernization_status = "governed"
+
+[[modules]]
+path = "src/daemon/lifecycle_config.rs"
+line_count = 406
+owner = "AOS Kernel"
+modernization_status = "governed"
+
+[[modules]]
+path = "src/daemon/service_watchlist_reorder.rs"
+line_count = 454
+owner = "AOS Kernel"
+modernization_status = "governed"
+
+[[modules]]
+path = "src/daemon/us_industry_monitor.rs"
+line_count = 431
+owner = "AOS Kernel"
+modernization_status = "governed"
+
+[[modules]]
+path = "src/ipc/message.rs"
+line_count = 428
+owner = "AOS Kernel"
+modernization_status = "governed"
+
+[[modules]]
+path = "src/timeline_normalization.rs"
+line_count = 437
+owner = "AOS Kernel"
+modernization_status = "governed"
+
+[[modules]]
+path = "src/tui/app.rs"
+line_count = 641
+owner = "AOS Kernel"
+modernization_status = "governed"
+
+[[modules]]
+path = "src/tui/app_live.rs"
+line_count = 435
+owner = "AOS Kernel"
+modernization_status = "governed"
+
+[[modules]]
+path = "src/tui/ipc.rs"
+line_count = 422
+owner = "AOS Kernel"
+modernization_status = "governed"
+
+[[modules]]
+path = "src/tui/ipc_live.rs"
+line_count = 631
+owner = "AOS Kernel"
+modernization_status = "governed"
+
+[[modules]]
+path = "src/tui/watchlist_charts/layout.rs"
+line_count = 440
+owner = "AOS Kernel"
+modernization_status = "governed"

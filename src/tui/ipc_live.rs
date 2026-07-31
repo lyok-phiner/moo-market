@@ -14,8 +14,18 @@ use crate::{
 
 const REQUEST_ID_SUBSCRIBE_EVENTS: u64 = 3001;
 const REQUEST_ID_ENSURE_BASE: u64 = 4000;
+#[path = "ipc_live_timeline.rs"]
+mod ipc_live_timeline;
+use ipc_live_timeline::build_watch_timeline_request;
 const LIVE_RECONNECT_DELAY: Duration = Duration::from_millis(250);
 const LIVE_RECONNECT_SLEEP_SLICE: Duration = Duration::from_millis(25);
+
+#[derive(Clone)]
+struct LiveSubscriptionPlan {
+    watchlist: Vec<Security>,
+    independent: Vec<Security>,
+    timeline: Vec<Security>,
+}
 
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq)]
@@ -61,6 +71,44 @@ pub fn start_live_watchlist_updates(
     quote_securities: Vec<Security>,
     diag_path: String,
 ) -> TuiLiveUpdates {
+    start_live_watchlist_updates_with_timeline(
+        socket_path,
+        codec,
+        session_generation,
+        quote_securities,
+        None,
+        diag_path,
+    )
+}
+
+pub fn start_live_watchlist_updates_with_timeline(
+    socket_path: String,
+    codec: JsonIpcCodec,
+    session_generation: u64,
+    quote_securities: Vec<Security>,
+    timeline_symbol: Option<Security>,
+    diag_path: String,
+) -> TuiLiveUpdates {
+    start_live_watchlist_updates_with_timeline_and_independent(
+        socket_path,
+        codec,
+        session_generation,
+        quote_securities,
+        Vec::new(),
+        timeline_symbol.map(|symbol| vec![symbol]),
+        diag_path,
+    )
+}
+
+pub fn start_live_watchlist_updates_with_timeline_and_independent(
+    socket_path: String,
+    codec: JsonIpcCodec,
+    session_generation: u64,
+    quote_securities: Vec<Security>,
+    independent_securities: Vec<Security>,
+    timeline_symbols: Option<Vec<Security>>,
+    diag_path: String,
+) -> TuiLiveUpdates {
     let (tx, rx) = mpsc::channel();
     let stop = Arc::new(AtomicBool::new(false));
     let thread_stop = Arc::clone(&stop);
@@ -81,7 +129,11 @@ pub fn start_live_watchlist_updates(
             live_watchlist_reconnect_loop(
                 socket_path,
                 codec,
-                quote_securities,
+                LiveSubscriptionPlan {
+                    watchlist: quote_securities,
+                    independent: independent_securities,
+                    timeline: timeline_symbols.unwrap_or_default(),
+                },
                 diag_path,
                 tx,
                 thread_stop,
@@ -101,7 +153,7 @@ pub fn start_live_watchlist_updates(
 async fn live_watchlist_reconnect_loop(
     socket_path: String,
     codec: JsonIpcCodec,
-    quote_securities: Vec<Security>,
+    plan: LiveSubscriptionPlan,
     diag_path: String,
     tx: mpsc::Sender<TuiLiveUpdate>,
     stop: Arc<AtomicBool>,
@@ -110,7 +162,7 @@ async fn live_watchlist_reconnect_loop(
         match live_watchlist_update_loop(
             socket_path.clone(),
             codec,
-            quote_securities.clone(),
+            plan.clone(),
             diag_path.clone(),
             tx.clone(),
             Arc::clone(&stop),
@@ -152,7 +204,7 @@ async fn wait_before_reconnect(stop: &AtomicBool) {
 async fn live_watchlist_update_loop(
     socket_path: String,
     codec: JsonIpcCodec,
-    quote_securities: Vec<Security>,
+    plan: LiveSubscriptionPlan,
     _diag_path: String,
     tx: mpsc::Sender<TuiLiveUpdate>,
     stop: Arc<AtomicBool>,
@@ -167,15 +219,40 @@ async fn live_watchlist_update_loop(
     write_request(&mut writer, &codec, build_subscribe_events_request()).await?;
     expect_events_subscribed(&mut reader, &codec).await?;
 
-    for (index, security) in quote_securities.into_iter().enumerate() {
+    let mut request_securities = plan.watchlist.clone();
+    for security in plan.independent {
+        if !request_securities.contains(&security) {
+            request_securities.push(security);
+        }
+    }
+    tracing::info!(
+        target: "watchlist_source_trace",
+        stage = "subscription_intent",
+        owner = "Watchlist",
+        watchlist_members = ?plan.watchlist
+            .iter()
+            .map(crate::api::helpers::format_symbol)
+            .collect::<Vec<_>>(),
+        timeline_symbols = ?plan.timeline.iter().map(crate::api::helpers::format_symbol).collect::<Vec<_>>(),
+        "WATCHLIST_SOURCE_STAGE"
+    );
+    for (index, security) in request_securities.iter().cloned().enumerate() {
         if stop.load(Ordering::Relaxed) {
             return Ok(());
         }
-        // Request both BasicQuote and Timeline feeds for chart rendering
+        tracing::info!(
+            target: "watchlist_source_trace",
+            stage = "emitted_request",
+            request_kind = "EnsureSymbolFeeds",
+            owner = if plan.watchlist.contains(&security) { "Watchlist" } else { "IndependentFeature" },
+            symbol = %crate::api::helpers::format_symbol(&security),
+            in_active_group = plan.watchlist.contains(&security),
+            "WATCHLIST_SUBSCRIPTION_REQUEST"
+        );
         write_request(
             &mut writer,
             &codec,
-            build_ensure_chart_feeds_request(security, index),
+            build_ensure_basic_quote_request(security.clone(), index),
         )
         .await?;
         let (maybe_view, buffered_events) = expect_symbol_feeds_ack(&mut reader, &codec).await?;
@@ -185,6 +262,23 @@ async fn live_watchlist_update_loop(
         }
         if let Some(view) = maybe_view {
             let _ = tx.send(TuiLiveUpdate::InitialSymbolView(view));
+        }
+        if plan.timeline.iter().any(|timeline| timeline == &security) {
+            tracing::info!(
+                target: "watchlist_source_trace",
+                stage = "emitted_request",
+                request_kind = "WatchTimeline",
+                owner = "Timeline",
+                symbol = %crate::api::helpers::format_symbol(&security),
+                in_active_group = plan.watchlist.contains(&security),
+                "WATCHLIST_SUBSCRIPTION_REQUEST"
+            );
+            write_request(
+                &mut writer,
+                &codec,
+                build_watch_timeline_request(security, index),
+            )
+            .await?;
         }
     }
     let _ = tx.send(TuiLiveUpdate::Connected);
@@ -198,6 +292,9 @@ async fn live_watchlist_update_loop(
         {
             Ok(Ok(bytes)) => match codec.decode(&bytes).map_err(|err| err.to_string())? {
                 IpcMessage::Event(event) => {
+                    crate::timeline_handoff_trace::event(&event, "tui_ipc_receive");
+                    crate::timeline_handoff_trace::event(&event, "TUI_TIMELINE_RECEIVE");
+                    tracing::info!(target: "timeline_evidence", event = ?event, "TIMELINE_TUI_EVENT_RECEIVED");
                     if tx.send(TuiLiveUpdate::Event(event)).is_err() {
                         return Ok(());
                     }
@@ -291,16 +388,29 @@ where
             IpcMessage::Response(_) => continue,
             IpcMessage::Event(event) => match event {
                 IpcEvent::SymbolViewUpdated(view) => {
-                    // Discard buffered events (they have timestamps before this view)
-                    return Ok((Some(view), Vec::new()));
+                    tracing::debug!(
+                        target: "ipc_handshake_diag",
+                        buffer_count = buffered_events.len(),
+                        buffer_event_kinds = ?buffered_event_kinds(&buffered_events),
+                        return_event = "SymbolViewUpdated",
+                        discarded_event_count = 0usize,
+                        "IPC_HANDSHAKE_EARLY_RETURN_BUFFER_PRESERVED"
+                    );
+                    return Ok((Some(view), buffered_events));
                 }
                 _ => {
-                    // Buffer unrecognized events (e.g. TimelineViewUpdated)
-                    // that arrived during the handshake phase
+                    let event_kind = ipc_event_kind(&event);
                     buffered_events.push(event);
+                    tracing::debug!(
+                        target: "ipc_handshake_diag",
+                        buffer_count = buffered_events.len(),
+                        event_kind,
+                        "IPC_HANDSHAKE_BUFFERED_EVENT"
+                    );
                     continue;
                 }
             },
+
             IpcMessage::Request(request) => {
                 return Err(format!(
                     "unexpected live IPC request from daemon: {request:?}"
@@ -308,6 +418,30 @@ where
             }
         }
     }
+}
+
+fn ipc_event_kind(event: &IpcEvent) -> &'static str {
+    match event {
+        IpcEvent::StatusChanged(_) => "StatusChanged",
+        IpcEvent::SymbolViewUpdated(_) => "SymbolViewUpdated",
+        IpcEvent::OrderBookViewUpdated(_) => "OrderBookViewUpdated",
+        IpcEvent::TickerViewUpdated(_) => "TickerViewUpdated",
+        IpcEvent::CandlesViewUpdated(_) => "CandlesViewUpdated",
+        IpcEvent::TimelineViewUpdated(_) => "TimelineViewUpdated",
+        IpcEvent::TimelineSnapshotUpdated(_) => "TimelineSnapshotUpdated",
+        IpcEvent::TimelineReplacement(_) => "TimelineReplacement",
+        IpcEvent::TimelineStatus(_) => "TimelineStatus",
+        IpcEvent::TimelineResetRequired(_) => "TimelineResetRequired",
+        IpcEvent::TimelineSnapshotUpdatedByKey(_) => "TimelineSnapshotUpdatedByKey",
+        IpcEvent::TimelineReplacementByKey(_) => "TimelineReplacementByKey",
+        IpcEvent::TimelineStatusByKey(_) => "TimelineStatusByKey",
+        IpcEvent::TimelineResetRequiredByKey(_) => "TimelineResetRequiredByKey",
+        IpcEvent::Heartbeat { .. } => "Heartbeat",
+    }
+}
+
+fn buffered_event_kinds(events: &[IpcEvent]) -> Vec<&'static str> {
+    events.iter().map(ipc_event_kind).collect()
 }
 
 pub fn build_subscribe_events_request() -> IpcRequest {
@@ -324,12 +458,180 @@ pub fn build_ensure_basic_quote_request(security: Security, index: usize) -> Ipc
     }
 }
 
-/// Build an EnsureSymbolFeeds request that includes both BasicQuote and Timeline feeds.
-/// Timeline is required for intraday chart rendering.
-pub fn build_ensure_chart_feeds_request(security: Security, index: usize) -> IpcRequest {
-    IpcRequest::EnsureSymbolFeeds {
-        request_id: Some(REQUEST_ID_ENSURE_BASE + index as u64),
-        symbol: security,
-        feeds: vec![MarketDataFeed::BasicQuote, MarketDataFeed::Timeline],
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        FeedDataStatus, SymbolDisplay, SymbolFeedStatus, SymbolView, TimelinePointView,
+        TimelineView,
+    };
+    use tokio::io::DuplexStream;
+
+    fn symbol_view(symbol: Security) -> SymbolView {
+        SymbolView {
+            display: SymbolDisplay {
+                market: "US".into(),
+                code: symbol.code.clone(),
+                name: Some(symbol.code.clone()),
+                label: format!("US.{}", symbol.code),
+            },
+            symbol,
+            quote: None,
+            feed_status: SymbolFeedStatus {
+                basic_quote: FeedDataStatus::Live,
+                order_book: FeedDataStatus::NotRequested,
+                ticker: FeedDataStatus::NotRequested,
+                timeline: FeedDataStatus::SubscribedNoData,
+                kline: Vec::new(),
+            },
+            freshness: None,
+            warnings: Vec::new(),
+        }
+    }
+
+    fn timeline_event(symbol: Security) -> IpcEvent {
+        IpcEvent::TimelineViewUpdated(TimelineView {
+            symbol,
+            items: vec![TimelinePointView {
+                time: "2026-07-27 09:31:00".into(),
+                price: "100.0".into(),
+                volume: None,
+                avg_price: None,
+                previous_close: None,
+            }],
+            freshness: None,
+            status: FeedDataStatus::Live,
+            session: None,
+        })
+    }
+
+    async fn write_sequence(mut writer: DuplexStream, messages: Vec<IpcMessage>) {
+        let codec = JsonIpcCodec;
+        for message in messages {
+            let bytes = codec.encode(&message).unwrap();
+            write_framed_message(&mut writer, &bytes).await.unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn timeline_before_symbol_view_is_reported_as_discarded_buffer() {
+        let symbol = Security::new(crate::Market::Us, "PATH");
+        let (writer, mut reader) = tokio::io::duplex(16 * 1024);
+        let timeline = timeline_event(symbol.clone());
+        tokio::spawn(write_sequence(
+            writer,
+            vec![
+                IpcMessage::Event(timeline),
+                IpcMessage::Event(IpcEvent::SymbolViewUpdated(symbol_view(symbol.clone()))),
+                IpcMessage::Response(IpcResponse::SymbolFeedsAck {
+                    request_id: None,
+                    symbol,
+                    feeds: vec![MarketDataFeed::Timeline],
+                    view: symbol_view(Security::new(crate::Market::Us, "PATH")),
+                }),
+            ],
+        ));
+
+        let (Some(view), buffered) = expect_symbol_feeds_ack(&mut reader, &JsonIpcCodec)
+            .await
+            .unwrap()
+        else {
+            panic!("expected SymbolViewUpdated");
+        };
+        assert_eq!(view.symbol.code, "PATH");
+        assert_eq!(buffered.len(), 1);
+        assert!(matches!(buffered[0], IpcEvent::TimelineViewUpdated(_)));
+    }
+
+    #[tokio::test]
+    async fn two_timeline_events_preserve_order_and_identity() {
+        let a = Security::new(crate::Market::Us, "A");
+        let b = Security::new(crate::Market::Us, "B");
+        let (writer, mut reader) = tokio::io::duplex(16 * 1024);
+        tokio::spawn(write_sequence(
+            writer,
+            vec![
+                IpcMessage::Event(timeline_event(a.clone())),
+                IpcMessage::Event(timeline_event(b.clone())),
+                IpcMessage::Event(IpcEvent::SymbolViewUpdated(symbol_view(a.clone()))),
+            ],
+        ));
+        let (_, buffered) = expect_symbol_feeds_ack(&mut reader, &JsonIpcCodec)
+            .await
+            .unwrap();
+        let symbols: Vec<_> = buffered
+            .iter()
+            .filter_map(|event| match event {
+                IpcEvent::TimelineViewUpdated(view) => Some(view.symbol.code.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(symbols, ["A", "B"]);
+    }
+
+    #[tokio::test]
+    async fn symbol_view_before_timeline_also_returns_without_later_event() {
+        let symbol = Security::new(crate::Market::Us, "PATH");
+        let (writer, mut reader) = tokio::io::duplex(16 * 1024);
+        tokio::spawn(write_sequence(
+            writer,
+            vec![
+                IpcMessage::Event(IpcEvent::SymbolViewUpdated(symbol_view(symbol.clone()))),
+                IpcMessage::Event(timeline_event(symbol.clone())),
+                IpcMessage::Response(IpcResponse::SymbolFeedsAck {
+                    request_id: None,
+                    symbol: symbol.clone(),
+                    feeds: vec![MarketDataFeed::Timeline],
+                    view: symbol_view(symbol),
+                }),
+            ],
+        ));
+
+        let (_, buffered) = expect_symbol_feeds_ack(&mut reader, &JsonIpcCodec)
+            .await
+            .unwrap();
+        assert!(buffered.is_empty());
+    }
+
+    #[tokio::test]
+    async fn timeline_before_symbol_feeds_ack_retains_buffer() {
+        let symbol = Security::new(crate::Market::Us, "PATH");
+        let (writer, mut reader) = tokio::io::duplex(16 * 1024);
+        tokio::spawn(write_sequence(
+            writer,
+            vec![
+                IpcMessage::Event(timeline_event(symbol.clone())),
+                IpcMessage::Response(IpcResponse::SymbolFeedsAck {
+                    request_id: None,
+                    symbol: symbol.clone(),
+                    feeds: vec![MarketDataFeed::Timeline],
+                    view: symbol_view(symbol),
+                }),
+            ],
+        ));
+        let (_, buffered) = expect_symbol_feeds_ack(&mut reader, &JsonIpcCodec)
+            .await
+            .unwrap();
+        assert_eq!(buffered.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn non_timeline_event_is_preserved() {
+        let symbol = Security::new(crate::Market::Us, "PATH");
+        let (writer, mut reader) = tokio::io::duplex(16 * 1024);
+        tokio::spawn(write_sequence(
+            writer,
+            vec![
+                IpcMessage::Event(IpcEvent::Heartbeat { unix_ms: 42 }),
+                IpcMessage::Event(IpcEvent::SymbolViewUpdated(symbol_view(symbol))),
+            ],
+        ));
+        let (_, buffered) = expect_symbol_feeds_ack(&mut reader, &JsonIpcCodec)
+            .await
+            .unwrap();
+        assert!(matches!(
+            buffered.as_slice(),
+            [IpcEvent::Heartbeat { unix_ms: 42 }]
+        ));
     }
 }

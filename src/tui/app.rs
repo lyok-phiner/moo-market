@@ -1,4 +1,5 @@
 use super::{
+    data::TuiStore,
     data_integrity::DataIntegrity,
     etf_market::EtfMarketState,
     ipc::{TuiIpcClient, TuiLiveUpdates},
@@ -28,6 +29,84 @@ use crossterm::event::{self, Event};
 use ratatui::Terminal;
 use std::time::{Duration, Instant};
 const LIVE_UPDATE_POLL_INTERVAL: Duration = Duration::from_millis(100);
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct DrawReasons(u16);
+
+impl DrawReasons {
+    const INITIAL: u16 = 1 << 0;
+    const INPUT: u16 = 1 << 1;
+    const LIVE_DATA: u16 = 1 << 2;
+    const STARTUP: u16 = 1 << 3;
+    const MEMBERSHIP: u16 = 1 << 4;
+    const GROUP: u16 = 1 << 5;
+    const PERIODIC: u16 = 1 << 6;
+
+    pub(crate) fn initial() -> Self {
+        Self(Self::INITIAL)
+    }
+    pub(crate) fn input() -> Self {
+        Self(Self::INPUT)
+    }
+    pub(crate) fn live_data() -> Self {
+        Self(Self::LIVE_DATA)
+    }
+    pub(crate) fn startup() -> Self {
+        Self(Self::STARTUP)
+    }
+    pub(crate) fn membership() -> Self {
+        Self(Self::MEMBERSHIP)
+    }
+    pub(crate) fn group() -> Self {
+        Self(Self::GROUP)
+    }
+    pub(crate) fn periodic() -> Self {
+        Self(Self::PERIODIC)
+    }
+
+    fn contains(self, other: Self) -> bool {
+        self.0 & other.0 != 0
+    }
+    fn insert(&mut self, other: Self) {
+        self.0 |= other.0;
+    }
+    #[allow(dead_code)]
+    fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct DrawSchedulerState {
+    dirty: bool,
+    pending_reasons: DrawReasons,
+}
+
+impl DrawSchedulerState {
+    pub(crate) fn new() -> Self {
+        Self {
+            dirty: true,
+            pending_reasons: DrawReasons::initial(),
+        }
+    }
+    pub(crate) fn request(&mut self, reasons: DrawReasons) {
+        self.dirty = true;
+        self.pending_reasons.insert(reasons);
+    }
+    pub(crate) fn take(&mut self) -> Option<DrawReasons> {
+        if !self.dirty {
+            return None;
+        }
+        self.dirty = false;
+        let reasons = self.pending_reasons;
+        self.pending_reasons = DrawReasons::default();
+        Some(reasons)
+    }
+    #[allow(dead_code)]
+    pub(crate) fn is_dirty(&self) -> bool {
+        self.dirty
+    }
+}
 #[path = "app_accessors.rs"]
 mod app_accessors;
 #[path = "app_actions.rs"]
@@ -102,6 +181,12 @@ pub struct App {
     manual_add_input: Option<String>,
     manual_add_restore_focus: Option<MainPanelFocus>,
     live_updates: Option<TuiLiveUpdates>,
+    #[allow(dead_code)]
+    pub(crate) data_store: TuiStore,
+    pub(crate) kitty_pixel_renderer: std::cell::RefCell<
+        Option<crate::tui::watchlist_charts::pixel_renderer::KittyPixelRenderer>,
+    >,
+    pub(crate) active_custom_group_members: std::collections::HashSet<crate::Security>,
     live_event_diagnostics: LiveEventDiagnostics,
     data_integrity: DataIntegrity,
     price_flash: PriceFlashState,
@@ -146,12 +231,6 @@ pub struct App {
     pub selected_industry_code: Option<String>,
     /// RS1m pipeline runtime
     pub rs_runtime: RSPipelineRuntime,
-    /// Intraday price series store (per-symbol bounded VecDeque of live BasicQuote prices)
-    pub intraday_store: crate::tui::watchlist_charts::intraday_contract::IntradaySeriesStore,
-    /// Kitty pixel chart graphics state (interior mutability for &App render path)
-    pub chart_graphics: std::cell::RefCell<crate::tui::chart_graphics::state::GraphicsChartState>,
-    /// Async graphics runtime for offloaded rasterize/protocol (worker thread + cache).
-    pub graphics_runtime: std::cell::RefCell<crate::tui::chart_graphics::runtime::GraphicsRuntime>,
     /// OpenD connection lifecycle (connection + adapter + normalizer)
     pub opend: OpenDLifecycle,
     pub page: TuiPage,
@@ -171,70 +250,6 @@ impl App {
     /// Start or restart the RS pipeline with a new session.
     pub fn rs_start_session(&mut self, session_id: moo_domain::SessionId) {
         self.rs_runtime.start_session(session_id);
-    }
-
-    /// Feed a SymbolView into the intraday price series store.
-    /// Extracts the market timestamp (or falls back to SystemTime) and
-    /// the last price from the quote, then inserts into the per-symbol
-    /// bounded VecDeque. No RS dependency.
-    pub fn feed_intraday(&mut self, view: &crate::SymbolView) {
-        let Some(quote) = &view.quote else {
-            return;
-        };
-        let Some(price_str) = &quote.last_price else {
-            return;
-        };
-        let price = match price_str.parse::<f64>() {
-            Ok(p) if p.is_finite() && p > 0.0 => p,
-            _ => return,
-        };
-        let symbol = crate::api::helpers::format_symbol(&view.symbol);
-        let raw_ms = view
-            .freshness
-            .as_ref()
-            .and_then(|f| f.last_update_ms)
-            .unwrap_or_else(|| {
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_millis() as i64
-            });
-        crate::tui::watchlist_charts::intraday_contract::feed_intraday_point(
-            &mut self.intraday_store,
-            &symbol,
-            raw_ms,
-            price,
-        );
-    }
-
-    /// Query intraday price points for a symbol (read-only).
-    /// Returns None if no points have been accumulated for this symbol.
-    pub fn intraday_series(
-        &self,
-        symbol: &str,
-    ) -> Option<
-        &std::collections::VecDeque<
-            crate::tui::watchlist_charts::intraday_contract::IntradayPricePoint,
-        >,
-    > {
-        let result = self.intraday_store.get(symbol).map(|s| &s.points);
-        match &result {
-            Some(points) => {
-                crate::tui::watchlist_charts::intraday_contract::INTRADAY_QUERY_HITS
-                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                tracing::info!(
-                    ?symbol,
-                    stage = "query",
-                    points = points.len(),
-                    "INTRADAY_TRACE"
-                );
-            }
-            None => {
-                crate::tui::watchlist_charts::intraday_contract::INTRADAY_QUERY_MISSES
-                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            }
-        }
-        result
     }
 
     /// Feed a SymbolView through the RS pipeline.
@@ -404,7 +419,7 @@ impl App {
         self.current_group = group;
     }
     /// Apply preferences to local TUI state before initial load.
-    /// `cli_group_override` is `Some` when `--group` or `--all` was used;
+    /// `cli_group_override` is `Some` when `--group` was used;
     /// if `Some`, it takes precedence over the persisted `last_group`.
     pub fn apply_preferences(
         &mut self,
@@ -413,7 +428,7 @@ impl App {
     ) {
         // Diagnostics are hidden on startup; `s` toggles them on demand.
         self.show_status = false;
-        // Group precedence: CLI > prefs > default (All = None)
+        // Group precedence: CLI > preferences > explicit empty custom-group state.
         if let Some(cli_group) = cli_group_override {
             self.current_group = cli_group;
         } else {
@@ -569,9 +584,6 @@ impl App {
         static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         let enabled =
             *ENABLED.get_or_init(|| std::env::var("MOO_RS_HEALTH_LOG").as_deref() == Ok("1"));
-        if enabled {
-            crate::tui::watchlist_charts::intraday_contract::enable_intraday_diagnostics();
-        }
         if !enabled {
             return;
         }
@@ -589,15 +601,39 @@ impl App {
         let snapshot = self.rs_runtime.health_snapshot();
         // Use eprintln! because tracing subscriber is not initialized in TUI
         eprintln!("\n{}", snapshot);
-        crate::tui::watchlist_charts::intraday_contract::emit_intraday_diagnostics_snapshot();
     }
 
-    pub fn run(
+    pub fn initialize_graphics(&self) {
+        let picker = ratatui_image::picker::Picker::from_query_stdio().ok();
+        let renderer = picker.and_then(
+            crate::tui::watchlist_charts::pixel_renderer::KittyPixelRenderer::from_picker,
+        );
+        *self.kitty_pixel_renderer.borrow_mut() = renderer;
+        tracing::info!(
+            renderer = if self.kitty_pixel_renderer.borrow().is_some() {
+                "kitty_pixel"
+            } else {
+                "unicode_fallback"
+            },
+            "INTRADAY_RENDERER_ACTIVE"
+        );
+    }
+
+    pub fn run<W: std::io::Write>(
         &mut self,
-        terminal: &mut Terminal<ratatui::backend::CrosstermBackend<std::io::Stdout>>,
+        terminal: &mut Terminal<ratatui::backend::CrosstermBackend<W>>,
     ) -> ::std::io::Result<()> {
         let first_frame_started = Instant::now();
+        let mut draw_scheduler = DrawSchedulerState::new();
+        let mut loop_iterations = 0u64;
+        let mut frames_drawn = 0u64;
+        let mut draws_skipped = 0u64;
+        let mut input_events = 0u64;
+        let mut live_events_drained = 0u64;
+        let mut last_perf_summary = Instant::now();
         terminal.draw(|frame| render::draw(frame, self))?;
+        let _ = draw_scheduler.take();
+        frames_drawn += 1;
         crate::performance::record(
             crate::performance::Metric::StartupFirstFrame,
             first_frame_started.elapsed(),
@@ -616,22 +652,53 @@ impl App {
         self.load_initial();
         let mut next_health_at: Option<Instant> = None;
         loop {
+            loop_iterations += 1;
             let now = Instant::now();
             self.maybe_emit_rs_health(now, &mut next_health_at);
-            self.sync_status_to_last_error(now);
-            self.clear_expired_status(Instant::now());
-            self.drain_startup_events();
-            self.drain_membership_refresh();
-            self.drain_group_activation();
-            self.drain_live_updates();
+            if self.sync_status_to_last_error(now) {
+                draw_scheduler.request(DrawReasons::periodic());
+            }
+            if self.clear_expired_status(Instant::now()) {
+                draw_scheduler.request(DrawReasons::periodic());
+            }
+            if self.drain_startup_events() {
+                draw_scheduler.request(DrawReasons::startup());
+            }
+            if self.drain_membership_refresh() {
+                draw_scheduler.request(DrawReasons::membership());
+            }
+            if self.drain_group_activation() {
+                draw_scheduler.request(DrawReasons::group());
+            }
+            if self.drain_live_updates() {
+                draw_scheduler.request(DrawReasons::live_data());
+                live_events_drained += 1;
+            }
             self.refresh_groups_if_empty();
-            let frame_timer =
-                crate::performance::Timer::start(crate::performance::Metric::FrameRender);
-            terminal.draw(|frame| render::draw(frame, self))?;
-            frame_timer.finish();
+            if let Some(reasons) = draw_scheduler.take() {
+                let frame_timer =
+                    crate::performance::Timer::start(crate::performance::Metric::FrameRender);
+                terminal.draw(|frame| render::draw(frame, self))?;
+                frame_timer.finish();
+                frames_drawn += 1;
+                if crate::timeline_handoff_trace::refresh_enabled()
+                    && last_perf_summary.elapsed() >= Duration::from_secs(1)
+                {
+                    tracing::info!(target: "timeline_refresh", stage = "EVENT_LOOP_PERF_SUMMARY", interval_ms = last_perf_summary.elapsed().as_millis(), loop_iterations, draw_requests = frames_drawn + draws_skipped, frames_drawn, draws_skipped, draws_coalesced = 0u64, input_events, live_events_drained, startup_events_drained = 0u64, membership_events_drained = 0u64, group_events_drained = 0u64, periodic_refresh_requests = reasons.contains(DrawReasons::periodic()) as u64, idle_iterations = draws_skipped, max_draw_duration_us = 0u64, total_draw_duration_us = 0u64, max_input_wait_us = 0u64, max_live_batch_size = live_events_drained, "TIMELINE_REFRESH_TRACE");
+                    last_perf_summary = Instant::now();
+                    loop_iterations = 0;
+                    frames_drawn = 0;
+                    draws_skipped = 0;
+                    input_events = 0;
+                    live_events_drained = 0;
+                }
+            } else {
+                draws_skipped += 1;
+            }
             let poll_timeout = self.main_poll_timeout_at(Instant::now());
             if event::poll(poll_timeout)? {
                 if let Event::Key(key) = event::read()? {
+                    input_events += 1;
                     let action = crate::tui::input::map_key_event(
                         key,
                         self.picker_open(),
@@ -643,10 +710,13 @@ impl App {
                         if self.apply(action) {
                             return Ok(());
                         }
+                        draw_scheduler.request(DrawReasons::input());
                     }
                 }
             }
-            self.drain_live_updates();
+            if self.drain_live_updates() {
+                draw_scheduler.request(DrawReasons::live_data());
+            }
             self.refresh_market_breadth_if_due();
         }
     }
@@ -702,6 +772,45 @@ mod app_load_tests;
 #[cfg(test)]
 #[path = "app_status_help_tests.rs"]
 mod app_status_help_tests;
+
+#[cfg(test)]
+mod draw_scheduler_tests {
+    use super::{DrawReasons, DrawSchedulerState};
+
+    #[test]
+    fn initial_state_requests_one_draw() {
+        let mut state = DrawSchedulerState::new();
+        assert!(state.take().is_some());
+        assert!(state.take().is_none());
+    }
+
+    #[test]
+    fn idle_iteration_does_not_draw() {
+        let mut state = DrawSchedulerState::new();
+        let _ = state.take();
+        assert!(state.take().is_none());
+    }
+
+    #[test]
+    fn multiple_updates_coalesce_to_one_draw() {
+        let mut state = DrawSchedulerState::new();
+        let _ = state.take();
+        state.request(DrawReasons::live_data());
+        state.request(DrawReasons::input());
+        let reasons = state.take().expect("coalesced draw");
+        assert!(reasons.contains(DrawReasons::live_data()));
+        assert!(reasons.contains(DrawReasons::input()));
+        assert!(state.take().is_none());
+    }
+
+    #[test]
+    fn resize_like_request_marks_dirty() {
+        let mut state = DrawSchedulerState::new();
+        let _ = state.take();
+        state.request(DrawReasons::periodic());
+        assert!(state.take().is_some());
+    }
+}
 
 #[cfg(test)]
 #[path = "app_test_fixtures.rs"]

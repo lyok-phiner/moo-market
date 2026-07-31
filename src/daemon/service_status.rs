@@ -165,7 +165,78 @@ impl super::DaemonService {
     }
 
     pub async fn set_opend_status(&self, status: crate::daemon::OpenDConnectionStatus) {
-        *self.opend_status.lock().await = status;
+        let previous_generation = self.opend_status.lock().await.generation;
+        let generation_changed = status.generation != previous_generation;
+        *self.opend_status.lock().await = status.clone();
+        if generation_changed {
+            self.handle_timeline_generation_change(status.generation)
+                .await;
+        }
+    }
+
+    async fn handle_timeline_generation_change(&self, generation: u64) {
+        let mut inner = self.inner.lock().await;
+        inner.timeline_generation = generation;
+        let symbols = inner
+            .timeline_repository
+            .iter()
+            .map(|(key, _)| key.symbol.clone())
+            .collect::<Vec<_>>();
+        for symbol in symbols {
+            let keys = inner
+                .timeline_repository
+                .keys()
+                .filter(|key| key.symbol == symbol)
+                .cloned()
+                .collect::<Vec<_>>();
+            let mut service = std::mem::take(&mut inner.timeline_service);
+            for key in keys {
+                service.mark_resyncing(&mut inner.timeline_repository, &key);
+            }
+            inner.timeline_service = service;
+            let _ = inner
+                .event_broadcast
+                .send(crate::IpcEvent::TimelineResetRequired(
+                    crate::TimelineResetRequired {
+                        symbol: symbol.clone(),
+                        generation,
+                        revision: None,
+                    },
+                ));
+            let _ = inner.event_broadcast.send(crate::IpcEvent::TimelineStatus(
+                crate::TimelineStatusUpdate {
+                    symbol: symbol.clone(),
+                    status: crate::TimelineStatus::Resyncing,
+                    generation,
+                    revision: None,
+                },
+            ));
+            for key in inner
+                .timeline_repository
+                .keys()
+                .filter(|key| key.symbol == symbol)
+            {
+                let _ = inner
+                    .event_broadcast
+                    .send(crate::IpcEvent::TimelineResetRequiredByKey(
+                        crate::TimelineKeyResetRequired {
+                            key: key.clone(),
+                            generation,
+                            revision: None,
+                        },
+                    ));
+                let _ = inner
+                    .event_broadcast
+                    .send(crate::IpcEvent::TimelineStatusByKey(
+                        crate::TimelineKeyStatusUpdate {
+                            key: key.clone(),
+                            status: crate::TimelineStatus::Resyncing,
+                            generation,
+                            revision: None,
+                        },
+                    ));
+            }
+        }
     }
 
     pub async fn opend_status(&self) -> crate::daemon::OpenDConnectionStatus {

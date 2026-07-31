@@ -207,6 +207,22 @@ impl DaemonStartup {
         );
         let socket_path = runtime_config.ipc_socket_path.clone();
         let mut server_task = tokio::spawn(async move { server.run().await });
+        let replay_task = std::env::var("MOO_REPLAY_JSONL").ok().map(|path| {
+            let service = Arc::clone(&service);
+            tokio::spawn(async move {
+                // Allow the normal TUI startup to acquire keyed baselines and
+                // leases before replay packets enter the production fanout path.
+                tokio::time::sleep(Duration::from_secs(20)).await;
+                match moo::daemon::replay::replay_jsonl(&service, &path).await {
+                    Ok(count) => {
+                        tracing::info!(path = %path, packets = count, "Timeline replay completed")
+                    }
+                    Err(error) => {
+                        tracing::error!(path = %path, error = %error, "Timeline replay failed")
+                    }
+                }
+            })
+        });
         let (supervisor_shutdown_tx, supervisor_shutdown_rx) = tokio::sync::watch::channel(false);
         let supervisor_task = tokio::spawn(run_opend_supervisor(
             Arc::clone(&service),
@@ -242,6 +258,10 @@ impl DaemonStartup {
             .await;
         let _ = supervisor_shutdown_tx.send(true);
         let _ = supervisor_task.await;
+        if let Some(task) = replay_task {
+            task.abort();
+            let _ = task.await;
+        }
         push_routers.stop().await;
         tracing::info!("OpenD push routers stopped");
         stop_drain_task(

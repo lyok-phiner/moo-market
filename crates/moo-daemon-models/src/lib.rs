@@ -136,6 +136,14 @@ pub enum IpcEvent {
     TickerViewUpdated(TickerView),
     CandlesViewUpdated(CandlesView),
     TimelineViewUpdated(TimelineView),
+    TimelineSnapshotUpdated(moo_domain::TimelineSnapshot),
+    TimelineReplacement(moo_domain::TimelineSnapshot),
+    TimelineStatus(moo_domain::TimelineStatusUpdate),
+    TimelineResetRequired(moo_domain::TimelineResetRequired),
+    TimelineSnapshotUpdatedByKey(moo_domain::TimelineKeySnapshot),
+    TimelineReplacementByKey(moo_domain::TimelineKeySnapshot),
+    TimelineStatusByKey(moo_domain::TimelineKeyStatusUpdate),
+    TimelineResetRequiredByKey(moo_domain::TimelineKeyResetRequired),
     Heartbeat { unix_ms: i64 },
 }
 

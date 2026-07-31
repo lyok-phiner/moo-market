@@ -50,7 +50,7 @@ fn exhaustive_dispatch_still_covers_all_v1_requests() {
         ));
     }
     let expected = request_names();
-    assert_eq!(expected.len(), 34);
+    assert_eq!(expected.len(), 43);
     assert_eq!(actual, expected);
     let dispatcher = fs::read_to_string(root().join("src/ipc/handlers.rs")).unwrap();
     assert!(dispatcher.contains("match request"));

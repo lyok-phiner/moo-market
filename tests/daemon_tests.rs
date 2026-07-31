@@ -1,3 +1,6 @@
+// Do not add new tests to this file.
+// Add domain-specific daemon tests to dedicated integration test files.
+
 use std::{
     collections::HashMap,
     future::Future,
@@ -23,9 +26,9 @@ use moo::{
     BasicQuote, BasicQuoteStream, CandleView, DataFreshness, FeedDataStatus, GetBasicQuoteResult,
     GetCandlesResult, GetOrderBookResult, GetSnapshotSource, GetTickerResult, GetTimelineResult,
     KlinePeriod, Market, MarketDataFeed, MooError, OrderBookLevelView, OrderBookSnapshot, Security,
-    SubType, TickerItemView, TimelinePointView, WatchlistGroup, WatchlistGroupType,
-    WatchlistGroupTypeFilter, WatchlistItem, WatchlistLoadStatus, WatchlistModifyOp,
-    WatchlistSecurityType, WatchlistSnapshot, WatchlistSource,
+    SubType, TickerItemView, WatchlistGroup, WatchlistGroupType, WatchlistGroupTypeFilter,
+    WatchlistItem, WatchlistLoadStatus, WatchlistModifyOp, WatchlistSecurityType,
+    WatchlistSnapshot, WatchlistSource,
 };
 use tokio::sync::Mutex;
 
@@ -259,6 +262,8 @@ struct FakeQuoteClient {
     market_state_config: tokio::sync::Mutex<Option<Vec<moo::MarketState>>>,
     market_state_calls: Mutex<Vec<Vec<Security>>>,
     subscription_status: Mutex<Option<moo::opend::SubscriptionStatus>>,
+    timeline_results: Mutex<Vec<GetTimelineResult>>,
+    timeline_error: Mutex<Option<String>>,
 }
 
 impl FakeQuoteClient {
@@ -710,11 +715,20 @@ impl DaemonQuoteClient for FakeQuoteClient {
         security: Security,
     ) -> Pin<Box<dyn Future<Output = Result<GetTimelineResult, MooError>> + Send + 'a>> {
         Box::pin(async move {
+            if let Some(message) = self.timeline_error.lock().await.clone() {
+                return Err(MooError::OpendNotReady(message));
+            }
+            let mut results = self.timeline_results.lock().await;
+            if let Some(mut result) = results.pop() {
+                result.security = security;
+                return Ok(result);
+            }
             Ok(GetTimelineResult {
                 security,
                 points: Vec::new(),
                 update_time: None,
                 freshness: None,
+                session: None,
             })
         })
     }
@@ -3456,309 +3470,7 @@ async fn kline_unsubscribe_failure_keeps_pending() {
 
 // ---- Timeline policy tests ----
 
-#[tokio::test]
-async fn first_timeline_ensure_calls_subscribe_once() {
-    let fake = Arc::new(FakeQuoteClient::default());
-    let service = DaemonService::with_quote_client(
-        fake.clone(),
-        std::env::temp_dir(),
-        Duration::from_secs(60),
-    );
-
-    service
-        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::Timeline])
-        .await
-        .unwrap();
-
-    assert_eq!(fake.subscribe_call_count().await, 1);
-    assert!(service.timeline_is_opend_subscribed(&us_aapl()).await);
-}
-
-#[tokio::test]
-async fn timeline_duplicate_ensure_does_not_duplicate_subscribe() {
-    let fake = Arc::new(FakeQuoteClient::default());
-    let service = DaemonService::with_quote_client(
-        fake.clone(),
-        std::env::temp_dir(),
-        Duration::from_secs(60),
-    );
-
-    service
-        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::Timeline])
-        .await
-        .unwrap();
-    service
-        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::Timeline])
-        .await
-        .unwrap();
-
-    assert_eq!(fake.subscribe_call_count().await, 1);
-}
-
-#[tokio::test]
-async fn timeline_final_release_schedules_delayed_unsubscribe() {
-    let fake = Arc::new(FakeQuoteClient::default());
-    let service = crate::DaemonService::with_quote_client_and_timeline_unsub_delay(
-        fake.clone(),
-        std::env::temp_dir(),
-        Duration::from_secs(60),
-        Duration::from_secs(60),
-        Duration::from_secs(60),
-        Duration::from_secs(60),
-        Duration::from_secs(60),
-        Duration::from_millis(0),
-    );
-    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(41));
-
-    service
-        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Timeline])
-        .await
-        .unwrap();
-    assert!(service.timeline_is_opend_subscribed(&us_aapl()).await);
-
-    service
-        .release_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Timeline])
-        .await
-        .unwrap();
-
-    assert_eq!(fake.unsubscribe_call_count().await, 0);
-}
-
 // ---- Timeline policy backfill ----
-
-#[tokio::test]
-async fn timeline_second_owner_does_not_duplicate_subscribe() {
-    let fake = Arc::new(FakeQuoteClient::default());
-    let service = DaemonService::with_quote_client(
-        fake.clone(),
-        std::env::temp_dir(),
-        Duration::from_secs(60),
-    );
-    let owner1 = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(1));
-    let owner2 = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(2));
-
-    service
-        .ensure_symbol_feeds_for(owner1, us_aapl(), vec![MarketDataFeed::Timeline])
-        .await
-        .unwrap();
-    service
-        .ensure_symbol_feeds_for(owner2, us_aapl(), vec![MarketDataFeed::Timeline])
-        .await
-        .unwrap();
-
-    assert_eq!(fake.subscribe_call_count().await, 1);
-}
-
-#[tokio::test]
-async fn timeline_one_owner_release_other_remains() {
-    let fake = Arc::new(FakeQuoteClient::default());
-    let service = DaemonService::with_quote_client(
-        fake.clone(),
-        std::env::temp_dir(),
-        Duration::from_secs(60),
-    );
-    let owner1 = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(1));
-    let owner2 = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(2));
-
-    service
-        .ensure_symbol_feeds_for(owner1, us_aapl(), vec![MarketDataFeed::Timeline])
-        .await
-        .unwrap();
-    service
-        .ensure_symbol_feeds_for(owner2, us_aapl(), vec![MarketDataFeed::Timeline])
-        .await
-        .unwrap();
-
-    service
-        .release_symbol_feeds_for(owner1, us_aapl(), vec![MarketDataFeed::Timeline])
-        .await
-        .unwrap();
-
-    assert_eq!(fake.unsubscribe_call_count().await, 0);
-    assert!(service.timeline_is_opend_subscribed(&us_aapl()).await);
-}
-
-#[tokio::test]
-async fn timeline_disconnect_schedules_delayed_unsubscribe() {
-    let fake = Arc::new(FakeQuoteClient::default());
-    let service = DaemonService::with_quote_client(
-        fake.clone(),
-        std::env::temp_dir().join("moo-timeline-disconnect-test.json"),
-        Duration::from_secs(60),
-    );
-    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(51));
-
-    service
-        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Timeline])
-        .await
-        .unwrap();
-    assert!(service.timeline_is_opend_subscribed(&us_aapl()).await);
-
-    service
-        .remove_subscriber(moo::daemon::SubscriberId(51))
-        .await
-        .unwrap();
-
-    assert_eq!(fake.unsubscribe_call_count().await, 0);
-}
-
-#[tokio::test]
-async fn timeline_ensure_before_due_cancels_pending() {
-    let fake = Arc::new(FakeQuoteClient::default());
-    let service = crate::DaemonService::with_quote_client_and_timeline_unsub_delay(
-        fake.clone(),
-        std::env::temp_dir(),
-        Duration::from_secs(60),
-        Duration::from_secs(60),
-        Duration::from_secs(60),
-        Duration::from_secs(60),
-        Duration::from_secs(60),
-        Duration::from_millis(0),
-    );
-    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(61));
-
-    service
-        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Timeline])
-        .await
-        .unwrap();
-    assert!(service.timeline_is_opend_subscribed(&us_aapl()).await);
-
-    service
-        .release_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Timeline])
-        .await
-        .unwrap();
-
-    service
-        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Timeline])
-        .await
-        .unwrap();
-
-    assert!(service
-        .timeline_pending_unsubscribe_due_in(&us_aapl())
-        .await
-        .is_none());
-    assert_eq!(fake.subscribe_call_count().await, 1);
-}
-
-#[tokio::test]
-async fn timeline_not_due_does_not_drain() {
-    let fake = Arc::new(FakeQuoteClient::default());
-    let long_delay = Duration::from_secs(60);
-    let service = crate::DaemonService::with_quote_client_and_timeline_unsub_delay(
-        fake.clone(),
-        std::env::temp_dir(),
-        Duration::from_secs(60),
-        long_delay,
-        long_delay,
-        long_delay,
-        long_delay,
-        long_delay,
-    );
-    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(81));
-
-    service
-        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Timeline])
-        .await
-        .unwrap();
-    service
-        .release_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Timeline])
-        .await
-        .unwrap();
-
-    assert!(service
-        .timeline_pending_unsubscribe_due_in(&us_aapl())
-        .await
-        .is_some());
-
-    service.drain_due_timeline_unsubscribes().await;
-
-    assert_eq!(fake.unsubscribe_call_count().await, 0);
-}
-
-#[tokio::test]
-async fn timeline_due_drains_once() {
-    let fake = Arc::new(FakeQuoteClient::default());
-    let service = crate::DaemonService::with_quote_client_and_timeline_unsub_delay(
-        fake.clone(),
-        std::env::temp_dir(),
-        Duration::from_secs(60),
-        Duration::from_secs(60),
-        Duration::from_secs(60),
-        Duration::from_secs(60),
-        Duration::from_secs(60),
-        Duration::from_millis(0),
-    );
-    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(71));
-
-    service
-        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Timeline])
-        .await
-        .unwrap();
-    service
-        .release_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Timeline])
-        .await
-        .unwrap();
-
-    service.drain_due_timeline_unsubscribes().await;
-
-    assert_eq!(fake.unsubscribe_call_count().await, 1);
-    assert!(!service.timeline_is_opend_subscribed(&us_aapl()).await);
-
-    service.drain_due_timeline_unsubscribes().await;
-    assert_eq!(fake.unsubscribe_call_count().await, 1);
-}
-
-#[tokio::test]
-async fn timeline_subscribe_failure_keeps_lease() {
-    let fake = Arc::new(FakeQuoteClient::default());
-    fake.set_subscribe_error("timeline sub fail").await;
-    let service = DaemonService::with_quote_client(
-        fake.clone(),
-        std::env::temp_dir(),
-        Duration::from_secs(60),
-    );
-
-    service
-        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::Timeline])
-        .await
-        .unwrap();
-
-    assert_eq!(fake.subscribe_call_count().await, 1);
-    assert!(!service.timeline_is_opend_subscribed(&us_aapl()).await);
-}
-
-#[tokio::test]
-async fn timeline_unsubscribe_failure_keeps_pending() {
-    let fake = Arc::new(FakeQuoteClient::default());
-    fake.set_unsubscribe_error("timeline unsub fail").await;
-    let service = crate::DaemonService::with_quote_client_and_timeline_unsub_delay(
-        fake.clone(),
-        std::env::temp_dir(),
-        Duration::from_secs(60),
-        Duration::from_secs(60),
-        Duration::from_secs(60),
-        Duration::from_secs(60),
-        Duration::from_secs(60),
-        Duration::from_millis(0),
-    );
-    let owner = moo::daemon::FeedLeaseOwner::session(moo::daemon::SubscriberId(91));
-
-    service
-        .ensure_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Timeline])
-        .await
-        .unwrap();
-    assert!(service.timeline_is_opend_subscribed(&us_aapl()).await);
-
-    service
-        .release_symbol_feeds_for(owner, us_aapl(), vec![MarketDataFeed::Timeline])
-        .await
-        .unwrap();
-
-    service.drain_due_timeline_unsubscribes().await;
-
-    assert_eq!(fake.unsubscribe_call_count().await, 1);
-    assert!(service.timeline_is_opend_subscribed(&us_aapl()).await);
-}
 
 // ---- Feed policy lifecycle regression tests (Phase 053) ----
 
@@ -4213,67 +3925,6 @@ async fn candles_view_status_tracks_period_specific_feed_intent() {
 }
 
 #[tokio::test]
-async fn timeline_view_status_tracks_feed_intent() {
-    let fake = Arc::new(FakeQuoteClient::default());
-    let service =
-        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
-
-    let initial = service.timeline_view(us_aapl()).await;
-    assert_eq!(initial.status, FeedDataStatus::NotRequested);
-    assert!(initial.items.is_empty());
-    assert!(initial.freshness.is_none());
-
-    service
-        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::Timeline])
-        .await
-        .unwrap();
-    let requested = service.timeline_view(us_aapl()).await;
-    // With cache refresh on ensure, a successful (even if empty) response
-    // from the fake results in Live status.
-    assert_eq!(requested.status, FeedDataStatus::Live);
-    assert!(requested.items.is_empty());
-
-    service
-        .release_symbol_feeds(us_aapl(), vec![MarketDataFeed::Timeline])
-        .await
-        .unwrap();
-    let released = service.timeline_view(us_aapl()).await;
-    assert_eq!(released.status, FeedDataStatus::NotRequested);
-}
-
-#[tokio::test]
-async fn release_candles_timeline_without_matching_ensure_is_safe() {
-    let fake = Arc::new(FakeQuoteClient::default());
-    let service =
-        DaemonService::with_quote_client(fake, std::env::temp_dir(), Duration::from_secs(60));
-
-    service
-        .release_symbol_feeds(
-            us_aapl(),
-            vec![
-                MarketDataFeed::Kline {
-                    period: KlinePeriod::Min1,
-                },
-                MarketDataFeed::Timeline,
-            ],
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(
-        service
-            .candles_view(us_aapl(), KlinePeriod::Min1, 1000)
-            .await
-            .status,
-        FeedDataStatus::NotRequested
-    );
-    assert_eq!(
-        service.timeline_view(us_aapl()).await.status,
-        FeedDataStatus::NotRequested
-    );
-}
-
-#[tokio::test]
 async fn different_kline_period_feed_intents_are_independent() {
     let fake = Arc::new(FakeQuoteClient::default());
     let service =
@@ -4310,27 +3961,6 @@ async fn different_kline_period_feed_intents_are_independent() {
 #[test]
 fn candles_view_limit_policy_constant_is_1000() {
     assert_eq!(moo::daemon::MAX_CANDLES_VIEW_LIMIT, 1000);
-}
-
-#[test]
-fn candles_and_timeline_empty_payloads_serialize() {
-    let candles = moo::CandlesView {
-        symbol: us_aapl(),
-        period: KlinePeriod::Min1,
-        items: Vec::<CandleView>::new(),
-        freshness: None,
-        status: FeedDataStatus::NotRequested,
-    };
-    let timeline = moo::TimelineView {
-        symbol: us_aapl(),
-        items: Vec::<TimelinePointView>::new(),
-        freshness: None,
-        status: FeedDataStatus::NotRequested,
-    };
-
-    let json = serde_json::to_string(&(candles.clone(), timeline.clone())).unwrap();
-    let decoded: (moo::CandlesView, moo::TimelineView) = serde_json::from_str(&json).unwrap();
-    assert_eq!(decoded, (candles, timeline));
 }
 
 #[test]
@@ -5768,148 +5398,6 @@ async fn kline_push_e2e_session_receives_event() {
 }
 
 // ---- Timeline OpenD push ingestion tests (Phase 063) ----
-
-#[tokio::test]
-async fn timeline_push_updates_cache_and_broadcasts_event() {
-    let fake = Arc::new(FakeQuoteClient::default());
-    let service = std::sync::Arc::new(DaemonService::with_quote_client(
-        fake,
-        std::env::temp_dir().join("moo-tl-push-test.json"),
-        Duration::from_secs(60),
-    ));
-
-    let mut rx = service.subscribe_events().await;
-
-    // Ensure Timeline lease
-    service
-        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::Timeline])
-        .await
-        .unwrap();
-
-    // Inject timeline data
-    let result = GetTimelineResult {
-        security: us_aapl(),
-        points: vec![moo::TimelinePointView {
-            time: "2026-06-22 10:00:00".into(),
-            price: "100.250000".into(),
-            volume: Some(5000),
-            avg_price: Some("100.100000".into()),
-        }],
-        update_time: Some("2026-06-22".into()),
-        freshness: None,
-    };
-    service.update_timeline_snapshot(result.clone()).await;
-
-    let tl_view = service.timeline_view(us_aapl()).await;
-    assert_eq!(tl_view.status, moo::FeedDataStatus::Live);
-    assert_eq!(tl_view.items.len(), 1);
-
-    service
-        .broadcast_event(moo::IpcEvent::TimelineViewUpdated(tl_view.clone()))
-        .await;
-
-    let ev = tokio::time::timeout(Duration::from_millis(100), rx.recv())
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(ev, moo::IpcEvent::TimelineViewUpdated(tl_view));
-
-    drop(rx);
-}
-
-#[tokio::test]
-async fn timeline_push_no_lease_no_event() {
-    let fake = Arc::new(FakeQuoteClient::default());
-    let service = std::sync::Arc::new(DaemonService::with_quote_client(
-        fake,
-        std::env::temp_dir().join("moo-tl-no-lease-test.json"),
-        Duration::from_secs(60),
-    ));
-
-    let mut rx = service.subscribe_events().await;
-
-    let result = GetTimelineResult {
-        security: us_aapl(),
-        points: vec![moo::TimelinePointView {
-            time: "10:00:00".into(),
-            price: "100.250000".into(),
-            volume: Some(5000),
-            avg_price: None,
-        }],
-        update_time: None,
-        freshness: None,
-    };
-    service.update_timeline_snapshot(result).await;
-
-    let res = tokio::time::timeout(Duration::from_millis(50), rx.recv()).await;
-    assert!(res.is_err(), "no event without lease");
-
-    let tl_view = service.timeline_view(us_aapl()).await;
-    assert_eq!(tl_view.status, moo::FeedDataStatus::NotRequested);
-    assert_eq!(tl_view.items.len(), 1);
-
-    drop(rx);
-}
-
-#[tokio::test]
-async fn timeline_push_e2e_session_receives_event() {
-    let fake = Arc::new(FakeQuoteClient::default());
-    let service = std::sync::Arc::new(DaemonService::with_quote_client(
-        fake,
-        std::env::temp_dir().join("moo-tl-e2e-test.json"),
-        Duration::from_secs(60),
-    ));
-
-    let (client, server) = tokio::io::duplex(16384);
-    let svc = std::sync::Arc::clone(&service);
-    let _session = tokio::spawn(async move {
-        let _ = moo::ipc::serve_connection(svc, server).await;
-    });
-    let (mut reader, mut writer) = tokio::io::split(client);
-
-    let resp = moo_test_helpers::send_req(
-        &mut writer,
-        &mut reader,
-        moo::ipc::IpcRequest::SubscribeEvents {
-            request_id: Some(1),
-        },
-    )
-    .await;
-    assert!(matches!(
-        resp,
-        moo::ipc::IpcMessage::Response(moo::ipc::IpcResponse::EventsSubscribed { .. })
-    ));
-
-    service
-        .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::Timeline])
-        .await
-        .unwrap();
-
-    let result = GetTimelineResult {
-        security: us_aapl(),
-        points: vec![moo::TimelinePointView {
-            time: "10:00:00".into(),
-            price: "100.250000".into(),
-            volume: Some(5000),
-            avg_price: None,
-        }],
-        update_time: None,
-        freshness: None,
-    };
-    service.update_timeline_snapshot(result).await;
-    let tl_view = service.timeline_view(us_aapl()).await;
-    service
-        .broadcast_event(moo::IpcEvent::TimelineViewUpdated(tl_view.clone()))
-        .await;
-
-    let ev = moo_test_helpers::read_msg(&mut reader, 500).await.unwrap();
-    assert_eq!(
-        ev,
-        moo::ipc::IpcMessage::Event(moo::ipc::IpcEvent::TimelineViewUpdated(tl_view))
-    );
-
-    drop(writer);
-}
 
 // --- K-line cache semantics tests ---
 

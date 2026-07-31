@@ -9,11 +9,12 @@
 
 #![allow(dead_code)]
 
-pub mod intraday_contract;
 pub mod layout;
 pub mod model;
 pub mod panel;
+pub(crate) mod pixel_renderer;
 pub mod renderer;
 pub mod series;
+pub(crate) mod timeline_renderer;
 
 pub use layout::*;

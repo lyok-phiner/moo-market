@@ -21,7 +21,7 @@ impl App {
         self.group_picker
             .as_ref()
             .and_then(|p| p.items.get(p.selected_index))
-            .and_then(|item| item.group_name.clone())
+            .and_then(|item| (!item.group_name.is_empty()).then(|| item.group_name.clone()))
     }
 
     pub(super) fn open_picker(&mut self) {
@@ -39,7 +39,7 @@ impl App {
             let idx = picker
                 .items
                 .iter()
-                .position(|item| item.group_name.as_deref() == Some(current.as_str()));
+                .position(|item| item.group_name == *current);
             if let Some(i) = idx {
                 picker.selected_index = i;
             } else {
@@ -138,7 +138,7 @@ impl App {
         let group = self
             .visible_group_items()
             .get(self.visible_group_index)
-            .and_then(|item| item.group_name.clone());
+            .map(|item| item.group_name.clone());
         self.group_activation_error = None;
         if let Some(generation) = self.group_activation_inflight.get(&group).copied() {
             self.group_activation_generation = generation;
@@ -235,6 +235,6 @@ impl App {
     pub fn group_activation_pending_label(&self) -> Option<&str> {
         self.group_activation_pending
             .as_ref()
-            .map(|pending| pending.group_name.as_deref().unwrap_or("All"))
+            .and_then(|pending| pending.group_name.as_deref())
     }
 }

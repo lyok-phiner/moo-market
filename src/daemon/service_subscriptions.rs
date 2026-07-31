@@ -148,8 +148,12 @@ impl DaemonService {
     }
 
     pub async fn restore_current_subscriptions_after_reconnect(&self) -> Result<usize, MooError> {
+        let generation = self.client.connection_generation().await.unwrap_or(0);
         let keys = {
-            let inner = self.inner.lock().await;
+            let mut inner = self.inner.lock().await;
+            inner
+                .subscription_records
+                .retain(|key, _| key.generation == generation);
             super::service_status::union_subscription_keys(&inner)
                 .into_iter()
                 .collect::<Vec<_>>()

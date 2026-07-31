@@ -67,6 +67,12 @@ pub async fn get_subscription_status(
                 .collect()
         })
         .unwrap_or_default();
+    tracing::info!(
+        total_used_quota = s2c.total_used_quota,
+        remain_quota = s2c.remain_quota,
+        current_connection_used_quota,
+        "PHASE016 stage=SUBSCRIPTION_STATE"
+    );
     Ok(SubscriptionStatus {
         total_used_quota: s2c.total_used_quota,
         remain_quota: s2c.remain_quota,

@@ -1,8 +1,8 @@
 pub mod app;
-pub mod chart_graphics;
 mod components;
 pub mod core_symbols;
 pub mod curve_widget;
+pub(crate) mod data;
 pub mod data_integrity;
 #[cfg(debug_assertions)]
 pub mod debug_etf_rank_lifetime;
@@ -10,15 +10,18 @@ pub mod display_code;
 mod etf_market;
 mod formatter;
 mod group_activation;
+pub(crate) mod presentation;
 
 pub mod input;
 pub mod ipc;
+pub(crate) mod ipc_adapter;
 mod ipc_connection;
 mod ipc_group_membership;
 pub mod ipc_live;
 mod ipc_reorder;
 mod ipc_stock_detail;
 
+pub(crate) mod list_row;
 pub mod live_diagnostics;
 pub mod live_probe;
 pub mod local_time;
@@ -26,6 +29,7 @@ pub mod manual_symbol;
 pub mod market_breadth;
 mod membership_refresh;
 pub mod model;
+pub mod output_trace;
 pub mod preferences;
 pub mod price_flash;
 pub mod render;

@@ -107,8 +107,27 @@ pub(crate) async fn run_timeline_push_listener(
         if pkt.proto_id != QOT_UPDATE_RT_PROTO_ID {
             continue;
         }
+        crate::timeline_handoff_trace::refresh_enabled().then(|| {
+            tracing::info!(
+                target: "timeline_refresh",
+                stage = "OPEND_UPDATERT_RECEIVE",
+                trace_id = format!("opend-{}", pkt.serial_no),
+                protocol_id = pkt.proto_id,
+                payload_bytes = pkt.body.len(),
+                "TIMELINE_REFRESH_TRACE"
+            )
+        });
         match decode_timeline_push(&pkt) {
-            Ok(result) => state.lock().await.route_timeline(result),
+            Ok(result) => {
+                tracing::info!(
+                    target: "timeline_pipeline",
+                    stage = "push_decoded",
+                    symbol = %crate::api::helpers::format_symbol(&result.security),
+                    points = result.points.len(),
+                    "TIMELINE_PIPELINE_STAGE"
+                );
+                state.lock().await.route_timeline(result)
+            }
             Err(e) => tracing::warn!(error = %e, "Timeline push decode"),
         }
     }

@@ -9,9 +9,9 @@ use crate::{
     },
     daemon::{
         fanout::{run_push_router, spawn_feed_listener, FanoutState},
-        view::{candles_view, order_book_view, symbol_view, ticker_view, timeline_view},
+        view::{candles_view, order_book_view, symbol_view, ticker_view},
     },
-    MarketDataFeed, SubType,
+    MarketDataFeed, SubType, TimelineUpdateResult,
 };
 use moo_daemon_models::IpcEvent;
 
@@ -87,16 +87,86 @@ impl DaemonService {
 impl FanoutState for Inner {
     fn route_timeline(&mut self, result: GetTimelineResult) {
         let security = result.security.clone();
-        self.timeline_cache.insert(security.clone(), result);
-
+        let has_lease = self
+            .feed_leases
+            .has_active_lease(&security, &MarketDataFeed::Timeline);
+        tracing::info!(
+            target: "timeline_refresh",
+            stage = "TIMELINE_ROUTE_DECISION",
+            symbol = %crate::api::helpers::format_symbol(&security),
+            candidate_keys = ?self.timeline_repository.keys().filter(|key| key.symbol == security).collect::<Vec<_>>(),
+            active_lease = has_lease,
+            "TIMELINE_REFRESH_TRACE"
+        );
+        let generation = self.timeline_generation;
+        let key = if let Some(session) = result.session.as_ref() {
+            crate::TimelineDatasetKey {
+                symbol: security.clone(),
+                requested_trading_date: session.market_date.clone(),
+                interval: crate::TimelineInterval::OneMinute,
+                session_scope: crate::TimelineSessionScope::Regular,
+            }
+        } else if let Some(key) = self.timeline_repository.key_for_symbol(&security) {
+            key
+        } else {
+            return;
+        };
+        if !self.timeline_repository.contains_key(&key) {
+            tracing::info!(target: "timeline_refresh", stage = "TIMELINE_ROUTE_DECISION", route_outcome = "NoRepositoryEntry", selected_key = ?key, "TIMELINE_REFRESH_TRACE");
+            return;
+        }
+        tracing::info!(target: "timeline_refresh", stage = "TIMELINE_ROUTE_DECISION", route_outcome = "Selected", selected_key = ?key, "TIMELINE_REFRESH_TRACE");
+        let before = self.timeline_repository.snapshot(&key);
+        let mut service = std::mem::take(&mut self.timeline_service);
+        let result = service.apply_incremental(
+            &mut self.timeline_repository,
+            &key,
+            generation,
+            result.session.clone(),
+            result.points,
+        );
+        self.timeline_service = service;
+        tracing::info!(target: "timeline_refresh", stage = "TIMELINE_INCREMENTAL_APPLY", selected_key = ?key, apply_result = ?result, generation_before = ?before.as_ref().map(|snapshot| snapshot.generation), revision_before = ?before.as_ref().map(|snapshot| snapshot.revision), point_count_before = ?before.as_ref().map(|snapshot| snapshot.points.len()), "TIMELINE_REFRESH_TRACE");
+        if !matches!(result, Ok(TimelineUpdateResult::Applied)) {
+            return;
+        }
         if self
             .feed_leases
             .has_active_lease(&security, &MarketDataFeed::Timeline)
         {
-            let tl_view = timeline_view(security.clone(), self.timeline_cache.get(&security), true);
-            let _ = self
-                .event_broadcast
-                .send(IpcEvent::TimelineViewUpdated(tl_view));
+            if let Some(snapshot) = self.timeline_repository.snapshot(&key) {
+                let latest = snapshot.points.last();
+                crate::timeline_handoff_trace::refresh(
+                    "DAEMON_TIMELINE_PUBLISH",
+                    "TimelineReplacementByKey",
+                    &key,
+                    snapshot.generation,
+                    Some(snapshot.revision),
+                    snapshot.points.len(),
+                    latest.map(|point| point.time.as_str()),
+                    latest.map(|point| point.price.as_str()),
+                    &[
+                        ("published", "true".into()),
+                        (
+                            "subscriber_count",
+                            self.event_broadcast.receiver_count().to_string(),
+                        ),
+                        ("legacy_event_emitted", "true".into()),
+                        ("keyed_event_emitted", "true".into()),
+                    ],
+                );
+                let _ = self
+                    .event_broadcast
+                    .send(IpcEvent::TimelineReplacement(snapshot.clone()));
+                let _ = self
+                    .event_broadcast
+                    .send(IpcEvent::TimelineReplacementByKey(
+                        crate::TimelineKeySnapshot {
+                            key: key.clone(),
+                            snapshot,
+                        },
+                    ));
+            }
         }
     }
 
@@ -198,7 +268,7 @@ impl FanoutState for Inner {
                 self.snapshots.get(&security).cloned(),
                 self.order_books.contains_key(&security),
                 self.ticker_cache.contains_key(&security),
-                self.timeline_cache.contains_key(&security),
+                self.timeline_repository.has_ready_for_symbol(&security),
                 |feed| self.feed_leases.has_active_lease(&security, feed),
             );
             let receiver_count = self.event_broadcast.send(IpcEvent::SymbolViewUpdated(view));

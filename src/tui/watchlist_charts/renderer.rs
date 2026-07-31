@@ -85,14 +85,6 @@ pub(crate) fn render_chart(
     }
 }
 
-/// Render the intraday placeholder (used when intraday data is not yet available).
-pub(crate) fn render_intraday_placeholder(frame: &mut Frame<'_>, theme: &TuiTheme, area: Rect) {
-    if area.width < 5 || area.height < 1 {
-        return;
-    }
-    render_label(frame, theme, area, "intraday pending", StatusRole::Pending);
-}
-
 // ──────────────────────────────────────────────
 // Internal helpers
 // ──────────────────────────────────────────────

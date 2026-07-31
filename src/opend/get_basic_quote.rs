@@ -37,14 +37,13 @@ pub async fn get_basic_quote(
         let message = response
             .ret_msg
             .unwrap_or_else(|| format!("Qot_GetBasicQot retType={}", response.ret_type));
-        if message.contains("Before calling the Get Real-time Quotes interface") {
-            return Ok(securities
-                .into_iter()
-                .map(|security| GetBasicQuoteResult {
-                    security,
-                    quote: None,
-                })
-                .collect());
+        if message.contains("Before calling") && message.contains("subscribe") {
+            return Err(MooError::subscription_required(
+                "Qot_GetBasicQot",
+                "Basic",
+                response.ret_type,
+                message,
+            ));
         }
         return Err(MooError::opend_rejected(
             "Qot_GetBasicQot",

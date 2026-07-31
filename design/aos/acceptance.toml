@@ -1,0 +1,49 @@
+schema_version = 1
+phase = "000A.8"
+status = "PASS"
+repository_revision = "3bb343ff37d4e7bf7ca37de5d71d12e9f7d48fa8"
+worktree_policy = "classified-without-destructive-cleanup"
+same_state_required = true
+
+[commands]
+fmt = "cargo fmt --all --check"
+check = "cargo check --all-targets --all-features"
+clippy = "cargo clippy --all-targets --all-features -- -D warnings"
+test = "cargo test --all-targets --all-features"
+diff_check = "git diff --check"
+
+[[gates]]
+id = "global.kernel-schema"
+status = "PASS"
+evidence = "test:aos_kernel_schema"
+
+[[gates]]
+id = "global.baseline-governance"
+status = "PASS"
+evidence = "test:aos_baseline_governance; approved current-facts baselines linked to exact snapshots"
+
+[[gates]]
+id = "global.timeline-conformance"
+status = "PASS"
+evidence = "test:timeline_plugin_conformance; timeline governance suites"
+
+[[gates]]
+id = "global.repository-governance"
+status = "PASS"
+evidence = "architecture dependency, modernization, refactoring, and daemon decomposition governance tests"
+
+[[gates]]
+id = "global.full-validation"
+status = "PASS"
+evidence = "cargo fmt, cargo check, cargo clippy, cargo test --all-targets --all-features, git diff --check"
+
+[[gates]]
+id = "global.worktree-safety"
+status = "PASS"
+evidence = "changed-file inventory classified in 000A.8 report; unrelated changes preserved"
+
+[[plugins]]
+id = "plugin.timeline"
+status = "accepted"
+acceptance = "PASS"
+reason = "all focused and repository-wide acceptance gates pass"

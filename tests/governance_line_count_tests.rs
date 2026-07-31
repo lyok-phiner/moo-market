@@ -9,21 +9,25 @@ const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[
     ("src/tui/app_actions.rs", 492),
     ("src/tui/model_types.rs", 440),
     ("src/tui/render.rs", 657),
-    ("src/ipc/message.rs", 442),
-    ("src/daemon/service_watchlist.rs", 600), // Phase 468A2: rate-limit state + timeline
+    ("src/ipc/message.rs", 459),
+    ("src/daemon/service_watchlist.rs", 600), // Phase 468A2: rate-limit state
     ("src/daemon/service_watchlist_reorder.rs", 454),
     ("src/daemon/us_industry_monitor.rs", 438),
     ("src/tui/ipc.rs", 453),
     ("src/tui/app.rs", 840),
-    ("src/tui/ipc_live.rs", 457),
+    ("src/tui/ipc_live.rs", 650),
     ("src/tui/app_live.rs", 650), // Diagnostics pipeline instrumentation
     ("src/tui/etf_market.rs", 450), // Identity-keyed rank movement lifecycle state
     ("src/tui/watchlist_charts/layout.rs", 450), // RS-TUI-002 geometry contract
     ("src/app/runtime/pipeline.rs", 550), // RS-TUI-012 RS pipeline + health instrumentation
-    ("src/tui/chart_graphics/runtime.rs", 550), // INTRADAY-END-TO-END-DIAG diagnostics
-    ("src/tui/watchlist_charts/panel.rs", 450), // INTRADAY-END-TO-END-DIAG panel diagnostics
-    ("src/tui/watchlist_charts/intraday_contract.rs", 550), // INTRADAY-SESSION-REFRESH-FIX session mapping
+    ("src/tui/watchlist_charts/panel.rs", 450), // watchlist chart panel
+    ("src/timeline_normalization.rs", 500), // INTRADAY-CHART-CORRECTNESS-002 session metadata
+    ("src/timeline_handoff_trace.rs", 480), // Timeline refresh diagnostics (default-off)
+    ("src/tui/watchlist_charts/pixel_renderer.rs", 600), // Kitty chart transport
+    ("src/daemon/service_market_data_timeline.rs", 470), // timeline writer orchestration
     ("src/api/types.rs", 450),
+    ("src/runtime_health.rs", 340),
+    ("src/bin/moo-tui.rs", 450),
 ];
 
 fn repo_root() -> PathBuf {

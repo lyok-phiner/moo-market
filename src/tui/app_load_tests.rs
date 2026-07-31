@@ -1,9 +1,9 @@
 use super::{app_test_fixtures::*, *};
 
 #[test]
-fn current_group_label_defaults_to_all() {
+fn current_group_label_defaults_to_empty_state() {
     let app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    assert_eq!(app.current_group_label(), "All");
+    assert_eq!(app.current_group_label(), "No custom groups");
     assert_eq!(app.current_group(), None);
 }
 
@@ -132,7 +132,7 @@ fn apply_named_group_after_all() {
     // Start with All
     app.apply_load_result(Ok(load_result(&["AAPL", "NVDA"], None, true)), None);
     assert_eq!(app.current_group(), None);
-    assert_eq!(app.current_group_label(), "All");
+    assert_eq!(app.current_group_label(), "No custom groups");
     // Apply named group
     app.apply_load_result(
         Ok(load_result(&["AAPL"], Some("Tech"), true)),

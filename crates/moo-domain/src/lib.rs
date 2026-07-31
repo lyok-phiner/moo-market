@@ -81,6 +81,9 @@ mod etf25;
 mod rs1m;
 mod rs1m_calculator;
 mod session_cache;
+pub mod timeline;
+pub mod timeline_repository;
+pub mod timeline_service;
 mod types;
 mod types_candles;
 mod types_quotes;
@@ -95,5 +98,15 @@ pub use session_cache::{
     AlignmentResult, BarStore, DaySeries, InsertOutcome, MarketDate, MinuteAligner, MinuteIndex,
     RsStore, SessionCache, SessionId, REGULAR_SESSION_MINUTES,
 };
+pub use timeline::{
+    TimelineAcquisitionState, TimelineAggregate, TimelineDataset, TimelineDatasetKey,
+    TimelineDatasetSource, TimelineInterval, TimelineKeyResetRequired, TimelineKeySnapshot,
+    TimelineKeyStatusUpdate, TimelineResetRequired, TimelineSessionScope, TimelineSnapshot,
+    TimelineStatus, TimelineStatusUpdate,
+};
+pub use timeline_repository::{
+    TimelineDatasetRequest, TimelineRefreshPolicy, TimelineRepository, TimelineRepositoryError,
+};
+pub use timeline_service::{ActiveTimelineIndex, TimelineService, TimelineUpdateResult};
 pub use types::*;
 pub use types_us_industry::*;

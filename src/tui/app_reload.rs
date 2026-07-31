@@ -71,6 +71,22 @@ impl App {
             Ok(load) => {
                 self.daemon_status = Some(load.status.clone());
                 let model = build_pending_live_model("Connected", &load);
+                self.active_custom_group_members = model
+                    .details
+                    .iter()
+                    .map(|detail| detail.security.clone())
+                    .collect();
+                tracing::info!(
+                    target: "watchlist_source_trace",
+                    stage = "active_members",
+                    group = ?requested_group,
+                    symbols = ?self
+                        .active_custom_group_members
+                        .iter()
+                        .map(crate::api::helpers::format_symbol)
+                        .collect::<Vec<_>>(),
+                    "WATCHLIST_SOURCE_STAGE"
+                );
                 self.watchlist_context
                     .clamp_active_selection_to_len(model.rows.len());
                 self.current_group = requested_group.clone();
@@ -79,7 +95,7 @@ impl App {
                 self.visible_group_index = picker
                     .items
                     .iter()
-                    .position(|item| item.group_name == requested_group)
+                    .position(|item| requested_group.as_deref() == Some(item.group_name.as_str()))
                     .unwrap_or(0);
                 self.group_picker = Some(picker);
                 self.reconcile_group_list_after_refresh();
@@ -134,7 +150,7 @@ impl App {
                 self.visible_group_index = picker
                     .items
                     .iter()
-                    .position(|item| item.group_name == requested_group)
+                    .position(|item| requested_group.as_deref() == Some(item.group_name.as_str()))
                     .unwrap_or(0);
                 self.group_picker = Some(picker);
                 self.reconcile_group_list_after_refresh();
@@ -169,6 +185,16 @@ impl App {
 
 fn build_pending_live_model(connection_label: &str, load: &TuiMembershipResult) -> LoadedViewModel {
     let symbols = membership_symbols(&load.watchlist, load.requested_group.as_deref());
+    tracing::info!(
+        target: "watchlist_source_trace",
+        stage = "model_rows",
+        group = ?load.requested_group,
+        symbols = ?symbols
+            .iter()
+            .map(|symbol| crate::api::helpers::format_symbol(&symbol.symbol))
+            .collect::<Vec<_>>(),
+        "WATCHLIST_SOURCE_STAGE"
+    );
     let rows = symbols
         .iter()
         .map(|symbol| crate::tui::model::WatchlistTableRow {
@@ -244,7 +270,7 @@ fn membership_symbols<'a>(
 }
 
 fn group_matches(group: &WatchlistGroupView, requested_group: Option<&str>) -> bool {
-    requested_group.is_none_or(|requested| group.name == requested)
+    requested_group.is_some_and(|requested| group.name == requested)
 }
 
 fn pending_empty_message(

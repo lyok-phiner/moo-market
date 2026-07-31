@@ -18,18 +18,19 @@ struct TuiLaunchOptions {
     live_probe: bool,
     live_soak_seconds: Option<u64>,
     probe_only: bool,
+    skip_health_check: bool,
 }
 
 fn print_usage() {
     eprintln!(
         "\
-moo-tui [--socket PATH] [--group NAME | --all] [--live-probe] [--version]
+moo-tui [doctor] [--socket PATH] [--group NAME] [--live-probe] [--version]
 
 Launch options:
   --socket PATH  daemon IPC socket path (overrides env/default)
-  --group NAME   initial watchlist group name
-  --all          initial group = all symbols (default)
+  --group NAME   initial custom watchlist group name
   --live-probe   non-interactive live-first probe using membership + BasicQuote events
+  --skip-health-check  developer-only startup override
   --verify-etf-rank-lifetime  Debug-only deterministic ETF movement verification
   --version      print release/build identity
   --help         print this usage message
@@ -41,7 +42,6 @@ Examples:
   moo-tui
   moo-tui --socket /tmp/moo.sock
   moo-tui --group Tech
-  moo-tui --all
   moo-tui --live-probe
   moo-tui --help"
     );
@@ -60,10 +60,10 @@ fn parse_flags(flags: &[&str]) -> Result<Option<TuiLaunchOptions>, String> {
 
     let mut socket_path: Option<String> = None;
     let mut initial_group: Option<String> = None;
-    let mut all_flag: bool = false;
     let mut live_probe = false;
     let mut live_soak_seconds: Option<u64> = None;
     let mut probe_only = false;
+    let mut skip_health_check = false;
     let mut i = 0;
 
     while i < flags.len() {
@@ -79,6 +79,7 @@ fn parse_flags(flags: &[&str]) -> Result<Option<TuiLaunchOptions>, String> {
                     live_probe: false,
                     live_soak_seconds: None,
                     probe_only: false,
+                    skip_health_check: false,
                 }));
             }
             "--socket" => {
@@ -100,14 +101,14 @@ fn parse_flags(flags: &[&str]) -> Result<Option<TuiLaunchOptions>, String> {
                     initial_group = Some(trimmed.to_string());
                 }
             }
-            "--all" => {
-                all_flag = true;
-            }
             "--live-probe" => {
                 live_probe = true;
             }
             "--probe" => {
                 probe_only = true;
+            }
+            "--skip-health-check" => {
+                skip_health_check = true;
             }
             "--live-soak-seconds" => {
                 i += 1;
@@ -126,32 +127,59 @@ fn parse_flags(flags: &[&str]) -> Result<Option<TuiLaunchOptions>, String> {
         i += 1;
     }
 
-    if initial_group.is_some() && all_flag {
-        return Err("error: --group and --all cannot be used together".to_string());
-    }
-
-    if all_flag {
-        initial_group = None;
-    }
-
     Ok(Some(TuiLaunchOptions {
         socket_path,
         initial_group,
         live_probe,
         live_soak_seconds,
         probe_only,
+        skip_health_check,
     }))
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    // Initialize tracing subscriber for diagnostics
+    let trace_enabled = std::env::var("MOO_TIMELINE_REFRESH_TRACE").as_deref() == Ok("1")
+        || std::env::var("MOO_STDOUT_TRACE").as_deref() == Ok("1");
+    if trace_enabled {
+        eprintln!("MOO_TRACE_STDERR_PROBE process_id={}", std::process::id());
+    }
+    let mut filter = tracing_subscriber::EnvFilter::from_default_env();
+    if trace_enabled {
+        filter = filter
+            .add_directive("timeline_refresh=info".parse()?)
+            .add_directive("timeline_handoff=info".parse()?);
+    }
     let _ = tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+        .with_env_filter(filter)
         .with_writer(std::io::stderr)
         .try_init();
+    if trace_enabled {
+        tracing::info!(
+            target: "timeline_refresh",
+            stage = "TRACE_SESSION_BEGIN",
+            process_id = std::process::id(),
+            package_version = env!("CARGO_PKG_VERSION"),
+            timestamp = ?std::time::SystemTime::now(),
+            stdout_is_terminal = io::stdout().is_terminal(),
+            stderr_is_terminal = io::stderr().is_terminal(),
+            timeline_refresh_trace_enabled = std::env::var("MOO_TIMELINE_REFRESH_TRACE").as_deref() == Ok("1"),
+            stdout_trace_enabled = std::env::var("MOO_STDOUT_TRACE").as_deref() == Ok("1"),
+            trace_log_path = std::env::var("MOO_TRACE_LOG").unwrap_or_default(),
+            launch_mode = "startup",
+            "TIMELINE_REFRESH_TRACE"
+        );
+    }
 
     if std::env::args().any(|argument| argument == "--version") {
         println!("{}", moo::release::version_line("moo-tui"));
+        return Ok(());
+    }
+    if std::env::args().any(|argument| argument == "doctor") {
+        let socket =
+            std::env::var("MOO_IPC_SOCKET_PATH").unwrap_or_else(|_| "/tmp/moo.sock".into());
+        if !moo::runtime_health::doctor(&socket) {
+            std::process::exit(1);
+        }
         return Ok(());
     }
     let process_started = std::time::Instant::now();
@@ -176,6 +204,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             live_probe: false,
             live_soak_seconds: None,
             probe_only: false,
+            skip_health_check: false,
         },
         Err(msg) => {
             eprintln!("{msg}");
@@ -185,6 +214,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
 
     let app_config = moo::load_app_config()?;
+    if !options.skip_health_check && !options.probe_only && !options.live_probe {
+        println!("Checking runtime...");
+        let socket = options.socket_path.as_deref().unwrap_or("/tmp/moo.sock");
+        if !moo::runtime_health::startup_gate(socket) {
+            return Ok(());
+        }
+        println!("Launching TUI...");
+    }
     if std::env::var_os("MOO_STARTUP_TIMING").is_some() {
         eprintln!(
             "MOO_STARTUP stage=config_loaded elapsed_ms={} wait_kind=synchronous_file_io",
@@ -205,6 +242,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         eprintln!("WARNING: {msg}");
     }
 
+    tracing::info!(
+        stdin_is_terminal = io::stdin().is_terminal(),
+        stdout_is_terminal = io::stdout().is_terminal(),
+        stderr_is_terminal = io::stderr().is_terminal(),
+        "INTERACTIVE_TTY_DIAG"
+    );
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return run_non_interactive(options);
     }
@@ -223,7 +266,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     enable_raw_mode()?;
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen)?;
-    let backend = CrosstermBackend::new(stdout);
+    let backend = CrosstermBackend::new(moo::tui::output_trace::TraceWriter::new(
+        stdout,
+        moo::tui::output_trace::enabled(),
+    ));
     let mut terminal = Terminal::new(backend)?;
     if std::env::var_os("MOO_STARTUP_TIMING").is_some() {
         eprintln!(
@@ -236,18 +282,28 @@ fn main() -> Result<(), Box<dyn Error>> {
         client,
         std::time::Duration::from_millis(app_config.daemon.request_timeout_ms),
     );
+    app.initialize_graphics();
 
     // Determine CLI group override
-    let cli_group_override: Option<Option<String>> =
-        if std::env::args().any(|a| a == "--group" || a == "--all") {
-            Some(options.initial_group.clone())
-        } else {
-            None
-        };
+    let cli_group_override: Option<Option<String>> = if std::env::args().any(|a| a == "--group") {
+        Some(options.initial_group.clone())
+    } else {
+        None
+    };
 
     app.apply_preferences(&prefs, cli_group_override);
 
     let result = app.run(&mut terminal);
+    if trace_enabled {
+        tracing::info!(
+            target: "timeline_refresh",
+            stage = "TRACE_SESSION_END",
+            process_id = std::process::id(),
+            exit_reason = if result.is_ok() { "normal" } else { "error" },
+            elapsed_ms = process_started.elapsed().as_millis(),
+            "TIMELINE_REFRESH_TRACE"
+        );
+    }
 
     // Save preferences on clean exit
     if result.is_ok() {
@@ -324,13 +380,6 @@ mod tests {
     }
 
     #[test]
-    fn all_option_parses() {
-        let result = parse_args_inner(&["binary", "--all"]);
-        let opts = result.unwrap().unwrap();
-        assert_eq!(opts.initial_group, None);
-    }
-
-    #[test]
     fn live_probe_option_parses() {
         let result = parse_args_inner(&["binary", "--live-probe"]);
         let opts = result.unwrap().unwrap();
@@ -344,13 +393,6 @@ mod tests {
             .unwrap();
         assert_eq!(opts.live_soak_seconds, Some(60));
         assert!(parse_flags(&["--live-soak-seconds", "abc"]).is_err());
-    }
-
-    #[test]
-    fn group_and_all_together_error() {
-        let result = parse_args_inner(&["binary", "--group", "Tech", "--all"]);
-        assert!(result.is_err());
-        assert!(result.unwrap_err().contains("cannot be used together"));
     }
 
     #[test]

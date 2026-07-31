@@ -43,9 +43,7 @@ impl GroupActivationWorker {
                                 group_name: crate::WatchlistGroupName::new(group.to_string())
                                     .map_err(|_| format!("invalid Watchlist group: {group}"))?,
                             },
-                            None => IpcRequest::GetWatchlistView {
-                                request_id: Some(pending.generation),
-                            },
+                            None => return Err("No custom group selected".to_string()),
                         };
                         let response = tokio::time::timeout(
                             timeout,

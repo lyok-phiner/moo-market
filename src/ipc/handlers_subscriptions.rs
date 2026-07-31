@@ -20,6 +20,160 @@ pub(super) async fn handle_subscription_request(
     request: IpcRequest,
 ) -> Result<(), MooError> {
     match request {
+        IpcRequest::WatchTimeline { request_id, symbol } => {
+            let response = service
+                .ensure_symbol_feeds_for(
+                    FeedLeaseOwner::session(subscriber_id),
+                    symbol.clone(),
+                    vec![crate::MarketDataFeed::Timeline],
+                )
+                .await;
+            match response {
+                Ok(_) => {
+                    send_response(
+                        outbound,
+                        IpcMessage::Response(IpcResponse::TimelineStatus {
+                            request_id,
+                            status: crate::TimelineStatusUpdate {
+                                symbol,
+                                status: crate::TimelineStatus::Loading,
+                                generation: 0,
+                                revision: None,
+                            },
+                        }),
+                    )
+                    .await
+                }
+                Err(error) => {
+                    send_response(
+                        outbound,
+                        IpcMessage::Response(IpcResponse::ConnectionError {
+                            message: error.to_string(),
+                        }),
+                    )
+                    .await
+                }
+            }
+        }
+        IpcRequest::UnwatchTimeline { request_id, symbol } => {
+            let response = service
+                .release_symbol_feeds_for(
+                    FeedLeaseOwner::session(subscriber_id),
+                    symbol.clone(),
+                    vec![crate::MarketDataFeed::Timeline],
+                )
+                .await;
+            match response {
+                Ok(_) => {
+                    send_response(
+                        outbound,
+                        IpcMessage::Response(IpcResponse::TimelineStatus {
+                            request_id,
+                            status: crate::TimelineStatusUpdate {
+                                symbol,
+                                status: crate::TimelineStatus::Unavailable,
+                                generation: 0,
+                                revision: None,
+                            },
+                        }),
+                    )
+                    .await
+                }
+                Err(error) => {
+                    send_response(
+                        outbound,
+                        IpcMessage::Response(IpcResponse::ConnectionError {
+                            message: error.to_string(),
+                        }),
+                    )
+                    .await
+                }
+            }
+        }
+        IpcRequest::WatchTimelineByKey { request_id, key } => {
+            if service.timeline_snapshot_by_key(&key).await.is_none() {
+                return send_response(
+                    outbound,
+                    IpcMessage::Response(IpcResponse::TimelineStatus {
+                        request_id,
+                        status: crate::TimelineStatusUpdate {
+                            symbol: key.symbol,
+                            status: crate::TimelineStatus::Unavailable,
+                            generation: 0,
+                            revision: None,
+                        },
+                    }),
+                )
+                .await;
+            }
+            let response = service
+                .ensure_symbol_feeds_for(
+                    FeedLeaseOwner::session(subscriber_id),
+                    key.symbol.clone(),
+                    vec![crate::MarketDataFeed::Timeline],
+                )
+                .await;
+            let status = if response.is_ok() {
+                crate::TimelineStatus::Loading
+            } else {
+                crate::TimelineStatus::Error
+            };
+            send_response(
+                outbound,
+                IpcMessage::Response(IpcResponse::TimelineStatus {
+                    request_id,
+                    status: crate::TimelineStatusUpdate {
+                        symbol: key.symbol,
+                        status,
+                        generation: 0,
+                        revision: None,
+                    },
+                }),
+            )
+            .await
+        }
+        IpcRequest::UnwatchTimelineByKey { request_id, key } => {
+            if service.timeline_snapshot_by_key(&key).await.is_none() {
+                return send_response(
+                    outbound,
+                    IpcMessage::Response(IpcResponse::TimelineStatus {
+                        request_id,
+                        status: crate::TimelineStatusUpdate {
+                            symbol: key.symbol,
+                            status: crate::TimelineStatus::Unavailable,
+                            generation: 0,
+                            revision: None,
+                        },
+                    }),
+                )
+                .await;
+            }
+            let response = service
+                .release_symbol_feeds_for(
+                    FeedLeaseOwner::session(subscriber_id),
+                    key.symbol.clone(),
+                    vec![crate::MarketDataFeed::Timeline],
+                )
+                .await;
+            let status = if response.is_ok() {
+                crate::TimelineStatus::Unavailable
+            } else {
+                crate::TimelineStatus::Error
+            };
+            send_response(
+                outbound,
+                IpcMessage::Response(IpcResponse::TimelineStatus {
+                    request_id,
+                    status: crate::TimelineStatusUpdate {
+                        symbol: key.symbol,
+                        status,
+                        generation: 0,
+                        revision: None,
+                    },
+                }),
+            )
+            .await
+        }
         IpcRequest::EnsureSymbolFeeds {
             request_id,
             symbol,
@@ -27,9 +181,9 @@ pub(super) async fn handle_subscription_request(
         } => {
             tracing::info!(
                 ?request_id,
-                symbol = ?symbol,
-                feeds = feeds.len(),
-                "IPC EnsureSymbolFeeds request"
+                symbol = %crate::api::helpers::format_symbol(&symbol),
+                feeds = ?feeds,
+                "TIMELINE_LIFECYCLE stage=TIMELINE_REQUEST_RECEIVED_BY_DAEMON"
             );
             let response = match service
                 .ensure_symbol_feeds_for(

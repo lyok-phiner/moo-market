@@ -4,21 +4,17 @@ use crate::{
 };
 
 #[test]
-fn picker_includes_all_and_daemon_groups() {
+fn picker_includes_only_custom_daemon_groups() {
     let client = TuiIpcClient::new("/tmp/test.sock");
     let mut app = App::new(client);
     app.apply_load_result(Ok(load_result(&["AAPL"], None, true)), None);
     let picker = app.picker_state().expect("picker should be initialized");
-    assert!(!picker.items.is_empty());
-    assert!(picker.items[0].is_all);
-    assert_eq!(picker.items[0].group_name, None);
-    assert_eq!(picker.items[0].label, "All");
-    assert!(!picker.items[1].is_all);
-    assert_eq!(picker.items[1].group_name.as_deref(), Some("Tech"));
-    assert!(picker.items[1].label.contains("(2)"));
-    assert!(!picker.items[2].is_all);
-    assert_eq!(picker.items[2].group_name.as_deref(), Some("AI"));
-    assert!(picker.items[2].label.contains("(1)"));
+    assert_eq!(picker.items.len(), 2);
+    assert_eq!(picker.items[0].group_name, "Tech");
+    assert!(picker.items[0].label.contains("(2)"));
+    assert_eq!(picker.items[1].group_name, "AI");
+    assert!(picker.items[1].label.contains("(1)"));
+    assert!(!picker.items.iter().any(|item| item.group_name == "All"));
 }
 
 #[test]
@@ -43,9 +39,9 @@ fn picker_navigation_works() {
     app.apply(Action::MoveDown);
     assert_eq!(app.picker_selected_index(), 1);
     app.apply(Action::MoveDown);
-    assert_eq!(app.picker_selected_index(), 2);
-    app.apply(Action::MoveUp);
     assert_eq!(app.picker_selected_index(), 1);
+    app.apply(Action::MoveUp);
+    assert_eq!(app.picker_selected_index(), 0);
 }
 
 #[test]
@@ -83,7 +79,7 @@ fn picker_apply_selects_all() {
     // Apply All by loading with None
     app.apply_load_result(Ok(load_result(&["AAPL", "NVDA"], None, true)), None);
     assert_eq!(app.current_group(), None);
-    assert_eq!(app.current_group_label(), "All");
+    assert_eq!(app.current_group_label(), "No custom groups");
 }
 
 #[test]
@@ -101,15 +97,14 @@ fn picker_initialized_with_load_result_groups() {
         None,
     );
     let picker = app.picker_state().expect("picker should exist");
-    assert_eq!(picker.items.len(), 3); // All + Tech + AI
-    assert!(picker.items[0].is_all);
-    assert_eq!(picker.items[1].group_name.as_deref(), Some("Tech"));
-    assert_eq!(picker.items[2].group_name.as_deref(), Some("AI"));
+    assert_eq!(picker.items.len(), 2); // Tech + AI
+    assert_eq!(picker.items[0].group_name, "Tech");
+    assert_eq!(picker.items[1].group_name, "AI");
     assert!(picker.last_error.is_none());
 }
 
 #[test]
-fn picker_shows_all_when_groups_empty() {
+fn picker_shows_explicit_empty_state_when_groups_empty() {
     let client = TuiIpcClient::new("/tmp/test.sock");
     let mut app = App::new(client);
     app.apply_load_result(
@@ -131,8 +126,7 @@ fn picker_shows_all_when_groups_empty() {
         None,
     );
     let picker = app.picker_state().expect("picker should exist");
-    assert_eq!(picker.items.len(), 1); // Only All
-    assert!(picker.items[0].is_all);
+    assert!(picker.items.is_empty());
 }
 
 #[test]
@@ -149,7 +143,7 @@ fn picker_shows_error_when_groups_fail() {
         None,
     );
     let picker = app.picker_state().expect("picker should exist");
-    assert_eq!(picker.items.len(), 1); // Only All
+    assert!(picker.items.is_empty());
     assert_eq!(picker.last_error.as_deref(), Some("connection refused"));
 }
 
@@ -197,7 +191,7 @@ fn picker_with_metadata_unavailable() {
         None,
     );
     let picker = app.picker_state().expect("picker should exist");
-    assert_eq!(picker.items.len(), 1); // Only All
+    assert!(picker.items.is_empty());
     assert_eq!(
         picker.last_error.as_deref(),
         Some("Group metadata unavailable")
@@ -345,9 +339,9 @@ fn group_scroll_offset_follows_cursor_and_clamps() {
     for _ in 0..5 {
         app.move_visible_group(1);
     }
-    assert_eq!(app.visible_group_index(), 10);
+    assert_eq!(app.visible_group_index(), 9);
     let top_idx = app.visible_group_scroll_offset();
-    assert!(top_idx <= 10);
+    assert!(top_idx <= 9);
     // move up past top
     for _ in 0..12 {
         app.move_visible_group(-1);
@@ -381,7 +375,7 @@ fn group_scroll_reconciles_after_refresh() {
     for _ in 0..6 {
         app.move_visible_group(1);
     }
-    assert_eq!(app.visible_group_index(), 6); // 0 All + 6 custom groups
+    assert_eq!(app.visible_group_index(), 6); // six moves over custom groups
     let _before_offset = app.visible_group_scroll_offset();
     // simulate refresh with only 3 groups remaining
     let small: Vec<_> = (0..3_u32)
@@ -403,6 +397,6 @@ fn group_scroll_reconciles_after_refresh() {
     let picker = crate::tui::model::build_group_picker(Some(&small_view), None);
     app.group_picker = Some(picker);
     app.reconcile_group_list_after_refresh();
-    assert_eq!(app.visible_group_index(), 3);
+    assert_eq!(app.visible_group_index(), 2);
     assert!(app.visible_group_scroll_offset() <= app.visible_group_index());
 }

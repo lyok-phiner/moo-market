@@ -1,6 +1,7 @@
 pub(crate) mod cache;
-mod fanout;
+pub(crate) mod fanout;
 pub mod feed_lease;
+pub mod replay;
 
 pub mod kline_cache;
 pub mod lifecycle;

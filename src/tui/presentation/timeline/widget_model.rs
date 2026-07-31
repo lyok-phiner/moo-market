@@ -1,0 +1,306 @@
+use crate::tui::data::{TimelineClientStatus, TimelinePoint, TimelineSnapshot, TuiStore};
+use crate::Security;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TimelineWidgetStatus {
+    Loading,
+    Ready,
+    ReadyEmpty,
+    Stale,
+    Resyncing,
+    Unavailable,
+    Error,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct WidgetPoint {
+    pub(crate) timestamp: String,
+    pub(crate) session_index: Option<u16>,
+    pub(crate) price: f64,
+    pub(crate) average_price: Option<f64>,
+    pub(crate) volume: Option<i64>,
+    pub(crate) valid: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct TimelineWidgetModel {
+    pub(crate) symbol: Security,
+    pub(crate) display_name: String,
+    pub(crate) trading_date: Option<String>,
+    pub(crate) session_label: Option<String>,
+    pub(crate) session_minutes: u16,
+    pub(crate) status: TimelineWidgetStatus,
+    pub(crate) previous_close: Option<f64>,
+    pub(crate) ordered_points: Vec<WidgetPoint>,
+    pub(crate) latest_price: Option<f64>,
+    pub(crate) price_change: Option<f64>,
+    pub(crate) price_change_percent: Option<f64>,
+    pub(crate) raw_min: Option<f64>,
+    pub(crate) raw_max: Option<f64>,
+    pub(crate) generation: Option<u64>,
+    pub(crate) revision: Option<u64>,
+}
+
+pub(crate) fn select_timeline_widget(store: &TuiStore, symbol: &Security) -> TimelineWidgetModel {
+    let key = store
+        .active_timeline_key()
+        .filter(|key| &key.symbol == symbol)
+        .or_else(|| store.timelines.keys().find(|key| &key.symbol == symbol));
+    select_timeline_widget_for_key(store, symbol, key)
+}
+
+pub(crate) fn select_timeline_widget_for_key(
+    store: &TuiStore,
+    symbol: &Security,
+    key: Option<&crate::TimelineDatasetKey>,
+) -> TimelineWidgetModel {
+    if crate::timeline_handoff_trace::enabled() {
+        tracing::info!(
+            target: "timeline_handoff",
+            stage = "active_key_lookup",
+            selected_symbol = %symbol.code,
+            active_key = ?store.active_timeline_key(),
+            row_key = ?key,
+            matching_keys = ?store.timelines.keys().filter(|key| &key.symbol == symbol).collect::<Vec<_>>(),
+            exact_lookup_hit = key.is_some_and(|key| store.timelines.contains_key(key)),
+            "TIMELINE_HANDOFF_ACTIVE_KEY"
+        );
+    }
+    let state = key.and_then(|key| store.timelines.get(key));
+    if crate::timeline_handoff_trace::refresh_enabled() {
+        tracing::info!(target: "timeline_refresh", stage = "PRESENTATION_STORE_READ", row_symbol = %symbol.code, resolved_key = ?key, lookup_hit = state.is_some(), "TIMELINE_REFRESH_TRACE");
+    }
+    if crate::timeline_handoff_trace::refresh_enabled() {
+        tracing::info!(target: "timeline_refresh", stage = "TIMELINE_STORE_STATE", row_index = tracing::field::Empty, symbol = %symbol.code, exact_key = ?key, generation = ?state.and_then(|value| value.last_generation), revision = ?state.and_then(|value| value.last_revision), point_count = state.and_then(|value| value.snapshot.as_ref()).map_or(0, |snapshot| snapshot.points.len()), latest_timestamp = ?state.and_then(|value| value.snapshot.as_ref()).and_then(|snapshot| snapshot.points.last()).map(|point| point.timestamp.as_str()), latest_price = ?state.and_then(|value| value.snapshot.as_ref()).and_then(|snapshot| snapshot.points.last()).map(|point| point.price), status = ?state.map(|value| value.status), "TIMELINE_REFRESH_TRACE");
+    }
+    match state.and_then(|state| {
+        state
+            .snapshot
+            .as_ref()
+            .filter(|snapshot| &snapshot.symbol == symbol)
+            .map(|snapshot| (snapshot, state.status))
+    }) {
+        Some((snapshot, status)) => {
+            let model = from_snapshot(snapshot, status);
+            if crate::timeline_handoff_trace::refresh_enabled() {
+                tracing::info!(target: "timeline_refresh", stage = "TIMELINE_WIDGET_STATE", row_index = tracing::field::Empty, symbol = %symbol.code, exact_key = ?key, status = ?model.status, generation = ?model.generation, revision = ?model.revision, point_count = model.ordered_points.len(), latest_timestamp = ?model.ordered_points.last().map(|point| point.timestamp.as_str()), latest_price = ?model.latest_price, "TIMELINE_REFRESH_TRACE");
+            }
+            model
+        }
+        None => {
+            let status = state.map_or(TimelineClientStatus::Unavailable, |state| state.status);
+            let (generation, revision) = state.map_or((None, None), |state| {
+                (state.last_generation, state.last_revision)
+            });
+            TimelineWidgetModel {
+                symbol: symbol.clone(),
+                display_name: symbol.code.clone(),
+                trading_date: None,
+                session_label: None,
+                session_minutes: 390,
+                status: map_status(status),
+                previous_close: None,
+                ordered_points: Vec::new(),
+                latest_price: None,
+                price_change: None,
+                price_change_percent: None,
+                raw_min: None,
+                raw_max: None,
+                generation,
+                revision,
+            }
+        }
+    }
+}
+
+fn from_snapshot(snapshot: &TimelineSnapshot, status: TimelineClientStatus) -> TimelineWidgetModel {
+    let ordered_points: Vec<WidgetPoint> = snapshot
+        .points
+        .iter()
+        .enumerate()
+        .map(|(fallback_index, point)| WidgetPoint {
+            timestamp: point.timestamp.clone(),
+            session_index: session_index_from_timestamp(&point.timestamp, &snapshot.session_open)
+                .or_else(|| u16::try_from(fallback_index).ok()),
+            price: point.price,
+            average_price: point.average_price,
+            volume: point.volume,
+            valid: point.price.is_finite(),
+        })
+        .collect();
+    let latest_price = ordered_points
+        .iter()
+        .rev()
+        .find(|point| point.valid)
+        .map(|point| point.price);
+    let (raw_min, raw_max) = ordered_points
+        .iter()
+        .filter(|point| point.valid)
+        .map(|point| point.price)
+        .fold((None, None), |(min, max), value| {
+            (
+                Some(min.map_or(value, |current: f64| current.min(value))),
+                Some(max.map_or(value, |current: f64| current.max(value))),
+            )
+        });
+    let price_change = snapshot
+        .previous_close
+        .filter(|value| value.is_finite())
+        .zip(latest_price)
+        .map(|(previous, latest)| latest - previous);
+    let price_change_percent = snapshot
+        .previous_close
+        .filter(|value| value.is_finite() && *value != 0.0)
+        .zip(price_change)
+        .map(|(previous, change)| change / previous * 100.0);
+    TimelineWidgetModel {
+        symbol: snapshot.symbol.clone(),
+        display_name: snapshot.display_name.clone(),
+        trading_date: Some(snapshot.trading_date.clone()),
+        session_label: Some("RTH".into()),
+        session_minutes: snapshot.session_minutes,
+        status: map_status(status),
+        previous_close: snapshot.previous_close,
+        ordered_points,
+        latest_price,
+        price_change,
+        price_change_percent,
+        raw_min,
+        raw_max,
+        generation: Some(snapshot.generation),
+        revision: Some(snapshot.revision),
+    }
+}
+
+fn session_index_from_timestamp(timestamp: &str, session_open: &str) -> Option<u16> {
+    let time = timestamp.get(11..16)?;
+    let (hour, minute) = time.split_once(':')?;
+    let (hour, minute) = (hour.parse::<u16>().ok()?, minute.parse::<u16>().ok()?);
+    let (open_hour, open_minute) = session_open.get(..5)?.split_once(':')?;
+    let open = open_hour.parse::<u16>().ok()? * 60 + open_minute.parse::<u16>().ok()?;
+    let current = hour * 60 + minute;
+    (current >= open).then_some(current - open)
+}
+fn map_status(status: TimelineClientStatus) -> TimelineWidgetStatus {
+    match status {
+        TimelineClientStatus::Idle => TimelineWidgetStatus::Unavailable,
+        TimelineClientStatus::Loading => TimelineWidgetStatus::Loading,
+        TimelineClientStatus::Ready => TimelineWidgetStatus::Ready,
+        TimelineClientStatus::ReadyEmpty => TimelineWidgetStatus::ReadyEmpty,
+        TimelineClientStatus::Stale => TimelineWidgetStatus::Stale,
+        TimelineClientStatus::Resyncing => TimelineWidgetStatus::Resyncing,
+        TimelineClientStatus::Unavailable => TimelineWidgetStatus::Unavailable,
+        TimelineClientStatus::Error => TimelineWidgetStatus::Error,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tui::data::{
+        TimelineKeySnapshotInput, TimelinePointInput, TimelineSnapshotInput, TimelineStatusInput,
+        TuiDataEvent,
+    };
+    use crate::{Market, TimelineDatasetKey, TimelineInterval, TimelineSessionScope};
+    fn input_for_date(
+        code: &str,
+        date: &str,
+        previous_close: Option<f64>,
+        prices: &[f64],
+    ) -> TimelineSnapshotInput {
+        let symbol = Security::new(Market::Us, code);
+        TimelineSnapshotInput {
+            key: TimelineDatasetKey {
+                symbol: symbol.clone(),
+                requested_trading_date: date.into(),
+                interval: TimelineInterval::OneMinute,
+                session_scope: TimelineSessionScope::Regular,
+            },
+            symbol,
+            display_name: "AAPL".into(),
+            trading_date: date.into(),
+            timezone: "America/New_York".into(),
+            session_open: "09:30:00".into(),
+            session_close: "16:00:00".into(),
+            session_minutes: 390,
+            previous_close,
+            points: prices
+                .iter()
+                .enumerate()
+                .map(|(i, price)| TimelinePointInput {
+                    timestamp: format!("{date} 09:{:02}:00", 30 + i),
+                    price: *price,
+                    average_price: None,
+                    volume: None,
+                    turnover: None,
+                })
+                .collect(),
+            status: TimelineStatusInput::Ready,
+            generation: 4,
+            revision: 9,
+        }
+    }
+    fn dispatch(store: &mut TuiStore, input: TimelineSnapshotInput) {
+        store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: input.key.clone(),
+                snapshot: input,
+            },
+        ));
+    }
+    #[test]
+    fn active_key_switch_selects_same_symbol_different_date_without_fallback() {
+        let symbol = Security::new(Market::Us, "AAPL");
+        let mut store = TuiStore::default();
+        let first = input_for_date("AAPL", "2026-07-28", Some(100.0), &[101.0]);
+        let second = input_for_date("AAPL", "2026-07-29", Some(200.0), &[202.0]);
+        dispatch(&mut store, first.clone());
+        dispatch(&mut store, second.clone());
+        store.set_active_timeline_key(first.key);
+        assert_eq!(
+            select_timeline_widget(&store, &symbol)
+                .trading_date
+                .as_deref(),
+            Some("2026-07-28")
+        );
+        store.set_active_timeline_key(second.key);
+        assert_eq!(
+            select_timeline_widget(&store, &symbol).latest_price,
+            Some(202.0)
+        );
+    }
+    #[test]
+    fn idle_is_not_reported_as_loading() {
+        let store = TuiStore::default();
+        let model = select_timeline_widget(&store, &Security::new(Market::Us, "AAPL"));
+        assert_eq!(model.status, TimelineWidgetStatus::Unavailable);
+    }
+
+    #[test]
+    fn four_symbols_resolve_independent_rows_without_active_key_mutation() {
+        let mut store = TuiStore::default();
+        for (code, price) in [
+            ("AAPL", 101.0),
+            ("NVDA", 202.0),
+            ("MSFT", 303.0),
+            ("AMD", 404.0),
+        ] {
+            dispatch(
+                &mut store,
+                input_for_date(code, "2026-07-28", Some(100.0), &[price]),
+            );
+        }
+        let active_before = store.active_timeline_key().cloned();
+        for (code, expected) in [
+            ("AAPL", 101.0),
+            ("NVDA", 202.0),
+            ("MSFT", 303.0),
+            ("AMD", 404.0),
+        ] {
+            let model = select_timeline_widget(&store, &Security::new(Market::Us, code));
+            assert_eq!(model.status, TimelineWidgetStatus::Ready);
+            assert_eq!(model.latest_price, Some(expected));
+        }
+        assert_eq!(store.active_timeline_key(), active_before.as_ref());
+    }
+}

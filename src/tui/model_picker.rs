@@ -8,8 +8,7 @@ use crate::WatchlistGroupsView;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GroupPickerItem {
     pub label: String,
-    pub group_name: Option<String>,
-    pub is_all: bool,
+    pub group_name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,13 +24,6 @@ pub fn build_group_picker(
     error: Option<&str>,
 ) -> GroupPickerState {
     let mut items = Vec::new();
-
-    // First item is always the TUI alias "All".
-    items.push(GroupPickerItem {
-        label: "All".to_string(),
-        group_name: None,
-        is_all: true,
-    });
 
     let metadata_warning = groups_view
         .filter(|view| !view.diagnostics.group_metadata_available)
@@ -51,8 +43,7 @@ pub fn build_group_picker(
             }
             items.push(GroupPickerItem {
                 label: format!("{} ({})", group.name, group.symbol_count),
-                group_name: Some(group.name.clone()),
-                is_all: false,
+                group_name: group.name.clone(),
             });
         }
     }

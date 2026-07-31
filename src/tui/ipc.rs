@@ -144,20 +144,18 @@ impl TuiIpcClient {
     pub fn start_live_quote_updates(
         &self,
         session_generation: u64,
-        mut quote_securities: Vec<Security>,
+        quote_securities: Vec<Security>,
         core_securities: Vec<Security>,
+        timeline_symbols: Option<Vec<Security>>,
     ) -> TuiLiveUpdates {
         let diag_path = std::env::var("MOO_BENCHMARK_DIAGNOSTIC_PATH").unwrap_or_default();
-        for security in core_securities {
-            if !quote_securities.contains(&security) {
-                quote_securities.push(security);
-            }
-        }
-        ipc_live::start_live_watchlist_updates(
+        ipc_live::start_live_watchlist_updates_with_timeline_and_independent(
             self.socket_path.clone(),
             self.codec,
             session_generation,
             quote_securities,
+            core_securities,
+            timeline_symbols,
             diag_path,
         )
     }
@@ -203,12 +201,20 @@ impl TuiIpcClient {
                     )
                     .await?
                 } else {
-                    match send_recv(&socket_path, &codec, build_watchlist_view_request()).await? {
-                        IpcResponse::WatchlistView { view, .. } => view,
-                        other => {
-                            return Err(format!("unexpected GetWatchlistView response: {other:?}"))
-                        }
-                    }
+                    return Ok(TuiMembershipResult {
+                        status,
+                        watchlist: crate::WatchlistView {
+                            source: crate::WatchlistSource::Empty,
+                            load_status: crate::WatchlistLoadStatus::Empty,
+                            groups: Vec::new(),
+                            total_symbols: 0,
+                            subscribed_count: 0,
+                            warnings: Vec::new(),
+                        },
+                        groups: None,
+                        groups_error: Some("No custom group selected".to_string()),
+                        requested_group: None,
+                    });
                 };
                 let (groups, groups_error) =
                     match Self::fetch_groups_inner(&socket_path, &codec).await {
@@ -244,7 +250,10 @@ impl TuiIpcClient {
                     IpcResponse::Status { status, .. } => status,
                     other => return Err(format!("unexpected GetStatus response: {other:?}")),
                 };
-                let watchlist_request = build_watchlist_request(group_name);
+                let Some(group_name) = group_name else {
+                    return Err("No custom group selected".to_string());
+                };
+                let watchlist_request = build_watchlist_request(Some(group_name));
                 let watchlist = match send_recv(&socket_path, &codec, watchlist_request).await? {
                     IpcResponse::WatchlistMarketDataViewResult { view, .. } => view,
                     other => {
@@ -289,11 +298,6 @@ pub fn default_socket_path() -> String {
 pub fn build_status_request() -> IpcRequest {
     IpcRequest::GetStatus {
         request_id: Some(1001),
-    }
-}
-pub fn build_watchlist_view_request() -> IpcRequest {
-    IpcRequest::GetWatchlistView {
-        request_id: Some(REQUEST_ID_WATCHLIST_VIEW),
     }
 }
 pub fn build_watchlist_request(group_name: Option<String>) -> IpcRequest {

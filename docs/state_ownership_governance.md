@@ -112,6 +112,7 @@ The executable governance test requires every production public type whose name 
 | `BenchmarkMembershipState` | TUI RS planner | TUI App main thread | Validation attempt | Membership generation replacement |
 | `BenchmarkRetryState` | TUI benchmark cache | TUI App main thread | Cache entry | Success/terminal error/backoff expiry |
 | `BenchmarkSeriesCache` | TUI App RS feature | TUI App main thread | Plan/session | Plan diff/generation/retry/drop |
+| `TraceWriterState` | TUI diagnostics | TUI main thread (TraceWriter) | TUI process; trace session | Reset per stdout write/flush interval; no business state |
 
 ## Enforced rules
 

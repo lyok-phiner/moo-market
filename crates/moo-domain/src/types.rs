@@ -152,6 +152,7 @@ pub struct GetTimelineResult {
     pub points: Vec<TimelinePointView>,
     pub update_time: Option<String>,
     pub freshness: Option<DataFreshness>,
+    pub session: Option<MarketSessionMetadata>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -285,19 +286,31 @@ pub enum TickDirection {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct MarketSessionMetadata {
+    pub market_date: String,
+    pub session_open: String,
+    pub session_close: String,
+    pub session_minutes: u16,
+    pub timezone: String,
+    pub previous_close: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TimelineView {
     pub symbol: Security,
     pub items: Vec<TimelinePointView>,
     pub freshness: Option<DataFreshness>,
     pub status: FeedDataStatus,
+    pub session: Option<MarketSessionMetadata>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub struct TimelinePointView {
     pub time: String,
     pub price: String,
     pub volume: Option<i64>,
     pub avg_price: Option<String>,
+    pub previous_close: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

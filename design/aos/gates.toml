@@ -1,0 +1,227 @@
+[[gates]]
+id = "gate.timeline.charter"
+kind = "gate"
+name = "Timeline Plugin Charter"
+owner = "Timeline Governance"
+status = "active"
+introduced_phase = "000A.3"
+specification = "spec.timeline.plugin-charter"
+validator = "test:timeline_plugin_conformance"
+scope = "plugin.timeline"
+required_for = ["plugin.timeline-acceptance"]
+
+[[gates]]
+id = "gate.timeline.behavior"
+kind = "gate"
+name = "Timeline Behavioral Specification"
+owner = "Timeline Governance"
+status = "active"
+introduced_phase = "000A.3"
+specification = "spec.timeline.behavior"
+validator = "test:timeline_plugin_conformance"
+scope = "plugin.timeline"
+required_for = ["plugin.timeline-acceptance"]
+
+[[gates]]
+id = "gate.timeline.authority"
+kind = "gate"
+name = "Timeline Authority Ownership"
+owner = "Timeline Governance"
+status = "active"
+introduced_phase = "000A.3"
+specification = "spec.timeline.behavior"
+validator = "test:timeline_architecture_governance"
+scope = "plugin.timeline"
+required_for = ["plugin.timeline-acceptance"]
+
+[[gates]]
+id = "gate.timeline.registry"
+kind = "gate"
+name = "Timeline Registry Completeness"
+owner = "Timeline Governance"
+status = "active"
+introduced_phase = "000A.3"
+specification = "spec.timeline.plugin-charter"
+validator = "test:timeline_plugin_conformance"
+scope = "plugin.timeline"
+required_for = ["plugin.timeline-acceptance"]
+
+[[gates]]
+id = "gate.timeline.scanner"
+kind = "gate"
+name = "Timeline Scanner Coverage"
+owner = "Timeline Governance"
+status = "active"
+introduced_phase = "000A.3"
+specification = "spec.timeline.plugin-charter"
+validator = "test:timeline_architecture_governance"
+scope = "plugin.timeline"
+required_for = ["plugin.timeline-acceptance"]
+
+[[gates]]
+id = "gate.timeline.baseline"
+kind = "gate"
+name = "Timeline Baseline Linkage"
+owner = "Timeline Governance"
+status = "active"
+introduced_phase = "000A.3"
+specification = "spec.timeline.plugin-charter"
+validator = "test:timeline_plugin_conformance"
+scope = "plugin.timeline"
+required_for = ["plugin.timeline-acceptance"]
+
+[[gates]]
+id = "gate.timeline.runtime"
+kind = "gate"
+name = "Timeline Runtime Isolation"
+owner = "Timeline Governance"
+status = "active"
+introduced_phase = "000A.3"
+specification = "spec.timeline.plugin-charter"
+validator = "test:timeline_architecture_governance"
+scope = "plugin.timeline"
+required_for = ["plugin.timeline-acceptance"]
+
+[[gates]]
+id = "gate.timeline.equivalence"
+kind = "gate"
+name = "Timeline Equivalence Evidence"
+owner = "Timeline Governance"
+status = "active"
+introduced_phase = "000A.3"
+specification = "spec.timeline.behavior"
+validator = "command:timeline-harnesses"
+scope = "plugin.timeline"
+required_for = ["plugin.timeline-acceptance"]
+
+[[gates]]
+id = "gate.aos.specification-integrity"
+kind = "gate"
+name = "AOS-G1 Specification Integrity"
+owner = "AOS Kernel"
+status = "active"
+introduced_phase = "000A.1"
+specification = "spec.aos.master"
+validator = "test:aos_kernel_schema"
+scope = "repository"
+required_for = ["kernel-acceptance"]
+
+[[gates]]
+id = "gate.aos.authority-integrity"
+kind = "gate"
+name = "AOS-G2 Authority Integrity"
+owner = "AOS Kernel"
+status = "active"
+introduced_phase = "000A.1"
+specification = "spec.aos.master"
+validator = "test:aos_kernel_schema"
+scope = "repository"
+required_for = ["kernel-acceptance"]
+
+[[gates]]
+id = "gate.aos.metadata-integrity"
+kind = "gate"
+name = "AOS-G3 Metadata Integrity"
+owner = "AOS Kernel"
+status = "active"
+introduced_phase = "000A.1"
+specification = "spec.aos.master"
+validator = "test:aos_kernel_schema"
+scope = "repository"
+required_for = ["kernel-acceptance"]
+
+[[gates]]
+id = "gate.aos.registry-integrity"
+kind = "gate"
+name = "AOS-G4 Registry Integrity"
+owner = "AOS Kernel"
+status = "active"
+introduced_phase = "000A.1"
+specification = "spec.aos.master"
+validator = "test:aos_kernel_schema"
+scope = "repository"
+required_for = ["kernel-acceptance"]
+
+[[gates]]
+id = "gate.aos.scanner-integrity"
+kind = "gate"
+name = "AOS-G5 Scanner Integrity"
+owner = "AOS Kernel"
+status = "active"
+introduced_phase = "000A.1"
+specification = "spec.aos.master"
+validator = "test:aos_kernel_schema"
+scope = "repository"
+required_for = ["kernel-acceptance"]
+
+[[gates]]
+id = "gate.aos.baseline-integrity"
+kind = "gate"
+name = "AOS-G6 Baseline Integrity"
+owner = "AOS Kernel"
+status = "proposed"
+introduced_phase = "000A.1"
+specification = "spec.aos.master"
+validator = "test:aos_kernel_schema"
+scope = "repository"
+required_for = ["000A.2"]
+
+[[gates]]
+id = "gate.aos.runtime-evidence"
+kind = "gate"
+name = "AOS-G7 Runtime Evidence"
+owner = "AOS Kernel"
+status = "proposed"
+introduced_phase = "000A.1"
+specification = "spec.aos.master"
+validator = "command:full-validation"
+scope = "repository"
+required_for = ["kernel-acceptance"]
+
+[[gates]]
+id = "gate.aos.equivalence-integrity"
+kind = "gate"
+name = "AOS-G8 Equivalence Integrity"
+owner = "AOS Kernel"
+status = "proposed"
+introduced_phase = "000A.1"
+specification = "spec.aos.master"
+validator = "command:timeline-harnesses"
+scope = "repository"
+required_for = ["000A.3"]
+
+[[gates]]
+id = "gate.aos.repository-validation"
+kind = "gate"
+name = "AOS-G9 Repository Validation"
+owner = "AOS Kernel"
+status = "active"
+introduced_phase = "000A.1"
+specification = "spec.aos.master"
+validator = "command:full-validation"
+scope = "repository"
+required_for = ["kernel-acceptance"]
+
+[[gates]]
+id = "gate.aos.worktree-safety"
+kind = "gate"
+name = "AOS-G10 Worktree Safety"
+owner = "AOS Kernel"
+status = "active"
+introduced_phase = "000A.1"
+specification = "spec.aos.master"
+validator = "test:aos_kernel_schema"
+scope = "repository"
+required_for = ["kernel-acceptance"]
+
+[[gates]]
+id = "gate.aos.acceptance-evidence"
+kind = "gate"
+name = "AOS-G11 Acceptance Evidence"
+owner = "AOS Kernel"
+status = "active"
+introduced_phase = "000A.1"
+specification = "spec.aos.master"
+validator = "report:000A.1"
+scope = "repository"
+required_for = ["kernel-acceptance"]

@@ -35,7 +35,13 @@ impl DaemonService {
         let quote = inner.snapshots.get(&security).cloned();
         let order_book_present = inner.order_books.contains_key(&security);
         let ticker_present = inner.ticker_cache.contains_key(&security);
-        let timeline_present = inner.timeline_cache.contains_key(&security);
+        let timeline_present = inner.timeline_repository.iter().any(|(key, dataset)| {
+            key.symbol == security
+                && matches!(
+                    dataset.acquisition_state,
+                    crate::TimelineAcquisitionState::Ready | crate::TimelineAcquisitionState::Empty
+                )
+        });
         let requested_security = security.clone();
         symbol_view(
             security,
@@ -83,6 +89,11 @@ impl DaemonService {
         refresh_cache_if_missing: bool,
     ) -> Result<SymbolView, MooError> {
         Self::ensure_supported_watch_security(&security)?;
+        tracing::info!(
+            symbol = %crate::api::helpers::format_symbol(&security),
+            feeds = ?feeds,
+            "TIMELINE_LIFECYCLE stage=TIMELINE_LEASE_REQUESTED"
+        );
         let (
             should_prepare_basic_quote,
             should_prepare_order_book,
@@ -168,6 +179,12 @@ impl DaemonService {
                     _ => None,
                 })
                 .collect();
+            tracing::info!(
+                symbol = %crate::api::helpers::format_symbol(&security),
+                existing_lease = !first_timeline_lease,
+                first_timeline_lease,
+                "TIMELINE_LIFECYCLE stage=TIMELINE_LEASE_ACQUIRED"
+            );
             (
                 basic_quote_requested(&feeds) && first_basic_quote_lease,
                 order_book_requested(&feeds) && first_order_book_lease,
@@ -178,6 +195,9 @@ impl DaemonService {
         };
         if should_prepare_basic_quote {
             self.ensure_basic_quote_opend_subscription(&security).await;
+        }
+        if should_prepare_timeline {
+            self.ensure_timeline_opend_subscription(&security).await;
         }
         if refresh_cache_if_missing && basic_quote_requested(&feeds) {
             self.refresh_basic_quote_cache_if_missing(&security).await;
@@ -201,17 +221,24 @@ impl DaemonService {
                     .await;
             }
         }
-        // Refresh timeline cache if Timeline feed is requested
-        if feeds.iter().any(|f| f == &MarketDataFeed::Timeline) {
+        // Refresh timeline cache only after the first Timeline subscription has
+        // been acknowledged by OpenD.
+        if feeds.iter().any(|f| f == &MarketDataFeed::Timeline)
+            && (!refresh_cache_if_missing || {
+                let inner = self.inner.lock().await;
+                inner.timeline_opend_subscribed.contains(&security)
+            })
+        {
+            tracing::info!(
+                symbol = %crate::api::helpers::format_symbol(&security),
+                "TIMELINE_LIFECYCLE stage=TIMELINE_CACHE_CHECK"
+            );
             self.refresh_timeline_cache_if_missing(&security).await;
         }
         // Subscribe for first-active Kline periods
         for period in should_prepare_kline_periods {
             self.ensure_kline_opend_subscription(&security, period)
                 .await;
-        }
-        if should_prepare_timeline {
-            self.ensure_timeline_opend_subscription(&security).await;
         }
         Ok(self.symbol_view(security).await)
     }

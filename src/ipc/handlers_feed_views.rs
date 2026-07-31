@@ -51,12 +51,64 @@ pub(super) async fn handle_feed_view_request(
             )
             .await
         }
-        IpcRequest::GetTimelineView { request_id, symbol } => {
+        IpcRequest::GetTimelineView { request_id, symbol }
+        | IpcRequest::GetTimelineSnapshot { request_id, symbol }
+        | IpcRequest::ResyncTimeline {
+            request_id, symbol, ..
+        } => {
+            let legacy = service.timeline_view(symbol).await;
+            let snapshot = crate::TimelineSnapshot {
+                symbol: legacy.symbol.clone(),
+                session: legacy.session.clone(),
+                points: legacy.items,
+                status: match legacy.status {
+                    crate::FeedDataStatus::Live => crate::TimelineStatus::Ready,
+                    crate::FeedDataStatus::SubscribedNoData => crate::TimelineStatus::Loading,
+                    crate::FeedDataStatus::Stale => crate::TimelineStatus::Stale,
+                    crate::FeedDataStatus::Failed => crate::TimelineStatus::Error,
+                    crate::FeedDataStatus::NotRequested | crate::FeedDataStatus::Subscribing => {
+                        crate::TimelineStatus::Loading
+                    }
+                },
+                generation: 0,
+                revision: 0,
+                requested_trading_date: legacy
+                    .session
+                    .as_ref()
+                    .map(|session| session.market_date.clone()),
+                source: Some(crate::TimelineDatasetSource::MemoryCache),
+                acquisition_state: Some(crate::TimelineAcquisitionState::Ready),
+            };
             send_response(
                 outbound,
-                IpcMessage::Response(IpcResponse::TimelineView {
+                IpcMessage::Response(IpcResponse::TimelineSnapshot {
                     request_id,
-                    view: service.timeline_view(symbol).await,
+                    snapshot,
+                }),
+            )
+            .await
+        }
+        IpcRequest::GetTimelineViewByKey { request_id, key }
+        | IpcRequest::GetTimelineSnapshotByKey { request_id, key }
+        | IpcRequest::ResyncTimelineByKey {
+            request_id, key, ..
+        } => {
+            let snapshot = service.timeline_snapshot_by_key(&key).await;
+            send_response(
+                outbound,
+                IpcMessage::Response(IpcResponse::TimelineSnapshot {
+                    request_id,
+                    snapshot: snapshot.unwrap_or_else(|| crate::TimelineSnapshot {
+                        symbol: key.symbol.clone(),
+                        session: None,
+                        points: Vec::new(),
+                        status: crate::TimelineStatus::Unavailable,
+                        generation: 0,
+                        revision: 0,
+                        requested_trading_date: Some(key.requested_trading_date.clone()),
+                        source: None,
+                        acquisition_state: Some(crate::TimelineAcquisitionState::Unavailable),
+                    }),
                 }),
             )
             .await

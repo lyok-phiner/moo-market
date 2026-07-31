@@ -211,6 +211,7 @@ impl DaemonQuoteClient for FakeQuoteClient {
                 points: Vec::new(),
                 update_time: None,
                 freshness: None,
+                session: None,
             })
         })
     }
@@ -316,7 +317,7 @@ async fn quote_push_is_broadcast_to_tui_subscriber() {
 #[test]
 fn launcher_passes_matching_socket_to_daemon_and_tui() {
     let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let script = repo.join("scripts/run-tui.sh");
+    let script = repo.join("scripts/run/run-tui.sh");
     let source = fs::read_to_string(script).expect("read script");
     assert!(source.contains("export MOO_IPC_SOCKET_PATH"));
     assert!(source.contains("\"$TUI_BIN\" --socket \"$MOO_IPC_SOCKET_PATH\""));

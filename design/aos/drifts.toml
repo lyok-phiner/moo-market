@@ -1,0 +1,33 @@
+[[drifts]]
+id = "drift.repository.dependencies.000A.2"
+fact_domain = "repository-dependency-graph"
+baseline = "baseline.repository.dependencies.historical-100"
+scanner = "scanner.repository.dependencies"
+repository_revision = "3bb343ff37d4e7bf7ca37de5d71d12e9f7d48fa8"
+observed_at = "000A.2"
+classification = "legacy-discovery"
+status = "classified"
+added = ["current executable dependency registry contains 25 edges while the historical phase record describes 27"]
+removed = []
+changed = ["current external dependency inventory is 29 entries; historical phase record is 24"]
+rationale = "The current repository facts are observed in the executable registry and are not being treated as a historical baseline mutation. Exact edge inventory is preserved in the current facts snapshot."
+approved_by = "Architecture Authority"
+approved_phase = "000A.6"
+resolution = "promoted to active current facts in 000A.5 after exact snapshot and registry reconciliation; historical baseline retained unchanged"
+
+[[drifts]]
+id = "drift.repository.modules.000A.2"
+fact_domain = "repository-module-inventory"
+baseline = "baseline.repository.modules.historical-100"
+scanner = "scanner.repository.modules"
+repository_revision = "3bb343ff37d4e7bf7ca37de5d71d12e9f7d48fa8"
+observed_at = "000A.2"
+classification = "legacy-discovery"
+status = "classified"
+added = ["src/daemon/service_client.rs", "src/daemon/service_market_data_candles.rs", "src/ipc/message.rs", "src/timeline_normalization.rs", "src/tui/ipc_live.rs"]
+removed = []
+changed = ["current scanner observes 15 oversized production modules; historical record describes 13 modules"]
+rationale = "The additional modules are current repository facts. Threshold remains 400 physical source lines and no module is removed or hidden."
+approved_by = "Architecture Authority"
+approved_phase = "000A.6"
+resolution = "promoted to active current facts in 000A.5 after ownership and modernization registry reconciliation; historical baseline retained unchanged"

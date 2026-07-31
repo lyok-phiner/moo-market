@@ -138,6 +138,34 @@ where
                             loop {
                                 match rx.recv().await {
                                     Ok(event) => {
+                                        match &event {
+                                            crate::IpcEvent::TimelineViewUpdated(view) => {
+                                                tracing::info!(
+                                                    symbol = %crate::api::helpers::format_symbol(&view.symbol),
+                                                    point_count = view.items.len(),
+                                                    "TIMELINE_IPC_TRACE stage=IPC_SEND"
+                                                );
+                                            }
+                                            crate::IpcEvent::TimelineSnapshotUpdated(snapshot)
+                                            | crate::IpcEvent::TimelineReplacement(snapshot) => {
+                                                tracing::info!(
+                                                    target: "timeline_evidence",
+                                                    symbol = %crate::api::helpers::format_symbol(&snapshot.symbol),
+                                                    point_count = snapshot.points.len(),
+                                                    status = ?snapshot.status,
+                                                    "TIMELINE_IPC_SEND_SNAPSHOT"
+                                                );
+                                            }
+                                            crate::IpcEvent::TimelineStatus(status) => {
+                                                tracing::info!(
+                                                    target: "timeline_evidence",
+                                                    symbol = %crate::api::helpers::format_symbol(&status.symbol),
+                                                    status = ?status.status,
+                                                    "TIMELINE_IPC_SEND_STATUS"
+                                                );
+                                            }
+                                            _ => {}
+                                        }
                                         if outbound.send(IpcMessage::Event(event)).await.is_err() {
                                             break;
                                         }

@@ -104,11 +104,12 @@ async fn expect_live_update(updates: &moo::tui::ipc::TuiLiveUpdates) -> TuiLiveU
 async fn live_session_reconnects_and_reensures_visible_basic_quote_leases() {
     let socket = temp_socket_path("reconnect");
     let listener = UnixListener::bind(&socket).expect("bind");
-    let updates = moo::tui::ipc_live::start_live_watchlist_updates(
+    let updates = moo::tui::ipc_live::start_live_watchlist_updates_with_timeline(
         socket.to_string_lossy().to_string(),
         JsonIpcCodec,
         1,
         vec![us_aapl()],
+        Some(us_aapl()),
         String::new(),
     );
 
@@ -125,7 +126,7 @@ async fn live_session_reconnects_and_reensures_visible_basic_quote_leases() {
     assert!(matches!(
         read_request(&mut first).await,
         IpcRequest::EnsureSymbolFeeds { symbol, feeds, .. }
-            if symbol == us_aapl() && feeds == vec![MarketDataFeed::BasicQuote, MarketDataFeed::Timeline]
+            if symbol == us_aapl() && feeds == vec![MarketDataFeed::BasicQuote]
     ));
     write_message(
         &mut first,
@@ -145,6 +146,19 @@ async fn live_session_reconnects_and_reensures_visible_basic_quote_leases() {
         expect_live_update(&updates).await,
         TuiLiveUpdate::Connected
     ));
+    write_message(
+        &mut first,
+        IpcMessage::Response(IpcResponse::TimelineStatus {
+            request_id: None,
+            status: moo::TimelineStatusUpdate {
+                symbol: us_aapl(),
+                status: moo::TimelineStatus::Ready,
+                generation: 1,
+                revision: Some(1),
+            },
+        }),
+    )
+    .await;
     drop(first);
     assert!(matches!(
         expect_live_update(&updates).await,
@@ -164,7 +178,7 @@ async fn live_session_reconnects_and_reensures_visible_basic_quote_leases() {
     assert!(matches!(
         read_request(&mut second).await,
         IpcRequest::EnsureSymbolFeeds { symbol, feeds, .. }
-            if symbol == us_aapl() && feeds == vec![MarketDataFeed::BasicQuote, MarketDataFeed::Timeline]
+            if symbol == us_aapl() && feeds == vec![MarketDataFeed::BasicQuote]
     ));
     write_message(
         &mut second,
@@ -182,6 +196,23 @@ async fn live_session_reconnects_and_reensures_visible_basic_quote_leases() {
             if view.quote.as_ref().unwrap().last_price.as_deref() == Some("102.000000")
     ));
     assert!(matches!(
+        read_request(&mut second).await,
+        IpcRequest::WatchTimeline { symbol, .. } if symbol == us_aapl()
+    ));
+    write_message(
+        &mut second,
+        IpcMessage::Response(IpcResponse::TimelineStatus {
+            request_id: None,
+            status: moo::TimelineStatusUpdate {
+                symbol: us_aapl(),
+                status: moo::TimelineStatus::Ready,
+                generation: 2,
+                revision: Some(1),
+            },
+        }),
+    )
+    .await;
+    assert!(matches!(
         expect_live_update(&updates).await,
         TuiLiveUpdate::Connected
     ));
@@ -194,11 +225,12 @@ async fn live_session_reconnects_and_reensures_visible_basic_quote_leases() {
 async fn live_session_ensures_each_visible_symbol_once_per_connection() {
     let socket = temp_socket_path("visible-symbols");
     let listener = UnixListener::bind(&socket).expect("bind");
-    let updates = moo::tui::ipc_live::start_live_watchlist_updates(
+    let updates = moo::tui::ipc_live::start_live_watchlist_updates_with_timeline(
         socket.to_string_lossy().to_string(),
         JsonIpcCodec,
         1,
         vec![us_aapl(), us_nvda()],
+        Some(us_aapl()),
         String::new(),
     );
 
@@ -224,6 +256,23 @@ async fn live_session_ensures_each_visible_symbol_once_per_connection() {
         }),
     )
     .await;
+    let timeline_first = read_request(&mut stream).await;
+    assert!(
+        matches!(timeline_first, IpcRequest::WatchTimeline { symbol, .. } if symbol == us_aapl())
+    );
+    write_message(
+        &mut stream,
+        IpcMessage::Response(IpcResponse::TimelineStatus {
+            request_id: None,
+            status: moo::TimelineStatusUpdate {
+                symbol: us_aapl(),
+                status: moo::TimelineStatus::Loading,
+                generation: 1,
+                revision: None,
+            },
+        }),
+    )
+    .await;
     let second = read_request(&mut stream).await;
     write_message(
         &mut stream,
@@ -239,10 +288,7 @@ async fn live_session_ensures_each_visible_symbol_once_per_connection() {
         .into_iter()
         .map(|request| match request {
             IpcRequest::EnsureSymbolFeeds { symbol, feeds, .. } => {
-                assert_eq!(
-                    feeds,
-                    vec![MarketDataFeed::BasicQuote, MarketDataFeed::Timeline]
-                );
+                assert_eq!(feeds, vec![MarketDataFeed::BasicQuote]);
                 symbol
             }
             other => panic!("unexpected request: {other:?}"),

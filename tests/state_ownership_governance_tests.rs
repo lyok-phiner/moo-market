@@ -174,7 +174,7 @@ fn every_cache_declares_owner_and_invalidation_policy() {
         "| `ticker_cache` |",
         "| `candles_cache` |",
         "| `KlineCache` |",
-        "| `timeline_cache` |",
+        "| `TimelineRepository` |",
         "| `CustomGroupCache` |",
         "| `GroupMembershipCacheEntry` |",
         "| `IndustryDetailCache` |",

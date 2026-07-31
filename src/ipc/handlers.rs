@@ -40,10 +40,19 @@ pub(crate) async fn handle_request(
         | IpcRequest::GetTickerView { .. }
         | IpcRequest::GetCandlesView { .. }
         | IpcRequest::GetTimelineView { .. }
+        | IpcRequest::GetTimelineSnapshot { .. }
+        | IpcRequest::ResyncTimeline { .. }
+        | IpcRequest::GetTimelineViewByKey { .. }
+        | IpcRequest::GetTimelineSnapshotByKey { .. }
+        | IpcRequest::ResyncTimelineByKey { .. }
         | IpcRequest::GetMarketDataView { .. }) => {
             handle_feed_view_request(outbound, service, request).await
         }
-        request @ (IpcRequest::EnsureSymbolFeeds { .. }
+        request @ (IpcRequest::WatchTimeline { .. }
+        | IpcRequest::UnwatchTimeline { .. }
+        | IpcRequest::WatchTimelineByKey { .. }
+        | IpcRequest::UnwatchTimelineByKey { .. }
+        | IpcRequest::EnsureSymbolFeeds { .. }
         | IpcRequest::ReleaseSymbolFeeds { .. }
         | IpcRequest::Subscribe { .. }
         | IpcRequest::Unsubscribe { .. }

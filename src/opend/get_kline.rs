@@ -36,25 +36,54 @@ pub async fn get_kline(
 ) -> Result<GetCandlesResult, MooError> {
     let kl_type = kline_period_to_kl_type(period)?;
     let request = build_get_kl_request(&security, kl_type, limit);
+    let request_bytes = request.encode_to_vec();
+    tracing::info!(
+        symbol = %crate::api::helpers::format_symbol(&security),
+        market = ?security.market,
+        kl_type,
+        rehab_type = DEFAULT_REHAB_TYPE,
+        req_num = limit,
+        protocol_id = QOT_GET_KL_PROTO_ID,
+        encoded_bytes = request_bytes.len(),
+        "PHASE016 stage=GETKL_REQUEST"
+    );
     let packet = requester
         .request(
             OpendRateLimitKey::QuoteGetCandles,
             QOT_GET_KL_PROTO_ID,
-            request.encode_to_vec(),
+            request_bytes,
         )
         .await?;
+    let response_bytes = packet.body.len();
     let response = proto::qot_get_kl::Response::decode(packet.body)
         .map_err(|err| MooError::ProtobufDecode(err.to_string()))?;
+    tracing::info!(
+        request_id = packet.serial_no,
+        return_code = response.ret_type,
+        return_message = ?response.ret_msg,
+        has_s2c = response.s2c.is_some(),
+        response_bytes,
+        "PHASE016 stage=GETKL_RESPONSE"
+    );
     if response.ret_type != proto::common::RetType::Succeed as i32 {
+        let message = format!(
+            "Qot_GetKL retType={} errCode={:?} retMsg={}",
+            response.ret_type,
+            response.err_code,
+            response.ret_msg.clone().unwrap_or_default()
+        );
+        if message.contains("Before calling") && message.contains("subscribe") {
+            return Err(MooError::subscription_required(
+                "Qot_GetKL",
+                "KL_1Min",
+                response.ret_type,
+                message,
+            ));
+        }
         return Err(MooError::opend_rejected(
             "Qot_GetKL",
             response.ret_type,
-            Some(format!(
-                "Qot_GetKL retType={} errCode={:?} retMsg={}",
-                response.ret_type,
-                response.err_code,
-                response.ret_msg.unwrap_or_default()
-            )),
+            Some(message),
         ));
     }
     let s2c = response
@@ -127,6 +156,7 @@ fn candles_result_from_proto(
     security: Security,
     period: KlinePeriod,
 ) -> Result<GetCandlesResult, MooError> {
+    let raw_bar_count = s2c.kl_list.len();
     let candles = s2c
         .kl_list
         .into_iter()
@@ -135,6 +165,13 @@ fn candles_result_from_proto(
                 .ok_or_else(|| MooError::UnexpectedResponse("Qot_GetKL malformed candle".into()))
         })
         .collect::<Result<Vec<_>, _>>()?;
+    tracing::info!(
+        raw_bar_count,
+        decoded_bar_count = candles.len(),
+        converted_point_count = candles.len(),
+        rejected_count = 0usize,
+        "PHASE016 stage=GETKL_DECODE"
+    );
     Ok(GetCandlesResult {
         security,
         period,

@@ -129,6 +129,7 @@ fn sample_timeline_view() -> TimelineView {
         items: Vec::<TimelinePointView>::new(),
         freshness: None,
         status: FeedDataStatus::NotRequested,
+        session: None,
     }
 }
 
@@ -672,6 +673,7 @@ fn ipc_event_json_roundtrip_timeline_view_updated() {
         items: vec![],
         freshness: None,
         status: FeedDataStatus::NotRequested,
+        session: None,
     };
     let event = IpcMessage::Event(IpcEvent::TimelineViewUpdated(view));
     let json = serde_json::to_string(&event).unwrap();

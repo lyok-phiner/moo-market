@@ -13,6 +13,17 @@ impl App {
             .and_then(|model| model.details.get(self.selected()))
             .map(|detail| detail.security.clone());
         let symbols = snapshot.ordered_symbols.clone();
+        self.active_custom_group_members = symbols.iter().cloned().collect();
+        tracing::info!(
+            target: "watchlist_source_trace",
+            stage = "active_members_refresh",
+            group = ?snapshot.group_name,
+            symbols = ?symbols
+                .iter()
+                .map(crate::api::helpers::format_symbol)
+                .collect::<Vec<_>>(),
+            "WATCHLIST_SOURCE_STAGE"
+        );
         let mut preserved_quote_count = 0usize;
         let mut new_quote_missing_count = 0usize;
         let mut removed_count = 0usize;
@@ -45,7 +56,17 @@ impl App {
                     details.push(pending_detail(security));
                 }
             }
-            row_symbols = rows.iter().map(|row| row.symbol.clone()).collect();
+            row_symbols = rows
+                .iter()
+                .map(|row| crate::api::helpers::format_symbol(&row.security))
+                .collect();
+            tracing::info!(
+                target: "watchlist_source_trace",
+                stage = "render_model_rows",
+                group = ?snapshot.group_name,
+                symbols = ?row_symbols,
+                "WATCHLIST_SOURCE_STAGE"
+            );
             model.membership_generation = Some(snapshot.generation);
             model.rows = rows;
             model.details = details;
@@ -59,7 +80,7 @@ impl App {
             model.empty_message = symbols.is_empty().then(|| "No symbols in Watchlist".into());
         }
         tracing::debug!(
-            watchlist_update_source = "membership_merge",
+            watchlist_update_source = "membership_replace_preserving_member_quotes",
             membership_generation = snapshot.generation,
             security_count = symbols.len(),
             preserved_quote_count,

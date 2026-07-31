@@ -51,6 +51,14 @@ pub enum MooError {
     UnsupportedCapability(&'static str),
 
     // Keep the established IPC/TUI text prefix while retaining structured rejection context.
+    #[error("subscription required for {operation}: {message}")]
+    SubscriptionRequired {
+        operation: &'static str,
+        subtype: &'static str,
+        ret_type: i32,
+        message: String,
+    },
+
     #[error("unexpected response: {message}")]
     OpenDRejected {
         operation: &'static str,
@@ -114,7 +122,9 @@ impl MooError {
             | Self::UnexpectedResponse(_)
             | Self::UnsupportedProtocolVersion(_) => ErrorClass::Protocol,
             Self::UnsupportedCapability(_) => ErrorClass::Capability,
-            Self::OpenDRejected { .. } => ErrorClass::OpenDRejection,
+            Self::SubscriptionRequired { .. } | Self::OpenDRejected { .. } => {
+                ErrorClass::OpenDRejection
+            }
             Self::PersistenceError(_) => ErrorClass::Persistence,
             Self::WatchlistInvalidGroupName
             | Self::WatchlistGroupNotFound(_)
@@ -126,6 +136,20 @@ impl MooError {
             | Self::WatchlistGroupNotConfigured => ErrorClass::Validation,
             Self::RateLimited(_) => ErrorClass::RateLimit,
             Self::Internal(_) | Self::ServiceNotProvided(_) => ErrorClass::Internal,
+        }
+    }
+
+    pub fn subscription_required(
+        operation: &'static str,
+        subtype: &'static str,
+        ret_type: i32,
+        message: impl Into<String>,
+    ) -> Self {
+        Self::SubscriptionRequired {
+            operation,
+            subtype,
+            ret_type,
+            message: message.into(),
         }
     }
 

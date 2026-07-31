@@ -1,6 +1,6 @@
 use moo_domain::{
-    KlinePeriod, Market, MarketDataFeed, Security, SubType, WatchlistGroupFilter,
-    WatchlistGroupName, WatchlistModifyOperation, WatchlistMoveDirection,
+    KlinePeriod, Market, MarketDataFeed, Security, SubType, TimelineDatasetKey,
+    WatchlistGroupFilter, WatchlistGroupName, WatchlistModifyOperation, WatchlistMoveDirection,
 };
 use serde::{Deserialize, Serialize};
 
@@ -52,6 +52,46 @@ pub enum IpcRequest {
     GetTimelineView {
         request_id: Option<u64>,
         symbol: Security,
+    },
+    WatchTimeline {
+        request_id: Option<u64>,
+        symbol: Security,
+    },
+    UnwatchTimeline {
+        request_id: Option<u64>,
+        symbol: Security,
+    },
+    GetTimelineSnapshot {
+        request_id: Option<u64>,
+        symbol: Security,
+    },
+    ResyncTimeline {
+        request_id: Option<u64>,
+        symbol: Security,
+        known_generation: Option<u64>,
+        known_revision: Option<u64>,
+    },
+    GetTimelineViewByKey {
+        request_id: Option<u64>,
+        key: TimelineDatasetKey,
+    },
+    GetTimelineSnapshotByKey {
+        request_id: Option<u64>,
+        key: TimelineDatasetKey,
+    },
+    WatchTimelineByKey {
+        request_id: Option<u64>,
+        key: TimelineDatasetKey,
+    },
+    UnwatchTimelineByKey {
+        request_id: Option<u64>,
+        key: TimelineDatasetKey,
+    },
+    ResyncTimelineByKey {
+        request_id: Option<u64>,
+        key: TimelineDatasetKey,
+        known_generation: Option<u64>,
+        known_revision: Option<u64>,
     },
     EnsureSymbolFeeds {
         request_id: Option<u64>,

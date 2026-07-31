@@ -96,7 +96,7 @@ impl App {
     }
 
     pub fn current_group_label(&self) -> &str {
-        self.current_group.as_deref().unwrap_or("All")
+        self.current_group.as_deref().unwrap_or("No custom groups")
     }
 
     pub fn visible_watchlist_focus(&self) -> crate::tui::model::VisibleWatchlistFocus {

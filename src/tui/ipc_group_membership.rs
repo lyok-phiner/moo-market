@@ -8,6 +8,12 @@ pub(super) async fn load_group(
 ) -> Result<WatchlistView, String> {
     let name = WatchlistGroupName::new(group.to_string())
         .map_err(|_| format!("invalid Watchlist group: {group}"))?;
+    tracing::info!(
+        target: "watchlist_source_trace",
+        stage = "request",
+        group = group,
+        "WATCHLIST_SOURCE_STAGE"
+    );
     match send_recv(
         socket,
         codec,
@@ -22,7 +28,20 @@ pub(super) async fn load_group(
             group_name,
             securities,
             ..
-        } => Ok(view(group_name.as_str(), securities)),
+        } => {
+            let symbols = securities
+                .iter()
+                .map(|item| crate::api::helpers::format_symbol(&item.security))
+                .collect::<Vec<_>>();
+            tracing::info!(
+                target: "watchlist_source_trace",
+                stage = "daemon_response",
+                group = group_name.as_str(),
+                symbols = ?symbols,
+                "WATCHLIST_SOURCE_STAGE"
+            );
+            Ok(view(group_name.as_str(), securities))
+        }
         crate::IpcResponse::WatchlistError { message, .. } => Err(message),
         other => Err(format!(
             "unexpected GetWatchlistSecurities response: {other:?}"

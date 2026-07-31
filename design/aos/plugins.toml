@@ -1,0 +1,17 @@
+[[plugins]]
+id = "plugin.timeline"
+kind = "plugin"
+name = "Timeline Governance"
+owner = "Architecture Authority"
+status = "accepted"
+introduced_phase = "000A.3"
+charter_specification = "spec.timeline.plugin-charter"
+behavioral_specifications = ["spec.timeline.behavior"]
+authorities = ["authority.timeline.historical-baseline"]
+registries = ["registry.repository.metadata", "registry.timeline.ownership"]
+scanners = ["scanner.timeline.constructor"]
+baselines = ["baseline.timeline.historical"]
+gates = ["gate.timeline.charter", "gate.timeline.behavior", "gate.timeline.authority", "gate.timeline.registry", "gate.timeline.scanner", "gate.timeline.baseline", "gate.timeline.runtime", "gate.timeline.equivalence"]
+runtime_scope = ["historical Timeline baseline normalization and aggregate projection"]
+excluded_scope = ["renderer geometry", "TUI Store filtering", "UpdateKL merge"]
+reference_plugin = false

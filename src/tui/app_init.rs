@@ -27,8 +27,6 @@ impl App {
         let (reorder_cmd_tx, reorder_rx) = crate::tui::reorder_worker::start_worker();
         let (stock_detail_tx, stock_detail_rx) = ::std::sync::mpsc::channel();
         let app_id = 0;
-        let chart_graphics = crate::tui::chart_graphics::state::GraphicsChartState::new();
-        let graphics_picker = chart_graphics.picker.clone();
         Self {
             client,
             show_status: false,
@@ -55,6 +53,9 @@ impl App {
             manual_add_input: None,
             manual_add_restore_focus: None,
             live_updates: None,
+            data_store: crate::tui::data::TuiStore::default(),
+            kitty_pixel_renderer: std::cell::RefCell::new(None),
+            active_custom_group_members: std::collections::HashSet::new(),
             live_event_diagnostics: LiveEventDiagnostics::default(),
             data_integrity: DataIntegrity::default(),
             price_flash: PriceFlashState::default(),
@@ -95,14 +96,6 @@ impl App {
             rs_benchmark_symbols: Vec::new(),
             selected_industry_code: None,
             rs_runtime: RSPipelineRuntime::new(),
-            intraday_store:
-                crate::tui::watchlist_charts::intraday_contract::IntradaySeriesStore::new(),
-            chart_graphics: std::cell::RefCell::new(chart_graphics),
-            graphics_runtime: std::cell::RefCell::new({
-                let mut runtime = crate::tui::chart_graphics::runtime::GraphicsRuntime::new();
-                runtime.set_picker(graphics_picker);
-                runtime
-            }),
             opend: OpenDLifecycle::new(),
             page: TuiPage::Dashboard,
             stock_detail: None,

@@ -1,0 +1,59 @@
+schema_version = 1
+name = "Architecture Knowledge Graph"
+source = "AOS Kernel"
+read_only = true
+execution_authority = "AOS Kernel"
+projection_phase = "000B"
+
+[node_types]
+values = ["plugin", "specification", "authority", "registry", "scanner", "baseline", "gate", "evidence", "runtime-component"]
+
+[edge_types]
+values = ["owns", "specified_by", "implemented_by", "validates", "governs", "derives_from", "verified_by", "produces", "consumes", "depends_on", "replaces", "conforms_to", "supports"]
+
+[validation]
+forbid_cycles = true
+require_plugin_connectivity = true
+require_specification_reachability = true
+require_baseline_provenance = true
+require_unique_authority_owner = true
+
+[[projection_rules]]
+source_field = "plugin.authorities"
+edge_type = "owns"
+
+[[projection_rules]]
+source_field = "plugin.registries"
+edge_type = "owns"
+
+[[projection_rules]]
+source_field = "plugin.scanners"
+edge_type = "owns"
+
+[[projection_rules]]
+source_field = "plugin.baselines"
+edge_type = "owns"
+
+[[projection_rules]]
+source_field = "plugin.gates"
+edge_type = "owns"
+
+[[projection_rules]]
+source_field = "authority.specification"
+edge_type = "specified_by"
+
+[[projection_rules]]
+source_field = "authority.implementation_paths"
+edge_type = "implemented_by"
+
+[[projection_rules]]
+source_field = "registry.scanner"
+edge_type = "validates"
+
+[[projection_rules]]
+source_field = "baseline.scanner"
+edge_type = "derives_from"
+
+[[projection_rules]]
+source_field = "gate.validator"
+edge_type = "verified_by"

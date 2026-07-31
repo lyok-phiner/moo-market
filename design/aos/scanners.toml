@@ -1,0 +1,59 @@
+[[scanners]]
+id = "scanner.timeline.constructor"
+kind = "scanner"
+name = "Timeline Constructor Scanner"
+owner = "Timeline Governance"
+status = "active"
+introduced_phase = "076E.1B.2"
+plugin = "plugin.timeline"
+implementation_path = "tests/support/repository_metadata.rs"
+fact_domain = "timeline-constructor"
+search_roots = ["src", "crates", "tests"]
+exclusions = ["target", "tests/fixtures"]
+output_order = "stable"
+validates_registries = ["registry.repository.metadata", "registry.timeline.ownership"]
+
+[[scanners]]
+id = "scanner.repository.dependencies"
+kind = "scanner"
+name = "Executable Dependency Registry Validator"
+owner = "AOS Kernel"
+status = "active"
+introduced_phase = "000A.1"
+plugin = ""
+implementation_path = "tests/architecture_dependency_governance_tests.rs"
+fact_domain = "repository-dependency-graph"
+search_roots = ["src", "crates", "Cargo.toml"]
+exclusions = ["target"]
+output_order = "stable"
+validates_registries = ["registry.repository.dependencies"]
+
+[[scanners]]
+id = "scanner.repository.modules"
+kind = "scanner"
+name = "Production Module Inventory Validator"
+owner = "AOS Kernel"
+status = "active"
+introduced_phase = "000A.1"
+plugin = ""
+implementation_path = "tests/architecture_refactoring_governance_tests.rs"
+fact_domain = "repository-module-inventory"
+search_roots = ["src"]
+exclusions = ["src/proto", "*_tests.rs", "tests.rs", "fixtures"]
+output_order = "stable"
+validates_registries = ["registry.repository.modules", "registry.repository.modernization"]
+
+[[scanners]]
+id = "scanner.repository.modernization"
+kind = "scanner"
+name = "Modernization Registry Validator"
+owner = "AOS Kernel"
+status = "active"
+introduced_phase = "000A.1"
+plugin = ""
+implementation_path = "tests/architecture_modernization_roadmap_tests.rs"
+fact_domain = "repository-module-inventory"
+search_roots = ["src", "docs/architecture_modularity_registry.toml"]
+exclusions = ["target"]
+output_order = "stable"
+validates_registries = ["registry.repository.modernization"]

@@ -249,6 +249,7 @@ impl DaemonQuoteClient for FakeQuoteClient {
                 points: Vec::new(),
                 update_time: None,
                 freshness: None,
+                session: None,
             })
         })
     }

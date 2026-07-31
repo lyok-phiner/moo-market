@@ -42,9 +42,47 @@ pub async fn request_history_kline(
     end_time: &str,
     max_count: i32,
 ) -> Result<GetHistoryKlineResult, MooError> {
+    request_history_kline_page(
+        requester, security, period, begin_time, end_time, max_count, None,
+    )
+    .await
+}
+
+/// Fetch one page of historical K-lines. The caller must continue with
+/// `next_req_key` until the server omits it.
+pub async fn request_history_kline_page(
+    requester: &OpendRequester,
+    security: &Security,
+    period: KlinePeriod,
+    begin_time: &str,
+    end_time: &str,
+    max_count: i32,
+    next_req_key: Option<Vec<u8>>,
+) -> Result<GetHistoryKlineResult, MooError> {
     let kl_type = kline_period_to_kl_type(period)?;
-    let request = build_request(security, kl_type, begin_time, end_time, max_count);
+    let request = build_request(
+        security,
+        kl_type,
+        begin_time,
+        end_time,
+        max_count,
+        next_req_key,
+    );
     let proto_id = qot_request_history_kl_proto_id();
+    tracing::info!(
+        target: "timeline_baseline",
+        stage = "history_request",
+        protocol_id = proto_id,
+        symbol = %crate::api::helpers::format_symbol(security),
+        kl_type,
+        begin_time,
+        end_time,
+        max_count,
+        extended_time = ?request.c2s.extended_time,
+        session = ?request.c2s.session,
+        has_page_key = request.c2s.next_req_key.is_some(),
+        "TIMELINE_BASELINE_STAGE"
+    );
 
     let packet = requester
         .request(
@@ -69,11 +107,23 @@ pub async fn request_history_kline(
         .s2c
         .ok_or_else(|| MooError::UnexpectedResponse("Qot_RequestHistoryKL missing s2c".into()))?;
 
+    let raw_count = s2c.kl_list.len();
     let candles: Vec<CandleView> = s2c
         .kl_list
         .into_iter()
         .filter_map(crate::opend::get_kline::candle_view_from_proto)
         .collect();
+    tracing::info!(
+        target: "timeline_baseline",
+        stage = "history_response",
+        symbol = %crate::api::helpers::format_symbol(security),
+        raw_count,
+        valid_count = candles.len(),
+        has_next_page = s2c.next_req_key.is_some(),
+        first_timestamp = ?candles.first().map(|value| &value.time),
+        last_timestamp = ?candles.last().map(|value| &value.time),
+        "TIMELINE_BASELINE_STAGE"
+    );
 
     let freshness = DataFreshness {
         last_update_ms: None,
@@ -97,6 +147,7 @@ fn build_request(
     begin_time: &str,
     end_time: &str,
     max_count: i32,
+    next_req_key: Option<Vec<u8>>,
 ) -> proto::qot_request_history_kl::Request {
     proto::qot_request_history_kl::Request {
         c2s: proto::qot_request_history_kl::C2s {
@@ -107,9 +158,9 @@ fn build_request(
             end_time: end_time.to_string(),
             max_ack_kl_num: if max_count > 0 { Some(max_count) } else { None },
             need_kl_fields_flag: None,
-            next_req_key: None,
-            extended_time: None,
-            session: None,
+            next_req_key,
+            extended_time: Some(false),
+            session: Some(proto::common::Session::Rth as i32),
             header: None,
         },
     }
@@ -138,7 +189,14 @@ mod tests {
     #[test]
     fn build_request_contains_security_and_period() {
         let sec = test_security();
-        let req = build_request(&sec, 1, "2024-01-01 09:30:00", "2024-01-01 16:00:00", 100);
+        let req = build_request(
+            &sec,
+            1,
+            "2024-01-01 09:30:00",
+            "2024-01-01 16:00:00",
+            100,
+            None,
+        );
         let c2s = req.c2s;
         assert_eq!(c2s.kl_type, 1);
         assert_eq!(c2s.begin_time, "2024-01-01 09:30:00");
@@ -150,7 +208,7 @@ mod tests {
     #[test]
     fn build_request_zero_max_count_omits_field() {
         let sec = test_security();
-        let req = build_request(&sec, 2, "2024-01-01", "2024-01-02", 0);
+        let req = build_request(&sec, 2, "2024-01-01", "2024-01-02", 0, None);
         let c2s = req.c2s;
         assert_eq!(c2s.max_ack_kl_num, None);
     }
@@ -158,7 +216,7 @@ mod tests {
     #[test]
     fn build_request_rehab_type_is_none() {
         let sec = test_security();
-        let req = build_request(&sec, 3, "2024-01-01", "2024-01-02", 50);
+        let req = build_request(&sec, 3, "2024-01-01", "2024-01-02", 50, None);
         let c2s = req.c2s;
         assert_eq!(c2s.rehab_type, crate::opend::get_kline::DEFAULT_REHAB_TYPE);
     }

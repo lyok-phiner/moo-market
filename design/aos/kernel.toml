@@ -1,0 +1,14 @@
+schema_version = 1
+aos_specification = "spec.aos.master"
+
+[files]
+plugins = "design/aos/plugins.toml"
+specifications = "design/aos/specifications.toml"
+authorities = "design/aos/authorities.toml"
+registries = "design/aos/registries.toml"
+scanners = "design/aos/scanners.toml"
+baselines = "design/aos/baselines.toml"
+gates = "design/aos/gates.toml"
+drifts = "design/aos/drifts.toml"
+acceptance = "design/aos/acceptance.toml"
+akg = "design/aos/akg.toml"

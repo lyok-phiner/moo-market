@@ -1,20 +1,18 @@
 use ratatui::{
     layout::Constraint,
-    text::{Line, Span},
     widgets::{Cell, Row, Table},
     Frame,
 };
 
-use crate::tui::etf_market::RankDirection;
 use crate::tui::model::MainPanelFocus;
-use crate::tui::theme::{BorderRole, SelectionRole, StatusRole, TextRole};
+use crate::tui::presentation::list_row::MarketListRow;
+use crate::tui::presentation::selection::MARKER_WIDTH;
+use crate::tui::theme::{BorderRole, StatusRole, TextRole};
 use crate::tui::{
     app::App,
     components::{panel_block, table_header},
     formatter::format_signed_percent,
 };
-
-use super::render_helpers::{format_selection_marker, SELECTION_MARKER_WIDTH};
 
 pub(super) fn render_etf_market_panel(
     frame: &mut Frame<'_>,
@@ -51,7 +49,6 @@ pub(super) fn render_etf_market_panel(
         return;
     }
     let title = format!("ETF Benchmark ({total_etf})");
-    let now = std::time::Instant::now();
     let block = panel_block(
         app.theme(),
         etf_title(title, focused, true),
@@ -79,54 +76,23 @@ pub(super) fn render_etf_market_panel(
     let selected = state.selected_index_for_len(rows.len());
     let table_rows = rows.iter().take(visible).enumerate().map(|(index, entry)| {
         let change_percent = format_signed_percent(entry.change_rate_f64);
-        let selected_and_focused = focused && selected == Some(index);
         let row_style = ratatui::style::Style::default();
-        Row::new(vec![
-            Cell::from(format_selection_marker(selected_and_focused))
-                .style(app.theme().selection_style(SelectionRole::Marker)),
-            Cell::from(etf_symbol_line(
-                app,
-                entry.symbol.as_str(),
-                state.active_rank_movement_for(&entry.security, now),
-            ))
-            .style(app.theme().text_style(TextRole::Symbol)),
-            Cell::from(change_percent).style(app.theme().change_style(Some(entry.change_rate_f64))),
-        ])
-        .style(row_style)
+        let line = MarketListRow {
+            selected: selected == Some(index),
+            focused,
+            symbol: entry.symbol.as_str(),
+            last_price: None,
+            change_text: Some(Box::leak(change_percent.into_boxed_str())),
+            flash_direction: None,
+        }
+        .line(app.theme());
+        Row::new(vec![Cell::from(line)]).style(row_style)
     });
     let header = table_header(app.theme(), ["", "Sym", "Chg%"]);
     frame.render_widget(
-        Table::new(
-            table_rows,
-            [
-                Constraint::Length(SELECTION_MARKER_WIDTH as u16),
-                Constraint::Min(10),
-                Constraint::Length(10),
-            ],
-        )
-        .header(header),
+        Table::new(table_rows, [Constraint::Min(MARKER_WIDTH as u16 + 10)]).header(header),
         inner,
     );
-}
-
-fn etf_symbol_line<'a>(
-    app: &'a App,
-    symbol: &'a str,
-    rank_movement: Option<(RankDirection, i32)>,
-) -> Line<'a> {
-    let mut spans = vec![Span::raw(symbol.to_string())];
-    if let Some((direction, movement)) = rank_movement {
-        let role = match direction {
-            RankDirection::Up => StatusRole::Positive,
-            RankDirection::Down => StatusRole::Negative,
-        };
-        spans.push(Span::raw(" "));
-        spans.push(Span::styled(
-            format!("{} {:+}", direction.indicator(), movement),
-            app.theme().status_style(role),
-        ));
-    }
-    Line::from(spans)
 }
 
 fn etf_title(base: impl Into<String>, focused: bool, rows_available: bool) -> String {
@@ -147,7 +113,7 @@ mod tests {
             .split("#[cfg(test)]")
             .next()
             .unwrap();
-        assert!(source.contains("active_rank_movement_for(&entry.security, now)"));
+        assert!(!source.contains("active_rank_movement_for"));
 
         assert!(!source.contains("Unchanged"));
         assert!(!source.contains("movement.indicator"));

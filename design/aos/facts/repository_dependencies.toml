@@ -1,0 +1,111 @@
+schema_version = 1
+fact_domain = "repository-dependency-graph"
+scanner = "scanner.repository.dependencies"
+repository_revision = "3bb343ff37d4e7bf7ca37de5d71d12e9f7d48fa8"
+generated_phase = "000A.2"
+
+[facts]
+dependency_edges = 25
+allowed_cross_layer_edges = 1
+known_cycles = 0
+external_dependencies = 29
+
+[[edges]]
+from = "api_types"
+to = "foundation"
+
+[[edges]]
+from = "bin"
+to = "config"
+
+[[edges]]
+from = "bin"
+to = "daemon"
+
+[[edges]]
+from = "bin"
+to = "ipc_session"
+
+[[edges]]
+from = "bin"
+to = "tui_application"
+
+[[edges]]
+from = "client"
+to = "opend"
+
+[[edges]]
+from = "config"
+to = "api_types"
+
+[[edges]]
+from = "daemon"
+to = "api_types"
+
+[[edges]]
+from = "daemon"
+to = "client"
+
+[[edges]]
+from = "daemon"
+to = "config"
+
+[[edges]]
+from = "daemon"
+to = "opend"
+
+[[edges]]
+from = "ipc_contract"
+to = "api_types"
+
+[[edges]]
+from = "ipc_session"
+to = "daemon"
+
+[[edges]]
+from = "ipc_session"
+to = "ipc_contract"
+
+[[edges]]
+from = "opend"
+to = "api_types"
+
+[[edges]]
+from = "opend"
+to = "config"
+
+[[edges]]
+from = "opend"
+to = "proto"
+
+[[edges]]
+from = "opend"
+to = "transport"
+
+[[edges]]
+from = "renderers"
+to = "tui_application"
+
+[[edges]]
+from = "transport"
+to = "config"
+
+[[edges]]
+from = "transport"
+to = "foundation"
+
+[[edges]]
+from = "transport"
+to = "proto"
+
+[[edges]]
+from = "tui_application"
+to = "client"
+
+[[edges]]
+from = "tui_application"
+to = "ipc_contract"
+
+[[edges]]
+from = "tui_feature_domain"
+to = "api_types"

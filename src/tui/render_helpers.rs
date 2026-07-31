@@ -5,18 +5,7 @@ use crate::tui::status_arbitration::UiMessageSeverity;
 
 use crate::tui::app::App;
 
-pub(crate) const SELECTION_MARKER_WIDTH: usize = 2;
-pub(crate) const SELECTED_PREFIX: &str = "● ";
-pub(crate) const UNSELECTED_PREFIX: &str = "  ";
-
-pub(crate) fn format_selection_marker(selected: bool) -> &'static str {
-    if selected {
-        SELECTED_PREFIX
-    } else {
-        UNSELECTED_PREFIX
-    }
-}
-
+#[allow(dead_code)]
 pub(super) fn render_picker_text(app: &App) -> String {
     let mut text = String::new();
     if let Some(picker) = app.picker_state() {
@@ -36,6 +25,7 @@ pub(super) fn render_picker_text(app: &App) -> String {
 }
 /// Render the fixed bottom status bar.
 /// Always returns a styled line; never `None`.
+#[allow(dead_code)]
 pub(super) fn render_bottom_status_bar(app: &App) -> Line<'static> {
     let now = std::time::Instant::now();
     let style = app.theme();
@@ -54,6 +44,7 @@ pub(super) fn render_bottom_status_bar(app: &App) -> Line<'static> {
         style.status_style(StatusRole::Pending),
     ))
 }
+#[allow(dead_code)]
 pub(super) fn render_expanded_diagnostics_text(
     app: &App,
     model: &crate::tui::model::LoadedViewModel,
@@ -119,6 +110,7 @@ pub(super) fn render_expanded_diagnostics_text(
     }
     text
 }
+#[allow(dead_code)]
 pub(super) fn render_help_text() -> String {
     vec![
         "===== moo-tui Help / Controls =====".to_string(),

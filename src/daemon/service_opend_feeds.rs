@@ -8,84 +8,116 @@ use crate::{
     MooError,
 };
 
-use super::{service_drainers, DaemonService};
+use super::{
+    service_core::{SubscriptionLifecycleKey, SubscriptionReadiness, SubscriptionRecord},
+    service_drainers, DaemonService,
+};
 
 impl DaemonService {
-    pub(super) async fn ensure_order_book_opend_subscription(&self, security: &Security) {
-        {
-            let inner = self.inner.lock().await;
-            if inner.order_book_opend_subscribed.contains(security) {
-                return;
+    async fn ensure_subscription_ready(&self, security: &Security, sub_type: SubType) -> bool {
+        let generation = self.client.connection_generation().await.unwrap_or(0);
+        let key = SubscriptionLifecycleKey {
+            security: security.clone(),
+            sub_type,
+            generation,
+        };
+        let (mut readiness, start_attempt) = {
+            let mut inner = self.inner.lock().await;
+            if let Some(record) = inner.subscription_records.get(&key) {
+                if record.state == SubscriptionReadiness::Active {
+                    return true;
+                }
+                (record.readiness.subscribe(), !record.in_flight)
+            } else {
+                let (sender, readiness) =
+                    tokio::sync::watch::channel(SubscriptionReadiness::Requested);
+                inner.subscription_records.insert(
+                    key.clone(),
+                    SubscriptionRecord {
+                        state: SubscriptionReadiness::Requested,
+                        in_flight: true,
+                        readiness: sender,
+                    },
+                );
+                (readiness, true)
+            }
+        };
+        if !start_attempt {
+            loop {
+                if *readiness.borrow() == SubscriptionReadiness::Active {
+                    return true;
+                }
+                if *readiness.borrow() == SubscriptionReadiness::Failed
+                    || readiness.changed().await.is_err()
+                {
+                    return false;
+                }
             }
         }
-        match self
+
+        let result = self
             .client
-            .subscribe(vec![security.clone()], vec![SubType::OrderBook])
+            .subscribe(vec![security.clone()], vec![sub_type])
+            .await;
+        let success = result.is_ok();
+        let sender = {
+            let mut inner = self.inner.lock().await;
+            if let Some(record) = inner.subscription_records.get_mut(&key) {
+                record.in_flight = false;
+                record.state = if success {
+                    SubscriptionReadiness::Active
+                } else {
+                    SubscriptionReadiness::Failed
+                };
+                let sender = record.readiness.clone();
+                let state = record.state;
+                let _ = sender.send(state);
+                Some(sender)
+            } else {
+                None
+            }
+        };
+        drop(sender);
+        if success {
+            self.inner.lock().await.stats.opend_subscribe_requests += 1;
+        }
+        if let Err(err) = result {
+            tracing::warn!(?security, ?sub_type, error = %err, "OpenD subscription failed");
+        }
+        success
+    }
+
+    pub(super) async fn ensure_order_book_opend_subscription(&self, security: &Security) {
+        if self
+            .ensure_subscription_ready(security, SubType::OrderBook)
             .await
         {
-            Ok(()) => {
-                let mut inner = self.inner.lock().await;
-                inner.order_book_opend_subscribed.insert(security.clone());
-                inner.order_book_subscribe_failed.remove(security);
-                inner.stats.opend_subscribe_requests += 1;
-            }
-            Err(err) => {
-                self.inner
-                    .lock()
-                    .await
-                    .order_book_subscribe_failed
-                    .insert(security.clone());
-                tracing::warn!(
-                    ?security,
-                    error = %err,
-                    "OrderBook OpenD subscribe failed during EnsureSymbolFeeds"
-                );
-            }
+            let mut inner = self.inner.lock().await;
+            inner.order_book_opend_subscribed.insert(security.clone());
+            inner.order_book_subscribe_failed.remove(security);
+        } else {
+            self.inner
+                .lock()
+                .await
+                .order_book_subscribe_failed
+                .insert(security.clone());
         }
     }
 
     pub(super) async fn ensure_basic_quote_opend_subscription(&self, security: &Security) {
-        {
-            let inner = self.inner.lock().await;
-            if inner.basic_quote_opend_subscribed.contains(security) {
-                tracing::debug!(
-                    symbol = %crate::api::helpers::format_symbol(security),
-                    "BasicQuote OpenD subscription already effective"
-                );
-                return;
-            }
-        }
-        tracing::debug!(
-            symbol = %crate::api::helpers::format_symbol(security),
-            "BasicQuote OpenD subscribe requested"
-        );
-        match self
-            .client
-            .subscribe(vec![security.clone()], vec![SubType::Basic])
+        if self
+            .ensure_subscription_ready(security, SubType::Basic)
             .await
         {
-            Ok(()) => {
-                let mut inner = self.inner.lock().await;
-                inner.basic_quote_opend_subscribed.insert(security.clone());
-                inner.basic_quote_subscribe_failed.remove(security);
-                inner.stats.opend_subscribe_requests += 1;
-                tracing::debug!(
-                    symbol = %crate::api::helpers::format_symbol(security),
-                    "BasicQuote OpenD subscribe accepted"
-                );
-            }
-            Err(err) => {
-                self.inner
-                    .lock()
-                    .await
-                    .basic_quote_subscribe_failed
-                    .insert(security.clone());
-                tracing::warn!(
-                    ?security,
-                    error = %err,
-                    "BasicQuote OpenD subscribe failed during EnsureSymbolFeeds"
-                );
-            }
+            let mut inner = self.inner.lock().await;
+            inner.basic_quote_opend_subscribed.insert(security.clone());
+            inner.basic_quote_subscribe_failed.remove(security);
+        } else {
+            self.inner
+                .lock()
+                .await
+                .basic_quote_subscribe_failed
+                .insert(security.clone());
         }
     }
 
@@ -176,35 +208,19 @@ impl DaemonService {
     }
 
     pub(super) async fn ensure_ticker_opend_subscription(&self, security: &Security) {
-        {
-            let inner = self.inner.lock().await;
-            if inner.ticker_opend_subscribed.contains(security) {
-                return;
-            }
-        }
-        match self
-            .client
-            .subscribe(vec![security.clone()], vec![SubType::Ticker])
+        if self
+            .ensure_subscription_ready(security, SubType::Ticker)
             .await
         {
-            Ok(()) => {
-                let mut inner = self.inner.lock().await;
-                inner.ticker_opend_subscribed.insert(security.clone());
-                inner.ticker_subscribe_failed.remove(security);
-                inner.stats.opend_subscribe_requests += 1;
-            }
-            Err(err) => {
-                self.inner
-                    .lock()
-                    .await
-                    .ticker_subscribe_failed
-                    .insert(security.clone());
-                tracing::warn!(
-                    ?security,
-                    error = %err,
-                    "Ticker OpenD subscribe failed during EnsureSymbolFeeds"
-                );
-            }
+            let mut inner = self.inner.lock().await;
+            inner.ticker_opend_subscribed.insert(security.clone());
+            inner.ticker_subscribe_failed.remove(security);
+        } else {
+            self.inner
+                .lock()
+                .await
+                .ticker_subscribe_failed
+                .insert(security.clone());
         }
     }
 
@@ -214,65 +230,32 @@ impl DaemonService {
         period: KlinePeriod,
     ) {
         let key = (security.clone(), period);
-        {
-            let inner = self.inner.lock().await;
-            if inner.kline_opend_subscribed.contains(&key) {
-                return;
-            }
-        }
-        match self
-            .client
-            .subscribe(vec![security.clone()], vec![SubType::Kline(period)])
+        if self
+            .ensure_subscription_ready(security, SubType::Kline(period))
             .await
         {
-            Ok(()) => {
-                let mut inner = self.inner.lock().await;
-                inner.kline_opend_subscribed.insert(key.clone());
-                inner.kline_subscribe_failed.remove(&key);
-                inner.stats.opend_subscribe_requests += 1;
-            }
-            Err(err) => {
-                self.inner.lock().await.kline_subscribe_failed.insert(key);
-                tracing::warn!(
-                    ?security,
-                    ?period,
-                    error = %err,
-                    "Kline OpenD subscribe failed during EnsureSymbolFeeds"
-                );
-            }
+            let mut inner = self.inner.lock().await;
+            inner.kline_opend_subscribed.insert(key.clone());
+            inner.kline_subscribe_failed.remove(&key);
+        } else {
+            self.inner.lock().await.kline_subscribe_failed.insert(key);
         }
     }
 
     pub(super) async fn ensure_timeline_opend_subscription(&self, security: &Security) {
-        {
-            let inner = self.inner.lock().await;
-            if inner.timeline_opend_subscribed.contains(security) {
-                return;
-            }
-        }
-        match self
-            .client
-            .subscribe(vec![security.clone()], vec![SubType::Timeline])
+        if self
+            .ensure_subscription_ready(security, SubType::Timeline)
             .await
         {
-            Ok(()) => {
-                let mut inner = self.inner.lock().await;
-                inner.timeline_opend_subscribed.insert(security.clone());
-                inner.timeline_subscribe_failed.remove(security);
-                inner.stats.opend_subscribe_requests += 1;
-            }
-            Err(err) => {
-                self.inner
-                    .lock()
-                    .await
-                    .timeline_subscribe_failed
-                    .insert(security.clone());
-                tracing::warn!(
-                    ?security,
-                    error = %err,
-                    "Timeline OpenD subscribe failed during EnsureSymbolFeeds"
-                );
-            }
+            let mut inner = self.inner.lock().await;
+            inner.timeline_opend_subscribed.insert(security.clone());
+            inner.timeline_subscribe_failed.remove(security);
+        } else {
+            self.inner
+                .lock()
+                .await
+                .timeline_subscribe_failed
+                .insert(security.clone());
         }
     }
 

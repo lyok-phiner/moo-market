@@ -28,6 +28,8 @@ mod service_market_data;
 mod service_market_data_candles;
 #[path = "service_market_data_quote.rs"]
 mod service_market_data_quote;
+#[path = "service_market_data_timeline.rs"]
+mod service_market_data_timeline;
 #[path = "service_opend_feeds.rs"]
 mod service_opend_feeds;
 #[path = "service_persistence.rs"]

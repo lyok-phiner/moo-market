@@ -39,6 +39,9 @@ async fn send_subscription_request(
     sub_types: Vec<SubType>,
     is_sub_or_unsub: bool,
 ) -> Result<(), MooError> {
+    let is_timeline = sub_types
+        .iter()
+        .any(|sub_type| matches!(sub_type, SubType::Timeline));
     let request = proto::qot_sub::Request {
         c2s: proto::qot_sub::C2s {
             security_list: securities.iter().map(to_proto_security).collect(),
@@ -49,21 +52,36 @@ async fn send_subscription_request(
             is_first_push: Some(true),
             is_unsub_all: None,
             is_sub_order_book_detail: None,
-            extended_time: None,
-            session: None,
+            extended_time: is_timeline.then_some(false),
+            session: is_timeline.then_some(proto::common::Session::Rth as i32),
             header: None,
         },
     };
 
+    let encoded = request.encode_to_vec();
+    tracing::info!(
+        symbol_count = securities.len(),
+        symbols = ?securities.iter().map(crate::api::helpers::format_symbol).collect::<Vec<_>>(),
+        subtypes = ?sub_types.iter().map(sub_type_to_i32).collect::<Vec<_>>(),
+        is_sub_or_unsub,
+        is_reg_or_reg_push = is_sub_or_unsub,
+        is_reg_or_reg_push_present = request.c2s.is_reg_or_un_reg_push.is_some(),
+        is_first_push_present = request.c2s.is_first_push.is_some(),
+        extended_time = ?request.c2s.extended_time,
+        session = ?request.c2s.session,
+        "PHASE016 stage=SUBSCRIBE_BEGIN"
+    );
     let packet = requester
-        .request(
-            OpendRateLimitKey::QuoteSub,
-            QOT_SUB_PROTO_ID,
-            request.encode_to_vec(),
-        )
+        .request(OpendRateLimitKey::QuoteSub, QOT_SUB_PROTO_ID, encoded)
         .await?;
     let response = proto::qot_sub::Response::decode(packet.body)
         .map_err(|err| MooError::ProtobufDecode(err.to_string()))?;
+    tracing::info!(
+        request_id = packet.serial_no,
+        return_code = response.ret_type,
+        error_message = ?response.ret_msg,
+        "PHASE016 stage=SUBSCRIBE_END"
+    );
     if response.ret_type != proto::common::RetType::Succeed as i32 {
         return Err(MooError::opend_rejected(
             "Qot_Sub",
@@ -326,20 +344,40 @@ pub fn decode_timeline_push(
         .s2c
         .ok_or_else(|| MooError::UnexpectedResponse("Qot_UpdateRT missing s2c".into()))?;
     let security = crate::opend::market_state::from_proto_security(s2c.security);
+    let previous_close = s2c
+        .rt_list
+        .iter()
+        .find_map(|point| point.last_close_price.filter(|p| p.is_finite()))
+        .map(|p| format!("{p:.6}"));
+    let raw_count = s2c.rt_list.len();
     let points: Vec<TimelinePointView> = s2c
         .rt_list
         .into_iter()
-        .filter_map(timeline_point_from_proto)
+        .filter_map(|point| timeline_point_from_proto(point, previous_close.clone()))
         .collect();
+    tracing::info!(
+        target: "timeline_pipeline",
+        stage = "push_decode",
+        symbol = %crate::api::helpers::format_symbol(&security),
+        raw_count,
+        decoded_count = points.len(),
+        dropped_count = raw_count.saturating_sub(points.len()),
+        "TIMELINE_PIPELINE_STAGE"
+    );
+    let session = crate::opend::get_timeline::session_metadata_from_points(&points, &security);
     Ok(GetTimelineResult {
         security,
         points,
         update_time: s2c.name.filter(|n| !n.is_empty()),
         freshness: None,
+        session,
     })
 }
 
-fn timeline_point_from_proto(ts: proto::qot_common::TimeShare) -> Option<TimelinePointView> {
+fn timeline_point_from_proto(
+    ts: proto::qot_common::TimeShare,
+    previous_close: Option<String>,
+) -> Option<TimelinePointView> {
     let price = ts.price?;
     if !price.is_finite() {
         return None;
@@ -348,6 +386,7 @@ fn timeline_point_from_proto(ts: proto::qot_common::TimeShare) -> Option<Timelin
         time: ts.time,
         price: format!("{:.6}", price),
         volume: ts.hp_volume.map(|v| v.round() as i64).or(ts.volume),
+        previous_close,
         avg_price: ts
             .avg_price
             .filter(|p| p.is_finite())

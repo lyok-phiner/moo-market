@@ -6,15 +6,15 @@ use std::{
 };
 
 use tokio::{
-    sync::{mpsc, Mutex},
+    sync::{mpsc, watch, Mutex},
     task::JoinHandle,
     time::Instant,
 };
 
 use crate::{
     api::{
-        GetCandlesResult, GetTickerResult, GetTimelineResult, KlinePeriod, MooClient,
-        OrderBookSnapshot, Security, WatchlistSnapshot,
+        GetCandlesResult, GetTickerResult, KlinePeriod, MooClient, OrderBookSnapshot, Security,
+        TimelineRepository, TimelineService, WatchlistSnapshot,
     },
     daemon::{
         feed_lease::FeedLeaseTable,
@@ -86,7 +86,9 @@ impl Default for Inner {
             ticker_cache: HashMap::new(),
             candles_cache: HashMap::new(),
             kline_cache: KlineCache::new(),
-            timeline_cache: HashMap::new(),
+            timeline_repository: TimelineRepository::default(),
+            timeline_service: TimelineService::default(),
+            timeline_generation: 0,
             basic_quote_refresh_attempted: HashSet::new(),
             basic_quote_refresh_failed: HashSet::new(),
             basic_quote_partial_released: HashSet::new(),
@@ -124,9 +126,30 @@ impl Default for Inner {
                 watchlist_group_configured: false,
                 ..Default::default()
             },
+            subscription_records: HashMap::new(),
             feed_owners: std::collections::HashMap::new(),
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SubscriptionReadiness {
+    Requested,
+    Active,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(super) struct SubscriptionLifecycleKey {
+    pub security: Security,
+    pub sub_type: crate::api::SubType,
+    pub generation: u64,
+}
+
+pub(super) struct SubscriptionRecord {
+    pub state: SubscriptionReadiness,
+    pub in_flight: bool,
+    pub readiness: watch::Sender<SubscriptionReadiness>,
 }
 
 pub(crate) struct Inner {
@@ -154,7 +177,9 @@ pub(crate) struct Inner {
     pub(super) ticker_cache: HashMap<Security, GetTickerResult>,
     pub(super) candles_cache: HashMap<(Security, KlinePeriod), GetCandlesResult>,
     pub(super) kline_cache: KlineCache,
-    pub(super) timeline_cache: HashMap<Security, GetTimelineResult>,
+    pub(super) timeline_repository: TimelineRepository,
+    pub(super) timeline_service: TimelineService,
+    pub(super) timeline_generation: u64,
     pub(super) basic_quote_refresh_attempted: HashSet<Security>,
     pub(super) basic_quote_refresh_failed: HashSet<Security>,
     pub(super) basic_quote_partial_released: HashSet<Security>,
@@ -192,6 +217,7 @@ pub(crate) struct Inner {
     /// Diagnostic override flags for operational safety visibility.
     pub(super) diagnostics: crate::daemon::DaemonDiagnosticsStatus,
     /// Per-security feed ownership labels.
+    pub(super) subscription_records: HashMap<SubscriptionLifecycleKey, SubscriptionRecord>,
     pub(super) feed_owners: std::collections::HashMap<
         crate::Security,
         std::collections::HashSet<crate::daemon::service::FeedOwnership>,

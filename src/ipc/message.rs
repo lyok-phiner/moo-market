@@ -54,6 +54,46 @@ pub enum IpcRequest {
         request_id: Option<u64>,
         symbol: Security,
     },
+    WatchTimeline {
+        request_id: Option<u64>,
+        symbol: Security,
+    },
+    UnwatchTimeline {
+        request_id: Option<u64>,
+        symbol: Security,
+    },
+    GetTimelineSnapshot {
+        request_id: Option<u64>,
+        symbol: Security,
+    },
+    ResyncTimeline {
+        request_id: Option<u64>,
+        symbol: Security,
+        known_generation: Option<u64>,
+        known_revision: Option<u64>,
+    },
+    GetTimelineViewByKey {
+        request_id: Option<u64>,
+        key: TimelineDatasetKey,
+    },
+    GetTimelineSnapshotByKey {
+        request_id: Option<u64>,
+        key: TimelineDatasetKey,
+    },
+    WatchTimelineByKey {
+        request_id: Option<u64>,
+        key: TimelineDatasetKey,
+    },
+    UnwatchTimelineByKey {
+        request_id: Option<u64>,
+        key: TimelineDatasetKey,
+    },
+    ResyncTimelineByKey {
+        request_id: Option<u64>,
+        key: TimelineDatasetKey,
+        known_generation: Option<u64>,
+        known_revision: Option<u64>,
+    },
     EnsureSymbolFeeds {
         request_id: Option<u64>,
         symbol: Security,
@@ -169,6 +209,11 @@ const _IPC_REQUEST_VARIANT_NAMES: &[&str] = &[
     "AddSymbolsToCustomGroup",
     "RemoveSymbolsFromCustomGroup",
     "ListCustomGroups",
+    "GetTimelineViewByKey",
+    "GetTimelineSnapshotByKey",
+    "WatchTimelineByKey",
+    "UnwatchTimelineByKey",
+    "ResyncTimelineByKey",
 ];
 
 use crate::{
@@ -180,6 +225,7 @@ use crate::{
         WatchlistSnapshot, WatchlistView,
     },
     daemon::DaemonStatus,
+    TimelineResetRequired, TimelineSnapshot, TimelineStatusUpdate,
 };
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -253,6 +299,18 @@ pub enum IpcResponse {
     TimelineView {
         request_id: Option<u64>,
         view: TimelineView,
+    },
+    TimelineSnapshot {
+        request_id: Option<u64>,
+        snapshot: TimelineSnapshot,
+    },
+    TimelineStatus {
+        request_id: Option<u64>,
+        status: TimelineStatusUpdate,
+    },
+    TimelineResetRequired {
+        request_id: Option<u64>,
+        reset: TimelineResetRequired,
     },
     MarketDataViewError {
         request_id: Option<u64>,
@@ -381,6 +439,14 @@ pub enum IpcEvent {
     TickerViewUpdated(TickerView),
     CandlesViewUpdated(CandlesView),
     TimelineViewUpdated(TimelineView),
+    TimelineSnapshotUpdated(TimelineSnapshot),
+    TimelineReplacement(TimelineSnapshot),
+    TimelineStatus(TimelineStatusUpdate),
+    TimelineResetRequired(TimelineResetRequired),
+    TimelineSnapshotUpdatedByKey(TimelineKeySnapshot),
+    TimelineReplacementByKey(TimelineKeySnapshot),
+    TimelineStatusByKey(TimelineKeyStatusUpdate),
+    TimelineResetRequiredByKey(TimelineKeyResetRequired),
     Heartbeat { unix_ms: i64 },
 }
 

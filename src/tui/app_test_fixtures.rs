@@ -180,7 +180,7 @@ pub(super) fn membership_result(
                 WatchlistLoadStatus::Complete
             },
             groups: vec![WatchlistGroupView {
-                name: group_name.unwrap_or("All").to_string(),
+                name: group_name.unwrap_or("FixtureGroup").to_string(),
                 group_type: crate::WatchlistGroupType::Custom,
                 symbols: symbol_views,
                 symbol_count: symbols.len(),
@@ -191,7 +191,7 @@ pub(super) fn membership_result(
         },
         groups: Some(sample_groups_view()),
         groups_error: None,
-        requested_group: group_name.map(|value| value.to_string()),
+        requested_group: Some(group_name.unwrap_or("FixtureGroup").to_string()),
     }
 }
 

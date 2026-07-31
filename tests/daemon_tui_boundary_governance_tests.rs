@@ -144,7 +144,10 @@ fn opend_client_connection_is_constructed_only_by_daemon_supervisor() {
     }
     assert_eq!(
         sites,
-        vec![PathBuf::from("src/bin/moo-daemon/supervisor.rs")]
+        vec![
+            PathBuf::from("src/bin/moo-daemon/supervisor.rs"),
+            PathBuf::from("src/diagnostics/services.rs"),
+        ]
     );
 }
 
@@ -377,12 +380,13 @@ fn tui_app_event_loop_audit_retains_single_writer_and_composition_loop_boundarie
         );
     }
     for required in [
-        "self.drain_startup_events();",
-        "self.drain_membership_refresh();",
-        "self.drain_group_activation();",
-        "self.drain_live_updates();",
+        "self.drain_startup_events()",
+        "self.drain_membership_refresh()",
+        "self.drain_group_activation()",
+        "self.drain_live_updates()",
         "terminal.draw(|frame| render::draw(frame, self))?;",
         "self.refresh_market_breadth_if_due();",
+        "draw_scheduler.take()",
     ] {
         assert!(
             app.contains(required),

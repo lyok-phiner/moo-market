@@ -214,10 +214,11 @@ pub(crate) fn timeline_view(
     let has_timeline = timeline.is_some();
     if let Some(timeline) = timeline {
         TimelineView {
-            symbol: security,
+            symbol: security.clone(),
             items: timeline.points.clone(),
             freshness: timeline.freshness.clone(),
             status: timeline_feed_status(requested, has_timeline),
+            session: timeline.session.clone(),
         }
     } else {
         TimelineView {
@@ -225,6 +226,7 @@ pub(crate) fn timeline_view(
             items: Vec::new(),
             freshness: None,
             status: timeline_feed_status(requested, has_timeline),
+            session: None,
         }
     }
 }

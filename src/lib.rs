@@ -7,6 +7,7 @@ pub mod client;
 pub mod config;
 pub mod curve;
 pub mod daemon;
+pub mod diagnostics;
 pub mod error;
 pub mod etf_manifest;
 pub mod ipc;
@@ -20,9 +21,12 @@ pub mod rs_store;
 pub mod session_cache_ingestion;
 pub mod session_cache_query;
 pub mod subscription;
+mod timeline_handoff_trace;
+pub mod timeline_normalization;
 pub use moo_performance as performance;
 pub mod proto;
 pub mod release;
+pub mod runtime_health;
 pub use moo_security as security;
 pub mod transport;
 pub mod tui;
@@ -41,11 +45,15 @@ pub use api::{
     IndustryDetailResult, IndustryMonitorEntry, KlineFeedStatus, KlinePeriod, Market,
     MarketBreadthSnapshot, MarketDataFallbackSource, MarketDataFeed, MarketDataQuoteDisplay,
     MarketDataQuoteSource, MarketDataView, MarketDataViewEntry, MarketDataViewError,
-    MarketDataViewErrorScope, MarketSnapshotQuote, MarketState, MarketStateKind, MarketStateSource,
-    ModifyWatchlistRequest, ModifyWatchlistResult, MooClient, OrderBookLevelView,
-    OrderBookSnapshot, OrderBookView, PlateInfo, PlateSetType, QuoteView, RiseFallDistributionType,
-    RiseFallRange, Security, SecurityType, SubType, SymbolDisplay, SymbolFeedStatus, SymbolView,
-    SymbolViewWarning, TickDirection, TickerItemView, TickerView, TimelinePointView, TimelineView,
+    MarketDataViewErrorScope, MarketSessionMetadata, MarketSnapshotQuote, MarketState,
+    MarketStateKind, MarketStateSource, ModifyWatchlistRequest, ModifyWatchlistResult, MooClient,
+    OrderBookLevelView, OrderBookSnapshot, OrderBookView, PlateInfo, PlateSetType, QuoteView,
+    RiseFallDistributionType, RiseFallRange, Security, SecurityType, SubType, SymbolDisplay,
+    SymbolFeedStatus, SymbolView, SymbolViewWarning, TickDirection, TickerItemView, TickerView,
+    TimelineAcquisitionState, TimelineAggregate, TimelineDataset, TimelineDatasetKey,
+    TimelineDatasetSource, TimelineInterval, TimelineKeyResetRequired, TimelineKeySnapshot,
+    TimelineKeyStatusUpdate, TimelinePointView, TimelineResetRequired, TimelineSessionScope,
+    TimelineSnapshot, TimelineStatus, TimelineStatusUpdate, TimelineUpdateResult, TimelineView,
     UsIndustryDirectionalRankings, WatchlistGroup, WatchlistGroupFilter, WatchlistGroupName,
     WatchlistGroupSummary, WatchlistGroupType, WatchlistGroupTypeFilter, WatchlistGroupView,
     WatchlistGroupsDiagnostics, WatchlistGroupsSource, WatchlistGroupsView, WatchlistIgnoreReason,
