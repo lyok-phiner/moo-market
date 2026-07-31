@@ -1,0 +1,45 @@
+[[specifications]]
+id = "spec.aos.master"
+kind = "specification"
+title = "Architecture Operating System Master Specification"
+owner = "Architecture Authority"
+status = "active"
+introduced_phase = "000A"
+level = "master"
+path = "../design/000A-ARCHITECTURE-OPERATING-SYSTEM-MASTER-SPECIFICATION.md"
+governs = ["spec.timeline.behavior"]
+conforms_to = []
+
+[[specifications]]
+id = "spec.timeline.behavior"
+kind = "specification"
+title = "Timeline Behavioral Specification v1.0"
+owner = "Timeline Governance"
+status = "active"
+introduced_phase = "076D"
+level = "behavioral"
+path = "../design/TIMELINE-BEHAVIORAL-SPECIFICATION-v1.0.md"
+governs = []
+conforms_to = ["spec.aos.master"]
+
+[[specifications]]
+id = "spec.timeline.plugin-charter"
+kind = "specification"
+title = "Timeline Plugin Charter"
+owner = "Timeline Governance"
+status = "active"
+introduced_phase = "000A.3"
+level = "plugin"
+governs = ["spec.timeline.behavior"]
+conforms_to = ["spec.aos.master"]
+
+[[specifications]]
+id = "spec.aos.kernel-schema"
+kind = "specification"
+title = "AOS Kernel Schema and Registry Model"
+owner = "AOS Kernel"
+status = "active"
+introduced_phase = "000A.1"
+level = "implementation"
+governs = []
+conforms_to = ["spec.aos.master"]
