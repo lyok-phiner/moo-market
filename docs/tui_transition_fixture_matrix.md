@@ -28,7 +28,7 @@ Daemon: remote watchlist/market/subscription authority
 | Evidence family | Current location | Current protection | Gap to close before extraction |
 |---|---|---|---|
 | Stock Detail transition implementation | `src/tui/app_stock_detail.rs` | canonical origin variants, request and connection-generation acceptance are implementation-tested through existing TUI/detail suites | one scripted matrix that explicitly covers every origin, exit-before-result, and each fallback branch. |
-| Detail-scroll precedence | `tests/phase377_detail_panel_scrolling_tests.rs` | focused detail consumes vertical/page/home/end actions before dashboard selection | retain as a prerequisite for any cross-panel transition change. |
+| Detail-scroll precedence | `tests/detail_panel_scrolling.rs` | focused detail consumes vertical/page/home/end actions before dashboard selection | retain as a prerequisite for any cross-panel transition change. |
 | Group-tab focus/activation | `src/tui/app_group_picker_tests.rs` | tabs/symbol cursors independent; duplicate activation coalescing and generation fence behavior | add scripted timeout/error/stale-success/stale-error and live replacement ordering scenarios before movement. |
 | Modal precedence | `src/tui/input.rs` tests; picker/help/manual tests | manual, help, picker, normal key precedence and Phase-057 helper partition | retain unchanged; a navigation fixture must start after mapped `Action`, never remap physical keys. |
 | Rank identity reconciliation | `src/tui/app_rank_tests.rs` | selected full `Security` survives reorder; logical-index fallback and empty result behavior | retain for any shared identity predicate proposal. |
