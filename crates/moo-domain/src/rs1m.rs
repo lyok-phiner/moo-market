@@ -177,6 +177,10 @@ impl Rs1mValue {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum RS1mSampleStatus {
     Valid,
+    /// Tracked bar may still arrive for an open minute.
+    PendingTrackedBar,
+    /// Benchmark bar may still arrive for an open minute.
+    PendingBenchmarkBar,
     MissingTrackedBar,
     MissingBenchmarkBar,
     MissingBothBars,
@@ -188,6 +192,92 @@ pub enum RS1mSampleStatus {
     OutsideSession,
 }
 
+impl RS1mSampleStatus {
+    /// Classify a status for rendering and diagnostics.
+    ///
+    /// Only `Valid` samples may be drawn as curve points; `Pending` minutes
+    /// may still be completed; `Missing` minutes are finally absent; `Invalid`
+    /// samples carry data that violates the sample contract.
+    pub fn render_class(self) -> SampleRenderClass {
+        match self {
+            Self::Valid => SampleRenderClass::Valid,
+            Self::PendingTrackedBar | Self::PendingBenchmarkBar => SampleRenderClass::Pending,
+            Self::MissingTrackedBar
+            | Self::MissingBenchmarkBar
+            | Self::MissingBothBars
+            | Self::OutsideSession => SampleRenderClass::Missing,
+            Self::MismatchedMinute
+            | Self::InvalidTrackedBar
+            | Self::InvalidBenchmarkBar
+            | Self::InvalidPriorClose
+            | Self::SessionBoundaryReset => SampleRenderClass::Invalid,
+        }
+    }
+
+    /// A sample is renderable as a curve point only when it is `Valid`.
+    pub fn is_renderable(self) -> bool {
+        self.render_class() == SampleRenderClass::Valid
+    }
+}
+
+/// Renderability / quality classification of an RS1m sample status.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+pub enum SampleRenderClass {
+    /// A valid, finite sample that may be drawn as a curve point.
+    Valid,
+    /// The minute is open and may still be completed by a late bar.
+    Pending,
+    /// The minute is closed and the data is finally absent.
+    Missing,
+    /// Data exists but violates the sample contract.
+    Invalid,
+}
+
+/// How an RS1m sample was produced.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+pub enum SampleSourceKind {
+    /// Completed-bar rollover on the live path (arrival-order symmetric).
+    LiveRollover,
+    /// Reserved for future explicit late-event handling; not produced today.
+    LateRecovery,
+    /// Recompute via the explicit corrected-bar path.
+    Correction,
+    /// Reserved for future batch computation.
+    Batch,
+}
+
+impl Default for SampleSourceKind {
+    fn default() -> Self {
+        Self::LiveRollover
+    }
+}
+
+/// Quality metadata attached to every RS1m sample.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct RS1mSampleQuality {
+    /// How the sample was produced.
+    pub source_kind: SampleSourceKind,
+    /// True when the sample recomputed an already-Computed pair.
+    pub recomputed: bool,
+    /// True when this insert replaced a previously stored sample for the same
+    /// (symbol, minute).
+    pub replaced_previous: bool,
+}
+
+impl Default for RS1mSampleQuality {
+    fn default() -> Self {
+        Self {
+            source_kind: SampleSourceKind::LiveRollover,
+            recomputed: false,
+            replaced_previous: false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct RS1mSample {
     pub symbol: Symbol,
@@ -197,6 +287,8 @@ pub struct RS1mSample {
     pub symbol_return: Option<f64>,
     pub benchmark_return: Option<f64>,
     pub status: RS1mSampleStatus,
+    /// Quality metadata for this sample (source kind, recompute, replace).
+    pub quality: RS1mSampleQuality,
 }
 
 impl RS1mSample {
@@ -216,6 +308,7 @@ impl RS1mSample {
             symbol_return: Some(symbol_return),
             benchmark_return: Some(benchmark_return),
             status: RS1mSampleStatus::Valid,
+            quality: RS1mSampleQuality::default(),
         }
     }
 }

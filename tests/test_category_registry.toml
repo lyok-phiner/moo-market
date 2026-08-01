@@ -252,6 +252,10 @@ path = "tests/rs1m_000o3_event_ordering.rs"
 category = "Unit"
 
 [[targets]]
+path = "tests/rs1m_000o4_data_quality.rs"
+category = "Unit"
+
+[[targets]]
 path = "tests/cv5_snapshot_tests.rs"
 category = "Unit"
 

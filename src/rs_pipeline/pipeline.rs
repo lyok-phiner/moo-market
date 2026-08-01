@@ -60,6 +60,7 @@ impl RSCalculationPipeline {
                                 symbol_return: None,
                                 benchmark_return: None,
                                 status: RS1mSampleStatus::InvalidTrackedBar,
+                                quality: Default::default(),
                             });
                             missing_minutes += 1;
                         }
@@ -75,6 +76,7 @@ impl RSCalculationPipeline {
                         symbol_return: None,
                         benchmark_return: None,
                         status: RS1mSampleStatus::MissingBenchmarkBar,
+                        quality: Default::default(),
                     });
                     missing_minutes += 1;
                 }
@@ -88,6 +90,7 @@ impl RSCalculationPipeline {
                         symbol_return: None,
                         benchmark_return: None,
                         status: RS1mSampleStatus::MissingTrackedBar,
+                        quality: Default::default(),
                     });
                     missing_minutes += 1;
                 }
@@ -101,6 +104,7 @@ impl RSCalculationPipeline {
                         symbol_return: None,
                         benchmark_return: None,
                         status: RS1mSampleStatus::MissingBothBars,
+                        quality: Default::default(),
                     });
                     missing_minutes += 1;
                 }

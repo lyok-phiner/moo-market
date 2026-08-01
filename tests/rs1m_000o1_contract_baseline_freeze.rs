@@ -346,6 +346,7 @@ fn rs_store_replace_same_minute_contract() {
         symbol_return: Some(value),
         benchmark_return: Some(0.0),
         status: RS1mSampleStatus::Valid,
+        quality: Default::default(),
     };
 
     // Fresh minute → Inserted; same minute again → Replaced.
@@ -398,6 +399,7 @@ fn rs_store_chronological_query_contract() {
         symbol_return: Some(value),
         benchmark_return: Some(0.0),
         status: RS1mSampleStatus::Valid,
+        quality: Default::default(),
     };
 
     // Insert out of order; iteration must be chronological (slot-based).

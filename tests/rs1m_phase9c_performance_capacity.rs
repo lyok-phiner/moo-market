@@ -146,6 +146,7 @@ fn rsstore_capacity() {
                 symbol_return: Some(0.005),
                 benchmark_return: Some(0.0),
                 status: moo_domain::RS1mSampleStatus::Valid,
+                quality: Default::default(),
             };
             store.insert_sample(sym.clone(), m, sample);
         }

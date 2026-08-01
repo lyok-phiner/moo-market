@@ -3,7 +3,10 @@
 //! Owns all mutable RS domain state. Runtime delegates to this engine.
 //! No external mutation of engine internals.
 
-use moo_domain::{MinuteIndex, RS1mSample, RS1mSampleStatus, SessionCache, Symbol};
+use moo_domain::{
+    MinuteIndex, RS1mSample, RS1mSampleQuality, RS1mSampleStatus, SampleSourceKind, SessionCache,
+    Symbol,
+};
 
 use crate::app::runtime::rs_health::RSLiveDiagnostics;
 use crate::bar_aggregator::BarAggregator;
@@ -87,13 +90,16 @@ impl RsEngine {
     }
 
     /// Compute one RS1m sample for a pair whose bars are both present, record
-    /// diagnostics, and commit it to RSStore. Returns the committed sample.
+    /// diagnostics, stamp quality metadata, and commit it to RSStore.
+    /// Returns the committed sample.
     pub(crate) fn compute_pair_and_store(
         &mut self,
         health: &mut RSLiveDiagnostics,
         tracked: &Symbol,
         benchmark: &Symbol,
         minute_idx: MinuteIndex,
+        source_kind: SampleSourceKind,
+        recomputed: bool,
     ) -> RS1mSample {
         let cache = self
             .session_cache
@@ -110,10 +116,28 @@ impl RsEngine {
         *health.samples_by_status.entry(status_str).or_insert(0) += 1;
         if matches!(result.sample.status, RS1mSampleStatus::Valid) {
             health.samples_valid_total += 1;
+        } else {
+            health.samples_invalid_status_total += 1;
         }
+        let mut sample = result.sample;
+        let had_previous = self.rs_store.get_sample(tracked, minute_idx).is_some();
+        sample.quality = RS1mSampleQuality {
+            source_kind,
+            recomputed,
+            replaced_previous: had_previous,
+        };
         self.rs_store
-            .insert_sample(tracked.clone(), minute_idx, result.sample.clone());
-        result.sample
+            .insert_sample(tracked.clone(), minute_idx, sample.clone());
+        match source_kind {
+            SampleSourceKind::Correction => health.samples_from_correction_total += 1,
+            SampleSourceKind::LiveRollover
+            | SampleSourceKind::LateRecovery
+            | SampleSourceKind::Batch => {}
+        }
+        if sample.quality.replaced_previous {
+            health.samples_replaced_previous_total += 1;
+        }
+        sample
     }
 
     /// Reconcile one (tracked, benchmark, minute) pair against the session
@@ -160,7 +184,24 @@ impl RsEngine {
             self.pair_states.insert(key, state);
             return None;
         }
-        let sample = self.compute_pair_and_store(health, tracked, benchmark, minute_idx);
+        // With the symmetric state machine (000O.3), pair-level waiting is the
+        // normal flow: whichever side arrives second computes. The live path is
+        // therefore always LiveRollover; Correction is the explicit recompute
+        // path; LateRecovery is reserved for future explicit late-event
+        // handling (e.g. backward-timestamp hardening).
+        let source_kind = if allow_recompute {
+            SampleSourceKind::Correction
+        } else {
+            SampleSourceKind::LiveRollover
+        };
+        let sample = self.compute_pair_and_store(
+            health,
+            tracked,
+            benchmark,
+            minute_idx,
+            source_kind,
+            allow_recompute,
+        );
         self.pair_states.insert(key, PairState::Computed);
         Some(sample)
     }

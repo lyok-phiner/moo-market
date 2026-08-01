@@ -157,6 +157,7 @@ mod tests {
                 symbol_return: Some(0.005),
                 benchmark_return: Some(0.0),
                 status: RS1mSampleStatus::Valid,
+                quality: Default::default(),
             },
         );
         RSCurveDataProvider::new(store)

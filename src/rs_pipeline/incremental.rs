@@ -44,6 +44,7 @@ impl IncrementalRSUpdatePipeline {
                         symbol_return: None,
                         benchmark_return: None,
                         status: RS1mSampleStatus::InvalidTrackedBar,
+                        quality: Default::default(),
                     },
                 }
             }
@@ -55,6 +56,7 @@ impl IncrementalRSUpdatePipeline {
                 symbol_return: None,
                 benchmark_return: None,
                 status: RS1mSampleStatus::MissingBenchmarkBar,
+                quality: Default::default(),
             },
             (None, Some(_)) => RS1mSample {
                 symbol: tracked.clone(),
@@ -64,6 +66,7 @@ impl IncrementalRSUpdatePipeline {
                 symbol_return: None,
                 benchmark_return: None,
                 status: RS1mSampleStatus::MissingTrackedBar,
+                quality: Default::default(),
             },
             (None, None) => RS1mSample {
                 symbol: tracked.clone(),
@@ -73,6 +76,7 @@ impl IncrementalRSUpdatePipeline {
                 symbol_return: None,
                 benchmark_return: None,
                 status: RS1mSampleStatus::MissingBothBars,
+                quality: Default::default(),
             },
         };
 

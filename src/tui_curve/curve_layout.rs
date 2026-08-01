@@ -141,6 +141,7 @@ mod tests {
                     symbol_return: Some(val),
                     benchmark_return: Some(0.0),
                     status: RS1mSampleStatus::Valid,
+                    quality: Default::default(),
                 },
             );
         }
@@ -203,6 +204,7 @@ mod tests {
                     symbol_return: Some(0.005),
                     benchmark_return: Some(0.0),
                     status: RS1mSampleStatus::Valid,
+                    quality: Default::default(),
                 },
             );
         }
@@ -239,6 +241,7 @@ mod tests {
                 symbol_return: Some(-0.020),
                 benchmark_return: Some(0.0),
                 status: RS1mSampleStatus::Valid,
+                quality: Default::default(),
             },
         );
         store.insert_sample(
@@ -252,6 +255,7 @@ mod tests {
                 symbol_return: Some(0.010),
                 benchmark_return: Some(0.0),
                 status: RS1mSampleStatus::Valid,
+                quality: Default::default(),
             },
         );
 

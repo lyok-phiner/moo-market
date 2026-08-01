@@ -128,6 +128,7 @@ mod tests {
                 symbol_return: Some(v),
                 benchmark_return: Some(0.0),
                 status: RS1mSampleStatus::Valid,
+                quality: Default::default(),
             }),
             rank: None,
         }

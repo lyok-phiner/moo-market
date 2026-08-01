@@ -310,6 +310,7 @@ fn rs_store_insert_and_query_use_same_symbol() {
             symbol_return: Some(0.006),
             benchmark_return: Some(0.005),
             status: RS1mSampleStatus::Valid,
+            quality: Default::default(),
         },
     );
     assert!(store.get_sample(&tracked, m0).is_some());

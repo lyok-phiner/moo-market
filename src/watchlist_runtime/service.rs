@@ -185,6 +185,7 @@ mod tests {
                 symbol_return: Some(*val),
                 benchmark_return: Some(0.0),
                 status: RS1mSampleStatus::Valid,
+                quality: Default::default(),
             };
             store.insert_sample((*sym).clone(), minute, sample);
         }

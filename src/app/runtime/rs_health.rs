@@ -48,6 +48,9 @@ pub struct RSLiveDiagnostics {
 
     pub samples_attempted_total: u64,
     pub samples_valid_total: u64,
+    pub samples_invalid_status_total: u64,
+    pub samples_from_correction_total: u64,
+    pub samples_replaced_previous_total: u64,
     pub samples_by_status: BTreeMap<String, u64>,
 
     // ── Store ──
@@ -98,6 +101,9 @@ impl RSLiveDiagnostics {
             matched_pairs_total: 0,
             samples_attempted_total: 0,
             samples_valid_total: 0,
+            samples_invalid_status_total: 0,
+            samples_from_correction_total: 0,
+            samples_replaced_previous_total: 0,
             samples_by_status: BTreeMap::new(),
             store_symbol_count: Cell::new(0),
             store_total_samples: Cell::new(0),
@@ -163,6 +169,18 @@ impl RSLiveDiagnostics {
             self.samples_attempted_total
         ));
         lines.push(format!("samples_valid_total={}", self.samples_valid_total));
+        lines.push(format!(
+            "samples_invalid_status_total={}",
+            self.samples_invalid_status_total
+        ));
+        lines.push(format!(
+            "samples_from_correction_total={}",
+            self.samples_from_correction_total
+        ));
+        lines.push(format!(
+            "samples_replaced_previous_total={}",
+            self.samples_replaced_previous_total
+        ));
         lines.push(format!("samples_by_status={:?}", self.samples_by_status));
 
         lines.push(format!(

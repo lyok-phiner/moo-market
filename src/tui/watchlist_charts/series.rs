@@ -98,16 +98,25 @@ pub(crate) fn rs_series_from(series: &DaySeries<RS1mSample>, symbol: &Symbol) ->
                         }
                         _ => CurvePointStatus::InvalidInput,
                     },
+                    // Only Valid samples become curve points. Pending minutes
+                    // (may still be completed) and Missing minutes (finally
+                    // absent) render as gaps; Invalid samples break the line.
+                    moo_domain::RS1mSampleStatus::PendingTrackedBar
+                    | moo_domain::RS1mSampleStatus::PendingBenchmarkBar => {
+                        CurvePointStatus::NotAvailableYet
+                    }
                     moo_domain::RS1mSampleStatus::MissingTrackedBar
                     | moo_domain::RS1mSampleStatus::MissingBenchmarkBar
                     | moo_domain::RS1mSampleStatus::MissingBothBars
-                    | moo_domain::RS1mSampleStatus::MismatchedMinute
+                    | moo_domain::RS1mSampleStatus::OutsideSession => {
+                        CurvePointStatus::MissingTrackedBar
+                    }
+                    moo_domain::RS1mSampleStatus::MismatchedMinute
                     | moo_domain::RS1mSampleStatus::InvalidTrackedBar
                     | moo_domain::RS1mSampleStatus::InvalidBenchmarkBar
                     | moo_domain::RS1mSampleStatus::InvalidPriorClose
-                    | moo_domain::RS1mSampleStatus::SessionBoundaryReset
-                    | moo_domain::RS1mSampleStatus::OutsideSession => {
-                        CurvePointStatus::MissingTrackedBar
+                    | moo_domain::RS1mSampleStatus::SessionBoundaryReset => {
+                        CurvePointStatus::InvalidInput
                     }
                 };
                 points.push(CurvePoint::missing(idx, smin, status));
@@ -177,6 +186,7 @@ mod tests {
             symbol_return: None,
             benchmark_return: None,
             status,
+            quality: Default::default(),
         }
     }
 
@@ -224,6 +234,7 @@ mod tests {
                 symbol_return: None,
                 benchmark_return: None,
                 status: RS1mSampleStatus::Valid,
+                quality: Default::default(),
             },
         );
         ds.insert(
@@ -238,6 +249,73 @@ mod tests {
             .filter(|pt| pt.status == CurvePointStatus::Valid)
             .collect();
         assert_eq!(pts.len(), 1, "only one valid point expected");
+    }
+
+    #[test]
+    fn pending_status_renders_as_not_available() {
+        let mut ds = DaySeries::default();
+        ds.insert(
+            MinuteIndex::try_new(0).unwrap(),
+            sample(Some(1.0), RS1mSampleStatus::PendingTrackedBar),
+        );
+        ds.insert(
+            MinuteIndex::try_new(1).unwrap(),
+            sample(Some(2.0), RS1mSampleStatus::PendingBenchmarkBar),
+        );
+        let view = rs_series_from(&ds, &make_symbol("AAPL.US"));
+        assert_eq!(view.state, SeriesState::Empty);
+        assert!(view
+            .points
+            .iter()
+            .all(|pt| pt.status == CurvePointStatus::NotAvailableYet));
+        assert!(!view
+            .points
+            .iter()
+            .any(|pt| pt.status == CurvePointStatus::Valid));
+    }
+
+    #[test]
+    fn missing_status_renders_as_missing_gap() {
+        let mut ds = DaySeries::default();
+        for (m, status) in [
+            (0, RS1mSampleStatus::MissingTrackedBar),
+            (1, RS1mSampleStatus::MissingBenchmarkBar),
+            (2, RS1mSampleStatus::MissingBothBars),
+            (3, RS1mSampleStatus::OutsideSession),
+        ] {
+            ds.insert(MinuteIndex::try_new(m).unwrap(), sample(None, status));
+        }
+        let view = rs_series_from(&ds, &make_symbol("AAPL.US"));
+        assert_eq!(view.state, SeriesState::Empty);
+        for m in 0..4usize {
+            assert_eq!(view.points[m].status, CurvePointStatus::MissingTrackedBar);
+        }
+        assert!(!view
+            .points
+            .iter()
+            .any(|pt| pt.status == CurvePointStatus::Valid));
+    }
+
+    #[test]
+    fn invalid_status_renders_as_invalid_gap_not_point() {
+        let mut ds = DaySeries::default();
+        for (m, status) in [
+            (0, RS1mSampleStatus::MismatchedMinute),
+            (1, RS1mSampleStatus::InvalidTrackedBar),
+            (2, RS1mSampleStatus::InvalidBenchmarkBar),
+            (3, RS1mSampleStatus::InvalidPriorClose),
+            (4, RS1mSampleStatus::SessionBoundaryReset),
+        ] {
+            ds.insert(MinuteIndex::try_new(m).unwrap(), sample(None, status));
+        }
+        let view = rs_series_from(&ds, &make_symbol("AAPL.US"));
+        for m in 0..5usize {
+            assert_eq!(view.points[m].status, CurvePointStatus::InvalidInput);
+        }
+        assert!(!view
+            .points
+            .iter()
+            .any(|pt| pt.status == CurvePointStatus::Valid));
     }
 
     #[test]

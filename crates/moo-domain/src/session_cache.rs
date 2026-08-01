@@ -328,6 +328,7 @@ fn missing_sample(
         symbol_return: None,
         benchmark_return: None,
         status,
+        quality: Default::default(),
     }
 }
 
