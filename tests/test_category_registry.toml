@@ -268,6 +268,10 @@ path = "tests/rs1m_000o7_pixel_panel.rs"
 category = "Unit"
 
 [[targets]]
+path = "tests/rs1m_000o8_polish.rs"
+category = "Unit"
+
+[[targets]]
 path = "tests/cv5_snapshot_tests.rs"
 category = "Unit"
 

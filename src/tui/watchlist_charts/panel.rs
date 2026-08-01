@@ -15,13 +15,15 @@ use crate::tui::app::App;
 use crate::tui::model::MainPanelFocus;
 use crate::tui::presentation::list_row::MarketListRow;
 use crate::tui::presentation::timeline::{
-    rs_intraday_render_model, select_timeline_widget_for_key, TimelineGeometryAdapter,
-    TimelinePresentationPolicy, ViewportSize,
+    rs_chart_header, rs_header_visible, rs_intraday_render_model, select_timeline_widget_for_key,
+    RsChartHeader, TimelineGeometryAdapter, TimelinePresentationPolicy, TimelineRenderModel,
+    ViewportSize, RS_HEADER_ROWS,
 };
 use crate::tui::theme::{BorderRole, SelectionRole, StatusRole, TextRole, TuiTheme};
 use crate::tui::watchlist_charts::layout::{compute_chart_panel_layout, RowDisplayMode};
 use crate::tui::watchlist_charts::model::top4_from;
 use crate::tui::watchlist_charts::model::RowView;
+use crate::tui::watchlist_charts::pixel_renderer::rasterize_timeline;
 use crate::tui::watchlist_charts::timeline_renderer::render_timeline;
 use crate::tui_rs_data::RSIntradaySeries;
 use moo_domain::Symbol;
@@ -89,38 +91,60 @@ pub(crate) fn render_top4_chart_panel(frame: &mut Frame<'_>, app: &App, area: Re
 
                 // RS1m chart — shared pixel pipeline (same renderer type and
                 // fallback as the price chart). The RS rect consumes the
-                // immutable snapshot only.
+                // immutable snapshot only; a 2-row text legend (title + latest
+                // value) sits above the pixel chart.
                 match Symbol::parse_qualified(&format_symbol(&row_data.security)) {
-                    Ok(rs_sym) => {
-                        let rs_model = app.rs_runtime.snapshot(&rs_sym).map(|snap| {
+                    Ok(rs_sym) => match app.rs_runtime.snapshot(&rs_sym) {
+                        Some(snap) => {
                             let series = RSIntradaySeries::from_snapshot(&snap);
-                            rs_intraday_render_model(
+                            let header_rows = if rs_header_visible(row_rects.rs_chart.height) {
+                                RS_HEADER_ROWS
+                            } else {
+                                0
+                            };
+                            let pixel_rect = Rect {
+                                x: row_rects.rs_chart.x,
+                                y: row_rects.rs_chart.y + header_rows,
+                                width: row_rects.rs_chart.width,
+                                height: row_rects.rs_chart.height.saturating_sub(header_rows),
+                            };
+                            if let Some(header) = rs_chart_header(&series) {
+                                render_rs_header(
+                                    frame,
+                                    theme,
+                                    Rect {
+                                        x: row_rects.rs_chart.x,
+                                        y: row_rects.rs_chart.y,
+                                        width: row_rects.rs_chart.width,
+                                        height: header_rows,
+                                    },
+                                    &header,
+                                );
+                            }
+                            let model = rs_intraday_render_model(
                                 &series,
                                 ViewportSize {
-                                    width: row_rects.rs_chart.width,
-                                    height: row_rects.rs_chart.height,
+                                    width: pixel_rect.width,
+                                    height: pixel_rect.height,
                                 },
-                            )
-                        });
-                        match rs_model {
-                            Some(model) => {
-                                let mut rs_kitty = app.rs_kitty_pixel_renderer.borrow_mut();
-                                if let Some(renderer) = rs_kitty.as_mut() {
-                                    renderer.render(
-                                        frame,
-                                        row_rects.rs_chart,
-                                        i,
-                                        &model,
-                                        &format_symbol(&row_data.security),
-                                        theme,
-                                    );
-                                } else {
-                                    render_timeline(frame, theme, row_rects.rs_chart, &model);
-                                }
+                            );
+                            rs_evidence_save(&model, i, &format_symbol(&row_data.security));
+                            let mut rs_kitty = app.rs_kitty_pixel_renderer.borrow_mut();
+                            if let Some(renderer) = rs_kitty.as_mut() {
+                                renderer.render(
+                                    frame,
+                                    pixel_rect,
+                                    i,
+                                    &model,
+                                    &format_symbol(&row_data.security),
+                                    theme,
+                                );
+                            } else {
+                                render_timeline(frame, theme, pixel_rect, &model);
                             }
-                            None => render_empty_slot(frame, theme, row_rects.rs_chart),
                         }
-                    }
+                        None => render_empty_slot(frame, theme, row_rects.rs_chart),
+                    },
                     Err(_) => render_empty_slot(frame, theme, row_rects.rs_chart),
                 }
 
@@ -280,6 +304,45 @@ fn render_label_with_theme(
 ) {
     let paragraph = Paragraph::new(Line::from(Span::styled(text, theme.status_style(role))));
     frame.render_widget(paragraph, area);
+}
+
+/// Render the RS1m text legend (title + latest value) above the pixel chart.
+fn render_rs_header(frame: &mut Frame<'_>, theme: &TuiTheme, area: Rect, header: &RsChartHeader) {
+    if area.width < 3 || area.height == 0 {
+        return;
+    }
+    let lines = vec![
+        Line::from(Span::styled(
+            header.title.clone(),
+            theme.text_style(TextRole::Title),
+        )),
+        Line::from(Span::styled(
+            header.latest.clone(),
+            theme.text_style(TextRole::Primary),
+        )),
+    ];
+    frame.render_widget(Paragraph::new(lines), area);
+}
+
+/// Save a deterministic RS pixel evidence frame when `MOO_L4_ARTIFACT_DIR` is
+/// set (production screenshots). Uses the shared rasterizer; no renderer change.
+fn rs_evidence_save(model: &TimelineRenderModel, row: usize, symbol: &str) {
+    let Ok(dir) = std::env::var("MOO_L4_ARTIFACT_DIR") else {
+        return;
+    };
+    let safe_symbol = symbol.replace(['/', ':', '.'], "_");
+    let path = std::path::Path::new(&dir).join(format!("rs-frame-row-{row}-{safe_symbol}.png"));
+    let (rgba, _) = rasterize_timeline(model, model.plot_width as u32, model.plot_height as u32);
+    let Some(image) =
+        image::RgbaImage::from_raw(model.plot_width as u32, model.plot_height as u32, rgba)
+    else {
+        return;
+    };
+    if let Err(error) = image::DynamicImage::ImageRgba8(image).save(&path) {
+        tracing::warn!(target: "kitty_pixel", ?path, %error, "RS_PIXEL_EVIDENCE_SAVE_FAILED");
+    } else {
+        tracing::info!(target: "kitty_pixel", ?path, "RS_PIXEL_EVIDENCE_FRAME_SAVED");
+    }
 }
 
 fn render_empty_slot(frame: &mut Frame<'_>, theme: &TuiTheme, area: Rect) {

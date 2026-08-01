@@ -663,3 +663,7 @@ mod tests {
         assert_ne!(small, large, "resize must rebuild the pixel viewport");
     }
 }
+
+#[cfg(test)]
+#[path = "pixel_renderer_tests.rs"]
+mod pixel_renderer_tests;
