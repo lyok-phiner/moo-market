@@ -23,6 +23,8 @@ pub struct RSLiveDiagnostics {
 
     // ── Transport ──
     pub live_updates_total: u64,
+    pub tracked_events_total: u64,
+    pub benchmark_events_total: u64,
     pub events_by_symbol: BTreeMap<String, u64>,
     pub qqq_events_total: u64,
     pub last_event_timestamp_by_symbol: BTreeMap<String, String>,
@@ -84,6 +86,8 @@ impl RSLiveDiagnostics {
             tracked_symbol_count: 0,
             benchmark_symbols: Vec::new(),
             live_updates_total: 0,
+            tracked_events_total: 0,
+            benchmark_events_total: 0,
             events_by_symbol: BTreeMap::new(),
             qqq_events_total: 0,
             last_event_timestamp_by_symbol: BTreeMap::new(),
@@ -133,6 +137,14 @@ impl RSLiveDiagnostics {
         lines.push(format!("tracked_symbols={}", self.tracked_symbol_count));
         lines.push(format!("benchmark_symbols={:?}", self.benchmark_symbols));
         lines.push(format!("live_updates_total={}", self.live_updates_total));
+        lines.push(format!(
+            "tracked_events_total={}",
+            self.tracked_events_total
+        ));
+        lines.push(format!(
+            "benchmark_events_total={}",
+            self.benchmark_events_total
+        ));
         lines.push(format!("qqq_events_total={}", self.qqq_events_total));
 
         lines.push(format!("events_by_symbol={:?}", self.events_by_symbol));

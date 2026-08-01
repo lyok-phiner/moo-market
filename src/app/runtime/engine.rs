@@ -128,6 +128,15 @@ impl RsEngine {
         };
         self.rs_store
             .insert_sample(tracked.clone(), minute_idx, sample.clone());
+        crate::app::runtime::rs_trace::trace(
+            "sample_stored",
+            &[
+                ("tracked", tracked.as_str().to_string()),
+                ("minute", format!("{}", minute_idx.value())),
+                ("status", format!("{:?}", sample.status)),
+                ("revision", self.rs_store.revision().to_string()),
+            ],
+        );
         match source_kind {
             SampleSourceKind::Correction => health.samples_from_correction_total += 1,
             SampleSourceKind::LiveRollover
@@ -182,8 +191,28 @@ impl RsEngine {
                 (true, true) => unreachable!("both present handled above"),
             };
             self.pair_states.insert(key, state);
+            crate::app::runtime::rs_trace::trace(
+                "pair_waiting",
+                &[
+                    ("tracked", tracked.as_str().to_string()),
+                    ("benchmark", benchmark.as_str().to_string()),
+                    ("minute", format!("{}", minute_idx.value())),
+                    ("state", format!("{state:?}")),
+                    ("has_track", has_track.to_string()),
+                    ("has_bench", has_bench.to_string()),
+                ],
+            );
             return None;
         }
+        crate::app::runtime::rs_trace::trace(
+            "pair_compute",
+            &[
+                ("tracked", tracked.as_str().to_string()),
+                ("benchmark", benchmark.as_str().to_string()),
+                ("minute", format!("{}", minute_idx.value())),
+                ("allow_recompute", allow_recompute.to_string()),
+            ],
+        );
         // With the symmetric state machine (000O.3), pair-level waiting is the
         // normal flow: whichever side arrives second computes. The live path is
         // therefore always LiveRollover; Correction is the explicit recompute

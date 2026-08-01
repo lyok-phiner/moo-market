@@ -119,7 +119,7 @@ allowed_cross_layer_exceptions = 1
 known_sccs = 0
 known_scc_members = []
 external_dependencies = 29
-oversized_production_files = 16
+oversized_production_files = 17
 change = "added watchlist_charts/layout.rs (407 lines) — pure geometry contract; UI-008 removed defunct Top30 action handlers; app_actions.rs dropped below 400 lines; intraday_contract.rs added as oversized module; moo-tui.rs added as oversized module; added ratatui-image and image for Kitty pixel chart"
 rollback = "remove app_modal_routing.rs, unregister it, and restore its modal action arms to app_actions.rs"
 
@@ -396,6 +396,15 @@ baseline_lines = 447
 cap_lines = 480
 risk = "low: diagnostics are default-off; no runtime behavior depends on the trace path"
 disposition = "retain as a cohesive diagnostics module; extract structured emit/correlation helpers only if the module grows further"
+
+[[oversized_modules]]
+path = "src/tui/watchlist_charts/panel.rs"
+owner = "TUI application maintainers"
+responsibility = "Top4 chart panel composition: info column, shared-pixel RS chart, price chart, legend"
+baseline_lines = 413
+cap_lines = 450
+risk = "medium: panel composition; geometry and renderer routing must stay consistent"
+disposition = "keep as composition layer; extract helpers if it grows further"
 
 [[oversized_modules]]
 path = "src/tui/watchlist_charts/pixel_renderer.rs"

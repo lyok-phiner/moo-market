@@ -5,7 +5,7 @@ implementation_authorized = false
 ui_optimization_roadmap = "docs/tui_ui_optimization_roadmap.md"
 ui_optimization_phase = "Phase-070"
 ui_optimization_implementation_authorized = false
-oversized_module_count = 16
+oversized_module_count = 17
 known_scc_count = 0
 finalization_phase = 98
 feature_readiness_phase = 101
@@ -385,6 +385,21 @@ compatibility = "diagnostics remain default-off; no runtime behavior or environm
 rollback = "restore helpers into timeline_handoff_trace.rs"
 focused_tests = ["timeline_handoff_trace", "tui::output_trace"]
 desired_outcome = "diagnostics remain cohesive and default-off under an explicit owner"
+
+[[candidates]]
+order = 27
+wave = 5
+path = "src/tui/watchlist_charts/panel.rs"
+owner = "TUI application maintainers"
+responsibility = "Top4 chart panel composition: info column, shared-pixel RS chart, price chart, legend"
+extraction = "stable; keep as-is — panel composition with shared renderers"
+target_modules = ["watchlist_charts::panel"]
+risk = "low"
+prerequisites = ["000O.9 pixel panel certification complete"]
+compatibility = "no behavioral change"
+rollback = "restore panel composition helpers"
+focused_tests = ["watchlist_charts::layout", "rs1m_000o7_pixel_panel", "rs1m_000o9_tui_e2e"]
+desired_outcome = "deterministic shared-pixel RS + price panel composition"
 
 [[candidates]]
 order = 25

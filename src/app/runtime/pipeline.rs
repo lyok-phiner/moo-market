@@ -48,6 +48,13 @@ impl RSPipelineRuntime {
             "{:04}-{:02}-{:02}",
             session_id.market_date.year, session_id.market_date.month, session_id.market_date.day,
         );
+        crate::app::runtime::rs_trace::trace(
+            "runtime_init",
+            &[
+                ("session_date", self.health.session_date.clone()),
+                ("session_id", format!("{session_id:?}")),
+            ],
+        );
     }
 
     /// Complete any in-progress minute buckets (session-close flush).
@@ -166,9 +173,21 @@ impl RSPipelineRuntime {
         let Ok(event_sym) = Symbol::parse_qualified(&event.security) else {
             self.health.symbol_normalization_failures_total += 1;
             self.health.diag_error = format!("non-canonical event symbol: {}", event.security);
+            crate::app::runtime::rs_trace::trace(
+                "event_rejected",
+                &[
+                    ("security", event.security.clone()),
+                    ("reason", "non_canonical".into()),
+                ],
+            );
             return None;
         };
         let is_benchmark = self.engine.is_benchmark(&event_sym);
+        if is_benchmark {
+            self.health.benchmark_events_total += 1;
+        } else {
+            self.health.tracked_events_total += 1;
+        }
         *self
             .health
             .events_by_symbol
@@ -186,6 +205,14 @@ impl RSPipelineRuntime {
                 if is_benchmark {
                     self.health.qqq_rollover_total += 1;
                 }
+                crate::app::runtime::rs_trace::trace(
+                    "minute_rollover",
+                    &[
+                        ("security", event.security.clone()),
+                        ("minute_ts", format!("{}", r.bar.minute_ts.as_unix_millis())),
+                        ("is_benchmark", is_benchmark.to_string()),
+                    ],
+                );
                 r
             }
             None => {
@@ -248,12 +275,18 @@ impl RSPipelineRuntime {
         tracked: Symbol,
         benchmark: Symbol,
     ) -> Result<(), moo_domain::DomainError> {
-        let bench_str = benchmark.as_str().to_string();
+        let tracked_str = tracked.as_str().to_string();
+        let benchmark_str = benchmark.as_str().to_string();
+        let bench_str = benchmark_str.clone();
         self.engine.add_tracked_symbol(tracked, benchmark)?;
         self.health.tracked_symbol_count = self.engine.tracked_symbols.len();
         if !self.health.benchmark_symbols.contains(&bench_str) {
             self.health.benchmark_symbols.push(bench_str);
         }
+        crate::app::runtime::rs_trace::trace(
+            "symbol_registered",
+            &[("tracked", tracked_str), ("benchmark", benchmark_str)],
+        );
         Ok(())
     }
 
@@ -329,13 +362,29 @@ impl RSPipelineRuntime {
             .find(|(tracked, _)| tracked == symbol)
             .map(|(_, benchmark)| benchmark.clone())?;
         let series = self.engine.rs_store.series(symbol)?;
-        Some(RSIntradaySnapshot::from_series(
+        let snapshot = RSIntradaySnapshot::from_series(
             session_id,
             symbol.clone(),
             benchmark,
             self.engine.rs_store.revision(),
             series,
-        ))
+        );
+        crate::app::runtime::rs_trace::trace(
+            "snapshot_built",
+            &[
+                ("symbol", symbol.as_str().to_string()),
+                ("valid_count", snapshot.valid_count.to_string()),
+                (
+                    "completed_minute",
+                    snapshot
+                        .completed_minute
+                        .map(|m| m.value().to_string())
+                        .unwrap_or_else(|| "none".into()),
+                ),
+                ("revision", snapshot.revision.to_string()),
+            ],
+        );
+        Some(snapshot)
     }
 
     /// Reset for a new session.

@@ -6,5 +6,6 @@
 pub mod engine;
 pub mod pipeline;
 pub mod rs_health;
+pub mod rs_trace;
 pub mod session;
 pub use pipeline::RSPipelineRuntime;

@@ -128,9 +128,61 @@ pub(crate) fn render_top4_chart_panel(frame: &mut Frame<'_>, app: &App, area: Re
                                     height: pixel_rect.height,
                                 },
                             );
+                            crate::app::runtime::rs_trace::trace(
+                                "rs_render_model",
+                                &[
+                                    ("symbol", format_symbol(&row_data.security)),
+                                    ("segments", model.segments.len().to_string()),
+                                    (
+                                        "points",
+                                        model
+                                            .segments
+                                            .iter()
+                                            .map(|segment| segment.points.len())
+                                            .sum::<usize>()
+                                            .to_string(),
+                                    ),
+                                    (
+                                        "viewport",
+                                        format!("{}x{}", pixel_rect.width, pixel_rect.height),
+                                    ),
+                                ],
+                            );
+                            crate::app::runtime::rs_trace::trace(
+                                "rs_panel_geometry",
+                                &[
+                                    ("symbol", format_symbol(&row_data.security)),
+                                    ("row", i.to_string()),
+                                    (
+                                        "rs_rect",
+                                        format!(
+                                            "{}x{}@{},{}",
+                                            row_rects.rs_chart.width,
+                                            row_rects.rs_chart.height,
+                                            row_rects.rs_chart.x,
+                                            row_rects.rs_chart.y
+                                        ),
+                                    ),
+                                    ("header_rows", header_rows.to_string()),
+                                    (
+                                        "pixel_rect",
+                                        format!(
+                                            "{}x{}@{},{}",
+                                            pixel_rect.width,
+                                            pixel_rect.height,
+                                            pixel_rect.x,
+                                            pixel_rect.y
+                                        ),
+                                    ),
+                                ],
+                            );
                             rs_evidence_save(&model, i, &format_symbol(&row_data.security));
                             let mut rs_kitty = app.rs_kitty_pixel_renderer.borrow_mut();
                             if let Some(renderer) = rs_kitty.as_mut() {
+                                crate::app::runtime::rs_trace::trace(
+                                    "rs_renderer_selection",
+                                    &[("mode", "pixel".to_string())],
+                                );
                                 renderer.render(
                                     frame,
                                     pixel_rect,
@@ -140,6 +192,10 @@ pub(crate) fn render_top4_chart_panel(frame: &mut Frame<'_>, app: &App, area: Re
                                     theme,
                                 );
                             } else {
+                                crate::app::runtime::rs_trace::trace(
+                                    "rs_renderer_selection",
+                                    &[("mode", "fallback".to_string())],
+                                );
                                 render_timeline(frame, theme, pixel_rect, &model);
                             }
                         }
