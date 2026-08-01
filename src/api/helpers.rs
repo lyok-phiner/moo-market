@@ -18,6 +18,41 @@ pub fn format_symbol(symbol: &Security) -> String {
     format!("{market_str}.{}", symbol.code.trim().to_uppercase())
 }
 
+/// Authoritative conversion from an application `Security` to the canonical
+/// RS1m domain symbol (`"<MARKET>.<CODE>"`).
+///
+/// This is the single conversion path used by RS1m registration, chart
+/// lookup, and subscription verification. It never infers the market from
+/// ticker text; the market always comes from the `Security` identity.
+pub fn canonical_symbol(
+    security: &Security,
+) -> Result<moo_domain::Symbol, moo_domain::DomainError> {
+    moo_domain::Symbol::parse_qualified(format_symbol(security))
+}
+
+/// Canonical RS benchmarks that are required by RS1m but absent from the
+/// subscribed security set. Deterministic (sorted, deduplicated).
+///
+/// This is the explicit-verification surface for benchmark subscription
+/// ownership: callers must not silently rely on benchmark data appearing.
+pub fn missing_benchmark_securities(
+    required: &[moo_domain::Symbol],
+    subscribed: &[Security],
+) -> Vec<moo_domain::Symbol> {
+    let subscribed_set: std::collections::BTreeSet<moo_domain::Symbol> = subscribed
+        .iter()
+        .filter_map(|security| canonical_symbol(security).ok())
+        .collect();
+    let mut missing: Vec<moo_domain::Symbol> = required
+        .iter()
+        .filter(|required_sym| !subscribed_set.contains(*required_sym))
+        .cloned()
+        .collect();
+    missing.sort();
+    missing.dedup();
+    missing
+}
+
 /// Return the first symbol from the first non-empty watchlist group, or `None` if empty.
 pub fn first_watchlist_symbol(watchlist_view: &WatchlistView) -> Option<Security> {
     for group in &watchlist_view.groups {

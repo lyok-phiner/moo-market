@@ -80,9 +80,6 @@ impl RSPipelineRuntime {
                 .rollover_by_symbol
                 .entry(sym.clone())
                 .or_insert(0) += 1;
-            if sym.contains("QQQ") || sym == "QQQ" || sym.ends_with(".QQQ") {
-                self.health.qqq_rollover_total += 1;
-            }
             self.health
                 .last_rollover_timestamp_by_symbol
                 .insert(sym.clone(), format!("{}", event.timestamp_ms));
@@ -102,22 +99,39 @@ impl RSPipelineRuntime {
 
     /// Process a normalized market event through the complete RS pipeline:
     /// aggregate → (on rollover) ingest bar → compute RS → store → update widget.
+    ///
+    /// Canonical identity boundary: non-canonical event securities are rejected
+    /// explicitly (counted, never silently dropped into the cache).
     pub fn process_normalized_event(
         &mut self,
         event: &NormalizedMarketEvent,
     ) -> Option<RS1mSample> {
         self.health.live_updates_total += 1;
-        let sym = &event.security;
-        *self.health.events_by_symbol.entry(sym.clone()).or_insert(0) += 1;
-        if sym.contains("QQQ") || sym == "QQQ" || sym.ends_with(".QQQ") {
+        let Ok(event_sym) = Symbol::parse_qualified(&event.security) else {
+            self.health.symbol_normalization_failures_total += 1;
+            self.health.diag_error = format!("non-canonical event symbol: {}", event.security);
+            return None;
+        };
+        let is_benchmark = self.engine.is_benchmark(&event_sym);
+        *self
+            .health
+            .events_by_symbol
+            .entry(event.security.clone())
+            .or_insert(0) += 1;
+        if is_benchmark {
             self.health.qqq_events_total += 1;
         }
         self.health
             .last_event_timestamp_by_symbol
-            .insert(sym.clone(), format!("{}", event.timestamp_ms));
+            .insert(event.security.clone(), format!("{}", event.timestamp_ms));
 
         let rollover = match self.aggregate_normalized_event(event) {
-            Some(r) => r,
+            Some(r) => {
+                if is_benchmark {
+                    self.health.qqq_rollover_total += 1;
+                }
+                r
+            }
             None => {
                 self.health.diag_error = "no rollover".into();
                 return None;
@@ -142,92 +156,63 @@ impl RSPipelineRuntime {
                 return None;
             }
         };
-        // Determine which symbol completed the bar.
-        let completed_sym_str = &event.security;
-        let is_qqq = completed_sym_str.contains("QQQ") || completed_sym_str == "QQQ";
 
         let mut last_sample = None;
         let tracked_list: Vec<(Symbol, Symbol)> = self.engine.tracked_symbols.clone();
 
-        if is_qqq {
-            // Benchmark completed a bar → match against all tracked symbols
+        if is_benchmark {
+            // Benchmark completed a bar → match against all tracked symbols.
             for (tracked, benchmark) in &tracked_list {
-                let pair_key = (
-                    tracked.as_str().to_string(),
-                    benchmark.as_str().to_string(),
-                    minute_idx.as_usize() as u16,
-                );
+                let pair_key = (tracked.clone(), benchmark.clone(), minute_idx);
                 if self.engine.computed_pairs.contains(&pair_key) {
                     continue; // already computed
                 }
-                if let Some(cache) = self.engine.session_cache.as_mut() {
-                    if cache.bar(tracked, minute_idx).is_some() {
-                        self.engine.computed_pairs.insert(pair_key);
-                        self.health.tracked_bars_total += 1;
-                        self.health.benchmark_bars_total += 1;
-                        self.health.matched_pairs_total += 1;
-                        self.health.samples_attempted_total += 1;
-                        let result = self
-                            .engine
-                            .incremental_pipeline
-                            .update_minute(cache, tracked, benchmark, minute_idx);
-                        let status = &result.sample.status;
-                        let status_str = format!("{status:?}");
-                        *self.health.samples_by_status.entry(status_str).or_insert(0) += 1;
-                        if matches!(result.sample.status, moo_domain::RS1mSampleStatus::Valid) {
-                            self.health.samples_valid_total += 1;
-                        }
-                        self.engine.rs_store.insert_sample(
-                            tracked.clone(),
-                            minute_idx,
-                            result.sample.clone(),
-                        );
-                        last_sample = Some(result.sample);
-                    }
+                let ready = self
+                    .engine
+                    .session_cache
+                    .as_ref()
+                    .is_some_and(|c| c.bar(tracked, minute_idx).is_some());
+                if ready {
+                    self.engine.computed_pairs.insert(pair_key);
+                    last_sample = Some(self.engine.compute_pair_and_store(
+                        &mut self.health,
+                        tracked,
+                        benchmark,
+                        minute_idx,
+                    ));
                 }
             }
         } else {
-            // Tracked symbol completed a bar → match against its benchmark
+            // Tracked symbol completed a bar → match against its benchmark by
+            // exact canonical identity (no substring matching).
             for (tracked, benchmark) in &tracked_list {
-                if !completed_sym_str.contains(tracked.as_str()) {
+                if &event_sym != tracked {
                     continue;
                 }
-                let pair_key = (
-                    tracked.as_str().to_string(),
-                    benchmark.as_str().to_string(),
-                    minute_idx.as_usize() as u16,
-                );
+                let pair_key = (tracked.clone(), benchmark.clone(), minute_idx);
                 if !self.engine.computed_pairs.insert(pair_key) {
                     continue; // already computed
                 }
-                if let Some(cache) = self.engine.session_cache.as_mut() {
-                    // DEBUG: check what's in cache
-                    let has_bench = cache.bar(benchmark, minute_idx).is_some();
-                    let has_track = cache.bar(tracked, minute_idx).is_some();
-                    self.health.debug_bench_bucket_found = has_bench;
-                    self.health.debug_bench_same_minute = has_track;
-                    if has_bench {
-                        self.health.tracked_bars_total += 1;
-                        self.health.benchmark_bars_total += 1;
-                        self.health.matched_pairs_total += 1;
-                        self.health.samples_attempted_total += 1;
-                        let result = self
-                            .engine
-                            .incremental_pipeline
-                            .update_minute(cache, tracked, benchmark, minute_idx);
-                        let status = &result.sample.status;
-                        let status_str = format!("{status:?}");
-                        *self.health.samples_by_status.entry(status_str).or_insert(0) += 1;
-                        if matches!(result.sample.status, moo_domain::RS1mSampleStatus::Valid) {
-                            self.health.samples_valid_total += 1;
-                        }
-                        self.engine.rs_store.insert_sample(
-                            tracked.clone(),
-                            minute_idx,
-                            result.sample.clone(),
-                        );
-                        last_sample = Some(result.sample);
-                    }
+                let (has_bench, has_track) = self
+                    .engine
+                    .session_cache
+                    .as_ref()
+                    .map(|cache| {
+                        (
+                            cache.bar(benchmark, minute_idx).is_some(),
+                            cache.bar(tracked, minute_idx).is_some(),
+                        )
+                    })
+                    .unwrap_or((false, false));
+                self.health.debug_bench_bucket_found = has_bench;
+                self.health.debug_bench_same_minute = has_track;
+                if has_bench {
+                    last_sample = Some(self.engine.compute_pair_and_store(
+                        &mut self.health,
+                        tracked,
+                        benchmark,
+                        minute_idx,
+                    ));
                 }
             }
         }
@@ -236,6 +221,8 @@ impl RSPipelineRuntime {
         last_sample
     }
 
+    /// Compute one RS1m sample for a pair whose bars are both present, record
+    /// diagnostics, and commit it to RSStore. Returns the committed sample.
     /// Compute RS1m for a tracked symbol at a specific minute.
     /// Reads bars from SessionCache, uses the incremental calculator.
     /// Does NOT store in RSStore or update TUI.
@@ -292,13 +279,25 @@ impl RSPipelineRuntime {
     }
 
     /// Register a tracked symbol with its resolved benchmark.
-    pub fn add_tracked_symbol(&mut self, tracked: Symbol, benchmark: Symbol) {
+    /// Both identities must be canonical market-qualified symbols
+    /// (`<MARKET>.<CODE>`); bare codes are rejected.
+    pub fn add_tracked_symbol(
+        &mut self,
+        tracked: Symbol,
+        benchmark: Symbol,
+    ) -> Result<(), moo_domain::DomainError> {
         let bench_str = benchmark.as_str().to_string();
-        self.engine.tracked_symbols.push((tracked, benchmark));
+        self.engine.add_tracked_symbol(tracked, benchmark)?;
         self.health.tracked_symbol_count = self.engine.tracked_symbols.len();
         if !self.health.benchmark_symbols.contains(&bench_str) {
             self.health.benchmark_symbols.push(bench_str);
         }
+        Ok(())
+    }
+
+    /// Canonical benchmark symbols required by this runtime (unique, sorted).
+    pub fn required_benchmark_symbols(&self) -> Vec<Symbol> {
+        self.engine.required_benchmark_symbols()
     }
 
     /// Process a raw market data event through the full pipeline.
@@ -415,6 +414,8 @@ impl RSPipelineRuntime {
         self.data_provider = None;
         self.curve_widget.clear();
         self.engine.tracked_symbols.clear();
+        self.engine.benchmark_symbols.clear();
+        self.engine.computed_pairs.clear();
     }
 }
 
@@ -440,10 +441,12 @@ mod tests {
     fn start_session_activates_runtime() {
         let mut runtime = RSPipelineRuntime::new();
         let sid = SessionId::new(MarketDate::new(2024, 1, 2));
-        runtime.add_tracked_symbol(
-            Symbol::parse("AAPL").unwrap(),
-            Symbol::parse("QQQ").unwrap(),
-        );
+        runtime
+            .add_tracked_symbol(
+                Symbol::parse("US.AAPL").unwrap(),
+                Symbol::parse("US.QQQ").unwrap(),
+            )
+            .unwrap();
         runtime.start_session(sid);
         assert!(runtime.is_session_active());
     }
@@ -452,15 +455,17 @@ mod tests {
     fn process_market_event_with_rollover() {
         let mut runtime = RSPipelineRuntime::new();
         let sid = SessionId::new(MarketDate::new(2024, 1, 2));
-        runtime.add_tracked_symbol(
-            Symbol::parse("AAPL").unwrap(),
-            Symbol::parse("QQQ").unwrap(),
-        );
+        runtime
+            .add_tracked_symbol(
+                Symbol::parse("US.AAPL").unwrap(),
+                Symbol::parse("US.QQQ").unwrap(),
+            )
+            .unwrap();
         runtime.start_session(sid);
 
         // Process events for minute 0
-        let _ = runtime.process_market_event("AAPL", "BasicQuote", b"quote:150.00|1000|+0.5%");
-        let _ = runtime.process_market_event("QQQ", "BasicQuote", b"quote:200.00|2000|+0.3%");
+        let _ = runtime.process_market_event("US.AAPL", "BasicQuote", b"quote:150.00|1000|+0.5%");
+        let _ = runtime.process_market_event("US.QQQ", "BasicQuote", b"quote:200.00|2000|+0.3%");
 
         // No rollover yet - all in same minute
         assert!(!runtime.curve_widget().has_data());
@@ -476,10 +481,12 @@ mod tests {
     fn reset_clears_state() {
         let mut runtime = RSPipelineRuntime::new();
         let sid = SessionId::new(MarketDate::new(2024, 1, 2));
-        runtime.add_tracked_symbol(
-            Symbol::parse("AAPL").unwrap(),
-            Symbol::parse("QQQ").unwrap(),
-        );
+        runtime
+            .add_tracked_symbol(
+                Symbol::parse("US.AAPL").unwrap(),
+                Symbol::parse("US.QQQ").unwrap(),
+            )
+            .unwrap();
         runtime.start_session(sid);
         assert!(runtime.is_session_active());
 
@@ -493,9 +500,10 @@ mod tests {
         let mut r = RSPipelineRuntime::new();
         let sid = SessionId::new(MarketDate::new(2024, 1, 2));
         r.add_tracked_symbol(
-            Symbol::parse("AAPL").unwrap(),
-            Symbol::parse("QQQ").unwrap(),
-        );
+            Symbol::parse("US.AAPL").unwrap(),
+            Symbol::parse("US.QQQ").unwrap(),
+        )
+        .unwrap();
         r.start_session(sid);
         use crate::normalizer::NormalizedPayload;
         use moo_domain::UtcMillis;
@@ -514,12 +522,12 @@ mod tests {
             }
         };
         // QQQ benchmark minute-1 event first → triggers benchmark rollover
-        let _ = r.process_normalized_event(&mk_ev("QQQ", "200.00", min0));
-        let _ = r.process_normalized_event(&mk_ev("AAPL", "150.00", min0));
-        let _ = r.process_normalized_event(&mk_ev("QQQ", "201.00", min1));
+        let _ = r.process_normalized_event(&mk_ev("US.QQQ", "200.00", min0));
+        let _ = r.process_normalized_event(&mk_ev("US.AAPL", "150.00", min0));
+        let _ = r.process_normalized_event(&mk_ev("US.QQQ", "201.00", min1));
         // Now QQQ's bar at minute 0 is in cache. AAPL hasn't rolled over yet.
         // AAPL minute-1 event → triggers tracked rollover
-        let _ = r.process_normalized_event(&mk_ev("AAPL", "151.00", min1));
+        let _ = r.process_normalized_event(&mk_ev("US.AAPL", "151.00", min1));
         // Now both bars at minute 0 should be in cache.
         assert!(
             r.health.matched_pairs_total > 0,

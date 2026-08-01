@@ -244,6 +244,10 @@ path = "tests/rs1m_000o1_contract_baseline_freeze.rs"
 category = "Unit"
 
 [[targets]]
+path = "tests/rs1m_000o2_canonical_symbol.rs"
+category = "Unit"
+
+[[targets]]
 path = "tests/cv5_snapshot_tests.rs"
 category = "Unit"
 

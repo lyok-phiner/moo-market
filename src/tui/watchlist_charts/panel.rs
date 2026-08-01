@@ -140,7 +140,7 @@ fn build_rs_series(
     row_data: &crate::tui::watchlist_charts::model::WatchlistChartRowView,
 ) -> SeriesView {
     let sym_str = format_symbol(&row_data.security);
-    match Symbol::parse(&sym_str) {
+    match Symbol::parse_qualified(&sym_str) {
         Ok(sym) => app
             .rs_runtime
             .rs_series(&sym)

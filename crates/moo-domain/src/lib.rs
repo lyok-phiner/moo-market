@@ -4,6 +4,9 @@ pub enum DomainError {
     InvalidSymbol {
         value: String,
     },
+    SymbolNotCanonical {
+        value: String,
+    },
     InvalidBar {
         reason: &'static str,
     },
@@ -42,6 +45,10 @@ impl std::fmt::Display for DomainError {
         match self {
             Self::WatchlistInvalidGroupName => write!(f, "watchlist group name must not be empty"),
             Self::InvalidSymbol { value } => write!(f, "invalid symbol: {value:?}"),
+            Self::SymbolNotCanonical { value } => write!(
+                f,
+                "symbol is not canonical market-qualified <MARKET>.<CODE>: {value:?}"
+            ),
             Self::InvalidBar { reason } => write!(f, "invalid one-minute bar: {reason}"),
             Self::InvalidOneMinuteBar { reason } => write!(f, "invalid one-minute bar: {reason}"),
             Self::InvalidBenchmark { value } => write!(f, "invalid benchmark symbol: {value:?}"),

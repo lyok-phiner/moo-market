@@ -30,6 +30,7 @@ pub struct RSLiveDiagnostics {
     // ── Normalization ──
     pub normalization_accepted_total: u64,
     pub normalization_rejected_total: u64,
+    pub symbol_normalization_failures_total: u64,
     #[allow(dead_code)]
     pub normalization_rejection_reasons: BTreeMap<String, u64>,
 
@@ -85,6 +86,7 @@ impl RSLiveDiagnostics {
             last_event_timestamp_by_symbol: BTreeMap::new(),
             normalization_accepted_total: 0,
             normalization_rejected_total: 0,
+            symbol_normalization_failures_total: 0,
             normalization_rejection_reasons: BTreeMap::new(),
             aggregator_ingest_total: 0,
             rollover_total: 0,
@@ -136,6 +138,10 @@ impl RSLiveDiagnostics {
         lines.push(format!(
             "normalization_rejected={}",
             self.normalization_rejected_total
+        ));
+        lines.push(format!(
+            "symbol_normalization_failures_total={}",
+            self.symbol_normalization_failures_total
         ));
 
         lines.push(format!(

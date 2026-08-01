@@ -264,10 +264,14 @@ fn rs1m_runtime_produces_sample_only_after_completed_minute() {
     use moo::normalizer::{NormalizedMarketEvent, NormalizedPayload};
 
     let mut runtime = RSPipelineRuntime::new();
-    runtime.add_tracked_symbol(
-        Symbol::parse("AAPL").unwrap(),
-        Symbol::parse("QQQ").unwrap(),
-    );
+    // Phase 000O.2: runtime boundary now requires canonical market-qualified
+    // identities, matching the production registration path.
+    runtime
+        .add_tracked_symbol(
+            Symbol::parse("US.AAPL").unwrap(),
+            Symbol::parse("US.QQQ").unwrap(),
+        )
+        .unwrap();
     runtime.start_session(SessionId::new(MarketDate::new(2024, 1, 2)));
 
     let mk_ev = |security: &str, price: &str, ts: u64| NormalizedMarketEvent {
@@ -284,11 +288,11 @@ fn rs1m_runtime_produces_sample_only_after_completed_minute() {
     let min1 = 1_704_205_860_000u64;
 
     // Two same-minute ticks per symbol: no completed minute, no RS1m sample.
-    let _ = runtime.process_normalized_event(&mk_ev("QQQ", "200.00", min0));
-    let _ = runtime.process_normalized_event(&mk_ev("QQQ", "201.00", min0));
-    let _ = runtime.process_normalized_event(&mk_ev("AAPL", "150.00", min0));
-    let _ = runtime.process_normalized_event(&mk_ev("AAPL", "151.00", min0));
-    let aapl = Symbol::parse("AAPL").unwrap();
+    let _ = runtime.process_normalized_event(&mk_ev("US.QQQ", "200.00", min0));
+    let _ = runtime.process_normalized_event(&mk_ev("US.QQQ", "201.00", min0));
+    let _ = runtime.process_normalized_event(&mk_ev("US.AAPL", "150.00", min0));
+    let _ = runtime.process_normalized_event(&mk_ev("US.AAPL", "151.00", min0));
+    let aapl = Symbol::parse("US.AAPL").unwrap();
     assert_eq!(runtime.health.samples_valid_total, 0);
     assert!(
         runtime.rs_series(&aapl).map_or(0, |s| s.len_present()) == 0,
@@ -296,8 +300,8 @@ fn rs1m_runtime_produces_sample_only_after_completed_minute() {
     );
 
     // Benchmark completes minute 0 first, then tracked completes minute 0.
-    let _ = runtime.process_normalized_event(&mk_ev("QQQ", "201.50", min1));
-    let last = runtime.process_normalized_event(&mk_ev("AAPL", "151.50", min1));
+    let _ = runtime.process_normalized_event(&mk_ev("US.QQQ", "201.50", min1));
+    let last = runtime.process_normalized_event(&mk_ev("US.AAPL", "151.50", min1));
 
     // Exactly one final sample exists for the completed minute, and it is Valid.
     let series: &DaySeries<RS1mSample> = runtime.rs_series(&aapl).expect("AAPL series exists");

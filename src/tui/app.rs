@@ -228,6 +228,9 @@ pub struct App {
     pub etf_market: EtfMarketState,
     /// RS benchmark symbols that need to be subscribed for live data.
     pub rs_benchmark_symbols: Vec<crate::Security>,
+    /// Canonical RS benchmark symbols required but absent from the feed set.
+    /// Populated by `init_rs_pipeline`; non-empty means explicit degradation.
+    pub rs_benchmark_missing: Vec<String>,
     pub selected_industry_code: Option<String>,
     /// RS1m pipeline runtime
     pub rs_runtime: RSPipelineRuntime,
@@ -333,36 +336,49 @@ impl App {
             self.rs_runtime.start_session(resolver.session_id());
         }
 
-        // Register QQQ as the benchmark — ensure it's subscribed for events
+        // Canonical benchmark identity (US.QQQ) plus its Security form for subscription planning.
+        let benchmark = moo_domain::Symbol::parse_qualified("US.QQQ").expect("US.QQQ is canonical");
         let qqq = crate::Security::new(crate::Market::Us, "QQQ");
         if !self.rs_benchmark_symbols.contains(&qqq) {
             self.rs_benchmark_symbols.push(qqq);
         }
 
-        // Collect symbol strings from the model, then add them to the pipeline
-        let symbols: Vec<String> = self
+        let securities: Vec<crate::Security> = self
             .current_model()
-            .map(|model| {
-                model
-                    .rows
-                    .iter()
-                    .map(|row| crate::api::helpers::format_symbol(&row.security))
-                    .collect()
-            })
+            .map(|model| model.rows.iter().map(|row| row.security.clone()).collect())
             .unwrap_or_default();
 
-        for sym_str in symbols {
-            if let Ok(sym) = moo_domain::Symbol::parse(&sym_str) {
-                if let Ok(bench) = moo_domain::Symbol::parse("QQQ") {
-                    self.rs_runtime.add_tracked_symbol(sym, bench);
+        for security in securities {
+            let tracked = match crate::api::helpers::canonical_symbol(&security) {
+                Ok(tracked) => tracked,
+                Err(err) => {
+                    tracing::warn!(security = ?security, ?err, "RS1m: security is not canonical");
+                    continue;
                 }
+            };
+            if let Err(err) = self
+                .rs_runtime
+                .add_tracked_symbol(tracked, benchmark.clone())
+            {
+                tracing::warn!(?err, "RS1m: tracked symbol rejected at canonical boundary");
             }
+        }
+
+        // Explicit benchmark subscription verification: required benchmarks must be
+        // in the daemon feed set (core_symbols are always subscribed).
+        let required = self.rs_runtime.required_benchmark_symbols();
+        let missing =
+            crate::api::helpers::missing_benchmark_securities(&required, &self.core_symbols);
+        self.rs_benchmark_missing = missing.iter().map(|s| s.as_str().to_string()).collect();
+        if !self.rs_benchmark_missing.is_empty() {
+            tracing::warn!(missing = ?self.rs_benchmark_missing, "RS1m: benchmark symbols not subscribed");
         }
     }
 
     /// Stop the RS pipeline and clear all session data.
     pub fn rs_reset(&mut self) {
         self.rs_runtime.reset();
+        self.rs_benchmark_missing.clear();
     }
 
     /// Route a raw market-data event through the full pipeline:

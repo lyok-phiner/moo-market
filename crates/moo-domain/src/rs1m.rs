@@ -22,6 +22,41 @@ impl Symbol {
         Ok(Self(normalized))
     }
 
+    /// Strict canonical market-qualified parse: exactly `"<MARKET>.<CODE>"`.
+    ///
+    /// This is the production identity contract for the RS1m path. Bare codes
+    /// such as `"QQQ"` are rejected here; they are only acceptable at an
+    /// explicit-market boundary (see `canonical_symbol` in the application
+    /// layer). The market must be non-empty ASCII letters; the code must be
+    /// non-empty ASCII alphanumeric with optional `-`/`_`. Leading zeros in
+    /// numeric codes (e.g. `"HK.00700"`) are preserved.
+    pub fn parse_qualified(value: impl AsRef<str>) -> Result<Self, DomainError> {
+        let raw = value.as_ref();
+        let normalized = raw.trim().to_ascii_uppercase();
+        let mut parts = normalized.split('.');
+        let market = parts.next().unwrap_or("");
+        let code = parts.next().unwrap_or("");
+        if normalized.is_empty()
+            || parts.next().is_some() // more than one separator
+            || market.is_empty()
+            || code.is_empty()
+            || !market.chars().all(|ch| ch.is_ascii_alphabetic())
+            || !code
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_'))
+        {
+            return Err(DomainError::SymbolNotCanonical {
+                value: raw.trim().to_string(),
+            });
+        }
+        Ok(Self(normalized))
+    }
+
+    /// True when the stored form is canonical `"<MARKET>.<CODE>"`.
+    pub fn is_qualified(&self) -> bool {
+        Self::parse_qualified(&self.0).is_ok()
+    }
+
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -212,6 +247,74 @@ mod tests {
     fn symbol_rejects_empty_and_invalid_values() {
         assert!(Symbol::parse(" ").is_err());
         assert!(Symbol::parse("A B").is_err());
+    }
+    #[test]
+    fn qualified_parse_accepts_canonical_us_form() {
+        let sym = Symbol::parse_qualified("US.AAPL").unwrap();
+        assert_eq!(sym.as_str(), "US.AAPL");
+        assert!(sym.is_qualified());
+    }
+    #[test]
+    fn qualified_parse_normalizes_case_and_whitespace() {
+        assert_eq!(
+            Symbol::parse_qualified(" us.aapl ").unwrap().as_str(),
+            "US.AAPL"
+        );
+        assert_eq!(
+            Symbol::parse_qualified("Us.Aapl").unwrap().as_str(),
+            "US.AAPL"
+        );
+    }
+    #[test]
+    fn qualified_parse_preserves_numeric_code_leading_zeros() {
+        assert_eq!(
+            Symbol::parse_qualified("HK.00700").unwrap().as_str(),
+            "HK.00700"
+        );
+        assert_eq!(
+            Symbol::parse_qualified("US.123").unwrap().as_str(),
+            "US.123"
+        );
+    }
+    #[test]
+    fn qualified_parse_rejects_bare_and_malformed_input() {
+        // Bare code without market context is not canonical.
+        assert!(Symbol::parse_qualified("QQQ").is_err());
+        assert!(!Symbol::parse_qualified("QQQ")
+            .unwrap_or_else(|_| Symbol::parse("QQQ").unwrap())
+            .is_qualified());
+        // Empty market / empty code.
+        assert!(Symbol::parse_qualified(".AAPL").is_err());
+        assert!(Symbol::parse_qualified("US.").is_err());
+        // More than one separator.
+        assert!(Symbol::parse_qualified("US.AAPL.X").is_err());
+        // Whitespace inside.
+        assert!(Symbol::parse_qualified("US.A B").is_err());
+        // Numeric market is not canonical.
+        assert!(Symbol::parse_qualified("123.AAPL").is_err());
+        // Empty input.
+        assert!(Symbol::parse_qualified("").is_err());
+    }
+    #[test]
+    fn qualified_parse_allows_dashes_and_underscores_in_code() {
+        assert_eq!(
+            Symbol::parse_qualified("US.BRKB").unwrap().as_str(),
+            "US.BRKB"
+        );
+        assert_eq!(
+            Symbol::parse_qualified("US.BRK-B").unwrap().as_str(),
+            "US.BRK-B"
+        );
+        assert_eq!(
+            Symbol::parse_qualified("US.A_B").unwrap().as_str(),
+            "US.A_B"
+        );
+    }
+    #[test]
+    fn qualified_roundtrip_is_stable() {
+        let sym = Symbol::parse_qualified("US.QQQ").unwrap();
+        assert_eq!(Symbol::parse_qualified(sym.as_str()).unwrap(), sym);
+        assert!(sym.is_qualified());
     }
     #[test]
     fn valid_bar_is_accepted() {
