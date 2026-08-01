@@ -1,7 +1,7 @@
 use crate::{
     client::{send_recv, with_ipc_runtime},
     tui::ipc_live,
-    DaemonStatus, IpcRequest, IpcResponse, JsonIpcCodec, KlinePeriod, Market,
+    CandlesView, DaemonStatus, IpcRequest, IpcResponse, JsonIpcCodec, KlinePeriod, Market,
     MarketBreadthSnapshot, OrderBookView, Security, TickerView, TimelineView, WatchlistGroupsView,
     WatchlistMarketDataView, WatchlistView,
 };
@@ -13,6 +13,7 @@ const REQUEST_ID_WATCHLIST_VIEW: u64 = 1004;
 const REQUEST_ID_ORDER_BOOK: u64 = 2001;
 const REQUEST_ID_TICKER: u64 = 2002;
 const REQUEST_ID_TIMELINE: u64 = 2003;
+const REQUEST_ID_CANDLES: u64 = 2004;
 const REQUEST_ID_ADD_TO_CUSTOM_GROUP: u64 = 3002;
 const REQUEST_ID_MARKET_BREADTH: u64 = 3003;
 #[derive(Debug, Clone)]
@@ -61,6 +62,33 @@ impl TuiIpcClient {
     }
     pub fn socket_path(&self) -> &str {
         &self.socket_path
+    }
+
+    /// Fetch K_1M candles for a security from the daemon (historical
+    /// current-session minute data used for RS1m reconstruction).
+    pub fn get_candles_view(
+        &self,
+        security: &Security,
+        period: KlinePeriod,
+        limit: usize,
+    ) -> Result<CandlesView, String> {
+        let socket_path = self.socket_path.clone();
+        let codec = self.codec;
+        let security = security.clone();
+        with_ipc_runtime(|rt| {
+            rt.block_on(async move {
+                send_recv(
+                    &socket_path,
+                    &codec,
+                    build_candles_request(&security, period, limit),
+                )
+                .await
+                .and_then(|resp| match resp {
+                    IpcResponse::CandlesView { view, .. } => Ok(view),
+                    other => Err(format!("unexpected GetCandlesView response: {other:?}")),
+                })
+            })
+        })
     }
     pub fn load_detail_feeds(&self, security: Security) -> TuiSecondaryFeedResult {
         let socket_path = self.socket_path.clone();
@@ -335,6 +363,14 @@ pub fn build_timeline_request(security: &Security) -> IpcRequest {
     IpcRequest::GetTimelineView {
         request_id: Some(REQUEST_ID_TIMELINE),
         symbol: security.clone(),
+    }
+}
+pub fn build_candles_request(security: &Security, period: KlinePeriod, limit: usize) -> IpcRequest {
+    IpcRequest::GetCandlesView {
+        request_id: Some(REQUEST_ID_CANDLES),
+        symbol: security.clone(),
+        period,
+        limit,
     }
 }
 #[cfg(test)]

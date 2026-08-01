@@ -30,6 +30,14 @@ impl RSPipelineRuntime {
         self.engine.session_cache.is_some()
     }
 
+    /// Current session identity, if a session is active.
+    pub fn session_id(&self) -> Option<SessionId> {
+        self.engine
+            .session_cache
+            .as_ref()
+            .map(|cache| cache.session_id())
+    }
+
     pub fn start_session(&mut self, session_id: SessionId) {
         // Session transition: flush the previous session's final minute so it
         // is never silently lost before the state is replaced.
@@ -92,6 +100,7 @@ impl RSPipelineRuntime {
                     tracked,
                     benchmark,
                     minute_idx,
+                    moo_domain::SampleSourceKind::LiveRollover,
                     false,
                 );
             }
@@ -149,15 +158,75 @@ impl RSPipelineRuntime {
             if &symbol != tracked && &symbol != benchmark {
                 continue;
             }
-            if let Some(sample) =
-                self.engine
-                    .reconcile_pair(&mut self.health, tracked, benchmark, minute_idx, true)
-            {
+            if let Some(sample) = self.engine.reconcile_pair(
+                &mut self.health,
+                tracked,
+                benchmark,
+                minute_idx,
+                moo_domain::SampleSourceKind::Correction,
+                true,
+            ) {
                 last_sample = Some(sample);
             }
         }
         self.update_store_health();
         Some((outcome, last_sample))
+    }
+
+    /// Reconstruct RS1m for the current session from completed historical
+    /// minute bars (the authoritative K_1M / GetKL / UpdateKL source),
+    /// converging with the live incremental path on the same RSStore.
+    ///
+    /// All bars are inserted into the session cache; every minute present on
+    /// either side is reconciled with `HistoricalReconstruction` provenance.
+    /// Already-Computed (live) minutes are never overwritten (idempotent); a
+    /// later explicit correction replaces. Returns the number of samples
+    /// computed.
+    pub fn hydrate_historical(
+        &mut self,
+        tracked: &Symbol,
+        benchmark: &Symbol,
+        tracked_bars: &[moo_domain::OneMinuteBar],
+        benchmark_bars: &[moo_domain::OneMinuteBar],
+    ) -> usize {
+        if self.engine.session_cache.is_none() {
+            return 0;
+        }
+        for bar in tracked_bars.iter().chain(benchmark_bars.iter()) {
+            if let Some(cache) = self.engine.session_cache.as_mut() {
+                let _ = ingest_completed_bar(cache, bar.clone());
+            }
+        }
+        let mut minutes: std::collections::BTreeSet<MinuteIndex> =
+            std::collections::BTreeSet::new();
+        for bar in tracked_bars.iter().chain(benchmark_bars.iter()) {
+            let Some(minute_idx) = self.engine.session_cache.as_ref().and_then(|cache| {
+                MinuteIndex::from_session_timestamp(cache.session_id(), bar.minute_ts).ok()
+            }) else {
+                continue;
+            };
+            minutes.insert(minute_idx);
+        }
+        let mut computed = 0usize;
+        for minute_idx in minutes {
+            if self
+                .engine
+                .reconcile_pair(
+                    &mut self.health,
+                    tracked,
+                    benchmark,
+                    minute_idx,
+                    moo_domain::SampleSourceKind::HistoricalReconstruction,
+                    false,
+                )
+                .is_some()
+            {
+                computed += 1;
+                self.health.reconstructed_minutes_total += 1;
+            }
+        }
+        self.update_store_health();
+        computed
     }
 
     /// Process a normalized market event through the complete RS pipeline:
@@ -254,10 +323,14 @@ impl RSPipelineRuntime {
             if !is_benchmark && &event_sym != tracked {
                 continue;
             }
-            if let Some(sample) =
-                self.engine
-                    .reconcile_pair(&mut self.health, tracked, benchmark, minute_idx, false)
-            {
+            if let Some(sample) = self.engine.reconcile_pair(
+                &mut self.health,
+                tracked,
+                benchmark,
+                minute_idx,
+                moo_domain::SampleSourceKind::LiveRollover,
+                false,
+            ) {
                 last_sample = Some(sample);
             }
         }

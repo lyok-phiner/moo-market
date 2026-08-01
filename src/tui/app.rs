@@ -25,6 +25,7 @@ use super::{
 };
 use crate::app::opend_lifecycle::OpenDLifecycle;
 use crate::app::runtime::RSPipelineRuntime;
+use crate::app::runtime::{hydration, rs_trace};
 use crossterm::event::{self, Event};
 use ratatui::Terminal;
 use std::time::{Duration, Instant};
@@ -322,6 +323,98 @@ impl App {
         self.rs_runtime.process_normalized_event(&event);
     }
 
+    /// Reconstruct the RS1m curve from current-session historical K_1M minute
+    /// data (the same authoritative source that populates the price chart) so
+    /// the curve is available at any time of day — after market close, after a
+    /// TUI restart, reload, or reconnect — without waiting for a new live tick.
+    fn hydrate_rs_from_history(&mut self) {
+        if !self.rs_runtime.is_session_active() {
+            return;
+        }
+        let Some(session_id) = self.rs_runtime.session_id() else {
+            return;
+        };
+        let current = hydration::current_session_minute(session_id);
+        let securities: Vec<crate::Security> = self
+            .current_model()
+            .map(|model| model.rows.iter().map(|row| row.security.clone()).collect())
+            .unwrap_or_default();
+        let benchmark = crate::Security::new(crate::Market::Us, "QQQ");
+
+        let mut all: Vec<crate::Security> = securities.clone();
+        all.push(benchmark.clone());
+        all.sort_by(|a, b| {
+            crate::api::helpers::format_symbol(a).cmp(&crate::api::helpers::format_symbol(b))
+        });
+        all.dedup();
+
+        // One current-session K_1M fetch per symbol; benchmark fetched once.
+        let mut bars_by_symbol: std::collections::HashMap<
+            crate::Security,
+            Vec<moo_domain::OneMinuteBar>,
+        > = std::collections::HashMap::new();
+        for security in all {
+            let Ok(candles) =
+                self.client
+                    .get_candles_view(&security, crate::KlinePeriod::Min1, 390)
+            else {
+                rs_trace::trace(
+                    "hydrate_fetch_failed",
+                    &[("security", crate::api::helpers::format_symbol(&security))],
+                );
+                continue;
+            };
+            let bars: Vec<moo_domain::OneMinuteBar> = candles
+                .items
+                .iter()
+                .filter_map(|candle| {
+                    let (bar, slot) =
+                        hydration::candle_to_one_minute_bar(&security, candle, session_id).ok()?;
+                    hydration::is_completed_slot(slot, current).then_some(bar)
+                })
+                .collect();
+            rs_trace::trace(
+                "hydrate_fetched",
+                &[
+                    ("security", crate::api::helpers::format_symbol(&security)),
+                    ("bars", bars.len().to_string()),
+                ],
+            );
+            bars_by_symbol.insert(security, bars);
+        }
+
+        let benchmark_bars = bars_by_symbol.get(&benchmark).cloned().unwrap_or_default();
+        for security in &securities {
+            let Ok(tracked) =
+                moo_domain::Symbol::parse_qualified(&crate::api::helpers::format_symbol(security))
+            else {
+                continue;
+            };
+            let Ok(benchmark_sym) = moo_domain::Symbol::parse_qualified(
+                &crate::api::helpers::format_symbol(&benchmark),
+            ) else {
+                continue;
+            };
+            let tracked_bars = bars_by_symbol.get(security).cloned().unwrap_or_default();
+            if tracked_bars.is_empty() && benchmark_bars.is_empty() {
+                continue;
+            }
+            let computed = self.rs_runtime.hydrate_historical(
+                &tracked,
+                &benchmark_sym,
+                &tracked_bars,
+                &benchmark_bars,
+            );
+            rs_trace::trace(
+                "hydrate_reconstructed",
+                &[
+                    ("tracked", tracked.as_str().to_string()),
+                    ("minutes", computed.to_string()),
+                ],
+            );
+        }
+    }
+
     /// Initialize the RS pipeline with current watchlist symbols.
     /// Must be called after the membership/watchlist is loaded.
     /// The session date is derived by the SessionResolver from the current
@@ -376,6 +469,9 @@ impl App {
         if !self.rs_benchmark_missing.is_empty() {
             tracing::warn!(missing = ?self.rs_benchmark_missing, "RS1m: benchmark symbols not subscribed");
         }
+        // Historical current-session reconstruction: make the RS curve
+        // available at any time of day without waiting for a live tick.
+        self.hydrate_rs_from_history();
     }
 
     /// Stop the RS pipeline and clear all session data.

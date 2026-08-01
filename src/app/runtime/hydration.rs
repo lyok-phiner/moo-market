@@ -1,0 +1,225 @@
+//! RS1m Phase 000P.1 — historical intraday reconstruction hydration.
+//!
+//! Pure conversion of the authoritative K_1M candle source (GetKL / UpdateKL)
+//! into canonical completed `OneMinuteBar`s for the current session, reusing
+//! `timeline_normalization` (the same ET session/slot semantics that drive the
+//! price timeline) — no second timezone or session subsystem.
+//!
+//! The App layer fetches `CandlesView` (KlinePeriod::Min1) per tracked and
+//! benchmark symbol, converts candles here (completed minutes only), and calls
+//! `RSPipelineRuntime::hydrate_historical` to reconstruct the RS1m curve.
+
+use crate::timeline_normalization::{map_slot, parse_timestamp, TimelineSessionSpec, TimelineSlot};
+use moo_domain::{OneMinuteBar, SessionId, Symbol, UtcMillis};
+
+/// Why a candle cannot become a session bar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HydrationReject {
+    Parse,
+    CrossSession,
+    OutsideSession,
+    InvalidSlot,
+    InvalidBar,
+}
+
+impl std::fmt::Display for HydrationReject {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Parse => write!(f, "candle timestamp/price parse failure"),
+            Self::CrossSession => write!(f, "candle belongs to a different session"),
+            Self::OutsideSession => write!(f, "candle outside the regular session"),
+            Self::InvalidSlot => write!(f, "candle minute outside the session grid"),
+            Self::InvalidBar => write!(f, "candle fails OneMinuteBar validation"),
+        }
+    }
+}
+
+/// Convert one K_1M candle into a canonical session `OneMinuteBar`.
+///
+/// Returns the bar and its session minute index. Rejects non-session, malformed
+/// and OHLC-inconsistent candles (the same validation as live bars).
+pub(crate) fn candle_to_one_minute_bar(
+    security: &crate::Security,
+    candle: &crate::CandleView,
+    session: SessionId,
+) -> Result<(OneMinuteBar, u16), HydrationReject> {
+    let parsed = parse_timestamp(&candle.time).map_err(|_| HydrationReject::Parse)?;
+    let session_date = chrono::NaiveDate::from_ymd_opt(
+        session.market_date.year,
+        session.market_date.month as u32,
+        session.market_date.day as u32,
+    )
+    .ok_or(HydrationReject::InvalidBar)?;
+    if parsed.exchange_date != session_date {
+        return Err(HydrationReject::CrossSession);
+    }
+    let spec = TimelineSessionSpec::for_date(parsed.exchange_date);
+    let slot: TimelineSlot =
+        map_slot(&parsed, &spec).map_err(|_| HydrationReject::OutsideSession)?;
+
+    let open = candle
+        .open
+        .parse::<f64>()
+        .map_err(|_| HydrationReject::Parse)?;
+    let high = candle
+        .high
+        .parse::<f64>()
+        .map_err(|_| HydrationReject::Parse)?;
+    let low = candle
+        .low
+        .parse::<f64>()
+        .map_err(|_| HydrationReject::Parse)?;
+    let close = candle
+        .close
+        .parse::<f64>()
+        .map_err(|_| HydrationReject::Parse)?;
+    if candle.volume < 0 {
+        return Err(HydrationReject::InvalidBar);
+    }
+
+    let minute_ts = UtcMillis::from_unix_millis(
+        slot.timestamp
+            .with_timezone(&chrono::Utc)
+            .timestamp_millis(),
+    );
+    let symbol = Symbol::parse_qualified(&crate::api::helpers::format_symbol(security))
+        .map_err(|_| HydrationReject::InvalidBar)?;
+    let label = format!(
+        "{:04}-{:02}-{:02}",
+        session.market_date.year, session.market_date.month, session.market_date.day
+    );
+    let bar = OneMinuteBar::try_new(
+        symbol,
+        minute_ts,
+        label,
+        open,
+        high,
+        low,
+        close,
+        candle.volume,
+    )
+    .map_err(|_| HydrationReject::InvalidBar)?;
+    Ok((bar, slot.index))
+}
+
+/// Session minute of the current wall-clock time, if inside the session.
+/// Used to exclude the incomplete current minute from reconstruction.
+pub(crate) fn current_session_minute(session: SessionId) -> Option<u16> {
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_millis() as i64;
+    moo_domain::MinuteIndex::from_session_timestamp(session, UtcMillis::from_unix_millis(now_ms))
+        .ok()
+        .map(|idx| idx.value())
+}
+
+/// Filter a converted candle: keep only completed minutes (strictly before the
+/// current session minute when inside the session; after hours everything is
+/// completed). This prevents reconstructing the in-progress minute.
+pub(crate) fn is_completed_slot(slot_minute: u16, current: Option<u16>) -> bool {
+    match current {
+        Some(current_minute) => slot_minute < current_minute,
+        None => true, // outside the session (e.g. after hours): all are completed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::CandleView;
+    use moo_domain::{MarketDate as Md, MinuteIndex, SessionId};
+
+    fn session() -> SessionId {
+        SessionId::new(Md::new(2024, 1, 2))
+    }
+
+    fn candle(time: &str, open: &str, high: &str, low: &str, close: &str) -> CandleView {
+        CandleView {
+            time: time.into(),
+            open: open.into(),
+            high: high.into(),
+            low: low.into(),
+            close: close.into(),
+            volume: 100,
+            turnover: None,
+        }
+    }
+
+    #[test]
+    fn valid_candle_maps_to_session_minute() {
+        let sec = crate::Security::new(crate::Market::Us, "AAPL");
+        let c = candle(
+            "2024-01-02 10:00:00",
+            "100.000000",
+            "101.000000",
+            "99.500000",
+            "100.750000",
+        );
+        let (bar, minute) = candle_to_one_minute_bar(&sec, &c, session()).unwrap();
+        assert_eq!(minute, 30, "10:00 ET is session minute 30");
+        assert_eq!(bar.open, 100.0);
+        assert_eq!(bar.close, 100.75);
+        let idx = MinuteIndex::from_session_timestamp(session(), bar.minute_ts).unwrap();
+        assert_eq!(idx.value(), 30);
+    }
+
+    #[test]
+    fn cross_session_candle_rejected() {
+        let sec = crate::Security::new(crate::Market::Us, "AAPL");
+        let c = candle("2024-01-03 10:00:00", "100.0", "101.0", "99.0", "100.5");
+        assert_eq!(
+            candle_to_one_minute_bar(&sec, &c, session()),
+            Err(HydrationReject::CrossSession)
+        );
+    }
+
+    #[test]
+    fn outside_session_candle_rejected() {
+        let sec = crate::Security::new(crate::Market::Us, "AAPL");
+        let c = candle("2024-01-02 09:00:00", "100.0", "101.0", "99.0", "100.5");
+        assert_eq!(
+            candle_to_one_minute_bar(&sec, &c, session()),
+            Err(HydrationReject::OutsideSession)
+        );
+        let after = candle("2024-01-02 16:00:00", "100.0", "101.0", "99.0", "100.5");
+        assert_eq!(
+            candle_to_one_minute_bar(&sec, &after, session()),
+            Err(HydrationReject::OutsideSession)
+        );
+    }
+
+    #[test]
+    fn malformed_candle_rejected() {
+        let sec = crate::Security::new(crate::Market::Us, "AAPL");
+        let bad_price = candle("2024-01-02 10:00:00", "abc", "101.0", "99.0", "100.5");
+        assert_eq!(
+            candle_to_one_minute_bar(&sec, &bad_price, session()),
+            Err(HydrationReject::Parse)
+        );
+        let bad_ohlc = candle("2024-01-02 10:00:00", "100.0", "90.0", "99.0", "100.5");
+        assert_eq!(
+            candle_to_one_minute_bar(&sec, &bad_ohlc, session()),
+            Err(HydrationReject::InvalidBar)
+        );
+    }
+
+    #[test]
+    fn incomplete_current_minute_not_reconstructed() {
+        // During the session, the current minute is excluded.
+        assert!(
+            !is_completed_slot(30, Some(30)),
+            "current minute is not completed"
+        );
+        assert!(
+            is_completed_slot(29, Some(30)),
+            "elapsed minutes are completed"
+        );
+        // After hours (no current session minute) everything is completed.
+        assert!(
+            is_completed_slot(300, None),
+            "after hours: all minutes completed"
+        );
+        assert!(is_completed_slot(389, None));
+    }
+}

@@ -141,6 +141,7 @@ impl RsEngine {
             SampleSourceKind::Correction => health.samples_from_correction_total += 1,
             SampleSourceKind::LiveRollover
             | SampleSourceKind::LateRecovery
+            | SampleSourceKind::HistoricalReconstruction
             | SampleSourceKind::Batch => {}
         }
         if sample.quality.replaced_previous {
@@ -165,6 +166,7 @@ impl RsEngine {
         tracked: &Symbol,
         benchmark: &Symbol,
         minute_idx: MinuteIndex,
+        source_kind: SampleSourceKind,
         allow_recompute: bool,
     ) -> Option<RS1mSample> {
         let key = (tracked.clone(), benchmark.clone(), minute_idx);
@@ -218,11 +220,6 @@ impl RsEngine {
         // therefore always LiveRollover; Correction is the explicit recompute
         // path; LateRecovery is reserved for future explicit late-event
         // handling (e.g. backward-timestamp hardening).
-        let source_kind = if allow_recompute {
-            SampleSourceKind::Correction
-        } else {
-            SampleSourceKind::LiveRollover
-        };
         let sample = self.compute_pair_and_store(
             health,
             tracked,

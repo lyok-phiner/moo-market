@@ -285,6 +285,10 @@ path = "tests/rs1m_000o10_closure.rs"
 [[targets]]
 path = "tests/rs1m_000o10_daemon_subscription.rs"
 category = "Unit"
+
+[[targets]]
+path = "tests/rs1m_000p1_reconstruction.rs"
+category = "Unit"
 category = "Unit"
 
 [[targets]]

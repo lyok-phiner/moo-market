@@ -246,6 +246,9 @@ pub enum SampleSourceKind {
     LateRecovery,
     /// Recompute via the explicit corrected-bar path.
     Correction,
+    /// Current-session historical minute bars reconstructed from the
+    /// authoritative intraday data source (K_1M / GetKL / UpdateKL).
+    HistoricalReconstruction,
     /// Reserved for future batch computation.
     Batch,
 }
