@@ -463,6 +463,10 @@ fn fingerprint(area: Rect, model: &TimelineRenderModel, metrics: PixelMetrics) -
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tui::presentation::timeline::{
+        NumericRange, ReferenceLineSpec, RenderPoint, RenderSegment, RenderStatus,
+    };
+
     fn test_model(points: &[(f64, f64)]) -> TimelineRenderModel {
         TimelineRenderModel {
             exact_key: None,
@@ -474,19 +478,19 @@ mod tests {
             first_index: Some(0),
             last_index: Some((points.len() - 1) as u16),
             future_slots_blank: true,
-            y_domain: Some(crate::tui::presentation::timeline::NumericRange {
+            y_domain: Some(NumericRange {
                 min: 0.0,
                 max: 100.0,
             }),
             segments: vec![crate::tui::presentation::timeline::RenderSegment {
                 points: points
                     .iter()
-                    .map(|(x, y)| crate::tui::presentation::timeline::RenderPoint { x: *x, y: *y })
+                    .map(|(x, y)| RenderPoint { x: *x, y: *y })
                     .collect(),
             }],
             average_segments: Vec::new(),
             reference_line: None,
-            status: crate::tui::presentation::timeline::RenderStatus::None,
+            status: RenderStatus::None,
         }
     }
 
@@ -535,5 +539,127 @@ mod tests {
             ),
             (110, 46)
         );
+    }
+
+    // ── RS1m chart shares the same rasterizer (000O.7) ──
+
+    fn rs_model(segments: Vec<RenderSegment>, width: u16, height: u16) -> TimelineRenderModel {
+        TimelineRenderModel {
+            exact_key: None,
+            generation: Some(1),
+            revision: Some(1),
+            plot_width: width,
+            plot_height: height,
+            session_minutes: 390,
+            first_index: Some(0),
+            last_index: Some(2),
+            future_slots_blank: true,
+            // Zero-centered symmetric range (±0.0044).
+            y_domain: Some(NumericRange {
+                min: -0.0044,
+                max: 0.0044,
+            }),
+            segments,
+            average_segments: Vec::new(),
+            // Always-present zero axis at 0.0.
+            reference_line: Some(ReferenceLineSpec { value: 0.0 }),
+            status: RenderStatus::None,
+        }
+    }
+
+    fn point(x: f64, y: f64) -> RenderSegment {
+        RenderSegment {
+            points: vec![RenderPoint { x, y }],
+        }
+    }
+
+    fn count_color(rgba: &[u8], color: [u8; 4]) -> usize {
+        rgba.chunks_exact(4)
+            .filter(|pixel| pixel[..4] == color)
+            .count()
+    }
+
+    #[test]
+    fn rs_zero_axis_maps_to_expected_pixel_row() {
+        let model = rs_model(vec![], 100, 20);
+        let (rgba, _) = rasterize_timeline(&model, 100, 20);
+        // Reference (zero) line is drawn at y = (h−1)/2 = 9, full width.
+        assert_eq!(count_color(&rgba, [110, 120, 135, 120]), 100);
+    }
+
+    #[test]
+    fn rs_positive_and_negative_map_above_and_below_zero() {
+        // value +max → y 0 (top); value −max → y 19 (bottom).
+        let model = rs_model(vec![point(0.0, 0.0), point(1.0, 19.0)], 2, 20);
+        let (rgba, _) = rasterize_timeline(&model, 2, 20);
+        let curve = [80, 210, 170, 255];
+        // Top-row pixel for +max, bottom-row pixel for −max.
+        assert_eq!(count_color(&rgba[0..8], curve), 1);
+        assert_eq!(count_color(&rgba[(19 * 2 * 4)..], curve), 1);
+    }
+
+    #[test]
+    fn rs_gap_never_connects_across_missing_or_invalid() {
+        // Two isolated valid points at x=0 and x=3 with nothing between them:
+        // the rasterizer draws dots, never a connecting segment.
+        let model = rs_model(vec![point(0.0, 5.0), point(3.0, 5.0)], 4, 20);
+        let (rgba, _) = rasterize_timeline(&model, 4, 20);
+        let curve = [80, 210, 170, 255];
+        // Curve pixels must only appear in columns 0 and 3 (plus the zero row).
+        let mut curve_cols = std::collections::BTreeSet::new();
+        for (index, pixel) in rgba.chunks_exact(4).enumerate() {
+            if pixel[..4] == curve {
+                let x = (index as u32) % 4;
+                let y = (index as u32) / 4;
+                if y != 9 {
+                    // exclude the zero-line row
+                    curve_cols.insert(x);
+                }
+            }
+        }
+        assert_eq!(
+            curve_cols.into_iter().collect::<Vec<_>>(),
+            vec![0, 3],
+            "gap must never connect columns 1..2"
+        );
+    }
+
+    #[test]
+    fn rs_future_minutes_are_blank() {
+        // Points only at x=0..1 → no curve pixels beyond column 1.
+        let model = rs_model(
+            vec![RenderSegment {
+                points: vec![
+                    RenderPoint { x: 0.0, y: 5.0 },
+                    RenderPoint { x: 1.0, y: 5.0 },
+                ],
+            }],
+            10,
+            20,
+        );
+        let (rgba, _) = rasterize_timeline(&model, 10, 20);
+        let curve = [80, 210, 170, 255];
+        let mut curve_cols = std::collections::BTreeSet::new();
+        for (index, pixel) in rgba.chunks_exact(4).enumerate() {
+            if pixel[..4] == curve {
+                let x = (index as u32) % 10;
+                let y = (index as u32) / 10;
+                if y != 9 {
+                    curve_cols.insert(x);
+                }
+            }
+        }
+        assert!(
+            curve_cols.iter().all(|x| *x <= 1),
+            "future columns must be blank"
+        );
+    }
+
+    #[test]
+    fn rs_resize_rebuilds_pixel_viewport() {
+        let model = rs_model(vec![point(0.0, 0.0), point(389.0, 19.0)], 390, 20);
+        let (small, _) = rasterize_timeline(&model, 100, 10);
+        let (large, _) = rasterize_timeline(&model, 390, 20);
+        assert_ne!(small, large, "resize must rebuild the pixel viewport");
     }
 }

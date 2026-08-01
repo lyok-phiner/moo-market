@@ -23,7 +23,7 @@ const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[
     ("src/tui/watchlist_charts/panel.rs", 450), // watchlist chart panel
     ("src/timeline_normalization.rs", 500), // INTRADAY-CHART-CORRECTNESS-002 session metadata
     ("src/timeline_handoff_trace.rs", 480), // Timeline refresh diagnostics (default-off)
-    ("src/tui/watchlist_charts/pixel_renderer.rs", 600), // Kitty chart transport
+    ("src/tui/watchlist_charts/pixel_renderer.rs", 680), // Kitty chart transport + RS pixel raster tests (000O.7)
     ("src/daemon/service_market_data_timeline.rs", 470), // timeline writer orchestration
     ("src/api/types.rs", 450),
     ("src/runtime_health.rs", 340),

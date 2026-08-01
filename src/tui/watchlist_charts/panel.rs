@@ -15,16 +15,13 @@ use crate::tui::app::App;
 use crate::tui::model::MainPanelFocus;
 use crate::tui::presentation::list_row::MarketListRow;
 use crate::tui::presentation::timeline::{
-    select_timeline_widget_for_key, TimelineGeometryAdapter, TimelinePresentationPolicy,
-    ViewportSize,
+    rs_intraday_render_model, select_timeline_widget_for_key, TimelineGeometryAdapter,
+    TimelinePresentationPolicy, ViewportSize,
 };
 use crate::tui::theme::{BorderRole, SelectionRole, StatusRole, TextRole, TuiTheme};
 use crate::tui::watchlist_charts::layout::{compute_chart_panel_layout, RowDisplayMode};
 use crate::tui::watchlist_charts::model::top4_from;
-use crate::tui::watchlist_charts::model::{RowView, SeriesState};
-use crate::tui::watchlist_charts::renderer::render_chart;
-use crate::tui::watchlist_charts::series::rs_series_from_intraday;
-use crate::tui::watchlist_charts::series::SeriesView;
+use crate::tui::watchlist_charts::model::RowView;
 use crate::tui::watchlist_charts::timeline_renderer::render_timeline;
 use crate::tui_rs_data::RSIntradaySeries;
 use moo_domain::Symbol;
@@ -90,9 +87,42 @@ pub(crate) fn render_top4_chart_panel(frame: &mut Frame<'_>, app: &App, area: Re
                     app.main_panel_focus() == MainPanelFocus::Watchlist && i == app.selected(),
                 );
 
-                // RS chart
-                let rs_series = build_rs_series(app, row_data);
-                render_chart(frame, theme, row_rects.rs_chart, &rs_series);
+                // RS1m chart — shared pixel pipeline (same renderer type and
+                // fallback as the price chart). The RS rect consumes the
+                // immutable snapshot only.
+                match Symbol::parse_qualified(&format_symbol(&row_data.security)) {
+                    Ok(rs_sym) => {
+                        let rs_model = app.rs_runtime.snapshot(&rs_sym).map(|snap| {
+                            let series = RSIntradaySeries::from_snapshot(&snap);
+                            rs_intraday_render_model(
+                                &series,
+                                ViewportSize {
+                                    width: row_rects.rs_chart.width,
+                                    height: row_rects.rs_chart.height,
+                                },
+                            )
+                        });
+                        match rs_model {
+                            Some(model) => {
+                                let mut rs_kitty = app.rs_kitty_pixel_renderer.borrow_mut();
+                                if let Some(renderer) = rs_kitty.as_mut() {
+                                    renderer.render(
+                                        frame,
+                                        row_rects.rs_chart,
+                                        i,
+                                        &model,
+                                        &format_symbol(&row_data.security),
+                                        theme,
+                                    );
+                                } else {
+                                    render_timeline(frame, theme, row_rects.rs_chart, &model);
+                                }
+                            }
+                            None => render_empty_slot(frame, theme, row_rects.rs_chart),
+                        }
+                    }
+                    Err(_) => render_empty_slot(frame, theme, row_rects.rs_chart),
+                }
 
                 let row_key = app.data_store.timeline_key_for_symbol(&row_data.security);
                 let widget = select_timeline_widget_for_key(
@@ -136,21 +166,6 @@ pub(crate) fn render_top4_chart_panel(frame: &mut Frame<'_>, app: &App, area: Re
 }
 
 /// Extract RS series for one symbol from the App's RS store.
-fn build_rs_series(
-    app: &App,
-    row_data: &crate::tui::watchlist_charts::model::WatchlistChartRowView,
-) -> SeriesView {
-    let sym_str = format_symbol(&row_data.security);
-    match Symbol::parse_qualified(&sym_str) {
-        Ok(sym) => app
-            .rs_runtime
-            .snapshot(&sym)
-            .map(|snap| rs_series_from_intraday(&RSIntradaySeries::from_snapshot(&snap), &sym))
-            .unwrap_or_else(|| SeriesView::empty(SeriesState::Empty, &row_data.symbol)),
-        Err(_) => SeriesView::empty(SeriesState::Empty, &row_data.symbol),
-    }
-}
-
 fn render_header(frame: &mut Frame<'_>, theme: &TuiTheme, app: &App, area: Rect) {
     let focused = app.main_panel_focus() == MainPanelFocus::Watchlist
         && app.visible_watchlist_focus() == crate::tui::model::VisibleWatchlistFocus::Groups;

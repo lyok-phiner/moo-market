@@ -402,6 +402,6 @@ path = "src/tui/watchlist_charts/pixel_renderer.rs"
 owner = "TUI application maintainers"
 responsibility = "Kitty pixel chart transport: raster identity, row-scoped protocol slots, and renderer cache decisions"
 baseline_lines = 539
-cap_lines = 600
+cap_lines = 680
 risk = "medium: central Kitty transport; cache/placement behavior must remain consistent"
 disposition = "retain as the single chart transport boundary; split only the raster-identity helpers after further growth"

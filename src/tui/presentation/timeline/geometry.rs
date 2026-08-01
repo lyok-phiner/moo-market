@@ -104,7 +104,7 @@ fn model_key(model: &TimelineWidgetModel) -> Option<crate::TimelineDatasetKey> {
     })
 }
 
-fn map_segments(
+pub(crate) fn map_segments(
     values: &[(u16, f64, bool)],
     session_minutes: u16,
     range: Option<NumericRange>,

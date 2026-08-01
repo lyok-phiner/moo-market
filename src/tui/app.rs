@@ -155,6 +155,9 @@ pub enum ScreenState {
         message: String,
     },
 }
+type PixelRendererSlot =
+    std::cell::RefCell<Option<crate::tui::watchlist_charts::pixel_renderer::KittyPixelRenderer>>;
+
 pub struct App {
     client: TuiIpcClient,
     show_status: bool,
@@ -183,9 +186,9 @@ pub struct App {
     live_updates: Option<TuiLiveUpdates>,
     #[allow(dead_code)]
     pub(crate) data_store: TuiStore,
-    pub(crate) kitty_pixel_renderer: std::cell::RefCell<
-        Option<crate::tui::watchlist_charts::pixel_renderer::KittyPixelRenderer>,
-    >,
+    pub(crate) kitty_pixel_renderer: PixelRendererSlot,
+    /// RS1m chart: separate instance of the same pixel renderer type.
+    pub(crate) rs_kitty_pixel_renderer: PixelRendererSlot,
     pub(crate) active_custom_group_members: std::collections::HashSet<crate::Security>,
     live_event_diagnostics: LiveEventDiagnostics,
     data_integrity: DataIntegrity,
@@ -621,10 +624,11 @@ impl App {
 
     pub fn initialize_graphics(&self) {
         let picker = ratatui_image::picker::Picker::from_query_stdio().ok();
-        let renderer = picker.and_then(
-            crate::tui::watchlist_charts::pixel_renderer::KittyPixelRenderer::from_picker,
-        );
-        *self.kitty_pixel_renderer.borrow_mut() = renderer;
+        // RS1m chart: separate instance of the same pixel renderer type.
+        let make_pixel =
+            crate::tui::watchlist_charts::pixel_renderer::KittyPixelRenderer::from_picker;
+        *self.kitty_pixel_renderer.borrow_mut() = picker.clone().and_then(make_pixel);
+        *self.rs_kitty_pixel_renderer.borrow_mut() = picker.and_then(make_pixel);
         tracing::info!(
             renderer = if self.kitty_pixel_renderer.borrow().is_some() {
                 "kitty_pixel"

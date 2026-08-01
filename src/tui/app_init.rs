@@ -55,6 +55,7 @@ impl App {
             live_updates: None,
             data_store: crate::tui::data::TuiStore::default(),
             kitty_pixel_renderer: std::cell::RefCell::new(None),
+            rs_kitty_pixel_renderer: std::cell::RefCell::new(None),
             active_custom_group_members: std::collections::HashSet::new(),
             live_event_diagnostics: LiveEventDiagnostics::default(),
             data_integrity: DataIntegrity::default(),
