@@ -9,9 +9,17 @@ fn root() -> PathBuf {
 #[test]
 fn first_frame_precedes_startup_network_work() {
     let source = fs::read_to_string(root().join("src/tui/app.rs")).unwrap();
-    let run = source.find("pub fn run(").unwrap();
-    let draw = source[run..].find("terminal.draw(").unwrap();
-    let load = source[run..].find("self.load_initial();").unwrap();
+    // Structural contract: inside `run<W: …>` the very first `terminal.draw(`
+    // (first frame) must precede `self.load_initial();` (startup IPC).
+    let run = source
+        .find("pub fn run<W")
+        .unwrap_or_else(|| source.find("pub fn run(").expect("run entry point exists"));
+    let draw = source[run..]
+        .find("terminal.draw(")
+        .expect("first frame draw");
+    let load = source[run..]
+        .find("self.load_initial();")
+        .expect("startup load call");
     assert!(
         draw < load,
         "first frame must be drawn before startup IPC begins"
@@ -63,7 +71,19 @@ fn startup_timing_uses_monotonic_clock_and_is_opt_in() {
 #[test]
 fn event_loop_drains_startup_without_waiting_on_worker() {
     let source = fs::read_to_string(root().join("src/tui/app.rs")).unwrap();
-    assert!(source.contains("self.drain_startup_events();"));
-    assert!(source.contains("try_recv()"));
-    assert!(!source.contains("startup_worker.join"));
+    // Structural contract: the event loop drains startup events through the
+    // non-blocking `drain_startup_events()` call (used as an if-condition) and
+    // never joins/waits on the startup worker thread.
+    assert!(
+        source.contains("drain_startup_events()"),
+        "event loop must drain startup events"
+    );
+    assert!(
+        source.contains("try_recv()"),
+        "drain must be non-blocking (try_recv)"
+    );
+    assert!(
+        !source.contains("startup_worker.join"),
+        "event loop must not block on the startup worker"
+    );
 }

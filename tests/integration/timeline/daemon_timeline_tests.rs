@@ -1148,6 +1148,21 @@ fn candles_and_timeline_empty_payloads_serialize() {
     assert_eq!(decoded, (candles, timeline));
 }
 
+/// Drain the broadcast channel until empty so subsequent assertions observe
+/// exactly the next broadcast (deterministic regardless of how many setup
+/// events feed acquisition emits). 000O.10: replaces the fragile
+/// "drain exactly 3 events" pattern.
+async fn drain_until_empty(rx: &mut tokio::sync::broadcast::Receiver<moo::IpcEvent>) {
+    loop {
+        if tokio::time::timeout(Duration::from_millis(20), rx.recv())
+            .await
+            .is_err()
+        {
+            break;
+        }
+    }
+}
+
 #[tokio::test]
 async fn timeline_push_updates_cache_and_broadcasts_event() {
     let fake = Arc::new(FakeQuoteClient::default());
@@ -1161,9 +1176,7 @@ async fn timeline_push_updates_cache_and_broadcasts_event() {
         .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::Timeline])
         .await
         .unwrap();
-    for _ in 0..3 {
-        let _ = tokio::time::timeout(Duration::from_millis(100), rx.recv()).await;
-    }
+    drain_until_empty(&mut rx).await;
     service
         .update_timeline_snapshot(GetTimelineResult {
             security: us_aapl(),
@@ -1182,6 +1195,7 @@ async fn timeline_push_updates_cache_and_broadcasts_event() {
     let view = service.timeline_view(us_aapl()).await;
     assert_eq!(view.status, moo::FeedDataStatus::Live);
     assert_eq!(view.items.len(), 1);
+    drain_until_empty(&mut rx).await;
     service
         .broadcast_event(moo::IpcEvent::TimelineReplacement(moo::TimelineSnapshot {
             symbol: view.symbol.clone(),
@@ -1253,9 +1267,7 @@ async fn timeline_push_e2e_session_receives_event() {
         .ensure_symbol_feeds(us_aapl(), vec![MarketDataFeed::Timeline])
         .await
         .unwrap();
-    for _ in 0..3 {
-        let _ = tokio::time::timeout(Duration::from_millis(100), events.recv()).await;
-    }
+    drain_until_empty(&mut events).await;
     service
         .update_timeline_snapshot(GetTimelineResult {
             security: us_aapl(),
@@ -1272,6 +1284,7 @@ async fn timeline_push_e2e_session_receives_event() {
         })
         .await;
     let view = service.timeline_view(us_aapl()).await;
+    drain_until_empty(&mut events).await;
     service
         .broadcast_event(moo::IpcEvent::TimelineReplacement(moo::TimelineSnapshot {
             symbol: view.symbol.clone(),

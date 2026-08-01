@@ -280,6 +280,14 @@ path = "tests/rs1m_000o9_diagnosis.rs"
 category = "Unit"
 
 [[targets]]
+path = "tests/rs1m_000o10_closure.rs"
+
+[[targets]]
+path = "tests/rs1m_000o10_daemon_subscription.rs"
+category = "Unit"
+category = "Unit"
+
+[[targets]]
 path = "tests/cv5_snapshot_tests.rs"
 category = "Unit"
 

@@ -5513,8 +5513,10 @@ async fn startup_feed_result_reports_restored_symbols() {
     assert_eq!(r.restored_candidates, 2);
     assert_eq!(r.open, 1);
     assert_eq!(r.closed, 1);
-    assert_eq!(r.subscribed, 1);
-    assert_eq!(r.skipped, 1);
+    // 000O.10: watchlist/RS-tracked candidates hold the BasicQuote lease
+    // regardless of market state; Closed suppresses computation, not the feed.
+    assert_eq!(r.subscribed, 2);
+    assert_eq!(r.skipped, 0);
     let aapl = r
         .decisions
         .iter()
@@ -5531,7 +5533,7 @@ async fn startup_feed_result_reports_restored_symbols() {
         .unwrap();
     assert_eq!(
         nvda.action,
-        moo::daemon::service::StartupFeedAction::SkipAutoSubscribe
+        moo::daemon::service::StartupFeedAction::SubscribeBasic
     );
 }
 
@@ -5557,8 +5559,9 @@ async fn startup_feed_state_mode_candidates_gated() {
     let r = result.unwrap();
     assert_eq!(r.restored_candidates, 1);
     assert_eq!(r.closed, 1);
-    assert_eq!(r.subscribed, 0);
-    assert_eq!(r.skipped, 1);
+    // 000O.10: Closed state no longer suppresses the BasicQuote lease.
+    assert_eq!(r.subscribed, 1);
+    assert_eq!(r.skipped, 0);
 }
 
 #[tokio::test]
@@ -5658,7 +5661,7 @@ async fn persisted_state_malformed_file_returns_error() {
 }
 
 #[tokio::test]
-async fn state_mode_candidate_restored_closed_skipped() {
+async fn state_mode_candidate_restored_closed_subscribed() {
     let fake = Arc::new(FakeQuoteClient {
         market_state_config: tokio::sync::Mutex::new(Some(vec![moo::MarketState {
             security: us_aapl(),
@@ -5680,7 +5683,8 @@ async fn state_mode_candidate_restored_closed_skipped() {
     let r = result.unwrap();
     assert_eq!(r.restored_candidates, 1);
     assert_eq!(r.closed, 1);
-    assert_eq!(r.subscribed, 0);
+    // 000O.10: closed state no longer suppresses the BasicQuote lease.
+    assert_eq!(r.subscribed, 1);
     let aapl = r
         .decisions
         .iter()
@@ -5688,7 +5692,7 @@ async fn state_mode_candidate_restored_closed_skipped() {
         .unwrap();
     assert_eq!(
         aapl.action,
-        moo::daemon::service::StartupFeedAction::SkipAutoSubscribe
+        moo::daemon::service::StartupFeedAction::SubscribeBasic
     );
 }
 
@@ -5770,7 +5774,7 @@ async fn combined_watchlist_and_persisted_include_both_sources() {
         .unwrap();
     assert_eq!(
         nvda.action,
-        moo::daemon::service::StartupFeedAction::SkipAutoSubscribe
+        moo::daemon::service::StartupFeedAction::SubscribeBasic
     );
 }
 
@@ -5895,7 +5899,7 @@ async fn dedup_different_markets_same_code_not_deduped() {
     );
     assert_eq!(
         hk.action,
-        moo::daemon::service::StartupFeedAction::SkipAutoSubscribe
+        moo::daemon::service::StartupFeedAction::SubscribeBasic
     );
 }
 

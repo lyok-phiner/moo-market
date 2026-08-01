@@ -65,32 +65,33 @@ impl DaemonService {
         let mut result_decisions = Vec::new();
 
         for (sym, dec) in symbols.iter().zip(provider_decisions.iter()) {
-            let action: StartupFeedAction;
+            // RS1m recovery (000O.10): watchlist/RS-tracked candidates must hold
+            // the BasicQuote lease regardless of market-session state. Closed or
+            // Unknown states suppress minute computation (no bars until Open)
+            // but must NOT suppress the required feed lease, which would
+            // permanently starve the RS runtime once the market opens.
             match dec.decision.state {
                 MarketSessionState::Open => {
                     if dec.source == MarketSessionDecisionSource::PolicyFallback {
                         fallback_count += 1;
                     }
                     open_count += 1;
-                    action = StartupFeedAction::SubscribeBasic;
-                    self.restore_global_subscriptions(vec![(sym.clone(), crate::SubType::Basic)])
-                        .await?;
-                    self.add_feed_owner(sym, FeedOwnership::StartupAuto).await;
                 }
                 MarketSessionState::Closed => {
                     closed_count += 1;
-                    action = StartupFeedAction::SkipAutoSubscribe;
                 }
                 MarketSessionState::Unknown => {
                     unknown_count += 1;
-                    action = StartupFeedAction::SkipAutoSubscribe;
                 }
             }
+            self.restore_global_subscriptions(vec![(sym.clone(), crate::SubType::Basic)])
+                .await?;
+            self.add_feed_owner(sym, FeedOwnership::StartupAuto).await;
             result_decisions.push(StartupFeedDecision {
                 security: sym.clone(),
                 state: dec.decision.state,
                 source: dec.source,
-                action,
+                action: StartupFeedAction::SubscribeBasic,
                 reason: dec.decision.reason.clone(),
                 raw_state: dec.raw_state,
             });
@@ -104,8 +105,8 @@ impl DaemonService {
             closed: closed_count as usize,
             unknown: unknown_count as usize,
             fallback: fallback_count as usize,
-            subscribed: open_count as usize,
-            skipped: (closed_count + unknown_count) as usize,
+            subscribed: symbols.len(),
+            skipped: 0,
             decisions: result_decisions,
         };
 
