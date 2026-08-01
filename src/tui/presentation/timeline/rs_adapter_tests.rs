@@ -238,3 +238,15 @@ fn header_rows_thresholds() {
         "below threshold: full height pixel area"
     );
 }
+
+/// TUI legend: the header title always names the benchmark.
+#[test]
+fn tui_header_contains_benchmark() {
+    let s = series(vec![(0, SeriesPointKind::Valid, Some(0.0012))]);
+    let header = rs_chart_header(&s).unwrap();
+    assert!(
+        header.title.contains("QQQ"),
+        "legend title must name the benchmark: {}",
+        header.title
+    );
+}

@@ -31,6 +31,11 @@ impl RSPipelineRuntime {
     }
 
     pub fn start_session(&mut self, session_id: SessionId) {
+        // Session transition: flush the previous session's final minute so it
+        // is never silently lost before the state is replaced.
+        if self.engine.aggregator.is_some() {
+            self.flush_pending_bars();
+        }
         self.engine.session_cache = Some(SessionCache::new(session_id));
         self.engine.aggregator = Some(BarAggregator::new(format!(
             "{:04}-{:02}-{:02}",
@@ -43,6 +48,49 @@ impl RSPipelineRuntime {
             "{:04}-{:02}-{:02}",
             session_id.market_date.year, session_id.market_date.month, session_id.market_date.day,
         );
+    }
+
+    /// Complete any in-progress minute buckets (session-close flush).
+    ///
+    /// Finalizes every pending bar through the session cache and pair
+    /// reconciliation so the final minute of a session is never silently
+    /// lost. Idempotent: already-Computed pairs are never recomputed.
+    /// Returns the number of flushed bars.
+    pub fn flush_pending_bars(&mut self) -> usize {
+        let Some(aggregator) = self.engine.aggregator.as_mut() else {
+            return 0;
+        };
+        let bars = aggregator.finalize_all();
+        if bars.is_empty() {
+            return 0;
+        }
+        for bar in &bars {
+            if let Some(cache) = self.engine.session_cache.as_mut() {
+                let _ = ingest_completed_bar(cache, bar.bar.clone());
+            }
+        }
+        let tracked_list: Vec<(Symbol, Symbol)> = self.engine.tracked_symbols.clone();
+        for outcome in &bars {
+            let Some(minute_idx) = self.engine.session_cache.as_ref().and_then(|cache| {
+                MinuteIndex::from_session_timestamp(cache.session_id(), outcome.bar.minute_ts).ok()
+            }) else {
+                continue;
+            };
+            for (tracked, benchmark) in &tracked_list {
+                if &outcome.bar.symbol != tracked && &outcome.bar.symbol != benchmark {
+                    continue;
+                }
+                let _ = self.engine.reconcile_pair(
+                    &mut self.health,
+                    tracked,
+                    benchmark,
+                    minute_idx,
+                    false,
+                );
+            }
+        }
+        self.update_store_health();
+        bars.len()
     }
 
     /// Route a normalized market event through the aggregator only.
@@ -292,6 +340,8 @@ impl RSPipelineRuntime {
 
     /// Reset for a new session.
     pub fn reset(&mut self) {
+        // Flush the final in-progress minute before discarding the session.
+        self.flush_pending_bars();
         self.engine.session_cache = None;
         self.engine.aggregator = None;
         self.engine.rs_store.clear();

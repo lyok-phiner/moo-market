@@ -272,6 +272,10 @@ path = "tests/rs1m_000o8_polish.rs"
 category = "Unit"
 
 [[targets]]
+path = "tests/rs1m_000o9_tui_e2e.rs"
+category = "Unit"
+
+[[targets]]
 path = "tests/cv5_snapshot_tests.rs"
 category = "Unit"
 

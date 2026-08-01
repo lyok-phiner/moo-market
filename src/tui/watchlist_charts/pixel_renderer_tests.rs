@@ -154,3 +154,44 @@ fn full_session_frame_has_no_artifacts() {
         assert!(known, "unexpected opaque pixel {:?}", pixel);
     }
 }
+
+/// First completed minute produces a visible curve pixel (1-point model).
+#[test]
+fn first_completed_minute_produces_visible_curve() {
+    let model = rs_model(&[(0.0, 9.0)], 40, 20);
+    let (rgba, identity) = rasterize_timeline(&model, 40, 20);
+    assert!(
+        identity.non_background_pixels >= 2,
+        "one point + the zero line must be visible"
+    );
+    let curve = [80, 210, 170, 255];
+    assert_eq!(
+        count_color(&rgba, curve),
+        1,
+        "exactly one curve pixel (the point)"
+    );
+}
+
+/// Production screenshot evidence: when MOO_L4_ARTIFACT_DIR is set, writes
+/// deterministic RS frames (first-minute and full-session). Inert otherwise.
+#[test]
+fn evidence_frames_written_when_dir_set() {
+    let Ok(dir) = std::env::var("MOO_L4_ARTIFACT_DIR") else {
+        return; // evidence capture is opt-in via the environment
+    };
+    let dir = std::path::Path::new(&dir).join("000O.9");
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let first = rs_model(&[(0.0, 9.0)], 47, 5);
+    let (rgba, _) = rasterize_timeline(&first, 47, 5);
+    let img = image::RgbaImage::from_raw(47, 5, rgba).unwrap();
+    img.save(dir.join("rs-first-minute.png")).unwrap();
+
+    let full = full_session_model(47, 5);
+    let (rgba, _) = rasterize_timeline(&full, 47, 5);
+    let img = image::RgbaImage::from_raw(47, 5, rgba).unwrap();
+    img.save(dir.join("rs-full-session.png")).unwrap();
+
+    assert!(dir.join("rs-first-minute.png").exists());
+    assert!(dir.join("rs-full-session.png").exists());
+}
