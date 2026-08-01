@@ -9,13 +9,23 @@ use moo_domain::{DaySeries, InsertOutcome, MinuteIndex, RS1mSample, Symbol};
 #[derive(Debug, Clone)]
 pub struct RSStore {
     series_by_symbol: HashMap<Symbol, DaySeries<RS1mSample>>,
+    /// Monotonic data-change revision. Increments whenever a sample is
+    /// inserted or replaced (never on Unchanged); reset by `clear`.
+    revision: u64,
 }
 
 impl RSStore {
     pub fn new() -> Self {
         Self {
             series_by_symbol: HashMap::new(),
+            revision: 0,
         }
+    }
+
+    /// Current data-change revision. Increments only when a sample is
+    /// inserted or replaced for a (symbol, minute) slot.
+    pub fn revision(&self) -> u64 {
+        self.revision
     }
 
     /// Insert or replace an RS1mSample for a (symbol, minute) pair.
@@ -25,10 +35,15 @@ impl RSStore {
         minute: MinuteIndex,
         sample: RS1mSample,
     ) -> InsertOutcome {
-        self.series_by_symbol
+        let outcome = self
+            .series_by_symbol
             .entry(symbol)
             .or_default()
-            .insert(minute, sample)
+            .insert(minute, sample);
+        if outcome != InsertOutcome::Unchanged {
+            self.revision = self.revision.saturating_add(1);
+        }
+        outcome
     }
 
     /// Retrieve a sample by symbol and minute.
@@ -54,9 +69,10 @@ impl RSStore {
         self.series_by_symbol.keys().cloned().collect()
     }
 
-    /// Clear all data (e.g., for a new session).
+    /// Clear all data (e.g., for a new session). Resets the revision.
     pub fn clear(&mut self) {
         self.series_by_symbol.clear();
+        self.revision = 0;
     }
 }
 

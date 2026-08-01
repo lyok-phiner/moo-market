@@ -71,7 +71,6 @@ mod screen_independence {
 /// Compile-time check: Calculator is stateless (zero fields).
 #[cfg(test)]
 mod calculator_stateless {
-    use crate::rs_pipeline::RSCalculationPipeline;
     use moo_domain::calculate_rs1m;
 
     #[test]
@@ -79,11 +78,28 @@ mod calculator_stateless {
         // calculate_rs1m is a free function, takes two references, returns Result
         let _ = calculate_rs1m;
     }
+}
 
+/// Compile-time check: the production chart panel consumes immutable
+/// snapshots only and never reads the runtime store directly.
+#[cfg(test)]
+mod renderer_consumes_snapshots_only {
     #[test]
-    fn pipeline_is_stateless() {
-        // RSCalculationPipeline has no fields — it is a zero-size struct
-        assert_eq!(std::mem::size_of::<RSCalculationPipeline>(), 0);
+    fn chart_panel_consumes_snapshots_only() {
+        let source = include_str!("../tui/watchlist_charts/panel.rs");
+        let prod = source.split("#[cfg(test)]").next().unwrap_or(source);
+        assert!(
+            prod.contains("snapshot("),
+            "panel must consume the immutable snapshot API"
+        );
+        assert!(
+            !prod.contains(".rs_series("),
+            "panel must not read the runtime store directly"
+        );
+        assert!(
+            !prod.contains("SessionCache"),
+            "panel must not touch the session cache"
+        );
     }
 }
 

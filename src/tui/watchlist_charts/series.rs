@@ -21,7 +21,7 @@
 use crate::curve::model::{CurveMetadata, CurvePoint, CurvePointStatus, CurveSeries};
 use crate::curve::session_axis::{SessionDate, SessionMinute};
 use crate::tui::watchlist_charts::model::SeriesState;
-use moo_domain::{DaySeries, RS1mSample, Symbol};
+use moo_domain::{DaySeries, MinuteIndex, RS1mSample, Symbol};
 
 // ──────────────────────────────────────────────
 // SeriesView — renderer-facing series model
@@ -76,10 +76,28 @@ impl SeriesView {
 /// - Never mutates the source series
 /// - Pure function, no side effects
 pub(crate) fn rs_series_from(series: &DaySeries<RS1mSample>, symbol: &Symbol) -> SeriesView {
-    let total_slots = series.capacity_minutes();
+    build_series_view(series.capacity_minutes(), series.iter_slots(), symbol)
+}
+
+/// Adapter from the immutable `RSIntradaySnapshot` to the renderer series.
+/// The chart panel consumes snapshots only (audit-enforced).
+pub(crate) fn rs_series_from_snapshot(
+    snapshot: &crate::tui_rs_data::RSIntradaySnapshot,
+    symbol: &Symbol,
+) -> SeriesView {
+    build_series_view(snapshot.samples().len(), snapshot.slots(), symbol)
+}
+
+/// Shared pure adapter: maps samples (in minute order) to curve points.
+/// Only `Valid` samples become curve points.
+fn build_series_view<'a>(
+    total_slots: usize,
+    slots: impl Iterator<Item = (MinuteIndex, Option<&'a RS1mSample>)> + 'a,
+    symbol: &Symbol,
+) -> SeriesView {
     let mut points = Vec::with_capacity(total_slots);
 
-    for (minute_idx, slot) in series.iter_slots() {
+    for (minute_idx, slot) in slots {
         let idx = minute_idx.as_usize() as u16;
         let smin = SessionMinute(idx);
 

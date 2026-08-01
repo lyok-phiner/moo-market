@@ -5,7 +5,7 @@ implementation_authorized = false
 ui_optimization_roadmap = "docs/tui_ui_optimization_roadmap.md"
 ui_optimization_phase = "Phase-070"
 ui_optimization_implementation_authorized = false
-oversized_module_count = 16
+oversized_module_count = 17
 known_scc_count = 0
 finalization_phase = 98
 feature_readiness_phase = 101
@@ -266,6 +266,21 @@ compatibility = "no behavioral change"
 rollback = "remove watchlist_charts module and its mod declaration"
 focused_tests = ["watchlist_charts::layout::tests"]
 desired_outcome = "deterministic 4-row 3-column layout for chart panel"
+
+[[candidates]]
+order = 26
+wave = 5
+path = "src/tui/watchlist_charts/series.rs"
+owner = "TUI application maintainers"
+responsibility = "renderer-facing series model and RS snapshot/day-series adapters (pure functions)"
+extraction = "stable; keep as-is — pure data adapters"
+target_modules = ["watchlist_charts::series"]
+risk = "low"
+prerequisites = ["000O.5 snapshot consolidation complete", "pure adapter, no store access"]
+compatibility = "no behavioral change"
+rollback = "restore inline rs_series_from in panel.rs"
+focused_tests = ["watchlist_charts::series::tests"]
+desired_outcome = "single shared build_series_view used by both day-series and snapshot adapters"
 
 [[candidates]]
 order = 12

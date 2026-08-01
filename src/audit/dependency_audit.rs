@@ -122,15 +122,11 @@ mod no_reverse_dependencies {
     }
     #[test]
     fn rs_pipeline() {
-        check_no_app(include_str!("../rs_pipeline/pipeline.rs"), "rs_pipeline");
+        check_no_app(include_str!("../rs_pipeline/incremental.rs"), "rs_pipeline");
     }
     #[test]
     fn rs_store() {
         check_no_app(include_str!("../rs_store/core.rs"), "rs_store");
-    }
-    #[test]
-    fn rs_runtime() {
-        check_no_app(include_str!("../rs_runtime/runtime.rs"), "rs_runtime");
     }
     #[test]
     fn tui_rs_data() {
@@ -180,7 +176,7 @@ mod dag_check {
 
     #[test]
     fn rs_pipeline_imports_session_cache_query() {
-        let prod = include_str!("../rs_pipeline/pipeline.rs")
+        let prod = include_str!("../rs_pipeline/incremental.rs")
             .split("#[cfg(test)]")
             .next()
             .unwrap_or("");

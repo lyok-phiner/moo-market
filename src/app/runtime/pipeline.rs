@@ -2,29 +2,16 @@ use moo_domain::{MinuteIndex, RS1mSample, SessionCache, SessionId, Symbol};
 
 use crate::app::runtime::engine::{PairState, RsEngine};
 use crate::app::runtime::rs_health::RSLiveDiagnostics;
-use crate::bar_aggregator::RolloverOutcome;
+use crate::bar_aggregator::{BarAggregator, RolloverOutcome};
 use crate::normalizer::NormalizedMarketEvent;
-
-use crate::bar_aggregator::BarAggregator;
-use crate::normalizer::EventNormalizer;
 use crate::session_cache_ingestion::{ingest_completed_bar, IngestionOutcome};
-use crate::tui::rs_widget::CurveWidget;
-use crate::tui::screen::RSCurvePanelConfig;
-use crate::tui_rs_data::{CurveSnapshot, RSCurveDataProvider, VisibleRange};
+use crate::tui_rs_data::RSIntradaySnapshot;
 
 /// End-to-end RS pipeline runtime that connects all components.
-/// Manages session lifecycle, data flow, and widget state.
+/// Manages session lifecycle and the RS1m data path.
 pub struct RSPipelineRuntime {
     /// Private RS engine owning all mutable domain state.
     engine: RsEngine,
-    /// RS data provider (bridge to TUI)
-    data_provider: Option<RSCurveDataProvider>,
-    /// Curve widget for rendering
-    curve_widget: CurveWidget,
-    /// Screen panel configuration
-    panel_config: RSCurvePanelConfig,
-    /// Event normalizer
-    normalizer: EventNormalizer,
     /// Runtime health diagnostics
     pub health: RSLiveDiagnostics,
 }
@@ -33,10 +20,6 @@ impl RSPipelineRuntime {
     pub fn new() -> Self {
         Self {
             engine: RsEngine::new(),
-            data_provider: None,
-            curve_widget: CurveWidget::new(),
-            panel_config: RSCurvePanelConfig::default(),
-            normalizer: EventNormalizer,
             health: RSLiveDiagnostics::new(),
         }
     }
@@ -54,7 +37,6 @@ impl RSPipelineRuntime {
             session_id.market_date.year, session_id.market_date.month, session_id.market_date.day,
         )));
         self.engine.rs_store.clear();
-        self.curve_widget.clear();
         self.engine.pair_states.clear();
         self.health.session_active = true;
         self.health.session_date = format!(
@@ -205,67 +187,11 @@ impl RSPipelineRuntime {
             }
         }
         self.update_store_health();
-        self.update_widget();
         last_sample
     }
 
     /// Compute one RS1m sample for a pair whose bars are both present, record
     /// diagnostics, and commit it to RSStore. Returns the committed sample.
-    /// Compute RS1m for a tracked symbol at a specific minute.
-    /// Reads bars from SessionCache, uses the incremental calculator.
-    /// Does NOT store in RSStore or update TUI.
-    pub fn compute_rs_for_minute(
-        &self,
-        tracked: &Symbol,
-        minute: MinuteIndex,
-    ) -> Option<RS1mSample> {
-        let cache = self.engine.session_cache.as_ref()?;
-        // Look up benchmark from tracked symbols list
-        let benchmark = self
-            .engine
-            .tracked_symbols
-            .iter()
-            .find(|(t, _)| t == tracked)
-            .map(|(_, b)| b)?;
-        let result = self
-            .engine
-            .incremental_pipeline
-            .update_minute(cache, tracked, benchmark, minute);
-        Some(result.sample)
-    }
-
-    /// Store a computed RS1mSample in RSStore.
-    /// Does NOT recompute or update TUI.
-    pub fn store_rs_sample(
-        &mut self,
-        tracked: Symbol,
-        minute: MinuteIndex,
-        sample: RS1mSample,
-    ) -> moo_domain::InsertOutcome {
-        self.engine.rs_store.insert_sample(tracked, minute, sample)
-    }
-
-    /// Create a read-only data provider from the current RSStore.
-    pub fn create_data_provider(&self) -> crate::tui_rs_data::RSCurveDataProvider {
-        crate::tui_rs_data::RSCurveDataProvider::new(self.engine.rs_store.clone())
-    }
-
-    /// Query a curve snapshot for a symbol within a visible range.
-    pub fn query_curve(
-        &self,
-        symbol: &Symbol,
-        range: crate::tui_rs_data::VisibleRange,
-    ) -> crate::tui_rs_data::CurveSnapshot {
-        let provider = self.create_data_provider();
-        provider.query(symbol, range)
-    }
-
-    /// Query a full-day 390-minute curve snapshot for a symbol.
-    pub fn query_full_curve(&self, symbol: &Symbol) -> crate::tui_rs_data::CurveSnapshot {
-        let provider = self.create_data_provider();
-        provider.query_full(symbol)
-    }
-
     /// Register a tracked symbol with its resolved benchmark.
     /// Both identities must be canonical market-qualified symbols
     /// (`<MARKET>.<CODE>`); bare codes are rejected.
@@ -296,62 +222,6 @@ impl RSPipelineRuntime {
         minute: MinuteIndex,
     ) -> Option<PairState> {
         self.engine.pair_state(tracked, benchmark, minute)
-    }
-
-    /// Process a raw market data event through the full pipeline.
-    /// Delegates to process_normalized_event for RS computation & storage.
-    pub fn process_market_event(
-        &mut self,
-        security: &str,
-        sub_type: &str,
-        payload: &[u8],
-    ) -> Option<RS1mSample> {
-        let normalized = self
-            .normalizer
-            .normalize(security, sub_type, payload)
-            .ok()?;
-        self.process_normalized_event(&normalized)
-    }
-
-    /// Update the curve widget with the latest data from the store.
-    /// Refresh the curve widget for a specific symbol with a given viewport.
-    /// Wires: DataProvider → CurveLayout → CurveRenderer → CurveWidget.
-    pub fn refresh_widget_for_symbol(
-        &mut self,
-        symbol: &Symbol,
-        viewport: crate::tui_curve::ViewportLayout,
-    ) {
-        let provider = RSCurveDataProvider::new(self.engine.rs_store.clone());
-        let snapshot = provider.query_full(symbol);
-        let layout = crate::tui_curve::CurveLayout::from_snapshot(snapshot, viewport);
-        let renderer = crate::tui_renderer::CurveRenderer;
-        let buffer = renderer.render(&layout);
-        self.curve_widget.set_buffer(buffer);
-        self.data_provider = Some(provider);
-    }
-
-    /// Refresh the curve widget for the first tracked symbol with default viewport.
-    pub fn update_widget(&mut self) {
-        let symbol = self.engine.tracked_symbols.first().map(|(t, _)| t.clone());
-        if let Some(sym) = symbol {
-            self.refresh_widget_for_symbol(
-                &sym,
-                crate::tui_curve::ViewportLayout {
-                    width: 80,
-                    height: 20,
-                },
-            );
-        }
-    }
-
-    /// Get the curve widget reference.
-    pub fn curve_widget(&self) -> &CurveWidget {
-        &self.curve_widget
-    }
-
-    /// Get the panel configuration.
-    pub fn panel_config(&self) -> &RSCurvePanelConfig {
-        &self.panel_config
     }
 
     /// Update store health counters from current RSStore state.
@@ -390,18 +260,34 @@ impl RSPipelineRuntime {
     }
 
     /// Query RS series for a symbol through the engine's store.
+    ///
+    /// Test/diagnostics surface only — the UI renderer must consume
+    /// immutable `snapshot()` data instead (audit-enforced).
     pub fn rs_series(&self, symbol: &Symbol) -> Option<&moo_domain::DaySeries<RS1mSample>> {
         self.engine.rs_store.series(symbol)
     }
 
-    /// Get the data provider.
-    pub fn data_provider(&self) -> Option<&RSCurveDataProvider> {
-        self.data_provider.as_ref()
-    }
-
-    /// Get a snapshot of the curve data for a symbol.
-    pub fn curve_snapshot(&self, symbol: &Symbol, range: VisibleRange) -> Option<CurveSnapshot> {
-        self.data_provider.as_ref().map(|p| p.query(symbol, range))
+    /// Build an immutable snapshot of one tracked symbol's session series.
+    ///
+    /// This is the single chart-data provider interface: the renderer
+    /// consumes `RSIntradaySnapshot` values only and never reads the runtime
+    /// store directly. Returns `None` for unknown symbols or before a session.
+    pub fn snapshot(&self, symbol: &Symbol) -> Option<RSIntradaySnapshot> {
+        let session_id = self.engine.session_cache.as_ref()?.session_id();
+        let benchmark = self
+            .engine
+            .tracked_symbols
+            .iter()
+            .find(|(tracked, _)| tracked == symbol)
+            .map(|(_, benchmark)| benchmark.clone())?;
+        let series = self.engine.rs_store.series(symbol)?;
+        Some(RSIntradaySnapshot::from_series(
+            session_id,
+            symbol.clone(),
+            benchmark,
+            self.engine.rs_store.revision(),
+            series,
+        ))
     }
 
     /// Reset for a new session.
@@ -409,8 +295,6 @@ impl RSPipelineRuntime {
         self.engine.session_cache = None;
         self.engine.aggregator = None;
         self.engine.rs_store.clear();
-        self.data_provider = None;
-        self.curve_widget.clear();
         self.engine.tracked_symbols.clear();
         self.engine.benchmark_symbols.clear();
         self.engine.pair_states.clear();
@@ -428,11 +312,24 @@ mod tests {
     use super::*;
     use moo_domain::MarketDate;
 
+    fn normalized_event(security: &str, timestamp_ms: u64) -> NormalizedMarketEvent {
+        NormalizedMarketEvent {
+            security: security.to_string(),
+            sub_type: "BasicQuote".to_string(),
+            timestamp_ms,
+            payload: crate::normalizer::NormalizedPayload::QuoteData {
+                last_price: Some("150.00".to_string()),
+                volume: Some(100),
+                change_rate: None,
+            },
+        }
+    }
+
     #[test]
     fn new_runtime_is_inactive() {
         let runtime = RSPipelineRuntime::new();
         assert!(!runtime.is_session_active());
-        assert!(!runtime.curve_widget().has_data());
+        assert_eq!(runtime.required_benchmark_symbols().len(), 0);
     }
 
     #[test]
@@ -450,7 +347,7 @@ mod tests {
     }
 
     #[test]
-    fn process_market_event_with_rollover() {
+    fn same_minute_events_produce_no_sample() {
         let mut runtime = RSPipelineRuntime::new();
         let sid = SessionId::new(MarketDate::new(2024, 1, 2));
         runtime
@@ -461,17 +358,12 @@ mod tests {
             .unwrap();
         runtime.start_session(sid);
 
-        // Process events for minute 0
-        let _ = runtime.process_market_event("US.AAPL", "BasicQuote", b"quote:150.00|1000|+0.5%");
-        let _ = runtime.process_market_event("US.QQQ", "BasicQuote", b"quote:200.00|2000|+0.3%");
-
-        // No rollover yet - all in same minute
-        assert!(!runtime.curve_widget().has_data());
-
-        // Process events for minute 1 (new minute triggers rollover of minute 0)
-        // We need to use a different timestamp to trigger rollover
-        // The normalizer uses real timestamps, so we can't easily control this.
-        // Instead, verify the runtime is active and processes events.
+        // Same-minute events only: no completed bar, no sample, no snapshot.
+        let _ = runtime.process_normalized_event(&normalized_event("US.AAPL", 1_704_205_800_000));
+        let _ = runtime.process_normalized_event(&normalized_event("US.QQQ", 1_704_205_800_000));
+        assert!(runtime
+            .snapshot(&Symbol::parse("US.AAPL").unwrap())
+            .is_none());
         assert!(runtime.is_session_active());
     }
 
@@ -490,7 +382,7 @@ mod tests {
 
         runtime.reset();
         assert!(!runtime.is_session_active());
-        assert!(!runtime.curve_widget().has_data());
+        assert_eq!(runtime.required_benchmark_symbols().len(), 0);
     }
 
     #[test]
