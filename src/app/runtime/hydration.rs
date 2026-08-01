@@ -10,7 +10,29 @@
 //! `RSPipelineRuntime::hydrate_historical` to reconstruct the RS1m curve.
 
 use crate::timeline_normalization::{map_slot, parse_timestamp, TimelineSessionSpec, TimelineSlot};
+use chrono::TimeZone;
+use chrono_tz::Tz;
 use moo_domain::{OneMinuteBar, SessionId, Symbol, UtcMillis};
+
+/// Parse a MOOMOO K-line timestamp, accepting both `"YYYY-MM-DD HH:MM:SS"` and
+/// `"YYYY-MM-DD HH:MM"` (minute precision — the exact K_1M format is not
+/// guaranteed to include seconds). Returns exchange-local date, time, timestamp.
+fn parse_candle_time(
+    value: &str,
+) -> Option<(chrono::NaiveDate, chrono::NaiveTime, chrono::DateTime<Tz>)> {
+    if let Ok(parsed) = parse_timestamp(value) {
+        return Some((
+            parsed.exchange_date,
+            parsed.exchange_time,
+            parsed.exchange_datetime,
+        ));
+    }
+    let naive = chrono::NaiveDateTime::parse_from_str(value, "%Y-%m-%d %H:%M").ok()?;
+    let local = chrono_tz::America::New_York
+        .from_local_datetime(&naive)
+        .single()?;
+    Some((local.date_naive(), local.time(), local))
+}
 
 /// Why a candle cannot become a session bar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,19 +65,25 @@ pub(crate) fn candle_to_one_minute_bar(
     candle: &crate::CandleView,
     session: SessionId,
 ) -> Result<(OneMinuteBar, u16), HydrationReject> {
-    let parsed = parse_timestamp(&candle.time).map_err(|_| HydrationReject::Parse)?;
+    let (candle_date, candle_time, candle_ts) =
+        parse_candle_time(&candle.time).ok_or(HydrationReject::Parse)?;
     let session_date = chrono::NaiveDate::from_ymd_opt(
         session.market_date.year,
         session.market_date.month as u32,
         session.market_date.day as u32,
     )
     .ok_or(HydrationReject::InvalidBar)?;
-    if parsed.exchange_date != session_date {
+    if candle_date != session_date {
         return Err(HydrationReject::CrossSession);
     }
-    let spec = TimelineSessionSpec::for_date(parsed.exchange_date);
+    let spec = TimelineSessionSpec::for_date(candle_date);
+    let parsed_for_slot = crate::timeline_normalization::ParsedTimelineTimestamp {
+        exchange_datetime: candle_ts,
+        exchange_date: candle_date,
+        exchange_time: candle_time,
+    };
     let slot: TimelineSlot =
-        map_slot(&parsed, &spec).map_err(|_| HydrationReject::OutsideSession)?;
+        map_slot(&parsed_for_slot, &spec).map_err(|_| HydrationReject::OutsideSession)?;
 
     let open = candle
         .open
@@ -162,6 +190,28 @@ mod tests {
         assert_eq!(bar.close, 100.75);
         let idx = MinuteIndex::from_session_timestamp(session(), bar.minute_ts).unwrap();
         assert_eq!(idx.value(), 30);
+    }
+
+    #[test]
+    fn minute_precision_timestamp_converts() {
+        // MOOMOO K_1M timestamps may omit seconds.
+        let sec = crate::Security::new(crate::Market::Us, "AAPL");
+        let c = candle(
+            "2024-01-02 10:00",
+            "100.000000",
+            "101.000000",
+            "99.500000",
+            "100.750000",
+        );
+        let (bar, minute) = candle_to_one_minute_bar(&sec, &c, session()).unwrap();
+        assert_eq!(minute, 30);
+        assert_eq!(bar.close, 100.75);
+        assert_eq!(
+            MinuteIndex::from_session_timestamp(session(), bar.minute_ts)
+                .unwrap()
+                .value(),
+            30
+        );
     }
 
     #[test]

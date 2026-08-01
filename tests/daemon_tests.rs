@@ -40,6 +40,14 @@ fn us_aapl() -> Security {
     Security::new(Market::Us, "AAPL")
 }
 
+/// Build a candle time for the current date (the candles cache is date-aware).
+fn today_candle_time(hhmmss: &str) -> String {
+    format!(
+        "{} {hhmmss}",
+        moo::daemon::runtime_policy::today_date_string()
+    )
+}
+
 fn us_nvda() -> Security {
     Security::new(Market::Us, "NVDA")
 }
@@ -5217,7 +5225,7 @@ async fn kline_push_updates_cache_and_broadcasts_event() {
         security: us_aapl(),
         period: KlinePeriod::Min1,
         candles: vec![moo::CandleView {
-            time: "2026-06-22 10:00:00".into(),
+            time: today_candle_time("10:00:00"),
             open: "100.500000".into(),
             high: "101.250000".into(),
             low: "99.750000".into(),
@@ -5263,7 +5271,7 @@ async fn kline_push_no_lease_no_event() {
         security: us_aapl(),
         period: KlinePeriod::Min1,
         candles: vec![moo::CandleView {
-            time: "2026-06-22".into(),
+            time: today_candle_time("09:30:00"),
             open: "100.000000".into(),
             high: "101.000000".into(),
             low: "99.000000".into(),
@@ -5411,7 +5419,7 @@ async fn candles_view_cache_hit_does_not_fetch() {
         security: us_aapl(),
         period: KlinePeriod::Min3,
         candles: vec![moo::CandleView {
-            time: "2026-01-01 09:33:00".into(),
+            time: today_candle_time("09:33:00"),
             open: "150.00".into(),
             high: "151.00".into(),
             low: "149.50".into(),
@@ -5428,7 +5436,7 @@ async fn candles_view_cache_hit_does_not_fetch() {
         .candles_view(us_aapl(), KlinePeriod::Min3, 100)
         .await;
     assert_eq!(view.items.len(), 1);
-    assert_eq!(view.items[0].time, "2026-01-01 09:33:00");
+    assert_eq!(view.items[0].time, today_candle_time("09:33:00"));
 }
 
 #[tokio::test]

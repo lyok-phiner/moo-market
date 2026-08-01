@@ -364,19 +364,28 @@ impl App {
                 );
                 continue;
             };
+            let mut rejected = 0usize;
             let bars: Vec<moo_domain::OneMinuteBar> = candles
                 .items
                 .iter()
                 .filter_map(|candle| {
-                    let (bar, slot) =
-                        hydration::candle_to_one_minute_bar(&security, candle, session_id).ok()?;
-                    hydration::is_completed_slot(slot, current).then_some(bar)
+                    match hydration::candle_to_one_minute_bar(&security, candle, session_id) {
+                        Ok((bar, slot)) => {
+                            hydration::is_completed_slot(slot, current).then_some(bar)
+                        }
+                        Err(_) => {
+                            rejected += 1;
+                            None
+                        }
+                    }
                 })
                 .collect();
             rs_trace::trace(
                 "hydrate_fetched",
                 &[
                     ("security", crate::api::helpers::format_symbol(&security)),
+                    ("candles_received", candles.items.len().to_string()),
+                    ("candles_rejected", rejected.to_string()),
                     ("bars", bars.len().to_string()),
                 ],
             );

@@ -110,17 +110,23 @@ impl DaemonService {
         period: KlinePeriod,
         limit: usize,
     ) -> Result<(), crate::MooError> {
-        let has_cached = {
+        // 000P.2: the candles cache is date-blind; a cached result from a
+        // previous session would be rejected by the TUI's cross-session
+        // hydration filter, leaving the RS curve empty after close/restart.
+        // Treat a cached result whose candles belong to a different date as a
+        // miss and re-fetch the current session's data.
+        let now = crate::daemon::runtime_policy::today_date_string();
+        let cached_fresh = {
             let inner = self.inner.lock().await;
             inner
                 .candles_cache
-                .contains_key(&(security.clone(), period))
+                .get(&(security.clone(), period))
+                .is_some_and(|cached| candles_cache_matches_date(cached, &now))
         };
-        if has_cached {
+        if cached_fresh {
             return Ok(());
         }
 
-        let now = crate::daemon::runtime_policy::today_date_string();
         let lookback = crate::daemon::runtime_policy::default_lookback_days_for_period(period);
         let (begin, end) = crate::daemon::runtime_policy::history_kline_date_range(&now, lookback);
         let max_count = limit.min(1000) as i32;
@@ -203,5 +209,67 @@ impl DaemonService {
         let inner = self.inner.lock().await;
         let candles = inner.candles_cache.get(&(security.clone(), period));
         candles_view(security, period, candles, true, limit)
+    }
+}
+
+/// Whether a cached candles result belongs to the requested date (the candle
+/// `time` is `"YYYY-MM-DD HH:MM:SS"` exchange-local; the date prefix is the
+/// first 10 characters). An empty result is considered stale (nothing to
+/// serve). 000P.2: prevents serving previous-session candles to the TUI's
+/// cross-session hydration filter.
+fn candles_cache_matches_date(cached: &crate::GetCandlesResult, date: &str) -> bool {
+    cached
+        .candles
+        .first()
+        .map(|candle| candle.time.len() >= 10 && &candle.time[..10] == date)
+        .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::CandleView;
+
+    fn candle(time: &str) -> CandleView {
+        CandleView {
+            time: time.into(),
+            open: "100.0".into(),
+            high: "101.0".into(),
+            low: "99.0".into(),
+            close: "100.5".into(),
+            volume: 100,
+            turnover: None,
+        }
+    }
+
+    fn result(candles: Vec<CandleView>) -> crate::GetCandlesResult {
+        crate::GetCandlesResult {
+            security: crate::Security::new(crate::Market::Us, "AAPL"),
+            period: crate::KlinePeriod::Min1,
+            candles,
+            update_time: None,
+            freshness: None,
+        }
+    }
+
+    #[test]
+    fn candles_cache_matches_date_checks_candle_date_prefix() {
+        let fresh = result(vec![candle("2024-01-02 10:00:00")]);
+        assert!(candles_cache_matches_date(&fresh, "2024-01-02"));
+        assert!(!candles_cache_matches_date(&fresh, "2024-01-03"));
+    }
+
+    #[test]
+    fn empty_or_malformed_cached_candles_are_stale() {
+        assert!(!candles_cache_matches_date(&result(vec![]), "2024-01-02"));
+        // Too short to carry a date prefix → stale.
+        assert!(!candles_cache_matches_date(
+            &result(vec![candle("2024-01-0")]),
+            "2024-01-02"
+        ));
+        assert!(!candles_cache_matches_date(
+            &result(vec![candle("bad")]),
+            "2024-01-02"
+        ));
     }
 }
