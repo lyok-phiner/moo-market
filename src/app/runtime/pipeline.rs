@@ -1,6 +1,6 @@
 use moo_domain::{MinuteIndex, RS1mSample, SessionCache, SessionId, Symbol};
 
-use crate::app::runtime::engine::RsEngine;
+use crate::app::runtime::engine::{PairState, RsEngine};
 use crate::app::runtime::rs_health::RSLiveDiagnostics;
 use crate::bar_aggregator::RolloverOutcome;
 use crate::normalizer::NormalizedMarketEvent;
@@ -55,7 +55,7 @@ impl RSPipelineRuntime {
         )));
         self.engine.rs_store.clear();
         self.curve_widget.clear();
-        self.engine.computed_pairs.clear();
+        self.engine.pair_states.clear();
         self.health.session_active = true;
         self.health.session_date = format!(
             "{:04}-{:02}-{:02}",
@@ -87,14 +87,40 @@ impl RSPipelineRuntime {
         result
     }
 
-    /// Ingest a completed OneMinuteBar into SessionCache.
-    /// Does NOT trigger RS calculation or TUI update.
+    /// Ingest a completed OneMinuteBar directly into SessionCache. This is the
+    /// explicit corrected-bar path: when the bar inserts or replaces a slot,
+    /// every pair affected by its symbol is recomputed deterministically and
+    /// its RSStore sample replaced. Returns the outcome and recomputed sample.
     pub fn ingest_bar_to_session_cache(
         &mut self,
         bar: moo_domain::OneMinuteBar,
-    ) -> Option<IngestionOutcome> {
-        let cache = self.engine.session_cache.as_mut()?;
-        ingest_completed_bar(cache, bar).ok()
+    ) -> Option<(IngestionOutcome, Option<RS1mSample>)> {
+        let symbol = bar.symbol.clone();
+        let minute_ts = bar.minute_ts;
+        let outcome = {
+            let cache = self.engine.session_cache.as_mut()?;
+            ingest_completed_bar(cache, bar).ok()?
+        };
+        if outcome.bar_insert == moo_domain::InsertOutcome::Unchanged {
+            return Some((outcome, None)); // identical bar: nothing to recompute
+        }
+        let session_id = self.engine.session_cache.as_ref()?.session_id();
+        let minute_idx = MinuteIndex::from_session_timestamp(session_id, minute_ts).ok()?;
+        let tracked_list: Vec<(Symbol, Symbol)> = self.engine.tracked_symbols.clone();
+        let mut last_sample = None;
+        for (tracked, benchmark) in &tracked_list {
+            if &symbol != tracked && &symbol != benchmark {
+                continue;
+            }
+            if let Some(sample) =
+                self.engine
+                    .reconcile_pair(&mut self.health, tracked, benchmark, minute_idx, true)
+            {
+                last_sample = Some(sample);
+            }
+        }
+        self.update_store_health();
+        Some((outcome, last_sample))
     }
 
     /// Process a normalized market event through the complete RS pipeline:
@@ -160,60 +186,22 @@ impl RSPipelineRuntime {
         let mut last_sample = None;
         let tracked_list: Vec<(Symbol, Symbol)> = self.engine.tracked_symbols.clone();
 
-        if is_benchmark {
-            // Benchmark completed a bar → match against all tracked symbols.
-            for (tracked, benchmark) in &tracked_list {
-                let pair_key = (tracked.clone(), benchmark.clone(), minute_idx);
-                if self.engine.computed_pairs.contains(&pair_key) {
-                    continue; // already computed
-                }
-                let ready = self
-                    .engine
-                    .session_cache
-                    .as_ref()
-                    .is_some_and(|c| c.bar(tracked, minute_idx).is_some());
-                if ready {
-                    self.engine.computed_pairs.insert(pair_key);
-                    last_sample = Some(self.engine.compute_pair_and_store(
-                        &mut self.health,
-                        tracked,
-                        benchmark,
-                        minute_idx,
-                    ));
-                }
+        // Symmetric pair reconciliation: this event belongs to exactly the
+        // pairs it names (exact canonical identity). Whichever side arrives
+        // first, reconcile_pair computes as soon as both bars exist and waits
+        // (Waiting* state) otherwise, so tracked-first == benchmark-first.
+        for (tracked, benchmark) in &tracked_list {
+            if is_benchmark && benchmark != &event_sym {
+                continue;
             }
-        } else {
-            // Tracked symbol completed a bar → match against its benchmark by
-            // exact canonical identity (no substring matching).
-            for (tracked, benchmark) in &tracked_list {
-                if &event_sym != tracked {
-                    continue;
-                }
-                let pair_key = (tracked.clone(), benchmark.clone(), minute_idx);
-                if !self.engine.computed_pairs.insert(pair_key) {
-                    continue; // already computed
-                }
-                let (has_bench, has_track) = self
-                    .engine
-                    .session_cache
-                    .as_ref()
-                    .map(|cache| {
-                        (
-                            cache.bar(benchmark, minute_idx).is_some(),
-                            cache.bar(tracked, minute_idx).is_some(),
-                        )
-                    })
-                    .unwrap_or((false, false));
-                self.health.debug_bench_bucket_found = has_bench;
-                self.health.debug_bench_same_minute = has_track;
-                if has_bench {
-                    last_sample = Some(self.engine.compute_pair_and_store(
-                        &mut self.health,
-                        tracked,
-                        benchmark,
-                        minute_idx,
-                    ));
-                }
+            if !is_benchmark && &event_sym != tracked {
+                continue;
+            }
+            if let Some(sample) =
+                self.engine
+                    .reconcile_pair(&mut self.health, tracked, benchmark, minute_idx, false)
+            {
+                last_sample = Some(sample);
             }
         }
         self.update_store_health();
@@ -298,6 +286,16 @@ impl RSPipelineRuntime {
     /// Canonical benchmark symbols required by this runtime (unique, sorted).
     pub fn required_benchmark_symbols(&self) -> Vec<Symbol> {
         self.engine.required_benchmark_symbols()
+    }
+
+    /// Current state of a (tracked, benchmark, minute) pair, if reconciled.
+    pub fn pair_state(
+        &self,
+        tracked: &Symbol,
+        benchmark: &Symbol,
+        minute: MinuteIndex,
+    ) -> Option<PairState> {
+        self.engine.pair_state(tracked, benchmark, minute)
     }
 
     /// Process a raw market data event through the full pipeline.
@@ -415,7 +413,7 @@ impl RSPipelineRuntime {
         self.curve_widget.clear();
         self.engine.tracked_symbols.clear();
         self.engine.benchmark_symbols.clear();
-        self.engine.computed_pairs.clear();
+        self.engine.pair_states.clear();
     }
 }
 

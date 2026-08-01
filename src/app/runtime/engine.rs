@@ -10,6 +10,23 @@ use crate::bar_aggregator::BarAggregator;
 use crate::rs_pipeline::IncrementalRSUpdatePipeline;
 use crate::rs_store::RSStore;
 
+/// State of one (tracked, benchmark, minute) pair in the current session.
+///
+/// The state machine makes RS1m computation independent of event arrival
+/// order: whichever side's completed bar arrives first, the pair waits in a
+/// `Waiting*` state until both bars exist, then becomes `Computed`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum PairState {
+    /// Neither side has a completed bar for the minute yet.
+    WaitingBoth,
+    /// Benchmark bar present, tracked bar missing.
+    WaitingTracked,
+    /// Tracked bar present, benchmark bar missing.
+    WaitingBenchmark,
+    /// Sample computed and stored.
+    Computed,
+}
+
 /// Private RS engine. Owns all mutable RS domain objects.
 pub(crate) struct RsEngine {
     pub session_cache: Option<SessionCache>,
@@ -20,8 +37,8 @@ pub(crate) struct RsEngine {
     /// Used for exact benchmark event classification.
     pub benchmark_symbols: std::collections::BTreeSet<Symbol>,
     pub incremental_pipeline: IncrementalRSUpdatePipeline,
-    /// Typed canonical pair keys: (tracked, benchmark, minute).
-    pub computed_pairs: std::collections::BTreeSet<(Symbol, Symbol, MinuteIndex)>,
+    /// Typed pair state per (tracked, benchmark, minute).
+    pub pair_states: std::collections::BTreeMap<(Symbol, Symbol, MinuteIndex), PairState>,
 }
 
 impl RsEngine {
@@ -33,7 +50,7 @@ impl RsEngine {
             tracked_symbols: Vec::new(),
             benchmark_symbols: std::collections::BTreeSet::new(),
             incremental_pipeline: IncrementalRSUpdatePipeline,
-            computed_pairs: std::collections::BTreeSet::new(),
+            pair_states: std::collections::BTreeMap::new(),
         }
     }
 
@@ -97,5 +114,66 @@ impl RsEngine {
         self.rs_store
             .insert_sample(tracked.clone(), minute_idx, result.sample.clone());
         result.sample
+    }
+
+    /// Reconcile one (tracked, benchmark, minute) pair against the session
+    /// cache, computing and storing the sample as soon as both bars exist.
+    ///
+    /// Arrival-order independent: the pair is marked `Computed` only after a
+    /// successful computation; otherwise it stays in a `Waiting*` state so a
+    /// late bar can complete it later. With `allow_recompute == false` (the
+    /// live rollover path) an already-`Computed` pair is skipped, which makes
+    /// duplicate event delivery idempotent and protects a stored sample from
+    /// being overwritten by late-rollover artifacts. The explicit corrected-bar
+    /// path passes `allow_recompute == true`.
+    pub(crate) fn reconcile_pair(
+        &mut self,
+        health: &mut RSLiveDiagnostics,
+        tracked: &Symbol,
+        benchmark: &Symbol,
+        minute_idx: MinuteIndex,
+        allow_recompute: bool,
+    ) -> Option<RS1mSample> {
+        let key = (tracked.clone(), benchmark.clone(), minute_idx);
+        if !allow_recompute && self.pair_states.get(&key) == Some(&PairState::Computed) {
+            return None; // already computed and stored; idempotent
+        }
+        let (has_track, has_bench) = self
+            .session_cache
+            .as_ref()
+            .map(|cache| {
+                (
+                    cache.bar(tracked, minute_idx).is_some(),
+                    cache.bar(benchmark, minute_idx).is_some(),
+                )
+            })
+            .unwrap_or((false, false));
+        health.debug_bench_bucket_found = has_bench;
+        health.debug_bench_same_minute = has_track;
+        if !(has_track && has_bench) {
+            let state = match (has_track, has_bench) {
+                (true, false) => PairState::WaitingBenchmark,
+                (false, true) => PairState::WaitingTracked,
+                (false, false) => PairState::WaitingBoth,
+                (true, true) => unreachable!("both present handled above"),
+            };
+            self.pair_states.insert(key, state);
+            return None;
+        }
+        let sample = self.compute_pair_and_store(health, tracked, benchmark, minute_idx);
+        self.pair_states.insert(key, PairState::Computed);
+        Some(sample)
+    }
+
+    /// Current state of a (tracked, benchmark, minute) pair, if tracked.
+    pub(crate) fn pair_state(
+        &self,
+        tracked: &Symbol,
+        benchmark: &Symbol,
+        minute_idx: MinuteIndex,
+    ) -> Option<PairState> {
+        self.pair_states
+            .get(&(tracked.clone(), benchmark.clone(), minute_idx))
+            .copied()
     }
 }
