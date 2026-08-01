@@ -36,10 +36,12 @@ pub struct RSIntradaySnapshot {
 }
 
 impl RSIntradaySnapshot {
-    /// Build a snapshot from the authoritative store series.
+    /// Build a snapshot from a store series.
     ///
-    /// `revision` is the store's data-change revision at build time.
-    pub(crate) fn from_series(
+    /// `revision` is the store's data-change revision at build time. This is
+    /// a pure builder (public for tests/diagnostics); production snapshots are
+    /// obtained via `RSPipelineRuntime::snapshot`.
+    pub fn from_series(
         session_id: SessionId,
         symbol: Symbol,
         benchmark: Symbol,

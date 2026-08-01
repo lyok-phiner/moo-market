@@ -23,9 +23,10 @@ use crate::tui::watchlist_charts::layout::{compute_chart_panel_layout, RowDispla
 use crate::tui::watchlist_charts::model::top4_from;
 use crate::tui::watchlist_charts::model::{RowView, SeriesState};
 use crate::tui::watchlist_charts::renderer::render_chart;
-use crate::tui::watchlist_charts::series::rs_series_from_snapshot;
+use crate::tui::watchlist_charts::series::rs_series_from_intraday;
 use crate::tui::watchlist_charts::series::SeriesView;
 use crate::tui::watchlist_charts::timeline_renderer::render_timeline;
+use crate::tui_rs_data::RSIntradaySeries;
 use moo_domain::Symbol;
 
 /// Render the Top4 watchlist chart panel into the given area.
@@ -144,7 +145,7 @@ fn build_rs_series(
         Ok(sym) => app
             .rs_runtime
             .snapshot(&sym)
-            .map(|snap| rs_series_from_snapshot(&snap, &sym))
+            .map(|snap| rs_series_from_intraday(&RSIntradaySeries::from_snapshot(&snap), &sym))
             .unwrap_or_else(|| SeriesView::empty(SeriesState::Empty, &row_data.symbol)),
         Err(_) => SeriesView::empty(SeriesState::Empty, &row_data.symbol),
     }

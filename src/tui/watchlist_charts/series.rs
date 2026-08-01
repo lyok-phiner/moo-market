@@ -6,7 +6,7 @@
 //! # Data flow
 //! ```text
 //! RSStore → DaySeries<RS1mSample>
-//!     ↓ (rs_series_from adapter — pure function)
+//!     ↓ (rs_series_from_intraday adapter — pure function)
 //! SeriesView
 //!     ↓ (series_view_to_curve)
 //! CurveSeries
@@ -19,9 +19,9 @@
 //! ```
 
 use crate::curve::model::{CurveMetadata, CurvePoint, CurvePointStatus, CurveSeries};
-use crate::curve::session_axis::{SessionDate, SessionMinute};
+use crate::curve::session_axis::SessionDate;
 use crate::tui::watchlist_charts::model::SeriesState;
-use moo_domain::{DaySeries, MinuteIndex, RS1mSample, Symbol};
+use moo_domain::Symbol;
 
 // ──────────────────────────────────────────────
 // SeriesView — renderer-facing series model
@@ -75,78 +75,38 @@ impl SeriesView {
 /// - Never sorts the complete watchlist
 /// - Never mutates the source series
 /// - Pure function, no side effects
-pub(crate) fn rs_series_from(series: &DaySeries<RS1mSample>, symbol: &Symbol) -> SeriesView {
-    build_series_view(series.capacity_minutes(), series.iter_slots(), symbol)
-}
-
-/// Adapter from the immutable `RSIntradaySnapshot` to the renderer series.
-/// The chart panel consumes snapshots only (audit-enforced).
-pub(crate) fn rs_series_from_snapshot(
-    snapshot: &crate::tui_rs_data::RSIntradaySnapshot,
+/// The renderer-side view of the authoritative intraday series.
+///
+/// This is the ONLY adapter between the chart-data model and the renderer:
+/// `RSIntradaySeries` (built by `RSIntradaySeries::from_snapshot`) is mapped
+/// here to `SeriesView` / `CurvePoint`s. Only `Valid` minutes become points;
+/// Pending/Future render as not-available, Missing as a gap, Invalid as a gap
+/// that breaks the curve.
+pub(crate) fn rs_series_from_intraday(
+    series: &crate::tui_rs_data::RSIntradaySeries,
     symbol: &Symbol,
 ) -> SeriesView {
-    build_series_view(snapshot.samples().len(), snapshot.slots(), symbol)
-}
-
-/// Shared pure adapter: maps samples (in minute order) to curve points.
-/// Only `Valid` samples become curve points.
-fn build_series_view<'a>(
-    total_slots: usize,
-    slots: impl Iterator<Item = (MinuteIndex, Option<&'a RS1mSample>)> + 'a,
-    symbol: &Symbol,
-) -> SeriesView {
-    let mut points = Vec::with_capacity(total_slots);
-
-    for (minute_idx, slot) in slots {
-        let idx = minute_idx.as_usize() as u16;
-        let smin = SessionMinute(idx);
-
-        match slot {
-            Some(sample) => {
-                let status = match sample.status {
-                    moo_domain::RS1mSampleStatus::Valid => match sample.value {
-                        Some(ref val) if val.as_decimal().is_finite() => {
-                            match CurvePoint::valid(idx, smin, val.as_decimal()) {
-                                Ok(pt) => {
-                                    points.push(pt);
-                                    continue;
-                                }
-                                Err(_) => CurvePointStatus::InvalidInput,
-                            }
-                        }
-                        _ => CurvePointStatus::InvalidInput,
-                    },
-                    // Only Valid samples become curve points. Pending minutes
-                    // (may still be completed) and Missing minutes (finally
-                    // absent) render as gaps; Invalid samples break the line.
-                    moo_domain::RS1mSampleStatus::PendingTrackedBar
-                    | moo_domain::RS1mSampleStatus::PendingBenchmarkBar => {
-                        CurvePointStatus::NotAvailableYet
+    let mut points = Vec::with_capacity(series.points.len());
+    for pt in &series.points {
+        let idx = pt.minute.as_u16();
+        let smin = pt.minute;
+        let status = match pt.kind {
+            crate::tui_rs_data::SeriesPointKind::Valid => match pt.value {
+                Some(v) if v.is_finite() => match CurvePoint::valid(idx, smin, v) {
+                    Ok(point) => {
+                        points.push(point);
+                        continue;
                     }
-                    moo_domain::RS1mSampleStatus::MissingTrackedBar
-                    | moo_domain::RS1mSampleStatus::MissingBenchmarkBar
-                    | moo_domain::RS1mSampleStatus::MissingBothBars
-                    | moo_domain::RS1mSampleStatus::OutsideSession => {
-                        CurvePointStatus::MissingTrackedBar
-                    }
-                    moo_domain::RS1mSampleStatus::MismatchedMinute
-                    | moo_domain::RS1mSampleStatus::InvalidTrackedBar
-                    | moo_domain::RS1mSampleStatus::InvalidBenchmarkBar
-                    | moo_domain::RS1mSampleStatus::InvalidPriorClose
-                    | moo_domain::RS1mSampleStatus::SessionBoundaryReset => {
-                        CurvePointStatus::InvalidInput
-                    }
-                };
-                points.push(CurvePoint::missing(idx, smin, status));
-            }
-            None => {
-                points.push(CurvePoint::missing(
-                    idx,
-                    smin,
-                    CurvePointStatus::NotAvailableYet,
-                ));
-            }
-        }
+                    Err(_) => CurvePointStatus::InvalidInput,
+                },
+                _ => CurvePointStatus::InvalidInput,
+            },
+            crate::tui_rs_data::SeriesPointKind::Pending
+            | crate::tui_rs_data::SeriesPointKind::Future => CurvePointStatus::NotAvailableYet,
+            crate::tui_rs_data::SeriesPointKind::Missing => CurvePointStatus::MissingTrackedBar,
+            crate::tui_rs_data::SeriesPointKind::Invalid => CurvePointStatus::InvalidInput,
+        };
+        points.push(CurvePoint::missing(idx, smin, status));
     }
 
     let state = if points.iter().any(|pt| pt.status == CurvePointStatus::Valid) {
@@ -157,13 +117,9 @@ fn build_series_view<'a>(
 
     let metadata = CurveMetadata {
         symbol: symbol.as_str().to_string(),
-        benchmark: String::new(),
-        session_date: SessionDate {
-            year: 2026,
-            month: 7,
-            day: 26,
-        },
-        expected_points: total_slots as u16,
+        benchmark: series.benchmark.as_str().to_string(),
+        session_date: series.session_date,
+        expected_points: series.points.len() as u16,
     };
 
     SeriesView {
@@ -193,7 +149,23 @@ pub(crate) fn series_view_to_curve(series: &SeriesView) -> Option<CurveSeries> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use moo_domain::{MinuteIndex, RS1mSampleStatus, Rs1mValue};
+    fn view_from_series(ds: &DaySeries<RS1mSample>, symbol: &Symbol) -> SeriesView {
+        // Route through the single authoritative transformation:
+        // snapshot → intraday series → renderer view.
+        let snap = crate::tui_rs_data::RSIntradaySnapshot::from_series(
+            moo_domain::SessionId::new(moo_domain::MarketDate::new(2024, 1, 2)),
+            symbol.clone(),
+            Symbol::parse("QQQ.US").unwrap(),
+            0,
+            ds,
+        );
+        rs_series_from_intraday(
+            &crate::tui_rs_data::RSIntradaySeries::from_snapshot(&snap),
+            symbol,
+        )
+    }
+
+    use moo_domain::{DaySeries, MinuteIndex, RS1mSample, RS1mSampleStatus, Rs1mValue};
 
     fn sample(value: Option<f64>, status: RS1mSampleStatus) -> RS1mSample {
         RS1mSample {
@@ -215,7 +187,7 @@ mod tests {
     #[test]
     fn empty_day_series_returns_empty_view() {
         let series = DaySeries::default();
-        let view = rs_series_from(&series, &make_symbol("AAPL.US"));
+        let view = view_from_series(&series, &make_symbol("AAPL.US"));
         assert_eq!(view.state, SeriesState::Empty);
     }
 
@@ -230,7 +202,7 @@ mod tests {
             MinuteIndex::try_new(1).unwrap(),
             sample(Some(2.0), RS1mSampleStatus::Valid),
         );
-        let view = rs_series_from(&ds, &make_symbol("AAPL.US"));
+        let view = view_from_series(&ds, &make_symbol("AAPL.US"));
         assert_eq!(view.state, SeriesState::Ready);
         assert!(view
             .points
@@ -259,7 +231,7 @@ mod tests {
             MinuteIndex::try_new(1).unwrap(),
             sample(Some(1.0), RS1mSampleStatus::Valid),
         );
-        let view = rs_series_from(&ds, &make_symbol("AAPL.US"));
+        let view = view_from_series(&ds, &make_symbol("AAPL.US"));
         // First point should be InvalidInput (None value), second should be Valid
         let pts: Vec<_> = view
             .points
@@ -280,7 +252,7 @@ mod tests {
             MinuteIndex::try_new(1).unwrap(),
             sample(Some(2.0), RS1mSampleStatus::PendingBenchmarkBar),
         );
-        let view = rs_series_from(&ds, &make_symbol("AAPL.US"));
+        let view = view_from_series(&ds, &make_symbol("AAPL.US"));
         assert_eq!(view.state, SeriesState::Empty);
         assert!(view
             .points
@@ -303,7 +275,7 @@ mod tests {
         ] {
             ds.insert(MinuteIndex::try_new(m).unwrap(), sample(None, status));
         }
-        let view = rs_series_from(&ds, &make_symbol("AAPL.US"));
+        let view = view_from_series(&ds, &make_symbol("AAPL.US"));
         assert_eq!(view.state, SeriesState::Empty);
         for m in 0..4usize {
             assert_eq!(view.points[m].status, CurvePointStatus::MissingTrackedBar);
@@ -326,7 +298,7 @@ mod tests {
         ] {
             ds.insert(MinuteIndex::try_new(m).unwrap(), sample(None, status));
         }
-        let view = rs_series_from(&ds, &make_symbol("AAPL.US"));
+        let view = view_from_series(&ds, &make_symbol("AAPL.US"));
         for m in 0..5usize {
             assert_eq!(view.points[m].status, CurvePointStatus::InvalidInput);
         }
@@ -344,7 +316,7 @@ mod tests {
             sample(Some(42.0), RS1mSampleStatus::Valid),
         );
         let before = ds.get(MinuteIndex::try_new(0).unwrap()).cloned();
-        let _view = rs_series_from(&ds, &make_symbol("AAPL.US"));
+        let _view = view_from_series(&ds, &make_symbol("AAPL.US"));
         let after = ds.get(MinuteIndex::try_new(0).unwrap()).cloned();
         assert_eq!(before, after, "adapter must not mutate source");
     }
@@ -360,7 +332,7 @@ mod tests {
             MinuteIndex::try_new(1).unwrap(),
             sample(Some(2.0), RS1mSampleStatus::Valid),
         );
-        let view = rs_series_from(&ds, &make_symbol("AAPL.US"));
+        let view = view_from_series(&ds, &make_symbol("AAPL.US"));
         let curve = series_view_to_curve(&view);
         assert!(curve.is_some());
         assert!(curve.unwrap().points.len() >= 2);
@@ -375,7 +347,7 @@ mod tests {
     #[test]
     fn state_is_empty_when_no_valid_points() {
         let ds = DaySeries::default();
-        let view = rs_series_from(&ds, &make_symbol("AAPL.US"));
+        let view = view_from_series(&ds, &make_symbol("AAPL.US"));
         // DaySeries::default() has no samples → all slots are NotAvailableYet
         assert_eq!(view.state, SeriesState::Empty);
     }
@@ -392,7 +364,7 @@ mod tests {
             MinuteIndex::try_new(0).unwrap(),
             sample(Some(0.0), RS1mSampleStatus::Valid),
         );
-        let view = rs_series_from(&ds, &make_symbol("AAPL.US"));
+        let view = view_from_series(&ds, &make_symbol("AAPL.US"));
         // iter_slots() returns in Slot order (0..390), so points should be sorted
         let mut last_idx = 0u16;
         let mut found = 0;
