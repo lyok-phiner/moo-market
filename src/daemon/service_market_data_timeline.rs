@@ -1,7 +1,6 @@
 use super::DaemonService;
 use crate::{
-    api::{CandleView, GetTimelineResult, KlinePeriod, Security, TimelineView},
-    daemon::view::timeline_view,
+    api::{CandleView, GetTimelineResult, KlinePeriod, Security},
     MarketDataFeed,
 };
 use chrono::NaiveDate;
@@ -436,28 +435,5 @@ impl DaemonService {
     ) -> Option<crate::TimelineSnapshot> {
         let inner = self.inner.lock().await;
         inner.timeline_repository.snapshot(key)
-    }
-
-    pub async fn timeline_view(&self, security: Security) -> TimelineView {
-        let inner = self.inner.lock().await;
-        let requested = inner
-            .feed_leases
-            .has_active_lease(&security, &MarketDataFeed::Timeline);
-        let snapshot = inner
-            .timeline_repository
-            .iter()
-            .find(|(key, _)| key.symbol == security)
-            .and_then(|(key, _)| inner.timeline_repository.snapshot(key));
-        drop(inner);
-        super::service_product_cache_mirror::shadow_compare_legacy_timeline_view(self, &security)
-            .await;
-        let timeline = snapshot.as_ref().map(|s| crate::GetTimelineResult {
-            security: s.symbol.clone(),
-            points: s.points.clone(),
-            update_time: None,
-            freshness: None,
-            session: s.session.clone(),
-        });
-        timeline_view(security, timeline.as_ref(), requested)
     }
 }

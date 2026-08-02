@@ -70,6 +70,91 @@ pub(super) fn shadow_compare_timeline_if_enabled(
 
 /// Read legacy timeline state and compare it to the Product mirror. This is
 /// a diagnostic-only side effect; callers always return their legacy result.
+/// Return a Product-owned timeline only under the R9 pilot gate and only when
+/// it exactly agrees with legacy identity, generation, revision, and points.
+/// Any absence or mismatch returns `None`, forcing the caller's legacy fallback.
+pub(super) fn read_owner_timeline_if_enabled(
+    inner: &mut Inner,
+    key: &crate::TimelineDatasetKey,
+    legacy: Option<&crate::TimelineSnapshot>,
+) -> Option<crate::TimelineSnapshot> {
+    if std::env::var_os("MOO_PRODUCT_CACHE_READ_OWNER_PILOT").is_none() {
+        return None;
+    }
+    let started = Instant::now();
+    inner.stats.product_cache_read_owner_attempts += 1;
+    let result = match read_owner_selection(&inner.product_timeline_cache, key, legacy) {
+        ReadOwnerSelection::Hit(snapshot) => {
+            inner.stats.product_cache_read_owner_hits += 1;
+            Some(snapshot)
+        }
+        ReadOwnerSelection::Miss => {
+            inner.stats.product_cache_read_owner_fallbacks += 1;
+            None
+        }
+        ReadOwnerSelection::Mismatch => {
+            inner.stats.product_cache_read_owner_fallbacks += 1;
+            inner.stats.product_cache_read_owner_mismatches += 1;
+            None
+        }
+    };
+    inner.stats.product_cache_read_owner_latency_us_total += started.elapsed().as_micros() as u64;
+    result
+}
+
+#[derive(Debug, PartialEq)]
+pub(super) enum ReadOwnerSelection {
+    Hit(crate::TimelineSnapshot),
+    Miss,
+    Mismatch,
+}
+
+pub(super) fn read_owner_selection(
+    cache: &moo_domain::CanonicalProductCache<moo_domain::CanonicalProductPayload>,
+    key: &crate::TimelineDatasetKey,
+    legacy: Option<&crate::TimelineSnapshot>,
+) -> ReadOwnerSelection {
+    let scope = moo_domain::ProductCacheScope::current(key.requested_trading_date.clone());
+    let product_id = timeline_product_id(key);
+    match (
+        legacy,
+        cache
+            .get(scope, &product_id)
+            .and_then(|entry| entry.payload.as_ref()),
+    ) {
+        (Some(legacy), Some(moo_domain::CanonicalProductPayload::Timeline(dataset)))
+            if dataset.key == *key
+                && dataset.represented_trading_date.as_deref()
+                    == Some(key.requested_trading_date.as_str())
+                && dataset.generation == legacy.generation
+                && dataset.revision == legacy.revision
+                && dataset.points == legacy.points =>
+        {
+            ReadOwnerSelection::Hit(crate::TimelineSnapshot {
+                symbol: dataset.key.symbol.clone(),
+                session: dataset.session.clone(),
+                points: dataset.points.clone(),
+                status: match dataset.acquisition_state {
+                    crate::TimelineAcquisitionState::Ready => crate::TimelineStatus::Ready,
+                    crate::TimelineAcquisitionState::Empty => crate::TimelineStatus::ReadyEmpty,
+                    crate::TimelineAcquisitionState::Loading => crate::TimelineStatus::Loading,
+                    crate::TimelineAcquisitionState::Unavailable => {
+                        crate::TimelineStatus::Unavailable
+                    }
+                    _ => crate::TimelineStatus::Error,
+                },
+                generation: dataset.generation,
+                revision: dataset.revision,
+                requested_trading_date: Some(dataset.key.requested_trading_date.clone()),
+                source: Some(dataset.source),
+                acquisition_state: Some(dataset.acquisition_state),
+            })
+        }
+        (_, None) => ReadOwnerSelection::Miss,
+        _ => ReadOwnerSelection::Mismatch,
+    }
+}
+
 pub(super) async fn shadow_compare_legacy_timeline_view(
     service: &DaemonService,
     security: &crate::Security,

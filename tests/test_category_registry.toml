@@ -570,3 +570,6 @@ category = "Integration"
 [[targets]]
 path = "tests/canonical_cache_shadow_read_r8.rs"
 category = "Integration"
+[[targets]]
+path = "tests/canonical_cache_read_owner_r9.rs"
+category = "Integration"

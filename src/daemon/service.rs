@@ -36,6 +36,11 @@ mod service_opend_feeds;
 mod service_persistence;
 #[path = "service_product_cache_mirror.rs"]
 mod service_product_cache_mirror;
+#[cfg(test)]
+#[path = "service_product_cache_mirror_tests.rs"]
+mod service_product_cache_mirror_tests;
+#[path = "service_product_timeline_view.rs"]
+mod service_product_timeline_view;
 #[path = "service_refresh.rs"]
 mod service_refresh;
 #[path = "service_snapshot.rs"]

@@ -175,6 +175,16 @@ pub struct DaemonStats {
     pub product_cache_shadow_mismatches: u64,
     /// Total Product shadow lookup latency in microseconds.
     pub product_cache_shadow_latency_us_total: u64,
+    /// Feature-gated R9 Product cache read-owner pilot lookup attempts.
+    pub product_cache_read_owner_attempts: u64,
+    /// Product cache was an exact eligible read owner for the legacy timeline.
+    pub product_cache_read_owner_hits: u64,
+    /// Pilot fell back to legacy due to absent/stale/invalid Product data.
+    pub product_cache_read_owner_fallbacks: u64,
+    /// Pilot found Product data but rejected it for revision/date/payload mismatch.
+    pub product_cache_read_owner_mismatches: u64,
+    /// Total Product read-owner pilot selection latency in microseconds.
+    pub product_cache_read_owner_latency_us_total: u64,
 }
 
 macro_rules! policy_stats {
