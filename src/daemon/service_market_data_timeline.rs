@@ -448,6 +448,9 @@ impl DaemonService {
             .iter()
             .find(|(key, _)| key.symbol == security)
             .and_then(|(key, _)| inner.timeline_repository.snapshot(key));
+        drop(inner);
+        super::service_product_cache_mirror::shadow_compare_legacy_timeline_view(self, &security)
+            .await;
         let timeline = snapshot.as_ref().map(|s| crate::GetTimelineResult {
             security: s.symbol.clone(),
             points: s.points.clone(),

@@ -567,3 +567,6 @@ category = "Integration"
 [[targets]]
 path = "tests/product_bootstrap_wire_pilot_r7.rs"
 category = "Integration"
+[[targets]]
+path = "tests/canonical_cache_shadow_read_r8.rs"
+category = "Integration"

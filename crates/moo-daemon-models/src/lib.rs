@@ -165,6 +165,16 @@ pub struct DaemonStats {
     pub product_cache_mirror_applied: u64,
     /// Opt-in Product Cache dual-run mirror writes that were no-op/rejected.
     pub product_cache_mirror_non_applied: u64,
+    /// Feature-gated R8 Product cache shadow lookup attempts.
+    pub product_cache_shadow_reads: u64,
+    /// Shadow lookup envelope exactly matched the legacy timeline snapshot.
+    pub product_cache_shadow_equivalent: u64,
+    /// Shadow lookup was absent or did not contain a timeline payload.
+    pub product_cache_shadow_misses: u64,
+    /// Shadow payload/revision differed; legacy result was still returned.
+    pub product_cache_shadow_mismatches: u64,
+    /// Total Product shadow lookup latency in microseconds.
+    pub product_cache_shadow_latency_us_total: u64,
 }
 
 macro_rules! policy_stats {
