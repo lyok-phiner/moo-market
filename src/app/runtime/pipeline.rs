@@ -38,11 +38,30 @@ impl RSPipelineRuntime {
             .map(|cache| cache.session_id())
     }
 
+    /// R10 diagnostics; zero while MinuteBar gates are disabled.
+    pub fn minutebar_product_metrics(
+        &self,
+    ) -> crate::app::runtime::minutebar_product::MinuteBarProductMetrics {
+        self.engine.minutebar_product.metrics()
+    }
+
     pub fn start_session(&mut self, session_id: SessionId) {
         // Session transition: flush the previous session's final minute so it
         // is never silently lost before the state is replaced.
         if self.engine.aggregator.is_some() {
             self.flush_pending_bars();
+        }
+        if let Some(previous) = self
+            .engine
+            .session_cache
+            .as_ref()
+            .map(|cache| cache.session_id())
+        {
+            let date = format!(
+                "{:04}-{:02}-{:02}",
+                previous.market_date.year, previous.market_date.month, previous.market_date.day
+            );
+            self.engine.minutebar_product.complete_session(&date);
         }
         self.engine.session_cache = Some(SessionCache::new(session_id));
         self.engine.aggregator = Some(BarAggregator::new(format!(
@@ -65,12 +84,7 @@ impl RSPipelineRuntime {
         );
     }
 
-    /// Complete any in-progress minute buckets (session-close flush).
-    ///
-    /// Finalizes every pending bar through the session cache and pair
-    /// reconciliation so the final minute of a session is never silently
-    /// lost. Idempotent: already-Computed pairs are never recomputed.
-    /// Returns the number of flushed bars.
+    /// Complete pending session-close bars; preserves final minute and is idempotent.
     pub fn flush_pending_bars(&mut self) -> usize {
         let Some(aggregator) = self.engine.aggregator.as_mut() else {
             return 0;
@@ -80,9 +94,7 @@ impl RSPipelineRuntime {
             return 0;
         }
         for bar in &bars {
-            if let Some(cache) = self.engine.session_cache.as_mut() {
-                let _ = ingest_completed_bar(cache, bar.bar.clone());
-            }
+            let _ = self.ingest_legacy_minute_bar(bar.bar.clone());
         }
         let tracked_list: Vec<(Symbol, Symbol)> = self.engine.tracked_symbols.clone();
         for outcome in &bars {
@@ -109,6 +121,24 @@ impl RSPipelineRuntime {
         bars.len()
     }
 
+    /// Legacy first; R10 observes only its completed result.
+    fn ingest_legacy_minute_bar(
+        &mut self,
+        bar: moo_domain::OneMinuteBar,
+    ) -> Result<IngestionOutcome, moo_domain::DomainError> {
+        let outcome = ingest_completed_bar(
+            self.engine
+                .session_cache
+                .as_mut()
+                .expect("active session before minute-bar ingestion"),
+            bar.clone(),
+        )?;
+        if outcome.bar_insert != moo_domain::InsertOutcome::Unchanged {
+            let _ = self.engine.minutebar_product.observe(bar);
+        }
+        Ok(outcome)
+    }
+
     /// Route a normalized market event through the aggregator only.
     /// Returns the completed OneMinuteBar if a minute rollover occurred.
     /// Does NOT update SessionCache, RS pipeline, or TUI.
@@ -133,20 +163,14 @@ impl RSPipelineRuntime {
         result
     }
 
-    /// Ingest a completed OneMinuteBar directly into SessionCache. This is the
-    /// explicit corrected-bar path: when the bar inserts or replaces a slot,
-    /// every pair affected by its symbol is recomputed deterministically and
-    /// its RSStore sample replaced. Returns the outcome and recomputed sample.
+    /// Corrected legacy-bar path; recomputes affected RSStore samples.
     pub fn ingest_bar_to_session_cache(
         &mut self,
         bar: moo_domain::OneMinuteBar,
     ) -> Option<(IngestionOutcome, Option<RS1mSample>)> {
         let symbol = bar.symbol.clone();
         let minute_ts = bar.minute_ts;
-        let outcome = {
-            let cache = self.engine.session_cache.as_mut()?;
-            ingest_completed_bar(cache, bar).ok()?
-        };
+        let outcome = self.ingest_legacy_minute_bar(bar).ok()?;
         if outcome.bar_insert == moo_domain::InsertOutcome::Unchanged {
             return Some((outcome, None)); // identical bar: nothing to recompute
         }
@@ -193,9 +217,7 @@ impl RSPipelineRuntime {
             return 0;
         }
         for bar in tracked_bars.iter().chain(benchmark_bars.iter()) {
-            if let Some(cache) = self.engine.session_cache.as_mut() {
-                let _ = ingest_completed_bar(cache, bar.clone());
-            }
+            let _ = self.ingest_legacy_minute_bar(bar.clone());
         }
         let mut minutes: std::collections::BTreeSet<MinuteIndex> =
             std::collections::BTreeSet::new();

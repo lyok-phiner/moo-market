@@ -7,9 +7,10 @@
 use std::collections::{BTreeMap, HashMap};
 
 use crate::{
-    BasicQuote, GetCandlesResult, KlinePeriod, Market, ProductEnvelope, ProductId, ProductKind,
-    ProductLayer, ProductQuality, ProductState, ProductValidationError, ResourceRevision,
-    RevisionComparison, TimelineAcquisitionState, TimelineDataset, WatchlistSnapshot,
+    BasicQuote, GetCandlesResult, KlinePeriod, Market, OneMinuteBar, ProductEnvelope, ProductId,
+    ProductKind, ProductLayer, ProductQuality, ProductState, ProductValidationError,
+    ResourceRevision, RevisionComparison, TimelineAcquisitionState, TimelineDataset,
+    WatchlistSnapshot,
 };
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -17,6 +18,7 @@ pub enum CanonicalProductPayload {
     Quote(BasicQuote),
     Timeline(TimelineDataset),
     Kline(GetCandlesResult),
+    MinuteBar(OneMinuteBar),
     Membership(WatchlistSnapshot),
 }
 
@@ -109,6 +111,52 @@ impl CanonicalProductRegistry {
             freshness_label: timeline.last_timestamp.clone(),
             provenance: BTreeMap::from([("adapter".into(), "legacy_timeline_dataset".into())]),
             payload: Some(CanonicalProductPayload::Timeline(timeline.clone())),
+        })
+    }
+
+    /// Maps an already-validated legacy completed minute bar without changing
+    /// the SessionCache or any RS1m behavior.
+    pub fn adapt_minute_bar(
+        &mut self,
+        bar: &OneMinuteBar,
+        represented_date: &str,
+        service_epoch: u64,
+        product_revision: u64,
+    ) -> Result<ProductEnvelope<CanonicalProductPayload>, ProductValidationError> {
+        let (market, code) = bar.symbol.as_str().split_once('.').ok_or_else(|| {
+            ProductValidationError::InvalidComponent {
+                field: "subject",
+                value: bar.symbol.as_str().to_string(),
+            }
+        })?;
+        let market = match market {
+            "US" => Market::Us,
+            "HK" => Market::Hk,
+            "CN" => Market::Cn,
+            other => Market::Unknown(other.to_string()),
+        };
+        let id = product_id(
+            ProductKind::CanonicalMinuteBar,
+            &market,
+            code,
+            Some(represented_date.into()),
+            Some("1m".into()),
+            BTreeMap::from([
+                (
+                    "minute_ts".into(),
+                    bar.minute_ts.as_unix_millis().to_string(),
+                ),
+                ("session_id".into(), bar.session_id.clone()),
+            ]),
+        )?;
+        self.insert_noop_if_equal(ProductEnvelope {
+            product_id: id,
+            revision: ResourceRevision::new(service_epoch, 0, 0, product_revision, None, 1, None),
+            state: ProductState::Ready,
+            quality: ProductQuality::default(),
+            freshness_label: Some(bar.minute_ts.as_unix_millis().to_string()),
+            provenance: BTreeMap::from([("adapter".into(), "legacy_one_minute_bar".into())]),
+            payload: Some(CanonicalProductPayload::MinuteBar(bar.clone())),
         })
     }
 

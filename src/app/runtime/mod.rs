@@ -5,6 +5,7 @@
 
 pub mod engine;
 pub mod hydration;
+mod minutebar_product;
 pub mod pipeline;
 pub mod rs_health;
 pub mod rs_trace;

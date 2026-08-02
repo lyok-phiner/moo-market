@@ -8,7 +8,9 @@ use moo_domain::{
     Symbol,
 };
 
-use crate::app::runtime::rs_health::RSLiveDiagnostics;
+use crate::app::runtime::{
+    minutebar_product::MinuteBarProductMirror, rs_health::RSLiveDiagnostics,
+};
 use crate::bar_aggregator::BarAggregator;
 use crate::rs_pipeline::IncrementalRSUpdatePipeline;
 use crate::rs_store::RSStore;
@@ -33,6 +35,8 @@ pub enum PairState {
 /// Private RS engine. Owns all mutable RS domain objects.
 pub(crate) struct RsEngine {
     pub session_cache: Option<SessionCache>,
+    /// R10 Product mirror; SessionCache remains the authoritative source.
+    pub minutebar_product: MinuteBarProductMirror,
     pub aggregator: Option<BarAggregator>,
     pub rs_store: RSStore,
     pub tracked_symbols: Vec<(Symbol, Symbol)>,
@@ -48,6 +52,7 @@ impl RsEngine {
     pub(crate) fn new() -> Self {
         Self {
             session_cache: None,
+            minutebar_product: MinuteBarProductMirror::default(),
             aggregator: None,
             rs_store: RSStore::new(),
             tracked_symbols: Vec::new(),

@@ -1,5 +1,7 @@
 //! 000R.6 — opt-in Product IPC compatibility adapter contracts.
 
+use std::sync::Mutex;
+
 use moo::{
     ipc::{
         product_compat::{
@@ -11,8 +13,11 @@ use moo::{
     Market, Security, WatchlistSnapshot,
 };
 
+static COMPATIBILITY_METRICS_TEST_LOCK: Mutex<()> = Mutex::new(());
+
 #[test]
 fn capability_negotiation_is_opt_in_and_legacy_requests_remain_unchanged() {
+    let _lock = COMPATIBILITY_METRICS_TEST_LOCK.lock().unwrap();
     reset_compatibility_metrics_for_test();
     assert_eq!(record_negotiation(&[]), None);
     assert_eq!(
@@ -31,6 +36,7 @@ fn capability_negotiation_is_opt_in_and_legacy_requests_remain_unchanged() {
 
 #[test]
 fn compatibility_bootstrap_mirrors_typed_membership_without_becoming_authoritative() {
+    let _lock = COMPATIBILITY_METRICS_TEST_LOCK.lock().unwrap();
     reset_compatibility_metrics_for_test();
     let snapshot = WatchlistSnapshot::empty();
     let bundle = build_compatibility_bootstrap(
