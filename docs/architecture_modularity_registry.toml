@@ -158,7 +158,7 @@ path = "src/tui/app.rs"
 owner = "TUI application maintainers"
 responsibility = "App state root, event loop, and read-only accessors"
 baseline_lines = 831
-cap_lines = 950
+cap_lines = 1030
 risk = "high: central TUI lifecycle and state access surface"
 disposition = "extract event-loop orchestration and cohesive accessor groups only after lifecycle-focused evidence"
 

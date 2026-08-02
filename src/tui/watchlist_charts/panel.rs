@@ -177,6 +177,17 @@ pub(crate) fn render_top4_chart_panel(frame: &mut Frame<'_>, app: &App, area: Re
                                 ],
                             );
                             rs_evidence_save(&model, i, &format_symbol(&row_data.security));
+                            app.rs_runtime
+                                .health
+                                .renderer_invocations_total
+                                .set(app.rs_runtime.health.renderer_invocations_total.get() + 1);
+                            crate::app::runtime::rs_trace::trace(
+                                "rs_renderer_invoked",
+                                &[
+                                    ("symbol", format_symbol(&row_data.security)),
+                                    ("row", i.to_string()),
+                                ],
+                            );
                             let mut rs_kitty = app.rs_kitty_pixel_renderer.borrow_mut();
                             if let Some(renderer) = rs_kitty.as_mut() {
                                 crate::app::runtime::rs_trace::trace(

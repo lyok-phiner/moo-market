@@ -14,7 +14,7 @@ const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[
     ("src/daemon/service_watchlist_reorder.rs", 454),
     ("src/daemon/us_industry_monitor.rs", 438),
     ("src/tui/ipc.rs", 470), // 000P.1 K_1M reconstruction IPC
-    ("src/tui/app.rs", 950), // 000P.1 historical RS hydration
+    ("src/tui/app.rs", 1030), // 000P.1 hydration + 000P.3 chain probe
     ("src/tui/ipc_live.rs", 650),
     ("src/tui/app_live.rs", 650), // Diagnostics pipeline instrumentation
     ("src/tui/etf_market.rs", 450), // Identity-keyed rank movement lifecycle state

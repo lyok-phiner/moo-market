@@ -54,6 +54,8 @@ pub struct RSLiveDiagnostics {
     pub samples_from_correction_total: u64,
     pub samples_replaced_previous_total: u64,
     pub reconstructed_minutes_total: u64,
+    /// Renderer invocations (Cell so the &App render path can count).
+    pub renderer_invocations_total: Cell<u64>,
     pub samples_by_status: BTreeMap<String, u64>,
 
     // ── Store ──
@@ -110,6 +112,7 @@ impl RSLiveDiagnostics {
             samples_from_correction_total: 0,
             samples_replaced_previous_total: 0,
             reconstructed_minutes_total: 0,
+            renderer_invocations_total: Cell::new(0),
             samples_by_status: BTreeMap::new(),
             store_symbol_count: Cell::new(0),
             store_total_samples: Cell::new(0),
@@ -198,6 +201,10 @@ impl RSLiveDiagnostics {
         lines.push(format!(
             "reconstructed_minutes_total={}",
             self.reconstructed_minutes_total
+        ));
+        lines.push(format!(
+            "renderer_invocations_total={}",
+            self.renderer_invocations_total.get()
         ));
         lines.push(format!("samples_by_status={:?}", self.samples_by_status));
 

@@ -384,7 +384,22 @@ impl App {
                 "hydrate_fetched",
                 &[
                     ("security", crate::api::helpers::format_symbol(&security)),
+                    ("request_period", "Min1".to_string()),
                     ("candles_received", candles.items.len().to_string()),
+                    (
+                        "candle_response_dates",
+                        format!(
+                            "{:?}..{:?}",
+                            candles
+                                .items
+                                .first()
+                                .map(|c| &c.time[..10.min(c.time.len())]),
+                            candles
+                                .items
+                                .last()
+                                .map(|c| &c.time[..10.min(c.time.len())])
+                        ),
+                    ),
                     ("candles_rejected", rejected.to_string()),
                     ("bars", bars.len().to_string()),
                 ],
@@ -422,6 +437,65 @@ impl App {
                 ],
             );
         }
+        self.rs_chain_probe("hydration_completed");
+    }
+
+    /// Emit a consolidated RS1m chain-probe record (MOO_RS_TRACE=1) covering
+    /// every stage from hydration through the current snapshot, so a single
+    /// live run identifies the first broken stage. Read-only diagnostics.
+    fn rs_chain_probe(&self, reason: &'static str) {
+        if !crate::app::runtime::rs_trace::enabled() {
+            return;
+        }
+        let probe_snapshot = self
+            .current_model()
+            .and_then(|model| model.rows.first().map(|row| row.security.clone()))
+            .and_then(|security| {
+                moo_domain::Symbol::parse_qualified(&crate::api::helpers::format_symbol(&security))
+                    .ok()
+            })
+            .and_then(|sym| self.rs_runtime.snapshot(&sym));
+        let snapshot_exists = probe_snapshot.is_some().to_string();
+        let snapshot_valid = probe_snapshot
+            .as_ref()
+            .map(|snap| snap.valid_count.to_string())
+            .unwrap_or_else(|| "none".into());
+        let snapshot_minutes = probe_snapshot
+            .as_ref()
+            .and_then(|snap| snap.completed_minute)
+            .map(|m| m.value().to_string())
+            .unwrap_or_else(|| "none".into());
+        let snapshot_revision = probe_snapshot
+            .as_ref()
+            .map(|snap| snap.revision.to_string())
+            .unwrap_or_else(|| "0".into());
+        let h = &self.rs_runtime.health;
+        crate::app::runtime::rs_trace::trace(
+            "rs_chain_probe",
+            &[
+                ("reason", reason.to_string()),
+                ("session_date", h.session_date.clone()),
+                ("tracked_events_total", h.tracked_events_total.to_string()),
+                (
+                    "benchmark_events_total",
+                    h.benchmark_events_total.to_string(),
+                ),
+                (
+                    "reconstructed_minutes_total",
+                    h.reconstructed_minutes_total.to_string(),
+                ),
+                ("samples_valid_total", h.samples_valid_total.to_string()),
+                ("store_revision", snapshot_revision.clone()),
+                ("snapshot_exists", snapshot_exists),
+                ("snapshot_valid_count", snapshot_valid),
+                ("snapshot_completed_minute", snapshot_minutes),
+                ("snapshot_revision", snapshot_revision),
+                (
+                    "renderer_invocations_total",
+                    h.renderer_invocations_total.get().to_string(),
+                ),
+            ],
+        );
     }
 
     /// Initialize the RS pipeline with current watchlist symbols.
