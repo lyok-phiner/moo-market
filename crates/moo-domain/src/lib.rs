@@ -86,6 +86,7 @@ impl std::error::Error for DomainError {}
 mod benchmark_registry;
 mod etf25;
 mod product;
+mod product_registry;
 mod rs1m;
 mod rs1m_calculator;
 mod session_cache;
@@ -106,6 +107,7 @@ pub use product::{
     ProductSnapshot, ProductState, ProductValidationError, ResourceRevision, RevisionComparison,
     SessionConsistency, SnapshotKind, SourceConfidence, TimestampConfidence, Validity,
 };
+pub use product_registry::{CanonicalProductPayload, CanonicalProductRegistry};
 pub use rs1m::*;
 pub use rs1m_calculator::{calculate_rs1m, Rs1mCalculator};
 pub use session_cache::{
