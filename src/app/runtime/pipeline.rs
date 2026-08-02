@@ -38,11 +38,16 @@ impl RSPipelineRuntime {
             .map(|cache| cache.session_id())
     }
 
-    /// R10 diagnostics; zero while MinuteBar gates are disabled.
     pub fn minutebar_product_metrics(
         &self,
     ) -> crate::app::runtime::minutebar_product::MinuteBarProductMetrics {
         self.engine.minutebar_product.metrics()
+    }
+
+    pub fn rs1m_product_shadow_metrics(
+        &self,
+    ) -> crate::app::runtime::rs1m_product_shadow::Rs1mProductShadowMetrics {
+        self.engine.rs1m_product_shadow.metrics()
     }
 
     pub fn start_session(&mut self, session_id: SessionId) {

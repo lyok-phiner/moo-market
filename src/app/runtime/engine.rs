@@ -9,7 +9,8 @@ use moo_domain::{
 };
 
 use crate::app::runtime::{
-    minutebar_product::MinuteBarProductMirror, rs_health::RSLiveDiagnostics,
+    minutebar_product::MinuteBarProductMirror, rs1m_product_shadow::Rs1mProductShadowEngine,
+    rs_health::RSLiveDiagnostics,
 };
 use crate::bar_aggregator::BarAggregator;
 use crate::rs_pipeline::IncrementalRSUpdatePipeline;
@@ -37,6 +38,8 @@ pub(crate) struct RsEngine {
     pub session_cache: Option<SessionCache>,
     /// R10 Product mirror; SessionCache remains the authoritative source.
     pub minutebar_product: MinuteBarProductMirror,
+    /// R11 Product-only observer; legacy RSStore remains authoritative.
+    pub rs1m_product_shadow: Rs1mProductShadowEngine,
     pub aggregator: Option<BarAggregator>,
     pub rs_store: RSStore,
     pub tracked_symbols: Vec<(Symbol, Symbol)>,
@@ -53,6 +56,7 @@ impl RsEngine {
         Self {
             session_cache: None,
             minutebar_product: MinuteBarProductMirror::default(),
+            rs1m_product_shadow: Rs1mProductShadowEngine::default(),
             aggregator: None,
             rs_store: RSStore::new(),
             tracked_symbols: Vec::new(),
@@ -233,6 +237,36 @@ impl RsEngine {
             source_kind,
             allow_recompute,
         );
+        // R11 runs strictly after legacy computation/store. Its inputs come
+        // only from R10 canonical MinuteBar Product envelopes; `sample` is
+        // comparison evidence and remains the returned authoritative result.
+        let (tracked_product, benchmark_product, date) = self
+            .session_cache
+            .as_ref()
+            .map(|cache| {
+                let tracked_bar = cache
+                    .bar(tracked, minute_idx)
+                    .expect("pair checked present");
+                let benchmark_bar = cache
+                    .bar(benchmark, minute_idx)
+                    .expect("pair checked present");
+                (
+                    self.minutebar_product.current_product(
+                        tracked,
+                        &tracked_bar.session_id,
+                        tracked_bar.minute_ts,
+                    ),
+                    self.minutebar_product.current_product(
+                        benchmark,
+                        &benchmark_bar.session_id,
+                        benchmark_bar.minute_ts,
+                    ),
+                    tracked_bar.session_id.clone(),
+                )
+            })
+            .unwrap_or((None, None, String::new()));
+        self.rs1m_product_shadow
+            .compare(tracked_product, benchmark_product, &sample, &date);
         self.pair_states.insert(key, PairState::Computed);
         Some(sample)
     }

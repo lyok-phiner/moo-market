@@ -7,10 +7,10 @@
 use std::collections::{BTreeMap, HashMap};
 
 use crate::{
-    BasicQuote, GetCandlesResult, KlinePeriod, Market, OneMinuteBar, ProductEnvelope, ProductId,
-    ProductKind, ProductLayer, ProductQuality, ProductState, ProductValidationError,
-    ResourceRevision, RevisionComparison, TimelineAcquisitionState, TimelineDataset,
-    WatchlistSnapshot,
+    BasicQuote, CalculationIdentity, GetCandlesResult, KlinePeriod, Market, OneMinuteBar,
+    ProductEnvelope, ProductId, ProductKind, ProductLayer, ProductQuality, ProductState,
+    ProductValidationError, RS1mSample, ResourceRevision, RevisionComparison,
+    TimelineAcquisitionState, TimelineDataset, WatchlistSnapshot,
 };
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -19,6 +19,7 @@ pub enum CanonicalProductPayload {
     Timeline(TimelineDataset),
     Kline(GetCandlesResult),
     MinuteBar(OneMinuteBar),
+    Rs1m(RS1mSample),
     Membership(WatchlistSnapshot),
 }
 
@@ -157,6 +158,52 @@ impl CanonicalProductRegistry {
             freshness_label: Some(bar.minute_ts.as_unix_millis().to_string()),
             provenance: BTreeMap::from([("adapter".into(), "legacy_one_minute_bar".into())]),
             payload: Some(CanonicalProductPayload::MinuteBar(bar.clone())),
+        })
+    }
+
+    /// Maps a Product-derived RS1m sample. This adapter is used only by the
+    /// R11 shadow engine; it never alters the legacy RSStore.
+    pub fn adapt_rs1m_shadow(
+        &mut self,
+        sample: &RS1mSample,
+        represented_date: &str,
+        product_revision: u64,
+    ) -> Result<ProductEnvelope<CanonicalProductPayload>, ProductValidationError> {
+        let (market, _) = sample.symbol.as_str().split_once('.').ok_or_else(|| {
+            ProductValidationError::InvalidComponent {
+                field: "subject",
+                value: sample.symbol.as_str().to_string(),
+            }
+        })?;
+        let market = match market {
+            "US" => Market::Us,
+            "HK" => Market::Hk,
+            "CN" => Market::Cn,
+            other => Market::Unknown(other.to_string()),
+        };
+        let id = ProductId::new(
+            "derived",
+            ProductKind::Rs1m,
+            ProductLayer::Derived,
+            Some(market_label(&market).into()),
+            format!("{}:{}", sample.symbol, sample.benchmark),
+            Some(represented_date.into()),
+            Some("1m".into()),
+            BTreeMap::from([(
+                "minute_ts".into(),
+                sample.minute_ts.as_unix_millis().to_string(),
+            )]),
+            1,
+            Some(CalculationIdentity::new("rs1m", "shadow-product-v1")?),
+        )?;
+        self.insert_noop_if_equal(ProductEnvelope {
+            product_id: id,
+            revision: ResourceRevision::new(1, 0, 0, product_revision, None, 1, None),
+            state: ProductState::Ready,
+            quality: ProductQuality::default(),
+            freshness_label: Some(sample.minute_ts.as_unix_millis().to_string()),
+            provenance: BTreeMap::from([("engine".into(), "canonical_minutebar_shadow".into())]),
+            payload: Some(CanonicalProductPayload::Rs1m(sample.clone())),
         })
     }
 

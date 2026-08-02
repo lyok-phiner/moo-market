@@ -38,6 +38,10 @@ pub(crate) struct MinuteBarProductMirror {
     registry: CanonicalProductRegistry,
     cache: CanonicalProductCache<CanonicalProductPayload>,
     legacy: BTreeMap<ProductId, OneMinuteBar>,
+    current_products: BTreeMap<
+        (moo_domain::Symbol, String, i64),
+        moo_domain::ProductEnvelope<CanonicalProductPayload>,
+    >,
     revision: u64,
     metrics: MinuteBarProductMetrics,
 }
@@ -48,6 +52,7 @@ impl Default for MinuteBarProductMirror {
             registry: CanonicalProductRegistry::default(),
             cache: CanonicalProductCache::new(4_096),
             legacy: BTreeMap::new(),
+            current_products: BTreeMap::new(),
             revision: 0,
             metrics: MinuteBarProductMetrics::default(),
         }
@@ -76,6 +81,14 @@ impl MinuteBarProductMirror {
         let product_id = envelope.product_id.clone();
         self.legacy.insert(product_id.clone(), legacy.clone());
         if std::env::var_os(DUAL_RUN).is_some() {
+            self.current_products.insert(
+                (
+                    legacy.symbol.clone(),
+                    date.clone(),
+                    legacy.minute_ts.as_unix_millis(),
+                ),
+                envelope.clone(),
+            );
             match self
                 .cache
                 .mirror(ProductCacheScope::current(date.clone()), envelope)
@@ -125,6 +138,24 @@ impl MinuteBarProductMirror {
         // The ledger is only needed to promote the active session. Historical
         // Product entries remain bounded by CanonicalProductCache slots.
         self.legacy.retain(|_, bar| bar.session_id != date);
+        self.current_products
+            .retain(|(_, session, _), _| session != date);
+    }
+
+    /// Return only the canonical Product envelope, never the legacy bar.
+    pub(crate) fn current_product(
+        &self,
+        symbol: &moo_domain::Symbol,
+        session_id: &str,
+        minute_ts: moo_domain::UtcMillis,
+    ) -> Option<moo_domain::ProductEnvelope<CanonicalProductPayload>> {
+        self.current_products
+            .get(&(
+                symbol.clone(),
+                session_id.to_string(),
+                minute_ts.as_unix_millis(),
+            ))
+            .cloned()
     }
 
     fn next_revision(&mut self) -> u64 {

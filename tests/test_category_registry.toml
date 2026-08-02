@@ -576,3 +576,6 @@ category = "Integration"
 [[targets]]
 path = "tests/canonical_minutebar_product_r10.rs"
 category = "Integration"
+[[targets]]
+path = "tests/rs1m_product_shadow_r11.rs"
+category = "Integration"
