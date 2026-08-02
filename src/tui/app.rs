@@ -160,6 +160,19 @@ pub enum ScreenState {
 type PixelRendererSlot =
     std::cell::RefCell<Option<crate::tui::watchlist_charts::pixel_renderer::KittyPixelRenderer>>;
 
+/// 000P.5: the active watchlist group must always be a CUSTOM group. The
+/// system "All" group (any casing, or the localized 全部) is never a valid
+/// active group — returning `None` lets the daemon's configured custom group
+/// take over instead of silently substituting the full universe.
+pub(crate) fn sanitize_watchlist_group(group: Option<String>) -> Option<String> {
+    group.filter(|name| {
+        let trimmed = name.trim();
+        !trimmed.is_empty()
+            && !trimmed.eq_ignore_ascii_case("all")
+            && !trimmed.eq_ignore_ascii_case("全部")
+    })
+}
+
 pub struct App {
     client: TuiIpcClient,
     show_status: bool,
@@ -191,6 +204,10 @@ pub struct App {
     pub(crate) kitty_pixel_renderer: PixelRendererSlot,
     /// RS1m chart: separate instance of the same pixel renderer type.
     pub(crate) rs_kitty_pixel_renderer: PixelRendererSlot,
+    /// 000P.5: RS render-model cache — rebuild the series/model/raster only
+    /// when the snapshot revision or viewport changes (never per frame).
+    pub(crate) rs_render_cache:
+        std::cell::RefCell<crate::tui::watchlist_charts::rs_render_cache::RsRenderCache>,
     pub(crate) active_custom_group_members: std::collections::HashSet<crate::Security>,
     live_event_diagnostics: LiveEventDiagnostics,
     data_integrity: DataIntegrity,
@@ -692,7 +709,7 @@ impl App {
     /// Set the initial current group before the first load.
     /// Must be called before `run()` or `load_initial()`.
     pub fn set_initial_group(&mut self, group: Option<String>) {
-        self.current_group = group;
+        self.current_group = sanitize_watchlist_group(group);
     }
     /// Apply preferences to local TUI state before initial load.
     /// `cli_group_override` is `Some` when `--group` was used;
@@ -705,10 +722,12 @@ impl App {
         // Diagnostics are hidden on startup; `s` toggles them on demand.
         self.show_status = false;
         // Group precedence: CLI > preferences > explicit empty custom-group state.
+        // 000P.5: the active group must always be a CUSTOM group — the system
+        // "All" group (any casing) is never a valid active group.
         if let Some(cli_group) = cli_group_override {
-            self.current_group = cli_group;
+            self.current_group = sanitize_watchlist_group(cli_group);
         } else {
-            self.current_group = prefs.last_group.clone();
+            self.current_group = sanitize_watchlist_group(prefs.last_group.clone());
         }
     }
     /// Build a `TuiUiPreferences` from current app state.
@@ -1040,6 +1059,9 @@ impl App {
 #[cfg(test)]
 #[path = "app_group_picker_tests.rs"]
 mod app_group_picker_tests;
+#[cfg(test)]
+#[path = "app_group_policy_tests.rs"]
+mod app_group_policy_tests;
 #[cfg(test)]
 #[path = "app_live_tests.rs"]
 mod app_live_tests;

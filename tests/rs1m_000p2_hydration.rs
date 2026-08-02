@@ -352,3 +352,57 @@ async fn min1_history_request_uses_last_trading_day_session_range() {
         "begin {begin_date} must be within the last few days of {today}"
     );
 }
+
+/// 000P.5 regression: the Min1 history fetch must start its candidate scan on
+/// a trading weekday — a Saturday/Sunday request is a guaranteed-empty RPC
+/// that only consumes the 60/30s K_1M budget. Failing first: the scan began
+/// at "today" (2026-08-02, a Sunday) → the first request was a weekend.
+#[tokio::test]
+async fn min1_history_request_starts_on_a_weekday() {
+    let fake = Arc::new(FakeQuoteClient {
+        history_kline_candles: StdMutex::new(vec![candle(&format!(
+            "{} 10:00:00",
+            moo::daemon::runtime_policy::today_date_string()
+        ))]),
+        ..Default::default()
+    });
+    let service = Arc::new(DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    let view = service
+        .candles_view(us_aapl(), KlinePeriod::Min1, 390)
+        .await;
+    assert_eq!(view.items.len(), 1, "first non-empty candidate is served");
+
+    let calls = fake.history_kline_calls.lock().unwrap().clone();
+    assert_eq!(
+        calls.len(),
+        1,
+        "weekday-first scanning hits on the first request"
+    );
+    let (_, _, begin, _) = &calls[0];
+    let begin_date = &begin[..10];
+    let weekday = chrono::NaiveDate::parse_from_str(begin_date, "%Y-%m-%d")
+        .expect("date")
+        .format("%w")
+        .to_string()
+        .parse::<u32>()
+        .expect("weekday");
+    let weekday = if weekday == 0 { 6 } else { weekday - 1 }; // Sunday -> 6
+    assert!(
+        weekday < 5,
+        "Min1 candidate scan must start on a trading weekday, got {begin_date}"
+    );
+    let today = chrono::NaiveDate::parse_from_str(
+        &moo::daemon::runtime_policy::today_date_string(),
+        "%Y-%m-%d",
+    )
+    .expect("today");
+    let begin_parsed = chrono::NaiveDate::parse_from_str(begin_date, "%Y-%m-%d").expect("begin");
+    assert!(
+        begin_parsed <= today && begin_parsed + chrono::Duration::days(7) >= today,
+        "first candidate {begin_date} must be the last trading day (within a week of {today})"
+    );
+}

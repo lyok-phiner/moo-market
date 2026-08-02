@@ -4243,7 +4243,9 @@ async fn basic_quote_policy_is_unlimited() {
         manager.policy_for(&OpendRateLimitKey::QuoteGetBasicQot),
         RateLimitPolicy::Unlimited
     );
-    assert_eq!(manager.config().mode, RateLimitMode::Paced);
+    // 000P.5: OpenD enforces per-window burst limits ("Maximum N times per
+    // 30 seconds"); burst is the default mode, not paced pacing.
+    assert_eq!(manager.config().mode, RateLimitMode::Burst);
 }
 
 #[test]

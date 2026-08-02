@@ -297,6 +297,9 @@ category = "Unit"
 [[targets]]
 path = "tests/rs1m_000p3_chain.rs"
 category = "Unit"
+
+[[targets]]
+path = "tests/rs1m_000p5_performance_stabilization.rs"
 category = "Unit"
 
 [[targets]]

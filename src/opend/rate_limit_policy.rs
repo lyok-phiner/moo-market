@@ -142,7 +142,12 @@ impl Default for OpendRateLimitConfig {
     fn default() -> Self {
         Self {
             enabled: DEFAULT_ENABLED,
-            mode: RateLimitMode::Paced,
+            // 000P.5: OpenD enforces per-window burst limits ("Maximum N times
+            // per 30 seconds"), not rate pacing. Burst semantics let legitimate
+            // startup bursts (price timeline baselines + RS hydration) go
+            // through up to the documented window, then wait — instead of
+            // pacing every request (700ms+) and stalling startup.
+            mode: RateLimitMode::Burst,
             safety_margin: Duration::from_millis(DEFAULT_SAFETY_MARGIN_MS),
             overrides: HashMap::new(),
         }
@@ -216,8 +221,17 @@ pub(super) fn build_policy_registry(
         RateLimitPolicy::Unlimited,
     );
     registry.insert(
+        // 000P.5: Qot_RequestHistoryKL/GetKL share this key. OpenD rejects
+        // bursts beyond 60 per 30 seconds (live: "Maximum 60 times per 30
+        // seconds"). Without a local window the RS hydration + price timeline
+        // baselines burst straight past it and fail. Model the documented
+        // server limit as a fixed window.
         OpendRateLimitKey::QuoteGetCandles,
-        RateLimitPolicy::Unlimited,
+        RateLimitPolicy::FixedWindow {
+            capacity: 60,
+            window: Duration::from_millis(DEFAULT_WINDOW_MS),
+            burst_capacity: 60,
+        },
     );
     registry.insert(
         OpendRateLimitKey::QuoteGetTimeline,

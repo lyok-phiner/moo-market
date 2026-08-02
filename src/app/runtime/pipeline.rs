@@ -426,6 +426,17 @@ impl RSPipelineRuntime {
     /// This is the single chart-data provider interface: the renderer
     /// consumes `RSIntradaySnapshot` values only and never reads the runtime
     /// store directly. Returns `None` for unknown symbols or before a session.
+    /// Cheap revision lookup for the render cache: no snapshot/series build.
+    /// `Some` when the symbol is tracked (its store series may be empty).
+    pub fn snapshot_revision(&self, symbol: &Symbol) -> Option<u64> {
+        let tracked = self
+            .engine
+            .tracked_symbols
+            .iter()
+            .any(|(tracked, _)| tracked == symbol);
+        tracked.then(|| self.engine.rs_store.revision())
+    }
+
     pub fn snapshot(&self, symbol: &Symbol) -> Option<RSIntradaySnapshot> {
         let session_id = self.engine.session_cache.as_ref()?.session_id();
         let benchmark = self

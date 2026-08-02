@@ -100,7 +100,9 @@ async fn paced_limiter_first_call_has_no_wait() {
 
 #[tokio::test(start_paused = true)]
 async fn paced_limiter_second_call_waits_expected_spacing() {
-    let manager = OpendRateLimitManager::new(OpendRateLimitConfig::default()).unwrap();
+    let mut config = OpendRateLimitConfig::default();
+    config.mode = RateLimitMode::Paced; // paced-mode semantics are preserved
+    let manager = OpendRateLimitManager::new(config).unwrap();
     manager
         .wait_for(OpendRateLimitKey::QuoteGetUserSecurityGroup)
         .await
@@ -209,10 +211,10 @@ async fn slot_reservation_avoids_concurrent_double_release() {
     });
     let first = first.await.unwrap();
     let second = second.await.unwrap();
-    assert!(
-        (first.waited == Duration::ZERO && second.waited >= Duration::from_millis(3_200))
-            || (second.waited == Duration::ZERO && first.waited >= Duration::from_millis(3_200))
-    );
+    // Burst semantics (default since 000P.5): the 3222 policy has capacity 10,
+    // so two concurrent reservations both fit the window without double-release.
+    assert_eq!(first.waited, Duration::ZERO);
+    assert_eq!(second.waited, Duration::ZERO);
 }
 
 #[test]

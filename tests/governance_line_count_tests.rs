@@ -14,13 +14,13 @@ const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[
     ("src/daemon/service_watchlist_reorder.rs", 454),
     ("src/daemon/us_industry_monitor.rs", 438),
     ("src/tui/ipc.rs", 470),  // 000P.1 K_1M reconstruction IPC
-    ("src/tui/app.rs", 1100), // hydration re-anchor + 000P.4 live fix
+    ("src/tui/app.rs", 1130), // hydration re-anchor + 000P.5 group sanitizer/cache
     ("src/tui/ipc_live.rs", 650),
     ("src/tui/app_live.rs", 650), // Diagnostics pipeline instrumentation
     ("src/tui/etf_market.rs", 450), // Identity-keyed rank movement lifecycle state
     ("src/tui/watchlist_charts/layout.rs", 450), // RS-TUI-002 geometry contract
     ("src/app/runtime/pipeline.rs", 650), // 000P.1 historical reconstruction API
-    ("src/tui/watchlist_charts/panel.rs", 450), // watchlist chart panel
+    ("src/tui/watchlist_charts/panel.rs", 470), // watchlist chart panel + RS render cache
     ("src/timeline_normalization.rs", 500), // INTRADAY-CHART-CORRECTNESS-002 session metadata
     ("src/timeline_handoff_trace.rs", 480), // Timeline refresh diagnostics (default-off)
     ("src/tui/watchlist_charts/pixel_renderer.rs", 680), // Kitty chart transport + RS pixel raster tests (000O.7)

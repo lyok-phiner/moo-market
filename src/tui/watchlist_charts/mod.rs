@@ -14,6 +14,7 @@ pub mod model;
 pub mod panel;
 pub(crate) mod pixel_renderer;
 pub mod renderer;
+pub(crate) mod rs_render_cache;
 pub mod series;
 pub(crate) mod timeline_renderer;
 

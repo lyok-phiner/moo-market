@@ -56,6 +56,9 @@ impl App {
             data_store: crate::tui::data::TuiStore::default(),
             kitty_pixel_renderer: std::cell::RefCell::new(None),
             rs_kitty_pixel_renderer: std::cell::RefCell::new(None),
+            rs_render_cache: std::cell::RefCell::new(
+                crate::tui::watchlist_charts::rs_render_cache::RsRenderCache::new(),
+            ),
             active_custom_group_members: std::collections::HashSet::new(),
             live_event_diagnostics: LiveEventDiagnostics::default(),
             data_integrity: DataIntegrity::default(),

@@ -49,7 +49,16 @@ pub fn date_candidates<C: TimelineClock>(
         TimelineDateSelection::Explicit(date) => vec![date],
         TimelineDateSelection::Latest => {
             let date = clock.now_utc().with_timezone(&New_York).date_naive();
-            (0..10).map(|days| date - Duration::days(days)).collect()
+            // 000P.5: weekend requests are guaranteed-empty RPCs that only
+            // consume the K_1M history budget (OpenD: 60/30s). Emit only
+            // weekdays, newest first, up to the same 10-day lookback window.
+            (0..10)
+                .map(|days| date - Duration::days(days))
+                .filter(|d| {
+                    let wd = d.weekday().num_days_from_monday();
+                    wd < 5
+                })
+                .collect()
         }
     };
     DateCandidateSequence {
@@ -343,9 +352,14 @@ mod tests {
     fn latest_uses_new_york_and_ten_calendar_dates() {
         let c = Clock(Utc.with_ymd_and_hms(2026, 7, 29, 2, 0, 0).unwrap());
         let seq = date_candidates(TimelineDateSelection::Latest, &c);
-        assert_eq!(seq.candidates.len(), 10);
+        // 2026-07-28 is a Tuesday; the 10-calendar-day lookback contains 7
+        // weekdays, emitted newest-first (weekends excluded since 000P.5).
         assert_eq!(seq.candidates[0], date("2026-07-28"));
-        assert_eq!(seq.candidates[9], date("2026-07-19"));
+        assert_eq!(seq.candidates.len(), 7);
+        assert_eq!(seq.candidates[6], date("2026-07-20"));
+        for candidate in &seq.candidates {
+            assert!(candidate.weekday().num_days_from_monday() < 5);
+        }
     }
     #[test]
     fn explicit_is_one_date() {
@@ -428,12 +442,15 @@ mod tests {
     }
 
     #[test]
-    fn latest_candidates_cover_boundaries_and_retain_weekends() {
+    fn latest_candidates_skip_weekends_to_avoid_guaranteed_miss_rpcs() {
+        // 2024-03-10 is a Sunday; the first emitted candidate must be the last
+        // trading day (Friday 2024-03-08), never the weekend.
         let c = Clock(Utc.with_ymd_and_hms(2024, 3, 10, 5, 0, 0).unwrap());
         let seq = date_candidates(TimelineDateSelection::Latest, &c);
-        assert_eq!(seq.candidates.len(), 10);
-        assert_eq!(seq.candidates[0], date("2024-03-10"));
-        assert_eq!(seq.candidates[9], date("2024-03-01"));
+        assert_eq!(seq.candidates[0], date("2024-03-08"));
+        for candidate in &seq.candidates {
+            assert!(candidate.weekday().num_days_from_monday() < 5);
+        }
     }
 
     #[test]

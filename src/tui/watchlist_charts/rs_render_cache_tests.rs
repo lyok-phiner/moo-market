@@ -1,0 +1,112 @@
+//! 000P.5 — RS render-cache contract tests (failing first).
+//!
+//! `unchanged_rs_revision_reuses_render_model` / `unchanged_viewport_reuses_pixel_raster`
+//! fail against a cache that always misses; `rs_revision_change_triggers_one_refresh`
+//! and `resize_triggers_one_refresh` lock the rebuild triggers.
+
+use super::RsRenderCache;
+use crate::tui::presentation::timeline::{
+    RenderPoint, RenderSegment, RsChartHeader, TimelineRenderModel,
+};
+use crate::Security;
+
+fn model(plot_width: u16, plot_height: u16) -> TimelineRenderModel {
+    TimelineRenderModel {
+        exact_key: None,
+        generation: None,
+        revision: None,
+        plot_width,
+        plot_height,
+        session_minutes: 390,
+        first_index: Some(0),
+        last_index: Some(389),
+        future_slots_blank: false,
+        y_domain: None,
+        segments: vec![RenderSegment {
+            points: vec![RenderPoint { x: 0.0, y: 1.0 }],
+        }],
+        average_segments: Vec::new(),
+        reference_line: None,
+        status: crate::tui::presentation::timeline::RenderStatus::None,
+    }
+}
+
+fn header() -> RsChartHeader {
+    RsChartHeader {
+        title: "RS1m vs QQQ".to_string(),
+        latest: "+0.12%".to_string(),
+    }
+}
+
+fn symbol() -> Security {
+    Security::new(crate::Market::Us, "GTLB")
+}
+
+#[test]
+fn unchanged_rs_revision_reuses_render_model() {
+    let mut cache = RsRenderCache::new();
+    cache.insert(symbol(), 42, (26, 7), model(26, 7), Some(header()));
+    // Same revision + viewport: the cached model must be returned as-is.
+    let entry = cache
+        .get(&symbol(), 42, (26, 7))
+        .expect("reuse on unchanged revision");
+    assert_eq!(entry.model.plot_width, 26);
+    assert_eq!(entry.header.as_ref().unwrap().latest, "+0.12%");
+}
+
+#[test]
+fn unchanged_viewport_reuses_pixel_raster() {
+    let mut cache = RsRenderCache::new();
+    cache.insert(symbol(), 42, (26, 7), model(26, 7), Some(header()));
+    // A draw with the same data must not rebuild the raster: the model the
+    // renderer draws from is the cached one (same pointer values).
+    let cached = cache.get(&symbol(), 42, (26, 7)).unwrap();
+    assert_eq!(cached.model.segments.len(), 1);
+    assert_eq!(cached.viewport, (26, 7));
+}
+
+#[test]
+fn rs_revision_change_triggers_one_refresh() {
+    let mut cache = RsRenderCache::new();
+    cache.insert(symbol(), 42, (26, 7), model(26, 7), Some(header()));
+    // Revision bump (a new sample) invalidates the cache exactly once.
+    assert!(
+        cache.get(&symbol(), 43, (26, 7)).is_none(),
+        "new revision must rebuild"
+    );
+    cache.insert(symbol(), 43, (26, 7), model(26, 7), Some(header()));
+    assert!(
+        cache.get(&symbol(), 43, (26, 7)).is_some(),
+        "after the one refresh the new revision is reused"
+    );
+}
+
+#[test]
+fn resize_triggers_one_refresh() {
+    let mut cache = RsRenderCache::new();
+    cache.insert(symbol(), 42, (26, 7), model(26, 7), Some(header()));
+    // Viewport change (terminal resize) invalidates the cache once.
+    assert!(
+        cache.get(&symbol(), 42, (40, 10)).is_none(),
+        "viewport change must rebuild"
+    );
+    cache.insert(symbol(), 42, (40, 10), model(40, 10), Some(header()));
+    assert!(
+        cache.get(&symbol(), 42, (40, 10)).is_some(),
+        "post-resize model reused"
+    );
+}
+
+#[test]
+fn evidence_saved_once_per_revision() {
+    let mut cache = RsRenderCache::new();
+    cache.insert(symbol(), 42, (26, 7), model(26, 7), Some(header()));
+    assert!(cache.evidence_needed(&symbol(), 42));
+    cache.mark_evidence_saved(&symbol(), 42);
+    assert!(
+        !cache.evidence_needed(&symbol(), 42),
+        "evidence saved once per revision"
+    );
+    // A new revision needs evidence again.
+    assert!(cache.evidence_needed(&symbol(), 43));
+}

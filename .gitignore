@@ -7,3 +7,5 @@
 artifacts/
 
 scripts/__pycache__/
+# Local machine-specific daemon config (never committed; see config/moo.example.toml)
+config/moo.toml

@@ -93,34 +93,37 @@ pub(crate) fn render_top4_chart_panel(frame: &mut Frame<'_>, app: &App, area: Re
                 // fallback as the price chart). The RS rect consumes the
                 // immutable snapshot only; a 2-row text legend (title + latest
                 // value) sits above the pixel chart.
+                // 000P.5: the series/model/raster are rebuilt ONLY when the
+                // snapshot revision or viewport changes; unchanged rows reuse
+                // the cached model and header (never a per-frame rebuild).
                 match Symbol::parse_qualified(&format_symbol(&row_data.security)) {
-                    Ok(rs_sym) => match app.rs_runtime.snapshot(&rs_sym) {
-                        Some(snap) => {
+                    Ok(rs_sym) => {
+                        let header_rows = if rs_header_visible(row_rects.rs_chart.height) {
+                            RS_HEADER_ROWS
+                        } else {
+                            0
+                        };
+                        let pixel_rect = Rect {
+                            x: row_rects.rs_chart.x,
+                            y: row_rects.rs_chart.y + header_rows,
+                            width: row_rects.rs_chart.width,
+                            height: row_rects.rs_chart.height.saturating_sub(header_rows),
+                        };
+                        let viewport = (pixel_rect.width, pixel_rect.height);
+                        let revision = app.rs_runtime.snapshot_revision(&rs_sym);
+                        let cached = revision.map(|rev| {
+                            let cache = app.rs_render_cache.borrow();
+                            cache.get(&row_data.security, rev, viewport).cloned()
+                        });
+                        let (model, header) = if let Some(cached) = cached.flatten() {
+                            (cached.model, cached.header)
+                        } else {
+                            let Some(snap) = app.rs_runtime.snapshot(&rs_sym) else {
+                                render_empty_slot(frame, theme, row_rects.rs_chart);
+                                continue;
+                            };
                             let series = RSIntradaySeries::from_snapshot(&snap);
-                            let header_rows = if rs_header_visible(row_rects.rs_chart.height) {
-                                RS_HEADER_ROWS
-                            } else {
-                                0
-                            };
-                            let pixel_rect = Rect {
-                                x: row_rects.rs_chart.x,
-                                y: row_rects.rs_chart.y + header_rows,
-                                width: row_rects.rs_chart.width,
-                                height: row_rects.rs_chart.height.saturating_sub(header_rows),
-                            };
-                            if let Some(header) = rs_chart_header(&series) {
-                                render_rs_header(
-                                    frame,
-                                    theme,
-                                    Rect {
-                                        x: row_rects.rs_chart.x,
-                                        y: row_rects.rs_chart.y,
-                                        width: row_rects.rs_chart.width,
-                                        height: header_rows,
-                                    },
-                                    &header,
-                                );
-                            }
+                            let header = rs_chart_header(&series);
                             let model = rs_intraday_render_model(
                                 &series,
                                 ViewportSize {
@@ -142,76 +145,115 @@ pub(crate) fn render_top4_chart_panel(frame: &mut Frame<'_>, app: &App, area: Re
                                             .sum::<usize>()
                                             .to_string(),
                                     ),
+                                    ("viewport", format!("{}x{}", viewport.0, viewport.1)),
                                     (
-                                        "viewport",
-                                        format!("{}x{}", pixel_rect.width, pixel_rect.height),
+                                        "reused",
+                                        revision
+                                            .map(|rev| rev.to_string())
+                                            .unwrap_or_else(|| "none".to_string()),
                                     ),
                                 ],
                             );
-                            crate::app::runtime::rs_trace::trace(
-                                "rs_panel_geometry",
-                                &[
-                                    ("symbol", format_symbol(&row_data.security)),
-                                    ("row", i.to_string()),
-                                    (
-                                        "rs_rect",
-                                        format!(
-                                            "{}x{}@{},{}",
-                                            row_rects.rs_chart.width,
-                                            row_rects.rs_chart.height,
-                                            row_rects.rs_chart.x,
-                                            row_rects.rs_chart.y
-                                        ),
-                                    ),
-                                    ("header_rows", header_rows.to_string()),
-                                    (
-                                        "pixel_rect",
-                                        format!(
-                                            "{}x{}@{},{}",
-                                            pixel_rect.width,
-                                            pixel_rect.height,
-                                            pixel_rect.x,
-                                            pixel_rect.y
-                                        ),
-                                    ),
-                                ],
+                            if let Some(rev) = revision {
+                                let mut cache = app.rs_render_cache.borrow_mut();
+                                cache.insert(
+                                    row_data.security.clone(),
+                                    rev,
+                                    viewport,
+                                    model.clone(),
+                                    header.clone(),
+                                );
+                            }
+                            (model, header)
+                        };
+                        if let Some(header) = &header {
+                            render_rs_header(
+                                frame,
+                                theme,
+                                Rect {
+                                    x: row_rects.rs_chart.x,
+                                    y: row_rects.rs_chart.y,
+                                    width: row_rects.rs_chart.width,
+                                    height: header_rows,
+                                },
+                                header,
                             );
-                            rs_evidence_save(&model, i, &format_symbol(&row_data.security));
-                            app.rs_runtime
-                                .health
-                                .renderer_invocations_total
-                                .set(app.rs_runtime.health.renderer_invocations_total.get() + 1);
-                            crate::app::runtime::rs_trace::trace(
-                                "rs_renderer_invoked",
-                                &[
-                                    ("symbol", format_symbol(&row_data.security)),
-                                    ("row", i.to_string()),
-                                ],
-                            );
-                            let mut rs_kitty = app.rs_kitty_pixel_renderer.borrow_mut();
-                            if let Some(renderer) = rs_kitty.as_mut() {
-                                crate::app::runtime::rs_trace::trace(
-                                    "rs_renderer_selection",
-                                    &[("mode", "pixel".to_string())],
-                                );
-                                renderer.render(
-                                    frame,
-                                    pixel_rect,
-                                    i,
-                                    &model,
-                                    &format_symbol(&row_data.security),
-                                    theme,
-                                );
-                            } else {
-                                crate::app::runtime::rs_trace::trace(
-                                    "rs_renderer_selection",
-                                    &[("mode", "fallback".to_string())],
-                                );
-                                render_timeline(frame, theme, pixel_rect, &model);
+                        }
+                        crate::app::runtime::rs_trace::trace(
+                            "rs_panel_geometry",
+                            &[
+                                ("symbol", format_symbol(&row_data.security)),
+                                ("row", i.to_string()),
+                                (
+                                    "rs_rect",
+                                    format!(
+                                        "{}x{}@{},{}",
+                                        row_rects.rs_chart.width,
+                                        row_rects.rs_chart.height,
+                                        row_rects.rs_chart.x,
+                                        row_rects.rs_chart.y
+                                    ),
+                                ),
+                                ("header_rows", header_rows.to_string()),
+                                (
+                                    "pixel_rect",
+                                    format!(
+                                        "{}x{}@{},{}",
+                                        pixel_rect.width,
+                                        pixel_rect.height,
+                                        pixel_rect.x,
+                                        pixel_rect.y
+                                    ),
+                                ),
+                            ],
+                        );
+                        // Evidence frame: raster + PNG at most once per revision.
+                        if let Some(rev) = revision {
+                            let needed = app
+                                .rs_render_cache
+                                .borrow()
+                                .evidence_needed(&row_data.security, rev);
+                            if needed {
+                                rs_evidence_save(&model, i, &format_symbol(&row_data.security));
+                                app.rs_render_cache
+                                    .borrow_mut()
+                                    .mark_evidence_saved(&row_data.security, rev);
                             }
                         }
-                        None => render_empty_slot(frame, theme, row_rects.rs_chart),
-                    },
+                        app.rs_runtime
+                            .health
+                            .renderer_invocations_total
+                            .set(app.rs_runtime.health.renderer_invocations_total.get() + 1);
+                        crate::app::runtime::rs_trace::trace(
+                            "rs_renderer_invoked",
+                            &[
+                                ("symbol", format_symbol(&row_data.security)),
+                                ("row", i.to_string()),
+                                ("reused", (!revision.is_some()).to_string()),
+                            ],
+                        );
+                        let mut rs_kitty = app.rs_kitty_pixel_renderer.borrow_mut();
+                        if let Some(renderer) = rs_kitty.as_mut() {
+                            crate::app::runtime::rs_trace::trace(
+                                "rs_renderer_selection",
+                                &[("mode", "pixel".to_string())],
+                            );
+                            renderer.render(
+                                frame,
+                                pixel_rect,
+                                i,
+                                &model,
+                                &format_symbol(&row_data.security),
+                                theme,
+                            );
+                        } else {
+                            crate::app::runtime::rs_trace::trace(
+                                "rs_renderer_selection",
+                                &[("mode", "fallback".to_string())],
+                            );
+                            render_timeline(frame, theme, pixel_rect, &model);
+                        }
+                    }
                     Err(_) => render_empty_slot(frame, theme, row_rects.rs_chart),
                 }
 
