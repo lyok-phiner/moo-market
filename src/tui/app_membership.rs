@@ -40,9 +40,17 @@ impl App {
     }
 
     pub(super) fn drain_membership_refresh(&mut self) -> bool {
-        let mut changed = self
+        let mut changed = false;
+        // Expiry marks membership stale, but must not issue a new IPC request
+        // on every event-loop iteration. Refresh only when the TTL expires and
+        // no request is already in flight.
+        if self
             .membership
-            .expire_at(Instant::now(), self.membership_ttl);
+            .expire_at(Instant::now(), self.membership_ttl)
+            && self.membership_pending.is_none()
+        {
+            changed |= self.refresh_membership(MembershipRefreshReason::Manual);
+        }
         while let Ok(response) = self.membership_worker.try_recv() {
             let Some(pending) = self.membership_pending.take() else {
                 continue;
@@ -99,8 +107,12 @@ impl App {
                             // Membership is authoritative for every successful
                             // refresh. This also repairs a TUI that connected
                             // before daemon bootstrap populated its snapshot.
+                            // replace_watchlist_from_membership restarts the live
+                            // session only when membership actually changes. Do not
+                            // unconditionally restart it here: Connected would then
+                            // trigger membership refresh, creating a reconnect /
+                            // membership feedback loop.
                             self.replace_watchlist_from_membership(&snapshot);
-                            self.restart_live_updates_for_current_model();
                             if pending.reason != MembershipRefreshReason::Startup {
                                 self.publish_status(
                                     UiMessageSeverity::Success,

@@ -83,6 +83,28 @@ fn reload_preserves_custom_group() {
 }
 
 #[test]
+fn unchanged_membership_does_not_restart_live_session() {
+    let mut app = app();
+    app.apply_preferences(&prefs(Some("RustTest")), None);
+    app.apply_membership_result(
+        Ok(membership_result(&["GTLB"], Some("RustTest"))),
+        Some("RustTest".to_string()),
+    );
+    let generation = app.live_session_generation;
+    let snapshot = crate::tui::watchlist_membership::build_snapshot(
+        1,
+        crate::WatchlistGroupName::new("RustTest").unwrap(),
+        vec![crate::Security::new(crate::Market::Us, "GTLB")],
+        std::time::Instant::now(),
+        1,
+        1,
+    )
+    .unwrap();
+    app.replace_watchlist_from_membership(&snapshot);
+    assert_eq!(app.live_session_generation, generation);
+}
+
+#[test]
 fn reconnect_preserves_custom_group() {
     let mut app = app();
     app.apply_preferences(&prefs(Some("RustTest")), None);
