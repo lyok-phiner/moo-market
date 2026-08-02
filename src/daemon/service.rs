@@ -34,6 +34,8 @@ mod service_market_data_timeline;
 mod service_opend_feeds;
 #[path = "service_persistence.rs"]
 mod service_persistence;
+#[path = "service_product_cache_mirror.rs"]
+mod service_product_cache_mirror;
 #[path = "service_refresh.rs"]
 mod service_refresh;
 #[path = "service_snapshot.rs"]

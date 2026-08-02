@@ -161,6 +161,10 @@ pub struct DaemonStats {
     pub ipc_requests_total: u64,
     /// Total IPC event publications observed by the daemon.
     pub ipc_events_published: u64,
+    /// Opt-in Product Cache dual-run mirror writes accepted beside legacy cache.
+    pub product_cache_mirror_applied: u64,
+    /// Opt-in Product Cache dual-run mirror writes that were no-op/rejected.
+    pub product_cache_mirror_non_applied: u64,
 }
 
 macro_rules! policy_stats {

@@ -87,6 +87,8 @@ impl Default for Inner {
             candles_cache: HashMap::new(),
             kline_cache: KlineCache::new(),
             timeline_repository: TimelineRepository::default(),
+            product_timeline_registry: moo_domain::CanonicalProductRegistry::default(),
+            product_timeline_cache: moo_domain::CanonicalProductCache::new(512),
             timeline_service: TimelineService::default(),
             timeline_generation: 0,
             basic_quote_refresh_attempted: HashSet::new(),
@@ -178,6 +180,11 @@ pub(crate) struct Inner {
     pub(super) candles_cache: HashMap<(Security, KlinePeriod), GetCandlesResult>,
     pub(super) kline_cache: KlineCache,
     pub(super) timeline_repository: TimelineRepository,
+    /// 000R.4: opt-in validation mirror only. Legacy repository remains the
+    /// sole runtime authority until a later cache-ownership migration.
+    pub(super) product_timeline_registry: moo_domain::CanonicalProductRegistry,
+    pub(super) product_timeline_cache:
+        moo_domain::CanonicalProductCache<moo_domain::CanonicalProductPayload>,
     pub(super) timeline_service: TimelineService,
     pub(super) timeline_generation: u64,
     pub(super) basic_quote_refresh_attempted: HashSet<Security>,

@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap};
 use crate::{
     BasicQuote, GetCandlesResult, KlinePeriod, Market, ProductEnvelope, ProductId, ProductKind,
     ProductLayer, ProductQuality, ProductState, ProductValidationError, ResourceRevision,
-    TimelineAcquisitionState, TimelineDataset, WatchlistSnapshot,
+    RevisionComparison, TimelineAcquisitionState, TimelineDataset, WatchlistSnapshot,
 };
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -175,7 +175,14 @@ impl CanonicalProductRegistry {
         candidate: ProductEnvelope<CanonicalProductPayload>,
     ) -> Result<ProductEnvelope<CanonicalProductPayload>, ProductValidationError> {
         if let Some(existing) = self.entries.get(&candidate.product_id) {
-            if existing == &candidate {
+            // Registry is dual-run validation state, so an out-of-order legacy
+            // observation must not replace its newer mirrored envelope.
+            if existing == &candidate
+                || matches!(
+                    candidate.revision.compare(&existing.revision),
+                    RevisionComparison::NoOp | RevisionComparison::Older
+                )
+            {
                 return Ok(existing.clone());
             }
         }

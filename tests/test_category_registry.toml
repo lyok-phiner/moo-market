@@ -555,3 +555,6 @@ category = "Integration"
 [[targets]]
 path = "tests/canonical_product_registry_r3.rs"
 category = "Integration"
+[[targets]]
+path = "tests/canonical_product_cache_r4.rs"
+category = "Integration"

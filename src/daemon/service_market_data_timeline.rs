@@ -143,13 +143,18 @@ impl DaemonService {
         let mut service = std::mem::take(&mut inner.timeline_service);
         let _ = service.install_complete(
             &mut inner.timeline_repository,
-            key,
+            key.clone(),
             generation,
             crate::TimelineDatasetSource::CurrentGetRt,
             session,
             result.points,
         );
         inner.timeline_service = service;
+        if let Some(dataset) = inner.timeline_repository.get(&key).cloned() {
+            super::service_product_cache_mirror::mirror_timeline_if_enabled(
+                &mut inner, &dataset, generation,
+            );
+        }
     }
     pub async fn recover_timeline_after_generation(&self) {
         let symbols = {
