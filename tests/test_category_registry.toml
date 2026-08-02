@@ -549,3 +549,6 @@ category = "Integration"
 [[targets]]
 path = "tests/rs1m_000q2_performance_budget.rs"
 category = "Integration"
+[[targets]]
+path = "tests/product_core_types_r2.rs"
+category = "Integration"
