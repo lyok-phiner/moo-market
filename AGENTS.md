@@ -178,6 +178,10 @@ If touching daemon architecture, also ensure relevant guard tests exist or are u
 - no direct persisted-subscription restore bypassing market-state gating
 - no OpenD errors converted to success-empty responses
 
+## TUI Presentation Rules
+
+Before creating renderer-local styling for any symbol/price/change list-style TUI view, audit and reuse `src/tui/presentation`. Compatible views must use the shared `presentation::list_row`, `selection`, `market_text`, `price_flash`, and `spacing` components as applicable. A panel-local implementation is allowed only for a materially incompatible layout contract; document the incompatibility and reason in the implementation report and review evidence. Do not introduce speculative abstractions, duplicate selection markers, semantic colors, flash styling, or spacing helpers. Preserve the presentation-only boundary: presentation code must not own groups, membership, subscriptions, daemon state, IPC, quote acquisition, or feature ownership.
+
 ## Code Style
 
 - Rust code must pass `cargo fmt` and clippy with `-D warnings`.
@@ -296,15 +300,124 @@ Do not:
 - bypass market-state gating during startup auto-subscribe
 - turn probe-only code into daemon production behavior
 
+## Frozen Product Architecture and Ownership Migration
+
+The Product architecture is frozen. Every externally meaningful resource is a
+Product in exactly one of these layers:
+
+```text
+Raw Data -> Canonical Data -> Derived Data -> Presentation Data
+```
+
+- Raw products preserve source facts; Canonical products normalize identity and
+  market/session semantics; Derived products are reproducible calculations;
+  Presentation products are client-local views/layout/raster data.
+- Every Product used for cache, snapshot, event, interest, replay,
+  synchronization, or persistence requires a stable `ProductId` and
+  `ResourceRevision`. Product identity includes represented date/session and
+  interval where applicable; revisions must fence epoch, generation, sequence,
+  and correction ordering.
+- Derived `RS1m` is cacheable, never primary, and reproducible from Canonical
+  MinuteBar Products. Rendering remains client presentation work.
+- Never cross layers by putting source acquisition in presentation, business
+  calculation in IPC DTOs, or rendering policy in canonical/derived products.
+
+Product authority migration is staged and evidence-driven:
+
+1. **Dual-run:** mirror legacy-authoritative data into bounded Product state.
+2. **Shadow:** compare Product data/output with legacy on every eligible path;
+   do not return Product data to clients.
+3. **Pilot:** an explicit, disabled-by-default capability/feature gate may
+   select Product data only after exact identity/date/revision/payload
+   validation.
+4. **Legacy fallback:** any miss, stale or incompatible revision, date/session
+   mismatch, validation failure, or output mismatch automatically returns the
+   legacy result and records bounded diagnostics.
+5. **Promotion:** no Product cache/read/indicator authority promotion without
+   sustained dual-run equivalence plus approved replay and real live-session
+   evidence, including reconnect, correction, rollover, and
+   latest-completed-session behavior.
+
+Compatibility, registry, cache, bootstrap, shadow, and pilot phases are
+zero-production-behavior-change phases unless the task explicitly authorizes a
+narrow gate. Preserve typed IPC compatibility, daemon/TUI lifecycle, legacy
+ownership, and RS1m behavior by default. Do not use a pilot as justification
+for broad refactoring or authority transfer.
+
+All caches, queues, tasks, subscriptions, replay buffers, and metric label
+cardinality must be explicitly bounded. No unbounded map/queue/task loop,
+subscription fanout, or user/symbol-derived metric label set is acceptable.
+
+## Testing, Regression, and Evidence Rules
+
+- Start behavior fixes with a failing regression test when feasible; first
+  demonstrate the defect/contract, then implement the smallest evidence-backed
+  change.
+- Measure and inspect before optimizing. Do not optimize by intuition, a
+  best-of-one result, weakened tests, or silent threshold relaxation.
+- Run focused tests while iterating, then every task-required validation and
+  the canonical full validation entry point before completion. `cargo nextest
+  run` is required when installed and requested by the phase.
+- The final suite must have **zero failures and zero warnings**. Historical,
+  flaky, environmental, ignored, or pre-existing failures may not be deferred
+  or classified away. Reproduce and resolve them, or report the phase as not
+  complete.
+- New `tests/*.rs` files must be registered in
+  `tests/test_category_registry.toml`; fixture, IPC, domain, governance, and
+  line-count registries must be updated when their governed surface changes.
+- Runtime acceptance evidence is authoritative when required. Synthetic unit
+  tests, screenshots, or logs do not substitute for an explicitly required
+  OpenD/live/replay workload. Never fabricate replay, market, timing, or
+  performance evidence.
+
+## Performance and Profiling Rules
+
+When performance, latency, allocation, CPU, RSS, contention, redundant work,
+or a runtime budget is involved:
+
+1. establish a baseline and workload before changing code;
+2. use `docs/performance/runtime_budget.toml` and governed benchmark baselines
+   where applicable;
+3. use installed standard tools before ad hoc profilers when available:
+   `perf`, `flamegraph`, `samply`, `strace`, `sysstat`/`pidstat`, `bpftrace`,
+   `hyperfine`, `cargo-nextest`, `cargo-bloat`, `cargo-expand`, and
+   `cargo-llvm-lines`;
+4. record command, workload, environment, limitations, samples/distribution,
+   CPU/RSS/latency, and relevant redundant-work counters in the completion
+   report;
+5. report host-policy/tooling blocks honestly (for example `perf` permissions)
+   and use an available approved alternative; do not claim unavailable evidence.
+
+No measurable regression may be hidden by changing the workload, accepting
+fewer correctness checks, or enabling a gate only for measurement.
+
+## Repository Hygiene and Reporting
+
+Do not commit credentials, tokens, account identifiers, private market data,
+machine-specific paths/configuration, local socket/state files, generated
+artifacts, temporary profiling output, traces, logs, screenshots, or replay
+inputs unless a governed task explicitly authorizes a sanitized fixture.
+`config/moo.toml` and `.env` are local/ignored; use committed example templates
+only. Audit `git status`, tracked artifacts, ignored local config, and unrelated
+modifications before committing. Never discard legitimate user work without
+explicit approval.
+
+Every implementation phase must write a complete report under `reports/` with:
+objective/status, design/authority boundaries, tests and exact validation
+results, runtime/replay/live evidence or honest limitations, performance impact,
+compatibility/migration safety, cleanup, commit, remaining risks, and exit
+assessment. Use the exact task-required report filename when supplied;
+otherwise use the standard phase naming convention below.
+
 ## Completion Standard
 
 A phase is complete only when all are true:
 
 1. Required code/docs/tests are implemented.
 2. Runtime verification requested by the task is performed and reported.
-3. All quality gates pass.
-4. `git status --short` is clean.
-5. Changes are committed.
+3. All quality gates pass with zero failures and zero warnings.
+4. Changes are committed.
+5. `git status --short` is clean after the completion commit.
 6. A report is written under `reports/`.
 7. Final response includes:
    - completion classification
@@ -314,7 +427,7 @@ A phase is complete only when all are true:
    - runtime verification summary
    - final `git status --short`
 
-Required report path format:
+Default report path format (unless the task supplies an exact filename):
 
 ```text
 reports/phase-XXX-<short-topic>-report.md
