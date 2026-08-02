@@ -591,3 +591,7 @@ category = "Integration"
 [[targets]]
 path = "tests/market_data_service_core_s5.rs"
 category = "Integration"
+
+[[targets]]
+path = "tests/resident_session_cache_live_fanout_s6.rs"
+category = "Integration"
