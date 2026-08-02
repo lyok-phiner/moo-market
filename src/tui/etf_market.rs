@@ -261,6 +261,33 @@ impl EtfMarketState {
         self.members.iter().cloned().collect()
     }
 
+    /// Apply a daemon-cached quote for a known ETF. This is presentation-state
+    /// hydration only; it neither subscribes nor requests OpenD data.
+    pub fn apply_cached_quote(&mut self, view: &crate::SymbolView) -> bool {
+        if !self.members.contains(&view.symbol) {
+            return false;
+        }
+        let quote = EtfQuoteView {
+            last_price: view.quote.as_ref().and_then(|q| q.last_price.clone()),
+            change_rate: view.quote.as_ref().and_then(|q| q.change_rate.clone()),
+            change_rate_f64: view.quote.as_ref().and_then(|q| {
+                q.change_rate
+                    .as_deref()
+                    .and_then(|value| value.trim_end_matches('%').parse::<f64>().ok())
+                    .filter(|value| value.is_finite())
+            }),
+            name: view.display.name.clone(),
+        };
+        let changed = self.quotes.get(&view.symbol).map(|old| {
+            old.last_price != quote.last_price
+                || old.change_rate != quote.change_rate
+                || old.name != quote.name
+        }) != Some(false);
+        self.quotes.insert(view.symbol.clone(), quote);
+        self.update_rank_movements();
+        changed
+    }
+
     pub fn has_selectable_rows(&self) -> bool {
         !self.unified().is_empty()
     }

@@ -115,6 +115,8 @@ mod app_accessors;
 mod app_actions;
 #[path = "app_detail_scroll.rs"]
 mod app_detail_scroll;
+#[path = "app_etf_market.rs"]
+mod app_etf_market;
 #[path = "app_group_picker.rs"]
 mod app_group_picker;
 #[path = "app_init.rs"]
@@ -813,6 +815,7 @@ impl App {
                             self.etf_market.members = members;
                             self.etf_market.update_rank_movements();
                             self.etf_market.error = None;
+                            self.hydrate_etf_cached_quotes();
                         }
                         Err(error) => self.etf_market.error = Some(error),
                     }

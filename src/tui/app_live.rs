@@ -279,23 +279,7 @@ impl App {
         let changed = self.update_core_quote(view);
         // Independent benchmark owners receive updates regardless of Watchlist membership.
         self.feed_rs_pipeline(view);
-        if self.etf_market.members.contains(&view.symbol) {
-            self.etf_market.quotes.insert(
-                view.symbol.clone(),
-                crate::tui::etf_market::EtfQuoteView {
-                    last_price: view.quote.as_ref().and_then(|q| q.last_price.clone()),
-                    change_rate: view.quote.as_ref().and_then(|q| q.change_rate.clone()),
-                    change_rate_f64: view.quote.as_ref().and_then(|q| {
-                        q.change_rate
-                            .as_deref()
-                            .and_then(|s| s.trim_end_matches('%').parse::<f64>().ok())
-                            .filter(|v| v.is_finite())
-                    }),
-                    name: view.display.name.clone(),
-                },
-            );
-            self.etf_market.update_rank_movements();
-        }
+        self.etf_market.apply_cached_quote(view);
         if !self.active_custom_group_members.contains(&view.symbol) {
             tracing::debug!(
                 symbol = %crate::api::helpers::format_symbol(&view.symbol),

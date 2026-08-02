@@ -1,5 +1,7 @@
 use super::*;
-use crate::{Market, Security};
+use crate::{
+    FeedDataStatus, Market, QuoteView, Security, SymbolDisplay, SymbolFeedStatus, SymbolView,
+};
 fn security(code: &str) -> Security {
     Security::new(Market::Us, code)
 }
@@ -24,6 +26,49 @@ fn seeded() -> (EtfMarketState, Security, Security, Instant) {
     state.update_rank_movements_at(start);
     (state, a, b, start)
 }
+#[test]
+fn configured_benchmark_loads_without_group_membership_or_top4_visibility() {
+    let qqq = security("QQQ");
+    let mut state = EtfMarketState {
+        members: vec![qqq.clone()],
+        ..Default::default()
+    };
+    let applied = state.apply_cached_quote(&SymbolView {
+        symbol: qqq.clone(),
+        display: SymbolDisplay {
+            market: "US".into(),
+            code: "QQQ".into(),
+            name: Some("Invesco QQQ".into()),
+            label: "US.QQQ".into(),
+        },
+        quote: Some(QuoteView {
+            last_price: Some("687.99".into()),
+            open_price: None,
+            high_price: None,
+            low_price: None,
+            prev_close_price: None,
+            volume: None,
+            turnover: None,
+            change: None,
+            change_rate: Some("0.65%".into()),
+            update_time: None,
+        }),
+        feed_status: SymbolFeedStatus {
+            basic_quote: FeedDataStatus::Live,
+            order_book: FeedDataStatus::NotRequested,
+            ticker: FeedDataStatus::NotRequested,
+            timeline: FeedDataStatus::NotRequested,
+            kline: Vec::new(),
+        },
+        freshness: None,
+        warnings: Vec::new(),
+    });
+    assert!(applied);
+    assert_eq!(state.unified().len(), 1);
+    assert_eq!(state.unified()[0].symbol, "QQQ");
+    assert_eq!(state.unified()[0].last_price, "687.99");
+}
+
 #[test]
 fn unchanged_updates_retain_state_and_do_not_extend_timer() {
     let (mut state, a, b, start) = seeded();
