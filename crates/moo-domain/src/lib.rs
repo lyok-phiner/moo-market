@@ -89,6 +89,7 @@ mod product;
 mod product_bootstrap;
 mod product_cache;
 mod product_registry;
+mod resident_session_cache;
 mod rs1m;
 mod rs1m_calculator;
 mod session_cache;
@@ -118,6 +119,9 @@ pub use product_cache::{
     CanonicalProductCache, CanonicalProductCacheMetrics, ProductCacheScope, ProductCacheWrite,
 };
 pub use product_registry::{CanonicalProductPayload, CanonicalProductRegistry};
+pub use resident_session_cache::{
+    ResidentCacheWrite, ResidentSessionCache, ResidentSessionCacheMetrics,
+};
 pub use rs1m::*;
 pub use rs1m_calculator::{calculate_rs1m, Rs1mCalculator};
 pub use session_cache::{

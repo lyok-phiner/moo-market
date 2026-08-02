@@ -12,7 +12,9 @@ impl DaemonService {
     }
 
     pub async fn update_snapshot(&self, quote: BasicQuote) {
-        self.inner.lock().await.snapshots.update(quote);
+        let mut inner = self.inner.lock().await;
+        inner.snapshots.update(quote.clone());
+        super::service_resident_session_cache::mirror_quote(&mut inner, &quote);
     }
 
     pub async fn get_snapshot(

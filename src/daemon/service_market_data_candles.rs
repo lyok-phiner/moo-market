@@ -49,7 +49,8 @@ impl DaemonService {
                 };
                 let key = (security.clone(), period);
                 let mut inner = self.inner.lock().await;
-                inner.candles_cache.insert(key, get_candles_result);
+                inner.candles_cache.insert(key, get_candles_result.clone());
+                super::service_resident_session_cache::mirror_k1m(&mut inner, &get_candles_result);
             }
             Err(err) => {
                 tracing::warn!(
@@ -74,7 +75,9 @@ impl DaemonService {
     #[doc(hidden)]
     pub async fn update_candles_snapshot(&self, result: GetCandlesResult) {
         let key = (result.security.clone(), result.period);
-        self.inner.lock().await.candles_cache.insert(key, result);
+        let mut inner = self.inner.lock().await;
+        inner.candles_cache.insert(key, result.clone());
+        super::service_resident_session_cache::mirror_k1m(&mut inner, &result);
     }
 
     #[doc(hidden)]
@@ -181,7 +184,8 @@ impl DaemonService {
         let mut inner = self.inner.lock().await;
         inner
             .candles_cache
-            .insert((security.clone(), period), get_result);
+            .insert((security.clone(), period), get_result.clone());
+        super::service_resident_session_cache::mirror_k1m(&mut inner, &get_result);
         Ok(())
     }
 
