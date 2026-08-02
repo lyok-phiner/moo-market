@@ -588,3 +588,6 @@ category = "Integration"
 [[targets]]
 path = "tests/resident_session_cache_s4.rs"
 category = "Integration"
+[[targets]]
+path = "tests/market_data_service_core_s5.rs"
+category = "Integration"

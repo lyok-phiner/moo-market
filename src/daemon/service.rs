@@ -1,3 +1,5 @@
+#[path = "market_data_service.rs"]
+mod market_data_service;
 #[path = "service_benchmark_batch.rs"]
 mod service_benchmark_batch;
 #[path = "service_core.rs"]

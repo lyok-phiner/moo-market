@@ -17,13 +17,18 @@ pub(super) fn mirror_timeline_if_enabled(
         return;
     }
     match inner
-        .product_timeline_registry
+        .market_data
+        .product_registry
         .adapt_timeline(dataset, generation)
     {
         Ok(envelope) => {
             let scope =
                 moo_domain::ProductCacheScope::current(dataset.key.requested_trading_date.clone());
-            match inner.product_timeline_cache.mirror(scope, envelope) {
+            match inner
+                .market_data
+                .product_timeline_cache
+                .mirror(scope, envelope)
+            {
                 moo_domain::ProductCacheWrite::Applied => {
                     inner.stats.product_cache_mirror_applied += 1;
                 }
@@ -52,7 +57,10 @@ pub(super) fn shadow_compare_timeline_if_enabled(
     inner.stats.product_cache_shadow_reads += 1;
     let scope = moo_domain::ProductCacheScope::current(key.requested_trading_date.clone());
     let product_id = timeline_product_id(key);
-    let shadow = inner.product_timeline_cache.get(scope, &product_id);
+    let shadow = inner
+        .market_data
+        .product_timeline_cache
+        .get(scope, &product_id);
     match (legacy, shadow.and_then(|entry| entry.payload.as_ref())) {
         (Some(legacy), Some(moo_domain::CanonicalProductPayload::Timeline(dataset)))
             if dataset.key == *key
@@ -83,7 +91,8 @@ pub(super) fn read_owner_timeline_if_enabled(
     }
     let started = Instant::now();
     inner.stats.product_cache_read_owner_attempts += 1;
-    let result = match read_owner_selection(&inner.product_timeline_cache, key, legacy) {
+    let result = match read_owner_selection(&inner.market_data.product_timeline_cache, key, legacy)
+    {
         ReadOwnerSelection::Hit(snapshot) => {
             inner.stats.product_cache_read_owner_hits += 1;
             Some(snapshot)

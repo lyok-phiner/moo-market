@@ -30,8 +30,8 @@ use crate::{
 use moo_daemon_models::IpcEvent;
 
 use super::{
-    us_industry_monitor::UsIndustryMonitor, DaemonEvent, DaemonQuoteClient, RefreshStatus,
-    StartupFeedStatus,
+    market_data_service::MarketDataService, us_industry_monitor::UsIndustryMonitor, DaemonEvent,
+    DaemonQuoteClient, RefreshStatus, StartupFeedStatus,
 };
 use crate::daemon::OpenDConnectionStatus;
 
@@ -87,9 +87,7 @@ impl Default for Inner {
             candles_cache: HashMap::new(),
             kline_cache: KlineCache::new(),
             timeline_repository: TimelineRepository::default(),
-            product_timeline_registry: moo_domain::CanonicalProductRegistry::default(),
-            product_timeline_cache: moo_domain::CanonicalProductCache::new(512),
-            resident_session_cache: moo_domain::ResidentSessionCache::new(4_096),
+            market_data: MarketDataService::default(),
             timeline_service: TimelineService::default(),
             timeline_generation: 0,
             basic_quote_refresh_attempted: HashSet::new(),
@@ -181,14 +179,9 @@ pub(crate) struct Inner {
     pub(super) candles_cache: HashMap<(Security, KlinePeriod), GetCandlesResult>,
     pub(super) kline_cache: KlineCache,
     pub(super) timeline_repository: TimelineRepository,
-    /// 000R.4: opt-in validation mirror only. Legacy repository remains the
-    /// sole runtime authority until a later cache-ownership migration.
-    pub(super) product_timeline_registry: moo_domain::CanonicalProductRegistry,
-    pub(super) product_timeline_cache:
-        moo_domain::CanonicalProductCache<moo_domain::CanonicalProductPayload>,
-    /// S4 strict dual-run resident cache; legacy stores remain authority.
-    pub(super) resident_session_cache:
-        moo_domain::ResidentSessionCache<moo_domain::CanonicalProductPayload>,
+    /// Unified Product/session ownership core. Legacy stores remain runtime
+    /// authority until individually accepted dual-run promotion.
+    pub(super) market_data: MarketDataService,
     pub(super) timeline_service: TimelineService,
     pub(super) timeline_generation: u64,
     pub(super) basic_quote_refresh_attempted: HashSet<Security>,
