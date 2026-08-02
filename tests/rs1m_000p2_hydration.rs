@@ -32,7 +32,7 @@ use moo::{
 
 #[derive(Default)]
 struct FakeQuoteClient {
-    history_kline_calls: StdMutex<Vec<(Security, KlinePeriod)>>,
+    history_kline_calls: StdMutex<Vec<(Security, KlinePeriod, String, String)>>,
     history_kline_candles: StdMutex<Vec<CandleView>>,
     market_states: StdMutex<Vec<moo::MarketState>>,
 }
@@ -173,10 +173,12 @@ impl DaemonQuoteClient for FakeQuoteClient {
                 + 'a,
         >,
     > {
-        self.history_kline_calls
-            .lock()
-            .unwrap()
-            .push((security.clone(), period));
+        self.history_kline_calls.lock().unwrap().push((
+            security.clone(),
+            period,
+            _begin.to_string(),
+            _end.to_string(),
+        ));
         let candles = self.history_kline_candles.lock().unwrap().clone();
         Box::pin(async move {
             Ok(moo::opend::request_history_kline::GetHistoryKlineResult {
@@ -306,4 +308,47 @@ async fn fresh_cached_candles_are_not_refetched() {
         "fresh cache hit"
     );
     assert_eq!(view.items.len(), 1);
+}
+
+/// 000P.4 regression: the daemon must request 1-minute candles for the last
+/// US trading day's session range (09:30–16:00), not a 365-day lookback
+/// (which returned year-old candles and left the RS curve empty). Failing
+/// first: pre-change the request used the 365-day range.
+#[tokio::test]
+async fn min1_history_request_uses_last_trading_day_session_range() {
+    let fake = Arc::new(FakeQuoteClient {
+        history_kline_candles: StdMutex::new(vec![candle(&format!(
+            "{} 10:00:00",
+            moo::daemon::runtime_policy::today_date_string()
+        ))]),
+        ..Default::default()
+    });
+    let service = Arc::new(DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    let view = service
+        .candles_view(us_aapl(), KlinePeriod::Min1, 390)
+        .await;
+    assert_eq!(view.items.len(), 1, "current-session candles served");
+
+    let calls = fake.history_kline_calls.lock().unwrap().clone();
+    assert_eq!(calls.len(), 1);
+    let (_, period, begin, end) = &calls[0];
+    assert_eq!(*period, KlinePeriod::Min1);
+    // The requested range must be a single session day 09:30–16:00 ET (the
+    // price chart's proven timeline-baseline range), NOT a 365-day lookback.
+    assert!(
+        begin.ends_with("09:30:00") && end.ends_with("16:00:00"),
+        "Min1 request must target one trading day's session: {begin}..{end}"
+    );
+    // The begin date must be recent (last trading day), not a year back.
+    let begin_date = &begin[..10];
+    let today = moo::daemon::runtime_policy::today_date_string();
+    let days_apart = (begin_date.as_bytes()[..10] != today.as_bytes()[..10]) as u32;
+    assert!(
+        days_apart <= 3,
+        "begin {begin_date} must be within the last few days of {today}"
+    );
 }

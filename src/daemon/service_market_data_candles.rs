@@ -127,13 +127,50 @@ impl DaemonService {
             return Ok(());
         }
 
-        let lookback = crate::daemon::runtime_policy::default_lookback_days_for_period(period);
-        let (begin, end) = crate::daemon::runtime_policy::history_kline_date_range(&now, lookback);
         let max_count = limit.min(1000) as i32;
-        let result = self
-            .client
-            .request_history_kline(security.clone(), period, &begin, &end, max_count)
-            .await?;
+        // 000P.4: for 1-minute candles, request the last US trading day's
+        // session range (09:30–16:00 ET) — the same proven selection the
+        // price timeline uses. A 365-day lookback made OpenD return year-old
+        // candles, which the TUI's cross-session filter rejects.
+        let result = if period == KlinePeriod::Min1 {
+            let mut best: Option<Vec<crate::CandleView>> = None;
+            let candidates = crate::timeline_normalization::date_candidates(
+                crate::timeline_normalization::TimelineDateSelection::Latest,
+                &crate::timeline_normalization::SystemTimelineClock,
+            );
+            for date in candidates.candidates {
+                let begin = format!("{date} 09:30:00");
+                let end = format!("{date} 16:00:00");
+                let page = self
+                    .client
+                    .request_history_kline(
+                        security.clone(),
+                        KlinePeriod::Min1,
+                        &begin,
+                        &end,
+                        max_count,
+                    )
+                    .await?;
+                if !page.candles.is_empty() {
+                    best = Some(page.candles);
+                    break;
+                }
+            }
+            crate::opend::request_history_kline::GetHistoryKlineResult {
+                security: security.clone(),
+                period: KlinePeriod::Min1,
+                candles: best.unwrap_or_default(),
+                next_req_key: None,
+                freshness: None,
+            }
+        } else {
+            let lookback = crate::daemon::runtime_policy::default_lookback_days_for_period(period);
+            let (begin, end) =
+                crate::daemon::runtime_policy::history_kline_date_range(&now, lookback);
+            self.client
+                .request_history_kline(security.clone(), period, &begin, &end, max_count)
+                .await?
+        };
         let get_result = crate::GetCandlesResult {
             security: security.clone(),
             period,

@@ -26,6 +26,7 @@ use super::{
 use crate::app::opend_lifecycle::OpenDLifecycle;
 use crate::app::runtime::RSPipelineRuntime;
 use crate::app::runtime::{hydration, rs_trace};
+use chrono::Datelike;
 use crossterm::event::{self, Event};
 use ratatui::Terminal;
 use std::time::{Duration, Instant};
@@ -247,6 +248,41 @@ pub struct App {
     stock_detail_tx: ::std::sync::mpsc::Sender<app_stock_detail::StockDetailEvent>,
     stock_detail_rx: ::std::sync::mpsc::Receiver<app_stock_detail::StockDetailEvent>,
 }
+/// First..last candle date prefix for the trace (000P.3 §5).
+fn candle_date_range(candles: &[crate::CandleView]) -> String {
+    let date_of = |c: &crate::CandleView| -> String { c.time.chars().take(10).collect() };
+    match (candles.first(), candles.last()) {
+        (Some(first), Some(last)) => format!("{}..{}", date_of(first), date_of(last)),
+        _ => "none".to_string(),
+    }
+}
+
+/// Convert fetched candles into completed session bars (000P.1 semantics).
+fn convert_candles(
+    security: &crate::Security,
+    candles: &[crate::CandleView],
+    session_id: moo_domain::SessionId,
+    current: Option<u16>,
+    rejected: &mut usize,
+) -> Vec<moo_domain::OneMinuteBar> {
+    candles
+        .iter()
+        .filter_map(|candle| {
+            match crate::app::runtime::hydration::candle_to_one_minute_bar(
+                security, candle, session_id,
+            ) {
+                Ok((bar, slot)) => {
+                    crate::app::runtime::hydration::is_completed_slot(slot, current).then_some(bar)
+                }
+                Err(_) => {
+                    *rejected += 1;
+                    None
+                }
+            }
+        })
+        .collect()
+}
+
 impl App {
     pub fn etf_market_has_items(&self) -> bool {
         self.etf_market.has_selectable_rows()
@@ -331,10 +367,9 @@ impl App {
         if !self.rs_runtime.is_session_active() {
             return;
         }
-        let Some(session_id) = self.rs_runtime.session_id() else {
+        let Some(mut session_id) = self.rs_runtime.session_id() else {
             return;
         };
-        let current = hydration::current_session_minute(session_id);
         let securities: Vec<crate::Security> = self
             .current_model()
             .map(|model| model.rows.iter().map(|row| row.security.clone()).collect())
@@ -349,10 +384,11 @@ impl App {
         all.dedup();
 
         // One current-session K_1M fetch per symbol; benchmark fetched once.
-        let mut bars_by_symbol: std::collections::HashMap<
+        let mut candles_by_symbol: std::collections::HashMap<
             crate::Security,
-            Vec<moo_domain::OneMinuteBar>,
+            Vec<crate::CandleView>,
         > = std::collections::HashMap::new();
+        let mut anchor_date: Option<chrono::NaiveDate> = None;
         for security in all {
             let Ok(candles) =
                 self.client
@@ -364,50 +400,73 @@ impl App {
                 );
                 continue;
             };
-            let mut rejected = 0usize;
-            let bars: Vec<moo_domain::OneMinuteBar> = candles
-                .items
-                .iter()
-                .filter_map(|candle| {
-                    match hydration::candle_to_one_minute_bar(&security, candle, session_id) {
-                        Ok((bar, slot)) => {
-                            hydration::is_completed_slot(slot, current).then_some(bar)
-                        }
-                        Err(_) => {
-                            rejected += 1;
-                            None
-                        }
-                    }
-                })
-                .collect();
-            rs_trace::trace(
-                "hydrate_fetched",
-                &[
-                    ("security", crate::api::helpers::format_symbol(&security)),
-                    ("request_period", "Min1".to_string()),
-                    ("candles_received", candles.items.len().to_string()),
-                    (
-                        "candle_response_dates",
-                        format!(
-                            "{:?}..{:?}",
-                            candles
-                                .items
-                                .first()
-                                .map(|c| &c.time[..10.min(c.time.len())]),
-                            candles
-                                .items
-                                .last()
-                                .map(|c| &c.time[..10.min(c.time.len())])
-                        ),
-                    ),
-                    ("candles_rejected", rejected.to_string()),
-                    ("bars", bars.len().to_string()),
-                ],
-            );
-            bars_by_symbol.insert(security, bars);
+            if let (None, Some(first)) = (
+                anchor_date,
+                candles.items.first().and_then(|c| {
+                    chrono::NaiveDate::parse_from_str(&c.time[..10.min(c.time.len())], "%Y-%m-%d")
+                        .ok()
+                }),
+            ) {
+                anchor_date = Some(first);
+            }
+            candles_by_symbol.insert(security, candles.items);
         }
 
-        let benchmark_bars = bars_by_symbol.get(&benchmark).cloned().unwrap_or_default();
+        // 000P.4: the market data date is authoritative. If the daemon serves
+        // candles for a trading day different from the system-clock session
+        // (clock skew / frozen test server), re-anchor the RS session to the
+        // data date so the cross-session filter accepts the bars.
+        if let Some(anchor) = anchor_date {
+            let current_date = chrono::NaiveDate::from_ymd_opt(
+                session_id.market_date.year,
+                session_id.market_date.month as u32,
+                session_id.market_date.day as u32,
+            );
+            let has_samples = self
+                .rs_runtime
+                .health
+                .samples_valid_total
+                .saturating_add(self.rs_runtime.health.reconstructed_minutes_total)
+                > 0;
+            if current_date != Some(anchor) && !has_samples {
+                rs_trace::trace(
+                    "hydration_session_reanchored",
+                    &[
+                        ("from", format!("{current_date:?}")),
+                        ("to", anchor.to_string()),
+                    ],
+                );
+                self.rs_runtime
+                    .start_session(moo_domain::SessionId::new(moo_domain::MarketDate {
+                        year: anchor.year(),
+                        month: anchor.month() as u8,
+                        day: anchor.day() as u8,
+                    }));
+                session_id = self.rs_runtime.session_id().expect("session re-anchored");
+            }
+        }
+        let current = hydration::current_session_minute(session_id);
+
+        let benchmark_bars: Vec<moo_domain::OneMinuteBar> = candles_by_symbol
+            .get(&benchmark)
+            .map(|candles| {
+                let mut rejected = 0usize;
+                let bars = convert_candles(&benchmark, candles, session_id, current, &mut rejected);
+                rs_trace::trace(
+                    "hydrate_fetched",
+                    &[
+                        ("security", crate::api::helpers::format_symbol(&benchmark)),
+                        ("request_period", "Min1".to_string()),
+                        ("candles_received", candles.len().to_string()),
+                        ("candle_response_dates", candle_date_range(candles)),
+                        ("candles_rejected", rejected.to_string()),
+                        ("bars", bars.len().to_string()),
+                    ],
+                );
+                bars
+            })
+            .unwrap_or_default();
+
         for security in &securities {
             let Ok(tracked) =
                 moo_domain::Symbol::parse_qualified(&crate::api::helpers::format_symbol(security))
@@ -419,7 +478,26 @@ impl App {
             ) else {
                 continue;
             };
-            let tracked_bars = bars_by_symbol.get(security).cloned().unwrap_or_default();
+            let tracked_bars: Vec<moo_domain::OneMinuteBar> = candles_by_symbol
+                .get(security)
+                .map(|candles| {
+                    let mut rejected = 0usize;
+                    let bars =
+                        convert_candles(security, candles, session_id, current, &mut rejected);
+                    rs_trace::trace(
+                        "hydrate_fetched",
+                        &[
+                            ("security", crate::api::helpers::format_symbol(security)),
+                            ("request_period", "Min1".to_string()),
+                            ("candles_received", candles.len().to_string()),
+                            ("candle_response_dates", candle_date_range(candles)),
+                            ("candles_rejected", rejected.to_string()),
+                            ("bars", bars.len().to_string()),
+                        ],
+                    );
+                    bars
+                })
+                .unwrap_or_default();
             if tracked_bars.is_empty() && benchmark_bars.is_empty() {
                 continue;
             }
