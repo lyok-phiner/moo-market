@@ -9,6 +9,7 @@ use crate::{
         },
         handlers_feed_views::handle_feed_view_request,
         handlers_market_breadth::handle_get_market_breadth,
+        handlers_product_pilot::handle_product_bootstrap_pilot,
         handlers_response::send_response,
         handlers_status::handle_get_status,
         handlers_subscriptions::handle_subscription_request,
@@ -229,5 +230,9 @@ pub(crate) async fn handle_request(
         IpcRequest::GetMarketBreadth { request_id, market } => {
             handle_get_market_breadth(outbound, service, request_id, market).await
         }
+        IpcRequest::ProductBootstrapPilot {
+            request_id,
+            capabilities,
+        } => handle_product_bootstrap_pilot(outbound, service, request_id, capabilities).await,
     }
 }

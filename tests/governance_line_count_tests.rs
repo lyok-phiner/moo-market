@@ -9,7 +9,9 @@ const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[
     ("src/tui/app_actions.rs", 492),
     ("src/tui/model_types.rs", 440),
     ("src/tui/render.rs", 657),
-    ("src/ipc/message.rs", 459),
+    // IPC wire facade cap is governed at 500 in the modularity registry;
+    // additive, capability-gated Product pilot envelopes remain owned here.
+    ("src/ipc/message.rs", 500),
     ("src/daemon/service_watchlist.rs", 600), // Phase 468A2: rate-limit state
     ("src/daemon/service_watchlist_reorder.rs", 454),
     ("src/daemon/us_industry_monitor.rs", 438),

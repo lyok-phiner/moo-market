@@ -9,6 +9,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::{ProductId, ProductQuality, ProductSnapshot, ProductState, ResourceRevision};
 
+/// Explicit opt-in Product bootstrap wire capability.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum ProductCapability {
+    V1,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProductManifestEntry {
     pub product_id: ProductId,

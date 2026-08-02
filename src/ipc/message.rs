@@ -202,6 +202,12 @@ pub enum IpcRequest {
         request_id: Option<u64>,
         market: Market,
     },
+    // 000R.7 capability-gated Product wire pilot; live type is governed by
+    // moo-ipc-protocol and this disabled inventory mirrors it for governance.
+    ProductBootstrapPilot {
+        request_id: Option<u64>,
+        capabilities: Vec<crate::ProductCapability>,
+    },
 }
 
 const _IPC_REQUEST_VARIANT_NAMES: &[&str] = &[
@@ -414,6 +420,20 @@ pub enum IpcResponse {
     MarketBreadth {
         request_id: Option<u64>,
         snapshot: MarketBreadthSnapshot,
+    },
+    /// Opt-in 000R.7 Product bootstrap wire pilot. Typed membership remains
+    /// attached for handler-level dual-run equivalence; it is not replaced.
+    ProductBootstrapPilot {
+        request_id: Option<u64>,
+        capability: crate::ProductCapability,
+        manifest: crate::ProductManifest,
+        snapshots: crate::SnapshotBundle,
+        typed_membership: WatchlistSnapshot,
+        estimated_payload_bytes: usize,
+    },
+    ProductBootstrapPilotUnavailable {
+        request_id: Option<u64>,
+        message: String,
     },
 }
 /// Daemon-originated event pushed to GUI clients.

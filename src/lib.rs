@@ -74,9 +74,9 @@ pub use daemon::{
 };
 pub use error::{ErrorClass, MooError};
 pub use moo_domain::{
-    ProductBootstrapError, ProductBundleEntry, ProductEnvelope, ProductId, ProductKind,
-    ProductLayer, ProductManifest, ProductManifestEntry, ProductQuality, ProductSnapshot,
-    ProductState, ResourceRevision, SnapshotBundle, SnapshotKind,
+    ProductBootstrapError, ProductBundleEntry, ProductCapability, ProductEnvelope, ProductId,
+    ProductKind, ProductLayer, ProductManifest, ProductManifestEntry, ProductQuality,
+    ProductSnapshot, ProductState, ResourceRevision, SnapshotBundle, SnapshotKind,
 };
 
 impl From<moo_config_foundation::ConfigError> for MooError {

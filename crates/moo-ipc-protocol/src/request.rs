@@ -201,4 +201,10 @@ pub enum IpcRequest {
         request_id: Option<u64>,
         market: Market,
     },
+    /// Opt-in 000R.7 Product bootstrap wire pilot. Legacy clients never send
+    /// this variant and all legacy requests remain unchanged.
+    ProductBootstrapPilot {
+        request_id: Option<u64>,
+        capabilities: Vec<moo_domain::ProductCapability>,
+    },
 }

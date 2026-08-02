@@ -17,12 +17,7 @@ use crate::{
     SnapshotBundle, SnapshotKind, WatchlistSnapshot,
 };
 
-/// Explicit client-advertised Product bootstrap capability. No legacy client
-/// advertises it, so legacy IPC remains the authority.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum ProductCapability {
-    V1,
-}
+pub use crate::ProductCapability;
 
 pub fn negotiate_capability(offered: &[ProductCapability]) -> Option<ProductCapability> {
     offered

@@ -11,6 +11,8 @@ response_budget_bytes = 8388608
 event_budget_bytes = 2097152
 
 # Registry names must exactly match src/ipc/message.rs.
+# ProductBootstrapPilot is opt-in and capability-gated; all v1 typed
+# requests/responses remain authoritative and wire-compatible.
 
 [[requests]]
 name = "Subscribe"
@@ -136,7 +138,7 @@ event_relationship = false
 name = "EnsureSymbolFeeds"
 owner = "client"
 kind = "mutation"
-event_relationship = true
+event_relationship = false
 
 [[requests]]
 name = "ReleaseSymbolFeeds"
@@ -147,7 +149,7 @@ event_relationship = false
 [[requests]]
 name = "SubscribeEvents"
 owner = "client"
-kind = "query"
+kind = "mutation"
 event_relationship = true
 
 [[requests]]
@@ -258,13 +260,11 @@ owner = "client"
 kind = "mutation"
 event_relationship = false
 
-
 [[requests]]
 name = "GetUsIndustryMovers"
 owner = "client"
 kind = "query"
 event_relationship = false
-
 
 [[requests]]
 name = "GetMarketBreadth"
@@ -272,217 +272,188 @@ owner = "client"
 kind = "query"
 event_relationship = false
 
+[[requests]]
+name = "ProductBootstrapPilot"
+owner = "client"
+kind = "capability_gated_query"
+event_relationship = false
+
 [[responses]]
 name = "SubscribeAck"
 owner = "daemon"
-kind = "success"
-
+kind = "ack"
 [[responses]]
 name = "SubscribeError"
 owner = "daemon"
 kind = "error"
-
 [[responses]]
 name = "UnsubscribeAck"
 owner = "daemon"
-kind = "success"
-
+kind = "ack"
 [[responses]]
 name = "UnsubscribeError"
 owner = "daemon"
 kind = "error"
-
 [[responses]]
 name = "EventsSubscribed"
 owner = "daemon"
-kind = "success"
-
+kind = "ack"
 [[responses]]
 name = "GetSnapshotResult"
 owner = "daemon"
-kind = "success"
-
+kind = "query"
 [[responses]]
 name = "GetSnapshotError"
 owner = "daemon"
 kind = "error"
-
 [[responses]]
 name = "MarketDataSnapshot"
 owner = "daemon"
-kind = "legacy_push"
-
+kind = "snapshot"
 [[responses]]
 name = "MarketDataUpdate"
 owner = "daemon"
-kind = "legacy_push"
-
+kind = "update"
 [[responses]]
 name = "Status"
 owner = "daemon"
-kind = "success"
-
+kind = "query"
 [[responses]]
 name = "WatchlistSnapshot"
 owner = "daemon"
-kind = "success"
-
+kind = "snapshot"
 [[responses]]
 name = "WatchlistView"
 owner = "daemon"
-kind = "success"
-
+kind = "query"
 [[responses]]
 name = "SymbolView"
 owner = "daemon"
-kind = "success"
-
+kind = "query"
 [[responses]]
 name = "OrderBookView"
 owner = "daemon"
-kind = "success"
-
+kind = "query"
 [[responses]]
 name = "TickerView"
 owner = "daemon"
-kind = "success"
-
+kind = "query"
 [[responses]]
 name = "CandlesView"
 owner = "daemon"
-kind = "success"
-
+kind = "query"
 [[responses]]
 name = "TimelineView"
 owner = "daemon"
-kind = "success"
-
+kind = "query"
 [[responses]]
 name = "TimelineSnapshot"
 owner = "daemon"
-kind = "success"
-
+kind = "snapshot"
 [[responses]]
 name = "TimelineStatus"
 owner = "daemon"
-kind = "status"
-
+kind = "update"
 [[responses]]
 name = "TimelineResetRequired"
 owner = "daemon"
 kind = "reset"
-
 [[responses]]
 name = "MarketDataViewError"
 owner = "daemon"
 kind = "error"
-
 [[responses]]
 name = "SymbolFeedsAck"
 owner = "daemon"
-kind = "success"
-
+kind = "ack"
 [[responses]]
 name = "SymbolViewError"
 owner = "daemon"
 kind = "error"
-
 [[responses]]
 name = "RefreshWatchlistAck"
 owner = "daemon"
-kind = "success"
-
+kind = "ack"
 [[responses]]
 name = "WatchlistModifyAck"
 owner = "daemon"
-kind = "success"
-
+kind = "ack"
 [[responses]]
 name = "WatchlistError"
 owner = "daemon"
 kind = "error"
-
 [[responses]]
 name = "ConnectionError"
 owner = "daemon"
 kind = "error"
-
 [[responses]]
 name = "CustomGroups"
 owner = "daemon"
-kind = "success"
-
+kind = "query"
 [[responses]]
 name = "CustomGroupSymbols"
 owner = "daemon"
-kind = "success"
-
+kind = "query"
 [[responses]]
 name = "CustomGroupMutation"
 owner = "daemon"
-kind = "success"
-
+kind = "ack"
 [[responses]]
 name = "CustomGroupSet"
 owner = "daemon"
-kind = "success"
-
+kind = "ack"
 [[responses]]
 name = "WatchlistReordered"
 owner = "daemon"
-kind = "success"
-
+kind = "ack"
 [[responses]]
 name = "CustomGroupError"
 owner = "daemon"
 kind = "error"
-
 [[responses]]
 name = "MarketDataViewResult"
 owner = "daemon"
-kind = "success"
-
+kind = "query"
 [[responses]]
 name = "WatchlistMarketDataViewResult"
 owner = "daemon"
-kind = "success"
-
+kind = "query"
 [[responses]]
 name = "WatchlistGroupsResult"
 owner = "daemon"
-kind = "success"
-
+kind = "query"
 [[responses]]
 name = "WatchlistGroups"
 owner = "daemon"
-kind = "success"
-
+kind = "query"
 [[responses]]
 name = "WatchlistSecurities"
 owner = "daemon"
-kind = "success"
-
+kind = "snapshot"
 [[responses]]
 name = "WatchlistModified"
 owner = "daemon"
-kind = "success"
-
+kind = "ack"
 [[responses]]
 name = "ConfiguredWatchlistGroup"
 owner = "daemon"
-kind = "success"
-
-
+kind = "query"
 [[responses]]
 name = "UsIndustryDirectionalRankings"
 owner = "daemon"
-kind = "success"
-
+kind = "query"
 [[responses]]
 name = "MarketBreadth"
 owner = "daemon"
-kind = "success"
-
+kind = "query"
+[[responses]]
+name = "ProductBootstrapPilot"
+owner = "daemon"
+kind = "capability_gated_snapshot"
+[[responses]]
+name = "ProductBootstrapPilotUnavailable"
+owner = "daemon"
+kind = "capability_gated_error"
 
 [[events]]
 name = "StatusChanged"
@@ -490,98 +461,84 @@ owner = "daemon"
 delivery = "best_effort"
 persistence = "none"
 replay = "none"
-
 [[events]]
 name = "SymbolViewUpdated"
 owner = "daemon"
 delivery = "best_effort"
 persistence = "none"
 replay = "none"
-
 [[events]]
 name = "OrderBookViewUpdated"
 owner = "daemon"
 delivery = "best_effort"
 persistence = "none"
 replay = "none"
-
 [[events]]
 name = "TickerViewUpdated"
 owner = "daemon"
 delivery = "best_effort"
 persistence = "none"
 replay = "none"
-
 [[events]]
 name = "CandlesViewUpdated"
 owner = "daemon"
 delivery = "best_effort"
 persistence = "none"
 replay = "none"
-
 [[events]]
 name = "TimelineViewUpdated"
 owner = "daemon"
 delivery = "best_effort"
 persistence = "none"
 replay = "none"
-
 [[events]]
 name = "TimelineSnapshotUpdated"
 owner = "daemon"
 delivery = "best_effort"
 persistence = "none"
 replay = "none"
-
 [[events]]
 name = "TimelineReplacement"
 owner = "daemon"
 delivery = "best_effort"
 persistence = "none"
 replay = "none"
-
 [[events]]
 name = "TimelineStatus"
 owner = "daemon"
 delivery = "best_effort"
 persistence = "none"
 replay = "none"
-
 [[events]]
 name = "TimelineResetRequired"
 owner = "daemon"
 delivery = "best_effort"
 persistence = "none"
 replay = "none"
-
 [[events]]
 name = "TimelineSnapshotUpdatedByKey"
 owner = "daemon"
 delivery = "best_effort"
 persistence = "none"
 replay = "none"
-
 [[events]]
 name = "TimelineReplacementByKey"
 owner = "daemon"
 delivery = "best_effort"
 persistence = "none"
 replay = "none"
-
 [[events]]
 name = "TimelineStatusByKey"
 owner = "daemon"
 delivery = "best_effort"
 persistence = "none"
 replay = "none"
-
 [[events]]
 name = "TimelineResetRequiredByKey"
 owner = "daemon"
 delivery = "best_effort"
 persistence = "none"
 replay = "none"
-
 [[events]]
 name = "Heartbeat"
 owner = "daemon"
