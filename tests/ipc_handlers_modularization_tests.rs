@@ -50,9 +50,9 @@ fn exhaustive_dispatch_still_covers_all_v1_requests() {
         ));
     }
     let expected = request_names();
-    // 000R.7 adds one capability-gated Product bootstrap pilot while every
+    // S2 adds one capability-gated warm bootstrap request while every
     // legacy v1 request remains in the same exhaustive dispatch set.
-    assert_eq!(expected.len(), 44);
+    assert_eq!(expected.len(), 45);
     assert_eq!(actual, expected);
     let dispatcher = fs::read_to_string(root().join("src/ipc/handlers.rs")).unwrap();
     assert!(dispatcher.contains("match request"));

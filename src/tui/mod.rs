@@ -20,6 +20,7 @@ mod ipc_group_membership;
 pub mod ipc_live;
 mod ipc_reorder;
 mod ipc_stock_detail;
+pub(crate) mod ipc_warm_bootstrap;
 
 pub(crate) mod list_row;
 pub mod live_diagnostics;
