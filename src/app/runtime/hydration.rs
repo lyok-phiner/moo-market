@@ -60,7 +60,7 @@ impl std::fmt::Display for HydrationReject {
 ///
 /// Returns the bar and its session minute index. Rejects non-session, malformed
 /// and OHLC-inconsistent candles (the same validation as live bars).
-pub(crate) fn candle_to_one_minute_bar(
+pub fn candle_to_one_minute_bar(
     security: &crate::Security,
     candle: &crate::CandleView,
     session: SessionId,

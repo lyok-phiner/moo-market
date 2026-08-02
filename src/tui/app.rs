@@ -598,6 +598,9 @@ impl App {
     /// The session date is derived by the SessionResolver from the current
     /// UTC time — App no longer computes dates directly.
     pub fn init_rs_pipeline(&mut self) {
+        // 000P.6: a membership change swaps the symbol set — drop stale render
+        // cache entries so the cache stays bounded by the current symbols.
+        self.rs_render_cache.borrow_mut().clear();
         // Start a session if not already active
         if !self.rs_runtime.is_session_active() {
             // Use SessionResolver to determine the session date from now.

@@ -303,6 +303,10 @@ path = "tests/rs1m_000p5_performance_stabilization.rs"
 category = "Unit"
 
 [[targets]]
+path = "tests/rs1m_000p6_live_acceptance.rs"
+category = "Unit"
+
+[[targets]]
 path = "tests/cv5_snapshot_tests.rs"
 category = "Unit"
 

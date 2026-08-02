@@ -110,3 +110,36 @@ fn evidence_saved_once_per_revision() {
     // A new revision needs evidence again.
     assert!(cache.evidence_needed(&symbol(), 43));
 }
+
+#[test]
+fn cache_stays_bounded_by_symbols() {
+    let mut cache = RsRenderCache::new();
+    for i in 0..50 {
+        cache.insert(
+            Security::new(crate::Market::Us, &format!("S{i:03}")),
+            1,
+            (10, 4),
+            model(10, 4),
+            None,
+        );
+    }
+    // Re-inserting the same symbol replaces, never duplicates.
+    cache.insert(
+        Security::new(crate::Market::Us, "S001"),
+        2,
+        (10, 4),
+        model(10, 4),
+        None,
+    );
+    cache.insert(
+        Security::new(crate::Market::Us, "S001"),
+        3,
+        (10, 4),
+        model(10, 4),
+        None,
+    );
+    // A group change clears all entries (init_rs_pipeline calls clear()).
+    assert_eq!(cache.entries.len(), 50);
+    cache.clear();
+    assert_eq!(cache.entries.len(), 0);
+}
