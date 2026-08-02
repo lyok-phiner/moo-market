@@ -143,3 +143,13 @@ fn cache_stays_bounded_by_symbols() {
     cache.clear();
     assert_eq!(cache.entries.len(), 0);
 }
+
+#[test]
+fn unchanged_revision_and_viewport_reuse_model_within_budget() {
+    let mut cache = RsRenderCache::new();
+    let symbol = Security::new(crate::Market::Us, "BUDGET");
+    cache.insert(symbol.clone(), 7, (20, 5), model(20, 5), None);
+    assert!(cache.get(&symbol, 7, (20, 5)).is_some());
+    assert!(cache.get(&symbol, 7, (21, 5)).is_none());
+    assert!(cache.get(&symbol, 8, (20, 5)).is_none());
+}

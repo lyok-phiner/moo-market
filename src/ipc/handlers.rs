@@ -35,6 +35,10 @@ pub(crate) async fn handle_request(
     interests: &Arc<Mutex<HashSet<SubscriptionKey>>>,
     request: IpcRequest,
 ) -> Result<(), MooError> {
+    // Count request messages at the daemon boundary. Relaxed atomic-like
+    // accounting is intentionally kept inside the existing service lock so
+    // default runtime behavior remains unchanged.
+    service.record_ipc_request().await;
     match request {
         request @ (IpcRequest::GetOrderBookView { .. }
         | IpcRequest::GetTickerView { .. }

@@ -1,0 +1,105 @@
+# 000Q.2 runtime performance budget
+# Budgets are explicit, machine-readable guardrails. Environment-dependent
+# CPU/live-flow observations remain report-only until a live session is available.
+version = 1
+owner = "runtime performance"
+
+[[budget]]
+scenario = "cold_start"
+metric = "identical_historical_requests"
+scope = "per_symbol_session"
+baseline = 1
+target = 1
+hard_limit = 1
+measurement_method = "daemon request counter + request identity"
+owner = "daemon history cache"
+
+[[budget]]
+scenario = "cold_start"
+metric = "duplicate_subscriptions"
+scope = "per_symbol_feed_generation"
+baseline = 0
+target = 0
+hard_limit = 0
+measurement_method = "DaemonStats subscription_noops/coalesced"
+owner = "daemon feed leases"
+
+[[budget]]
+scenario = "warm_start"
+metric = "historical_cache_hit_rate"
+scope = "unchanged session"
+baseline = 0.80
+target = 0.80
+hard_limit = 1.0
+measurement_method = "daemon cache counters"
+owner = "daemon history cache"
+
+[[budget]]
+scenario = "steady_after_hours"
+metric = "membership_refreshes_before_ttl"
+scope = "unchanged CUSTOM group"
+baseline = 0
+target = 0
+hard_limit = 0
+measurement_method = "TUI runtime counters"
+owner = "TUI membership"
+
+[[budget]]
+scenario = "steady_after_hours"
+metric = "unchanged_model_builds"
+scope = "unchanged revision and viewport"
+baseline = 0
+target = 0
+hard_limit = 0
+measurement_method = "TUI render counters"
+owner = "TUI presentation"
+
+[[budget]]
+scenario = "steady_after_hours"
+metric = "unchanged_terminal_writes"
+scope = "identical visible frame"
+baseline = 0
+target = 0
+hard_limit = 0
+measurement_method = "TraceWriter / output counter"
+owner = "TUI terminal output"
+
+[[budget]]
+scenario = "live_flow"
+metric = "rs_model_builds_per_changed_symbol_revision"
+scope = "visible RS rows"
+baseline = 1
+target = 1
+hard_limit = 1
+measurement_method = "TUI runtime counters"
+owner = "RS presentation"
+
+[[budget]]
+scenario = "live_flow"
+metric = "price_model_builds_per_changed_symbol_revision"
+scope = "visible price rows"
+baseline = 1
+target = 1
+hard_limit = 1
+measurement_method = "TUI runtime counters"
+owner = "price presentation"
+
+[[budget]]
+scenario = "lifecycle"
+metric = "task_growth_after_reconnect_cycles"
+scope = "20 reconnect cycles"
+baseline = 0
+target = 0
+hard_limit = 0
+measurement_method = "thread/task count"
+owner = "daemon and TUI lifecycle"
+
+[[budget]]
+scenario = "lifecycle"
+metric = "cache_entry_growth_after_resize"
+scope = "100 resize operations"
+baseline = 0
+target = 0
+hard_limit = 0
+measurement_method = "cache entry counters"
+owner = "TUI render caches"

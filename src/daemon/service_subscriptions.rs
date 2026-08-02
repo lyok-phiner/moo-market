@@ -116,7 +116,9 @@ impl DaemonService {
 
     /// Broadcast an event to all connected IPC session event subscribers.
     pub async fn broadcast_event(&self, event: IpcEvent) {
-        let _ = self.inner.lock().await.event_broadcast.send(event);
+        let mut inner = self.inner.lock().await;
+        inner.stats.ipc_events_published += 1;
+        let _ = inner.event_broadcast.send(event);
     }
 
     /// Compatibility helper for tests.

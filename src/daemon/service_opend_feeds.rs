@@ -24,10 +24,17 @@ impl DaemonService {
         let (mut readiness, start_attempt) = {
             let mut inner = self.inner.lock().await;
             if let Some(record) = inner.subscription_records.get(&key) {
-                if record.state == SubscriptionReadiness::Active {
+                let active = record.state == SubscriptionReadiness::Active;
+                let in_flight = record.in_flight;
+                let readiness = record.readiness.subscribe();
+                if active {
+                    inner.stats.subscription_noops += 1;
                     return true;
                 }
-                (record.readiness.subscribe(), !record.in_flight)
+                if in_flight {
+                    inner.stats.subscription_coalesced += 1;
+                }
+                (readiness, !in_flight)
             } else {
                 let (sender, readiness) =
                     tokio::sync::watch::channel(SubscriptionReadiness::Requested);

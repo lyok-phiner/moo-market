@@ -176,3 +176,45 @@ impl TuiStore {
             .apply_status(key.symbol.clone(), status, generation, revision)
     }
 }
+
+#[cfg(test)]
+mod performance_budget_tests {
+    use super::*;
+    use crate::{
+        tui::data::event::TimelineStatusInput, Market, Security, TimelineInterval,
+        TimelineSessionScope,
+    };
+
+    fn key() -> TimelineDatasetKey {
+        TimelineDatasetKey {
+            symbol: Security::new(Market::Us, "BUDGET"),
+            requested_trading_date: "2026-07-31".into(),
+            interval: TimelineInterval::OneMinute,
+            session_scope: TimelineSessionScope::Regular,
+        }
+    }
+
+    #[test]
+    fn duplicate_snapshot_revision_is_a_store_noop() {
+        let mut state = TimelineClientState::default();
+        state.select_key(key());
+        let snapshot = super::super::event::TimelineSnapshotInput {
+            key: key(),
+            symbol: Security::new(Market::Us, "BUDGET"),
+            display_name: "Budget".into(),
+            trading_date: "2026-07-31".into(),
+            timezone: "America/New_York".into(),
+            session_open: "09:30".into(),
+            session_close: "16:00".into(),
+            session_minutes: 390,
+            previous_close: None,
+            points: Vec::new(),
+            status: TimelineStatusInput::ReadyEmpty,
+            generation: 1,
+            revision: 1,
+        };
+        assert!(state.apply_snapshot(snapshot.clone()));
+        assert!(!state.apply_snapshot(snapshot));
+        assert_eq!(state.last_revision, Some(1));
+    }
+}

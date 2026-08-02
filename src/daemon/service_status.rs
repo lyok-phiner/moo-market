@@ -136,6 +136,10 @@ impl super::DaemonService {
             .subscribers_for(security, sub_type)
     }
 
+    pub(crate) async fn record_ipc_request(&self) {
+        self.inner.lock().await.stats.ipc_requests_total += 1;
+    }
+
     pub async fn stats(&self) -> DaemonStats {
         self.inner.lock().await.stats.clone()
     }

@@ -152,6 +152,15 @@ pub struct DaemonStats {
     pub opend_subscribe_requests: u64,
     pub opend_unsubscribe_requests: u64,
     pub opend_get_basic_quote_requests: u64,
+    /// Requests that arrived while the same feed/subscription was already
+    /// active or in flight. This is a workload counter, not an OpenD call.
+    pub subscription_noops: u64,
+    /// Concurrent callers that joined an existing subscription attempt.
+    pub subscription_coalesced: u64,
+    /// Total IPC request messages observed by the daemon.
+    pub ipc_requests_total: u64,
+    /// Total IPC event publications observed by the daemon.
+    pub ipc_events_published: u64,
 }
 
 macro_rules! policy_stats {
