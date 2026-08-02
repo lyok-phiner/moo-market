@@ -15,6 +15,8 @@ pub struct WarmBootstrapResult {
     pub membership_version: u64,
     pub membership: crate::WatchlistSnapshot,
     pub symbol_views: Vec<crate::SymbolView>,
+    pub timeline_views: Vec<crate::TimelineView>,
+    pub candles_views: Vec<crate::CandlesView>,
     pub estimated_payload_bytes: usize,
 }
 
@@ -48,6 +50,8 @@ impl TuiIpcClient {
                         membership_version,
                         membership,
                         symbol_views,
+                        timeline_views,
+                        candles_views,
                         estimated_payload_bytes,
                         ..
                     } => Ok(WarmBootstrapResult {
@@ -60,6 +64,8 @@ impl TuiIpcClient {
                         membership_version,
                         membership,
                         symbol_views,
+                        timeline_views,
+                        candles_views,
                         estimated_payload_bytes,
                     }),
                     IpcResponse::WarmBootstrapPilotUnavailable { message, .. } => Err(message),

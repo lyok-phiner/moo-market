@@ -2,6 +2,9 @@
 
 use std::time::SystemTime;
 
+mod warm_bootstrap;
+pub use warm_bootstrap::WarmBootstrapSnapshot;
+
 pub use moo_domain::{
     CandlesView, MarketDataView, MarketDataViewEntry, MarketDataViewError, OrderBookView,
     SymbolView, TickerView, TimelineView, WatchlistGroupsView, WatchlistItem,

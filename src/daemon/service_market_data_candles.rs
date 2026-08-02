@@ -185,6 +185,21 @@ impl DaemonService {
         Ok(())
     }
 
+    /// Return only an already cached candle view; never fetches during warm
+    /// bootstrap. `None` is an explicit cache miss for legacy fallback.
+    pub async fn warm_cached_candles_view(
+        &self,
+        security: Security,
+        period: KlinePeriod,
+        limit: usize,
+    ) -> Option<CandlesView> {
+        let inner = self.inner.lock().await;
+        inner
+            .candles_cache
+            .get(&(security.clone(), period))
+            .map(|candles| candles_view(security, period, Some(candles), false, limit))
+    }
+
     pub async fn candles_view(
         &self,
         security: Security,

@@ -42,7 +42,22 @@ pub(super) async fn handle_warm_bootstrap_pilot(
     let mut seen = HashSet::new();
     symbols.retain(|symbol| seen.insert(symbol.clone()));
     let symbol_views = service.warm_cached_symbol_views(&symbols).await;
-    let estimated_payload_bytes = serde_json::to_vec(&symbol_views).map_or(0, |bytes| bytes.len());
+    let mut timeline_views = Vec::new();
+    let mut candles_views = Vec::new();
+    for symbol in symbols.iter().cloned().take(64) {
+        if let Some(view) = service.warm_cached_timeline_view(symbol.clone()).await {
+            timeline_views.push(view);
+        }
+        if let Some(view) = service
+            .warm_cached_candles_view(symbol, crate::KlinePeriod::Min1, 390)
+            .await
+        {
+            candles_views.push(view);
+        }
+    }
+    let estimated_payload_bytes =
+        serde_json::to_vec(&(&symbol_views, &timeline_views, &candles_views))
+            .map_or(0, |bytes| bytes.len());
     service
         .record_warm_bootstrap_success(
             symbol_views.len(),
@@ -50,6 +65,8 @@ pub(super) async fn handle_warm_bootstrap_pilot(
             started.elapsed().as_micros() as u64,
         )
         .await;
+    let timeline_view_count = timeline_views.len();
+    let candles_view_count = candles_views.len();
     let response = IpcResponse::WarmBootstrapPilot {
         request_id,
         capability,
@@ -62,6 +79,8 @@ pub(super) async fn handle_warm_bootstrap_pilot(
         membership_version: publication.version,
         membership,
         symbol_views,
+        timeline_views,
+        candles_views,
         estimated_payload_bytes,
     };
     tracing::info!(
@@ -69,6 +88,8 @@ pub(super) async fn handle_warm_bootstrap_pilot(
         configured_group = group.as_str(),
         sequence_fence = publication.version,
         symbol_view_count = seen.len(),
+        timeline_view_count,
+        candles_view_count,
         payload_bytes = estimated_payload_bytes,
         "warm bootstrap pilot served from legacy caches"
     );

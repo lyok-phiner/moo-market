@@ -1,8 +1,7 @@
-// Compatibility marker: request variants are defined in the governed protocol crate.
-// Keep the legacy names visible in this facade for architecture/source guards.
+// Compatibility marker: request variants are defined in the governed protocol crate; legacy names remain visible for source guards.
 pub use moo_ipc_protocol::IpcRequest;
 
-// Source-compatible contract inventory retained for governance tooling; live identity is owned by moo-ipc-protocol.
+// Source inventory for governance; live identity is in moo-ipc-protocol.
 #[cfg(any())]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum IpcRequest {
@@ -451,6 +450,8 @@ pub enum IpcResponse {
         membership_version: u64,
         membership: WatchlistSnapshot,
         symbol_views: Vec<SymbolView>,
+        timeline_views: Vec<TimelineView>,
+        candles_views: Vec<CandlesView>,
         estimated_payload_bytes: usize,
     },
     WarmBootstrapPilotUnavailable {
@@ -469,10 +470,9 @@ pub enum IpcResponse {
 /// - payloads are GUI-facing view models only (no OpenD proto types)
 pub use moo_daemon_models::IpcEvent;
 
-// Source inventory for contract governance; compiled ownership is in daemon models.
+// Source inventory for contract governance.
 #[cfg(any())]
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-#[allow(clippy::large_enum_variant)]
 pub enum IpcEvent {
     StatusChanged(DaemonStatus),
     SymbolViewUpdated(SymbolView),
