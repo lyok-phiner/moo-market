@@ -579,3 +579,6 @@ category = "Integration"
 [[targets]]
 path = "tests/rs1m_product_shadow_r11.rs"
 category = "Integration"
+[[targets]]
+path = "tests/independent_lifecycle_s1.rs"
+category = "Integration"
