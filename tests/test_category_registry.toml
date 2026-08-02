@@ -558,3 +558,6 @@ category = "Integration"
 [[targets]]
 path = "tests/canonical_product_cache_r4.rs"
 category = "Integration"
+[[targets]]
+path = "tests/product_bootstrap_interest_r5.rs"
+category = "Integration"

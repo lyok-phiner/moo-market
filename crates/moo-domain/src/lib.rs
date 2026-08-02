@@ -86,6 +86,7 @@ impl std::error::Error for DomainError {}
 mod benchmark_registry;
 mod etf25;
 mod product;
+mod product_bootstrap;
 mod product_cache;
 mod product_registry;
 mod rs1m;
@@ -107,6 +108,11 @@ pub use product::{
     ProductEvent, ProductEventType, ProductId, ProductKind, ProductLayer, ProductQuality,
     ProductSnapshot, ProductState, ProductValidationError, ResourceRevision, RevisionComparison,
     SessionConsistency, SnapshotKind, SourceConfidence, TimestampConfidence, Validity,
+};
+pub use product_bootstrap::{
+    ProductBootstrapError, ProductBootstrapMetadata, ProductBundleEntry, ProductDeliveryMode,
+    ProductInterest, ProductInterestMetrics, ProductInterestRegistry, ProductInterestWrite,
+    ProductManifest, ProductManifestEntry, SnapshotBundle,
 };
 pub use product_cache::{
     CanonicalProductCache, CanonicalProductCacheMetrics, ProductCacheScope, ProductCacheWrite,
