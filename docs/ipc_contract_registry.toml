@@ -277,6 +277,11 @@ name = "ProductBootstrapPilot"
 owner = "client"
 kind = "capability_gated_query"
 event_relationship = false
+[[requests]]
+name = "WarmBootstrapPilot"
+owner = "client"
+kind = "capability_gated_query"
+event_relationship = false
 
 [[responses]]
 name = "SubscribeAck"
@@ -452,6 +457,14 @@ owner = "daemon"
 kind = "capability_gated_snapshot"
 [[responses]]
 name = "ProductBootstrapPilotUnavailable"
+owner = "daemon"
+kind = "capability_gated_error"
+[[responses]]
+name = "WarmBootstrapPilot"
+owner = "daemon"
+kind = "capability_gated_snapshot"
+[[responses]]
+name = "WarmBootstrapPilotUnavailable"
 owner = "daemon"
 kind = "capability_gated_error"
 

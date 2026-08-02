@@ -2,8 +2,7 @@
 // Keep the legacy names visible in this facade for architecture/source guards.
 pub use moo_ipc_protocol::IpcRequest;
 
-// Source-compatible contract inventory retained for governance tooling; the live
-// identity is owned by moo-ipc-protocol above.
+// Source-compatible contract inventory retained for governance tooling; live identity is owned by moo-ipc-protocol.
 #[cfg(any())]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum IpcRequest {
@@ -207,6 +206,11 @@ pub enum IpcRequest {
     ProductBootstrapPilot {
         request_id: Option<u64>,
         capabilities: Vec<crate::ProductCapability>,
+    },
+    WarmBootstrapPilot {
+        request_id: Option<u64>,
+        capabilities: Vec<crate::ProductCapability>,
+        known_sequence_fence: Option<u64>,
     },
 }
 
@@ -435,6 +439,24 @@ pub enum IpcResponse {
         request_id: Option<u64>,
         message: String,
     },
+    WarmBootstrapPilot {
+        request_id: Option<u64>,
+        capability: crate::ProductCapability,
+        daemon_epoch: u64,
+        source_generation: u64,
+        session_identity: String,
+        status: DaemonStatus,
+        watchlist: WatchlistView,
+        sequence_fence: u64,
+        membership_version: u64,
+        membership: WatchlistSnapshot,
+        symbol_views: Vec<SymbolView>,
+        estimated_payload_bytes: usize,
+    },
+    WarmBootstrapPilotUnavailable {
+        request_id: Option<u64>,
+        message: String,
+    },
 }
 /// Daemon-originated event pushed to GUI clients.
 ///
@@ -447,8 +469,7 @@ pub enum IpcResponse {
 /// - payloads are GUI-facing view models only (no OpenD proto types)
 pub use moo_daemon_models::IpcEvent;
 
-// Source inventory for contract governance; compiled ownership is in the daemon
-// model foundation and the public facade above preserves the legacy path.
+// Source inventory for contract governance; compiled ownership is in daemon models.
 #[cfg(any())]
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[allow(clippy::large_enum_variant)]

@@ -1,0 +1,91 @@
+//! Capability-gated S2 warm bootstrap over legacy-authoritative daemon caches.
+
+use std::{collections::HashSet, time::Instant};
+use tokio::sync::mpsc;
+
+use crate::{
+    daemon::DaemonService,
+    ipc::{handlers_response::send_response, product_compat, IpcMessage, IpcResponse},
+    MooError, ProductCapability,
+};
+
+pub(super) async fn handle_warm_bootstrap_pilot(
+    outbound: &mpsc::Sender<IpcMessage>,
+    service: &DaemonService,
+    request_id: Option<u64>,
+    capabilities: Vec<ProductCapability>,
+    known_sequence_fence: Option<u64>,
+) -> Result<(), MooError> {
+    let started = Instant::now();
+    service.record_warm_bootstrap_attempt().await;
+    let Some(capability) = product_compat::record_negotiation(&capabilities) else {
+        service.record_warm_bootstrap_fallback().await;
+        return unavailable(outbound, request_id, "Product capability V1 is required").await;
+    };
+    let publication = service.watchlist_membership_publication().await;
+    let Some(group) = publication.group.clone() else {
+        service.record_warm_bootstrap_fallback().await;
+        return unavailable(outbound, request_id, "configured membership is not ready").await;
+    };
+    if known_sequence_fence == Some(publication.version) {
+        tracing::info!(
+            ?request_id,
+            sequence_fence = publication.version,
+            "warm bootstrap not modified"
+        );
+    }
+    let membership = service.watchlist_snapshot().await;
+    let status = service.status().await;
+    let watchlist = service.watchlist_view().await;
+    let mut symbols = status.diagnostics.core_symbols.clone();
+    symbols.extend(publication.ordered_members.iter().cloned());
+    let mut seen = HashSet::new();
+    symbols.retain(|symbol| seen.insert(symbol.clone()));
+    let symbol_views = service.warm_cached_symbol_views(&symbols).await;
+    let estimated_payload_bytes = serde_json::to_vec(&symbol_views).map_or(0, |bytes| bytes.len());
+    service
+        .record_warm_bootstrap_success(
+            symbol_views.len(),
+            estimated_payload_bytes,
+            started.elapsed().as_micros() as u64,
+        )
+        .await;
+    let response = IpcResponse::WarmBootstrapPilot {
+        request_id,
+        capability,
+        daemon_epoch: publication.daemon_epoch,
+        source_generation: publication.connection_generation,
+        session_identity: crate::daemon::runtime_policy::today_date_string(),
+        status,
+        watchlist,
+        sequence_fence: publication.version,
+        membership_version: publication.version,
+        membership,
+        symbol_views,
+        estimated_payload_bytes,
+    };
+    tracing::info!(
+        ?request_id,
+        configured_group = group.as_str(),
+        sequence_fence = publication.version,
+        symbol_view_count = seen.len(),
+        payload_bytes = estimated_payload_bytes,
+        "warm bootstrap pilot served from legacy caches"
+    );
+    send_response(outbound, IpcMessage::Response(response)).await
+}
+
+async fn unavailable(
+    outbound: &mpsc::Sender<IpcMessage>,
+    request_id: Option<u64>,
+    message: &str,
+) -> Result<(), MooError> {
+    send_response(
+        outbound,
+        IpcMessage::Response(IpcResponse::WarmBootstrapPilotUnavailable {
+            request_id,
+            message: message.into(),
+        }),
+    )
+    .await
+}

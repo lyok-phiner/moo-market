@@ -47,6 +47,7 @@ pub struct TuiSecondaryFeedResult {
     pub ticker: Result<TickerView, String>,
     pub timeline: Result<TimelineView, String>,
 }
+
 impl TuiIpcClient {
     #[cfg(test)]
     pub fn load_us_industry_movers(

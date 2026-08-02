@@ -9,6 +9,7 @@ mod handlers_response;
 mod handlers_status;
 mod handlers_subscriptions;
 mod handlers_us_industry;
+mod handlers_warm_bootstrap;
 mod handlers_watchlist;
 mod interest_helpers;
 pub mod message;

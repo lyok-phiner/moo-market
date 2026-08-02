@@ -207,4 +207,10 @@ pub enum IpcRequest {
         request_id: Option<u64>,
         capabilities: Vec<moo_domain::ProductCapability>,
     },
+    /// Opt-in S2 warm bootstrap. Legacy typed startup remains fallback.
+    WarmBootstrapPilot {
+        request_id: Option<u64>,
+        capabilities: Vec<moo_domain::ProductCapability>,
+        known_sequence_fence: Option<u64>,
+    },
 }

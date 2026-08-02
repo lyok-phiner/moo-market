@@ -140,6 +140,29 @@ impl super::DaemonService {
         self.inner.lock().await.stats.ipc_requests_total += 1;
     }
 
+    pub async fn record_warm_bootstrap_attempt(&self) {
+        self.inner.lock().await.stats.warm_bootstrap_attempts += 1;
+    }
+
+    pub async fn record_warm_bootstrap_fallback(&self) {
+        self.inner.lock().await.stats.warm_bootstrap_fallbacks += 1;
+    }
+
+    pub async fn record_warm_bootstrap_success(
+        &self,
+        products: usize,
+        bytes: usize,
+        latency_us: u64,
+    ) {
+        let mut inner = self.inner.lock().await;
+        inner.stats.warm_bootstrap_successes += 1;
+        inner.stats.warm_bootstrap_products_received += products as u64;
+        inner.stats.warm_bootstrap_payload_bytes += bytes as u64;
+        inner.stats.warm_bootstrap_latency_us += latency_us;
+        inner.stats.warm_bootstrap_legacy_requests_avoided += products as u64;
+        inner.stats.warm_bootstrap_opend_requests_avoided += products as u64;
+    }
+
     pub async fn stats(&self) -> DaemonStats {
         self.inner.lock().await.stats.clone()
     }

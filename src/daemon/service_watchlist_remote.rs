@@ -6,7 +6,7 @@
 use std::time::Duration;
 
 use crate::{
-    api::{WatchlistGroup, WatchlistSnapshot, WatchlistView},
+    api::{Security, WatchlistGroup, WatchlistSnapshot, WatchlistView},
     daemon::{
         view::{is_basic_subscribed, watchlist_view_from_snapshot},
         watchlist_cache::CustomGroupCache,
@@ -76,6 +76,16 @@ impl DaemonService {
 
     pub async fn watchlist_snapshot(&self) -> WatchlistSnapshot {
         self.inner.lock().await.watchlist_snapshot.clone()
+    }
+
+    /// S2 warm bootstrap reads bounded legacy cached SymbolViews without
+    /// acquiring leases or issuing OpenD requests.
+    pub async fn warm_cached_symbol_views(&self, symbols: &[Security]) -> Vec<crate::SymbolView> {
+        let mut views = Vec::with_capacity(symbols.len());
+        for symbol in symbols.iter().cloned().take(64) {
+            views.push(self.symbol_view(symbol).await);
+        }
+        views
     }
 
     pub async fn watchlist_view(&self) -> WatchlistView {

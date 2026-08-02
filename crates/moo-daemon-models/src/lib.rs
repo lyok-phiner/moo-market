@@ -185,6 +185,15 @@ pub struct DaemonStats {
     pub product_cache_read_owner_mismatches: u64,
     /// Total Product read-owner pilot selection latency in microseconds.
     pub product_cache_read_owner_latency_us_total: u64,
+    /// S2 capability-gated warm bootstrap attempts/successes/fallbacks.
+    pub warm_bootstrap_attempts: u64,
+    pub warm_bootstrap_successes: u64,
+    pub warm_bootstrap_fallbacks: u64,
+    pub warm_bootstrap_products_received: u64,
+    pub warm_bootstrap_payload_bytes: u64,
+    pub warm_bootstrap_latency_us: u64,
+    pub warm_bootstrap_legacy_requests_avoided: u64,
+    pub warm_bootstrap_opend_requests_avoided: u64,
 }
 
 macro_rules! policy_stats {

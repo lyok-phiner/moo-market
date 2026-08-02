@@ -14,6 +14,7 @@ use crate::{
         handlers_status::handle_get_status,
         handlers_subscriptions::handle_subscription_request,
         handlers_us_industry::handle_get_us_industry_movers,
+        handlers_warm_bootstrap::handle_warm_bootstrap_pilot,
         handlers_watchlist::{
             handle_get_configured_watchlist_group, handle_get_configured_watchlist_securities,
             handle_get_symbol_view, handle_get_watchlist, handle_get_watchlist_groups,
@@ -234,5 +235,19 @@ pub(crate) async fn handle_request(
             request_id,
             capabilities,
         } => handle_product_bootstrap_pilot(outbound, service, request_id, capabilities).await,
+        IpcRequest::WarmBootstrapPilot {
+            request_id,
+            capabilities,
+            known_sequence_fence,
+        } => {
+            handle_warm_bootstrap_pilot(
+                outbound,
+                service,
+                request_id,
+                capabilities,
+                known_sequence_fence,
+            )
+            .await
+        }
     }
 }

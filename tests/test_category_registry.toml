@@ -582,3 +582,6 @@ category = "Integration"
 [[targets]]
 path = "tests/independent_lifecycle_s1.rs"
 category = "Integration"
+[[targets]]
+path = "tests/warm_bootstrap_s2.rs"
+category = "Integration"

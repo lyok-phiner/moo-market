@@ -147,6 +147,8 @@ mod app_stock_detail;
 mod app_us_industry;
 #[path = "app_visible_groups.rs"]
 mod app_visible_groups;
+#[path = "app_warm_bootstrap.rs"]
+mod app_warm_bootstrap;
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[allow(clippy::large_enum_variant)]
 pub enum ScreenState {
@@ -747,6 +749,9 @@ impl App {
     pub fn load_initial(&mut self) {
         self.startup_generation = self.startup_generation.wrapping_add(1).max(1);
         self.state = ScreenState::Loading;
+        if app_warm_bootstrap::try_warm_bootstrap(self) {
+            return;
+        }
         self.startup_worker = Some(StartupWorker::start(
             self.startup_generation,
             self.client.clone(),
