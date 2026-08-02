@@ -561,3 +561,6 @@ category = "Integration"
 [[targets]]
 path = "tests/product_bootstrap_interest_r5.rs"
 category = "Integration"
+[[targets]]
+path = "tests/product_ipc_compatibility_r6.rs"
+category = "Integration"

@@ -11,6 +11,7 @@ mod handlers_us_industry;
 mod handlers_watchlist;
 mod interest_helpers;
 pub mod message;
+pub mod product_compat;
 pub mod server;
 pub mod session;
 pub mod transport_error;
