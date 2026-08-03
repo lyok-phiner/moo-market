@@ -599,3 +599,7 @@ category = "Integration"
 [[targets]]
 path = "tests/resident_manifest_snapshot_s7.rs"
 category = "Integration"
+
+[[targets]]
+path = "tests/daemon_minutebar_resident_s8.rs"
+category = "Integration"

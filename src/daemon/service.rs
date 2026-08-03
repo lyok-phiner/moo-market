@@ -45,6 +45,11 @@ mod service_product_cache_mirror_tests;
 mod service_product_timeline_view;
 #[path = "service_refresh.rs"]
 mod service_refresh;
+#[path = "service_resident_minutebar.rs"]
+mod service_resident_minutebar;
+#[cfg(test)]
+#[path = "service_resident_minutebar_tests.rs"]
+mod service_resident_minutebar_tests;
 #[path = "service_resident_session_cache.rs"]
 mod service_resident_session_cache;
 #[path = "service_snapshot.rs"]

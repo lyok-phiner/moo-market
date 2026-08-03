@@ -48,6 +48,7 @@ pub(super) fn mirror_k1m(inner: &mut Inner, result: &crate::GetCandlesResult) {
     if result.period != crate::KlinePeriod::Min1 {
         return;
     }
+    super::service_resident_minutebar::mirror_completed_k1m(inner, result);
     let Some(first) = result.candles.first() else {
         return;
     };
@@ -87,11 +88,23 @@ impl DaemonService {
     }
 }
 
-fn write_current(
+pub(super) fn write_current(
     inner: &mut Inner,
     date: &str,
     envelope: moo_domain::ProductEnvelope<moo_domain::CanonicalProductPayload>,
 ) {
+    if let Some(previous_date) = inner
+        .market_data
+        .resident_session_cache
+        .current_date()
+        .filter(|previous| *previous != date)
+        .map(str::to_owned)
+    {
+        let _ = inner
+            .market_data
+            .resident_session_cache
+            .promote_current(&previous_date);
+    }
     let outcome = inner
         .market_data
         .resident_session_cache
