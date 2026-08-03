@@ -308,7 +308,7 @@ async fn soak_10_ensure_release_cycles_lease_count_returns_to_zero() {
     let path = temp_path("soak-lease.json");
     let svc = Arc::new(service(&path));
     let cycles = 10;
-    use moo_daemon_core::daemon::feed_lease::FeedLeaseOwner;
+    use moo_subscription_runtime::FeedLeaseOwner;
 
     for i in 0..cycles {
         let owner = FeedLeaseOwner::session(SubscriberId((i + 1) as u64));

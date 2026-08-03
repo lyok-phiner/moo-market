@@ -2,11 +2,11 @@ use std::{sync::Arc, time::Duration};
 
 use tokio::time::Instant;
 
-use crate::daemon::subscription_table::{SubscriberId, SubscriptionKey};
 use moo::{
     api::{KlinePeriod, Security, SubType},
     MooError,
 };
+use moo_subscription_runtime::{SubscriberId, SubscriptionKey};
 
 use super::{
     service_core::{SubscriptionLifecycleKey, SubscriptionReadiness, SubscriptionRecord},

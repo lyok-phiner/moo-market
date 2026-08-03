@@ -12,11 +12,9 @@ use tokio::{
 };
 
 use crate::daemon::{
-    feed_lease::FeedLeaseTable,
     kline_cache::KlineCache,
     lifecycle_config::{WatchlistBootstrapMode, WatchlistGroupSelection},
     snapshot_cache::SnapshotCache,
-    subscription_table::{SubscriberId, SubscriptionKey, SubscriptionTable},
     watchlist::CustomGroupCache,
     watchlist_cache::GroupMembershipCacheEntry,
     DaemonStats,
@@ -25,6 +23,7 @@ use moo::api::{
     GetCandlesResult, GetTickerResult, KlinePeriod, MooClient, OrderBookSnapshot, Security,
     TimelineRepository, TimelineService, WatchlistSnapshot,
 };
+use moo_subscription_runtime::{FeedLeaseTable, SubscriberId, SubscriptionKey, SubscriptionTable};
 
 use moo_daemon_models::IpcEvent;
 

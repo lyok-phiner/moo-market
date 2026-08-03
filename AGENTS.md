@@ -48,13 +48,17 @@ Key paths:
   Resident Session Cache, replay journal, the Canonical MinuteBar producer,
   and the quote/timeline/K1M/membership mirrors. It is pure cache/read (never
   fetches OpenD) and has no lifecycle/TUI dependency.
+- `moo-subscription-runtime` (`crates/moo-subscription-runtime`) owns
+  SubscriptionTable, FeedLeaseTable, reference counting, client-scoped cleanup,
+  zero-client retention, and lease lifecycle (no TUI/lifecycle/MarketData/OpenD
+  ownership).
 - `moo-daemon-core` (`crates/moo-daemon-core`) owns daemon service state,
-  OpenD-facing orchestration, feed/interest management, daemon IPC handlers,
-  and lifecycle support. It depends on the root `moo` crate and
-  `moo-market-data-service`; the root does NOT depend on it; the `moo-daemon`
-  binary lives there. New market-data/cache tests go to
-  `moo-market-data-service`; new daemon lifecycle/IPC tests go to
-  `moo-daemon-core`.
+  OpenD-facing orchestration, daemon IPC handlers, and lifecycle support. It
+  depends on the root `moo` crate, `moo-market-data-service`, and
+  `moo-subscription-runtime`; the root does NOT depend on it; the `moo-daemon`
+  binary lives there. New market-data tests go to `moo-market-data-service`;
+  new subscription/lease tests go to `moo-subscription-runtime`; new
+  lifecycle/IPC tests go to `moo-daemon-core`.
 - Root `moo` (`src/`) owns shared API/config/client types, the RS pipeline,
   opend protocol helpers, and composition. It must not gain new TUI or daemon
   implementation modules.

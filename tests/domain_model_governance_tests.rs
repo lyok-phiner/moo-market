@@ -200,7 +200,7 @@ fn domain_services_do_not_depend_on_ipc_or_rendering() {
         "src/api/types_us_industry.rs",
         "src/api/helpers.rs",
         "crates/moo-daemon-core/src/daemon/runtime_policy.rs",
-        "crates/moo-daemon-core/src/daemon/feed_lease.rs",
+        "crates/moo-subscription-runtime/src/feed_lease.rs",
         "crates/moo-daemon-core/src/daemon/service_types.rs",
         "crates/moo-daemon-core/src/daemon/us_industry_monitor.rs",
     ] {

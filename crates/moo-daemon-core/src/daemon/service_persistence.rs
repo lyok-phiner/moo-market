@@ -1,5 +1,6 @@
-use crate::daemon::{persistence, subscription_table::PersistedSubscription};
+use crate::daemon::persistence;
 use moo::MooError;
+use moo_subscription_runtime::PersistedSubscription;
 
 use super::{service_status::union_subscription_keys, DaemonService};
 

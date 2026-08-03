@@ -1,6 +1,5 @@
 pub(crate) mod cache;
 pub(crate) mod fanout;
-pub mod feed_lease;
 pub mod replay;
 
 pub mod kline_cache;
@@ -20,7 +19,6 @@ mod service_helpers;
 mod service_types;
 pub mod snapshot_cache;
 mod snapshot_query;
-pub mod subscription_table;
 mod supervised_client;
 mod view;
 mod watchlist;
@@ -32,7 +30,6 @@ mod watchlist_selection;
 mod watchlist_validation;
 pub mod watchlist_version;
 
-pub use feed_lease::{BasicQuoteFeedPolicyState, FeedLeaseOwner, FeedLeaseTable};
 pub use lifecycle::{
     load_persisted_subscriptions_for_startup, restore_persisted_subscriptions,
     run_basic_quote_unsub_drain_loop, run_kline_unsub_drain_loop, run_order_book_unsub_drain_loop,
@@ -45,6 +42,10 @@ pub use lifecycle_config::{
 };
 pub use lifecycle_socket::{cleanup_socket_path, prepare_socket_path};
 pub use moo::opend::is_opend_rate_limit_error;
+pub use moo_subscription_runtime::{BasicQuoteFeedPolicyState, FeedLeaseOwner, FeedLeaseTable};
+pub use moo_subscription_runtime::{
+    MarketDataFeed, PersistedSubscription, SubscriberId, SubscriptionKey, SubscriptionTable,
+};
 pub use opend_connection::{
     bounded_error, retry_delay, retry_delay_with_jitter, OpenDConnectionState,
     OpenDConnectionStatus, SupervisedOpendClient,
@@ -61,9 +62,6 @@ pub use service::{
     StartupFeedFailure, StartupFeedFailureKind, StartupFeedStatus, SubscriptionLease,
 };
 pub use snapshot_cache::SnapshotCache;
-pub use subscription_table::{
-    PersistedSubscription, SubscriberId, SubscriptionKey, SubscriptionTable,
-};
 pub use view::{MAX_CANDLES_VIEW_LIMIT, MAX_TICKER_VIEW_LIMIT};
 pub use watchlist::CustomGroupCache;
 pub use watchlist_group_resolution::{

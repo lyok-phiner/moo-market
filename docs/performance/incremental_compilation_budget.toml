@@ -4,14 +4,15 @@ Budgets are targets for the crate-boundary migration. Baselines are measured on
 the canonical 4-core host. "Partial-cold" means one source file in the stated
 scope changed since the last full compile.
 
-registry_version = 4
+registry_version = 5
 host_note = "4 cores, 15GB RAM, NVMe, canonical target/ (61GB); 000S.13 moo-tui-core extracted"
 baseline_incident_seconds = 475
 minimum_improvement = "60% reduction from 475s (<= 190s representative partial-cold)"
 measurement_command = "scripts/validate.sh --full-fast (step timings in /tmp/moo-validate-last.tsv)"
 measured_after_000s13 = "TUI edit relinks 23 root test binaries (was 178, -87%)"
 measured_after_000s14 = "daemon edit relinks ~12-15 root test binaries (was ~168, -92%)"
-measured_after_000s15 = "market-data edit builds daemon-core tests in ~8s (was ~300s, -97%); daemon-core service edits still rebuild the crate (~250s, Boundary 2 staged)"
+measured_after_000s15 = "market-data edit builds daemon-core tests in ~8s (was ~300s, -97%)"
+measured_after_000s16 = "subscription edit builds daemon-core tests in ~11s (was ~250-300s); IPC runtime boundary staged"
 
 [[scenarios]]
 name = "tui_presentation_edit"
@@ -85,6 +86,16 @@ warm_target_seconds = 0
 cold_target_seconds = 0
 note = "no Rust compilation may occur"
 measurement_command = "git diff --check"
+
+[[scenarios]]
+name = "subscription_edit"
+changed_scope = "crates/moo-subscription-runtime"
+maximum_packages_recompiled = 3
+maximum_test_binaries_relinked = 20
+warm_target_seconds = 60
+cold_target_seconds = 90
+measured_after = "~11s daemon-core tests build (was ~250-300s)"
+measurement_command = "scripts/validate.sh --focused subscription --timings"
 
 [[scenarios]]
 name = "warm_noop_full_fast"

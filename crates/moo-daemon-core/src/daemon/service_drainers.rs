@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use tokio::{sync::Mutex, task::JoinHandle, time::Duration};
 
-use crate::daemon::{subscription_table::SubscriptionKey, DaemonQuoteClient};
+use crate::daemon::DaemonQuoteClient;
+use moo_subscription_runtime::SubscriptionKey;
 
 use super::Inner;
 

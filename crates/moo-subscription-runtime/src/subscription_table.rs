@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use moo::api::{Security, SubType};
+use moo_domain::{Security, SubType};
 
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,

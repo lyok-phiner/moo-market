@@ -104,7 +104,7 @@ impl DaemonService {
                     auto_release_skipped.push(sym.clone());
                     continue;
                 }
-                let key_basic = crate::daemon::subscription_table::SubscriptionKey::new(
+                let key_basic = moo_subscription_runtime::SubscriptionKey::new(
                     sym.clone(),
                     moo::SubType::Basic,
                 );
@@ -225,10 +225,8 @@ impl DaemonService {
                 continue;
             }
             // Remove from restored_subscriptions
-            let key_basic = crate::daemon::subscription_table::SubscriptionKey::new(
-                sym.clone(),
-                moo::SubType::Basic,
-            );
+            let key_basic =
+                moo_subscription_runtime::SubscriptionKey::new(sym.clone(), moo::SubType::Basic);
             {
                 let mut inner = self.inner.lock().await;
                 inner.restored_subscriptions.remove(&key_basic);

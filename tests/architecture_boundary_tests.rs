@@ -107,7 +107,7 @@ fn quote_cache_reads_do_not_acquire_feed_leases() {
 
 #[test]
 fn feed_lease_table_is_single_effective_ownership_authority() {
-    let table = read("crates/moo-daemon-core/src/daemon/feed_lease.rs");
+    let table = read("crates/moo-subscription-runtime/src/feed_lease.rs");
     assert!(table.contains("pub struct FeedLeaseTable"));
     for path in [
         "crates/moo-daemon-core/src/daemon/service.rs",

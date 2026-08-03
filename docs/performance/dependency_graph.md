@@ -136,6 +136,16 @@ methods. Measured: a market-data edit builds the daemon-core tests in ~8s
 (~250s); Boundary 2 (subscription-runtime and/or daemon IPC-runtime) is the
 staged follow-up.
 
+## 000S.16 outcome (Boundary A: moo-subscription-runtime)
+
+SubscriptionTable, FeedLeaseTable, SubscriberId/Key, lease lifecycle, and the
+related tests moved into `crates/moo-subscription-runtime` (moo_domain +
+serde deps). Measured: a subscription edit builds the daemon-core tests in
+~11s (was ~250-300s). Boundary B (moo-daemon-ipc-runtime: server/session/
+handlers via narrow service interfaces over the 31 daemon methods the handlers
+use) is the staged follow-up; the interface plan is documented in the S16
+report.
+
 ## Proposed boundaries (measured expectation)
 
 ### Boundary A: `moo-tui-core` (Stage 3)

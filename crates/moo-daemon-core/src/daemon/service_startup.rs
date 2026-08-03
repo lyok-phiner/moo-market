@@ -142,7 +142,7 @@ impl DaemonService {
         security: moo::Security,
         sub_type: moo::SubType,
     ) {
-        let key = crate::daemon::subscription_table::SubscriptionKey::new(security, sub_type);
+        let key = moo_subscription_runtime::SubscriptionKey::new(security, sub_type);
         self.inner.lock().await.restored_subscriptions.insert(key);
     }
 
@@ -151,8 +151,7 @@ impl DaemonService {
         security: &moo::Security,
         sub_type: moo::SubType,
     ) -> bool {
-        let key =
-            crate::daemon::subscription_table::SubscriptionKey::new(security.clone(), sub_type);
+        let key = moo_subscription_runtime::SubscriptionKey::new(security.clone(), sub_type);
         self.inner
             .lock()
             .await

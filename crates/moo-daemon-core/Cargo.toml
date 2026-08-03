@@ -22,6 +22,7 @@ moo-market-data-service = { path = "../moo-market-data-service" }
 moo-performance = { path = "../moo-performance" }
 moo-persistence-foundation = { path = "../moo-persistence-foundation" }
 moo-rate-limit = { path = "../moo-rate-limit" }
+moo-subscription-runtime = { path = "../moo-subscription-runtime" }
 moo-security = { path = "../moo-security" }
 moo-service-contracts = { path = "../moo-service-contracts" }
 prost = "0.13"

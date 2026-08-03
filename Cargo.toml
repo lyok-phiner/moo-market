@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "crates/moo-tui-core", "crates/moo-daemon-core", "crates/moo-market-data-service", "crates/moo-security", "crates/moo-performance", "crates/moo-config-foundation", "crates/moo-domain", "crates/moo-rate-limit", "crates/moo-ipc-foundation", "crates/moo-ipc-protocol", "crates/moo-persistence-foundation", "crates/moo-config-persistence", "crates/moo-daemon-models", "crates/moo-service-contracts"]
+members = [".", "crates/moo-tui-core", "crates/moo-daemon-core", "crates/moo-market-data-service", "crates/moo-security", "crates/moo-subscription-runtime", "crates/moo-performance", "crates/moo-config-foundation", "crates/moo-domain", "crates/moo-rate-limit", "crates/moo-ipc-foundation", "crates/moo-ipc-protocol", "crates/moo-persistence-foundation", "crates/moo-config-persistence", "crates/moo-daemon-models", "crates/moo-service-contracts"]
 
 [package]
 name = "moo"
@@ -49,6 +49,7 @@ tokio = { version = "1", features = ["test-util"] }
 tempfile = "3"
 moo-tui-core = { path = "crates/moo-tui-core" }
 moo-daemon-core = { path = "crates/moo-daemon-core" }
+moo-subscription-runtime = { path = "crates/moo-subscription-runtime" }
 
 # Validation artifacts do not need full debug information. Keeping test/dev
 # artifacts small reduces cold link time while preserving assertions and

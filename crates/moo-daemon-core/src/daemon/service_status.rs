@@ -1,9 +1,6 @@
 use std::collections::HashSet;
 
-use crate::daemon::{
-    subscription_table::{PersistedSubscription, SubscriberId},
-    DaemonStats,
-};
+use crate::daemon::{DaemonStats, PersistedSubscription, SubscriberId};
 use moo::api::{Security, SubType};
 
 use crate::daemon::{

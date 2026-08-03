@@ -1,6 +1,6 @@
 use super::*;
-use moo::api::KlinePeriod;
-use moo::Market;
+use moo_domain::KlinePeriod;
+use moo_domain::Market;
 
 fn owner(id: u64) -> FeedLeaseOwner {
     FeedLeaseOwner::session(SubscriberId(id))

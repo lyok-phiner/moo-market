@@ -176,12 +176,12 @@ fn subscription_authority_types_exist_only_in_daemon_layer() {
         }
     }
     assert!(
-        fs::read_to_string(root().join("crates/moo-daemon-core/src/daemon/feed_lease.rs"))
+        fs::read_to_string(root().join("crates/moo-subscription-runtime/src/feed_lease.rs"))
             .unwrap()
             .contains("FeedLeaseTable")
     );
     assert!(fs::read_to_string(
-        root().join("crates/moo-daemon-core/src/daemon/subscription_table.rs")
+        root().join("crates/moo-subscription-runtime/src/subscription_table.rs")
     )
     .unwrap()
     .contains("SubscriptionTable"));

@@ -84,10 +84,10 @@ const DAEMON_PRODUCTION: &[&str] = &[
     "crates/moo-daemon-core/src/daemon/watchlist_ignore.rs",
     "crates/moo-daemon-core/src/daemon/watchlist_selection.rs",
     "crates/moo-daemon-core/src/daemon/watchlist_validation.rs",
-    "crates/moo-daemon-core/src/daemon/subscription_table.rs",
+    "crates/moo-subscription-runtime/src/subscription_table.rs",
     "crates/moo-daemon-core/src/daemon/snapshot_cache.rs",
     "crates/moo-daemon-core/src/daemon/stats.rs",
-    "crates/moo-daemon-core/src/daemon/feed_lease.rs",
+    "crates/moo-subscription-runtime/src/feed_lease.rs",
     "crates/moo-daemon-core/src/daemon/persistence.rs",
 ];
 
