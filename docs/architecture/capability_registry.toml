@@ -74,14 +74,19 @@ focused_validation_scope = "capability_subscription"
 
 [[capabilities]]
 name = "MarketDataViewsCapability"
-status = "planned"
+status = "implemented"
+migration_phase = "000S.24"
+implementation_commit = "09be7a9"
+implemented_date = "2026-08-03"
+evidence_report = "reports/000S.24-INCREMENTAL-CAPABILITY-MIGRATION-MARKET-DATA-VIEWS_Report.md"
 owner_crate = "moo-market-data-service"
 compile_cluster = "market_data_views"
-methods = ["symbol_view", "ticker_view", "order_book_view", "candles_view", "get_snapshot", "get_market_data_view"]
-contracts = ["SymbolView", "TickerView", "OrderBookView", "CandlesView", "GetSnapshotResult"]
+methods = ["symbol_view", "get_watchlist_market_data_view"]
+contracts = ["SymbolView", "WatchlistMarketDataView"]
 direct_dependencies = ["moo-domain"]
 reverse_dependency_budget = 3
 relink_budget = 20
+focused_validation_scope = "capability_market_data_views"
 focused_validation_scope = "capability_market_data"
 
 [[capabilities]]

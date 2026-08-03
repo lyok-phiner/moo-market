@@ -31,10 +31,14 @@ registry (`docs/architecture/capability_registry.toml`) is authoritative.
   decision). Market-data reads (GetSymbolView, GetWatchlistMarketDataView)
   were relocated to the feed-views cluster rather than absorbed. Thin
   daemon-core adapter. (000S.23)
+- **MarketDataViewsCapability** (moo-market-data-service): `symbol_view`,
+  `get_watchlist_market_data_view` — exactly the two handlers relocated from
+  the Watchlist cluster in 000S.23, now migrated off `&DaemonService`.
+  Returns registered domain contracts only (SymbolView,
+  WatchlistMarketDataView). Thin daemon-core adapter. (000S.24)
 
 ## Planned
 
-- MarketDataViewsCapability
 - TimelineProviderCapability
 - WarmBootstrapCapability
 - IndustryMarketCapability

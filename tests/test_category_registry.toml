@@ -597,3 +597,7 @@ category = "Governance"
 [[targets]]
 path = "tests/capability_watchlist_governance_s23.rs"
 category = "Governance"
+
+[[targets]]
+path = "tests/capability_market_data_views_governance_s24.rs"
+category = "Governance"

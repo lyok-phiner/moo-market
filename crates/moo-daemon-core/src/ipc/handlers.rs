@@ -7,6 +7,7 @@ use crate::ipc::{
     },
     handlers_feed_views::handle_feed_view_request,
     handlers_market_breadth::handle_get_market_breadth,
+    handlers_market_data_views::{handle_get_symbol_view, handle_get_watchlist_market_data_view},
     handlers_product_pilot::handle_product_bootstrap_pilot,
     handlers_resident_manifest::handle_resident_manifest_snapshot,
     handlers_response::send_response,
@@ -55,11 +56,32 @@ pub async fn handle_request(
         | IpcRequest::ResyncTimelineByKey { .. }
         | IpcRequest::GetMarketDataView { .. }
         | IpcRequest::GetSnapshot { .. }
-        | IpcRequest::GetSymbolView { .. }
-        | IpcRequest::GetWatchlistMarketDataView { .. }
         | IpcRequest::WatchTimelineByKey { .. }
         | IpcRequest::UnwatchTimelineByKey { .. }) => {
             handle_feed_view_request(outbound, service, subscriber_id, request).await
+        }
+        IpcRequest::GetSymbolView { request_id, symbol } => {
+            handle_get_symbol_view(
+                outbound,
+                service as &dyn moo_market_data_service::MarketDataViewsCapability,
+                request_id,
+                symbol,
+            )
+            .await
+        }
+        IpcRequest::GetWatchlistMarketDataView {
+            request_id,
+            group_name,
+            periods,
+        } => {
+            handle_get_watchlist_market_data_view(
+                outbound,
+                service as &dyn moo_market_data_service::MarketDataViewsCapability,
+                request_id,
+                group_name,
+                periods,
+            )
+            .await
         }
         request @ (IpcRequest::WatchTimeline { .. }
         | IpcRequest::UnwatchTimeline { .. }

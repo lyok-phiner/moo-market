@@ -77,7 +77,6 @@ fn previous_capabilities_remain_implemented() {
 #[test]
 fn remaining_capabilities_remain_planned() {
     for name in [
-        "MarketDataViewsCapability",
         "TimelineProviderCapability",
         "WarmBootstrapCapability",
         "IndustryMarketCapability",
@@ -190,7 +189,6 @@ fn implemented_capabilities_have_real_commit_objects() {
 #[test]
 fn planned_capabilities_are_not_used() {
     for name in [
-        "MarketDataViewsCapability",
         "TimelineProviderCapability",
         "WarmBootstrapCapability",
         "IndustryMarketCapability",

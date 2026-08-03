@@ -11,5 +11,5 @@ mod market_data_service;
 mod service_resident_minutebar;
 mod service_resident_session_cache;
 
-pub use capabilities::ResidentManifestCapability;
+pub use capabilities::{MarketDataViewsCapability, ResidentManifestCapability};
 pub use market_data_service::MarketDataService;

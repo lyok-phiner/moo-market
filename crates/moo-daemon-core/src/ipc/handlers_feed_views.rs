@@ -234,43 +234,6 @@ pub(super) async fn handle_feed_view_request(
             };
             send_response(outbound, IpcMessage::Response(response)).await
         }
-        IpcRequest::GetSymbolView { request_id, symbol } => {
-            tracing::info!(?request_id, symbol = ?symbol, "IPC GetSymbolView request");
-            let view = service.symbol_view(symbol).await;
-            tracing::debug!(
-                symbol = %moo::api::helpers::format_symbol(&view.symbol),
-                cache_hit = view.quote.is_some(),
-                "IPC GetSymbolView cache result"
-            );
-            send_response(
-                outbound,
-                IpcMessage::Response(IpcResponse::SymbolView { request_id, view }),
-            )
-            .await
-        }
-        IpcRequest::GetWatchlistMarketDataView {
-            request_id,
-            group_name,
-            periods,
-        } => {
-            tracing::info!(
-                ?request_id,
-                ?group_name,
-                periods = ?periods,
-                "IPC GetWatchlistMarketDataView request"
-            );
-            let view = service
-                .get_watchlist_market_data_view(group_name, periods)
-                .await;
-            send_response(
-                outbound,
-                IpcMessage::Response(IpcResponse::WatchlistMarketDataViewResult {
-                    request_id,
-                    view,
-                }),
-            )
-            .await
-        }
         request => Err(MooError::Internal(format!(
             "feed-view adapter received unsupported request: {request:?}"
         ))),

@@ -47,3 +47,9 @@ handlers_watchlist.rs,watchlist,watchlist_view
 # GetWatchlistMarketDataView -> feed-views cluster (market-data views).
 # opend_status cluster use is only the connection generation
 # (opend_connection_generation); the status capability did not absorb it.
+# 000S.24: market-data views migrated to MarketDataViewsCapability
+# (moo-market-data-service). handlers_market_data_views.rs (GetSymbolView,
+# GetWatchlistMarketDataView) — the two handlers relocated from the watchlist
+# cluster in 000S.23. Timeline/other feed-view handlers remain &DaemonService
+# in handlers_feed_views.rs (TimelineProviderCapability is a separate planned
+# cluster).
