@@ -375,6 +375,30 @@ run_common() {
 }
 
 if [[ "$dry_run" == "1" ]]; then
+  if [[ "$mode" == "focused" ]]; then
+    resolve_scope "$scope" || exit $?
+    echo "== focused plan: scope=$scope =="
+    echo "selected packages (linked by selected tests):"
+    python3 - "$root" <<'PYEOF'
+import json, subprocess, sys
+root = sys.argv[1]
+meta = json.loads(subprocess.check_output(["cargo","metadata","--format-version","1"], cwd=root))
+pkgs = {p["name"]: p for p in meta["packages"]}
+for name in ["moo","moo-domain","moo-ipc-protocol","moo-daemon-models","moo-security","moo-ipc-foundation","moo-rate-limit","moo-performance","moo-config-foundation","moo-persistence-foundation","moo-config-persistence","moo-service-contracts"]:
+    if name in pkgs:
+        print(f"  {name}")
+PYEOF
+    echo "selected test targets:"
+    for flag in "${TEST_FLAGS[@]}"; do
+      [[ "$flag" == "--test" ]] && continue
+      echo "  $flag"
+    done
+    if [[ -n "$NEXTEST_EXPR" ]]; then echo "  (nextest filter: $NEXTEST_EXPR)"; fi
+    echo "expected compile fanout: moo lib + selected test binaries (narrow); no workspace-wide rebuild"
+    echo "commands: cargo fmt --all --check; cargo check; cargo nextest run ${TEST_FLAGS[*]}${NEXTEST_EXPR:+ $NEXTEST_EXPR}; git diff --check"
+    echo "== dry run: no commands executed =="
+    exit 0
+  fi
   print_plan "$mode"
   echo "== dry run: no commands executed =="
   exit 0

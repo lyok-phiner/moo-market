@@ -1,0 +1,85 @@
+# Incremental Compilation Budget (000S.12)
+
+Budgets are targets for the crate-boundary migration. Baselines are measured on
+the canonical 4-core host. "Partial-cold" means one source file in the stated
+scope changed since the last full compile.
+
+registry_version = 1
+host_note = "4 cores, 15GB RAM, NVMe, canonical target/ (61GB)"
+baseline_incident_seconds = 475
+minimum_improvement = "60% reduction from 475s (<= 190s representative partial-cold)"
+measurement_command = "scripts/validate.sh --full-fast (step timings in /tmp/moo-validate-last.tsv)"
+
+[[scenarios]]
+name = "tui_presentation_edit"
+changed_scope = "src/tui presentation/rendering modules"
+baseline_packages_recompiled = "moo root (monolithic)"
+baseline_test_binaries_relinked = 178
+baseline_partial_cold_seconds = 475
+maximum_packages_recompiled = 3
+maximum_test_binaries_relinked = 25
+warm_target_seconds = 90
+cold_target_seconds = 120
+measurement_command = "scripts/validate.sh --full-fast --timings"
+
+[[scenarios]]
+name = "daemon_lifecycle_edit"
+changed_scope = "src/daemon lifecycle/service modules"
+baseline_packages_recompiled = "moo root (monolithic)"
+baseline_test_binaries_relinked = 178
+baseline_partial_cold_seconds = 475
+maximum_packages_recompiled = 4
+maximum_test_binaries_relinked = 30
+warm_target_seconds = 120
+cold_target_seconds = 180
+measurement_command = "scripts/validate.sh --full-fast --timings"
+
+[[scenarios]]
+name = "domain_edit"
+changed_scope = "crates/moo-domain or root domain types"
+baseline_packages_recompiled = "moo-domain + moo root + dependents"
+baseline_test_binaries_relinked = 178
+baseline_partial_cold_seconds = 475
+maximum_packages_recompiled = 8
+maximum_test_binaries_relinked = 178
+warm_target_seconds = 150
+cold_target_seconds = 240
+note = "domain edits may fan out broadly but must be measured and minimized"
+measurement_command = "scripts/validate.sh --full-fast --timings"
+
+[[scenarios]]
+name = "test_only_edit"
+changed_scope = "a single tests/*.rs or its support"
+baseline_packages_recompiled = 1
+baseline_test_binaries_relinked = 1
+baseline_partial_cold_seconds = 45
+maximum_packages_recompiled = 1
+maximum_test_binaries_relinked = 1
+warm_target_seconds = 45
+cold_target_seconds = 60
+measurement_command = "scripts/validate.sh --focused <test-target>"
+
+[[scenarios]]
+name = "documentation_edit"
+changed_scope = "docs/, AGENTS.md, README, .toml comments (no .rs)"
+baseline_packages_recompiled = 0
+baseline_test_binaries_relinked = 0
+baseline_partial_cold_seconds = 0
+maximum_packages_recompiled = 0
+maximum_test_binaries_relinked = 0
+warm_target_seconds = 0
+cold_target_seconds = 0
+note = "no Rust compilation may occur"
+measurement_command = "git diff --check"
+
+[[scenarios]]
+name = "warm_noop_full_fast"
+changed_scope = "none"
+baseline_packages_recompiled = 0
+baseline_test_binaries_relinked = 0
+baseline_partial_cold_seconds = 48
+maximum_packages_recompiled = 0
+maximum_test_binaries_relinked = 0
+warm_target_seconds = 90
+cold_target_seconds = 90
+measurement_command = "scripts/validate.sh --full-fast"
