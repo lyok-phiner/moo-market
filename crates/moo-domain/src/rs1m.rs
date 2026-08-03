@@ -237,10 +237,20 @@ pub enum SampleRenderClass {
 
 /// How an RS1m sample was produced.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    serde::Serialize,
+    serde::Deserialize,
 )]
 pub enum SampleSourceKind {
     /// Completed-bar rollover on the live path (arrival-order symmetric).
+    #[default]
     LiveRollover,
     /// Reserved for future explicit late-event handling; not produced today.
     LateRecovery,
@@ -251,12 +261,6 @@ pub enum SampleSourceKind {
     HistoricalReconstruction,
     /// Reserved for future batch computation.
     Batch,
-}
-
-impl Default for SampleSourceKind {
-    fn default() -> Self {
-        Self::LiveRollover
-    }
 }
 
 /// Quality metadata attached to every RS1m sample.

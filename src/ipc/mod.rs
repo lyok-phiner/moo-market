@@ -5,6 +5,7 @@ mod handlers_custom_groups;
 mod handlers_feed_views;
 mod handlers_market_breadth;
 mod handlers_product_pilot;
+mod handlers_resident_manifest;
 mod handlers_response;
 mod handlers_status;
 mod handlers_subscriptions;

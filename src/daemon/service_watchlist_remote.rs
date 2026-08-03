@@ -82,7 +82,7 @@ impl DaemonService {
     /// acquiring leases or issuing OpenD requests.
     pub async fn warm_cached_symbol_views(&self, symbols: &[Security]) -> Vec<crate::SymbolView> {
         let mut views = Vec::with_capacity(symbols.len());
-        for symbol in symbols.iter().cloned().take(64) {
+        for symbol in symbols.iter().take(64).cloned() {
             views.push(self.symbol_view(symbol).await);
         }
         views

@@ -58,20 +58,17 @@ impl RSIntradaySnapshot {
 
         for (minute, slot) in series.iter_slots() {
             samples.push(slot.cloned());
-            match slot {
-                Some(sample) => {
-                    completed_minute = Some(minute);
-                    match sample.status.render_class() {
-                        moo_domain::SampleRenderClass::Valid => {
-                            valid_count += 1;
-                            latest_valid = Some(sample.clone());
-                        }
-                        moo_domain::SampleRenderClass::Pending => pending_count += 1,
-                        moo_domain::SampleRenderClass::Missing => missing_count += 1,
-                        moo_domain::SampleRenderClass::Invalid => invalid_count += 1,
+            if let Some(sample) = slot {
+                completed_minute = Some(minute);
+                match sample.status.render_class() {
+                    moo_domain::SampleRenderClass::Valid => {
+                        valid_count += 1;
+                        latest_valid = Some(sample.clone());
                     }
+                    moo_domain::SampleRenderClass::Pending => pending_count += 1,
+                    moo_domain::SampleRenderClass::Missing => missing_count += 1,
+                    moo_domain::SampleRenderClass::Invalid => invalid_count += 1,
                 }
-                None => {}
             }
         }
 

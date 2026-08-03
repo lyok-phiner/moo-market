@@ -10,6 +10,7 @@ use crate::{
         handlers_feed_views::handle_feed_view_request,
         handlers_market_breadth::handle_get_market_breadth,
         handlers_product_pilot::handle_product_bootstrap_pilot,
+        handlers_resident_manifest::handle_resident_manifest_snapshot,
         handlers_response::send_response,
         handlers_status::handle_get_status,
         handlers_subscriptions::handle_subscription_request,
@@ -246,6 +247,20 @@ pub(crate) async fn handle_request(
                 request_id,
                 capabilities,
                 known_sequence_fence,
+            )
+            .await
+        }
+        IpcRequest::ResidentManifestSnapshot {
+            request_id,
+            capabilities,
+            after_sequence,
+        } => {
+            handle_resident_manifest_snapshot(
+                outbound,
+                service,
+                request_id,
+                capabilities,
+                after_sequence,
             )
             .await
         }

@@ -96,7 +96,7 @@ pub(crate) fn render_top4_chart_panel(frame: &mut Frame<'_>, app: &App, area: Re
                 // 000P.5: the series/model/raster are rebuilt ONLY when the
                 // snapshot revision or viewport changes; unchanged rows reuse
                 // the cached model and header (never a per-frame rebuild).
-                match Symbol::parse_qualified(&format_symbol(&row_data.security)) {
+                match Symbol::parse_qualified(format_symbol(&row_data.security)) {
                     Ok(rs_sym) => {
                         let header_rows = if rs_header_visible(row_rects.rs_chart.height) {
                             RS_HEADER_ROWS
@@ -229,7 +229,7 @@ pub(crate) fn render_top4_chart_panel(frame: &mut Frame<'_>, app: &App, area: Re
                             &[
                                 ("symbol", format_symbol(&row_data.security)),
                                 ("row", i.to_string()),
-                                ("reused", (!revision.is_some()).to_string()),
+                                ("reused", revision.is_none().to_string()),
                             ],
                         );
                         let mut rs_kitty = app.rs_kitty_pixel_renderer.borrow_mut();

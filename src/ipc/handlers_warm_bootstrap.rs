@@ -44,7 +44,7 @@ pub(super) async fn handle_warm_bootstrap_pilot(
     let symbol_views = service.warm_cached_symbol_views(&symbols).await;
     let mut timeline_views = Vec::new();
     let mut candles_views = Vec::new();
-    for symbol in symbols.iter().cloned().take(64) {
+    for symbol in symbols.iter().take(64).cloned() {
         if let Some(view) = service.warm_cached_timeline_view(symbol.clone()).await {
             timeline_views.push(view);
         }

@@ -120,7 +120,8 @@ pub use product_cache::{
 };
 pub use product_registry::{CanonicalProductPayload, CanonicalProductRegistry};
 pub use resident_session_cache::{
-    ResidentCacheWrite, ResidentSessionCache, ResidentSessionCacheMetrics,
+    ResidentCacheWrite, ResidentManifest, ResidentReplay, ResidentReplayEntry,
+    ResidentReplayJournal, ResidentSessionCache, ResidentSessionCacheMetrics,
 };
 pub use rs1m::*;
 pub use rs1m_calculator::{calculate_rs1m, Rs1mCalculator};

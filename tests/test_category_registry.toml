@@ -595,3 +595,7 @@ category = "Integration"
 [[targets]]
 path = "tests/resident_session_cache_live_fanout_s6.rs"
 category = "Integration"
+
+[[targets]]
+path = "tests/resident_manifest_snapshot_s7.rs"
+category = "Integration"

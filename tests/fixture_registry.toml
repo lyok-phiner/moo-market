@@ -17,6 +17,15 @@ purpose = "Protocol v1 GetStatus request compatibility fixture."
 external_dependencies = []
 
 [[fixtures]]
+id = "ipc.resident_manifest_snapshot_v1"
+path = "ipc/resident_manifest_snapshot_v1.json"
+format = "json"
+category = "fixture"
+owner_test = "ipc_contract_governance_tests::resident_manifest_snapshot_fixture_remains_stable"
+purpose = "Capability-gated S7 resident manifest snapshot request fixture."
+external_dependencies = []
+
+[[fixtures]]
 id = "ipc.get_industry_detail_without_force_refresh_v1"
 path = "ipc/get_industry_detail_without_force_refresh_v1.json"
 format = "json"

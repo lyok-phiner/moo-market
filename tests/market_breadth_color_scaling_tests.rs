@@ -67,10 +67,10 @@ fn data_subscription_and_ipc_surfaces_are_unchanged() {
     assert!(!renderer.contains("subscribe"));
 
     let registry = fs::read_to_string(root().join("docs/ipc_contract_registry.toml")).unwrap();
-    // R7 and S2 add capability-gated bootstrap requests/responses; the
+    // R7, S2, and S7 add capability-gated bootstrap/snapshot surfaces; the
     // market-breadth renderer itself still owns no IPC surface.
-    assert_eq!(registry.matches("[[requests]]").count(), 45);
-    assert_eq!(registry.matches("[[responses]]").count(), 46);
+    assert_eq!(registry.matches("[[requests]]").count(), 46);
+    assert_eq!(registry.matches("[[responses]]").count(), 48);
     assert_eq!(registry.matches("[[events]]").count(), 15);
 }
 

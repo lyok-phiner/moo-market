@@ -110,7 +110,7 @@ pub fn candle_to_one_minute_bar(
             .with_timezone(&chrono::Utc)
             .timestamp_millis(),
     );
-    let symbol = Symbol::parse_qualified(&crate::api::helpers::format_symbol(security))
+    let symbol = Symbol::parse_qualified(crate::api::helpers::format_symbol(security))
         .map_err(|_| HydrationReject::InvalidBar)?;
     let label = format!(
         "{:04}-{:02}-{:02}",

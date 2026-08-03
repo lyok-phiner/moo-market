@@ -4,7 +4,7 @@
 //! trading day's K_1M candles for the CUSTOM group symbols and the benchmark
 //! US.QQQ, feeds them through the production runtime (`hydrate_historical`
 //! + the production `candle_to_one_minute_bar` conversion), and verifies the
-//! stored RS1m samples against the frozen RS1m-v1 formula:
+//!   stored RS1m samples against the frozen RS1m-v1 formula:
 //!
 //! ```text
 //! RS1m = (tracked_close/tracked_open - 1) - (benchmark_close/benchmark_open - 1)
@@ -110,7 +110,7 @@ async fn real_market_rs1m_samples_match_frozen_formula() {
             !tracked_view.items.is_empty(),
             "tracked candles empty for US.{code}"
         );
-        let tracked = Symbol::parse_qualified(&format!("US.{code}")).unwrap();
+        let tracked = Symbol::parse_qualified(format!("US.{code}")).unwrap();
 
         // Production conversion path (cross-session/outside-session rejected).
         let tracked_bars: Vec<_> = tracked_view

@@ -233,7 +233,7 @@ async fn watchlist_basicquote_subscription_not_gated_by_closed_state() {
     };
     let service = service_with(fake);
     let r = service
-        .startup_feed_acquisition(&vec![us_aapl()])
+        .startup_feed_acquisition(&[us_aapl()])
         .await
         .unwrap();
     assert_eq!(r.closed, 1);
@@ -259,7 +259,7 @@ async fn watchlist_basicquote_subscription_not_gated_by_unknown_state() {
     };
     let service = service_with(fake);
     let r = service
-        .startup_feed_acquisition(&vec![us_aapl()])
+        .startup_feed_acquisition(&[us_aapl()])
         .await
         .unwrap();
     assert_eq!(r.unknown, 1);

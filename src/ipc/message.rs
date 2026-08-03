@@ -1,7 +1,4 @@
-// Compatibility marker: request variants are defined in the governed protocol crate; legacy names remain visible for source guards.
 pub use moo_ipc_protocol::IpcRequest;
-
-// Source inventory for governance; live identity is in moo-ipc-protocol.
 #[cfg(any())]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum IpcRequest {
@@ -195,13 +192,10 @@ pub enum IpcRequest {
     GetUsIndustryMovers {
         request_id: Option<u64>,
     },
-
     GetMarketBreadth {
         request_id: Option<u64>,
         market: Market,
     },
-    // 000R.7 capability-gated Product wire pilot; live type is governed by
-    // moo-ipc-protocol and this disabled inventory mirrors it for governance.
     ProductBootstrapPilot {
         request_id: Option<u64>,
         capabilities: Vec<crate::ProductCapability>,
@@ -211,8 +205,12 @@ pub enum IpcRequest {
         capabilities: Vec<crate::ProductCapability>,
         known_sequence_fence: Option<u64>,
     },
+    ResidentManifestSnapshot {
+        request_id: Option<u64>,
+        capabilities: Vec<crate::ProductCapability>,
+        after_sequence: Option<u64>,
+    },
 }
-
 const _IPC_REQUEST_VARIANT_NAMES: &[&str] = &[
     "SubscribeEvents",
     "AddSymbolsToCustomGroup",
@@ -224,7 +222,6 @@ const _IPC_REQUEST_VARIANT_NAMES: &[&str] = &[
     "UnwatchTimelineByKey",
     "ResyncTimelineByKey",
 ];
-
 use crate::{
     api::{
         BasicQuote, CandlesView, CustomGroupMutationResult, CustomGroupSetResult,
@@ -236,7 +233,6 @@ use crate::{
     daemon::DaemonStatus,
     TimelineResetRequired, TimelineSnapshot, TimelineStatusUpdate,
 };
-
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[allow(clippy::large_enum_variant)]
 pub enum IpcResponse {
@@ -424,8 +420,6 @@ pub enum IpcResponse {
         request_id: Option<u64>,
         snapshot: MarketBreadthSnapshot,
     },
-    /// Opt-in 000R.7 Product bootstrap wire pilot. Typed membership remains
-    /// attached for handler-level dual-run equivalence; it is not replaced.
     ProductBootstrapPilot {
         request_id: Option<u64>,
         capability: crate::ProductCapability,
@@ -458,18 +452,20 @@ pub enum IpcResponse {
         request_id: Option<u64>,
         message: String,
     },
+    ResidentManifestSnapshot {
+        request_id: Option<u64>,
+        capability: crate::ProductCapability,
+        manifest: moo_domain::ResidentManifest<moo_domain::CanonicalProductPayload>,
+        sequence_fence: u64,
+        replay: moo_domain::ResidentReplay<moo_domain::CanonicalProductPayload>,
+        estimated_payload_bytes: usize,
+    },
+    ResidentManifestSnapshotUnavailable {
+        request_id: Option<u64>,
+        message: String,
+    },
 }
-/// Daemon-originated event pushed to GUI clients.
-///
-/// Semantics:
-/// - best-effort in-memory delivery
-/// - no persistence
-/// - no replay
-/// - slow receiver may drop or disconnect
-/// - events are daemon-originated, not client-issued
-/// - payloads are GUI-facing view models only (no OpenD proto types)
 pub use moo_daemon_models::IpcEvent;
-
 // Source inventory for contract governance.
 #[cfg(any())]
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -490,7 +486,6 @@ pub enum IpcEvent {
     TimelineResetRequiredByKey(TimelineKeyResetRequired),
     Heartbeat { unix_ms: i64 },
 }
-
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[allow(clippy::large_enum_variant)]
 pub enum IpcMessage {

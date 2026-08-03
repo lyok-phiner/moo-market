@@ -80,6 +80,7 @@ pub fn cleanup_socket_path(path: impl AsRef<Path>) -> Result<(), MooError> {
     Ok(())
 }
 
+#[allow(clippy::items_after_test_module)]
 #[cfg(test)]
 mod tests {
     use super::*;

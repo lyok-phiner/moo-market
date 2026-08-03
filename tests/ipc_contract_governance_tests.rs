@@ -168,6 +168,21 @@ fn version_one_fixtures_remain_decodable() {
 }
 
 #[test]
+fn resident_manifest_snapshot_fixture_remains_stable() {
+    let json = FixtureLoader::new().read_to_string("ipc/resident_manifest_snapshot_v1.json");
+    let message: IpcMessage = serde_json::from_str(json.trim()).unwrap();
+    assert_eq!(
+        message,
+        IpcMessage::Request(IpcRequest::ResidentManifestSnapshot {
+            request_id: Some(9101),
+            capabilities: vec![moo::ProductCapability::V1],
+            after_sequence: None,
+        })
+    );
+    assert_eq!(serde_json::to_string(&message).unwrap(), json.trim());
+}
+
+#[test]
 fn event_schema_fixtures_remain_stable() {
     let json = FixtureLoader::new().read_to_string("ipc/heartbeat_event_v1.json");
     let message: IpcMessage = serde_json::from_str(json.trim()).unwrap();

@@ -116,7 +116,7 @@ fn cache_stays_bounded_by_symbols() {
     let mut cache = RsRenderCache::new();
     for i in 0..50 {
         cache.insert(
-            Security::new(crate::Market::Us, &format!("S{i:03}")),
+            Security::new(crate::Market::Us, format!("S{i:03}")),
             1,
             (10, 4),
             model(10, 4),

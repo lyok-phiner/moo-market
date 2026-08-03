@@ -3,7 +3,9 @@
 //! Slots are explicitly dated; aliases are never stored as Product identity.
 //! This cache is data-only and performs no source fetch, IPC, event, or task work.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
+
+use serde::{Deserialize, Serialize};
 
 use crate::{ProductEnvelope, ProductId, RevisionComparison};
 
@@ -31,6 +33,34 @@ pub enum ResidentCacheWrite {
     RejectedStale,
     RejectedEpoch,
     RejectedDate,
+}
+
+/// Immutable bounded resident snapshot; dates are explicit rather than aliases.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResidentManifest<T> {
+    pub current_date: Option<String>,
+    pub latest_completed_date: Option<String>,
+    pub current: Vec<ProductEnvelope<T>>,
+    pub latest_completed: Vec<ProductEnvelope<T>>,
+}
+
+/// One post-snapshot resident update, ordered by the daemon-owned fence.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResidentReplayEntry<T> {
+    pub sequence: u64,
+    pub represented_date: String,
+    pub product: ProductEnvelope<T>,
+}
+
+/// A replay result is explicit about an evicted, future, or otherwise invalid fence.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum ResidentReplay<T> {
+    Complete {
+        entries: Vec<ResidentReplayEntry<T>>,
+    },
+    ResyncRequired {
+        oldest_available_sequence: u64,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -140,15 +170,28 @@ impl<T: Clone + PartialEq> ResidentSessionCache<T> {
     }
 
     pub fn current_manifest(&self, date: &str) -> Vec<ProductEnvelope<T>> {
-        (self.current_date.as_deref() == Some(date))
-            .then(|| self.current.values().cloned().collect())
-            .unwrap_or_default()
+        if self.current_date.as_deref() == Some(date) {
+            self.current.values().cloned().collect()
+        } else {
+            Vec::new()
+        }
     }
     pub fn latest_completed_manifest(&self, date: &str) -> Vec<ProductEnvelope<T>> {
-        (self.latest_completed_date.as_deref() == Some(date))
-            .then(|| self.latest_completed.values().cloned().collect())
-            .unwrap_or_default()
+        if self.latest_completed_date.as_deref() == Some(date) {
+            self.latest_completed.values().cloned().collect()
+        } else {
+            Vec::new()
+        }
     }
+    pub fn manifest(&self) -> ResidentManifest<T> {
+        ResidentManifest {
+            current_date: self.current_date.clone(),
+            latest_completed_date: self.latest_completed_date.clone(),
+            current: self.current.values().cloned().collect(),
+            latest_completed: self.latest_completed.values().cloned().collect(),
+        }
+    }
+
     pub fn metrics(&self) -> ResidentSessionCacheMetrics {
         let mut value = self.metrics.clone();
         value.current_products = self.current.len();
@@ -184,6 +227,64 @@ impl<T: Clone + PartialEq> ResidentSessionCache<T> {
         self.metrics.latest_completed_products = self.latest_completed.len();
         self.metrics.entries =
             self.metrics.current_products + self.metrics.latest_completed_products;
+    }
+}
+
+/// Bounded, monotonic replay journal for one resident cache owner.
+#[derive(Debug, Clone)]
+pub struct ResidentReplayJournal<T> {
+    capacity: usize,
+    sequence: u64,
+    entries: VecDeque<ResidentReplayEntry<T>>,
+}
+
+impl<T: Clone> ResidentReplayJournal<T> {
+    pub fn new(capacity: usize) -> Self {
+        Self {
+            capacity: capacity.max(1),
+            sequence: 0,
+            entries: VecDeque::new(),
+        }
+    }
+
+    pub fn fence(&self) -> u64 {
+        self.sequence
+    }
+
+    pub fn append(&mut self, represented_date: &str, product: ProductEnvelope<T>) -> u64 {
+        self.sequence = self.sequence.wrapping_add(1).max(1);
+        self.entries.push_back(ResidentReplayEntry {
+            sequence: self.sequence,
+            represented_date: represented_date.into(),
+            product,
+        });
+        while self.entries.len() > self.capacity {
+            self.entries.pop_front();
+        }
+        self.sequence
+    }
+
+    /// Returns every update strictly after `after_sequence`, or makes resync mandatory.
+    pub fn replay_after(&self, after_sequence: u64, limit: usize) -> ResidentReplay<T> {
+        let oldest = self
+            .entries
+            .front()
+            .map(|entry| entry.sequence)
+            .unwrap_or(self.sequence);
+        if after_sequence > self.sequence || (after_sequence.saturating_add(1) < oldest) {
+            return ResidentReplay::ResyncRequired {
+                oldest_available_sequence: oldest,
+            };
+        }
+        ResidentReplay::Complete {
+            entries: self
+                .entries
+                .iter()
+                .filter(|entry| entry.sequence > after_sequence)
+                .take(limit.max(1))
+                .cloned()
+                .collect(),
+        }
     }
 }
 

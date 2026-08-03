@@ -90,8 +90,10 @@ fn history_kline_rate_policy_is_fixed_window_matching_server() {
 
 #[tokio::test(start_paused = true)]
 async fn rate_limited_history_burst_respects_server_window() {
-    let mut config = OpendRateLimitConfig::default();
-    config.mode = RateLimitMode::Burst;
+    let config = OpendRateLimitConfig {
+        mode: RateLimitMode::Burst,
+        ..Default::default()
+    };
     let manager = OpendRateLimitManager::new(config).unwrap();
     // The 60/30s policy: the first 60 requests burst immediately; the 61st
     // must wait for the window (failing first: Unlimited → never waited).

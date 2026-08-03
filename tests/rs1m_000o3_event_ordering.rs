@@ -407,7 +407,7 @@ fn benchmark_shared_across_symbols_recovers_both() {
     );
     assert!(runtime
         .rs_series(&aapl)
-        .map_or(true, |s| s.len_present() == 0));
+        .is_none_or(|s| s.len_present() == 0));
 
     // AAPL bars arrive late → its waiting pair completes from the same
     // benchmark bar (late-tracked recovery for the second symbol).

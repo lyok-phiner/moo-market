@@ -10,6 +10,10 @@ pub(super) struct MarketDataService {
         moo_domain::CanonicalProductCache<moo_domain::CanonicalProductPayload>,
     pub(super) resident_session_cache:
         moo_domain::ResidentSessionCache<moo_domain::CanonicalProductPayload>,
+    /// Bounded post-snapshot Product updates; this is request/reply replay,
+    /// not a second daemon event stream.
+    pub(super) resident_replay:
+        moo_domain::ResidentReplayJournal<moo_domain::CanonicalProductPayload>,
 }
 
 impl Default for MarketDataService {
@@ -18,6 +22,7 @@ impl Default for MarketDataService {
             product_registry: moo_domain::CanonicalProductRegistry::default(),
             product_timeline_cache: moo_domain::CanonicalProductCache::new(512),
             resident_session_cache: moo_domain::ResidentSessionCache::new(4_096),
+            resident_replay: moo_domain::ResidentReplayJournal::new(4_096),
         }
     }
 }

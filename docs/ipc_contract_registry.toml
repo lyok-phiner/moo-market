@@ -282,6 +282,11 @@ name = "WarmBootstrapPilot"
 owner = "client"
 kind = "capability_gated_query"
 event_relationship = false
+[[requests]]
+name = "ResidentManifestSnapshot"
+owner = "client"
+kind = "capability_gated_query"
+event_relationship = false
 
 [[responses]]
 name = "SubscribeAck"
@@ -465,6 +470,14 @@ owner = "daemon"
 kind = "capability_gated_snapshot"
 [[responses]]
 name = "WarmBootstrapPilotUnavailable"
+owner = "daemon"
+kind = "capability_gated_error"
+[[responses]]
+name = "ResidentManifestSnapshot"
+owner = "daemon"
+kind = "capability_gated_snapshot"
+[[responses]]
+name = "ResidentManifestSnapshotUnavailable"
 owner = "daemon"
 kind = "capability_gated_error"
 

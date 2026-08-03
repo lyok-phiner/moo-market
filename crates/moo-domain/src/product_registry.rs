@@ -67,6 +67,34 @@ impl CanonicalProductRegistry {
         })
     }
 
+    /// Maps an existing legacy BasicQuote to an explicit resident session date.
+    /// The older date-less adapter remains for R3 compatibility mirrors.
+    pub fn adapt_quote_for_date(
+        &mut self,
+        quote: &BasicQuote,
+        represented_date: &str,
+        service_epoch: u64,
+        product_revision: u64,
+    ) -> Result<ProductEnvelope<CanonicalProductPayload>, ProductValidationError> {
+        let id = product_id(
+            ProductKind::CanonicalQuote,
+            &quote.security.market,
+            &quote.security.code,
+            Some(represented_date.into()),
+            None,
+            BTreeMap::new(),
+        )?;
+        self.insert_noop_if_equal(ProductEnvelope {
+            product_id: id,
+            revision: ResourceRevision::new(service_epoch, 0, 0, product_revision, None, 1, None),
+            state: ProductState::Ready,
+            quality: ProductQuality::default(),
+            freshness_label: quote.update_time.clone(),
+            provenance: BTreeMap::from([("adapter".into(), "legacy_basic_quote".into())]),
+            payload: Some(CanonicalProductPayload::Quote(quote.clone())),
+        })
+    }
+
     /// Maps an existing keyed legacy timeline dataset without changing it.
     pub fn adapt_timeline(
         &mut self,
@@ -249,6 +277,38 @@ impl CanonicalProductRegistry {
             None,
             format!("group={group_name}"),
             None,
+            None,
+            BTreeMap::new(),
+            1,
+            None,
+        )?;
+        self.insert_noop_if_equal(ProductEnvelope {
+            product_id: id,
+            revision: ResourceRevision::new(service_epoch, 0, 0, product_revision, None, 1, None),
+            state: ProductState::Ready,
+            quality: ProductQuality::default(),
+            freshness_label: None,
+            provenance: BTreeMap::from([("adapter".into(), "legacy_watchlist_snapshot".into())]),
+            payload: Some(CanonicalProductPayload::Membership(membership.clone())),
+        })
+    }
+
+    /// Maps a legacy membership snapshot to an explicit resident session date.
+    pub fn adapt_membership_for_date(
+        &mut self,
+        group_name: &str,
+        membership: &WatchlistSnapshot,
+        represented_date: &str,
+        service_epoch: u64,
+        product_revision: u64,
+    ) -> Result<ProductEnvelope<CanonicalProductPayload>, ProductValidationError> {
+        let id = ProductId::new(
+            "canonical",
+            ProductKind::CanonicalMembership,
+            ProductLayer::Canonical,
+            None,
+            format!("group={group_name}"),
+            Some(represented_date.into()),
             None,
             BTreeMap::new(),
             1,

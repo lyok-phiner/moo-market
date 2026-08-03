@@ -490,13 +490,13 @@ impl App {
 
         for security in &securities {
             let Ok(tracked) =
-                moo_domain::Symbol::parse_qualified(&crate::api::helpers::format_symbol(security))
+                moo_domain::Symbol::parse_qualified(crate::api::helpers::format_symbol(security))
             else {
                 continue;
             };
-            let Ok(benchmark_sym) = moo_domain::Symbol::parse_qualified(
-                &crate::api::helpers::format_symbol(&benchmark),
-            ) else {
+            let Ok(benchmark_sym) =
+                moo_domain::Symbol::parse_qualified(crate::api::helpers::format_symbol(&benchmark))
+            else {
                 continue;
             };
             let tracked_bars: Vec<moo_domain::OneMinuteBar> = candles_by_symbol
@@ -550,7 +550,7 @@ impl App {
             .current_model()
             .and_then(|model| model.rows.first().map(|row| row.security.clone()))
             .and_then(|security| {
-                moo_domain::Symbol::parse_qualified(&crate::api::helpers::format_symbol(&security))
+                moo_domain::Symbol::parse_qualified(crate::api::helpers::format_symbol(&security))
                     .ok()
             })
             .and_then(|sym| self.rs_runtime.snapshot(&sym));

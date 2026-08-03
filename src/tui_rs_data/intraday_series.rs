@@ -193,7 +193,7 @@ mod tests {
 
     #[test]
     fn vertical_padding_constants_are_sane() {
-        assert!(VERTICAL_PADDING_FACTOR > 1.0);
-        assert!(MIN_VISIBLE_RANGE > 0.0);
+        const { assert!(VERTICAL_PADDING_FACTOR > 1.0) };
+        const { assert!(MIN_VISIBLE_RANGE > 0.0) };
     }
 }

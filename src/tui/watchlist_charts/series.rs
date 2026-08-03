@@ -75,6 +75,7 @@ impl SeriesView {
 /// - Never sorts the complete watchlist
 /// - Never mutates the source series
 /// - Pure function, no side effects
+///
 /// The renderer-side view of the authoritative intraday series.
 ///
 /// This is the ONLY adapter between the chart-data model and the renderer:

@@ -35,6 +35,7 @@ impl DaemonService {
         connection_generation: u64,
         source: crate::daemon::watchlist_version::WatchlistPublicationSource,
     ) -> Result<crate::daemon::watchlist_version::WatchlistMembershipPublication, MooError> {
+        let group_name = group.as_str().to_owned();
         let mut publication = self.watchlist_membership.lock().await;
         publication
             .commit(
@@ -47,7 +48,17 @@ impl DaemonService {
             .ok_or_else(|| {
                 MooError::UnexpectedResponse("stale or invalid watchlist membership commit".into())
             })?;
-        Ok(publication.clone())
+        let committed = publication.clone();
+        drop(publication);
+        let mut inner = self.inner.lock().await;
+        let snapshot = inner.watchlist_snapshot.clone();
+        super::service_resident_session_cache::mirror_membership(
+            &mut inner,
+            &group_name,
+            &snapshot,
+            committed.version,
+        );
+        Ok(committed)
     }
 
     pub async fn modify_watchlist_foundation(

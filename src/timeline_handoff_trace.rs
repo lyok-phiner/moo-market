@@ -14,6 +14,7 @@ pub(crate) fn refresh_enabled() -> bool {
     std::env::var("MOO_TIMELINE_REFRESH_TRACE").as_deref() == Ok("1")
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn refresh(
     stage: &'static str,
     event_type: &'static str,
@@ -193,6 +194,7 @@ pub(crate) fn correlated_revision(
     );
 }
 
+#[allow(clippy::items_after_test_module)]
 #[cfg(test)]
 mod correlation_tests {
     use super::*;

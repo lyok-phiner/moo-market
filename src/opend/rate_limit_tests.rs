@@ -100,8 +100,10 @@ async fn paced_limiter_first_call_has_no_wait() {
 
 #[tokio::test(start_paused = true)]
 async fn paced_limiter_second_call_waits_expected_spacing() {
-    let mut config = OpendRateLimitConfig::default();
-    config.mode = RateLimitMode::Paced; // paced-mode semantics are preserved
+    let config = OpendRateLimitConfig {
+        mode: RateLimitMode::Paced, // paced-mode semantics are preserved
+        ..Default::default()
+    };
     let manager = OpendRateLimitManager::new(config).unwrap();
     manager
         .wait_for(OpendRateLimitKey::QuoteGetUserSecurityGroup)

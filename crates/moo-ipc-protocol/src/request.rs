@@ -213,4 +213,10 @@ pub enum IpcRequest {
         capabilities: Vec<moo_domain::ProductCapability>,
         known_sequence_fence: Option<u64>,
     },
+    /// S7 capability-gated resident snapshot plus bounded replay request.
+    ResidentManifestSnapshot {
+        request_id: Option<u64>,
+        capabilities: Vec<moo_domain::ProductCapability>,
+        after_sequence: Option<u64>,
+    },
 }

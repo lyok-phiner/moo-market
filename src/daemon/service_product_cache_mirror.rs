@@ -86,9 +86,7 @@ pub(super) fn read_owner_timeline_if_enabled(
     key: &crate::TimelineDatasetKey,
     legacy: Option<&crate::TimelineSnapshot>,
 ) -> Option<crate::TimelineSnapshot> {
-    if std::env::var_os("MOO_PRODUCT_CACHE_READ_OWNER_PILOT").is_none() {
-        return None;
-    }
+    std::env::var_os("MOO_PRODUCT_CACHE_READ_OWNER_PILOT")?;
     let started = Instant::now();
     inner.stats.product_cache_read_owner_attempts += 1;
     let result = match read_owner_selection(&inner.market_data.product_timeline_cache, key, legacy)
@@ -111,6 +109,7 @@ pub(super) fn read_owner_timeline_if_enabled(
     result
 }
 
+#[allow(clippy::large_enum_variant)] // Snapshot is returned only by the disabled R9 pilot.
 #[derive(Debug, PartialEq)]
 pub(super) enum ReadOwnerSelection {
     Hit(crate::TimelineSnapshot),
