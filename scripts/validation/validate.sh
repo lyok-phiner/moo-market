@@ -205,6 +205,7 @@ run_focused() {
     capability_market_data_views) nextest_args=(-p moo-market-data-service --lib -p moo "${nextest_args[@]}") ;;
     capability_timeline) nextest_args=(-p moo-market-data-service --lib -p moo "${nextest_args[@]}") ;;
     capability_warm_bootstrap) nextest_args=(-p moo-daemon-core --lib -p moo "${nextest_args[@]}") ;;
+    capability_industry_market) nextest_args=(-p moo-daemon-core --lib -p moo "${nextest_args[@]}") ;;
     daemon|lifecycle|market_data_service) nextest_args=("${nextest_args[@]}") ;;
   esac
   run_step "cargo nextest run ${nextest_args[*]}" "$(timeout_for 1200)" /tmp/moo-validate-nextest.log cargo nextest run "${nextest_args[@]}"
@@ -410,6 +411,7 @@ mapping = {
     "capability_market_data_views": ["moo-market-data-service", "moo-daemon-core", "moo"],
     "capability_timeline": ["moo-market-data-service", "moo-daemon-core", "moo"],
     "capability_warm_bootstrap": ["moo-daemon-core", "moo"],
+    "capability_industry_market": ["moo-daemon-core", "moo"],
 }
 capability_meta = {
     "capability_subscription": {
@@ -444,6 +446,13 @@ capability_meta = {
         "capability": "WarmBootstrapCapability",
         "handlers": ["handlers_warm_bootstrap.rs (WarmBootstrapPilot)"],
         "excluded": ["watchlist (membership reads via WatchlistCapability injection)", "status (status() via StatusHealthCapability injection)", "industry/breadth", "metrics beyond warm-bootstrap accounting", "timeline/candles (warm-cached views only)"],
+        "units": 4,
+        "relinks": 20,
+    },
+    "capability_industry_market": {
+        "capability": "IndustryMarketCapability",
+        "handlers": ["handlers_us_industry.rs (GetUsIndustryMovers)", "handlers_market_breadth.rs (GetMarketBreadth)"],
+        "excluded": ["market-data views", "watchlist", "subscription", "timeline/candles", "warm bootstrap", "status", "metrics"],
         "units": 4,
         "relinks": 20,
     },

@@ -1,6 +1,6 @@
 use tokio::sync::mpsc;
 
-use crate::daemon::DaemonService;
+use crate::daemon::IndustryMarketCapability;
 use moo::{
     ipc::{IpcMessage, IpcResponse},
     Market, MooError,
@@ -8,7 +8,7 @@ use moo::{
 
 pub(crate) async fn handle_get_market_breadth(
     outbound: &mpsc::Sender<IpcMessage>,
-    service: &DaemonService,
+    industry_market: &dyn IndustryMarketCapability,
     request_id: Option<u64>,
     market: Market,
 ) -> Result<(), MooError> {
@@ -21,7 +21,7 @@ pub(crate) async fn handle_get_market_breadth(
         )));
     }
 
-    match service.get_rise_fall_distribution().await {
+    match industry_market.get_rise_fall_distribution().await {
         Ok(snapshot) => outbound
             .send(IpcMessage::Response(IpcResponse::MarketBreadth {
                 request_id,

@@ -64,3 +64,7 @@ handlers_watchlist.rs,watchlist,watchlist_view
 # WarmBootstrapCapability + WatchlistCapability + StatusHealthCapability via
 # bounded multi-capability injection (membership/status reads come from their
 # owning clusters). IndustryMarketCapability remains the only planned cluster.
+# 000S.27 (final micro migration): industry/market cluster migrated to
+# IndustryMarketCapability (moo-daemon-core). handlers_us_industry.rs +
+# handlers_market_breadth.rs. All 8 capabilities implemented; the workspace
+# full/full-fast checkpoint is a separate subsequent phase.

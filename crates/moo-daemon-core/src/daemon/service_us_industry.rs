@@ -122,3 +122,36 @@ impl DaemonService {
         changes.get(code).copied()
     }
 }
+
+// ===================== 000S.27 IndustryMarketCapability ====================
+// Thin daemon-core adapter: delegates to the existing industry/breadth
+// readers. No market-data-view, watchlist, status, or subscription logic; no
+// cache duplication; no OpenD request side effects.
+
+impl crate::daemon::IndustryMarketCapability for crate::daemon::DaemonService {
+    fn us_industry_movers(
+        &self,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<
+                    Output = Result<moo_domain::UsIndustryDirectionalRankings, moo::MooError>,
+                > + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move { self.us_industry_movers().await })
+    }
+
+    fn get_rise_fall_distribution(
+        &self,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<
+                    Output = Result<moo_domain::MarketBreadthSnapshot, moo::MooError>,
+                > + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move { self.get_rise_fall_distribution().await })
+    }
+}

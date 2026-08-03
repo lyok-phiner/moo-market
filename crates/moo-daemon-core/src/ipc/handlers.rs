@@ -350,11 +350,22 @@ pub async fn handle_request(
             .await
         }
         IpcRequest::GetUsIndustryMovers { request_id } => {
-            handle_get_us_industry_movers(outbound, service, request_id).await
+            handle_get_us_industry_movers(
+                outbound,
+                service as &dyn crate::daemon::IndustryMarketCapability,
+                request_id,
+            )
+            .await
         }
 
         IpcRequest::GetMarketBreadth { request_id, market } => {
-            handle_get_market_breadth(outbound, service, request_id, market).await
+            handle_get_market_breadth(
+                outbound,
+                service as &dyn crate::daemon::IndustryMarketCapability,
+                request_id,
+                market,
+            )
+            .await
         }
         IpcRequest::ProductBootstrapPilot {
             request_id,

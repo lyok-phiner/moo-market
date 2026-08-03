@@ -174,12 +174,16 @@ injected_capabilities = ["WatchlistCapability", "StatusHealthCapability"]
 
 [[capabilities]]
 name = "IndustryMarketCapability"
-status = "planned"
+status = "implemented"
+migration_phase = "000S.27"
+implementation_commit = "af38d0e"
+implemented_date = "2026-08-03"
+evidence_report = "reports/000S.27-INCREMENTAL-CAPABILITY-MIGRATION-INDUSTRY-MARKET_Report.md"
 owner_crate = "moo-daemon-core"
 compile_cluster = "industry_breadth"
 methods = ["us_industry_movers", "get_rise_fall_distribution"]
-contracts = ["UsIndustryDirectionalRankings"]
+contracts = ["UsIndustryDirectionalRankings", "MarketBreadthSnapshot"]
 direct_dependencies = ["moo-domain"]
 reverse_dependency_budget = 2
 relink_budget = 20
-focused_validation_scope = "capability_industry"
+focused_validation_scope = "capability_industry_market"

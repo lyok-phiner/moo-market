@@ -237,3 +237,31 @@ pub trait WarmBootstrapCapability: Send + Sync {
         Box<dyn std::future::Future<Output = Option<moo_domain::CandlesView>> + Send + '_>,
     >;
 }
+
+/// Industry/Market capability (000S.27, final planned cluster): the
+/// industry-movers and market-breadth IPC handlers' compile-cluster need.
+/// Returns registered domain contracts only (UsIndustryDirectionalRankings,
+/// MarketBreadthSnapshot in moo-domain). No watchlist/status/subscription/
+/// market-data-view methods; no god trait.
+pub trait IndustryMarketCapability: Send + Sync {
+    fn us_industry_movers(
+        &self,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<
+                    Output = Result<moo_domain::UsIndustryDirectionalRankings, moo::MooError>,
+                > + Send
+                + '_,
+        >,
+    >;
+    fn get_rise_fall_distribution(
+        &self,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<
+                    Output = Result<moo_domain::MarketBreadthSnapshot, moo::MooError>,
+                > + Send
+                + '_,
+        >,
+    >;
+}

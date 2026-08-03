@@ -1,6 +1,6 @@
 use tokio::sync::mpsc;
 
-use crate::daemon::DaemonService;
+use crate::daemon::IndustryMarketCapability;
 use moo::{
     ipc::{IpcMessage, IpcResponse},
     MooError,
@@ -8,10 +8,10 @@ use moo::{
 
 pub(crate) async fn handle_get_us_industry_movers(
     outbound: &mpsc::Sender<IpcMessage>,
-    service: &DaemonService,
+    industry_market: &dyn IndustryMarketCapability,
     request_id: Option<u64>,
 ) -> Result<(), MooError> {
-    match service.us_industry_movers().await {
+    match industry_market.us_industry_movers().await {
         Ok(result) => outbound
             .send(IpcMessage::Response(
                 IpcResponse::UsIndustryDirectionalRankings { request_id, result },

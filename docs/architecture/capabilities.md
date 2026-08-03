@@ -52,9 +52,14 @@ registry (`docs/architecture/capability_registry.toml`) is authoritative.
   injection; the warm-bootstrap capability absorbs no watchlist/status logic.
   (000S.26)
 
-## Planned
+- **IndustryMarketCapability** (moo-daemon-core): `us_industry_movers`,
+  `get_rise_fall_distribution` — the industry-movers and market-breadth IPC
+  handlers. Registered domain contracts only (UsIndustryDirectionalRankings,
+  MarketBreadthSnapshot). Thin daemon-core adapter. (000S.27)
 
-- IndustryMarketCapability
+All 8 capabilities are implemented. The workspace-wide full/full-fast
+validation checkpoint is a separate phase after the final micro migration; it
+must not be combined with a micro migration.
 
 ## Migration rule
 
