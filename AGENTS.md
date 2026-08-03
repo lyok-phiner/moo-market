@@ -36,6 +36,36 @@ Key paths:
 - `reports/` — required phase completion reports.
 - `tasks/` — phase task specs.
 
+## Daemon Lifecycle Commands (000S.10)
+
+`moo-daemon` is a background service with binary-owned lifecycle commands. The
+daemon process owns OpenD supervision, the MarketDataService, IPC socket,
+resident caches, subscriptions, log lifecycle, graceful shutdown, and PID/lock/
+runtime state. The TUI is connect-only and never starts or stops the daemon.
+
+```bash
+moo-daemon start                 # background service; returns after real IPC readiness
+moo-daemon start --foreground    # foreground debugging
+moo-daemon status                # running / stopped / degraded
+moo-daemon stop                  # graceful shutdown, bounded, verified cleanup
+moo-daemon restart               # graceful stop then readiness-confirmed start
+moo-daemon logs [--tail N] [--follow]
+```
+
+Runtime state lives in `$XDG_RUNTIME_DIR/moo` (fallback `/tmp/moo-$UID`, mode
+0700); logs in `$XDG_STATE_HOME/moo/logs/moo-daemon.log`. Overrides:
+`MOO_DAEMON_RUNTIME_DIR`, `MOO_DAEMON_LOG_PATH`, `MOO_IPC_SOCKET_PATH`,
+`--socket`, `--runtime-dir`, `--log-path`. PID safety verifies process
+identity and start time before any stop/restart action; PID reuse can never
+terminate an unrelated process. Duplicate starts are rejected without unlinking
+an active socket; stale PID/socket state is recovered only after proof. See
+`docs/daemon_lifecycle_commands.md` for the full operator contract, exit codes,
+and failure matrix.
+
+`scripts/start-daemon.sh` and `scripts/stop-daemon.sh` are thin wrappers around
+`moo-daemon start`/`stop`; no shell-owned PID/readiness logic remains.
+`scripts/run-local.sh` is a non-production development convenience only.
+
 ## Agent Workspace and Build Cache Policy
 
 Agents must work directly in this main repository checkout and preserve its existing `target/` directory. Do not create or use linked Git worktrees, temporary repositories, copied repository trees, `CARGO_TARGET_DIR`, or `--target-dir` for ordinary implementation or governed validation.

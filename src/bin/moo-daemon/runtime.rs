@@ -12,6 +12,7 @@ use moo::{
 };
 
 use super::{
+    state::RunState,
     supervisor::run_opend_supervisor,
     support::{init_logging, shutdown_signal},
 };
@@ -58,6 +59,25 @@ impl DaemonStartup {
             runtime_config,
             core_symbols,
         } = self;
+
+        // Diagnostic/test hook: delay startup before binding the IPC socket so
+        // lifecycle timeout and partial-state cleanup paths are deterministic.
+        if let Ok(ms) = std::env::var("MOO_DAEMON_STARTUP_DELAY_MS") {
+            if let Ok(ms) = ms.parse::<u64>() {
+                tokio::time::sleep(Duration::from_millis(ms)).await;
+            }
+        }
+
+        // S10: the daemon process owns lock, PID identity, and startup status.
+        let lifecycle = RunState::acquire(
+            &runtime_config.ipc_socket_path.display().to_string(),
+            &moo::daemon::resolve_log_path().display().to_string(),
+        )?;
+        tracing::info!(
+            pid = lifecycle.identity.pid,
+            runtime_dir = %lifecycle.paths.runtime_dir.display(),
+            "daemon runtime state acquired"
+        );
 
         tracing::info!(
             process_id = std::process::id(),
@@ -207,6 +227,20 @@ impl DaemonStartup {
         );
         let socket_path = runtime_config.ipc_socket_path.clone();
         let mut server_task = tokio::spawn(async move { server.run().await });
+
+        // S10 readiness: mark startup-status ready once the real IPC socket is
+        // probeable, bounded to 10s. This is not a sleep-based readiness.
+        let readiness_handle = lifecycle.handle();
+        let ready_socket = runtime_config.ipc_socket_path.clone();
+        let readiness_task = tokio::spawn(async move {
+            for _ in 0..200 {
+                if tokio::net::UnixStream::connect(&ready_socket).await.is_ok() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            let _ = readiness_handle.mark_ready("connecting");
+        });
         let replay_task = std::env::var("MOO_REPLAY_JSONL").ok().map(|path| {
             let service = Arc::clone(&service);
             tokio::spawn(async move {
@@ -281,8 +315,19 @@ impl DaemonStartup {
         stop_drain_task("Timeline", timeline_unsub_shutdown_tx, timeline_unsub_task).await;
         service.persist_current_subscriptions().await?;
         tracing::info!(status = ?service.status().await, "subscription state persisted");
+        // Diagnostic/test hook: hold shutdown so stop-timeout behavior is
+        // deterministic in tests; normal operation has no delay.
+        if let Ok(ms) = std::env::var("MOO_DAEMON_SHUTDOWN_DELAY_MS") {
+            if let Ok(ms) = ms.parse::<u64>() {
+                tokio::time::sleep(Duration::from_millis(ms)).await;
+            }
+        }
         cleanup_socket_path(&socket_path)?;
         tracing::info!(socket_path = %socket_path.display(), "IPC socket cleaned up");
+        readiness_task.abort();
+        let _ = readiness_task.await;
+        lifecycle.cleanup();
+        tracing::info!("daemon runtime state cleaned up");
         tokio::time::sleep(Duration::from_millis(50)).await;
         tracing::info!("shutdown complete");
         Ok(())

@@ -16,12 +16,28 @@ fn tui_does_not_spawn_or_stop_daemon_in_normal_path() {
 }
 
 #[test]
-fn daemon_scripts_separate_start_readiness_and_explicit_stop_ownership() {
+fn daemon_scripts_delegate_to_the_daemon_cli() {
+    // 000S.10: scripts are thin wrappers; the daemon binary owns the lifecycle.
     let start = fs::read_to_string(root().join("scripts/start-daemon.sh")).unwrap();
     let stop = fs::read_to_string(root().join("scripts/stop-daemon.sh")).unwrap();
-    assert!(start.contains("exec cargo run --bin moo-daemon"));
-    assert!(start.contains("--background"));
-    assert!(start.contains("--probe"));
-    assert!(stop.contains("kill -TERM"));
-    assert!(stop.contains("PID file"));
+    assert!(
+        start.contains("moo-daemon") && start.contains("start"),
+        "start script must delegate"
+    );
+    assert!(
+        !start.contains("kill -TERM"),
+        "no shell-owned shutdown in scripts"
+    );
+    assert!(
+        !start.contains("nohup"),
+        "no shell backgrounding in scripts"
+    );
+    assert!(
+        stop.contains("moo-daemon") && stop.contains("stop"),
+        "stop script must delegate"
+    );
+    assert!(
+        !stop.contains("kill -TERM"),
+        "no duplicate PID logic in scripts"
+    );
 }

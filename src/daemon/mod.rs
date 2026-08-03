@@ -13,6 +13,7 @@ pub(crate) mod rate_limit_state;
 pub(crate) mod request_timeline;
 pub mod runtime_policy;
 mod runtime_policy_time;
+pub mod runtime_state;
 pub mod service;
 mod service_client;
 mod service_helpers;
@@ -47,6 +48,12 @@ pub use lifecycle_socket::{cleanup_socket_path, prepare_socket_path};
 pub use opend_connection::{
     bounded_error, retry_delay, retry_delay_with_jitter, OpenDConnectionState,
     OpenDConnectionStatus, SupervisedOpendClient,
+};
+pub use runtime_state::{
+    ensure_private_dir, now_unix_ms, read_pid_file, resolve_log_path, resolve_runtime_dir,
+    runtime_paths, send_signal, verify_identity, write_file_private, write_pid_file,
+    DaemonIdentity, DaemonLock, DaemonRuntimePaths, IdentityCheck, LockError, DEFAULT_SOCKET_PATH,
+    LOCK_FILE, PID_FILE, STATUS_FILE,
 };
 pub use service::{
     DaemonEvent, DaemonQuoteClient, DaemonService, DaemonWatchlistClient, FeedOwnership,

@@ -1131,9 +1131,13 @@ fn tui_module_ownership_audit_documents_state_render_and_safe_extraction_boundar
 #[test]
 fn daemon_and_tui_composition_roots_remain_separate() {
     let daemon = fs::read_to_string(root().join("src/bin/moo-daemon.rs")).unwrap();
+    let command = fs::read_to_string(root().join("src/bin/moo-daemon/command.rs")).unwrap();
     let tui = fs::read_to_string(root().join("src/bin/moo-tui.rs")).unwrap();
-    assert!(daemon.contains("DaemonStartup::resolve"));
+    // 000S.10: the daemon binary dispatches lifecycle commands; the daemon
+    // runtime (and DaemonStartup resolution) lives in the command module.
+    assert!(command.contains("DaemonStartup::resolve"));
     assert!(!daemon.contains("ratatui"));
+    assert!(!command.contains("ratatui"));
     assert!(tui.contains("TuiIpcClient"));
     assert!(!tui.contains("MooClient"));
 }

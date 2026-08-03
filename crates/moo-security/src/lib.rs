@@ -83,6 +83,22 @@ pub fn redact_sensitive_text(value: &str, max_chars: usize) -> String {
     bounded
 }
 
+/// Atomically create a private file that must not already exist (O_EXCL).
+/// Used for the daemon exclusive lock so a live daemon can never be
+/// overwritten by a second start.
+pub fn create_private_exclusive(path: impl AsRef<Path>) -> io::Result<File> {
+    let path = path.as_ref();
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    set_private_create_mode(&mut options);
+    let file = options.open(path)?;
+    enforce_private_file_permissions(path)?;
+    Ok(file)
+}
+
 pub fn open_private_append(path: impl AsRef<Path>) -> io::Result<File> {
     let path = path.as_ref();
     if let Some(parent) = path.parent() {

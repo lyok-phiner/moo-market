@@ -14,6 +14,9 @@ opend_port = 11111
 
 # IPC socket path for daemon-TUI communication
 ipc_socket_path = "/tmp/moo.sock"
+# Runtime state dir / log path overrides are environment/CLI driven (S10):
+#   MOO_DAEMON_RUNTIME_DIR  (or --runtime-dir)  default $XDG_RUNTIME_DIR/moo or /tmp/moo-$UID
+#   MOO_DAEMON_LOG_PATH     (or --log-path)     default $XDG_STATE_HOME/moo/logs/moo-daemon.log
 # Project-defined custom OpenD group used by membership and mutations.
 # OpenD can enumerate groups but does not identify one project-default group.
 # watchlist_group = "MyCustomGroup"

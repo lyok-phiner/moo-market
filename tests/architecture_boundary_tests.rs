@@ -10,9 +10,14 @@ fn read(path: &str) -> String {
 
 #[test]
 fn binary_is_composition_root_only() {
+    // 000S.10: the binary owns lifecycle command dispatch and delegates the
+    // daemon runtime to command::run_daemon (which resolves DaemonStartup).
     let binary = read("src/bin/moo-daemon.rs");
+    let command = read("src/bin/moo-daemon/command.rs");
     assert!(binary.lines().count() <= 40);
-    assert!(binary.contains("DaemonStartup::resolve()?"));
+    assert!(binary.contains("command::parse"));
+    assert!(binary.contains("command::run_daemon"));
+    assert!(command.contains("DaemonStartup::resolve()?"));
     for forbidden in [
         "DaemonService::",
         "MooClient::connect",
@@ -20,6 +25,7 @@ fn binary_is_composition_root_only() {
         "IpcServer::new",
     ] {
         assert!(!binary.contains(forbidden), "binary contains {forbidden}");
+        assert!(!command.contains(forbidden), "command contains {forbidden}");
     }
 }
 

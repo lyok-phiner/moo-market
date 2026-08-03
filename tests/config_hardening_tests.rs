@@ -185,7 +185,11 @@ fn app_config_is_only_production_config_loader() {
     let lifecycle = fs::read_to_string(root.join("src/daemon/lifecycle_config.rs")).unwrap();
     assert!(!lifecycle.contains("MOO_CORE_SYMBOLS"));
     assert!(!lifecycle.contains("core_symbols:"));
-    assert!(daemon.contains("DaemonStartup::resolve()?"));
+    // 000S.10: the binary is a thin lifecycle dispatcher; DaemonStartup is
+    // resolved by command::run_daemon inside the daemon command module.
+    let command = fs::read_to_string(root.join("src/bin/moo-daemon/command.rs")).unwrap();
+    assert!(command.contains("DaemonStartup::resolve()?"));
+    assert!(!daemon.contains("DaemonStartup::resolve"));
     assert!(runtime.contains("let app_config = load_app_config()?;"));
     assert!(!runtime.contains("MooConfig::from_env()"));
     assert!(runtime.contains("app_config.core_symbols_securities()"));
