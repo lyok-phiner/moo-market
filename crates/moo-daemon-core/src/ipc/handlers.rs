@@ -69,7 +69,12 @@ pub async fn handle_request(
             handle_subscription_request(outbound, service, subscriber_id, interests, request).await
         }
         IpcRequest::GetStatus { request_id } => {
-            handle_get_status(outbound, service, request_id).await
+            handle_get_status(
+                outbound,
+                service as &dyn crate::daemon::StatusHealthCapability,
+                request_id,
+            )
+            .await
         }
         IpcRequest::GetWatchlist { request_id } => {
             handle_get_watchlist(outbound, service, request_id).await

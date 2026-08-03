@@ -89,6 +89,14 @@ pub(super) fn timeline_policy_stats_from_inner(inner: &Inner) -> TimelinePolicyS
     }
 }
 
+impl crate::daemon::StatusHealthCapability for crate::daemon::DaemonService {
+    fn status(
+        &self,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = moo::DaemonStatus> + Send + '_>> {
+        Box::pin(async move { self.status().await })
+    }
+}
+
 impl super::DaemonService {
     pub async fn basic_quote_policy_stats(&self) -> BasicQuotePolicyStats {
         let inner = self.inner.lock().await;

@@ -8,6 +8,10 @@ registry_version = 1
 [[capabilities]]
 name = "ResidentManifestCapability"
 status = "implemented"
+migration_phase = "000S.20"
+implementation_commit = "5f1f5f2"
+implemented_date = "2026-08-03"
+evidence_report = "reports/000S.20-INCREMENTAL-CAPABILITY-MIGRATION-RESIDENT-MANIFEST_Report.md"
 owner_crate = "moo-market-data-service"
 compile_cluster = "resident_manifest"
 methods = ["resident_manifest_snapshot"]
@@ -19,10 +23,14 @@ focused_validation_scope = "capability_manifest"
 
 [[capabilities]]
 name = "StatusHealthCapability"
-status = "planned"
+status = "implemented"
+migration_phase = "000S.21"
+implementation_commit = "531ce35"
+implemented_date = "2026-08-03"
+evidence_report = "reports/000S.21-INCREMENTAL-CAPABILITY-MIGRATION-STATUS-HEALTH_Report.md"
 owner_crate = "moo-daemon-core"
 compile_cluster = "status_health"
-methods = ["status", "opend_status", "record_ipc_request"]
+methods = ["status"]
 contracts = ["DaemonStatus", "OpenDConnectionStatus"]
 direct_dependencies = ["moo-daemon-models"]
 reverse_dependency_budget = 2

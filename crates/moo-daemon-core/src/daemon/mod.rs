@@ -2,6 +2,7 @@ pub(crate) mod cache;
 pub(crate) mod fanout;
 pub mod replay;
 
+pub mod capabilities;
 pub mod kline_cache;
 pub mod lifecycle;
 mod lifecycle_config;
@@ -11,6 +12,7 @@ pub mod persistence;
 pub(crate) mod rate_limit_state;
 pub(crate) mod request_timeline;
 pub mod runtime_policy;
+pub use capabilities::StatusHealthCapability;
 mod runtime_policy_time;
 pub mod runtime_state;
 pub mod service;
