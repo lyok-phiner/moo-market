@@ -1,0 +1,62 @@
+[package]
+name = "moo-daemon-core"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "moo-daemon"
+path = "src/bin/moo-daemon.rs"
+
+[dependencies]
+bytes = "1"
+chrono = { version = "0.4", features = ["serde", "clock"] }
+chrono-tz = "0.10"
+moo = { path = "../.." }
+moo-config-foundation = { path = "../moo-config-foundation" }
+moo-config-persistence = { path = "../moo-config-persistence" }
+moo-daemon-models = { path = "../moo-daemon-models" }
+moo-domain = { path = "../moo-domain" }
+moo-ipc-foundation = { path = "../moo-ipc-foundation" }
+moo-ipc-protocol = { path = "../moo-ipc-protocol" }
+moo-performance = { path = "../moo-performance" }
+moo-persistence-foundation = { path = "../moo-persistence-foundation" }
+moo-rate-limit = { path = "../moo-rate-limit" }
+moo-security = { path = "../moo-security" }
+moo-service-contracts = { path = "../moo-service-contracts" }
+prost = "0.13"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1 = "0.10"
+thiserror = "2"
+tokio = { version = "1", features = ["net", "io-util", "time", "macros", "rt-multi-thread", "sync", "signal"] }
+toml = { version = "0.8", default-features = false, features = ["parse"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt"] }
+
+[[test]]
+name = "daemon_timeline_tests"
+path = "tests/integration/timeline/daemon_timeline_tests.rs"
+
+[[test]]
+name = "timeline_aggregate_ipc_equivalence"
+path = "tests/integration/timeline/timeline_aggregate_ipc_equivalence.rs"
+
+[[test]]
+name = "timeline_architecture_governance"
+path = "tests/integration/timeline/timeline_architecture_governance.rs"
+
+[[test]]
+name = "timeline_baseline_orchestration"
+path = "tests/integration/timeline/timeline_baseline_orchestration.rs"
+
+[[test]]
+name = "timeline_equivalence"
+path = "tests/integration/timeline/timeline_equivalence.rs"
+
+[[test]]
+name = "timeline_plugin_conformance"
+path = "tests/integration/timeline/timeline_plugin_conformance.rs"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["test-util"] }

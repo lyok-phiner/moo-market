@@ -56,7 +56,9 @@ fn recovery_paths_are_explicit_and_preserve_safety_boundaries() {
     ] {
         assert!(registry.contains(&format!("name = \"{recovery}\"")));
     }
-    let supervisor = fs::read_to_string(root().join("src/bin/moo-daemon/supervisor.rs")).unwrap();
+    let supervisor =
+        fs::read_to_string(root().join("crates/moo-daemon-core/src/bin/moo-daemon/supervisor.rs"))
+            .unwrap();
     for marker in [
         "OpenDConnectionState::Connecting",
         "OpenDConnectionState::Backoff",
@@ -72,7 +74,9 @@ fn recovery_paths_are_explicit_and_preserve_safety_boundaries() {
 
 #[test]
 fn shutdown_cleanup_sequence_is_owned_and_bounded() {
-    let runtime = fs::read_to_string(root().join("src/bin/moo-daemon/runtime.rs")).unwrap();
+    let runtime =
+        fs::read_to_string(root().join("crates/moo-daemon-core/src/bin/moo-daemon/runtime.rs"))
+            .unwrap();
     let order = [
         "shutdown started",
         "supervisor_shutdown_tx.send(true)",
@@ -92,7 +96,9 @@ fn shutdown_cleanup_sequence_is_owned_and_bounded() {
         previous = position;
     }
     assert!(runtime.contains("tokio::time::timeout(Duration::from_secs(1)"));
-    let socket = fs::read_to_string(root().join("src/daemon/lifecycle_socket.rs")).unwrap();
+    let socket =
+        fs::read_to_string(root().join("crates/moo-daemon-core/src/daemon/lifecycle_socket.rs"))
+            .unwrap();
     assert!(socket.contains("refusing to delete it"));
 }
 

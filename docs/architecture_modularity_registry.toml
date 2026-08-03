@@ -19,7 +19,7 @@ known_scc_members = []
 external_dependencies = 24
 oversized_production_files = 15
 change = "finalized compatibility facade audit and removed the obsolete daemon stats shim without changing public daemon re-exports"
-rollback = "restore src/daemon/stats.rs and its module declaration as a compatibility-only revert"
+rollback = "restore crates/moo-daemon-core/src/daemon/stats.rs and its module declaration as a compatibility-only revert"
 
 [phase_100_after]
 dependency_edges = 25
@@ -134,7 +134,7 @@ change = "moved the complete IPC request DTO enum into moo-ipc-protocol; the roo
 rollback = "restore IpcRequest to src/ipc/message.rs, remove moo-ipc-protocol/src/request.rs and its re-export, then rerun IPC contract fixtures"
 
 [[completed_modularizations]]
-path = "src/daemon/stats.rs"
+path = "crates/moo-daemon-core/src/daemon/stats.rs"
 owner = "daemon lifecycle maintainers"
 baseline_lines = 1
 facade_lines = 0
@@ -143,7 +143,7 @@ behavior = "obsolete internal-only stats shim removed; DaemonStats remains owned
 rollback = "restore the one-line re-export if an external compatibility consumer requires the historical module path"
 
 [[completed_modularizations]]
-path = "src/ipc/handlers.rs"
+path = "crates/moo-daemon-core/src/ipc/handlers.rs"
 owner = "IPC runtime maintainers"
 baseline_lines = 453
 dispatcher_lines = 251
@@ -172,7 +172,7 @@ risk = "high: request correlation, generation, retry, and live-session behavior"
 disposition = "extract event-family application behind private methods only with live lifecycle regression evidence"
 
 [[oversized_modules]]
-path = "src/daemon/service_watchlist_reorder.rs"
+path = "crates/moo-daemon-core/src/daemon/service_watchlist_reorder.rs"
 owner = "daemon service maintainers"
 responsibility = "watchlist reorder validation, upstream mutation, and result mapping"
 baseline_lines = 454
@@ -190,7 +190,7 @@ risk = "high: process boundary, framing, timeout, and response correlation"
 disposition = "separate connection/framing mechanism from operation facade only with IPC tests"
 
 [[oversized_modules]]
-path = "src/daemon/us_industry_monitor.rs"
+path = "crates/moo-daemon-core/src/daemon/us_industry_monitor.rs"
 owner = "daemon service maintainers"
 responsibility = "US industry monitoring state and update policy"
 baseline_lines = 431
@@ -208,7 +208,7 @@ risk = "medium: public facade and adapter normalization"
 disposition = "extract protocol-family private adapters only when facade remains stable"
 
 [[oversized_modules]]
-path = "src/daemon/lifecycle_config.rs"
+path = "crates/moo-daemon-core/src/daemon/lifecycle_config.rs"
 owner = "configuration maintainers"
 responsibility = "daemon lifecycle environment/config parsing and validation"
 baseline_lines = 406
@@ -217,7 +217,7 @@ risk = "medium: startup configuration compatibility"
 disposition = "extract typed parsers by configuration family without changing defaults or environment semantics"
 
 [[oversized_modules]]
-path = "src/daemon/service_market_data_timeline.rs"
+path = "crates/moo-daemon-core/src/daemon/service_market_data_timeline.rs"
 owner = "daemon service maintainers"
 responsibility = "historical and current timeline writer orchestration"
 baseline_lines = 401
@@ -264,7 +264,7 @@ reason = "pure canonical symbol formatting already existed in the API facade"
 
 [[refactoring_candidates]]
 priority = 2
-module = "src/ipc/handlers.rs"
+module = "crates/moo-daemon-core/src/ipc/handlers.rs"
 benefit = "complete request-family dispatch extraction and reduce adapter fan-in"
 risk = "high"
 rollback = "restore inline match arms without contract changes"
@@ -299,11 +299,11 @@ status = "completed"
 behavior = "dashboard/watchlist display values and group-picker projection moved as cohesive TUI-only page families; tui::model re-export paths, App writer ownership, renderer reads, IPC/domain DTOs, and presentation behavior remain unchanged"
 
 [[completed_modularizations]]
-path = "src/daemon/service_watchlist.rs"
+path = "crates/moo-daemon-core/src/daemon/service_watchlist.rs"
 owner = "daemon service maintainers"
 baseline_lines = 582
 mutation_orchestration_lines = 230
-remote_read_cache_module = "src/daemon/service_watchlist_remote.rs"
+remote_read_cache_module = "crates/moo-daemon-core/src/daemon/service_watchlist_remote.rs"
 remote_read_cache_lines = 368
 status = "completed"
 behavior = "remote group/member discovery, TTL cache coordination, rate-limit single-flight, request timeline, and configured-group resolution moved together; mutation ordering, runtime refresh, persistence ownership, IPC DTOs, and reorder transactions remain unchanged"
@@ -311,13 +311,13 @@ rollback = "remove service_watchlist_remote.rs, unregister it, and restore its m
 
 [[refactoring_candidates]]
 priority = 3
-module = "src/daemon/service_watchlist_reorder.rs"
+module = "crates/moo-daemon-core/src/daemon/service_watchlist_reorder.rs"
 benefit = "isolate pure reorder validation while retaining remote mutation and rollback authority together"
 risk = "high"
 rollback = "restore validation helpers to service_watchlist_reorder.rs"
 
 [[completed_modularizations]]
-path = "src/daemon/lifecycle.rs"
+path = "crates/moo-daemon-core/src/daemon/lifecycle.rs"
 owner = "daemon lifecycle maintainers"
 baseline_lines = 358
 model_module_lines = 108
@@ -326,7 +326,7 @@ behavior = "operational statistics and OpenD connection state models moved to mo
 rollback = "restore lifecycle status/stat definitions and remove moo-daemon-models"
 
 [[completed_modularizations]]
-path = "src/daemon/service_types.rs"
+path = "crates/moo-daemon-core/src/daemon/service_types.rs"
 owner = "daemon service maintainers"
 baseline_lines = 201
 contract_module_lines = 61
@@ -335,7 +335,7 @@ behavior = "watchlist feed ownership and refresh diff contracts moved to moo-ser
 rollback = "restore service ownership/diff definitions and remove moo-service-contracts"
 
 [[completed_modularizations]]
-path = "src/daemon/persistence.rs"
+path = "crates/moo-daemon-core/src/daemon/persistence.rs"
 owner = "persistence maintainers"
 foundation = "moo-persistence-foundation"
 status = "completed"

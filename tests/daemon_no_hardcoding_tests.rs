@@ -19,76 +19,76 @@ fn non_test_part(source: &str) -> &str {
 
 fn service_decomposition_modules() -> &'static [&'static str] {
     &[
-        "src/daemon/service.rs",
-        "src/daemon/service_client.rs",
-        "src/daemon/service_core.rs",
-        "src/daemon/service_drainers.rs",
-        "src/daemon/service_drainers_basic.rs",
-        "src/daemon/service_drainers_kline.rs",
-        "src/daemon/service_drainers_order_book.rs",
-        "src/daemon/service_drainers_ticker.rs",
-        "src/daemon/service_drainers_timeline.rs",
-        "src/daemon/service_fanout.rs",
-        "src/daemon/service_feed_leases.rs",
-        "src/daemon/service_helpers.rs",
-        "src/daemon/service_market_data.rs",
-        "src/daemon/service_market_data_candles.rs",
-        "src/daemon/service_market_data_quote.rs",
-        "src/daemon/service_opend_feeds.rs",
-        "src/daemon/service_persistence.rs",
-        "src/daemon/service_refresh.rs",
-        "src/daemon/service_snapshot.rs",
-        "src/daemon/service_startup.rs",
-        "src/daemon/service_status.rs",
-        "src/daemon/service_subscriptions.rs",
-        "src/daemon/service_types.rs",
-        "src/daemon/service_watchlist.rs",
+        "crates/moo-daemon-core/src/daemon/service.rs",
+        "crates/moo-daemon-core/src/daemon/service_client.rs",
+        "crates/moo-daemon-core/src/daemon/service_core.rs",
+        "crates/moo-daemon-core/src/daemon/service_drainers.rs",
+        "crates/moo-daemon-core/src/daemon/service_drainers_basic.rs",
+        "crates/moo-daemon-core/src/daemon/service_drainers_kline.rs",
+        "crates/moo-daemon-core/src/daemon/service_drainers_order_book.rs",
+        "crates/moo-daemon-core/src/daemon/service_drainers_ticker.rs",
+        "crates/moo-daemon-core/src/daemon/service_drainers_timeline.rs",
+        "crates/moo-daemon-core/src/daemon/service_fanout.rs",
+        "crates/moo-daemon-core/src/daemon/service_feed_leases.rs",
+        "crates/moo-daemon-core/src/daemon/service_helpers.rs",
+        "crates/moo-daemon-core/src/daemon/service_market_data.rs",
+        "crates/moo-daemon-core/src/daemon/service_market_data_candles.rs",
+        "crates/moo-daemon-core/src/daemon/service_market_data_quote.rs",
+        "crates/moo-daemon-core/src/daemon/service_opend_feeds.rs",
+        "crates/moo-daemon-core/src/daemon/service_persistence.rs",
+        "crates/moo-daemon-core/src/daemon/service_refresh.rs",
+        "crates/moo-daemon-core/src/daemon/service_snapshot.rs",
+        "crates/moo-daemon-core/src/daemon/service_startup.rs",
+        "crates/moo-daemon-core/src/daemon/service_status.rs",
+        "crates/moo-daemon-core/src/daemon/service_subscriptions.rs",
+        "crates/moo-daemon-core/src/daemon/service_types.rs",
+        "crates/moo-daemon-core/src/daemon/service_watchlist.rs",
     ]
 }
 
 const DAEMON_PRODUCTION: &[&str] = &[
-    "src/daemon/service.rs",
-    "src/daemon/service_client.rs",
-    "src/daemon/service_core.rs",
-    "src/daemon/service_drainers.rs",
-    "src/daemon/service_drainers_basic.rs",
-    "src/daemon/service_drainers_kline.rs",
-    "src/daemon/service_drainers_order_book.rs",
-    "src/daemon/service_drainers_ticker.rs",
-    "src/daemon/service_drainers_timeline.rs",
-    "src/daemon/service_fanout.rs",
-    "src/daemon/service_feed_leases.rs",
-    "src/daemon/service_helpers.rs",
-    "src/daemon/service_market_data.rs",
-    "src/daemon/service_market_data_candles.rs",
-    "src/daemon/service_market_data_quote.rs",
-    "src/daemon/service_opend_feeds.rs",
-    "src/daemon/service_persistence.rs",
-    "src/daemon/service_refresh.rs",
-    "src/daemon/service_snapshot.rs",
-    "src/daemon/service_startup.rs",
-    "src/daemon/service_status.rs",
-    "src/daemon/service_subscriptions.rs",
-    "src/daemon/service_types.rs",
-    "src/daemon/service_watchlist.rs",
-    "src/daemon/runtime_policy.rs",
-    "src/daemon/runtime_policy_time.rs",
-    "src/daemon/lifecycle.rs",
-    "src/daemon/lifecycle_config.rs",
-    "src/daemon/lifecycle_socket.rs",
-    "src/daemon/fanout.rs",
-    "src/daemon/view.rs",
-    "src/daemon/watchlist.rs",
-    "src/daemon/watchlist_cache.rs",
-    "src/daemon/watchlist_custom_groups.rs",
-    "src/daemon/watchlist_ignore.rs",
-    "src/daemon/watchlist_selection.rs",
-    "src/daemon/watchlist_validation.rs",
-    "src/daemon/subscription_table.rs",
-    "src/daemon/snapshot_cache.rs",
-    "src/daemon/stats.rs",
-    "src/daemon/feed_lease.rs",
-    "src/daemon/persistence.rs",
+    "crates/moo-daemon-core/src/daemon/service.rs",
+    "crates/moo-daemon-core/src/daemon/service_client.rs",
+    "crates/moo-daemon-core/src/daemon/service_core.rs",
+    "crates/moo-daemon-core/src/daemon/service_drainers.rs",
+    "crates/moo-daemon-core/src/daemon/service_drainers_basic.rs",
+    "crates/moo-daemon-core/src/daemon/service_drainers_kline.rs",
+    "crates/moo-daemon-core/src/daemon/service_drainers_order_book.rs",
+    "crates/moo-daemon-core/src/daemon/service_drainers_ticker.rs",
+    "crates/moo-daemon-core/src/daemon/service_drainers_timeline.rs",
+    "crates/moo-daemon-core/src/daemon/service_fanout.rs",
+    "crates/moo-daemon-core/src/daemon/service_feed_leases.rs",
+    "crates/moo-daemon-core/src/daemon/service_helpers.rs",
+    "crates/moo-daemon-core/src/daemon/service_market_data.rs",
+    "crates/moo-daemon-core/src/daemon/service_market_data_candles.rs",
+    "crates/moo-daemon-core/src/daemon/service_market_data_quote.rs",
+    "crates/moo-daemon-core/src/daemon/service_opend_feeds.rs",
+    "crates/moo-daemon-core/src/daemon/service_persistence.rs",
+    "crates/moo-daemon-core/src/daemon/service_refresh.rs",
+    "crates/moo-daemon-core/src/daemon/service_snapshot.rs",
+    "crates/moo-daemon-core/src/daemon/service_startup.rs",
+    "crates/moo-daemon-core/src/daemon/service_status.rs",
+    "crates/moo-daemon-core/src/daemon/service_subscriptions.rs",
+    "crates/moo-daemon-core/src/daemon/service_types.rs",
+    "crates/moo-daemon-core/src/daemon/service_watchlist.rs",
+    "crates/moo-daemon-core/src/daemon/runtime_policy.rs",
+    "crates/moo-daemon-core/src/daemon/runtime_policy_time.rs",
+    "crates/moo-daemon-core/src/daemon/lifecycle.rs",
+    "crates/moo-daemon-core/src/daemon/lifecycle_config.rs",
+    "crates/moo-daemon-core/src/daemon/lifecycle_socket.rs",
+    "crates/moo-daemon-core/src/daemon/fanout.rs",
+    "crates/moo-daemon-core/src/daemon/view.rs",
+    "crates/moo-daemon-core/src/daemon/watchlist.rs",
+    "crates/moo-daemon-core/src/daemon/watchlist_cache.rs",
+    "crates/moo-daemon-core/src/daemon/watchlist_custom_groups.rs",
+    "crates/moo-daemon-core/src/daemon/watchlist_ignore.rs",
+    "crates/moo-daemon-core/src/daemon/watchlist_selection.rs",
+    "crates/moo-daemon-core/src/daemon/watchlist_validation.rs",
+    "crates/moo-daemon-core/src/daemon/subscription_table.rs",
+    "crates/moo-daemon-core/src/daemon/snapshot_cache.rs",
+    "crates/moo-daemon-core/src/daemon/stats.rs",
+    "crates/moo-daemon-core/src/daemon/feed_lease.rs",
+    "crates/moo-daemon-core/src/daemon/persistence.rs",
 ];
 
 #[test]
@@ -151,7 +151,7 @@ fn no_raw_protocol_id_literals_in_daemon_service() {
 
 #[test]
 fn no_connection_literals_in_daemon_service() {
-    let source = read_file("src/daemon/service.rs");
+    let source = read_file("crates/moo-daemon-core/src/daemon/service.rs");
     assert!(!source.contains("\"127.0.0.1\""), "Hardcoded OpenD host");
     assert!(!source.contains("11111"), "Hardcoded OpenD port number");
     assert!(
@@ -182,7 +182,7 @@ fn no_qot_get_kl_in_daemon_service() {
 
 #[test]
 fn service_decomposition_line_count_does_not_regress() {
-    let service = read_file("src/daemon/service.rs");
+    let service = read_file("crates/moo-daemon-core/src/daemon/service.rs");
     let service_line_count = service.lines().count();
     assert!(
         service_line_count <= 400,
@@ -192,12 +192,12 @@ fn service_decomposition_line_count_does_not_regress() {
     for rel in service_decomposition_modules()
         .iter()
         .copied()
-        .filter(|rel| *rel != "src/daemon/service.rs")
+        .filter(|rel| *rel != "crates/moo-daemon-core/src/daemon/service.rs")
     {
         let line_count = read_file(rel).lines().count();
         let cap = match rel {
             // Phase 468A2: rate-limit state + timeline + single-flight added ~247 lines
-            "src/daemon/service_watchlist.rs" => 600,
+            "crates/moo-daemon-core/src/daemon/service_watchlist.rs" => 600,
             _ => 400,
         };
         assert!(
@@ -209,7 +209,7 @@ fn service_decomposition_line_count_does_not_regress() {
 
 #[test]
 fn latest_quote_policy_module_has_no_hidden_history_fallback_tokens() {
-    let source = read_file("src/daemon/service_market_data_quote.rs");
+    let source = read_file("crates/moo-daemon-core/src/daemon/service_market_data_quote.rs");
     for token in [
         "PreviousTradingDayHistory",
         "fallback_time",
@@ -229,8 +229,8 @@ fn latest_quote_policy_module_has_no_hidden_history_fallback_tokens() {
 #[test]
 fn market_data_cache_modules_have_no_hidden_latest_fallback_tokens() {
     for rel in [
-        "src/daemon/service_market_data_candles.rs",
-        "src/daemon/service_snapshot.rs",
+        "crates/moo-daemon-core/src/daemon/service_market_data_candles.rs",
+        "crates/moo-daemon-core/src/daemon/service_snapshot.rs",
     ] {
         let source = read_file(rel);
         for token in [
@@ -251,7 +251,7 @@ fn market_data_cache_modules_have_no_hidden_latest_fallback_tokens() {
 
 #[test]
 fn candle_history_module_uses_explicit_request_history_path() {
-    let source = read_file("src/daemon/service_market_data_candles.rs");
+    let source = read_file("crates/moo-daemon-core/src/daemon/service_market_data_candles.rs");
     assert!(
         source.contains("request_history_kline"),
         "candle/history module must keep explicit RequestHistoryKL fetch path"
@@ -264,7 +264,7 @@ fn candle_history_module_uses_explicit_request_history_path() {
 
 #[test]
 fn candles_view_accepts_passthrough_params() {
-    let source = read_file("src/daemon/service_market_data_candles.rs");
+    let source = read_file("crates/moo-daemon-core/src/daemon/service_market_data_candles.rs");
     assert!(
         source.contains("security: Security"),
         "candles_view must accept Security"
@@ -296,14 +296,14 @@ fn no_gui_files() {
 
 #[test]
 fn no_unbounded_loop_in_daemon_service() {
-    let full = read_file("src/daemon/service.rs");
+    let full = read_file("crates/moo-daemon-core/src/daemon/service.rs");
     let source = non_test_part(&full);
     assert!(!source.contains("loop {"), "Unbounded loop in service.rs");
 }
 
 #[test]
 fn no_raw_timezone_offset_in_daemon_service() {
-    let source = read_file("src/daemon/service.rs");
+    let source = read_file("crates/moo-daemon-core/src/daemon/service.rs");
     // The service should not contain raw timezone offsets like -5 or -4
     // These belong in the runtime_policy module
     assert!(
@@ -315,7 +315,7 @@ fn no_raw_timezone_offset_in_daemon_service() {
 
 #[test]
 fn no_raw_market_hours_in_daemon_service() {
-    let source = read_file("src/daemon/service.rs");
+    let source = read_file("crates/moo-daemon-core/src/daemon/service.rs");
     // Market hours like 09:30 or 16:00 should not appear in service.rs
     assert!(
         !source.contains("09:30"),
@@ -329,7 +329,7 @@ fn no_raw_market_hours_in_daemon_service() {
 
 #[test]
 fn no_us_only_assumption_in_generic_path() {
-    let source = read_file("src/daemon/service.rs");
+    let source = read_file("crates/moo-daemon-core/src/daemon/service.rs");
     // The service must not assume all symbols are US
     assert!(
         !source.contains("symbol.market == Market::Us"),

@@ -102,6 +102,7 @@ fn oversized_module_inventory_is_complete_owned_and_non_growing() {
         .collect();
     let mut actual_set = rust_files(&root().join("src"));
     actual_set.extend(rust_files(&root().join("crates/moo-tui-core/src")));
+    actual_set.extend(rust_files(&root().join("crates/moo-daemon-core/src")));
     let actual: BTreeSet<_> = actual_set
         .into_iter()
         .filter_map(|path| {
@@ -258,8 +259,11 @@ fn duplicate_formatter_is_removed_without_a_common_dumping_module() {
             "dumping module src/tui/{family}"
         );
         assert!(
-            !root().join("src/daemon").join(family).exists(),
-            "dumping module src/daemon/{family}"
+            !root()
+                .join("crates/moo-daemon-core/src/daemon")
+                .join(family)
+                .exists(),
+            "dumping module crates/moo-daemon-core/src/daemon/{family}"
         );
     }
 }

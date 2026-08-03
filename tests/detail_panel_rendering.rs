@@ -21,15 +21,15 @@ fn us(s: &str) -> Security {
 fn status() -> moo::DaemonStatus {
     moo::DaemonStatus {
         opend: Default::default(),
-        stats: moo::daemon::DaemonStats::default(),
+        stats: moo_daemon_core::daemon::DaemonStats::default(),
         subscriber_count: 2,
         subscription_count: 4,
         pending_unsubscribe_count: 0,
-        basic_quote_policy: moo::daemon::BasicQuotePolicyStats::default(),
-        order_book_policy: moo::daemon::OrderBookPolicyStats::default(),
-        ticker_policy: moo::daemon::TickerPolicyStats::default(),
-        kline_policy: moo::daemon::KlinePolicyStats::default(),
-        timeline_policy: moo::daemon::TimelinePolicyStats::default(),
+        basic_quote_policy: moo_daemon_core::daemon::BasicQuotePolicyStats::default(),
+        order_book_policy: moo_daemon_core::daemon::OrderBookPolicyStats::default(),
+        ticker_policy: moo_daemon_core::daemon::TickerPolicyStats::default(),
+        kline_policy: moo_daemon_core::daemon::KlinePolicyStats::default(),
+        timeline_policy: moo_daemon_core::daemon::TimelinePolicyStats::default(),
         startup_feed: moo::StartupFeedStatus::Success(moo::StartupFeedAcquisitionResult {
             total_candidates: 2,
             watchlist_candidates: 2,
@@ -42,7 +42,7 @@ fn status() -> moo::DaemonStatus {
             skipped: 0,
             decisions: vec![],
         }),
-        diagnostics: moo::daemon::DaemonDiagnosticsStatus::default(),
+        diagnostics: moo_daemon_core::daemon::DaemonDiagnosticsStatus::default(),
         last_refresh: moo::RefreshStatus::NotRun,
         rate_limit_status: vec![],
     }

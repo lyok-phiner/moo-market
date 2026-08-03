@@ -108,6 +108,9 @@ fn discovered_constructors_are_covered_by_registry_metadata() {
                 && path != "tests/integration/timeline/daemon_timeline_tests.rs"
                 && path != "tests/integration/timeline/timeline_architecture_governance.rs"
                 && path != "tests/support/repository_metadata.rs"
+                && path != "crates/moo-daemon-core/tests/support/repository_metadata.rs"
+                && !path.starts_with("crates/moo-daemon-core/tests/integration/timeline/")
+                && !path.starts_with("crates/moo-daemon-core/tests/support/")
         })
         .collect();
     assert!(

@@ -113,7 +113,9 @@ fn critical_async_transport_releases_pending_lock_before_network_await() {
     assert!(source.contains("self.pending.lock().await.insert"));
     assert!(source.contains("writer.write_all(&bytes)).await"));
 
-    let supervised = fs::read_to_string(root().join("src/daemon/opend_connection.rs")).unwrap();
+    let supervised =
+        fs::read_to_string(root().join("crates/moo-daemon-core/src/daemon/opend_connection.rs"))
+            .unwrap();
     assert!(!supervised.contains("let current = self.current.read().await;\n        client."));
 }
 
@@ -130,6 +132,8 @@ fn spawned_runtime_work_has_named_owner_or_shutdown_path() {
     assert!(live.contains("self.stop.store(true"));
     assert!(live.contains("handle.join()"));
 
-    let supervisor = fs::read_to_string(root().join("src/bin/moo-daemon/supervisor.rs")).unwrap();
+    let supervisor =
+        fs::read_to_string(root().join("crates/moo-daemon-core/src/bin/moo-daemon/supervisor.rs"))
+            .unwrap();
     assert!(supervisor.contains("shutdown.changed()"));
 }

@@ -15,6 +15,7 @@ crossterm = "0.28"
 image = { version = "0.25", default-features = false }
 moo = { path = "../.." }
 moo-domain = { path = "../moo-domain" }
+moo-daemon-models = { path = "../moo-daemon-models" }
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
 ratatui-core = "0.1"
 ratatui-image = { version = "=11.0.6", default-features = false, features = ["crossterm", "image-defaults"] }

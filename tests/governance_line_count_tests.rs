@@ -12,9 +12,18 @@ const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[
     // IPC wire facade cap is governed at 500 in the modularity registry;
     // additive, capability-gated Product pilot envelopes remain owned here.
     ("src/ipc/message.rs", 500),
-    ("src/daemon/service_watchlist.rs", 600), // Phase 468A2: rate-limit state
-    ("src/daemon/service_watchlist_reorder.rs", 454),
-    ("src/daemon/us_industry_monitor.rs", 438),
+    (
+        "crates/moo-daemon-core/src/daemon/service_watchlist.rs",
+        600,
+    ), // Phase 468A2: rate-limit state
+    (
+        "crates/moo-daemon-core/src/daemon/service_watchlist_reorder.rs",
+        454,
+    ),
+    (
+        "crates/moo-daemon-core/src/daemon/us_industry_monitor.rs",
+        438,
+    ),
     ("crates/moo-tui-core/src/tui/ipc.rs", 470), // 000P.1 K_1M reconstruction IPC
     ("crates/moo-tui-core/src/tui/app.rs", 1130), // hydration re-anchor + 000P.5 group sanitizer/cache
     ("crates/moo-tui-core/src/tui/ipc_live.rs", 650),
@@ -32,7 +41,10 @@ const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[
         "crates/moo-tui-core/src/tui/watchlist_charts/pixel_renderer.rs",
         680,
     ), // Kitty chart transport + RS pixel raster tests (000O.7)
-    ("src/daemon/service_market_data_timeline.rs", 470), // timeline writer orchestration
+    (
+        "crates/moo-daemon-core/src/daemon/service_market_data_timeline.rs",
+        470,
+    ), // timeline writer orchestration
     ("src/api/types.rs", 450),
     ("src/runtime_health.rs", 340),
     ("crates/moo-tui-core/src/bin/moo-tui.rs", 450),

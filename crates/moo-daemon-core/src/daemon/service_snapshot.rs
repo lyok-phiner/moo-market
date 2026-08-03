@@ -1,0 +1,36 @@
+use crate::daemon::snapshot_query::{fetch_misses, split_cache_hits};
+use moo::{
+    api::{BasicQuote, GetSnapshotResult, Security},
+    MooError,
+};
+
+use super::DaemonService;
+
+impl DaemonService {
+    pub async fn snapshot(&self, security: &Security) -> Option<BasicQuote> {
+        self.inner.lock().await.snapshots.get(security).cloned()
+    }
+
+    pub async fn update_snapshot(&self, quote: BasicQuote) {
+        let mut inner = self.inner.lock().await;
+        inner.snapshots.update(quote.clone());
+        super::service_resident_session_cache::mirror_quote(&mut inner, &quote);
+    }
+
+    pub async fn get_snapshot(
+        &self,
+        securities: Vec<Security>,
+    ) -> Result<Vec<GetSnapshotResult>, MooError> {
+        let (mut results, misses) = {
+            let inner = self.inner.lock().await;
+            split_cache_hits(&inner.snapshots, securities)
+        };
+
+        if !misses.is_empty() {
+            self.inner.lock().await.stats.opend_get_basic_quote_requests += 1;
+            results.extend(fetch_misses(self.client.as_ref(), misses).await?);
+        }
+
+        Ok(results)
+    }
+}

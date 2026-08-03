@@ -1,10 +1,10 @@
 use moo::{
-    daemon::{
-        BasicQuotePolicyStats, DaemonDiagnosticsStatus, DaemonStats, KlinePolicyStats,
-        OrderBookPolicyStats, TickerPolicyStats, TimelinePolicyStats,
-    },
     DaemonStatus, MarketDataView, MarketDataViewEntry, RefreshStatus, StartupFeedStatus,
     WatchlistMarketDataView, WatchlistMarketDataViewDiagnostics, WatchlistMarketDataViewSource,
+};
+use moo_daemon_models::{
+    BasicQuotePolicyStats, DaemonDiagnosticsStatus, DaemonStats, KlinePolicyStats,
+    OrderBookPolicyStats, TickerPolicyStats, TimelinePolicyStats,
 };
 
 pub(super) fn sample_status() -> DaemonStatus {

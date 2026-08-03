@@ -5,4 +5,4 @@ set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$root"
-exec cargo run --bin moo-daemon -- stop "$@"
+exec cargo run -p moo-daemon-core --bin moo-daemon -- stop "$@"

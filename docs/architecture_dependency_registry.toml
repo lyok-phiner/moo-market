@@ -206,7 +206,7 @@ forbidden_dependencies = ["daemon", "ipc", "tui", "ratatui", "crossterm"]
 
 [[modules]]
 name = "daemon"
-path = "src/daemon/**"
+path = "crates/moo-daemon-core/src/daemon/**"
 layer = "application"
 owner = "daemon service maintainers"
 responsibility = "business authority, leases, caches, lifecycle policy, persistence, and fanout"

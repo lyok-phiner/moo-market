@@ -267,7 +267,8 @@ fn version_policy_and_compatibility_matrix_are_explicit() {
 
 #[test]
 fn event_stream_is_bounded_and_has_declared_backpressure_semantics() {
-    let session = fs::read_to_string(root().join("src/ipc/session.rs")).unwrap();
+    let session =
+        fs::read_to_string(root().join("crates/moo-daemon-core/src/ipc/session.rs")).unwrap();
     assert!(session.contains("mpsc::channel::<IpcMessage>(256)"));
     assert!(session.contains("try_send(IpcMessage::Event"));
     assert!(session.contains("dropping scoped IPC event due to outbound backpressure"));
@@ -315,7 +316,10 @@ fn ipc_boundary_ownership_audit_documents_matrices_risks_and_deferral() {
 #[test]
 fn no_duplicate_ipc_contract_type_names_exist_outside_message_module() {
     let names = ["IpcRequest", "IpcResponse", "IpcEvent", "IpcMessage"];
-    for area in ["src/daemon", "crates/moo-tui-core/src/tui"] {
+    for area in [
+        "crates/moo-daemon-core/src/daemon",
+        "crates/moo-tui-core/src/tui",
+    ] {
         for entry in walkdir(&root().join(area)) {
             let source = fs::read_to_string(&entry).unwrap();
             for name in names {

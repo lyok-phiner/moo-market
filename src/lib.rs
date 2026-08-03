@@ -5,7 +5,6 @@ pub mod audit;
 pub mod bar_aggregator;
 pub mod client;
 pub mod config;
-pub mod daemon;
 pub mod diagnostics;
 pub mod error;
 pub mod etf_manifest;
@@ -18,15 +17,14 @@ pub mod rs_pipeline;
 pub mod rs_store;
 pub mod session_cache_ingestion;
 pub mod session_cache_query;
-pub mod subscription;
 pub mod timeline_handoff_trace;
 pub mod timeline_normalization;
+pub mod transport;
 pub use moo_performance as performance;
 pub mod proto;
 pub mod release;
 pub mod runtime_health;
 pub use moo_security as security;
-pub mod transport;
 
 pub use api::{
     classify_constituents, BasicQuote, BasicQuoteStream, CandleView, CandlesView,
@@ -57,16 +55,13 @@ pub use api::{
     WatchlistSource, WatchlistSymbolView, WatchlistView, WatchlistWarning,
 };
 pub use config::{load_app_config, load_app_config_from, AppConfig, AppConfigOverrides, MooConfig};
-pub use daemon::{
-    cleanup_socket_path, is_opend_rate_limit_error, prepare_socket_path, BasicQuotePolicyStats,
-    BootstrapSource, CustomGroupCache, DaemonEvent, DaemonQuoteClient, DaemonRuntimeConfig,
-    DaemonService, DaemonStatus, DaemonWatchlistClient, KlinePolicyStats, OpenDConnectionState,
-    OpenDConnectionStatus, OrderBookPolicyStats, PersistedSubscription, RefreshStatus,
-    RefreshWatchlistResult, StartupFeedAcquisitionResult, StartupFeedFailure,
-    StartupFeedFailureKind, StartupFeedStatus, SubscriberId, SubscriptionLease, TickerPolicyStats,
-    TimelinePolicyStats, WatchlistBootstrapMode, WatchlistGroupSelection,
-};
 pub use error::{ErrorClass, MooError};
+pub use moo_daemon_models::{
+    BasicQuotePolicyStats, DaemonDiagnosticsStatus, DaemonStats, DaemonStatus, KlinePolicyStats,
+    OpenDConnectionState, OpenDConnectionStatus, OrderBookPolicyStats, RefreshStatus,
+    RefreshWatchlistResult, StartupFeedAcquisitionResult, StartupFeedFailure,
+    StartupFeedFailureKind, StartupFeedStatus, TickerPolicyStats, TimelinePolicyStats,
+};
 pub use moo_domain::{
     ProductBootstrapError, ProductBundleEntry, ProductCapability, ProductEnvelope, ProductId,
     ProductKind, ProductLayer, ProductManifest, ProductManifestEntry, ProductQuality,
@@ -83,8 +78,8 @@ impl From<moo_config_foundation::ConfigError> for MooError {
     }
 }
 pub use ipc::{
-    IpcCodec, IpcEvent, IpcMessage, IpcRequest, IpcResponse, IpcServer, IpcServerConfig, IpcStage,
-    IpcTransportError, JsonIpcCodec,
+    IpcCodec, IpcEvent, IpcMessage, IpcRequest, IpcResponse, IpcStage, IpcTransportError,
+    JsonIpcCodec,
 };
 pub use opend::{
     InitConnectInfo, OpendRateLimitConfig, OpendRateLimitKey, OpendRateLimitManager,

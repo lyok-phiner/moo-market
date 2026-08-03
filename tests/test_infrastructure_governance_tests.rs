@@ -144,7 +144,9 @@ fn tests_do_not_reference_artifacts_or_phase_named_fixture_paths() {
 
 #[test]
 fn production_tests_do_not_open_bare_relative_fixture_files() {
-    let source = fs::read_to_string(root().join("src/daemon/rate_limit_state.rs")).unwrap();
+    let source =
+        fs::read_to_string(root().join("crates/moo-daemon-core/src/daemon/rate_limit_state.rs"))
+            .unwrap();
     assert!(!source.contains("Path::new(\"artifacts/"));
     assert!(source.contains("pub(crate) use moo_rate_limit::*"));
 }
@@ -258,10 +260,12 @@ fn fixture_registry_entries_declare_required_metadata() {
 #[test]
 fn daemon_tests_growth_guard_requires_dedicated_domain_files() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let path = root.join("tests/daemon_tests.rs");
+    let path = root.join("crates/moo-daemon-core/tests/daemon_tests.rs");
     let lines = fs::read_to_string(&path).unwrap().lines().count();
+    // 000S.14: the file moved to crates/moo-daemon-core/tests/; the cap tracks
+    // the post-move line count (imports expanded during the extraction).
     assert!(
-        lines <= 8490,
+        lines <= 8566,
         "Do not add tests to daemon_tests.rs; create a dedicated test file. Current lines: {lines}"
     );
 }

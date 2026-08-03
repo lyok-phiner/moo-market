@@ -243,7 +243,7 @@ pub struct App {
     group_refresh_generation: u64,
     group_refresh_in_flight: bool,
     group_refresh_last_attempt: Option<Instant>,
-    daemon_status: Option<moo::daemon::DaemonStatus>,
+    daemon_status: Option<moo_daemon_models::DaemonStatus>,
     live_session_generation: u64,
     #[allow(dead_code)]
     pub(crate) last_live_ingest_timestamp_ms: Option<u128>,

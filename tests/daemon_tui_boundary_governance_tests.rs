@@ -58,7 +58,7 @@ fn tui_production_has_no_opend_transport_or_protocol_dependency() {
 
 #[test]
 fn daemon_production_has_no_tui_renderer_or_terminal_dependency() {
-    for path in production_rs_files(&root().join("src/daemon")) {
+    for path in production_rs_files(&root().join("crates/moo-daemon-core/src/daemon")) {
         if path.file_name().and_then(|value| value.to_str()) == Some("rate_limit_state.rs") {
             // Existing inline integration fixture imports benchmark config mapping
             // under cfg(test); production code remains independent of TUI/rendering.
@@ -135,20 +135,25 @@ fn renderers_cannot_access_ipc_transport_filesystem_or_daemon_internals() {
 
 #[test]
 fn opend_client_connection_is_constructed_only_by_daemon_supervisor() {
+    let mut scanned = production_rs_files(&root().join("src"));
+    scanned.extend(production_rs_files(
+        &root().join("crates/moo-daemon-core/src"),
+    ));
+    scanned.extend(production_rs_files(&root().join("crates/moo-tui-core/src")));
     let mut sites = Vec::new();
-    for path in production_rs_files(&root().join("src")) {
+    for path in scanned {
         let source = fs::read_to_string(&path).unwrap();
         if source.contains("MooClient::connect(") {
             sites.push(path.strip_prefix(root()).unwrap().to_path_buf());
         }
     }
-    assert_eq!(
-        sites,
-        vec![
-            PathBuf::from("src/bin/moo-daemon/supervisor.rs"),
-            PathBuf::from("src/diagnostics/services.rs"),
-        ]
-    );
+    sites.sort();
+    let mut expected = vec![
+        PathBuf::from("crates/moo-daemon-core/src/bin/moo-daemon/supervisor.rs"),
+        PathBuf::from("src/diagnostics/services.rs"),
+    ];
+    expected.sort();
+    assert_eq!(sites, expected);
 }
 
 #[test]
@@ -170,19 +175,23 @@ fn subscription_authority_types_exist_only_in_daemon_layer() {
             );
         }
     }
-    assert!(fs::read_to_string(root().join("src/daemon/feed_lease.rs"))
-        .unwrap()
-        .contains("FeedLeaseTable"));
     assert!(
-        fs::read_to_string(root().join("src/daemon/subscription_table.rs"))
+        fs::read_to_string(root().join("crates/moo-daemon-core/src/daemon/feed_lease.rs"))
             .unwrap()
-            .contains("SubscriptionTable")
+            .contains("FeedLeaseTable")
     );
+    assert!(fs::read_to_string(
+        root().join("crates/moo-daemon-core/src/daemon/subscription_table.rs")
+    )
+    .unwrap()
+    .contains("SubscriptionTable"));
 }
 
 #[test]
 fn tui_ipc_reconnect_cannot_spawn_an_opend_supervisor() {
-    let runtime = fs::read_to_string(root().join("src/bin/moo-daemon/runtime.rs")).unwrap();
+    let runtime =
+        fs::read_to_string(root().join("crates/moo-daemon-core/src/bin/moo-daemon/runtime.rs"))
+            .unwrap();
     assert_eq!(
         runtime
             .matches("tokio::spawn(run_opend_supervisor(")
@@ -1147,8 +1156,11 @@ fn tui_module_ownership_audit_documents_state_render_and_safe_extraction_boundar
 
 #[test]
 fn daemon_and_tui_composition_roots_remain_separate() {
-    let daemon = fs::read_to_string(root().join("src/bin/moo-daemon.rs")).unwrap();
-    let command = fs::read_to_string(root().join("src/bin/moo-daemon/command.rs")).unwrap();
+    let daemon =
+        fs::read_to_string(root().join("crates/moo-daemon-core/src/bin/moo-daemon.rs")).unwrap();
+    let command =
+        fs::read_to_string(root().join("crates/moo-daemon-core/src/bin/moo-daemon/command.rs"))
+            .unwrap();
     let tui = fs::read_to_string(root().join("crates/moo-tui-core/src/bin/moo-tui.rs")).unwrap();
     // 000S.10: the daemon binary dispatches lifecycle commands; the daemon
     // runtime (and DaemonStartup resolution) lives in the command module.

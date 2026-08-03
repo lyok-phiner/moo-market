@@ -1,4 +1,5 @@
-use moo::{DaemonRuntimeConfig, WatchlistGroupName};
+use moo::WatchlistGroupName;
+use moo_daemon_core::daemon::DaemonRuntimeConfig;
 use std::sync::{Mutex, OnceLock};
 
 fn with_watchlist_group_env<T>(value: Option<&str>, test: impl FnOnce() -> T) -> T {

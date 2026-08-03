@@ -43,7 +43,11 @@ fn section<'a>(document: &'a str, heading: &str, next_heading: &str) -> &'a str 
 
 fn public_state_declarations() -> BTreeSet<String> {
     let mut declarations = BTreeSet::new();
-    for area in ["src/daemon", "crates/moo-tui-core/src/tui", "src/ipc"] {
+    for area in [
+        "crates/moo-daemon-core/src/daemon",
+        "crates/moo-tui-core/src/tui",
+        "src/ipc",
+    ] {
         for path in production_rs_files(&root().join(area)) {
             let source = fs::read_to_string(path).unwrap();
             for line in source.lines() {

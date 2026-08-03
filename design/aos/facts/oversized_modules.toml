@@ -24,19 +24,19 @@ owner = "AOS Kernel"
 modernization_status = "governed"
 
 [[modules]]
-path = "src/daemon/lifecycle_config.rs"
+path = "crates/moo-daemon-core/src/daemon/lifecycle_config.rs"
 line_count = 406
 owner = "AOS Kernel"
 modernization_status = "governed"
 
 [[modules]]
-path = "src/daemon/service_watchlist_reorder.rs"
+path = "crates/moo-daemon-core/src/daemon/service_watchlist_reorder.rs"
 line_count = 454
 owner = "AOS Kernel"
 modernization_status = "governed"
 
 [[modules]]
-path = "src/daemon/us_industry_monitor.rs"
+path = "crates/moo-daemon-core/src/daemon/us_industry_monitor.rs"
 line_count = 431
 owner = "AOS Kernel"
 modernization_status = "governed"

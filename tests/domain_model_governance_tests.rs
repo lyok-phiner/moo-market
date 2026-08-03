@@ -172,7 +172,11 @@ fn quote_domain_methods_reject_invalid_percentage_inputs() {
 #[test]
 fn quote_formula_is_not_duplicated_outside_domain_owner() {
     let owner = root().join("src/api/types_quotes.rs");
-    for area in ["src/daemon", "crates/moo-tui-core/src/tui", "src/ipc"] {
+    for area in [
+        "crates/moo-daemon-core/src/daemon",
+        "crates/moo-tui-core/src/tui",
+        "src/ipc",
+    ] {
         for path in rust_files(&root().join(area)) {
             if path == owner {
                 continue;
@@ -195,10 +199,10 @@ fn domain_services_do_not_depend_on_ipc_or_rendering() {
         "src/api/types_quotes.rs",
         "src/api/types_us_industry.rs",
         "src/api/helpers.rs",
-        "src/daemon/runtime_policy.rs",
-        "src/daemon/feed_lease.rs",
-        "src/daemon/service_types.rs",
-        "src/daemon/us_industry_monitor.rs",
+        "crates/moo-daemon-core/src/daemon/runtime_policy.rs",
+        "crates/moo-daemon-core/src/daemon/feed_lease.rs",
+        "crates/moo-daemon-core/src/daemon/service_types.rs",
+        "crates/moo-daemon-core/src/daemon/us_industry_monitor.rs",
     ] {
         let source = fs::read_to_string(root().join(path)).unwrap();
         for forbidden in [

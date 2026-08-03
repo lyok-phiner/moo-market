@@ -17,9 +17,9 @@ use crate::ipc::{
     write_framed_message_typed, IpcCodec, JsonIpcCodec, DEFAULT_MAX_FRAME_LEN,
 };
 use crate::{
-    DaemonStatus, IpcMessage, IpcRequest, IpcResponse, KlinePeriod, MarketDataFeed, Security,
-    WatchlistView,
+    IpcMessage, IpcRequest, IpcResponse, KlinePeriod, MarketDataFeed, Security, WatchlistView,
 };
+use moo_daemon_models::DaemonStatus;
 
 #[path = "client_watchlist.rs"]
 mod client_watchlist;

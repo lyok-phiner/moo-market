@@ -27,7 +27,7 @@ fn spawn_fake_ipc_server(socket_path: &str, ready: Arc<AtomicBool>) -> thread::J
                 request_id: Some(1),
                 status: crate::DaemonStatus {
                     opend: Default::default(),
-                    stats: crate::daemon::DaemonStats::default(),
+                    stats: moo_daemon_models::DaemonStats::default(),
                     subscriber_count: 0,
                     subscription_count: 0,
                     pending_unsubscribe_count: 0,
@@ -36,14 +36,14 @@ fn spawn_fake_ipc_server(socket_path: &str, ready: Arc<AtomicBool>) -> thread::J
                     ticker_policy: crate::TickerPolicyStats::default(),
                     kline_policy: crate::KlinePolicyStats::default(),
                     timeline_policy: crate::TimelinePolicyStats::default(),
-                    startup_feed: crate::daemon::service::StartupFeedStatus::NotRun,
-                    diagnostics: crate::daemon::DaemonDiagnosticsStatus {
+                    startup_feed: moo_daemon_models::StartupFeedStatus::NotRun,
+                    diagnostics: moo_daemon_models::DaemonDiagnosticsStatus {
                         startup_feed_force_fail: false,
                         core_symbols: Vec::new(),
                         watchlist_group_configured: false,
                         ..Default::default()
                     },
-                    last_refresh: crate::daemon::service::RefreshStatus::NotRun,
+                    last_refresh: moo_daemon_models::RefreshStatus::NotRun,
                     rate_limit_status: vec![],
                 },
             });

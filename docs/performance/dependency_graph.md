@@ -111,6 +111,19 @@ Measured fanout (actual Cargo evidence):
   is therefore triggered and staged as the next phase).
 - Warm no-op full-fast: ~54s; workspace nextest 2350 tests, 0 failed.
 
+## 000S.14 outcome (Boundary B implemented)
+
+`moo-daemon-core` was extracted: the daemon service (80 files / 13,141 lines),
+subscription, daemon IPC (server/session/handlers/product_compat/interest_helpers),
+and the `moo-daemon` binary moved into `crates/moo-daemon-core/`. `opend`,
+`transport`, `session_cache_*`, and `diagnostics` remained in root (they are
+dependencies of the root `moo` diagnostics bin; daemon-core depends on root).
+11 daemon test files moved into the crate (240 daemon lib tests + 10 timeline
+tests + lifecycle process tests). Measured: a daemon service edit relinks
+~12-15 root test binaries (was ~168, -92%; target >=70%) and the root lib rlib
+is NOT regenerated. The daemon crate's own recompile (~250s on 4 cores)
+dominates the daemon-edit wall time; the root rlib is unchanged.
+
 ## Proposed boundaries (measured expectation)
 
 ### Boundary A: `moo-tui-core` (Stage 3)

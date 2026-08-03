@@ -12,7 +12,9 @@ fn tracing_subscriber_enables_only_required_runtime_features() {
     assert!(cargo.contains(
         "tracing-subscriber = { version = \"0.3\", default-features = false, features = [\"env-filter\", \"fmt\"] }"
     ));
-    let support = fs::read_to_string(root().join("src/bin/moo-daemon/support.rs")).unwrap();
+    let support =
+        fs::read_to_string(root().join("crates/moo-daemon-core/src/bin/moo-daemon/support.rs"))
+            .unwrap();
     assert!(support.contains("EnvFilter::try_new(log_level)"));
     assert!(support.contains("tracing_subscriber::fmt::layer().with_ansi(false)"));
     assert!(support.contains("MooError::InvalidConfig"));

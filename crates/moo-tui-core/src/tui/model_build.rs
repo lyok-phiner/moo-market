@@ -1,7 +1,5 @@
-use moo::{
-    DaemonStatus, KlinePeriod, MarketDataViewEntry, MarketDataViewError, RefreshStatus,
-    StartupFeedStatus, WatchlistMarketDataView,
-};
+use moo::{KlinePeriod, MarketDataViewEntry, MarketDataViewError, WatchlistMarketDataView};
+use moo_daemon_models::{DaemonStatus, RefreshStatus, StartupFeedStatus};
 
 use super::{
     model_format::{

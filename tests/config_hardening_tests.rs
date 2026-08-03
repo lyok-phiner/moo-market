@@ -177,20 +177,27 @@ fn unknown_config_field_behavior_is_explicit() {
 fn app_config_is_only_production_config_loader() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let app = fs::read_to_string(root.join("src/config/app_config.rs")).unwrap();
-    let daemon = fs::read_to_string(root.join("src/bin/moo-daemon.rs")).unwrap();
-    let runtime = fs::read_to_string(root.join("src/bin/moo-daemon/runtime.rs")).unwrap();
+    let daemon =
+        fs::read_to_string(root.join("crates/moo-daemon-core/src/bin/moo-daemon.rs")).unwrap();
+    let runtime =
+        fs::read_to_string(root.join("crates/moo-daemon-core/src/bin/moo-daemon/runtime.rs"))
+            .unwrap();
 
     assert_eq!(app.matches("toml::from_str").count(), 1);
     assert_eq!(
         app.matches("std::env::var(\"MOO_CORE_SYMBOLS\")").count(),
         1
     );
-    let lifecycle = fs::read_to_string(root.join("src/daemon/lifecycle_config.rs")).unwrap();
+    let lifecycle =
+        fs::read_to_string(root.join("crates/moo-daemon-core/src/daemon/lifecycle_config.rs"))
+            .unwrap();
     assert!(!lifecycle.contains("MOO_CORE_SYMBOLS"));
     assert!(!lifecycle.contains("core_symbols:"));
     // 000S.10: the binary is a thin lifecycle dispatcher; DaemonStartup is
     // resolved by command::run_daemon inside the daemon command module.
-    let command = fs::read_to_string(root.join("src/bin/moo-daemon/command.rs")).unwrap();
+    let command =
+        fs::read_to_string(root.join("crates/moo-daemon-core/src/bin/moo-daemon/command.rs"))
+            .unwrap();
     assert!(command.contains("DaemonStartup::resolve()?"));
     assert!(!daemon.contains("DaemonStartup::resolve"));
     assert!(runtime.contains("let app_config = load_app_config()?;"));

@@ -230,9 +230,9 @@ use crate::{
         WatchlistGroupName, WatchlistGroupsView, WatchlistModifyOp, WatchlistModifyOperation,
         WatchlistSnapshot, WatchlistView,
     },
-    daemon::DaemonStatus,
     TimelineResetRequired, TimelineSnapshot, TimelineStatusUpdate,
 };
+use moo_daemon_models::DaemonStatus;
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[allow(clippy::large_enum_variant)]
 pub enum IpcResponse {
@@ -334,7 +334,7 @@ pub enum IpcResponse {
     RefreshWatchlistAck {
         request_id: Option<u64>,
         snapshot: WatchlistSnapshot,
-        result: crate::daemon::service::RefreshWatchlistResult,
+        result: moo_daemon_models::RefreshWatchlistResult,
     },
     WatchlistModifyAck {
         request_id: Option<u64>,

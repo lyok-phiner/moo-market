@@ -260,7 +260,9 @@ fn startup_diagnostics_include_stage_generation_duration_and_wait_context() {
     assert!(tui.contains("wait_kind"));
     assert!(tui.contains("startup_data_ready"));
 
-    let daemon = fs::read_to_string(root().join("src/bin/moo-daemon/bootstrap.rs")).unwrap();
+    let daemon =
+        fs::read_to_string(root().join("crates/moo-daemon-core/src/bin/moo-daemon/bootstrap.rs"))
+            .unwrap();
     for marker in [
         "bootstrap_step",
         "generation",
@@ -275,15 +277,16 @@ fn startup_diagnostics_include_stage_generation_duration_and_wait_context() {
 #[test]
 fn ipc_diagnostics_propagate_request_and_session_identity() {
     let handlers = [
-        "src/ipc/handlers.rs",
-        "src/ipc/handlers_subscriptions.rs",
-        "src/ipc/handlers_custom_groups.rs",
-        "src/ipc/handlers_watchlist.rs",
+        "crates/moo-daemon-core/src/ipc/handlers.rs",
+        "crates/moo-daemon-core/src/ipc/handlers_subscriptions.rs",
+        "crates/moo-daemon-core/src/ipc/handlers_custom_groups.rs",
+        "crates/moo-daemon-core/src/ipc/handlers_watchlist.rs",
     ]
     .into_iter()
     .map(|path| fs::read_to_string(root().join(path)).unwrap())
     .collect::<String>();
-    let session = fs::read_to_string(root().join("src/ipc/session.rs")).unwrap();
+    let session =
+        fs::read_to_string(root().join("crates/moo-daemon-core/src/ipc/session.rs")).unwrap();
     assert!(handlers.contains("?request_id"));
     assert!(handlers.contains("subscriber_id"));
     assert!(session.contains("?subscriber_id"));
@@ -293,7 +296,9 @@ fn ipc_diagnostics_propagate_request_and_session_identity() {
 
 #[test]
 fn opend_connection_diagnostics_propagate_attempt_and_generation() {
-    let source = fs::read_to_string(root().join("src/bin/moo-daemon/supervisor.rs")).unwrap();
+    let source =
+        fs::read_to_string(root().join("crates/moo-daemon-core/src/bin/moo-daemon/supervisor.rs"))
+            .unwrap();
     for marker in [
         "attempt",
         "generation",

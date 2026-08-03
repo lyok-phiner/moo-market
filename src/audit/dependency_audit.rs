@@ -91,7 +91,7 @@ mod no_reverse_dependencies {
     #[test]
     fn subscription() {
         check_no_app(
-            include_str!("../subscription/subscription_registry.rs"),
+            include_str!("../../crates/moo-daemon-core/src/subscription/subscription_registry.rs"),
             "subscription",
         );
     }

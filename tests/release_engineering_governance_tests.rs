@@ -201,8 +201,11 @@ fn build_script_metadata_is_deterministic_and_source_archive_safe() {
 
 #[test]
 fn release_binary_version_flags_are_wired_without_runtime_dependencies() {
-    let daemon = fs::read_to_string(root().join("src/bin/moo-daemon.rs")).unwrap();
-    let command = fs::read_to_string(root().join("src/bin/moo-daemon/command.rs")).unwrap();
+    let daemon =
+        fs::read_to_string(root().join("crates/moo-daemon-core/src/bin/moo-daemon.rs")).unwrap();
+    let command =
+        fs::read_to_string(root().join("crates/moo-daemon-core/src/bin/moo-daemon/command.rs"))
+            .unwrap();
     let tui = fs::read_to_string(root().join("crates/moo-tui-core/src/bin/moo-tui.rs")).unwrap();
     assert!(daemon.contains("moo::release::version_line(\"moo-daemon\")"));
     assert!(tui.contains("moo::release::version_line(\"moo-tui\")"));

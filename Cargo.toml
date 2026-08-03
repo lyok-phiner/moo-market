@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "crates/moo-tui-core", "crates/moo-security", "crates/moo-performance", "crates/moo-config-foundation", "crates/moo-domain", "crates/moo-rate-limit", "crates/moo-ipc-foundation", "crates/moo-ipc-protocol", "crates/moo-persistence-foundation", "crates/moo-config-persistence", "crates/moo-daemon-models", "crates/moo-service-contracts"]
+members = [".", "crates/moo-tui-core", "crates/moo-daemon-core", "crates/moo-security", "crates/moo-performance", "crates/moo-config-foundation", "crates/moo-domain", "crates/moo-rate-limit", "crates/moo-ipc-foundation", "crates/moo-ipc-protocol", "crates/moo-persistence-foundation", "crates/moo-config-persistence", "crates/moo-daemon-models", "crates/moo-service-contracts"]
 
 [package]
 name = "moo"
@@ -14,38 +14,6 @@ path = "src/bin/moo.rs"
 # Explicitly declared integration-test targets that live in nested
 # directories (Cargo only auto-discovers top-level tests/*.rs). Target
 # names are preserved so governance references by test name remain valid.
-[[test]]
-name = "daemon_timeline_tests"
-path = "tests/integration/timeline/daemon_timeline_tests.rs"
-
-[[test]]
-name = "timeline_aggregate_ipc_equivalence"
-path = "tests/integration/timeline/timeline_aggregate_ipc_equivalence.rs"
-
-[[test]]
-name = "timeline_architecture_governance"
-path = "tests/integration/timeline/timeline_architecture_governance.rs"
-
-[[test]]
-name = "timeline_baseline_orchestration"
-path = "tests/integration/timeline/timeline_baseline_orchestration.rs"
-
-[[test]]
-name = "timeline_equivalence"
-path = "tests/integration/timeline/timeline_equivalence.rs"
-
-[[test]]
-name = "timeline_plugin_conformance"
-path = "tests/integration/timeline/timeline_plugin_conformance.rs"
-
-[[test]]
-name = "intraday_chart_correctness_002"
-path = "tests/regression/intraday/intraday_chart_correctness_002.rs"
-
-[[test]]
-name = "intraday_placement_001"
-path = "tests/regression/intraday/intraday_placement_001.rs"
-
 [dependencies]
 bytes = "1"
 prost = "0.13"
@@ -80,6 +48,7 @@ moo-service-contracts = { path = "crates/moo-service-contracts" }
 tokio = { version = "1", features = ["test-util"] }
 tempfile = "3"
 moo-tui-core = { path = "crates/moo-tui-core" }
+moo-daemon-core = { path = "crates/moo-daemon-core" }
 
 # Validation artifacts do not need full debug information. Keeping test/dev
 # artifacts small reduces cold link time while preserving assertions and

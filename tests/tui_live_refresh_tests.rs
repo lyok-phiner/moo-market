@@ -14,12 +14,14 @@ use std::{
 use tokio::sync::Mutex;
 
 use moo::{
-    daemon::{DaemonQuoteClient, DaemonWatchlistClient},
-    BasicQuote, BasicQuoteStream, DaemonService, GetBasicQuoteResult, GetCandlesResult,
-    GetMarketSnapshotResult, GetOrderBookResult, GetTickerResult, GetTimelineResult, IpcEvent,
-    KlinePeriod, Market, MarketDataFeed, MooError, Security, SubType, WatchlistGroup,
-    WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
+    BasicQuote, BasicQuoteStream, GetBasicQuoteResult, GetCandlesResult, GetMarketSnapshotResult,
+    GetOrderBookResult, GetTickerResult, GetTimelineResult, IpcEvent, KlinePeriod, Market,
+    MarketDataFeed, MooError, Security, SubType, WatchlistGroup, WatchlistGroupTypeFilter,
+    WatchlistItem, WatchlistModifyOp,
 };
+use moo_daemon_core::daemon::DaemonService;
+
+use moo_daemon_core::daemon::{DaemonQuoteClient, DaemonWatchlistClient};
 
 #[derive(Default)]
 struct FakeQuoteClient {

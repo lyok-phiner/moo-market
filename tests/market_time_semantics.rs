@@ -218,7 +218,7 @@ fn market_breadth_received_at_is_system_time() {
 #[test]
 fn session_reference_uses_market_timezone() {
     // US session uses Eastern Time via utc_to_et_timestamp, never local timezone.
-    let policy = moo::daemon::runtime_policy::MarketSessionPolicy::default();
+    let policy = moo_daemon_core::daemon::runtime_policy::MarketSessionPolicy::default();
 
     // A UTC timestamp during known US trading hours (any weekday 14:00-20:00 UTC
     // which is 9:00-16:00 ET). Use a specific known-good value.
@@ -228,9 +228,9 @@ fn session_reference_uses_market_timezone() {
     assert!(
         matches!(
             decision.state,
-            moo::daemon::runtime_policy::MarketSessionState::Open
-                | moo::daemon::runtime_policy::MarketSessionState::Closed
-                | moo::daemon::runtime_policy::MarketSessionState::Unknown
+            moo_daemon_core::daemon::runtime_policy::MarketSessionState::Open
+                | moo_daemon_core::daemon::runtime_policy::MarketSessionState::Closed
+                | moo_daemon_core::daemon::runtime_policy::MarketSessionState::Unknown
         ),
         "session_for_market produces valid decision for timestamp {now_secs}: {:?}",
         decision
@@ -244,13 +244,13 @@ fn session_reference_uses_market_timezone() {
 
 #[test]
 fn session_reference_uses_et_not_utc() {
-    let policy = moo::daemon::runtime_policy::MarketSessionPolicy::default();
+    let policy = moo_daemon_core::daemon::runtime_policy::MarketSessionPolicy::default();
     // 09:00 UTC = 05:00 ET → before US open
     let now_secs = 1710306000u64;
     let decision = policy.session_for_market("US", now_secs);
     assert_ne!(
         decision.state,
-        moo::daemon::runtime_policy::MarketSessionState::Open,
+        moo_daemon_core::daemon::runtime_policy::MarketSessionState::Open,
         "should be closed at 05:00 ET"
     );
 }
@@ -258,7 +258,7 @@ fn session_reference_uses_et_not_utc() {
 #[test]
 fn utc_to_et_dst_heuristic_applies() {
     // Use the session policy to indirectly verify ET conversion with DST.
-    let policy = moo::daemon::runtime_policy::MarketSessionPolicy::default();
+    let policy = moo_daemon_core::daemon::runtime_policy::MarketSessionPolicy::default();
     // July 2026 (EDT) - midday UTC → morning ET → should be open
     let jul_utc: u64 = 1751538600;
     let jul_decision = policy.session_for_market("US", jul_utc);
@@ -269,16 +269,16 @@ fn utc_to_et_dst_heuristic_applies() {
     assert!(
         matches!(
             jul_decision.state,
-            moo::daemon::runtime_policy::MarketSessionState::Open
-                | moo::daemon::runtime_policy::MarketSessionState::Closed
+            moo_daemon_core::daemon::runtime_policy::MarketSessionState::Open
+                | moo_daemon_core::daemon::runtime_policy::MarketSessionState::Closed
         ),
         "DST-aware ET conversion must produce a valid session decision"
     );
     assert!(
         matches!(
             jan_decision.state,
-            moo::daemon::runtime_policy::MarketSessionState::Open
-                | moo::daemon::runtime_policy::MarketSessionState::Closed
+            moo_daemon_core::daemon::runtime_policy::MarketSessionState::Open
+                | moo_daemon_core::daemon::runtime_policy::MarketSessionState::Closed
         ),
         "DST-aware ET conversion must produce a valid session decision"
     );

@@ -1,8 +1,4 @@
 use moo::{
-    daemon::{
-        BasicQuotePolicyStats, DaemonDiagnosticsStatus, DaemonStats, KlinePolicyStats,
-        OrderBookPolicyStats, TickerPolicyStats, TimelinePolicyStats,
-    },
     BasicQuote, CandlesView, DaemonStatus, FeedDataStatus, GetSnapshotSource, Market,
     MarketDataQuoteDisplay, MarketDataView, MarketDataViewEntry, RefreshStatus, Security,
     StartupFeedAcquisitionResult, StartupFeedStatus, SymbolDisplay, WatchlistGroupSummary,
@@ -10,7 +6,10 @@ use moo::{
     WatchlistLoadStatus, WatchlistMarketDataView, WatchlistMarketDataViewDiagnostics,
     WatchlistMarketDataViewSource, WatchlistSource, WatchlistSymbolView, WatchlistView,
 };
-
+use moo_daemon_models::{
+    BasicQuotePolicyStats, DaemonDiagnosticsStatus, DaemonStats, KlinePolicyStats,
+    OrderBookPolicyStats, TickerPolicyStats, TimelinePolicyStats,
+};
 pub(super) fn sample_status(subscription_count: usize, subscriber_count: usize) -> DaemonStatus {
     DaemonStatus {
         opend: Default::default(),

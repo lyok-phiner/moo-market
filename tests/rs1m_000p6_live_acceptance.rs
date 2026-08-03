@@ -21,9 +21,9 @@ use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use moo::{
     app::runtime::{hydration::candle_to_one_minute_bar, RSPipelineRuntime},
-    daemon::service::DaemonService,
     CandleView, KlinePeriod, Market, MooClient, MooConfig, Security,
 };
+use moo_daemon_core::daemon::service::DaemonService;
 use moo_domain::{MarketDate, SessionId, Symbol};
 
 const TOLERANCE: f64 = 1e-9;

@@ -43,8 +43,14 @@ Key paths:
   TUI-specific RS presentation. It depends on the root `moo` crate for
   service/client APIs and on `moo_domain`; the root `moo` crate does NOT depend
   on it. The `moo-tui` binary lives in `moo-tui-core`.
-- Root `moo` (`src/`) owns daemon/service, IPC, OpenD-facing, config, domain
-  adapters, and composition. It must not gain new TUI modules.
+- `moo-daemon-core` (`crates/moo-daemon-core`) owns daemon service state,
+  MarketDataService, resident session cache integration, OpenD-facing
+  orchestration, feed/interest management, daemon IPC handlers, lifecycle
+  support, and daemon diagnostics. It depends on the root `moo` crate; the
+  root does NOT depend on it; the `moo-daemon` binary lives there.
+- Root `moo` (`src/`) owns shared API/config/client types, the RS pipeline,
+  opend protocol helpers, and composition. It must not gain new TUI or daemon
+  implementation modules.
 - `moo_domain` owns pure domain data and contracts (e.g. `RSIntradaySnapshot`).
 - New TUI tests go under `crates/moo-tui-core`; daemon tests stay in root
   `tests/`; domain tests exercise `moo_domain`; process/end-to-end tests stay

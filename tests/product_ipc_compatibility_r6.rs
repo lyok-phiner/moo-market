@@ -3,14 +3,12 @@
 use std::sync::Mutex;
 
 use moo::{
-    ipc::{
-        product_compat::{
-            build_compatibility_bootstrap, compatibility_metrics, record_negotiation,
-            reset_compatibility_metrics_for_test, ProductCapability,
-        },
-        IpcRequest, IpcResponse,
-    },
+    ipc::{IpcRequest, IpcResponse},
     Market, Security, WatchlistSnapshot,
+};
+use moo_daemon_core::ipc::product_compat::{
+    build_compatibility_bootstrap, compatibility_metrics, record_negotiation,
+    reset_compatibility_metrics_for_test, ProductCapability,
 };
 
 static COMPATIBILITY_METRICS_TEST_LOCK: Mutex<()> = Mutex::new(());

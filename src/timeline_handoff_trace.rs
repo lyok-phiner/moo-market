@@ -349,7 +349,7 @@ pub(crate) fn trace_id(key: &TimelineDatasetKey, generation: u64, revision: Opti
 static TRACE_EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn emit(
+pub fn emit(
     stage: &'static str,
     event_type: &'static str,
     key: &TimelineDatasetKey,

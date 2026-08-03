@@ -135,7 +135,7 @@ fn architecture_guard_subscribe_events_still_exists() {
         "SubscribeEvents must still exist in IPC message types"
     );
     // Check that it's handled in the IPC handlers
-    let ipc_handlers_path = repo_root.join("src/ipc/handlers.rs");
+    let ipc_handlers_path = repo_root.join("crates/moo-daemon-core/src/ipc/handlers.rs");
     let handlers_source = std::fs::read_to_string(&ipc_handlers_path)
         .unwrap_or_else(|e| panic!("failed to read ipc/handlers.rs: {e}"));
     assert!(
@@ -149,7 +149,9 @@ fn architecture_guard_subscribe_events_still_exists() {
 fn architecture_guard_daemon_binary_still_exists() {
     let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     assert!(
-        repo_root.join("src/bin/moo-daemon.rs").exists(),
+        repo_root
+            .join("crates/moo-daemon-core/src/bin/moo-daemon.rs")
+            .exists(),
         "moo-daemon binary must still exist"
     );
 }
@@ -225,8 +227,8 @@ fn architecture_guard_client_does_not_access_opend() {
 #[test]
 fn architecture_guard_daemon_no_gui_patterns() {
     let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let daemon_path = repo_root.join("src/daemon/service.rs");
-    let refresh_path = repo_root.join("src/daemon/service_refresh.rs");
+    let daemon_path = repo_root.join("crates/moo-daemon-core/src/daemon/service.rs");
+    let refresh_path = repo_root.join("crates/moo-daemon-core/src/daemon/service_refresh.rs");
     let source = std::fs::read_to_string(&daemon_path)
         .unwrap_or_else(|e| panic!("failed to read {}: {e}", daemon_path.display()));
     let refresh_src = std::fs::read_to_string(&refresh_path)
@@ -247,8 +249,8 @@ fn domain_types_do_not_require_generated_proto() {
 #[test]
 fn runtime_watchlist_refresh_method_exists() {
     let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let daemon_path = repo_root.join("src/daemon/service.rs");
-    let refresh_path = repo_root.join("src/daemon/service_refresh.rs");
+    let daemon_path = repo_root.join("crates/moo-daemon-core/src/daemon/service.rs");
+    let refresh_path = repo_root.join("crates/moo-daemon-core/src/daemon/service_refresh.rs");
     let source = std::fs::read_to_string(&daemon_path)
         .unwrap_or_else(|e| panic!("failed to read {}: {e}", daemon_path.display()));
     let refresh_src = std::fs::read_to_string(&refresh_path)
@@ -274,9 +276,10 @@ fn runtime_watchlist_refresh_method_exists() {
         "refresh_watchlist_and_subscribe method must still exist for test compatibility"
     );
     // Ensure custom group mutation handlers don't use it.
-    let watchlist_source =
-        std::fs::read_to_string(repo_root.join("src/daemon/service_watchlist.rs"))
-            .unwrap_or_else(|e| panic!("failed to read service_watchlist.rs: {e}"));
+    let watchlist_source = std::fs::read_to_string(
+        repo_root.join("crates/moo-daemon-core/src/daemon/service_watchlist.rs"),
+    )
+    .unwrap_or_else(|e| panic!("failed to read service_watchlist.rs: {e}"));
     assert!(
         watchlist_source
             .lines()
@@ -294,7 +297,7 @@ fn runtime_watchlist_refresh_method_exists() {
 #[test]
 fn market_data_view_does_not_call_subscription_or_refresh() {
     let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let daemon_path = repo_root.join("src/daemon/service_market_data.rs");
+    let daemon_path = repo_root.join("crates/moo-daemon-core/src/daemon/service_market_data.rs");
     if daemon_path.exists() {
         let source = std::fs::read_to_string(&daemon_path)
             .unwrap_or_else(|e| panic!("failed to read {}: {e}", daemon_path.display()));
@@ -336,8 +339,9 @@ fn market_data_view_does_not_call_subscription_or_refresh() {
 #[test]
 fn market_data_view_does_not_use_history_as_latest_quote_fallback() {
     let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let daemon_path = repo_root.join("src/daemon/service_market_data.rs");
-    let quote_path = repo_root.join("src/daemon/service_market_data_quote.rs");
+    let daemon_path = repo_root.join("crates/moo-daemon-core/src/daemon/service_market_data.rs");
+    let quote_path =
+        repo_root.join("crates/moo-daemon-core/src/daemon/service_market_data_quote.rs");
     let source = std::fs::read_to_string(&daemon_path)
         .unwrap_or_else(|e| panic!("failed to read {}: {e}", daemon_path.display()));
     let quote_source = std::fs::read_to_string(&quote_path)
@@ -385,7 +389,7 @@ fn official_market_data_flow_doc_exists_and_prohibits_hidden_fallback() {
 #[test]
 fn watchlist_market_data_view_does_not_call_subscription_or_refresh() {
     let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let daemon_path = repo_root.join("src/daemon/service_watchlist.rs");
+    let daemon_path = repo_root.join("crates/moo-daemon-core/src/daemon/service_watchlist.rs");
     if daemon_path.exists() {
         let source = std::fs::read_to_string(&daemon_path)
             .unwrap_or_else(|e| panic!("failed to read {}: {e}", daemon_path.display()));
@@ -421,8 +425,10 @@ fn watchlist_market_data_view_does_not_call_subscription_or_refresh() {
 #[test]
 fn remote_group_picker_access_is_daemon_owned_and_subscription_free() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let daemon = std::fs::read_to_string(root.join("src/daemon/service_watchlist_groups.rs"))
-        .expect("daemon group service");
+    let daemon = std::fs::read_to_string(
+        root.join("crates/moo-daemon-core/src/daemon/service_watchlist_groups.rs"),
+    )
+    .expect("daemon group service");
     assert!(daemon.contains("get_remote_custom_watchlist_groups"));
     assert!(daemon.contains("get_exact_custom_watchlist_securities"));
     for forbidden in ["EnsureSymbolFeeds", "Qot_Sub", "modify_user_security"] {

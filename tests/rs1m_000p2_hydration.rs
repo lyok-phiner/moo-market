@@ -23,12 +23,13 @@ use std::{
 };
 
 use moo::{
-    daemon::{service::DaemonService, DaemonWatchlistClient},
-    BasicQuoteStream, CandleView, DaemonQuoteClient, GetBasicQuoteResult, GetCandlesResult,
-    GetMarketSnapshotResult, GetOrderBookResult, GetTickerResult, GetTimelineResult, KlinePeriod,
-    Market, MooError, Security, SubType, WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem,
-    WatchlistModifyOp,
+    BasicQuoteStream, CandleView, GetBasicQuoteResult, GetCandlesResult, GetMarketSnapshotResult,
+    GetOrderBookResult, GetTickerResult, GetTimelineResult, KlinePeriod, Market, MooError,
+    Security, SubType, WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
 };
+use moo_daemon_core::daemon::DaemonQuoteClient;
+
+use moo_daemon_core::daemon::{service::DaemonService, DaemonWatchlistClient};
 
 #[derive(Default)]
 struct FakeQuoteClient {
@@ -258,7 +259,7 @@ async fn stale_cached_candles_trigger_refetch() {
     // The refetch returns current-session candles.
     let today = format!(
         "{} 10:00:00",
-        moo::daemon::runtime_policy::today_date_string()
+        moo_daemon_core::daemon::runtime_policy::today_date_string()
     );
     *fake.history_kline_candles.lock().unwrap() = vec![candle(&today)];
 
@@ -289,7 +290,7 @@ async fn fresh_cached_candles_are_not_refetched() {
     ));
     let today = format!(
         "{} 10:00:00",
-        moo::daemon::runtime_policy::today_date_string()
+        moo_daemon_core::daemon::runtime_policy::today_date_string()
     );
     let fresh = GetCandlesResult {
         security: us_aapl(),
@@ -319,7 +320,7 @@ async fn min1_history_request_uses_last_trading_day_session_range() {
     let fake = Arc::new(FakeQuoteClient {
         history_kline_candles: StdMutex::new(vec![candle(&format!(
             "{} 10:00:00",
-            moo::daemon::runtime_policy::today_date_string()
+            moo_daemon_core::daemon::runtime_policy::today_date_string()
         ))]),
         ..Default::default()
     });
@@ -345,7 +346,7 @@ async fn min1_history_request_uses_last_trading_day_session_range() {
     );
     // The begin date must be recent (last trading day), not a year back.
     let begin_date = &begin[..10];
-    let today = moo::daemon::runtime_policy::today_date_string();
+    let today = moo_daemon_core::daemon::runtime_policy::today_date_string();
     let days_apart = (begin_date.as_bytes()[..10] != today.as_bytes()[..10]) as u32;
     assert!(
         days_apart <= 3,
@@ -362,7 +363,7 @@ async fn min1_history_request_starts_on_a_weekday() {
     let fake = Arc::new(FakeQuoteClient {
         history_kline_candles: StdMutex::new(vec![candle(&format!(
             "{} 10:00:00",
-            moo::daemon::runtime_policy::today_date_string()
+            moo_daemon_core::daemon::runtime_policy::today_date_string()
         ))]),
         ..Default::default()
     });
@@ -396,7 +397,7 @@ async fn min1_history_request_starts_on_a_weekday() {
         "Min1 candidate scan must start on a trading weekday, got {begin_date}"
     );
     let today = chrono::NaiveDate::parse_from_str(
-        &moo::daemon::runtime_policy::today_date_string(),
+        &moo_daemon_core::daemon::runtime_policy::today_date_string(),
         "%Y-%m-%d",
     )
     .expect("today");

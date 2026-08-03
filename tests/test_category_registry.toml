@@ -32,16 +32,8 @@ path = "tests/config_tests.rs"
 category = "Integration"
 
 [[targets]]
-path = "tests/daemon_lifecycle_tests.rs"
-category = "Integration"
-
-[[targets]]
 path = "tests/daemon_no_hardcoding_tests.rs"
 category = "Architecture"
-
-[[targets]]
-path = "tests/daemon_tests.rs"
-category = "Integration"
 
 [[targets]]
 path = "tests/daemon_tui_boundary_governance_tests.rs"
@@ -74,10 +66,6 @@ category = "Boundary"
 [[targets]]
 path = "tests/opend_protocol_mapping_tests.rs"
 category = "Governance"
-
-[[targets]]
-path = "tests/opend_reconnect_tests.rs"
-category = "Integration"
 
 [[targets]]
 path = "tests/phase328_watchlist_api_foundation_tests.rs"
@@ -281,10 +269,6 @@ category = "Unit"
 
 [[targets]]
 path = "tests/rs1m_000o10_closure.rs"
-
-[[targets]]
-path = "tests/rs1m_000o10_daemon_subscription.rs"
-category = "Unit"
 
 [[targets]]
 path = "tests/rs1m_000p1_reconstruction.rs"
@@ -505,21 +489,6 @@ category = "Integration"
 path = "tests/repository_metadata.rs"
 category = "Integration"
 [[targets]]
-path = "tests/integration/timeline/timeline_aggregate_ipc_equivalence.rs"
-category = "Integration"
-[[targets]]
-path = "tests/integration/timeline/timeline_architecture_governance.rs"
-category = "Integration"
-[[targets]]
-path = "tests/integration/timeline/timeline_baseline_orchestration.rs"
-category = "Integration"
-[[targets]]
-path = "tests/integration/timeline/timeline_equivalence.rs"
-category = "Integration"
-[[targets]]
-path = "tests/integration/timeline/timeline_plugin_conformance.rs"
-category = "Integration"
-[[targets]]
 path = "tests/unified_assurance.rs"
 category = "Integration"
 [[targets]]
@@ -539,9 +508,6 @@ path = "tests/unified_registry.rs"
 category = "Integration"
 [[targets]]
 path = "tests/unified_services.rs"
-category = "Integration"
-[[targets]]
-path = "tests/integration/timeline/daemon_timeline_tests.rs"
 category = "Integration"
 [[targets]]
 path = "tests/regression/intraday/intraday_placement_001.rs"
@@ -607,10 +573,6 @@ category = "Integration"
 [[targets]]
 path = "tests/validation_pipeline_s9.rs"
 category = "Governance"
-
-[[targets]]
-path = "tests/daemon_lifecycle_command_s10.rs"
-category = "Integration"
 
 [[targets]]
 path = "tests/validation_pipeline_s11.rs"

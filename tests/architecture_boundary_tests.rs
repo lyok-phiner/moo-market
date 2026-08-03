@@ -12,8 +12,8 @@ fn read(path: &str) -> String {
 fn binary_is_composition_root_only() {
     // 000S.10: the binary owns lifecycle command dispatch and delegates the
     // daemon runtime to command::run_daemon (which resolves DaemonStartup).
-    let binary = read("src/bin/moo-daemon.rs");
-    let command = read("src/bin/moo-daemon/command.rs");
+    let binary = read("crates/moo-daemon-core/src/bin/moo-daemon.rs");
+    let command = read("crates/moo-daemon-core/src/bin/moo-daemon/command.rs");
     assert!(binary.lines().count() <= 40);
     assert!(binary.contains("command::parse"));
     assert!(binary.contains("command::run_daemon"));
@@ -32,9 +32,9 @@ fn binary_is_composition_root_only() {
 #[test]
 fn config_parsing_stays_in_config_module() {
     let production = [
-        "src/bin/moo-daemon.rs",
-        "src/bin/moo-daemon/runtime.rs",
-        "src/daemon/lifecycle_config.rs",
+        "crates/moo-daemon-core/src/bin/moo-daemon.rs",
+        "crates/moo-daemon-core/src/bin/moo-daemon/runtime.rs",
+        "crates/moo-daemon-core/src/daemon/lifecycle_config.rs",
     ];
     for path in production {
         let source = read(path);
@@ -90,8 +90,8 @@ fn renderers_do_not_perform_ipc_or_state_mutation() {
 #[test]
 fn core_symbols_have_single_configuration_authority() {
     let config = read("src/config/app_config.rs");
-    let daemon_mod = read("src/daemon/mod.rs");
-    let lifecycle = read("src/daemon/lifecycle_config.rs");
+    let daemon_mod = read("crates/moo-daemon-core/src/daemon/mod.rs");
+    let lifecycle = read("crates/moo-daemon-core/src/daemon/lifecycle_config.rs");
     assert_eq!(config.matches("pub const DEFAULT_CORE_SYMBOLS").count(), 1);
     assert!(!daemon_mod.contains("core_symbols"));
     assert!(!lifecycle.contains("MOO_CORE_SYMBOLS"));
@@ -99,7 +99,7 @@ fn core_symbols_have_single_configuration_authority() {
 
 #[test]
 fn quote_cache_reads_do_not_acquire_feed_leases() {
-    let cache = read("src/daemon/service_snapshot.rs");
+    let cache = read("crates/moo-daemon-core/src/daemon/service_snapshot.rs");
     assert!(!cache.contains("FeedLeaseOwner"));
     assert!(!cache.contains("ensure_symbol_feeds"));
     assert!(!cache.contains("subscribe_basic_quote"));
@@ -107,18 +107,21 @@ fn quote_cache_reads_do_not_acquire_feed_leases() {
 
 #[test]
 fn feed_lease_table_is_single_effective_ownership_authority() {
-    let table = read("src/daemon/feed_lease.rs");
+    let table = read("crates/moo-daemon-core/src/daemon/feed_lease.rs");
     assert!(table.contains("pub struct FeedLeaseTable"));
-    for path in ["src/daemon/service.rs", "src/daemon/service_core.rs"] {
+    for path in [
+        "crates/moo-daemon-core/src/daemon/service.rs",
+        "crates/moo-daemon-core/src/daemon/service_core.rs",
+    ] {
         assert!(!read(path).contains("aggregate_counts"), "{path}");
     }
 }
 
 #[test]
 fn watchlist_remote_reads_and_mutations_have_separate_daemon_owners() {
-    let remote = read("src/daemon/service_watchlist_remote.rs");
-    let mutations = read("src/daemon/service_watchlist.rs");
-    let reorder = read("src/daemon/service_watchlist_reorder.rs");
+    let remote = read("crates/moo-daemon-core/src/daemon/service_watchlist_remote.rs");
+    let mutations = read("crates/moo-daemon-core/src/daemon/service_watchlist.rs");
+    let reorder = read("crates/moo-daemon-core/src/daemon/service_watchlist_reorder.rs");
 
     for method in [
         "fetch_watchlist_groups_from_opend",
@@ -148,7 +151,7 @@ fn watchlist_remote_reads_and_mutations_have_separate_daemon_owners() {
 
 #[test]
 fn optional_daemon_client_defaults_are_typed_capability_failures() {
-    let source = read("src/daemon/service_client.rs");
+    let source = read("crates/moo-daemon-core/src/daemon/service_client.rs");
     for capability in ["subscription status", "plate security", "plate set"] {
         assert!(
             source.contains(&format!(
@@ -164,8 +167,8 @@ fn optional_daemon_client_defaults_are_typed_capability_failures() {
 
 #[test]
 fn startup_order_is_explicit_and_shutdown_owns_spawned_tasks() {
-    let runtime = read("src/bin/moo-daemon/runtime.rs");
-    let bootstrap_source = read("src/bin/moo-daemon/bootstrap.rs");
+    let runtime = read("crates/moo-daemon-core/src/bin/moo-daemon/runtime.rs");
+    let bootstrap_source = read("crates/moo-daemon-core/src/bin/moo-daemon/bootstrap.rs");
     let router = runtime.find("start_push_routers()").unwrap();
     let ipc = runtime.find("IpcServer::new").unwrap();
     let supervisor = runtime.find("run_opend_supervisor(").unwrap();

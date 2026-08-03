@@ -222,8 +222,10 @@ fn fingerprint_environment_is_stable() {
 
 #[test]
 fn lifecycle_tests_use_prebuilt_binary() {
-    let source =
-        fs::read_to_string(repo_root().join("tests/daemon_lifecycle_command_s10.rs")).unwrap();
+    let source = fs::read_to_string(
+        repo_root().join("crates/moo-daemon-core/tests/daemon_lifecycle_command_s10.rs"),
+    )
+    .unwrap();
     assert!(source.contains("CARGO_BIN_EXE_moo-daemon"));
     assert!(!source.contains("cargo run"), "tests must not invoke cargo");
 }

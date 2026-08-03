@@ -95,8 +95,8 @@ fn no_market_open_gating_in_subscription_planning() {
     // contain the market-open-only SkipAutoSubscribe gate for candidates.
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     for file in [
-        "src/daemon/service_startup.rs",
-        "src/daemon/service_refresh.rs",
+        "crates/moo-daemon-core/src/daemon/service_startup.rs",
+        "crates/moo-daemon-core/src/daemon/service_refresh.rs",
     ] {
         let src = std::fs::read_to_string(root.join(file)).unwrap();
         let prod = src.split("#[cfg(test)]").next().unwrap_or(&src);

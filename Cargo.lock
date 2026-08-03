@@ -1070,6 +1070,7 @@ dependencies = [
  "image",
  "moo-config-foundation",
  "moo-config-persistence",
+ "moo-daemon-core",
  "moo-daemon-models",
  "moo-domain",
  "moo-ipc-foundation",
@@ -1107,6 +1108,37 @@ name = "moo-config-persistence"
 version = "0.1.0"
 dependencies = [
  "moo-persistence-foundation",
+]
+
+[[package]]
+name = "moo-daemon-core"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "chrono",
+ "chrono-tz",
+ "moo",
+ "moo-config-foundation",
+ "moo-config-persistence",
+ "moo-daemon-models",
+ "moo-domain",
+ "moo-ipc-foundation",
+ "moo-ipc-protocol",
+ "moo-performance",
+ "moo-persistence-foundation",
+ "moo-rate-limit",
+ "moo-security",
+ "moo-service-contracts",
+ "prost",
+ "serde",
+ "serde_json",
+ "sha1",
+ "tempfile",
+ "thiserror 2.0.18",
+ "tokio",
+ "toml",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -1184,6 +1216,7 @@ dependencies = [
  "crossterm 0.28.1",
  "image",
  "moo",
+ "moo-daemon-models",
  "moo-domain",
  "ratatui",
  "ratatui-core",

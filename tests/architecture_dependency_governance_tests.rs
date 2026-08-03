@@ -200,7 +200,7 @@ fn tui_daemon_and_infrastructure_dependency_directions_are_enforced() {
             );
         }
     }
-    for path in rust_files(&root().join("src/daemon")) {
+    for path in rust_files(&root().join("crates/moo-daemon-core/src/daemon")) {
         let source = fs::read_to_string(&path).unwrap();
         let production = source.split("#[cfg(test)]").next().unwrap_or(&source);
         for forbidden in ["crate::tui", "moo_tui_core::tui", "ratatui", "crossterm"] {
@@ -245,7 +245,7 @@ fn ipc_contract_is_data_only_and_runtime_is_not_imported_by_daemon() {
             "message contract contains {forbidden}"
         );
     }
-    for path in rust_files(&root().join("src/daemon")) {
+    for path in rust_files(&root().join("crates/moo-daemon-core/src/daemon")) {
         let source = fs::read_to_string(&path).unwrap();
         for forbidden in [
             "ipc::server",

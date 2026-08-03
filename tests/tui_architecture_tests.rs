@@ -69,21 +69,21 @@ fn tui_modules_use_no_opend_imports() {
 fn daemon_runtime_modules_do_not_import_tui() {
     let root = repo_root();
     let paths = [
-        root.join("src/daemon/service.rs"),
-        root.join("src/daemon/lifecycle.rs"),
-        root.join("src/daemon/lifecycle_config.rs"),
-        root.join("src/daemon/lifecycle_socket.rs"),
-        root.join("src/daemon/runtime_policy_time.rs"),
-        root.join("src/daemon/watchlist_cache.rs"),
-        root.join("src/daemon/watchlist_custom_groups.rs"),
-        root.join("src/daemon/watchlist_ignore.rs"),
-        root.join("src/daemon/watchlist_selection.rs"),
-        root.join("src/daemon/watchlist_validation.rs"),
-        root.join("src/ipc/handlers.rs"),
-        root.join("src/ipc/handlers_custom_groups.rs"),
-        root.join("src/ipc/handlers_status.rs"),
-        root.join("src/ipc/handlers_watchlist.rs"),
-        root.join("src/bin/moo-daemon.rs"),
+        root.join("crates/moo-daemon-core/src/daemon/service.rs"),
+        root.join("crates/moo-daemon-core/src/daemon/lifecycle.rs"),
+        root.join("crates/moo-daemon-core/src/daemon/lifecycle_config.rs"),
+        root.join("crates/moo-daemon-core/src/daemon/lifecycle_socket.rs"),
+        root.join("crates/moo-daemon-core/src/daemon/runtime_policy_time.rs"),
+        root.join("crates/moo-daemon-core/src/daemon/watchlist_cache.rs"),
+        root.join("crates/moo-daemon-core/src/daemon/watchlist_custom_groups.rs"),
+        root.join("crates/moo-daemon-core/src/daemon/watchlist_ignore.rs"),
+        root.join("crates/moo-daemon-core/src/daemon/watchlist_selection.rs"),
+        root.join("crates/moo-daemon-core/src/daemon/watchlist_validation.rs"),
+        root.join("crates/moo-daemon-core/src/ipc/handlers.rs"),
+        root.join("crates/moo-daemon-core/src/ipc/handlers_custom_groups.rs"),
+        root.join("crates/moo-daemon-core/src/ipc/handlers_status.rs"),
+        root.join("crates/moo-daemon-core/src/ipc/handlers_watchlist.rs"),
+        root.join("crates/moo-daemon-core/src/bin/moo-daemon.rs"),
     ];
 
     for path in paths {
