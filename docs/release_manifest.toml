@@ -236,7 +236,7 @@ required = true
 
 [[gates]]
 name = "release_build"
-command = "cargo build --release --bins --locked"
+command = "cargo build --release --workspace --bins --locked"
 required = true
 
 [[gates]]

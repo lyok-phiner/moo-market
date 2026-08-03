@@ -1,10 +1,5 @@
 //! Phase 377: Detail Panel Scrolling and Viewport Control Tests
 
-use moo::tui::app::App;
-use moo::tui::input::Action;
-use moo::tui::ipc::{TuiIpcClient, TuiLiveUpdate};
-use moo::tui::model::MainPanelFocus;
-use moo::tui::render_selected_detail;
 use moo::IpcEvent;
 use moo::{
     CandleView, CandlesView, FeedDataStatus, KlinePeriod, Market, MarketDataQuoteDisplay,
@@ -12,6 +7,11 @@ use moo::{
     MarketDataViewErrorScope, QuoteView, Security, SymbolDisplay, SymbolFeedStatus, SymbolView,
     WatchlistMarketDataView, WatchlistMarketDataViewDiagnostics, WatchlistMarketDataViewSource,
 };
+use moo_tui_core::tui::app::App;
+use moo_tui_core::tui::input::Action;
+use moo_tui_core::tui::ipc::{TuiIpcClient, TuiLiveUpdate};
+use moo_tui_core::tui::model::MainPanelFocus;
+use moo_tui_core::tui::render_selected_detail;
 use ratatui::backend::TestBackend;
 use ratatui::Terminal;
 
@@ -49,7 +49,7 @@ fn status() -> moo::DaemonStatus {
     }
 }
 
-fn mem(symbols: &[&str]) -> moo::tui::ipc::TuiMembershipResult {
+fn mem(symbols: &[&str]) -> moo_tui_core::tui::ipc::TuiMembershipResult {
     let mut views: Vec<moo::WatchlistSymbolView> = Vec::new();
     for s in symbols {
         views.push(moo::WatchlistSymbolView {
@@ -75,7 +75,7 @@ fn mem(symbols: &[&str]) -> moo::tui::ipc::TuiMembershipResult {
             symbols: views,
         })
     }
-    moo::tui::ipc::TuiMembershipResult {
+    moo_tui_core::tui::ipc::TuiMembershipResult {
         status: status(),
         watchlist: moo::WatchlistView {
             source: moo::WatchlistSource::SelectedGroups,
@@ -169,7 +169,7 @@ fn rd(app: &App, w: u16, h: u16) -> String {
 fn rf(app: &App, w: u16, h: u16) -> String {
     let be = TestBackend::new(w, h);
     let mut t = Terminal::new(be).unwrap();
-    t.draw(|f| moo::tui::render::draw(f, app)).unwrap();
+    t.draw(|f| moo_tui_core::tui::render::draw(f, app)).unwrap();
     bt(t.backend().buffer())
 }
 
@@ -280,7 +280,7 @@ fn apply_entry(app: &mut App, entry: MarketDataViewEntry) {
         },
     };
     app.apply_load_result(
-        Ok(moo::tui::ipc::TuiLoadResult {
+        Ok(moo_tui_core::tui::ipc::TuiLoadResult {
             status: status(),
             watchlist: wlv,
             groups: None,
@@ -457,7 +457,7 @@ fn selection_change_resets_offset() {
     let e1 = entry_with_candles("AAPL", 10);
     let e2 = entry_with_candles("NVDA", 10);
     a.apply_load_result(
-        Ok(moo::tui::ipc::TuiLoadResult {
+        Ok(moo_tui_core::tui::ipc::TuiLoadResult {
             status: status(),
             watchlist: WatchlistMarketDataView {
                 symbol_count: 2,

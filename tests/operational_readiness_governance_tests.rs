@@ -65,7 +65,7 @@ fn recovery_paths_are_explicit_and_preserve_safety_boundaries() {
     ] {
         assert!(supervisor.contains(marker));
     }
-    let tui = fs::read_to_string(root().join("src/tui/app_live.rs")).unwrap();
+    let tui = fs::read_to_string(root().join("crates/moo-tui-core/src/tui/app_live.rs")).unwrap();
     assert!(tui.contains("record_recovery_attempt"));
     assert!(!tui.contains("GetSnapshot"));
 }

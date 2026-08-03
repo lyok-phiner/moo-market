@@ -4,11 +4,11 @@
 //! invariants for MarketEventTime, LocalDisplayTime, ReceiveTime, ProcessTime,
 //! and SessionReferenceTime across the daemon, IPC, and TUI layers.
 
-use moo::tui::data_integrity::DataIntegrity;
 use moo::{
     BasicQuote, FeedDataStatus, Market, QuoteView, Security, SymbolDisplay, SymbolFeedStatus,
     SymbolView,
 };
+use moo_tui_core::tui::data_integrity::DataIntegrity;
 
 // ---------------------------------------------------------------------------
 // Category A: LocalDisplayTime — shared formatter tests
@@ -16,21 +16,21 @@ use moo::{
 
 #[test]
 fn local_display_time_uses_shared_formatter() {
-    let t1 = moo::tui::local_time::format_local_now();
-    let t2 = moo::tui::local_time::format_local_now();
+    let t1 = moo_tui_core::tui::local_time::format_local_now();
+    let t2 = moo_tui_core::tui::local_time::format_local_now();
     assert_eq!(t1.len(), 8, "format_local_now returns HH:MM:SS");
     assert_eq!(t2.len(), 8);
 }
 
 #[test]
 fn local_display_time_is_not_utc() {
-    let s = moo::tui::local_time::format_local_now();
+    let s = moo_tui_core::tui::local_time::format_local_now();
     assert!(!s.contains("UTC"));
 }
 
 #[test]
 fn local_display_time_format_is_hh_mm_ss() {
-    let s = moo::tui::local_time::format_local_now();
+    let s = moo_tui_core::tui::local_time::format_local_now();
     let parts: Vec<&str> = s.split(':').collect();
     assert_eq!(parts.len(), 3);
     assert!(parts[0].parse::<u32>().unwrap() < 24);
@@ -311,10 +311,10 @@ fn gap_violation_alarm_includes_local_label() {
 // ---------------------------------------------------------------------------
 #[test]
 fn market_breadth_title_includes_time_label() {
-    let label = moo::tui::local_time::format_local_now();
-    let title = moo::tui::market_breadth::format_title(
+    let label = moo_tui_core::tui::local_time::format_local_now();
+    let title = moo_tui_core::tui::market_breadth::format_title(
         &label,
-        &moo::tui::market_breadth::MarketBreadthState::Loading,
+        &moo_tui_core::tui::market_breadth::MarketBreadthState::Loading,
         false,
         0,
     );
@@ -348,8 +348,8 @@ fn local_display_changes_with_time_input() {
     // Different SystemTime inputs must produce different local display outputs
     let t1 = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1705272000);
     let t2 = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1721044800);
-    let s1 = moo::tui::local_time::format_local_time(t1);
-    let s2 = moo::tui::local_time::format_local_time(t2);
+    let s1 = moo_tui_core::tui::local_time::format_local_time(t1);
+    let s2 = moo_tui_core::tui::local_time::format_local_time(t2);
     assert_ne!(
         s1, s2,
         "different UTC inputs must yield different local outputs"
@@ -361,7 +361,7 @@ fn market_event_time_remains_unchanged_by_local_conversion() {
     // Simulating: raw market time must survive any display pipeline unchanged
     let raw_market_time = "2026-07-13 11:21:42.874";
     // The raw market time should never be mutated — it's compared directly
-    let local = moo::tui::local_time::format_local_now();
+    let local = moo_tui_core::tui::local_time::format_local_now();
     assert_ne!(
         raw_market_time,
         local.as_str(),

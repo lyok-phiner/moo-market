@@ -1,6 +1,6 @@
 use std::{fs, path::Path, path::PathBuf};
 
-use moo::tui::theme::{
+use moo_tui_core::tui::theme::{
     active_theme, BorderRole, SelectionRole, StatusRole, SurfaceRole, TextRole,
     ACTIVE_PALETTE_COUNT, FABLE,
 };
@@ -31,7 +31,7 @@ fn renderer_sources() -> Vec<PathBuf> {
     }
 
     let mut sources = Vec::new();
-    visit(&root().join("src/tui"), &mut sources);
+    visit(&root().join("crates/moo-tui-core/src/tui"), &mut sources);
     sources.sort();
     sources
 }
@@ -99,7 +99,7 @@ fn background_border_selection_header_title_and_popup_policies_are_centralized()
 
 #[test]
 fn legacy_theme_runtime_is_removed() {
-    let tui = root().join("src/tui");
+    let tui = root().join("crates/moo-tui-core/src/tui");
     for path in renderer_sources() {
         let source = fs::read_to_string(&path).unwrap();
         assert!(
@@ -171,25 +171,31 @@ fn every_renderer_is_automatically_governed_by_theme_api_whitelist() {
 
 #[test]
 fn renderer_style_entry_points_are_owned_by_theme() {
-    let helpers = fs::read_to_string(root().join("src/tui/render_helpers.rs")).unwrap();
+    let helpers =
+        fs::read_to_string(root().join("crates/moo-tui-core/src/tui/render_helpers.rs")).unwrap();
     assert!(helpers.contains("style.status_style(StatusRole::"));
     assert!(helpers.contains("style.text_style(TextRole::"));
     assert!(!helpers.contains("Style::default()"));
 
-    let breadth = fs::read_to_string(root().join("src/tui/render_market_breadth.rs")).unwrap();
+    let breadth =
+        fs::read_to_string(root().join("crates/moo-tui-core/src/tui/render_market_breadth.rs"))
+            .unwrap();
     assert!(breadth.contains("theme.breadth_style(range_signed_magnitude(range))"));
 
-    let render = fs::read_to_string(root().join("src/tui/render.rs")).unwrap();
+    let render = fs::read_to_string(root().join("crates/moo-tui-core/src/tui/render.rs")).unwrap();
     assert!(render.contains("surface_style(SurfaceRole::Popup)"));
     assert!(render.contains("surface_style(SurfaceRole::Application)"));
     assert!(render.contains("surface_style(SurfaceRole::Panel)"));
-    let core_symbols = fs::read_to_string(root().join("src/tui/render_core_symbols.rs")).unwrap();
+    let core_symbols =
+        fs::read_to_string(root().join("crates/moo-tui-core/src/tui/render_core_symbols.rs"))
+            .unwrap();
     assert!(core_symbols.contains("change_style_from_text"));
 }
 
 #[test]
 fn reusable_component_styles_are_standardized() {
-    let components = fs::read_to_string(root().join("src/tui/components.rs")).unwrap();
+    let components =
+        fs::read_to_string(root().join("crates/moo-tui-core/src/tui/components.rs")).unwrap();
     for component in [
         "pub(crate) fn panel_block",
         "pub(crate) fn popup_block",
@@ -220,7 +226,7 @@ fn reusable_component_styles_are_standardized() {
         );
     }
 
-    let render = fs::read_to_string(root().join("src/tui/render.rs")).unwrap();
+    let render = fs::read_to_string(root().join("crates/moo-tui-core/src/tui/render.rs")).unwrap();
     assert!(render.contains("popup_block(app.theme(), \"Group Picker\")"));
     assert!(render.contains("popup_block(app.theme(), \"Add Symbol\")"));
     assert!(render.contains("popup_block(app.theme(), \"Help / Controls\")"));
@@ -228,7 +234,7 @@ fn reusable_component_styles_are_standardized() {
 
 #[test]
 fn public_theme_api_is_layered_and_has_no_legacy_duplicate_style_methods() {
-    let theme = fs::read_to_string(root().join("src/tui/theme.rs")).unwrap();
+    let theme = fs::read_to_string(root().join("crates/moo-tui-core/src/tui/theme.rs")).unwrap();
     for layer in [
         "pub enum SurfaceRole",
         "pub enum TextRole",
@@ -297,7 +303,7 @@ fn theme_rs_is_the_only_production_owner_of_color_literals() {
     }
 
     let mut offenders = Vec::new();
-    visit(&root().join("src/tui"), &mut offenders);
+    visit(&root().join("crates/moo-tui-core/src/tui"), &mut offenders);
     assert!(
         offenders.is_empty(),
         "production color literals outside theme.rs: {offenders:?}"

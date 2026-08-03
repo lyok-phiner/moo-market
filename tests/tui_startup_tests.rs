@@ -1,6 +1,6 @@
 use std::{fs, path::PathBuf, time::Duration};
 
-use moo::tui::startup_test_support;
+use moo_tui_core::tui::startup_test_support;
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -8,7 +8,7 @@ fn root() -> PathBuf {
 
 #[test]
 fn first_frame_precedes_startup_network_work() {
-    let source = fs::read_to_string(root().join("src/tui/app.rs")).unwrap();
+    let source = fs::read_to_string(root().join("crates/moo-tui-core/src/tui/app.rs")).unwrap();
     // Structural contract: inside `run<W: …>` the very first `terminal.draw(`
     // (first frame) must precede `self.load_initial();` (startup IPC).
     let run = source
@@ -28,7 +28,7 @@ fn first_frame_precedes_startup_network_work() {
 
 #[test]
 fn startup_network_work_is_owned_by_background_worker() {
-    let source = fs::read_to_string(root().join("src/tui/startup.rs")).unwrap();
+    let source = fs::read_to_string(root().join("crates/moo-tui-core/src/tui/startup.rs")).unwrap();
     assert!(source.contains("thread::spawn"));
     assert!(source.contains("load_watchlist_membership"));
     assert!(source.contains("StartupEvent::Membership"));
@@ -37,7 +37,8 @@ fn startup_network_work_is_owned_by_background_worker() {
 
 #[test]
 fn manual_reload_uses_same_single_startup_worker_path() {
-    let source = fs::read_to_string(root().join("src/tui/app_actions.rs")).unwrap();
+    let source =
+        fs::read_to_string(root().join("crates/moo-tui-core/src/tui/app_actions.rs")).unwrap();
     assert!(source.contains("Action::Reload"));
     assert!(source.contains("self.load_initial();"));
     assert!(!source.contains("self.reload();"));
@@ -62,7 +63,7 @@ fn startup_retry_backoff_is_bounded_and_exponential() {
 
 #[test]
 fn startup_timing_uses_monotonic_clock_and_is_opt_in() {
-    let source = fs::read_to_string(root().join("src/tui/startup.rs")).unwrap();
+    let source = fs::read_to_string(root().join("crates/moo-tui-core/src/tui/startup.rs")).unwrap();
     assert!(source.contains("Instant"));
     assert!(source.contains("MOO_STARTUP_TIMING"));
     assert!(!source.contains("SystemTime"));
@@ -70,7 +71,7 @@ fn startup_timing_uses_monotonic_clock_and_is_opt_in() {
 
 #[test]
 fn event_loop_drains_startup_without_waiting_on_worker() {
-    let source = fs::read_to_string(root().join("src/tui/app.rs")).unwrap();
+    let source = fs::read_to_string(root().join("crates/moo-tui-core/src/tui/app.rs")).unwrap();
     // Structural contract: the event loop drains startup events through the
     // non-blocking `drain_startup_events()` call (used as an if-condition) and
     // never joins/waits on the startup worker thread.

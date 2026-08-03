@@ -1079,6 +1079,7 @@ dependencies = [
  "moo-rate-limit",
  "moo-security",
  "moo-service-contracts",
+ "moo-tui-core",
  "prost",
  "ratatui",
  "ratatui-core",
@@ -1171,6 +1172,31 @@ version = "0.1.0"
 dependencies = [
  "moo-domain",
  "serde",
+]
+
+[[package]]
+name = "moo-tui-core"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "chrono",
+ "chrono-tz",
+ "crossterm 0.28.1",
+ "image",
+ "moo",
+ "moo-domain",
+ "ratatui",
+ "ratatui-core",
+ "ratatui-image",
+ "serde",
+ "serde_json",
+ "sha1",
+ "tempfile",
+ "thiserror 2.0.18",
+ "tokio",
+ "toml",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

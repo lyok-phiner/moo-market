@@ -440,7 +440,7 @@ def main() -> int:
                 "depends_on": ["clippy"],
             },
             {
-                "argv": ["cargo", "build", "--release", "--bins", "--example", "performance_baseline", "--locked", "-v"],
+                "argv": ["cargo", "build", "--release", "--workspace", "--bins", "--example", "performance_baseline", "--locked", "-v"],
                 "stage": "release_build",
                 "depends_on": ["clippy"],
                 "cargo_cache_evidence": True,

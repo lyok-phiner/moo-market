@@ -2,9 +2,11 @@ use std::{fs, path::PathBuf, time::Duration};
 
 use moo::{
     ipc::{read_framed_message, write_framed_message, IpcCodec, IpcMessage},
-    tui::ipc::{build_ensure_basic_quote_request, build_subscribe_events_request, TuiLiveUpdate},
     FeedDataStatus, IpcRequest, IpcResponse, JsonIpcCodec, Market, MarketDataFeed, QuoteView,
     Security, SymbolDisplay, SymbolFeedStatus, SymbolView,
+};
+use moo_tui_core::tui::ipc::{
+    build_ensure_basic_quote_request, build_subscribe_events_request, TuiLiveUpdate,
 };
 use tokio::net::{UnixListener, UnixStream};
 
@@ -82,7 +84,7 @@ async fn write_message(stream: &mut UnixStream, message: IpcMessage) {
     write_framed_message(stream, &bytes).await.expect("write");
 }
 
-async fn expect_live_update(updates: &moo::tui::ipc::TuiLiveUpdates) -> TuiLiveUpdate {
+async fn expect_live_update(updates: &moo_tui_core::tui::ipc::TuiLiveUpdates) -> TuiLiveUpdate {
     tokio::time::timeout(Duration::from_secs(2), async {
         loop {
             match updates.try_recv() {
@@ -104,7 +106,7 @@ async fn expect_live_update(updates: &moo::tui::ipc::TuiLiveUpdates) -> TuiLiveU
 async fn live_session_reconnects_and_reensures_visible_basic_quote_leases() {
     let socket = temp_socket_path("reconnect");
     let listener = UnixListener::bind(&socket).expect("bind");
-    let updates = moo::tui::ipc_live::start_live_watchlist_updates_with_timeline(
+    let updates = moo_tui_core::tui::ipc_live::start_live_watchlist_updates_with_timeline(
         socket.to_string_lossy().to_string(),
         JsonIpcCodec,
         1,
@@ -225,7 +227,7 @@ async fn live_session_reconnects_and_reensures_visible_basic_quote_leases() {
 async fn live_session_ensures_each_visible_symbol_once_per_connection() {
     let socket = temp_socket_path("visible-symbols");
     let listener = UnixListener::bind(&socket).expect("bind");
-    let updates = moo::tui::ipc_live::start_live_watchlist_updates_with_timeline(
+    let updates = moo_tui_core::tui::ipc_live::start_live_watchlist_updates_with_timeline(
         socket.to_string_lossy().to_string(),
         JsonIpcCodec,
         1,

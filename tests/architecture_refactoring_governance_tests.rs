@@ -100,7 +100,9 @@ fn oversized_module_inventory_is_complete_owned_and_non_growing() {
         .iter()
         .map(|entry| entry["path"].as_str().unwrap().to_string())
         .collect();
-    let actual: BTreeSet<_> = rust_files(&root().join("src"))
+    let mut actual_set = rust_files(&root().join("src"));
+    actual_set.extend(rust_files(&root().join("crates/moo-tui-core/src")));
+    let actual: BTreeSet<_> = actual_set
         .into_iter()
         .filter_map(|path| {
             let relative = path
@@ -235,7 +237,8 @@ fn existing_scc_has_cost_compatibility_migration_and_rollback_design() {
 
 #[test]
 fn duplicate_formatter_is_removed_without_a_common_dumping_module() {
-    let actions = fs::read_to_string(root().join("src/tui/app_actions.rs")).unwrap();
+    let actions =
+        fs::read_to_string(root().join("crates/moo-tui-core/src/tui/app_actions.rs")).unwrap();
     assert!(!actions.contains("fn format_security("));
     assert!(
         actions.contains("format_symbol(&security)"),
@@ -248,7 +251,10 @@ fn duplicate_formatter_is_removed_without_a_common_dumping_module() {
             "dumping module src/{family}"
         );
         assert!(
-            !root().join("src/tui").join(family).exists(),
+            !root()
+                .join("crates/moo-tui-core/src/tui")
+                .join(family)
+                .exists(),
             "dumping module src/tui/{family}"
         );
         assert!(

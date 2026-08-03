@@ -51,7 +51,7 @@ known_scc_members = []
 external_dependencies = 19
 oversized_production_files = 18
 change = "removed duplicate TUI security formatter; no graph, SCC, exception, crate, state, public API, or wire change"
-rollback = "restore the private formatter in src/tui/app_actions.rs"
+rollback = "restore the private formatter in crates/moo-tui-core/src/tui/app_actions.rs"
 
 [phase_023_after]
 dependency_edges = 27
@@ -154,7 +154,7 @@ status = "completed"
 behavior = "request IDs, response variants, errors, ordering, framing, backpressure, daemon ownership, and IPC v1 serialization preserved"
 
 [[oversized_modules]]
-path = "src/tui/app.rs"
+path = "crates/moo-tui-core/src/tui/app.rs"
 owner = "TUI application maintainers"
 responsibility = "App state root, event loop, and read-only accessors"
 baseline_lines = 831
@@ -163,7 +163,7 @@ risk = "high: central TUI lifecycle and state access surface"
 disposition = "extract event-loop orchestration and cohesive accessor groups only after lifecycle-focused evidence"
 
 [[oversized_modules]]
-path = "src/tui/app_live.rs"
+path = "crates/moo-tui-core/src/tui/app_live.rs"
 owner = "TUI application maintainers"
 responsibility = "live IPC update application and lifecycle transitions"
 baseline_lines = 587
@@ -181,7 +181,7 @@ risk = "high: remote mutation and ordering invariants"
 disposition = "extract pure reorder validation only if it remains daemon-owned and behavior-identical"
 
 [[oversized_modules]]
-path = "src/tui/ipc.rs"
+path = "crates/moo-tui-core/src/tui/ipc.rs"
 owner = "TUI application maintainers"
 responsibility = "bounded synchronous TUI IPC client operations"
 baseline_lines = 451
@@ -226,7 +226,7 @@ risk = "medium: timeline acquisition and repository integration"
 disposition = "extract writer orchestration only after production dataset cutover"
 
 [[oversized_modules]]
-path = "src/tui/watchlist_charts/layout.rs"
+path = "crates/moo-tui-core/src/tui/watchlist_charts/layout.rs"
 owner = "TUI application maintainers"
 responsibility = "pure geometry contract for top-4 chart panel rows and columns"
 baseline_lines = 407
@@ -244,7 +244,7 @@ risk = "medium: core RS data path and session management"
 disposition = "stable; split only if RS and non-RS responsibilities diverge"
 
 [[oversized_modules]]
-path = "src/bin/moo-tui.rs"
+path = "crates/moo-tui-core/src/bin/moo-tui.rs"
 owner = "TUI application maintainers"
 responsibility = "TUI binary root: CLI parsing, terminal setup, tracing init, event loop, and shutdown"
 baseline_lines = 406
@@ -255,7 +255,7 @@ disposition = "stable; acceptable size for CLI parsing, terminal setup, tracing 
 [[duplicate_helpers]]
 name = "security display formatting"
 canonical_owner = "src/api/helpers.rs::format_symbol"
-duplicate_path = "src/tui/app_actions.rs::format_security"
+duplicate_path = "crates/moo-tui-core/src/tui/app_actions.rs::format_security"
 baseline_instances = 2
 phase_021_instances = 1
 status = "removed"
@@ -270,27 +270,27 @@ risk = "high"
 rollback = "restore inline match arms without contract changes"
 
 [[completed_modularizations]]
-path = "src/tui/app_actions.rs"
+path = "crates/moo-tui-core/src/tui/app_actions.rs"
 owner = "TUI application maintainers"
 baseline_lines = 470
 dispatcher_lines = 443
-modal_routing_module = "src/tui/app_modal_routing.rs"
+modal_routing_module = "crates/moo-tui-core/src/tui/app_modal_routing.rs"
 modal_routing_lines = 86
 status = "completed"
 behavior = "the Action enum, input modal precedence, App::apply page/detail precedence, picker/help ordering, manual-input focus restoration, feature workflows, worker lifecycle, request/fence generations, and App state authority remain unchanged"
 
 [[completed_modularizations]]
-path = "src/tui/render.rs"
+path = "crates/moo-tui-core/src/tui/render.rs"
 owner = "TUI renderer maintainers"
 baseline_lines = 557
 renderer_lines = 380
-layout_module = "src/tui/render_layout.rs"
+layout_module = "crates/moo-tui-core/src/tui/render_layout.rs"
 layout_module_lines = 181
 status = "completed"
 behavior = "responsive breadth/rank/watchlist and left-stack rectangle policy plus terminal-size tests moved together; render order, styles, App presentation reads, group-tab viewport observation, IPC/daemon exclusion, and frame behavior remain unchanged"
 
 [[completed_modularizations]]
-path = "src/tui/model_types.rs"
+path = "crates/moo-tui-core/src/tui/model_types.rs"
 owner = "TUI application maintainers"
 baseline_lines = 423
 shared_types_lines = 250
@@ -381,7 +381,7 @@ risk = "high: behavioral specification owner"
 disposition = "governed oversized module; split only without creating a second normalization owner"
 
 [[oversized_modules]]
-path = "src/tui/ipc_live.rs"
+path = "crates/moo-tui-core/src/tui/ipc_live.rs"
 owner = "TUI application maintainers"
 responsibility = "live IPC event intake and Timeline event adaptation"
 baseline_lines = 631
@@ -398,7 +398,7 @@ risk = "low: diagnostics are default-off; no runtime behavior depends on the tra
 disposition = "retain as a cohesive diagnostics module; extract structured emit/correlation helpers only if the module grows further"
 
 [[oversized_modules]]
-path = "src/tui/watchlist_charts/panel.rs"
+path = "crates/moo-tui-core/src/tui/watchlist_charts/panel.rs"
 owner = "TUI application maintainers"
 responsibility = "Top4 chart panel composition: info column, shared-pixel RS chart, price chart, legend"
 baseline_lines = 413
@@ -407,7 +407,7 @@ risk = "medium: panel composition; geometry and renderer routing must stay consi
 disposition = "keep as composition layer; extract helpers if it grows further"
 
 [[oversized_modules]]
-path = "src/tui/watchlist_charts/pixel_renderer.rs"
+path = "crates/moo-tui-core/src/tui/watchlist_charts/pixel_renderer.rs"
 owner = "TUI application maintainers"
 responsibility = "Kitty pixel chart transport: raster identity, row-scoped protocol slots, and renderer cache decisions"
 baseline_lines = 539

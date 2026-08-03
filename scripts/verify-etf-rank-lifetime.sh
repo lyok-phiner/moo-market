@@ -7,7 +7,7 @@ BIN="$CODE_DIR/target/debug/moo-tui"
 
 cd "$CODE_DIR"
 if [[ "${MOO_DEV_SKIP_BUILD:-0}" != "1" ]]; then
-  cargo build --bin moo-tui
+  cargo build -p moo-tui-core --bin moo-tui
 fi
 [[ -x "$BIN" ]] || { echo "error: debug moo-tui binary not found: $BIN" >&2; exit 1; }
 

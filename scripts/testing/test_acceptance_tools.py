@@ -57,7 +57,7 @@ class AcceptanceToolsTests(unittest.TestCase):
             self.assertTrue(any("correlation mismatch" in error for error in result["errors"]))
 
     def test_mapping_is_auditable(self) -> None:
-        rules = matching_rules(["src/tui/benchmark_diagnostics.rs"])
+        rules = matching_rules(["crates/moo-tui-core/src/tui/benchmark_diagnostics.rs"])
         self.assertTrue(rules)
         self.assertIn("tui_live_lifecycle_tests", rules[0]["focused_tests"])
         self.assertTrue(rules[0]["reason"])

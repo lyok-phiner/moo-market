@@ -47,7 +47,10 @@ fn public_api_surface_inventory_records_consumer_evidence_and_cleanup_scope() {
 #[test]
 fn unconsumed_secondary_feed_presentation_type_is_not_reexported() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    for path in ["src/tui/model.rs", "src/tui/model_types.rs"] {
+    for path in [
+        "crates/moo-tui-core/src/tui/model.rs",
+        "crates/moo-tui-core/src/tui/model_types.rs",
+    ] {
         let source = std::fs::read_to_string(root.join(path)).unwrap();
         assert!(
             !source.contains("TuiSecondaryFeedDetail"),
@@ -425,8 +428,9 @@ fn remote_group_picker_access_is_daemon_owned_and_subscription_free() {
     for forbidden in ["EnsureSymbolFeeds", "Qot_Sub", "modify_user_security"] {
         assert!(!daemon.contains(forbidden));
     }
-    let tui = std::fs::read_to_string(root.join("src/tui/ipc_group_membership.rs"))
-        .expect("TUI group IPC helper");
+    let tui =
+        std::fs::read_to_string(root.join("crates/moo-tui-core/src/tui/ipc_group_membership.rs"))
+            .expect("TUI group IPC helper");
     for forbidden in ["MooClient", "Qot_Sub", "Qot_GetUserSecurity"] {
         assert!(!tui.contains(forbidden));
     }

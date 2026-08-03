@@ -132,7 +132,7 @@ pub fn candle_to_one_minute_bar(
 
 /// Session minute of the current wall-clock time, if inside the session.
 /// Used to exclude the incomplete current minute from reconstruction.
-pub(crate) fn current_session_minute(session: SessionId) -> Option<u16> {
+pub fn current_session_minute(session: SessionId) -> Option<u16> {
     let now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .ok()?
@@ -145,7 +145,7 @@ pub(crate) fn current_session_minute(session: SessionId) -> Option<u16> {
 /// Filter a converted candle: keep only completed minutes (strictly before the
 /// current session minute when inside the session; after hours everything is
 /// completed). This prevents reconstructing the in-progress minute.
-pub(crate) fn is_completed_slot(slot_minute: u16, current: Option<u16>) -> bool {
+pub fn is_completed_slot(slot_minute: u16, current: Option<u16>) -> bool {
     match current {
         Some(current_minute) => slot_minute < current_minute,
         None => true, // outside the session (e.g. after hours): all are completed

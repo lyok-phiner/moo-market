@@ -69,7 +69,10 @@ fn legacy_tui_theme_field_is_inert_for_backward_deserialization() {
     let path = temp_file("legacy-theme", "[tui]\ntheme = \"unknown\"\n");
     let config = load_app_config_from(Some(&path), true, Default::default()).unwrap();
     assert_eq!(config.tui.deprecated_theme.as_deref(), Some("unknown"));
-    assert_eq!(moo::tui::theme::active_theme().name, "Terminal Black");
+    assert_eq!(
+        moo_tui_core::tui::theme::active_theme().name,
+        "Terminal Black"
+    );
     fs::remove_file(path).unwrap();
 }
 

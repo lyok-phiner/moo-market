@@ -36,6 +36,24 @@ Key paths:
 - `reports/` — required phase completion reports.
 - `tasks/` — phase task specs.
 
+## Crate Ownership and Test Placement (000S.13)
+
+- `moo-tui-core` (`crates/moo-tui-core`) owns TUI application state, presentation
+  models, layout/render preparation, client-side TUI runtime logic, and
+  TUI-specific RS presentation. It depends on the root `moo` crate for
+  service/client APIs and on `moo_domain`; the root `moo` crate does NOT depend
+  on it. The `moo-tui` binary lives in `moo-tui-core`.
+- Root `moo` (`src/`) owns daemon/service, IPC, OpenD-facing, config, domain
+  adapters, and composition. It must not gain new TUI modules.
+- `moo_domain` owns pure domain data and contracts (e.g. `RSIntradaySnapshot`).
+- New TUI tests go under `crates/moo-tui-core`; daemon tests stay in root
+  `tests/`; domain tests exercise `moo_domain`; process/end-to-end tests stay
+  root-level and limited; acceptance tests live in `--acceptance`.
+- New narrow tests must not be added to the root package when a smaller owning
+  package exists.
+- The root crate must never re-export moved crate types (re-export churn
+  relinks the root test surface again).
+
 ## Daemon Lifecycle Commands (000S.10)
 
 `moo-daemon` is a background service with binary-owned lifecycle commands. The

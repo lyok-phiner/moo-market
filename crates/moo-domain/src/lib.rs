@@ -92,6 +92,7 @@ mod product_registry;
 mod resident_session_cache;
 mod rs1m;
 mod rs1m_calculator;
+mod rs_intraday_snapshot;
 mod session_cache;
 pub mod timeline;
 pub mod timeline_repository;
@@ -125,6 +126,7 @@ pub use resident_session_cache::{
 };
 pub use rs1m::*;
 pub use rs1m_calculator::{calculate_rs1m, Rs1mCalculator};
+pub use rs_intraday_snapshot::RSIntradaySnapshot;
 pub use session_cache::{
     AlignmentResult, BarStore, DaySeries, InsertOutcome, MarketDate, MinuteAligner, MinuteIndex,
     RsStore, SessionCache, SessionId, REGULAR_SESSION_MINUTES,

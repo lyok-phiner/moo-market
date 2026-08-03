@@ -202,8 +202,8 @@ fn diagnostics_exist_for_all_acceptance_conditions() {
         "src/app/runtime/engine.rs",
         "src/app/runtime/pipeline.rs",
         "src/app/runtime/hydration.rs",
-        "src/tui/app.rs",
-        "src/tui/watchlist_charts/panel.rs",
+        "crates/moo-tui-core/src/tui/app.rs",
+        "crates/moo-tui-core/src/tui/watchlist_charts/panel.rs",
     ];
     let all: String = files
         .iter()

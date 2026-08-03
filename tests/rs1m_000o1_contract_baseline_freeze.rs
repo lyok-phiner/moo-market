@@ -422,7 +422,7 @@ fn rs_store_chronological_query_contract() {
 
 #[test]
 fn current_intraday_layout_snapshot() {
-    use moo::tui::watchlist_charts::layout::{
+    use moo_tui_core::tui::watchlist_charts::layout::{
         compute_chart_panel_layout, HEADER_HEIGHT, INFO_COLUMN_MAX_WIDTH, INFO_COLUMN_MIN_WIDTH,
         SEPARATOR_WIDTH,
     };
@@ -484,7 +484,7 @@ fn current_intraday_layout_snapshot() {
 
 #[test]
 fn reserved_left_panel_geometry() {
-    use moo::tui::watchlist_charts::layout::{
+    use moo_tui_core::tui::watchlist_charts::layout::{
         compute_chart_panel_layout, panel_display_mode, RowDisplayMode, COMPACT_MODE_MIN_WIDTH,
         FULL_MODE_MIN_WIDTH,
     };

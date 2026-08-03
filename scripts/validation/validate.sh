@@ -196,6 +196,12 @@ run_focused() {
   run_step "cargo check" "$(timeout_for 600)" /tmp/moo-validate-check.log cargo check
   local nextest_args=("${TEST_FLAGS[@]}")
   if [[ -n "$NEXTEST_EXPR" ]]; then nextest_args=("$NEXTEST_EXPR"); fi
+  # 000S.13: scopes owning a dedicated package also run that package's tests.
+  case "$scope" in
+    tui|rs1m) nextest_args=(-p moo-tui-core --lib "${nextest_args[@]}") ;;
+    domain) nextest_args=(-p moo-domain "${nextest_args[@]}") ;;
+    daemon|lifecycle|market_data_service) nextest_args=("${nextest_args[@]}") ;;
+  esac
   run_step "cargo nextest run ${nextest_args[*]}" "$(timeout_for 1200)" /tmp/moo-validate-nextest.log cargo nextest run "${nextest_args[@]}"
   run_step "git diff --check" "$(timeout_for 60)" /tmp/moo-validate-diff.log git diff --check
 }
@@ -232,7 +238,7 @@ run_ci() {
   local steps=(
     "cargo fmt --all --check|120|$ci_log_dir/fmt.log|cargo|fmt|--all|--check"
     "cargo clippy --all-targets --all-features -- -D warnings|900|$ci_log_dir/clippy.log|cargo|clippy|--all-targets|--all-features|--|-D|warnings"
-    "cargo nextest run --profile ci|1800|$ci_log_dir/nextest.log|cargo|nextest|run|--profile|ci"
+    "cargo nextest run --workspace --profile ci|1800|$ci_log_dir/nextest.log|cargo|nextest|run|--workspace|--profile|ci"
     "cargo test --doc|900|$ci_log_dir/doc.log|cargo|test|--doc"
     "fixture json integrity|300|$ci_log_dir/fixtures.log|python3|$root/scripts/validation/check_fixtures.py"
     "git diff --check|60|$ci_log_dir/diff.log|git|diff|--check"
@@ -314,7 +320,7 @@ run_full_fast() {
   # (workspace declares no features). It compiles every target in check mode.
   run_step "cargo clippy --all-targets --all-features -- -D warnings" "$(timeout_for 900)" /tmp/moo-validate-clippy.log cargo clippy --all-targets --all-features -- -D warnings
   # cargo-nextest is the authoritative offline full test runner (parallel).
-  run_step "cargo nextest run" "$(timeout_for 1800)" /tmp/moo-validate-nextest.log cargo nextest run
+  run_step "cargo nextest run --workspace" "$(timeout_for 1800)" /tmp/moo-validate-nextest.log cargo nextest run --workspace
   # Doctests are uniquely executed by cargo test --doc (workspace currently
   # contains 0 doctests; retained as the documented guarantee owner).
   run_step "cargo test --doc" "$(timeout_for 900)" /tmp/moo-validate-doc.log cargo test --doc
@@ -378,13 +384,25 @@ if [[ "$dry_run" == "1" ]]; then
   if [[ "$mode" == "focused" ]]; then
     resolve_scope "$scope" || exit $?
     echo "== focused plan: scope=$scope =="
-    echo "selected packages (linked by selected tests):"
-    python3 - "$root" <<'PYEOF'
+    echo "selected packages (000S.13 scope mapping):"
+    python3 - "$root" "$scope" <<'PYEOF'
 import json, subprocess, sys
-root = sys.argv[1]
+root, scope = sys.argv[1], sys.argv[2]
 meta = json.loads(subprocess.check_output(["cargo","metadata","--format-version","1"], cwd=root))
-pkgs = {p["name"]: p for p in meta["packages"]}
-for name in ["moo","moo-domain","moo-ipc-protocol","moo-daemon-models","moo-security","moo-ipc-foundation","moo-rate-limit","moo-performance","moo-config-foundation","moo-persistence-foundation","moo-config-persistence","moo-service-contracts"]:
+pkgs = {p["name"] for p in meta["packages"]}
+# 000S.13: scopes map to the smallest owning package.
+mapping = {
+    "tui": ["moo-tui-core", "moo", "moo-domain"],
+    "rs1m": ["moo-tui-core", "moo", "moo-domain"],
+    "daemon": ["moo", "moo-domain", "moo-daemon-models"],
+    "lifecycle": ["moo"],
+    "domain": ["moo-domain", "moo"],
+    "market_data_service": ["moo"],
+    "ipc": ["moo", "moo-ipc-protocol"],
+    "governance": ["moo"],
+}
+selected = mapping.get(scope, ["moo"])
+for name in selected:
     if name in pkgs:
         print(f"  {name}")
 PYEOF

@@ -1,0 +1,319 @@
+//! Local TUI UI preferences persistence.
+//!
+//! This module manages a local JSON file that persists operator-convenience UI
+//! preferences across `moo-tui` restarts.
+//!
+//! # Boundary
+//!
+//! - Preferences are local-only. They are never sent over IPC.
+//! - Preferences never trigger daemon mutation.
+//! - Preferences never contain market data, IPC responses, or OpenD data.
+//! - This module does not import daemon, OpenD, IPC client, account, order,
+//!   or trade modules.
+
+use std::path::PathBuf;
+
+/// Current version of the preferences schema.
+pub const CURRENT_TUI_PREFS_VERSION: u32 = 1;
+
+/// Default preferences file path relative to the working directory.
+const DEFAULT_PREFS_PATH: &str = "data/tui_preferences.json";
+
+/// Local UI preferences for moo-tui.
+///
+/// Only operator-convenience UI state is persisted. No daemon, market, or IPC
+/// data is stored.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TuiUiPreferences {
+    #[serde(default)]
+    pub version: u32,
+    pub show_status: bool,
+    #[serde(default)]
+    pub show_detail: bool,
+    pub last_group: Option<String>,
+}
+
+impl Default for TuiUiPreferences {
+    fn default() -> Self {
+        Self {
+            version: CURRENT_TUI_PREFS_VERSION,
+            show_status: false,
+            show_detail: false,
+            last_group: None,
+        }
+    }
+}
+
+/// Outcome of loading preferences.
+#[derive(Debug, Clone)]
+pub enum TuiPreferencesLoadOutcome {
+    /// Preferences were loaded successfully.
+    Loaded(TuiUiPreferences),
+    /// File was missing; defaults used.
+    Defaults,
+    /// File existed but could not be read/parsed; warning + defaults.
+    DefaultsWithWarning(String),
+}
+
+/// Outcome of saving preferences.
+#[derive(Debug, Clone)]
+pub enum TuiPreferencesSaveOutcome {
+    /// Preferences were saved successfully.
+    Saved,
+    /// Preferences could not be saved.
+    SkippedWithWarning(String),
+}
+
+/// Resolve the preferences file path.
+/// `MOO_TUI_PREFS_PATH` env var overrides the default `data/tui_preferences.json`.
+pub fn resolve_prefs_path() -> PathBuf {
+    resolve_prefs_path_from(std::env::var("MOO_TUI_PREFS_PATH").ok())
+}
+
+fn resolve_prefs_path_from(value: Option<String>) -> PathBuf {
+    match value {
+        Some(path) if !path.is_empty() => PathBuf::from(path),
+        _ => PathBuf::from(DEFAULT_PREFS_PATH),
+    }
+}
+
+/// Load preferences from the resolved path.
+///
+/// Missing file → `Defaults`. Malformed or unreadable → `DefaultsWithWarning`.
+pub fn load_preferences(path: &PathBuf) -> TuiPreferencesLoadOutcome {
+    let content = match std::fs::read_to_string(path) {
+        Ok(c) => c,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return TuiPreferencesLoadOutcome::Defaults;
+        }
+        Err(e) => {
+            return TuiPreferencesLoadOutcome::DefaultsWithWarning(format!(
+                "Cannot read preferences at {}: {e}",
+                path.display()
+            ));
+        }
+    };
+
+    match serde_json::from_str::<TuiUiPreferences>(&content) {
+        Ok(prefs) => {
+            if prefs.version != CURRENT_TUI_PREFS_VERSION {
+                return TuiPreferencesLoadOutcome::DefaultsWithWarning(format!(
+                    "Preferences version mismatch (got {}, expected {}); using defaults",
+                    prefs.version, CURRENT_TUI_PREFS_VERSION
+                ));
+            }
+            TuiPreferencesLoadOutcome::Loaded(prefs)
+        }
+        Err(e) => TuiPreferencesLoadOutcome::DefaultsWithWarning(format!(
+            "Cannot parse preferences at {}: {e}; using defaults",
+            path.display()
+        )),
+    }
+}
+
+/// Save preferences using an atomic write (write to temp file, then rename).
+///
+/// If the parent directory does not exist, it is created.
+/// Write failure returns a `SkippedWithWarning`.
+pub fn save_preferences(path: &PathBuf, prefs: &TuiUiPreferences) -> TuiPreferencesSaveOutcome {
+    let json = match serde_json::to_vec_pretty(prefs) {
+        Ok(json) => json,
+        Err(e) => {
+            return TuiPreferencesSaveOutcome::SkippedWithWarning(format!(
+                "Cannot serialize preferences: {e}"
+            ));
+        }
+    };
+    if let Err(e) = moo::security::write_private_atomic(path, &json) {
+        return TuiPreferencesSaveOutcome::SkippedWithWarning(format!(
+            "Cannot securely write preferences to {}: {e}",
+            path.display()
+        ));
+    }
+    TuiPreferencesSaveOutcome::Saved
+}
+
+pub fn normalize_last_group(group: Option<String>) -> Option<String> {
+    group.and_then(|value| {
+        let trimmed = value.trim();
+        (!trimmed.is_empty()).then(|| trimmed.to_string())
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_preferences_uses_expected_values() {
+        let prefs = TuiUiPreferences::default();
+        assert_eq!(prefs.version, CURRENT_TUI_PREFS_VERSION);
+        assert!(!prefs.show_status);
+        assert!(!prefs.show_detail);
+        assert_eq!(prefs.last_group, None);
+    }
+
+    #[test]
+    fn serde_roundtrip() {
+        let prefs = TuiUiPreferences {
+            version: 1,
+            show_status: false,
+            show_detail: false,
+            last_group: Some("Tech".to_string()),
+        };
+        let json = serde_json::to_string(&prefs).unwrap();
+        let decoded: TuiUiPreferences = serde_json::from_str(&json).unwrap();
+        assert_eq!(decoded, prefs);
+    }
+
+    #[test]
+    fn serde_roundtrip_all_none() {
+        let prefs = TuiUiPreferences {
+            version: 1,
+            show_status: true,
+            show_detail: true,
+            last_group: None,
+        };
+        let json = serde_json::to_string(&prefs).unwrap();
+        let decoded: TuiUiPreferences = serde_json::from_str(&json).unwrap();
+        assert_eq!(decoded, prefs);
+    }
+
+    #[test]
+    fn serde_unknown_fields_ignored() {
+        let json =
+            r#"{"version":1,"show_status":true,"last_group":null,"unknown_field":"ignored"}"#;
+        let decoded: TuiUiPreferences = serde_json::from_str(json).unwrap();
+        assert!(decoded.show_status);
+        assert!(!decoded.show_detail);
+        assert_eq!(decoded.last_group, None);
+    }
+
+    #[test]
+    fn serde_missing_version_defaults_to_zero() {
+        // version defaults to 0 in serde when missing (u32 default)
+        let json = r#"{"show_status":true,"last_group":null}"#;
+        let decoded: TuiUiPreferences = serde_json::from_str(json).unwrap();
+        assert_eq!(decoded.version, 0); // serde default for u32
+    }
+
+    #[test]
+    fn load_missing_version_triggers_version_check() {
+        let path = PathBuf::from("/tmp/moo-test-missing-version.json");
+        let json = r#"{"show_status":true,"last_group":null}"#;
+        std::fs::write(&path, json).unwrap();
+        let outcome = load_preferences(&path);
+        match outcome {
+            TuiPreferencesLoadOutcome::DefaultsWithWarning(msg) => {
+                assert!(msg.contains("version mismatch"));
+            }
+            other => panic!("expected DefaultsWithWarning, got {other:?}"),
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn resolve_prefs_path_default() {
+        assert_eq!(
+            resolve_prefs_path_from(None),
+            PathBuf::from("data/tui_preferences.json")
+        );
+    }
+
+    #[test]
+    fn resolve_prefs_path_env_override() {
+        assert_eq!(
+            resolve_prefs_path_from(Some("/tmp/moo-test-prefs.json".into())),
+            PathBuf::from("/tmp/moo-test-prefs.json")
+        );
+    }
+
+    #[test]
+    fn load_missing_file_returns_defaults() {
+        let path = PathBuf::from("/tmp/moo-test-missing-prefs.json");
+        let _ = std::fs::remove_file(&path);
+        let outcome = load_preferences(&path);
+        match outcome {
+            TuiPreferencesLoadOutcome::Defaults => {}
+            other => panic!("expected Defaults, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn load_malformed_file_returns_warning() {
+        let path = PathBuf::from("/tmp/moo-test-malformed-prefs.json");
+        std::fs::write(&path, "not valid json").unwrap();
+        let outcome = load_preferences(&path);
+        match outcome {
+            TuiPreferencesLoadOutcome::DefaultsWithWarning(msg) => {
+                assert!(msg.contains("Cannot parse"));
+            }
+            other => panic!("expected DefaultsWithWarning, got {other:?}"),
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn save_and_load_roundtrip() {
+        let path = PathBuf::from("/tmp/moo-test-prefs-roundtrip.json");
+        let _ = std::fs::remove_file(&path);
+        let prefs = TuiUiPreferences {
+            version: 1,
+            show_status: false,
+            show_detail: false,
+            last_group: Some("Growth".to_string()),
+        };
+        let save_result = save_preferences(&path, &prefs);
+        match save_result {
+            TuiPreferencesSaveOutcome::Saved => {}
+            other => panic!("expected Saved, got {other:?}"),
+        }
+        let load_result = load_preferences(&path);
+        match load_result {
+            TuiPreferencesLoadOutcome::Loaded(loaded) => {
+                assert_eq!(loaded, prefs);
+            }
+            other => panic!("expected Loaded, got {other:?}"),
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn version_mismatch_warns() {
+        let path = PathBuf::from("/tmp/moo-test-version-mismatch.json");
+        let prefs = TuiUiPreferences {
+            version: 999,
+            show_status: true,
+            show_detail: false,
+            last_group: None,
+        };
+        save_preferences(&path, &prefs);
+        let outcome = load_preferences(&path);
+        match outcome {
+            TuiPreferencesLoadOutcome::DefaultsWithWarning(msg) => {
+                assert!(msg.contains("version mismatch"));
+            }
+            other => panic!("expected DefaultsWithWarning, got {other:?}"),
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn normalize_last_group_empty_returns_none() {
+        assert_eq!(normalize_last_group(Some("".to_string())), None);
+        assert_eq!(normalize_last_group(Some("   ".to_string())), None);
+        assert_eq!(normalize_last_group(None), None);
+        assert_eq!(
+            normalize_last_group(Some("Tech".to_string())),
+            Some("Tech".to_string())
+        );
+    }
+
+    #[test]
+    fn resolve_prefs_path_empty_env_falls_back() {
+        assert_eq!(
+            resolve_prefs_path_from(Some(String::new())),
+            PathBuf::from("data/tui_preferences.json")
+        );
+    }
+}

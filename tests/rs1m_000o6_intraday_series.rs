@@ -8,10 +8,10 @@
 //! and `RSIntradaySeries::from_snapshot`, none of which existed before this
 //! phase (compile errors on the pre-change tree).
 
-use moo::tui_rs_data::{RSIntradaySeries, RSIntradaySnapshot, SeriesPointKind};
 use moo_domain::{
     DaySeries, MarketDate, MinuteIndex, RS1mSample, RS1mSampleStatus, SessionId, Symbol, UtcMillis,
 };
+use moo_tui_core::tui_rs_data::{RSIntradaySeries, RSIntradaySnapshot, SeriesPointKind};
 
 fn sample(symbol: &str, status: RS1mSampleStatus, value: Option<f64>) -> RS1mSample {
     RS1mSample {

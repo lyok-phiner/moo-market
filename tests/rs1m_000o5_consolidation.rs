@@ -138,7 +138,9 @@ fn renderer_cannot_mutate_runtime() {
     // must call `snapshot(` and must not call `rs_series(` (which exposes a
     // reference into the runtime store) or otherwise touch runtime internals.
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let panel = std::fs::read_to_string(root.join("src/tui/watchlist_charts/panel.rs")).unwrap();
+    let panel =
+        std::fs::read_to_string(root.join("crates/moo-tui-core/src/tui/watchlist_charts/panel.rs"))
+            .unwrap();
     let prod = panel.split("#[cfg(test)]").next().unwrap_or(&panel);
     assert!(
         prod.contains("snapshot("),

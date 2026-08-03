@@ -22,7 +22,7 @@ use moo_domain::{MarketDate, MinuteIndex, SessionId, UtcMillis};
 /// Owns the exchange calendar, timezone offset logic, and DST rules currently
 /// embedded in `MinuteIndex::from_session_timestamp`.
 #[derive(Debug, Clone)]
-pub(crate) struct SessionResolver {
+pub struct SessionResolver {
     session_id: SessionId,
 }
 
@@ -72,6 +72,9 @@ impl SessionResolver {
 
     /// Resolve a timestamp into a `MinuteIndex` within this session.
     #[allow(dead_code)]
+    // The unit error is a marker for "not resolvable"; kept explicit and
+    // allowed because this cross-crate helper intentionally has no error data.
+    #[allow(clippy::result_unit_err)]
     pub fn resolve(&self, timestamp_ms: UtcMillis) -> Result<MinuteIndex, ()> {
         MinuteIndex::from_session_timestamp(self.session_id, timestamp_ms).map_err(|_| ())
     }

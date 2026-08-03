@@ -43,7 +43,7 @@ fn section<'a>(document: &'a str, heading: &str, next_heading: &str) -> &'a str 
 
 fn public_state_declarations() -> BTreeSet<String> {
     let mut declarations = BTreeSet::new();
-    for area in ["src/daemon", "src/tui", "src/ipc"] {
+    for area in ["src/daemon", "crates/moo-tui-core/src/tui", "src/ipc"] {
         for path in production_rs_files(&root().join(area)) {
             let source = fs::read_to_string(path).unwrap();
             for line in source.lines() {
@@ -104,7 +104,7 @@ fn every_core_business_state_has_exactly_one_declared_owner_and_writer() {
 
 #[test]
 fn renderer_has_no_owned_state_or_business_write_path() {
-    for path in production_rs_files(&root().join("src/tui")) {
+    for path in production_rs_files(&root().join("crates/moo-tui-core/src/tui")) {
         let name = path
             .file_name()
             .and_then(|value| value.to_str())
@@ -204,7 +204,7 @@ fn every_cache_declares_owner_and_invalidation_policy() {
 
 #[test]
 fn tui_does_not_duplicate_daemon_writable_authority() {
-    for path in production_rs_files(&root().join("src/tui")) {
+    for path in production_rs_files(&root().join("crates/moo-tui-core/src/tui")) {
         let source = fs::read_to_string(&path).unwrap();
         for authority in [
             "MooClient",
@@ -260,7 +260,7 @@ fn state_updates_follow_owner_to_dto_to_app_to_renderer() {
     ));
     assert!(document.contains("A renderer never sends a command"));
 
-    for path in production_rs_files(&root().join("src/tui")) {
+    for path in production_rs_files(&root().join("crates/moo-tui-core/src/tui")) {
         let name = path
             .file_name()
             .and_then(|value| value.to_str())

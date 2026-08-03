@@ -16,7 +16,7 @@ fn release_core_overlaps_test_and_release_profiles_after_strict_lint() {
     assert!(
         script.contains("\"cargo\", \"test\", \"--all-targets\", \"--all-features\", \"--locked\"")
     );
-    assert!(script.contains("\"cargo\", \"build\", \"--release\", \"--bins\", \"--example\", \"performance_baseline\", \"--locked\""));
+    assert!(script.contains("\"cargo\", \"build\", \"--release\", \"--workspace\", \"--bins\", \"--example\", \"performance_baseline\", \"--locked\""));
 }
 
 #[test]
@@ -34,7 +34,7 @@ fn developer_and_premerge_boundaries_remain_unchanged() {
 fn release_artifacts_identity_and_package_guards_are_unchanged() {
     let script = fs::read_to_string(root().join("scripts/release-check.py")).unwrap();
     for marker in [
-        "--release\", \"--bins\", \"--example\", \"performance_baseline",
+        "--release\", \"--workspace\", \"--bins\", \"--example\", \"performance_baseline",
         "validate_version_lines(lines, version, commit, target)",
         "current release build exited zero",
         "verify_package(package)",

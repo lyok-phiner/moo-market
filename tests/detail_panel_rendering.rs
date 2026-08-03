@@ -1,9 +1,5 @@
 //! Phase 376: Selected-Symbol Detail Panel Render Tests
 
-use moo::tui::app::App;
-use moo::tui::input::Action;
-use moo::tui::ipc::{TuiIpcClient, TuiLiveUpdate};
-use moo::tui::render_selected_detail;
 use moo::IpcEvent;
 use moo::{
     CandleView, CandlesView, FeedDataStatus, GetSnapshotSource, KlinePeriod, Market,
@@ -11,6 +7,10 @@ use moo::{
     Security, SymbolDisplay, SymbolFeedStatus, SymbolView, WatchlistMarketDataView,
     WatchlistMarketDataViewDiagnostics, WatchlistMarketDataViewSource,
 };
+use moo_tui_core::tui::app::App;
+use moo_tui_core::tui::input::Action;
+use moo_tui_core::tui::ipc::{TuiIpcClient, TuiLiveUpdate};
+use moo_tui_core::tui::render_selected_detail;
 use ratatui::backend::TestBackend;
 use ratatui::Terminal;
 
@@ -48,7 +48,7 @@ fn status() -> moo::DaemonStatus {
     }
 }
 
-fn mem(symbols: &[&str]) -> moo::tui::ipc::TuiMembershipResult {
+fn mem(symbols: &[&str]) -> moo_tui_core::tui::ipc::TuiMembershipResult {
     let mut views: Vec<moo::WatchlistSymbolView> = Vec::new();
     for s in symbols {
         views.push(moo::WatchlistSymbolView {
@@ -74,7 +74,7 @@ fn mem(symbols: &[&str]) -> moo::tui::ipc::TuiMembershipResult {
             symbols: views,
         })
     }
-    moo::tui::ipc::TuiMembershipResult {
+    moo_tui_core::tui::ipc::TuiMembershipResult {
         status: status(),
         watchlist: moo::WatchlistView {
             source: moo::WatchlistSource::SelectedGroups,
@@ -168,7 +168,7 @@ fn rd(app: &App, w: u16, h: u16) -> String {
 fn rf(app: &App, w: u16, h: u16) -> String {
     let be = TestBackend::new(w, h);
     let mut t = Terminal::new(be).unwrap();
-    t.draw(|f| moo::tui::render::draw(f, app)).unwrap();
+    t.draw(|f| moo_tui_core::tui::render::draw(f, app)).unwrap();
     bt(t.backend().buffer())
 }
 
@@ -273,7 +273,7 @@ fn market_bar_time_label_renders() {
         },
     };
     a.apply_load_result(
-        Ok(moo::tui::ipc::TuiLoadResult {
+        Ok(moo_tui_core::tui::ipc::TuiLoadResult {
             status: status(),
             watchlist: wlv,
             groups: None,
@@ -396,7 +396,7 @@ fn candle_data_present_in_detail() {
         },
     };
     a.apply_load_result(
-        Ok(moo::tui::ipc::TuiLoadResult {
+        Ok(moo_tui_core::tui::ipc::TuiLoadResult {
             status: status(),
             watchlist: wlv,
             groups: None,
@@ -499,7 +499,7 @@ fn candle_model_rebuild_refreshes_rendered_detail() {
         },
     };
     a.apply_load_result(
-        Ok(moo::tui::ipc::TuiLoadResult {
+        Ok(moo_tui_core::tui::ipc::TuiLoadResult {
             status: status(),
             watchlist: wlv_before,
             groups: None,
@@ -530,7 +530,7 @@ fn candle_model_rebuild_refreshes_rendered_detail() {
         },
     };
     a.apply_load_result(
-        Ok(moo::tui::ipc::TuiLoadResult {
+        Ok(moo_tui_core::tui::ipc::TuiLoadResult {
             status: status(),
             watchlist: wlv_after,
             groups: None,
@@ -579,7 +579,7 @@ fn diagnostics_renders_without_mutation() {
         },
     };
     a.apply_load_result(
-        Ok(moo::tui::ipc::TuiLoadResult {
+        Ok(moo_tui_core::tui::ipc::TuiLoadResult {
             status: status(),
             watchlist: wlv,
             groups: None,

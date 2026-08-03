@@ -21,13 +21,13 @@ fn enabled_impl() -> bool {
 }
 
 /// Whether the RS diagnostic trace is enabled (`MOO_RS_TRACE=1`).
-pub(crate) fn enabled() -> bool {
+pub fn enabled() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
     *ENABLED.get_or_init(enabled_impl)
 }
 
 /// Emit one structured RS trace line. No-op unless enabled.
-pub(crate) fn trace(stage: &'static str, fields: &[(&'static str, String)]) {
+pub fn trace(stage: &'static str, fields: &[(&'static str, String)]) {
     if !enabled() {
         return;
     }

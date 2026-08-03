@@ -9,14 +9,15 @@
 //! `rs_chart_does_not_use_unicode_renderer` fail on the pre-change tree
 //! (the RS rect was still rendered via the legacy Unicode curve renderer).
 
-use moo::tui::watchlist_charts::layout::{
+use moo_tui_core::tui::watchlist_charts::layout::{
     compute_chart_panel_layout, RowDisplayMode, SEPARATOR_WIDTH,
 };
 use ratatui::layout::Rect;
 
 fn panel_source() -> String {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    std::fs::read_to_string(root.join("src/tui/watchlist_charts/panel.rs")).unwrap()
+    std::fs::read_to_string(root.join("crates/moo-tui-core/src/tui/watchlist_charts/panel.rs"))
+        .unwrap()
 }
 
 fn panel_prod() -> String {

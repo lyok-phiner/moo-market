@@ -88,7 +88,7 @@ fn required_runtime_features_and_release_artifacts_are_unchanged() {
     for binary in ["moo-daemon", "moo-tui"] {
         assert!(manifest.contains(&format!("name = \"{binary}\"")));
     }
-    assert!(manifest.contains("cargo build --release --bins --locked"));
+    assert!(manifest.contains("cargo build --release --workspace --bins --locked"));
 }
 
 #[test]
@@ -120,7 +120,7 @@ fn dependency_owners_and_feature_rationale_are_registered() {
 fn release_pipeline_keeps_fresh_build_identity_and_checksum_guards() {
     let script = fs::read_to_string(root().join("scripts/release-check.py")).unwrap();
     for marker in [
-        "cargo\", \"build\", \"--release\", \"--bins\", \"--example\", \"performance_baseline\", \"--locked",
+        "cargo\", \"build\", \"--release\", \"--workspace\", \"--bins\", \"--example\", \"performance_baseline\", \"--locked",
         "validate_version_lines(lines, version, commit, target)",
         "verify_package(package)",
         "package_verified",

@@ -53,7 +53,7 @@ fn config_parsing_stays_in_config_module() {
 
 #[test]
 fn tui_does_not_depend_on_opend_protocol_modules() {
-    for entry in fs::read_dir(root().join("src/tui")).unwrap() {
+    for entry in fs::read_dir(root().join("crates/moo-tui-core/src/tui")).unwrap() {
         let path = entry.unwrap().path();
         if path.extension().and_then(|value| value.to_str()) == Some("rs") {
             let source = fs::read_to_string(&path).unwrap();
@@ -73,7 +73,7 @@ fn tui_does_not_depend_on_opend_protocol_modules() {
 
 #[test]
 fn renderers_do_not_perform_ipc_or_state_mutation() {
-    for entry in fs::read_dir(root().join("src/tui")).unwrap() {
+    for entry in fs::read_dir(root().join("crates/moo-tui-core/src/tui")).unwrap() {
         let path = entry.unwrap().path();
         let name = path
             .file_name()

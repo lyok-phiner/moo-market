@@ -315,7 +315,7 @@ fn ipc_boundary_ownership_audit_documents_matrices_risks_and_deferral() {
 #[test]
 fn no_duplicate_ipc_contract_type_names_exist_outside_message_module() {
     let names = ["IpcRequest", "IpcResponse", "IpcEvent", "IpcMessage"];
-    for area in ["src/daemon", "src/tui"] {
+    for area in ["src/daemon", "crates/moo-tui-core/src/tui"] {
         for entry in walkdir(&root().join(area)) {
             let source = fs::read_to_string(&entry).unwrap();
             for name in names {

@@ -122,7 +122,7 @@ fn release_gate_completeness_and_package_verification_are_preserved() {
         "cargo\", \"check\", \"--all-targets\", \"--all-features\", \"--locked",
         "cargo\", \"clippy\", \"--all-targets\", \"--all-features\", \"--locked",
         "cargo\", \"test\", \"--all-targets\", \"--all-features\", \"--locked",
-        "cargo\", \"build\", \"--release\", \"--bins\", \"--example\", \"performance_baseline\", \"--locked",
+        "cargo\", \"build\", \"--release\", \"--workspace\", \"--bins\", \"--example\", \"performance_baseline\", \"--locked",
         "cargo\", \"audit\", \"--no-fetch",
         "validate_version_lines",
         "verify_package(package)",

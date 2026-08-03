@@ -131,7 +131,7 @@ fn reproduction_full_chain_produces_curve_stages() {
     let snap = runtime.snapshot(&aapl()).expect("snapshot");
     assert_eq!(snap.valid_count, 1);
     assert!(snap.latest_valid.is_some());
-    let series = moo::tui_rs_data::RSIntradaySeries::from_snapshot(&snap);
+    let series = moo_tui_core::tui_rs_data::RSIntradaySeries::from_snapshot(&snap);
     assert!(
         series.points.iter().any(|p| p.is_point()),
         "series has a valid point"
@@ -147,7 +147,9 @@ fn rs_trace_wired_at_all_stages() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let pipeline = std::fs::read_to_string(root.join("src/app/runtime/pipeline.rs")).unwrap();
     let engine = std::fs::read_to_string(root.join("src/app/runtime/engine.rs")).unwrap();
-    let panel = std::fs::read_to_string(root.join("src/tui/watchlist_charts/panel.rs")).unwrap();
+    let panel =
+        std::fs::read_to_string(root.join("crates/moo-tui-core/src/tui/watchlist_charts/panel.rs"))
+            .unwrap();
     let trace_mod = std::fs::read_to_string(root.join("src/app/runtime/rs_trace.rs")).unwrap();
 
     assert!(trace_mod.contains("MOO_RS_TRACE"), "env gate");

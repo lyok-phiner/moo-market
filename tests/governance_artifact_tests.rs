@@ -369,7 +369,8 @@ fn tui_baseline_and_help_document_manual_symbol_add() {
     )
     .unwrap_or_default();
     let help = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tui/render_helpers.rs"),
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("crates/moo-tui-core/src/tui/render_helpers.rs"),
     )
     .unwrap_or_default();
     assert!(baseline.contains("manual Add Symbol"));

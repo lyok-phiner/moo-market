@@ -233,7 +233,7 @@ forbidden_dependencies = ["opend", "proto", "transport", "tui", "ratatui", "cros
 
 [[modules]]
 name = "tui_application"
-path = "src/tui/**"
+path = "crates/moo-tui-core/src/tui/**"
 layer = "presentation"
 owner = "TUI application maintainers"
 responsibility = "presentation state, user actions, IPC workflows, and bounded diagnostics"
@@ -242,7 +242,7 @@ forbidden_dependencies = ["daemon_internals", "opend", "proto", "transport"]
 
 [[modules]]
 name = "tui_feature_domain"
-path = "src/tui/**"
+path = "crates/moo-tui-core/src/tui/**"
 layer = "presentation"
 owner = "TUI application maintainers"
 responsibility = "generic feature presentation workflows"
@@ -251,7 +251,7 @@ forbidden_dependencies = ["daemon", "opend", "proto", "transport", "renderers"]
 
 [[modules]]
 name = "renderers"
-path = "src/tui/render*.rs"
+path = "crates/moo-tui-core/src/tui/render*.rs"
 layer = "presentation"
 owner = "TUI renderer maintainers"
 responsibility = "pure presentation from immutable App/model state"

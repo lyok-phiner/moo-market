@@ -60,7 +60,7 @@ fn required_tui_tokio_and_logging_capabilities_are_preserved() {
             "Tokio capability missing: {feature}"
         );
     }
-    let theme = fs::read_to_string(root().join("src/tui/theme.rs")).unwrap();
+    let theme = fs::read_to_string(root().join("crates/moo-tui-core/src/tui/theme.rs")).unwrap();
     assert!(theme.contains(".underline_color(self.positive)"));
     assert!(theme.contains(".underline_color(self.negative)"));
 }
@@ -120,7 +120,7 @@ fn duplicate_and_rejected_feature_changes_are_documented() {
 fn release_artifact_identity_package_and_cache_guards_remain() {
     let script = fs::read_to_string(root().join("scripts/release-check.py")).unwrap();
     for marker in [
-        "cargo\", \"build\", \"--release\", \"--bins\", \"--example\", \"performance_baseline\", \"--locked\", \"-v",
+        "cargo\", \"build\", \"--release\", \"--workspace\", \"--bins\", \"--example\", \"performance_baseline\", \"--locked\", \"-v",
         "validate_version_lines(lines, version, commit, target)",
         "report[\"release_cache_evidence\"]",
         "verify_package(package)",

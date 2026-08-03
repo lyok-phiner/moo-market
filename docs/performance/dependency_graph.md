@@ -96,6 +96,21 @@ crate::security 2, crate::normalizer 2, crate::etf_manifest 2, crate::client 2,
 crate::tui_renderer 1, crate::tui_curve 1, crate::daemon 1
 ```
 
+## 000S.13 outcome (Boundary A implemented)
+
+`moo-tui-core` was extracted: 148 files / 22,256 lines moved from `src/` to
+`crates/moo-tui-core/` (the root lib shrank from 54,106 to ~31,850 lines). The
+root `moo` crate does not depend on it; the `moo-tui` binary lives in the crate;
+the root tests dev-depend on it. `RSIntradaySnapshot` moved to `moo_domain`.
+
+Measured fanout (actual Cargo evidence):
+
+- TUI edit: root lib rlib NOT regenerated (rlib mtime verified); 23 root test
+  binaries relink (was 178, -87%); build ~3min for the affected subset.
+- Daemon edit: root lib regenerates; ~168 root test binaries relink (Boundary B
+  is therefore triggered and staged as the next phase).
+- Warm no-op full-fast: ~54s; workspace nextest 2350 tests, 0 failed.
+
 ## Proposed boundaries (measured expectation)
 
 ### Boundary A: `moo-tui-core` (Stage 3)

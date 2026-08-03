@@ -233,7 +233,7 @@ fn ipc_contract_has_no_diagnostic_side_effects() {
 
 #[test]
 fn renderers_do_not_emit_business_logs_or_metrics() {
-    for path in rust_files(&root().join("src/tui")) {
+    for path in rust_files(&root().join("crates/moo-tui-core/src/tui")) {
         let name = path
             .file_name()
             .and_then(|value| value.to_str())
@@ -254,7 +254,7 @@ fn renderers_do_not_emit_business_logs_or_metrics() {
 
 #[test]
 fn startup_diagnostics_include_stage_generation_duration_and_wait_context() {
-    let tui = fs::read_to_string(root().join("src/tui/startup.rs")).unwrap();
+    let tui = fs::read_to_string(root().join("crates/moo-tui-core/src/tui/startup.rs")).unwrap();
     assert!(tui.contains("generation"));
     assert!(tui.contains("elapsed_ms"));
     assert!(tui.contains("wait_kind"));

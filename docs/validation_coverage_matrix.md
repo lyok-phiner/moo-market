@@ -7,7 +7,7 @@ separated from deterministic offline validation.
 |---|---|---|---|---|---|---|
 | Formatting | full-fast / full / ci | `cargo fmt --all --check` | ~9s | no | no | yes |
 | Compilation + zero warnings | full-fast / full / ci | `cargo clippy --all-targets --all-features -- -D warnings` | 1-13s cached / ~190s cold | no | no | yes |
-| Unit/integration/governance tests | full-fast / full / ci | `cargo nextest run` | ~30s exec / ~475s cold test build | no | no | yes |
+| Unit/integration/governance tests | full-fast / full / ci | `cargo nextest run --workspace` (incl. moo-tui-core) | ~38s exec | no | no | yes |
 | Doctests | full-fast / full / ci | `cargo test --doc` | ~2s (0 doctests today) | no | no | no |
 | Git diff hygiene | full-fast / full / ci | `git diff --check` | <1s | no | no | yes |
 | Fixture integrity | full / ci | `scripts/validation/check_fixtures.py` | <1s | no | no | yes |

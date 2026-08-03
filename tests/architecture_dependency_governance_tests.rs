@@ -183,7 +183,7 @@ fn domain_types_are_isolated_from_runtime_transport_and_presentation() {
 
 #[test]
 fn tui_daemon_and_infrastructure_dependency_directions_are_enforced() {
-    for path in rust_files(&root().join("src/tui")) {
+    for path in rust_files(&root().join("crates/moo-tui-core/src/tui")) {
         let source = fs::read_to_string(&path).unwrap();
         for forbidden in [
             "crate::opend",
@@ -203,7 +203,7 @@ fn tui_daemon_and_infrastructure_dependency_directions_are_enforced() {
     for path in rust_files(&root().join("src/daemon")) {
         let source = fs::read_to_string(&path).unwrap();
         let production = source.split("#[cfg(test)]").next().unwrap_or(&source);
-        for forbidden in ["crate::tui", "moo::tui", "ratatui", "crossterm"] {
+        for forbidden in ["crate::tui", "moo_tui_core::tui", "ratatui", "crossterm"] {
             assert!(
                 !production.contains(forbidden),
                 "{} contains {forbidden}",
@@ -302,7 +302,8 @@ fn terminal_and_config_crates_stay_in_owned_module_families() {
         let source = fs::read_to_string(&path).unwrap();
         if source.contains("ratatui") || source.contains("crossterm") {
             assert!(
-                relative.starts_with("src/tui/") || relative == "src/bin/moo-tui.rs",
+                relative.starts_with("src/tui/")
+                    || relative == "crates/moo-tui-core/src/bin/moo-tui.rs",
                 "terminal crate leaked to {relative}"
             );
         }

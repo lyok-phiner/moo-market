@@ -11,29 +11,30 @@ fn read(path: &Path) -> String {
 fn tui_runtime_module_paths() -> Vec<std::path::PathBuf> {
     let root = repo_root();
     vec![
-        root.join("src/bin/moo-tui.rs"),
-        root.join("src/tui/app.rs"),
-        root.join("src/tui/app_actions.rs"),
-        root.join("src/tui/app_group_picker.rs"),
-        root.join("src/tui/app_reload.rs"),
-        root.join("src/tui/input.rs"),
-        root.join("src/tui/ipc.rs"),
-        root.join("src/tui/live_diagnostics.rs"),
-        root.join("src/tui/model.rs"),
-        root.join("src/tui/model_build.rs"),
-        root.join("src/tui/model_format.rs"),
-        root.join("src/tui/model_types.rs"),
-        root.join("src/tui/render.rs"),
-        root.join("src/tui/preferences.rs"),
+        root.join("crates/moo-tui-core/src/bin/moo-tui.rs"),
+        root.join("crates/moo-tui-core/src/tui/app.rs"),
+        root.join("crates/moo-tui-core/src/tui/app_actions.rs"),
+        root.join("crates/moo-tui-core/src/tui/app_group_picker.rs"),
+        root.join("crates/moo-tui-core/src/tui/app_reload.rs"),
+        root.join("crates/moo-tui-core/src/tui/input.rs"),
+        root.join("crates/moo-tui-core/src/tui/ipc.rs"),
+        root.join("crates/moo-tui-core/src/tui/live_diagnostics.rs"),
+        root.join("crates/moo-tui-core/src/tui/model.rs"),
+        root.join("crates/moo-tui-core/src/tui/model_build.rs"),
+        root.join("crates/moo-tui-core/src/tui/model_format.rs"),
+        root.join("crates/moo-tui-core/src/tui/model_types.rs"),
+        root.join("crates/moo-tui-core/src/tui/render.rs"),
+        root.join("crates/moo-tui-core/src/tui/preferences.rs"),
     ]
 }
 
 #[test]
 fn headless_presentation_boundaries_are_isolated() {
     let root = repo_root();
-    let widget = read(&root.join("src/tui/presentation/timeline/widget_model.rs"));
-    let policy = read(&root.join("src/tui/presentation/timeline/policy.rs"));
-    let renderer = read(&root.join("src/tui/watchlist_charts/renderer.rs"));
+    let widget =
+        read(&root.join("crates/moo-tui-core/src/tui/presentation/timeline/widget_model.rs"));
+    let policy = read(&root.join("crates/moo-tui-core/src/tui/presentation/timeline/policy.rs"));
+    let renderer = read(&root.join("crates/moo-tui-core/src/tui/watchlist_charts/renderer.rs"));
     assert!(!widget.contains("ratatui") && !widget.contains("Rect") && !widget.contains("Frame"));
     assert!(!policy.contains("ratatui") && !policy.contains("Rect") && !policy.contains("Frame"));
     assert!(!renderer.contains("&App") && !renderer.contains("TuiStore"));
@@ -42,7 +43,9 @@ fn headless_presentation_boundaries_are_isolated() {
 
 #[test]
 fn tui_binary_exists() {
-    assert!(repo_root().join("src/bin/moo-tui.rs").exists());
+    assert!(repo_root()
+        .join("crates/moo-tui-core/src/bin/moo-tui.rs")
+        .exists());
 }
 
 #[test]
@@ -86,7 +89,7 @@ fn daemon_runtime_modules_do_not_import_tui() {
     for path in paths {
         let source = read(&path);
         assert!(
-            !source.contains("crate::tui") && !source.contains("moo::tui"),
+            !source.contains("crate::tui") && !source.contains("moo_tui_core::tui"),
             "{} must not import TUI modules",
             path.display()
         );
@@ -115,7 +118,7 @@ fn tui_modules_do_not_call_unapproved_mutating_ipc_requests() {
 
 #[test]
 fn tui_has_no_polling_timer_loop() {
-    let path = repo_root().join("src/tui/app.rs");
+    let path = repo_root().join("crates/moo-tui-core/src/tui/app.rs");
     let source = read(&path);
     let forbidden = ["tokio::time::interval", "std::thread::sleep", "sleep("];
     for token in forbidden {
@@ -278,9 +281,9 @@ fn tui_acceptance_checklist_exists() {
 
 #[test]
 fn tui_ipc_surface_is_read_only() {
-    let path = repo_root().join("src/tui/ipc.rs");
+    let path = repo_root().join("crates/moo-tui-core/src/tui/ipc.rs");
     let source = read(&path);
-    let live_source = read(&repo_root().join("src/tui/ipc_live.rs"));
+    let live_source = read(&repo_root().join("crates/moo-tui-core/src/tui/ipc_live.rs"));
     // Verify accepted interactive/probe IPC requests are built
     assert!(
         source.contains("IpcRequest::GetStatus"),
@@ -333,8 +336,8 @@ fn tui_ipc_surface_is_read_only() {
 
 #[test]
 fn interactive_tui_does_not_request_get_snapshot_or_watchlist_market_data_snapshot() {
-    let app_reload = read(&repo_root().join("src/tui/app_reload.rs"));
-    let app = read(&repo_root().join("src/tui/app.rs"));
+    let app_reload = read(&repo_root().join("crates/moo-tui-core/src/tui/app_reload.rs"));
+    let app = read(&repo_root().join("crates/moo-tui-core/src/tui/app.rs"));
     let interactive = format!("{app_reload}\n{app}");
     assert!(!interactive.contains("GetSnapshot"));
     assert!(!interactive.contains("GetWatchlistMarketDataView"));
@@ -345,8 +348,8 @@ fn interactive_tui_does_not_request_get_snapshot_or_watchlist_market_data_snapsh
 
 #[test]
 fn interactive_tui_bootstrap_uses_membership_then_live_events() {
-    let reload = read(&repo_root().join("src/tui/app_reload.rs"));
-    let live = read(&repo_root().join("src/tui/ipc_live.rs"));
+    let reload = read(&repo_root().join("crates/moo-tui-core/src/tui/app_reload.rs"));
+    let live = read(&repo_root().join("crates/moo-tui-core/src/tui/ipc_live.rs"));
     assert!(reload.contains("build_pending_live_model"));
     assert!(reload.contains("LiveRowState::Pending"));
     assert!(live.contains("IpcRequest::SubscribeEvents"));
@@ -355,7 +358,7 @@ fn interactive_tui_bootstrap_uses_membership_then_live_events() {
 
 #[test]
 fn tui_live_probe_uses_live_first_path_not_snapshot() {
-    let probe = read(&repo_root().join("src/tui/live_probe.rs"));
+    let probe = read(&repo_root().join("crates/moo-tui-core/src/tui/live_probe.rs"));
     assert!(probe.contains("load_watchlist_membership"));
     assert!(probe.contains("live_event_diagnostics_snapshot"));
     assert!(probe.contains("total_symbol_updates"));
@@ -365,7 +368,7 @@ fn tui_live_probe_uses_live_first_path_not_snapshot() {
 
 #[test]
 fn data_integrity_module_uses_no_snapshot_or_ipc_schema() {
-    let integrity = read(&repo_root().join("src/tui/data_integrity.rs"));
+    let integrity = read(&repo_root().join("crates/moo-tui-core/src/tui/data_integrity.rs"));
     assert!(integrity.contains("DataIntegrity"));
     assert!(integrity.contains("duplicate_events"));
     assert!(integrity.contains("gap_violations"));
@@ -376,8 +379,8 @@ fn data_integrity_module_uses_no_snapshot_or_ipc_schema() {
 
 #[test]
 fn interactive_tui_quote_values_change_only_from_live_events() {
-    let reload = read(&repo_root().join("src/tui/app_reload.rs"));
-    let live_app = read(&repo_root().join("src/tui/app_live.rs"));
+    let reload = read(&repo_root().join("crates/moo-tui-core/src/tui/app_reload.rs"));
+    let live_app = read(&repo_root().join("crates/moo-tui-core/src/tui/app_live.rs"));
     assert!(reload.contains("last: \"--\".to_string()"));
     assert!(!reload.contains("format_display_price"));
     assert!(live_app.contains("apply_symbol_view_to_row"));
@@ -386,8 +389,8 @@ fn interactive_tui_quote_values_change_only_from_live_events() {
 
 #[test]
 fn interactive_tui_has_no_snapshot_timeout_fallback() {
-    let live = read(&repo_root().join("src/tui/ipc_live.rs"));
-    let app = read(&repo_root().join("src/tui/app_live.rs"));
+    let live = read(&repo_root().join("crates/moo-tui-core/src/tui/ipc_live.rs"));
+    let app = read(&repo_root().join("crates/moo-tui-core/src/tui/app_live.rs"));
     let source = format!("{live}\n{app}");
     assert!(!source.contains("GetSnapshot"));
     assert!(!source.contains("GetWatchlistMarketDataView"));
@@ -396,7 +399,7 @@ fn interactive_tui_has_no_snapshot_timeout_fallback() {
 
 #[test]
 fn interactive_tui_live_reconnect_reuses_subscribe_and_ensure_without_snapshot() {
-    let live = read(&repo_root().join("src/tui/ipc_live.rs"));
+    let live = read(&repo_root().join("crates/moo-tui-core/src/tui/ipc_live.rs"));
     assert!(live.contains("live_watchlist_reconnect_loop"));
     assert!(live.contains("TuiLiveUpdate::Reconnecting"));
     assert!(live.contains("build_subscribe_events_request()"));
@@ -408,9 +411,9 @@ fn interactive_tui_live_reconnect_reuses_subscribe_and_ensure_without_snapshot()
 
 #[test]
 fn interactive_tui_exposes_bounded_live_event_diagnostics_without_schema_changes() {
-    let diagnostics = read(&repo_root().join("src/tui/live_diagnostics.rs"));
-    let render = read(&repo_root().join("src/tui/render.rs"));
-    let helpers = read(&repo_root().join("src/tui/render_helpers.rs"));
+    let diagnostics = read(&repo_root().join("crates/moo-tui-core/src/tui/live_diagnostics.rs"));
+    let render = read(&repo_root().join("crates/moo-tui-core/src/tui/render.rs"));
+    let helpers = read(&repo_root().join("crates/moo-tui-core/src/tui/render_helpers.rs"));
     let source = format!("{render}\n{helpers}");
     assert!(diagnostics.contains("LiveEventDiagnostics"));
     assert!(diagnostics.contains("record_symbol_view"));
@@ -428,8 +431,8 @@ fn interactive_tui_exposes_bounded_live_event_diagnostics_without_schema_changes
 
 #[test]
 fn interactive_tui_has_health_state_machine_without_schema_changes() {
-    let diagnostics = read(&repo_root().join("src/tui/live_diagnostics.rs"));
-    let app_live = read(&repo_root().join("src/tui/app_live.rs"));
+    let diagnostics = read(&repo_root().join("crates/moo-tui-core/src/tui/live_diagnostics.rs"));
+    let app_live = read(&repo_root().join("crates/moo-tui-core/src/tui/app_live.rs"));
     assert!(diagnostics.contains("LiveSessionHealth"));
     assert!(diagnostics.contains("record_recovery_attempt"));
     assert!(diagnostics.contains("should_attempt_recovery"));
@@ -442,8 +445,8 @@ fn interactive_tui_has_health_state_machine_without_schema_changes() {
 
 #[test]
 fn interactive_tui_main_poll_integrates_stall_detection_without_snapshot_or_schema() {
-    let app_live = read(&repo_root().join("src/tui/app_live.rs"));
-    let diagnostics = read(&repo_root().join("src/tui/live_diagnostics.rs"));
+    let app_live = read(&repo_root().join("crates/moo-tui-core/src/tui/app_live.rs"));
+    let diagnostics = read(&repo_root().join("crates/moo-tui-core/src/tui/live_diagnostics.rs"));
     assert!(app_live.contains("update_stall_state"));
     assert!(!app_live.contains("GetSnapshot"));
     assert!(!app_live.contains("GetWatchlistMarketDataView"));
@@ -453,8 +456,8 @@ fn interactive_tui_main_poll_integrates_stall_detection_without_snapshot_or_sche
 
 #[test]
 fn interactive_tui_sustained_reload_cycles_use_membership_and_live_events_only() {
-    let reload = read(&repo_root().join("src/tui/app_reload.rs"));
-    let app = read(&repo_root().join("src/tui/app.rs"));
+    let reload = read(&repo_root().join("crates/moo-tui-core/src/tui/app_reload.rs"));
+    let app = read(&repo_root().join("crates/moo-tui-core/src/tui/app.rs"));
     let combined = format!("{reload}\n{app}");
     assert!(combined.contains("reload_for_group"));
     assert!(combined.contains("apply_membership_result"));
@@ -464,7 +467,7 @@ fn interactive_tui_sustained_reload_cycles_use_membership_and_live_events_only()
 
 #[test]
 fn tui_header_no_long_command_prompt_list_in_render_source() {
-    let path = repo_root().join("src/tui/render.rs");
+    let path = repo_root().join("crates/moo-tui-core/src/tui/render.rs");
     let source = read(&path);
     assert!(!source.contains(&format!("{}{}", "q quit", "  r reload")));
     assert!(!source.contains(&format!("{}{}", "s status", "  g groups")));
@@ -500,8 +503,8 @@ fn core_data_path_has_no_snapshot_or_polling() {
 
 #[test]
 fn core_panel_uses_official_change_rate_no_local_calculation() {
-    let core = read(&repo_root().join("src/tui/core_symbols.rs"));
-    let render = read(&repo_root().join("src/tui/render_core_symbols.rs"));
+    let core = read(&repo_root().join("crates/moo-tui-core/src/tui/core_symbols.rs"));
+    let render = read(&repo_root().join("crates/moo-tui-core/src/tui/render_core_symbols.rs"));
     assert!(
         core.contains("change_percent"),
         "core must track change_percent"
@@ -519,8 +522,8 @@ fn core_panel_uses_official_change_rate_no_local_calculation() {
 
 #[test]
 fn refresh_core_quotes_uses_get_symbol_view_only() {
-    let app = read(&repo_root().join("src/tui/app.rs"));
-    let ipc = read(&repo_root().join("src/tui/ipc.rs"));
+    let app = read(&repo_root().join("crates/moo-tui-core/src/tui/app.rs"));
+    let ipc = read(&repo_root().join("crates/moo-tui-core/src/tui/ipc.rs"));
     assert!(
         app.contains("refresh_core_quotes"),
         "refresh_core_quotes must exist"
@@ -570,7 +573,7 @@ fn tui_does_not_compute_local_indicators_or_rankings() {
 
 #[test]
 fn watchlist_mutation_worker_has_no_string_matching_error_classification() {
-    let source = read(&repo_root().join("src/tui/watchlist_mutation.rs"));
+    let source = read(&repo_root().join("crates/moo-tui-core/src/tui/watchlist_mutation.rs"));
     for pattern in [
         ".contains(\"connection",
         ".contains(\"refused",

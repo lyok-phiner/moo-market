@@ -311,7 +311,7 @@ fn price_visible_implies_rs_reconstruction_attempted() {
     // The production TUI must attempt RS hydration from history on the load
     // path (the same path that populates the price chart).
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let app = std::fs::read_to_string(root.join("src/tui/app.rs")).unwrap();
+    let app = std::fs::read_to_string(root.join("crates/moo-tui-core/src/tui/app.rs")).unwrap();
     assert!(
         app.contains("hydrate_rs_from_history"),
         "App must hydrate RS from history on load"

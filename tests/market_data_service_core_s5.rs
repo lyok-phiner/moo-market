@@ -20,7 +20,8 @@ fn unified_market_data_service_owns_product_registry_and_session_caches() {
 #[test]
 fn warm_bootstrap_uses_unified_service_and_legacy_fallback_remains_explicit() {
     let warm = fs::read_to_string(root().join("src/ipc/handlers_warm_bootstrap.rs")).unwrap();
-    let tui = fs::read_to_string(root().join("src/tui/app_warm_bootstrap.rs")).unwrap();
+    let tui = fs::read_to_string(root().join("crates/moo-tui-core/src/tui/app_warm_bootstrap.rs"))
+        .unwrap();
     assert!(warm.contains("warm_cached_symbol_views"));
     assert!(tui.contains("legacy startup"));
     assert!(!warm.contains("request_history_kline"));

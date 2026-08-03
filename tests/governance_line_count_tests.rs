@@ -6,30 +6,36 @@ use std::{
 const PRODUCTION_LINE_LIMIT: usize = 422;
 
 const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[
-    ("src/tui/app_actions.rs", 492),
-    ("src/tui/model_types.rs", 440),
-    ("src/tui/render.rs", 657),
+    ("crates/moo-tui-core/src/tui/app_actions.rs", 492),
+    ("crates/moo-tui-core/src/tui/model_types.rs", 440),
+    ("crates/moo-tui-core/src/tui/render.rs", 657),
     // IPC wire facade cap is governed at 500 in the modularity registry;
     // additive, capability-gated Product pilot envelopes remain owned here.
     ("src/ipc/message.rs", 500),
     ("src/daemon/service_watchlist.rs", 600), // Phase 468A2: rate-limit state
     ("src/daemon/service_watchlist_reorder.rs", 454),
     ("src/daemon/us_industry_monitor.rs", 438),
-    ("src/tui/ipc.rs", 470),  // 000P.1 K_1M reconstruction IPC
-    ("src/tui/app.rs", 1130), // hydration re-anchor + 000P.5 group sanitizer/cache
-    ("src/tui/ipc_live.rs", 650),
-    ("src/tui/app_live.rs", 650), // Diagnostics pipeline instrumentation
-    ("src/tui/etf_market.rs", 450), // Identity-keyed rank movement lifecycle state
-    ("src/tui/watchlist_charts/layout.rs", 450), // RS-TUI-002 geometry contract
-    ("src/app/runtime/pipeline.rs", 650), // 000P.1 historical reconstruction API
-    ("src/tui/watchlist_charts/panel.rs", 470), // watchlist chart panel + RS render cache
+    ("crates/moo-tui-core/src/tui/ipc.rs", 470), // 000P.1 K_1M reconstruction IPC
+    ("crates/moo-tui-core/src/tui/app.rs", 1130), // hydration re-anchor + 000P.5 group sanitizer/cache
+    ("crates/moo-tui-core/src/tui/ipc_live.rs", 650),
+    ("crates/moo-tui-core/src/tui/app_live.rs", 650), // Diagnostics pipeline instrumentation
+    ("crates/moo-tui-core/src/tui/etf_market.rs", 450), // Identity-keyed rank movement lifecycle state
+    (
+        "crates/moo-tui-core/src/tui/watchlist_charts/layout.rs",
+        450,
+    ), // RS-TUI-002 geometry contract
+    ("src/app/runtime/pipeline.rs", 650),               // 000P.1 historical reconstruction API
+    ("crates/moo-tui-core/src/tui/watchlist_charts/panel.rs", 470), // watchlist chart panel + RS render cache
     ("src/timeline_normalization.rs", 500), // INTRADAY-CHART-CORRECTNESS-002 session metadata
     ("src/timeline_handoff_trace.rs", 480), // Timeline refresh diagnostics (default-off)
-    ("src/tui/watchlist_charts/pixel_renderer.rs", 680), // Kitty chart transport + RS pixel raster tests (000O.7)
+    (
+        "crates/moo-tui-core/src/tui/watchlist_charts/pixel_renderer.rs",
+        680,
+    ), // Kitty chart transport + RS pixel raster tests (000O.7)
     ("src/daemon/service_market_data_timeline.rs", 470), // timeline writer orchestration
     ("src/api/types.rs", 450),
     ("src/runtime_health.rs", 340),
-    ("src/bin/moo-tui.rs", 450),
+    ("crates/moo-tui-core/src/bin/moo-tui.rs", 450),
 ];
 
 fn repo_root() -> PathBuf {

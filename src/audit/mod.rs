@@ -13,7 +13,7 @@ mod renderer_independence {
     // The CurveRenderer should NOT import crate::rs_store::RSStore.
     #[test]
     fn renderer_does_not_import_rs_store() {
-        let source = include_str!("../tui_renderer/renderer.rs");
+        let source = include_str!("../../crates/moo-tui-core/src/tui_renderer/renderer.rs");
         let prod = source.split("#[cfg(test)]").next().unwrap_or(source);
         assert!(
             !prod.contains("rs_store"),
@@ -31,7 +31,7 @@ mod renderer_independence {
 mod widget_independence {
     #[test]
     fn widget_consumes_only_render_buffer() {
-        let source = include_str!("../tui/rs_widget/widget.rs");
+        let source = include_str!("../../crates/moo-tui-core/src/tui/rs_widget/widget.rs");
         assert!(
             source.contains("RenderBuffer"),
             "Widget must import RenderBuffer"
@@ -56,7 +56,7 @@ mod widget_independence {
 mod screen_independence {
     #[test]
     fn screen_does_not_own_calculation_state() {
-        let source = include_str!("../tui/screen/rs_curve_panel.rs");
+        let source = include_str!("../../crates/moo-tui-core/src/tui/screen/rs_curve_panel.rs");
         assert!(
             !source.contains("RSStore"),
             "Screen must not import RSStore"
@@ -86,7 +86,7 @@ mod calculator_stateless {
 mod renderer_consumes_snapshots_only {
     #[test]
     fn chart_panel_consumes_snapshots_only() {
-        let source = include_str!("../tui/watchlist_charts/panel.rs");
+        let source = include_str!("../../crates/moo-tui-core/src/tui/watchlist_charts/panel.rs");
         let prod = source.split("#[cfg(test)]").next().unwrap_or(source);
         assert!(
             prod.contains("snapshot("),

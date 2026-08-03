@@ -8,7 +8,7 @@
 mod renderer_dependency_boundary {
     #[test]
     fn renderer_does_not_import_forbidden() {
-        let source = include_str!("../tui_renderer/renderer.rs");
+        let source = include_str!("../../crates/moo-tui-core/src/tui_renderer/renderer.rs");
         let prod = source.split("#[cfg(test)]").next().unwrap_or(source);
         assert!(
             !prod.contains("rs_store"),
@@ -34,7 +34,7 @@ mod renderer_dependency_boundary {
 mod widget_dependency_boundary {
     #[test]
     fn widget_does_not_import_forbidden() {
-        let source = include_str!("../tui/rs_widget/widget.rs");
+        let source = include_str!("../../crates/moo-tui-core/src/tui/rs_widget/widget.rs");
         let prod = source.split("#[cfg(test)]").next().unwrap_or(source);
         assert!(
             !prod.contains("rs_store"),
@@ -56,7 +56,7 @@ mod widget_dependency_boundary {
 mod screen_dependency_boundary {
     #[test]
     fn screen_does_not_import_forbidden() {
-        let source = include_str!("../tui/screen/rs_curve_panel.rs");
+        let source = include_str!("../../crates/moo-tui-core/src/tui/screen/rs_curve_panel.rs");
         let prod = source.split("#[cfg(test)]").next().unwrap_or(source);
         assert!(
             !prod.contains("rs_pipeline"),
@@ -130,24 +130,36 @@ mod no_reverse_dependencies {
     }
     #[test]
     fn tui_rs_data() {
-        check_no_app(include_str!("../tui_rs_data/provider.rs"), "tui_rs_data");
+        check_no_app(
+            include_str!("../../crates/moo-tui-core/src/tui_rs_data/provider.rs"),
+            "tui_rs_data",
+        );
     }
     #[test]
     fn tui_curve() {
-        check_no_app(include_str!("../tui_curve/curve_layout.rs"), "tui_curve");
+        check_no_app(
+            include_str!("../../crates/moo-tui-core/src/tui_curve/curve_layout.rs"),
+            "tui_curve",
+        );
     }
     #[test]
     fn tui_renderer() {
-        check_no_app(include_str!("../tui_renderer/renderer.rs"), "tui_renderer");
+        check_no_app(
+            include_str!("../../crates/moo-tui-core/src/tui_renderer/renderer.rs"),
+            "tui_renderer",
+        );
     }
     #[test]
     fn tui_rs_widget() {
-        check_no_app(include_str!("../tui/rs_widget/widget.rs"), "tui::rs_widget");
+        check_no_app(
+            include_str!("../../crates/moo-tui-core/src/tui/rs_widget/widget.rs"),
+            "tui::rs_widget",
+        );
     }
     #[test]
     fn tui_screen() {
         check_no_app(
-            include_str!("../tui/screen/rs_curve_panel.rs"),
+            include_str!("../../crates/moo-tui-core/src/tui/screen/rs_curve_panel.rs"),
             "tui::screen",
         );
     }
@@ -185,16 +197,17 @@ mod dag_check {
 
     #[test]
     fn tui_rs_data_imports_rs_store() {
-        let prod = include_str!("../tui_rs_data/provider.rs")
+        let prod = include_str!("../../crates/moo-tui-core/src/tui_rs_data/provider.rs")
             .split("#[cfg(test)]")
             .next()
             .unwrap_or("");
-        assert!(prod.contains("crate::rs_store"));
+        // 000S.13: the TUI crate imports the root store via the `moo` crate.
+        assert!(prod.contains("moo::rs_store"));
     }
 
     #[test]
     fn tui_curve_imports_rs_data() {
-        let prod = include_str!("../tui_curve/curve_layout.rs")
+        let prod = include_str!("../../crates/moo-tui-core/src/tui_curve/curve_layout.rs")
             .split("#[cfg(test)]")
             .next()
             .unwrap_or("");
@@ -203,7 +216,7 @@ mod dag_check {
 
     #[test]
     fn tui_renderer_imports_curve() {
-        let prod = include_str!("../tui_renderer/renderer.rs")
+        let prod = include_str!("../../crates/moo-tui-core/src/tui_renderer/renderer.rs")
             .split("#[cfg(test)]")
             .next()
             .unwrap_or("");

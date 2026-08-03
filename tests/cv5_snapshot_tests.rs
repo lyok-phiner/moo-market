@@ -1,4 +1,4 @@
-use moo::curve::{
+use moo_tui_core::curve::{
     CurveMetadata, CurvePoint, CurvePointStatus, CurveSeries, Sampler, SessionDate, SessionMinute,
     UnicodeRenderer, Viewport,
 };

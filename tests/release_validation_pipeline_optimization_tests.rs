@@ -14,7 +14,7 @@ fn release_profile_preserves_every_mandatory_command() {
         "cargo\", \"check\", \"--all-targets\", \"--all-features\", \"--locked",
         "cargo\", \"clippy\", \"--all-targets\", \"--all-features\", \"--locked",
         "cargo\", \"test\", \"--all-targets\", \"--all-features\", \"--locked",
-        "cargo\", \"build\", \"--release\", \"--bins\", \"--example\", \"performance_baseline\", \"--locked",
+        "cargo\", \"build\", \"--release\", \"--workspace\", \"--bins\", \"--example\", \"performance_baseline\", \"--locked",
         "scripts/performance-benchmark.sh\", \"check\", \"--runs\", \"5\", \"--skip-build",
         "cargo\", \"audit\", \"--no-fetch",
         "verify_package(package)",

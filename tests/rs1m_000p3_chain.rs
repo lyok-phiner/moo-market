@@ -79,13 +79,13 @@ fn live_chain_stage_table_has_non_zero_values() {
     let snap = runtime.snapshot(&aapl()).expect("snapshot_exists=true");
     assert_eq!(snap.valid_count, 30, "snapshot_valid_count");
     assert_eq!(snap.revision, 30, "store_revision");
-    let series = moo::tui_rs_data::RSIntradaySeries::from_snapshot(&snap);
+    let series = moo_tui_core::tui_rs_data::RSIntradaySeries::from_snapshot(&snap);
     let valid_points = series.points.iter().filter(|p| p.is_point()).count();
     assert_eq!(valid_points, 30, "series_valid_points");
     assert!(series.vertical_range.contains_zero(), "zero axis present");
     assert_eq!(
         series.points[0].kind,
-        moo::tui_rs_data::SeriesPointKind::Valid,
+        moo_tui_core::tui_rs_data::SeriesPointKind::Valid,
         "first point is a valid sample"
     );
 
@@ -101,8 +101,8 @@ fn trace_fields_cover_all_chain_stages() {
         "src/app/runtime/engine.rs",
         "src/app/runtime/pipeline.rs",
         "src/app/runtime/hydration.rs",
-        "src/tui/app.rs",
-        "src/tui/watchlist_charts/panel.rs",
+        "crates/moo-tui-core/src/tui/app.rs",
+        "crates/moo-tui-core/src/tui/watchlist_charts/panel.rs",
     ];
     let source: String = files
         .iter()
@@ -146,7 +146,9 @@ fn renderer_invocations_are_counted() {
     // The panel counts every RS renderer invocation (read-only Cell counter),
     // so the trace can report renderer_invocations without a mutable borrow.
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let panel = std::fs::read_to_string(root.join("src/tui/watchlist_charts/panel.rs")).unwrap();
+    let panel =
+        std::fs::read_to_string(root.join("crates/moo-tui-core/src/tui/watchlist_charts/panel.rs"))
+            .unwrap();
     assert!(panel.contains("renderer_invocations_total"));
     let health = std::fs::read_to_string(root.join("src/app/runtime/rs_health.rs")).unwrap();
     assert!(health.contains("renderer_invocations_total"));

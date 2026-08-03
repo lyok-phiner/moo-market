@@ -172,7 +172,7 @@ fn quote_domain_methods_reject_invalid_percentage_inputs() {
 #[test]
 fn quote_formula_is_not_duplicated_outside_domain_owner() {
     let owner = root().join("src/api/types_quotes.rs");
-    for area in ["src/daemon", "src/tui", "src/ipc"] {
+    for area in ["src/daemon", "crates/moo-tui-core/src/tui", "src/ipc"] {
         for path in rust_files(&root().join(area)) {
             if path == owner {
                 continue;

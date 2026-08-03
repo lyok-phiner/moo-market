@@ -5,7 +5,7 @@ use crate::app::runtime::rs_health::RSLiveDiagnostics;
 use crate::bar_aggregator::{BarAggregator, RolloverOutcome};
 use crate::normalizer::NormalizedMarketEvent;
 use crate::session_cache_ingestion::{ingest_completed_bar, IngestionOutcome};
-use crate::tui_rs_data::RSIntradaySnapshot;
+use moo_domain::RSIntradaySnapshot;
 
 /// End-to-end RS pipeline runtime that connects all components.
 /// Manages session lifecycle and the RS1m data path.

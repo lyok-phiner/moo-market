@@ -6,16 +6,16 @@ use std::time::Instant;
 
 use crate::{IpcEvent, TimelineDatasetKey, TimelineStatus};
 
-pub(crate) fn enabled() -> bool {
+pub fn enabled() -> bool {
     std::env::var("MOO_TIMELINE_HANDOFF_TRACE").as_deref() == Ok("1")
 }
 
-pub(crate) fn refresh_enabled() -> bool {
+pub fn refresh_enabled() -> bool {
     std::env::var("MOO_TIMELINE_REFRESH_TRACE").as_deref() == Ok("1")
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn refresh(
+pub fn refresh(
     stage: &'static str,
     event_type: &'static str,
     key: &TimelineDatasetKey,
@@ -125,7 +125,7 @@ pub(crate) fn reset_timeline_refresh_correlation_for_test() {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn correlated_revision(
+pub fn correlated_revision(
     render_sequence: u64,
     row_index: usize,
     symbol: &str,
@@ -384,7 +384,7 @@ pub(crate) fn emit(
     );
 }
 
-pub(crate) fn event(event: &IpcEvent, stage: &'static str) {
+pub fn event(event: &IpcEvent, stage: &'static str) {
     let Some((event_type, key, generation, revision, point_count, status)) = describe(event) else {
         return;
     };

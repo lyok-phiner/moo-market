@@ -35,7 +35,7 @@ fn production_rs_files(dir: &Path) -> Vec<PathBuf> {
 
 #[test]
 fn tui_production_has_no_opend_transport_or_protocol_dependency() {
-    for path in production_rs_files(&root().join("src/tui")) {
+    for path in production_rs_files(&root().join("crates/moo-tui-core/src/tui")) {
         let source = fs::read_to_string(&path).unwrap();
         for forbidden in [
             "crate::opend",
@@ -67,7 +67,7 @@ fn daemon_production_has_no_tui_renderer_or_terminal_dependency() {
         let source = fs::read_to_string(&path).unwrap();
         for forbidden in [
             "crate::tui",
-            "moo::tui",
+            "moo_tui_core::tui",
             "ratatui",
             "crossterm",
             "Renderer",
@@ -88,7 +88,7 @@ fn ipc_contract_contains_no_tui_or_ratatui_types() {
         let source = fs::read_to_string(&path).unwrap();
         for forbidden in [
             "crate::tui",
-            "moo::tui",
+            "moo_tui_core::tui",
             "ratatui",
             "Span<'",
             "Row<'",
@@ -105,7 +105,7 @@ fn ipc_contract_contains_no_tui_or_ratatui_types() {
 
 #[test]
 fn renderers_cannot_access_ipc_transport_filesystem_or_daemon_internals() {
-    for path in production_rs_files(&root().join("src/tui")) {
+    for path in production_rs_files(&root().join("crates/moo-tui-core/src/tui")) {
         let name = path
             .file_name()
             .and_then(|value| value.to_str())
@@ -153,7 +153,7 @@ fn opend_client_connection_is_constructed_only_by_daemon_supervisor() {
 
 #[test]
 fn subscription_authority_types_exist_only_in_daemon_layer() {
-    let tui = production_rs_files(&root().join("src/tui"));
+    let tui = production_rs_files(&root().join("crates/moo-tui-core/src/tui"));
     for path in tui {
         let source = fs::read_to_string(&path).unwrap();
         for authority in [
@@ -189,7 +189,7 @@ fn tui_ipc_reconnect_cannot_spawn_an_opend_supervisor() {
             .count(),
         1
     );
-    for path in production_rs_files(&root().join("src/tui")) {
+    for path in production_rs_files(&root().join("crates/moo-tui-core/src/tui")) {
         let source = fs::read_to_string(&path).unwrap();
         assert!(
             !source.contains("run_opend_supervisor"),
@@ -201,7 +201,7 @@ fn tui_ipc_reconnect_cannot_spawn_an_opend_supervisor() {
 
 #[test]
 fn quote_change_and_rank_business_calculations_are_not_duplicated_in_tui() {
-    for path in production_rs_files(&root().join("src/tui")) {
+    for path in production_rs_files(&root().join("crates/moo-tui-core/src/tui")) {
         let source = fs::read_to_string(&path).unwrap();
         for forbidden in [
             "cur_price - quote.last_close_price",
@@ -305,13 +305,17 @@ fn live_ipc_session_audit_documents_lifecycle_ownership_and_deferral() {
 
 #[test]
 fn private_tui_connection_layer_stays_transport_only_and_group_activation_keeps_policy() {
-    let connection_source = fs::read_to_string(root().join("src/tui/ipc_connection.rs")).unwrap();
+    let connection_source =
+        fs::read_to_string(root().join("crates/moo-tui-core/src/tui/ipc_connection.rs")).unwrap();
     let connection = connection_source
         .split("#[cfg(test)]")
         .next()
         .expect("connection production source");
-    let activation = fs::read_to_string(root().join("src/tui/group_activation.rs")).unwrap();
-    let membership = fs::read_to_string(root().join("src/tui/membership_refresh.rs")).unwrap();
+    let activation =
+        fs::read_to_string(root().join("crates/moo-tui-core/src/tui/group_activation.rs")).unwrap();
+    let membership =
+        fs::read_to_string(root().join("crates/moo-tui-core/src/tui/membership_refresh.rs"))
+            .unwrap();
 
     for required in [
         "UnixStream::connect",
@@ -350,7 +354,7 @@ fn private_tui_connection_layer_stays_transport_only_and_group_activation_keeps_
 #[test]
 fn tui_app_event_loop_audit_retains_single_writer_and_composition_loop_boundaries() {
     let audit = fs::read_to_string(root().join("docs/tui_app_event_loop_ownership.md")).unwrap();
-    let app = fs::read_to_string(root().join("src/tui/app.rs")).unwrap();
+    let app = fs::read_to_string(root().join("crates/moo-tui-core/src/tui/app.rs")).unwrap();
 
     for heading in [
         "## App responsibility inventory",
@@ -399,8 +403,9 @@ fn tui_app_event_loop_audit_retains_single_writer_and_composition_loop_boundarie
 fn tui_app_readonly_accessor_design_preserves_paths_and_rejects_mutation_leaks() {
     let design =
         fs::read_to_string(root().join("docs/tui_app_readonly_accessor_grouping.md")).unwrap();
-    let app = fs::read_to_string(root().join("src/tui/app.rs")).unwrap();
-    let accessors = fs::read_to_string(root().join("src/tui/app_accessors.rs")).unwrap();
+    let app = fs::read_to_string(root().join("crates/moo-tui-core/src/tui/app.rs")).unwrap();
+    let accessors =
+        fs::read_to_string(root().join("crates/moo-tui-core/src/tui/app_accessors.rs")).unwrap();
 
     for heading in [
         "## Consumer inventory and current boundaries",
@@ -469,7 +474,8 @@ fn tui_app_readonly_accessor_design_preserves_paths_and_rejects_mutation_leaks()
 fn tui_app_accessor_consumer_validation_freezes_private_read_boundary() {
     let validation =
         fs::read_to_string(root().join("docs/tui_app_accessor_consumer_validation.md")).unwrap();
-    let accessors = fs::read_to_string(root().join("src/tui/app_accessors.rs")).unwrap();
+    let accessors =
+        fs::read_to_string(root().join("crates/moo-tui-core/src/tui/app_accessors.rs")).unwrap();
 
     for heading in [
         "## Consumer path validation",
@@ -564,7 +570,8 @@ fn tui_remaining_action_routing_evidence_gate_rejects_unproven_non_modal_moves()
     let gate =
         fs::read_to_string(root().join("docs/tui_remaining_action_routing_evidence_gate.md"))
             .unwrap();
-    let actions = fs::read_to_string(root().join("src/tui/app_actions.rs")).unwrap();
+    let actions =
+        fs::read_to_string(root().join("crates/moo-tui-core/src/tui/app_actions.rs")).unwrap();
 
     for heading in [
         "## Precedence and routing boundary",
@@ -609,8 +616,9 @@ fn tui_remaining_action_routing_evidence_gate_rejects_unproven_non_modal_moves()
 fn tui_action_routing_maintenance_baseline_prevents_precedence_and_owner_drift() {
     let baseline =
         fs::read_to_string(root().join("docs/tui_action_routing_maintenance_baseline.md")).unwrap();
-    let actions = fs::read_to_string(root().join("src/tui/app_actions.rs")).unwrap();
-    let input = fs::read_to_string(root().join("src/tui/input.rs")).unwrap();
+    let actions =
+        fs::read_to_string(root().join("crates/moo-tui-core/src/tui/app_actions.rs")).unwrap();
+    let input = fs::read_to_string(root().join("crates/moo-tui-core/src/tui/input.rs")).unwrap();
 
     for heading in [
         "## Frozen behavior baseline",
@@ -669,8 +677,8 @@ fn tui_action_routing_maintenance_baseline_prevents_precedence_and_owner_drift()
 #[test]
 fn tui_ui_optimization_roadmap_preserves_presentation_and_action_boundaries() {
     let roadmap = fs::read_to_string(root().join("docs/tui_ui_optimization_roadmap.md")).unwrap();
-    let theme = fs::read_to_string(root().join("src/tui/theme.rs")).unwrap();
-    let render = fs::read_to_string(root().join("src/tui/render.rs")).unwrap();
+    let theme = fs::read_to_string(root().join("crates/moo-tui-core/src/tui/theme.rs")).unwrap();
+    let render = fs::read_to_string(root().join("crates/moo-tui-core/src/tui/render.rs")).unwrap();
 
     for heading in [
         "## Current interface inventory",
@@ -840,8 +848,10 @@ fn high_risk_navigation_deferral_review_preserves_lifecycle_coupling_and_evidenc
 #[test]
 fn tui_navigation_focus_audit_preserves_app_authority_and_explicit_deferrals() {
     let audit = fs::read_to_string(root().join("docs/tui_navigation_focus_ownership.md")).unwrap();
-    let actions = fs::read_to_string(root().join("src/tui/app_actions.rs")).unwrap();
-    let detail = fs::read_to_string(root().join("src/tui/app_stock_detail.rs")).unwrap();
+    let actions =
+        fs::read_to_string(root().join("crates/moo-tui-core/src/tui/app_actions.rs")).unwrap();
+    let detail =
+        fs::read_to_string(root().join("crates/moo-tui-core/src/tui/app_stock_detail.rs")).unwrap();
 
     for heading in [
         "## Navigation ownership inventory",
@@ -896,8 +906,9 @@ fn tui_navigation_focus_audit_preserves_app_authority_and_explicit_deferrals() {
 #[test]
 fn tui_action_routing_audit_preserves_dispatcher_and_feature_authority() {
     let audit = fs::read_to_string(root().join("docs/tui_action_routing_ownership.md")).unwrap();
-    let input = fs::read_to_string(root().join("src/tui/input.rs")).unwrap();
-    let actions = fs::read_to_string(root().join("src/tui/app_actions.rs")).unwrap();
+    let input = fs::read_to_string(root().join("crates/moo-tui-core/src/tui/input.rs")).unwrap();
+    let actions =
+        fs::read_to_string(root().join("crates/moo-tui-core/src/tui/app_actions.rs")).unwrap();
 
     for heading in [
         "## Action routing inventory",
@@ -936,9 +947,11 @@ fn tui_action_routing_audit_preserves_dispatcher_and_feature_authority() {
 
 #[test]
 fn modal_routing_helper_is_private_action_only_and_preserves_app_precedence() {
-    let app = fs::read_to_string(root().join("src/tui/app.rs")).unwrap();
-    let actions = fs::read_to_string(root().join("src/tui/app_actions.rs")).unwrap();
-    let modal = fs::read_to_string(root().join("src/tui/app_modal_routing.rs")).unwrap();
+    let app = fs::read_to_string(root().join("crates/moo-tui-core/src/tui/app.rs")).unwrap();
+    let actions =
+        fs::read_to_string(root().join("crates/moo-tui-core/src/tui/app_actions.rs")).unwrap();
+    let modal = fs::read_to_string(root().join("crates/moo-tui-core/src/tui/app_modal_routing.rs"))
+        .unwrap();
     let audit = fs::read_to_string(root().join("docs/tui_action_routing_ownership.md")).unwrap();
 
     assert!(app.contains("mod app_modal_routing;"));
@@ -984,8 +997,9 @@ fn modal_routing_helper_is_private_action_only_and_preserves_app_precedence() {
 
 #[test]
 fn renderer_layout_extraction_stays_private_pure_and_documented() {
-    let render = fs::read_to_string(root().join("src/tui/render.rs")).unwrap();
-    let layout = fs::read_to_string(root().join("src/tui/render_layout.rs")).unwrap();
+    let render = fs::read_to_string(root().join("crates/moo-tui-core/src/tui/render.rs")).unwrap();
+    let layout =
+        fs::read_to_string(root().join("crates/moo-tui-core/src/tui/render_layout.rs")).unwrap();
     let record =
         fs::read_to_string(root().join("docs/tui_renderer_layout_composition.md")).unwrap();
 
@@ -1033,10 +1047,13 @@ fn renderer_layout_extraction_stays_private_pure_and_documented() {
 
 #[test]
 fn tui_page_family_model_extraction_preserves_facade_and_tui_only_ownership() {
-    let model = fs::read_to_string(root().join("src/tui/model.rs")).unwrap();
-    let watchlist = fs::read_to_string(root().join("src/tui/model_watchlist.rs")).unwrap();
-    let picker = fs::read_to_string(root().join("src/tui/model_picker.rs")).unwrap();
-    let shared = fs::read_to_string(root().join("src/tui/model_types.rs")).unwrap();
+    let model = fs::read_to_string(root().join("crates/moo-tui-core/src/tui/model.rs")).unwrap();
+    let watchlist =
+        fs::read_to_string(root().join("crates/moo-tui-core/src/tui/model_watchlist.rs")).unwrap();
+    let picker =
+        fs::read_to_string(root().join("crates/moo-tui-core/src/tui/model_picker.rs")).unwrap();
+    let shared =
+        fs::read_to_string(root().join("crates/moo-tui-core/src/tui/model_types.rs")).unwrap();
     let record =
         fs::read_to_string(root().join("docs/tui_page_family_model_extraction.md")).unwrap();
 
@@ -1132,7 +1149,7 @@ fn tui_module_ownership_audit_documents_state_render_and_safe_extraction_boundar
 fn daemon_and_tui_composition_roots_remain_separate() {
     let daemon = fs::read_to_string(root().join("src/bin/moo-daemon.rs")).unwrap();
     let command = fs::read_to_string(root().join("src/bin/moo-daemon/command.rs")).unwrap();
-    let tui = fs::read_to_string(root().join("src/bin/moo-tui.rs")).unwrap();
+    let tui = fs::read_to_string(root().join("crates/moo-tui-core/src/bin/moo-tui.rs")).unwrap();
     // 000S.10: the daemon binary dispatches lifecycle commands; the daemon
     // runtime (and DaemonStartup resolution) lives in the command module.
     assert!(command.contains("DaemonStartup::resolve"));

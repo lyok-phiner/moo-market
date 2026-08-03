@@ -14,4 +14,4 @@ Then retry: scripts/start-tui.sh
 EOF
   exit 3
 fi
-exec cargo run --bin moo-tui -- --socket "$socket" "$@"
+exec cargo run -p moo-tui-core --bin moo-tui -- --socket "$socket" "$@"

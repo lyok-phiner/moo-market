@@ -41,7 +41,7 @@ production = false
 allowed = true
 
 [[constructors]]
-path = "src/tui/ipc_adapter/timeline.rs"
+path = "crates/moo-tui-core/src/tui/ipc_adapter/timeline.rs"
 symbol = "snapshot"
 classification = "test_support"
 metadata_id = "timeline.tui_test_support"
@@ -49,7 +49,7 @@ production = false
 allowed = true
 
 [[constructors]]
-path = "src/tui/ipc_live.rs"
+path = "crates/moo-tui-core/src/tui/ipc_live.rs"
 symbol = "fixture"
 classification = "test_support"
 metadata_id = "timeline.tui_live_test_support"

@@ -1,7 +1,7 @@
 use std::{fs, path::Path, path::PathBuf, time::Duration};
 
 use moo::performance::{self, Metric, Timer};
-use moo::tui::{app::App, ipc::TuiIpcClient};
+use moo_tui_core::tui::{app::App, ipc::TuiIpcClient};
 use ratatui::{backend::TestBackend, Terminal};
 
 fn root() -> PathBuf {
@@ -62,7 +62,7 @@ fn representative_frame_render_stays_within_regression_budget() {
     let timer = Timer::start(Metric::FrameRender);
     for _ in 0..200 {
         terminal
-            .draw(|frame| moo::tui::render::draw(frame, &app))
+            .draw(|frame| moo_tui_core::tui::render::draw(frame, &app))
             .unwrap();
     }
     let elapsed = timer.finish();
@@ -76,7 +76,7 @@ fn representative_frame_render_stays_within_regression_budget() {
 #[test]
 fn renderer_and_tui_event_loop_have_no_blocking_io_or_async_locks() {
     let mut paths = Vec::new();
-    visit_rs(&root().join("src/tui"), &mut paths);
+    visit_rs(&root().join("crates/moo-tui-core/src/tui"), &mut paths);
     for path in paths {
         let name = path
             .file_name()
@@ -119,12 +119,13 @@ fn critical_async_transport_releases_pending_lock_before_network_await() {
 
 #[test]
 fn spawned_runtime_work_has_named_owner_or_shutdown_path() {
-    let startup = fs::read_to_string(root().join("src/tui/startup.rs")).unwrap();
+    let startup =
+        fs::read_to_string(root().join("crates/moo-tui-core/src/tui/startup.rs")).unwrap();
     assert!(startup.contains("pub(crate) struct StartupWorker"));
     assert!(startup.contains("generation: u64"));
     assert!(startup.contains("StartupEvent::Complete"));
 
-    let live = fs::read_to_string(root().join("src/tui/ipc_live.rs")).unwrap();
+    let live = fs::read_to_string(root().join("crates/moo-tui-core/src/tui/ipc_live.rs")).unwrap();
     assert!(live.contains("impl Drop for TuiLiveUpdates"));
     assert!(live.contains("self.stop.store(true"));
     assert!(live.contains("handle.join()"));

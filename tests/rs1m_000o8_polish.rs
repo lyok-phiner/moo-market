@@ -13,7 +13,8 @@ use moo_domain::{MarketDate, MinuteIndex, SessionId, Symbol};
 
 fn panel_source() -> String {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    std::fs::read_to_string(root.join("src/tui/watchlist_charts/panel.rs")).unwrap()
+    std::fs::read_to_string(root.join("crates/moo-tui-core/src/tui/watchlist_charts/panel.rs"))
+        .unwrap()
 }
 
 fn panel_prod() -> String {
@@ -174,7 +175,7 @@ fn header_pixel_split_keeps_chart_inside_card() {
     // The RS rect (frozen in 000O.1) keeps the pixel chart inside the card:
     // at the standard 5-row row height the 2-row legend leaves a 3-row pixel
     // area; below the threshold the pixel area uses the full rect.
-    use moo::tui::watchlist_charts::layout::compute_chart_panel_layout;
+    use moo_tui_core::tui::watchlist_charts::layout::compute_chart_panel_layout;
     let layout = compute_chart_panel_layout(ratatui::layout::Rect::new(0, 0, 120, 23), 24);
     let rs = layout.rows[0].rs_chart;
     assert_eq!(rs.height, 5);

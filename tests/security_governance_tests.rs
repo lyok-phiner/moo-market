@@ -113,7 +113,7 @@ fn log_and_diagnostic_writers_use_governed_private_helpers() {
         }
     }
 
-    let diagnostic_sources = ["src/tui/app_us_industry.rs"];
+    let diagnostic_sources = ["crates/moo-tui-core/src/tui/app_us_industry.rs"];
     for relative in diagnostic_sources {
         let source = fs::read_to_string(root().join(relative)).unwrap();
         assert!(

@@ -11,11 +11,11 @@ fn source(path: &str) -> String {
 #[test]
 fn filter_feature_is_fully_removed() {
     for path in [
-        "src/tui/app.rs",
-        "src/tui/input.rs",
-        "src/tui/render.rs",
-        "src/tui/model_types.rs",
-        "src/tui/preferences.rs",
+        "crates/moo-tui-core/src/tui/app.rs",
+        "crates/moo-tui-core/src/tui/input.rs",
+        "crates/moo-tui-core/src/tui/render.rs",
+        "crates/moo-tui-core/src/tui/model_types.rs",
+        "crates/moo-tui-core/src/tui/preferences.rs",
     ] {
         let source = source(path);
         for token in [
@@ -31,14 +31,18 @@ fn filter_feature_is_fully_removed() {
             );
         }
     }
-    assert!(!root().join("src/tui/app_filter.rs").exists());
-    assert!(!root().join("src/tui/model_picker_filter_tests.rs").exists());
+    assert!(!root()
+        .join("crates/moo-tui-core/src/tui/app_filter.rs")
+        .exists());
+    assert!(!root()
+        .join("crates/moo-tui-core/src/tui/model_picker_filter_tests.rs")
+        .exists());
 }
 
 #[test]
 fn manual_add_reuses_mutation_pipeline() {
-    let manual = source("src/tui/app_manual_add.rs");
-    let actions = source("src/tui/app_actions.rs");
+    let manual = source("crates/moo-tui-core/src/tui/app_manual_add.rs");
+    let actions = source("crates/moo-tui-core/src/tui/app_actions.rs");
     assert!(manual.contains("watchlist_mutation_for"));
     assert!(actions.contains("dispatch_mutation"));
     assert!(!manual.contains("send_recv"));

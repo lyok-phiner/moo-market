@@ -22,9 +22,9 @@ fn collect_rs_files(dir: &Path, files: &mut Vec<PathBuf>) {
 
 fn tui_sources_except_formatter() -> Vec<(PathBuf, String)> {
     let root = crate_root();
-    let formatter = root.join("src/tui/formatter.rs");
+    let formatter = root.join("crates/moo-tui-core/src/tui/formatter.rs");
     let mut paths = Vec::new();
-    collect_rs_files(&root.join("src/tui"), &mut paths);
+    collect_rs_files(&root.join("crates/moo-tui-core/src/tui"), &mut paths);
     paths
         .into_iter()
         .filter(|path| path != &formatter)
@@ -60,8 +60,10 @@ fn formatter_governance_document_exists_with_required_markers() {
 #[test]
 fn formatter_module_remains_private_and_shared_functions_are_crate_visible() {
     let root = crate_root();
-    let module = fs::read_to_string(root.join("src/tui/mod.rs")).expect("tui mod");
-    let formatter = fs::read_to_string(root.join("src/tui/formatter.rs")).expect("formatter");
+    let module =
+        fs::read_to_string(root.join("crates/moo-tui-core/src/tui/mod.rs")).expect("tui mod");
+    let formatter = fs::read_to_string(root.join("crates/moo-tui-core/src/tui/formatter.rs"))
+        .expect("formatter");
 
     assert!(module.lines().any(|line| line.trim() == "mod formatter;"));
     assert!(!module

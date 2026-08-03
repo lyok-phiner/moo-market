@@ -4,13 +4,13 @@
 //! CandleDetailRow) contain exact raw OpenD values with no presentation prefixes.
 //! Labels belong at render time, not in semantic data.
 
-use moo::tui::model::build_loaded_model;
 use moo::{
     BasicQuote, CandleView, CandlesView, FeedDataStatus, GetSnapshotSource, KlinePeriod, Market,
     MarketDataQuoteDisplay, MarketDataQuoteSource, MarketDataView, MarketDataViewEntry,
     MarketSnapshotQuote, Security, SymbolDisplay, SymbolFeedStatus, WatchlistMarketDataView,
     WatchlistMarketDataViewDiagnostics, WatchlistMarketDataViewSource,
 };
+use moo_tui_core::tui::model::build_loaded_model;
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -256,7 +256,7 @@ fn snapshot_fallback_preserves_exact_raw_timestamp() {
 
 #[test]
 fn duplicate_tick_alarm_includes_market_and_local_labels() {
-    use moo::tui::data_integrity::DataIntegrity;
+    use moo_tui_core::tui::data_integrity::DataIntegrity;
 
     let mut integrity = DataIntegrity::default();
     let now = std::time::Instant::now();
@@ -398,12 +398,12 @@ fn no_ipc_schema_changes() {
 fn no_ambiguous_rendered_market_timestamps() {
     // The only currently rendered market-event time is the duplicate-tick alarm.
     // Verify format_title (breadth) uses local labels only.
-    let local_label = moo::tui::local_time::format_local_now();
+    let local_label = moo_tui_core::tui::local_time::format_local_now();
     assert!(!local_label.contains("UTC"));
 
-    let breadth_title = moo::tui::market_breadth::format_title(
+    let breadth_title = moo_tui_core::tui::market_breadth::format_title(
         "10:14:43",
-        &moo::tui::market_breadth::MarketBreadthState::Loading,
+        &moo_tui_core::tui::market_breadth::MarketBreadthState::Loading,
         false,
         0,
     );

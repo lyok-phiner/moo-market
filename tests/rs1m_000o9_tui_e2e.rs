@@ -65,7 +65,9 @@ fn aapl() -> Symbol {
 
 fn panel_prod() -> String {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let source = std::fs::read_to_string(root.join("src/tui/watchlist_charts/panel.rs")).unwrap();
+    let source =
+        std::fs::read_to_string(root.join("crates/moo-tui-core/src/tui/watchlist_charts/panel.rs"))
+            .unwrap();
     source
         .split("#[cfg(test)]")
         .next()
@@ -82,9 +84,11 @@ fn tui_production_path_initializes_rs_runtime() {
     // moo-tui main creates the App (which owns RSPipelineRuntime via
     // app_init) and the load path calls init_rs_pipeline (app_reload).
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let app_init = std::fs::read_to_string(root.join("src/tui/app_init.rs")).unwrap();
+    let app_init =
+        std::fs::read_to_string(root.join("crates/moo-tui-core/src/tui/app_init.rs")).unwrap();
     assert!(app_init.contains("rs_runtime: RSPipelineRuntime::new()"));
-    let app_reload = std::fs::read_to_string(root.join("src/tui/app_reload.rs")).unwrap();
+    let app_reload =
+        std::fs::read_to_string(root.join("crates/moo-tui-core/src/tui/app_reload.rs")).unwrap();
     assert!(app_reload.contains("init_rs_pipeline()"));
     // The runtime itself initializes with a session and accepts events.
     let runtime = new_runtime();
@@ -145,10 +149,10 @@ fn tui_first_completed_minute_produces_visible_rs() {
     );
 
     // The series model (chart input) has a Valid point.
-    let series = moo::tui_rs_data::RSIntradaySeries::from_snapshot(&snap);
+    let series = moo_tui_core::tui_rs_data::RSIntradaySeries::from_snapshot(&snap);
     assert_eq!(
         series.points[0].kind,
-        moo::tui_rs_data::SeriesPointKind::Valid
+        moo_tui_core::tui_rs_data::SeriesPointKind::Valid
     );
     assert!(series.points[0].is_point());
     assert!(series.vertical_range.contains_zero());
@@ -230,7 +234,7 @@ fn tui_price_pixel_renderer_remains_invoked() {
 
 #[test]
 fn tui_rs_and_price_rects_are_disjoint() {
-    use moo::tui::watchlist_charts::layout::compute_chart_panel_layout;
+    use moo_tui_core::tui::watchlist_charts::layout::compute_chart_panel_layout;
     for width in [65u16, 90, 120, 200] {
         let layout = compute_chart_panel_layout(ratatui::layout::Rect::new(0, 0, width, 23), 24);
         for row in &layout.rows {
@@ -244,7 +248,7 @@ fn tui_rs_and_price_rects_are_disjoint() {
 
 #[test]
 fn tui_resize_preserves_both_charts() {
-    use moo::tui::watchlist_charts::layout::compute_chart_panel_layout;
+    use moo_tui_core::tui::watchlist_charts::layout::compute_chart_panel_layout;
     let mut seen_rs = false;
     let mut seen_price = false;
     for width in [40u16, 65, 90, 120, 160, 220] {

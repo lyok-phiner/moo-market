@@ -1,0 +1,31 @@
+[package]
+name = "moo-tui-core"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "moo-tui"
+path = "src/bin/moo-tui.rs"
+
+[dependencies]
+bytes = "1"
+chrono = { version = "0.4", features = ["serde", "clock"] }
+chrono-tz = "0.10"
+crossterm = "0.28"
+image = { version = "0.25", default-features = false }
+moo = { path = "../.." }
+moo-domain = { path = "../moo-domain" }
+ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
+ratatui-core = "0.1"
+ratatui-image = { version = "=11.0.6", default-features = false, features = ["crossterm", "image-defaults"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1 = "0.10"
+thiserror = "2"
+tokio = { version = "1", features = ["net", "io-util", "time", "macros", "rt-multi-thread", "sync", "signal"] }
+toml = { version = "0.8", default-features = false, features = ["parse"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt"] }
+
+[dev-dependencies]
+tempfile = "3"

@@ -77,7 +77,7 @@ test_only = true
 [[symbols]]
 id = "timeline.tui_test_support"
 symbol = "snapshot"
-path = "src/tui/ipc_adapter/timeline.rs"
+path = "crates/moo-tui-core/src/tui/ipc_adapter/timeline.rs"
 owner = "TimelineTuiAdapterTests"
 authority = "TestSupportTui"
 specification = "Timeline Behavioral Specification v1.0"
@@ -91,7 +91,7 @@ test_only = true
 [[symbols]]
 id = "timeline.tui_live_test_support"
 symbol = "fixture"
-path = "src/tui/ipc_live.rs"
+path = "crates/moo-tui-core/src/tui/ipc_live.rs"
 owner = "TimelineTuiLiveTests"
 authority = "TestSupportTuiLive"
 specification = "Timeline Behavioral Specification v1.0"

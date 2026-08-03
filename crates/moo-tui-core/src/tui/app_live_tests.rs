@@ -1,0 +1,563 @@
+use std::time::Instant;
+
+use super::{
+    app_live::test_support::apply_live_update_for_test, app_test_fixtures::membership_result, App,
+};
+use crate::tui::{
+    input::Action,
+    ipc::{
+        build_ensure_basic_quote_request, build_subscribe_events_request, TuiIpcClient,
+        TuiLiveUpdate,
+    },
+};
+use moo::{
+    FeedDataStatus, IpcEvent, Market, MarketDataFeed, QuoteView, Security, SymbolDisplay,
+    SymbolFeedStatus, SymbolView,
+};
+
+use crate::tui::live_diagnostics::LiveSessionHealth;
+
+fn us_aapl() -> Security {
+    Security::new(Market::Us, "AAPL")
+}
+
+fn symbol_view(price: &str, update_time: &str) -> SymbolView {
+    SymbolView {
+        symbol: us_aapl(),
+        display: SymbolDisplay {
+            market: "US".to_string(),
+            code: "AAPL".to_string(),
+            name: Some("AAPL".to_string()),
+            label: "AAPL".to_string(),
+        },
+        quote: Some(QuoteView {
+            last_price: Some(price.to_string()),
+            open_price: Some("100.000000".to_string()),
+            high_price: Some("103.000000".to_string()),
+            low_price: Some("99.000000".to_string()),
+            prev_close_price: Some("100.000000".to_string()),
+            volume: Some(12345),
+            turnover: Some("1234500.000000".to_string()),
+            change: Some("2.000000".to_string()),
+            change_rate: Some("2.000000".to_string()),
+            update_time: Some(update_time.to_string()),
+        }),
+        feed_status: SymbolFeedStatus {
+            basic_quote: FeedDataStatus::Live,
+            order_book: FeedDataStatus::NotRequested,
+            ticker: FeedDataStatus::NotRequested,
+            timeline: FeedDataStatus::NotRequested,
+            kline: Vec::new(),
+        },
+        freshness: None,
+        warnings: Vec::new(),
+    }
+}
+
+#[test]
+fn tui_subscribes_to_visible_watchlist_symbols() {
+    match build_subscribe_events_request() {
+        moo::IpcRequest::SubscribeEvents { .. } => {}
+        other => panic!("unexpected request: {other:?}"),
+    }
+    match build_ensure_basic_quote_request(us_aapl(), 0) {
+        moo::IpcRequest::EnsureSymbolFeeds { symbol, feeds, .. } => {
+            assert_eq!(symbol, us_aapl());
+            assert_eq!(feeds, vec![MarketDataFeed::BasicQuote]);
+        }
+        other => panic!("unexpected request: {other:?}"),
+    }
+}
+
+#[test]
+fn interactive_tui_creates_pending_rows_from_watchlist_membership() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL", "NVDA"], None)), None);
+    let model = app.current_model().unwrap();
+    assert_eq!(model.rows.len(), 2);
+    assert_eq!(model.rows[0].symbol, "AAPL");
+    assert_eq!(model.rows[0].last, "--");
+    assert_eq!(model.rows[0].snapshot_source, "pending");
+    assert_eq!(model.rows[0].live_state.as_str(), "pending");
+    assert_eq!(model.details[0].updated_at, "pending");
+}
+
+#[test]
+fn membership_refresh_preserves_existing_quote_cells() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::InitialSymbolView(symbol_view("101.000000", "t1")),
+    );
+    let snapshot = crate::tui::watchlist_membership::build_snapshot(
+        1,
+        moo::WatchlistGroupName::new("RustTest").unwrap(),
+        vec![us_aapl()],
+        Instant::now(),
+        2,
+        1,
+    )
+    .unwrap();
+    app.replace_watchlist_from_membership(&snapshot);
+    let model = app.current_model().unwrap();
+    assert_eq!(model.rows[0].last, "101.00");
+    assert_eq!(model.rows[0].change_rate, "2.00%");
+    assert_eq!(model.rows[0].live_state.as_str(), "live");
+}
+
+#[test]
+fn membership_add_preserves_existing_quote_and_only_new_row_is_pending() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::InitialSymbolView(symbol_view("101.000000", "t1")),
+    );
+    let snapshot = crate::tui::watchlist_membership::build_snapshot(
+        1,
+        moo::WatchlistGroupName::new("RustTest").unwrap(),
+        vec![us_aapl(), Security::new(Market::Us, "NVDA")],
+        Instant::now(),
+        2,
+        1,
+    )
+    .unwrap();
+    app.replace_watchlist_from_membership(&snapshot);
+    let model = app.current_model().unwrap();
+    let aapl = model.rows.iter().find(|row| row.symbol == "AAPL").unwrap();
+    let nvda = model.rows.iter().find(|row| row.symbol == "NVDA").unwrap();
+    assert_eq!(aapl.last, "101.00");
+    assert_eq!(nvda.last, "--");
+}
+
+#[test]
+fn pending_row_becomes_live_on_initial_symbol_view() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    assert!(apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::InitialSymbolView(symbol_view("101.000000", "t1"))
+    ));
+    let model = app.current_model().unwrap();
+    assert_eq!(model.rows[0].last, "101.00");
+    assert_eq!(model.rows[0].snapshot_source, "live");
+    assert_eq!(model.rows[0].live_state.as_str(), "live");
+}
+
+#[test]
+fn tui_applies_repeated_quote_updates_to_existing_row() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    let first = TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("101.000000", "t1")));
+    let second = TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("102.000000", "t2")));
+
+    assert!(apply_live_update_for_test(&mut app, first));
+    assert_eq!(app.current_model().unwrap().rows[0].last, "101.00");
+    assert!(apply_live_update_for_test(&mut app, second));
+    let model = app.current_model().unwrap();
+    assert_eq!(model.rows[0].last, "102.00");
+    assert_eq!(model.details[0].updated_at, "t2");
+}
+
+#[test]
+fn tui_redraw_path_observes_updated_row_values() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("104.000000", "t4"))),
+    );
+    let backend = ratatui::backend::TestBackend::new(100, 30);
+    let mut terminal = ratatui::Terminal::new(backend).expect("terminal");
+    terminal
+        .draw(|frame| crate::tui::render::draw(frame, &app))
+        .expect("draw");
+    let rendered = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect::<String>();
+    assert!(rendered.contains("AAPL"), "rendered={rendered}");
+}
+
+#[test]
+fn uptick_sets_bounded_positive_flash() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("101.000000", "t1"))),
+    );
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("102.000000", "t2"))),
+    );
+    assert_eq!(
+        app.price_flash_direction("AAPL", std::time::Instant::now()),
+        Some(crate::tui::price_flash::PriceFlashDirection::Up)
+    );
+}
+
+#[test]
+fn downtick_sets_bounded_negative_flash() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("102.000000", "t1"))),
+    );
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("101.000000", "t2"))),
+    );
+    assert_eq!(
+        app.price_flash_direction("AAPL", std::time::Instant::now()),
+        Some(crate::tui::price_flash::PriceFlashDirection::Down)
+    );
+}
+
+#[test]
+fn unchanged_price_does_not_flash() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("101.000000", "t1"))),
+    );
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("101.000000", "t2"))),
+    );
+    assert_eq!(
+        app.price_flash_direction("AAPL", std::time::Instant::now()),
+        None
+    );
+}
+
+#[test]
+fn reload_clears_price_flash_state() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("101.000000", "t1"))),
+    );
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("102.000000", "t2"))),
+    );
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    assert_eq!(
+        app.price_flash_direction("AAPL", std::time::Instant::now()),
+        None
+    );
+}
+
+#[test]
+fn removed_symbol_drops_flash_state() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("101.000000", "t1"))),
+    );
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("102.000000", "t2"))),
+    );
+    app.apply_membership_result(Ok(membership_result(&["NVDA"], None)), None);
+    assert_eq!(
+        app.price_flash_direction("AAPL", std::time::Instant::now()),
+        None
+    );
+}
+
+#[test]
+fn reload_resets_rows_to_pending_before_new_live_events() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("102.000000", "t2"))),
+    );
+    assert_eq!(app.current_model().unwrap().rows[0].last, "102.00");
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    let model = app.current_model().unwrap();
+    assert_eq!(model.rows[0].last, "--");
+    assert_eq!(model.rows[0].live_state.as_str(), "pending");
+}
+
+#[test]
+fn removed_symbol_event_is_ignored_after_reload() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    app.apply_membership_result(Ok(membership_result(&["NVDA"], None)), None);
+    let changed = apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("102.000000", "t2"))),
+    );
+    assert!(!changed);
+    assert_eq!(app.current_model().unwrap().rows[0].symbol, "NVDA");
+    assert_eq!(app.current_model().unwrap().rows[0].last, "--");
+}
+
+#[test]
+fn selection_or_focus_change_does_not_stop_global_quote_updates() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL", "NVDA"], None)), None);
+    app.apply(Action::TogglePanelFocus);
+    assert!(apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("105.000000", "t5")))
+    ));
+    assert_eq!(app.current_model().unwrap().rows[0].last, "105.00");
+}
+
+#[test]
+fn secondary_feed_timer_does_not_block_main_ipc_event_processing() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    let timeout = app.main_poll_timeout_at(std::time::Instant::now());
+    assert!(timeout <= std::time::Duration::from_millis(100));
+}
+
+#[test]
+fn reconnect_status_is_visible_and_clears_after_live_session_recovers() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+
+    assert!(apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Reconnecting("live IPC read error: closed".to_string())
+    ));
+    assert_eq!(app.last_error(), Some("live IPC read error: closed"));
+
+    assert!(apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Connected
+    ));
+    assert_eq!(app.last_error(), Some("live IPC update stream recovered"));
+}
+
+#[test]
+fn stall_detection_increments_after_gap_beyond_threshold() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+
+    // No events yet => not stalled (no last_event_at)
+    let snap = app.live_event_diagnostics_snapshot();
+    assert!(!snap.is_stalled);
+    assert_eq!(snap.stall_count, 0);
+
+    // First event at reference time
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("100.000000", "t0"))),
+    );
+    // Immediately after, not stalled
+    let snap = app.live_event_diagnostics_snapshot();
+    assert!(!snap.is_stalled);
+    assert_eq!(snap.stall_count, 0);
+
+    // Simulate passage of time by draining again (triggers update_stall_state)
+    // Drain after a long gap - stall should be detected
+    // We use the instant from the event; update_stall_state uses Instant::now()
+    // which is monotonically increasing in real time, so this will detect a stall
+    // if enough real time has passed. For precise test, mock Instant not available.
+    // This is a best-effort hermetic check:
+    assert!(snap.stall_threshold_ms > 0);
+}
+
+#[test]
+fn health_state_transitions_via_app_methods() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+
+    // Initially Healthy
+    assert_eq!(app.live_session_health(), LiveSessionHealth::Healthy);
+
+    // Event received => Healthy
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("100.000000", "t0"))),
+    );
+    assert_eq!(app.live_session_health(), LiveSessionHealth::Healthy);
+
+    // Reconnecting event => Reconnecting
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Reconnecting("test error".to_string()),
+    );
+    assert_eq!(app.live_session_health(), LiveSessionHealth::Reconnecting);
+
+    // Connected event => Healthy
+    apply_live_update_for_test(&mut app, TuiLiveUpdate::Connected);
+    assert_eq!(app.live_session_health(), LiveSessionHealth::Healthy);
+}
+
+#[test]
+fn recovery_trigger_requires_prolonged_stall() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+
+    // Seed an event to establish last_event_at
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("100.000000", "t0"))),
+    );
+    let snap = app.live_event_diagnostics_snapshot();
+    // Threshold defaults: stall=5s, recovery=30s
+    assert_eq!(snap.stall_threshold_ms, 5000);
+    assert_eq!(snap.recovery_threshold_ms, 30000);
+}
+
+#[test]
+fn sustained_reload_cycles_do_not_accumulate_stale_events() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+
+    // Cycle 1: load AAPL, receive live event
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("100.000000", "t0"))),
+    );
+    assert_eq!(app.current_model().unwrap().rows[0].last, "100.00");
+
+    // Cycle 2: reload same group, verify rows reset to pending
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    assert_eq!(app.current_model().unwrap().rows[0].last, "--");
+    assert_eq!(
+        app.current_model().unwrap().rows[0].live_state.as_str(),
+        "pending"
+    );
+
+    // Cycle 2: new live event
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("101.000000", "t1"))),
+    );
+    assert_eq!(app.current_model().unwrap().rows[0].last, "101.00");
+
+    // Cycle 3: reload and change group
+    app.apply_membership_result(Ok(membership_result(&["NVDA"], None)), None);
+    assert_eq!(app.current_model().unwrap().rows[0].symbol, "NVDA");
+    assert_eq!(app.current_model().unwrap().rows[0].last, "--");
+}
+
+fn us_spy() -> Security {
+    Security::new(Market::Us, "SPY")
+}
+
+fn spy_symbol_view(price: &str, update_time: &str) -> SymbolView {
+    SymbolView {
+        symbol: us_spy(),
+        display: SymbolDisplay {
+            market: "US".to_string(),
+            code: "SPY".to_string(),
+            name: Some("SPY".to_string()),
+            label: "US.SPY".to_string(),
+        },
+        quote: Some(QuoteView {
+            last_price: Some(price.to_string()),
+            open_price: Some("621.000000".to_string()),
+            high_price: Some("625.000000".to_string()),
+            low_price: Some("620.000000".to_string()),
+            prev_close_price: Some("620.000000".to_string()),
+            volume: Some(100000),
+            turnover: Some("62100000.000000".to_string()),
+            change: Some("1.300000".to_string()),
+            change_rate: Some("0.210000".to_string()),
+            update_time: Some(update_time.to_string()),
+        }),
+        feed_status: SymbolFeedStatus {
+            basic_quote: FeedDataStatus::Live,
+            order_book: FeedDataStatus::NotRequested,
+            ticker: FeedDataStatus::NotRequested,
+            timeline: FeedDataStatus::NotRequested,
+            kline: Vec::new(),
+        },
+        freshness: None,
+        warnings: Vec::new(),
+    }
+}
+
+#[test]
+fn live_symbol_view_updates_core_quote() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.set_core_symbols(vec![us_spy()]);
+    let spy_quote = app.core_quote(&us_spy()).cloned().unwrap();
+    assert!(spy_quote.last_price.is_none());
+
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(spy_symbol_view(
+            "621.30",
+            "2026-07-10 12:00:00",
+        ))),
+    );
+    let spy_quote = app.core_quote(&us_spy()).cloned().unwrap();
+    assert_eq!(spy_quote.last_price.as_deref(), Some("621.30"));
+}
+
+#[test]
+fn core_quote_survives_membership_reload() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.set_core_symbols(vec![us_spy()]);
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(spy_symbol_view(
+            "621.30",
+            "2026-07-10 12:00:00",
+        ))),
+    );
+    app.set_core_symbols(vec![us_spy()]);
+    let spy_quote = app.core_quote(&us_spy()).cloned().unwrap();
+    assert_eq!(
+        spy_quote.last_price.as_deref(),
+        Some("621.30"),
+        "reload preserves core quote values"
+    );
+}
+
+#[test]
+fn core_quote_removed_symbol_is_cleared() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.set_core_symbols(vec![us_spy(), Security::new(Market::Us, "QQQ")]);
+    apply_live_update_for_test(
+        &mut app,
+        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(spy_symbol_view(
+            "621.30",
+            "2026-07-10 12:00:00",
+        ))),
+    );
+    assert_eq!(
+        app.core_quote(&us_spy()).unwrap().last_price.as_deref(),
+        Some("621.30")
+    );
+    // Remove QQQ and spy
+    app.set_core_symbols(vec![]);
+    assert!(
+        app.core_quote(&us_spy()).is_none(),
+        "removed core symbol is cleared"
+    );
+    assert!(
+        app.core_quote(&Security::new(Market::Us, "QQQ")).is_none(),
+        "removed QQQ is cleared"
+    );
+}
+
+#[test]
+fn core_quote_new_symbol_starts_pending() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.set_core_symbols(vec![]);
+    // Add a new symbol
+    app.set_core_symbols(vec![us_spy()]);
+    let spy_quote = app.core_quote(&us_spy()).cloned().unwrap();
+    assert!(
+        spy_quote.last_price.is_none(),
+        "new core symbol starts pending"
+    );
+}

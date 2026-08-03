@@ -89,9 +89,12 @@ fn migration_order_is_unique_and_priority_candidates_lead() {
     assert_eq!(completed[0]["path"].as_str(), Some("src/ipc/handlers.rs"));
     assert_eq!(
         completed[1]["path"].as_str(),
-        Some("src/tui/model_types.rs")
+        Some("crates/moo-tui-core/src/tui/model_types.rs")
     );
-    assert_eq!(completed[2]["path"].as_str(), Some("src/tui/render.rs"));
+    assert_eq!(
+        completed[2]["path"].as_str(),
+        Some("crates/moo-tui-core/src/tui/render.rs")
+    );
     assert_eq!(
         completed[3]["path"].as_str(),
         Some("src/daemon/service_watchlist.rs")

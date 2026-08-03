@@ -1,9 +1,7 @@
 use std::time::Instant;
 
-use moo::{
-    ipc::{IpcCodec, IpcMessage, IpcRequest, JsonIpcCodec},
-    tui::{app::App, ipc::TuiIpcClient},
-};
+use moo::ipc::{IpcCodec, IpcMessage, IpcRequest, JsonIpcCodec};
+use moo_tui_core::tui::{app::App, ipc::TuiIpcClient};
 use ratatui::{backend::TestBackend, Terminal};
 use serde::Serialize;
 
@@ -58,7 +56,7 @@ fn main() {
 
     let started = Instant::now();
     terminal
-        .draw(|frame| moo::tui::render::draw(frame, &app))
+        .draw(|frame| moo_tui_core::tui::render::draw(frame, &app))
         .expect("initial frame");
     let startup_first_frame = distribution(vec![started.elapsed().as_micros() as u64]);
 
@@ -66,7 +64,7 @@ fn main() {
     for _ in 0..RENDER_DRAWS {
         let started = Instant::now();
         terminal
-            .draw(|frame| moo::tui::render::draw(frame, &app))
+            .draw(|frame| moo_tui_core::tui::render::draw(frame, &app))
             .expect("representative frame");
         render_samples.push(started.elapsed().as_micros() as u64);
     }

@@ -17,7 +17,7 @@ fn rgb(color: Color) -> (u8, u8, u8) {
 
 #[test]
 fn gradient_terminal_evidence_covers_negative_neutral_and_positive_values() {
-    let theme = moo::tui::theme::active_theme();
+    let theme = moo_tui_core::tui::theme::active_theme();
     let samples = [-10.0, -7.0, -3.0, -0.5, 0.0, 0.5, 3.0, 7.0, 10.0];
     let evidence: Vec<_> = samples
         .into_iter()
@@ -33,7 +33,7 @@ fn gradient_terminal_evidence_covers_negative_neutral_and_positive_values() {
 
 #[test]
 fn interpolation_is_continuous_not_a_fixed_bucket_ladder() {
-    let theme = moo::tui::theme::active_theme();
+    let theme = moo_tui_core::tui::theme::active_theme();
     for (left, right) in [
         (0.1, 0.2),
         (1.0, 1.1),
@@ -51,8 +51,10 @@ fn interpolation_is_continuous_not_a_fixed_bucket_ladder() {
 
 #[test]
 fn scale_limit_and_interpolation_formula_are_explicit() {
-    let renderer = fs::read_to_string(root().join("src/tui/render_market_breadth.rs")).unwrap();
-    let theme = fs::read_to_string(root().join("src/tui/theme.rs")).unwrap();
+    let renderer =
+        fs::read_to_string(root().join("crates/moo-tui-core/src/tui/render_market_breadth.rs"))
+            .unwrap();
+    let theme = fs::read_to_string(root().join("crates/moo-tui-core/src/tui/theme.rs")).unwrap();
     assert!(renderer.contains("BREADTH_COLOR_SCALE_LIMIT_PERCENT: f64 = 10.0"));
     assert!(theme.contains("(value.abs() / 10.0).clamp(0.0, 1.0)"));
     assert!(theme.contains("interpolate_rgb(self.breadth_neutral, endpoint, intensity)"));
@@ -61,7 +63,9 @@ fn scale_limit_and_interpolation_formula_are_explicit() {
 
 #[test]
 fn data_subscription_and_ipc_surfaces_are_unchanged() {
-    let renderer = fs::read_to_string(root().join("src/tui/render_market_breadth.rs")).unwrap();
+    let renderer =
+        fs::read_to_string(root().join("crates/moo-tui-core/src/tui/render_market_breadth.rs"))
+            .unwrap();
     assert!(!renderer.contains("IpcRequest"));
     assert!(!renderer.contains("OpenD"));
     assert!(!renderer.contains("subscribe"));
@@ -77,7 +81,7 @@ fn data_subscription_and_ipc_surfaces_are_unchanged() {
 #[test]
 fn color_scaling_stays_within_render_hot_path_budget() {
     const ITERATIONS: u32 = 500_000;
-    let theme = moo::tui::theme::active_theme();
+    let theme = moo_tui_core::tui::theme::active_theme();
     let started = Instant::now();
     for index in 0..ITERATIONS {
         let value = (index % 20_001) as f64 / 1_000.0 - 10.0;
