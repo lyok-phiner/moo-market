@@ -6,8 +6,10 @@
 //! promotion/rollover primitives. It is a pure cache/read layer: it never
 //! fetches OpenD and has no process-lifecycle or TUI dependency.
 
+mod capabilities;
 mod market_data_service;
 mod service_resident_minutebar;
 mod service_resident_session_cache;
 
+pub use capabilities::ResidentManifestCapability;
 pub use market_data_service::MarketDataService;

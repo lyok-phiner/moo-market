@@ -68,6 +68,11 @@ Key paths:
   root-level and limited; acceptance tests live in `--acceptance`.
 - New narrow tests must not be added to the root package when a smaller owning
   package exists.
+- Capability migrations use One Cluster → One Commit → Green; a capability
+  moves from planned to implemented only after focused tests and compile-fanout
+  evidence pass; capabilities require measured reverse-dependency reduction and
+  registry entries; god capabilities are prohibited; IPC runtime may not depend
+  on daemon-core; handler tests belong to owning capability clusters.
 - Cross-crate shared contracts (DTOs/snapshots/publications) live in
   `moo_domain` or the model/protocol crates and are registered in
   `docs/architecture/domain_contract_registry.toml`. New interfaces require

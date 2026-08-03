@@ -581,3 +581,7 @@ category = "Governance"
 [[targets]]
 path = "tests/domain_contract_governance_s18.rs"
 category = "Governance"
+
+[[targets]]
+path = "tests/capability_registry_governance_s20.rs"
+category = "Governance"

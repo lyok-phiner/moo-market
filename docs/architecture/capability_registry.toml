@@ -1,0 +1,102 @@
+# Capability Registry (000S.20)
+# One capability per cohesive compile cluster. A capability moves from
+# "planned" to "implemented" only after focused tests and compile-fanout
+# evidence pass.
+
+registry_version = 1
+
+[[capabilities]]
+name = "ResidentManifestCapability"
+status = "implemented"
+owner_crate = "moo-market-data-service"
+compile_cluster = "resident_manifest"
+methods = ["resident_manifest_snapshot"]
+contracts = ["ResidentManifest", "ResidentReplay", "CanonicalProductPayload"]
+direct_dependencies = ["moo-domain"]
+reverse_dependency_budget = 2
+relink_budget = 20
+focused_validation_scope = "capability_manifest"
+
+[[capabilities]]
+name = "StatusHealthCapability"
+status = "planned"
+owner_crate = "moo-daemon-core"
+compile_cluster = "status_health"
+methods = ["status", "opend_status", "record_ipc_request"]
+contracts = ["DaemonStatus", "OpenDConnectionStatus"]
+direct_dependencies = ["moo-daemon-models"]
+reverse_dependency_budget = 2
+relink_budget = 20
+focused_validation_scope = "capability_status"
+
+[[capabilities]]
+name = "SubscriptionControlCapability"
+status = "planned"
+owner_crate = "moo-subscription-runtime"
+compile_cluster = "subscription"
+methods = ["subscribe", "subscribe_events", "remove_subscriber"]
+contracts = ["SubscriptionTable", "FeedLeaseTable"]
+direct_dependencies = ["moo-subscription-runtime"]
+reverse_dependency_budget = 3
+relink_budget = 20
+focused_validation_scope = "capability_subscription"
+
+[[capabilities]]
+name = "MarketDataViewsCapability"
+status = "planned"
+owner_crate = "moo-market-data-service"
+compile_cluster = "market_data_views"
+methods = ["symbol_view", "ticker_view", "order_book_view", "candles_view", "get_snapshot", "get_market_data_view"]
+contracts = ["SymbolView", "TickerView", "OrderBookView", "CandlesView", "GetSnapshotResult"]
+direct_dependencies = ["moo-domain"]
+reverse_dependency_budget = 3
+relink_budget = 20
+focused_validation_scope = "capability_market_data"
+
+[[capabilities]]
+name = "TimelineProviderCapability"
+status = "planned"
+owner_crate = "moo-domain"
+compile_cluster = "timeline"
+methods = ["timeline_view", "timeline_snapshot_by_key", "warm_cached_timeline_view"]
+contracts = ["TimelineView", "TimelineSnapshot", "TimelineDatasetKey"]
+direct_dependencies = ["moo-domain"]
+reverse_dependency_budget = 2
+relink_budget = 20
+focused_validation_scope = "capability_timeline"
+
+[[capabilities]]
+name = "WatchlistProviderCapability"
+status = "planned"
+owner_crate = "moo-daemon-core"
+compile_cluster = "watchlist"
+methods = ["watchlist_snapshot", "watchlist_view", "watchlist_membership_publication", "configured_watchlist_group", "refresh_watchlist_runtime", "get_watchlist_securities_from_opend", "fetch_watchlist_groups_from_opend", "get_remote_custom_watchlist_groups", "modify_watchlist_foundation", "list_configured_custom_groups"]
+contracts = ["WatchlistSnapshot", "WatchlistView", "WatchlistMembershipPublication"]
+direct_dependencies = ["moo-domain"]
+reverse_dependency_budget = 3
+relink_budget = 20
+focused_validation_scope = "capability_watchlist"
+
+[[capabilities]]
+name = "WarmBootstrapCapability"
+status = "planned"
+owner_crate = "moo-daemon-core"
+compile_cluster = "warm_bootstrap"
+methods = ["warm_cached_symbol_views", "warm_cached_candles_view", "record_warm_bootstrap_attempt", "record_warm_bootstrap_fallback", "record_warm_bootstrap_success"]
+contracts = ["SymbolView", "CandlesView", "WarmBootstrapSnapshot"]
+direct_dependencies = ["moo-daemon-models"]
+reverse_dependency_budget = 3
+relink_budget = 20
+focused_validation_scope = "capability_bootstrap"
+
+[[capabilities]]
+name = "IndustryMarketCapability"
+status = "planned"
+owner_crate = "moo-daemon-core"
+compile_cluster = "industry_breadth"
+methods = ["us_industry_movers", "get_rise_fall_distribution"]
+contracts = ["UsIndustryDirectionalRankings"]
+direct_dependencies = ["moo-domain"]
+reverse_dependency_budget = 2
+relink_budget = 20
+focused_validation_scope = "capability_industry"

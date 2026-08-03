@@ -259,7 +259,7 @@ pub async fn handle_request(
         } => {
             handle_resident_manifest_snapshot(
                 outbound,
-                service,
+                service as &dyn moo_market_data_service::ResidentManifestCapability,
                 request_id,
                 capabilities,
                 after_sequence,

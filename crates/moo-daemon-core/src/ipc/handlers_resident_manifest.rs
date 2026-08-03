@@ -8,11 +8,11 @@ use moo::{
     MooError, ProductCapability,
 };
 
-use crate::daemon::DaemonService;
+use moo_market_data_service::ResidentManifestCapability;
 
 pub(super) async fn handle_resident_manifest_snapshot(
     outbound: &mpsc::Sender<IpcMessage>,
-    service: &DaemonService,
+    manifest_capability: &dyn ResidentManifestCapability,
     request_id: Option<u64>,
     capabilities: Vec<ProductCapability>,
     after_sequence: Option<u64>,
@@ -20,8 +20,9 @@ pub(super) async fn handle_resident_manifest_snapshot(
     let Some(capability) = product_compat::record_negotiation(&capabilities) else {
         return unavailable(outbound, request_id, "Product capability V1 is required").await;
     };
-    let (manifest, sequence_fence, replay) =
-        service.resident_manifest_snapshot(after_sequence).await;
+    let (manifest, sequence_fence, replay) = manifest_capability
+        .resident_manifest_snapshot(after_sequence)
+        .await;
     if matches!(replay, moo_domain::ResidentReplay::ResyncRequired { .. }) {
         product_compat::record_resync();
     }
