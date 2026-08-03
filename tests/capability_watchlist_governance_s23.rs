@@ -75,11 +75,13 @@ fn previous_capabilities_remain_implemented() {
 }
 
 #[test]
-fn remaining_capabilities_remain_planned() {
+fn remaining_capabilities_became_implemented() {
+    // 000S.23 freeze ended with 000S.27; the checkpoint verifies the final
+    // state.
     for name in ["WarmBootstrapCapability", "IndustryMarketCapability"] {
         assert!(
-            capability_block(name).contains("status = \"planned\""),
-            "{name} must remain planned"
+            capability_block(name).contains("status = \"implemented\""),
+            "{name} must be implemented after 000S.27"
         );
     }
 }
@@ -183,7 +185,7 @@ fn implemented_capabilities_have_real_commit_objects() {
 }
 
 #[test]
-fn planned_capabilities_are_not_used() {
+fn all_implemented_capabilities_are_used() {
     for name in ["WarmBootstrapCapability", "IndustryMarketCapability"] {
         let grep = std::process::Command::new("grep")
             .args(["-rn", name, "crates/moo-daemon-core/src/ipc/"])
@@ -191,8 +193,8 @@ fn planned_capabilities_are_not_used() {
             .output()
             .unwrap();
         assert!(
-            !grep.status.success(),
-            "planned capability {name} referenced by an IPC handler"
+            grep.status.success(),
+            "implemented capability {name} not referenced by an IPC handler"
         );
     }
 }

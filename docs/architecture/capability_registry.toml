@@ -69,8 +69,6 @@ relink_budget = 20
 focused_validation_scope = "capability_subscription"
 adapter_owner = "moo-daemon-core"
 reverse_dependency_budget = 3
-relink_budget = 20
-focused_validation_scope = "capability_subscription"
 
 [[capabilities]]
 name = "MarketDataViewsCapability"
@@ -87,7 +85,6 @@ direct_dependencies = ["moo-domain"]
 reverse_dependency_budget = 3
 relink_budget = 20
 focused_validation_scope = "capability_market_data_views"
-focused_validation_scope = "capability_market_data"
 
 [[capabilities]]
 name = "TimelineProviderCapability"
@@ -145,7 +142,6 @@ contracts = [
 direct_dependencies = ["moo-domain"]
 reverse_dependency_budget = 3
 relink_budget = 20
-focused_validation_scope = "capability_watchlist"
 focused_validation_scope = "capability_watchlist"
 
 [[capabilities]]

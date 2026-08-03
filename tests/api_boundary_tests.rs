@@ -400,6 +400,7 @@ fn watchlist_market_data_view_does_not_call_subscription_or_refresh() {
         let method_source: Vec<&str> = source
             .lines()
             .skip_while(|l| !l.contains("pub async fn get_watchlist_market_data_view"))
+            .take_while(|l| !l.contains("// ====================="))
             .collect();
         let body = method_source.join("\n");
         assert!(

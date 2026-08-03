@@ -54,22 +54,29 @@ fn resident_manifest_capability_is_registered_as_implemented() {
 }
 
 #[test]
-fn planned_capabilities_remain_planned() {
+fn planned_capabilities_became_implemented() {
+    // 000S.20 established the registry with one implemented capability; the
+    // remaining clusters were completed across 000S.21-000S.27 (checkpoint
+    // 000S.28 verifies the final state).
     let registry = registry();
-    for planned in [
+    for name in [
         "StatusHealthCapability",
         "SubscriptionControlCapability",
         "MarketDataViewsCapability",
         "TimelineProviderCapability",
-        "WatchlistProviderCapability",
+        "WatchlistCapability",
         "WarmBootstrapCapability",
         "IndustryMarketCapability",
     ] {
-        let idx = registry.find(&format!("name = \"{planned}\"")).unwrap();
+        let idx = registry.find(&format!("name = \"{name}\"")).unwrap();
         let block = &registry[idx..];
         assert!(
-            block.contains("status = \"planned\""),
-            "{planned} must remain planned"
+            block.contains("status = \"implemented\""),
+            "{name} must be implemented after 000S.27"
+        );
+        assert!(
+            !block.contains("status = \"planned\""),
+            "{name} must not remain planned"
         );
     }
 }

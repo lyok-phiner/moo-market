@@ -67,11 +67,16 @@ fn previous_capabilities_remain_implemented() {
 }
 
 #[test]
-fn remaining_capabilities_remain_planned() {
-    for name in ["WarmBootstrapCapability", "IndustryMarketCapability"] {
+fn remaining_capabilities_became_implemented() {
+    // 000S.25-000S.27 completed the remaining clusters; S24's freeze ended.
+    for name in [
+        "TimelineProviderCapability",
+        "WarmBootstrapCapability",
+        "IndustryMarketCapability",
+    ] {
         assert!(
-            capability_block(name).contains("status = \"planned\""),
-            "{name} must remain planned"
+            capability_block(name).contains("status = \"implemented\""),
+            "{name} must be implemented after 000S.27"
         );
     }
 }
@@ -167,16 +172,26 @@ fn implemented_capabilities_have_real_commit_objects() {
 }
 
 #[test]
-fn planned_capabilities_are_not_used() {
-    for name in ["WarmBootstrapCapability", "IndustryMarketCapability"] {
+fn every_capability_is_used_by_an_ipc_handler() {
+    // 000S.28 checkpoint: all 8 capabilities are implemented and wired.
+    for name in [
+        "ResidentManifestCapability",
+        "StatusHealthCapability",
+        "SubscriptionControlCapability",
+        "WatchlistCapability",
+        "MarketDataViewsCapability",
+        "TimelineProviderCapability",
+        "WarmBootstrapCapability",
+        "IndustryMarketCapability",
+    ] {
         let grep = std::process::Command::new("grep")
             .args(["-rn", name, "crates/moo-daemon-core/src/ipc/"])
             .current_dir(root())
             .output()
             .unwrap();
         assert!(
-            !grep.status.success(),
-            "planned capability {name} referenced by an IPC handler"
+            grep.status.success(),
+            "implemented capability {name} not referenced by any IPC handler"
         );
     }
 }
@@ -184,11 +199,14 @@ fn planned_capabilities_are_not_used() {
 #[test]
 fn no_god_capability_trait() {
     let cap = read("crates/moo-market-data-service/src/capabilities.rs");
-    let market = &cap[cap.find("pub trait MarketDataViewsCapability").unwrap()..];
+    let start = cap.find("pub trait MarketDataViewsCapability").unwrap();
+    let end = cap.find("pub trait TimelineProviderCapability").unwrap();
+    let market = &cap[start..end];
     assert!(!market.contains("watchlist_snapshot"));
     assert!(!market.contains("subscribe"));
     assert!(!market.contains("status("));
-    assert!(!market.contains("timeline"));
+    assert!(!market.contains("timeline_view"));
+    assert!(!market.contains("fn timeline"));
 }
 
 #[test]

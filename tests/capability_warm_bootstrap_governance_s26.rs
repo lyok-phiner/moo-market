@@ -79,12 +79,14 @@ fn previous_capabilities_remain_implemented() {
 }
 
 #[test]
-fn remaining_capabilities_remain_planned() {
+fn industry_market_capability_became_implemented() {
+    // The S26 freeze on IndustryMarket ended with the final migration 000S.27.
     let block = capability_block("IndustryMarketCapability");
     assert!(
-        block.contains("status = \"planned\""),
-        "IndustryMarket must remain planned"
+        block.contains("status = \"implemented\""),
+        "IndustryMarket must be implemented after 000S.27"
     );
+    assert!(!block.contains("status = \"planned\""));
 }
 
 #[test]
@@ -112,7 +114,8 @@ fn focused_warm_bootstrap_scope_excludes_other_clusters() {
     let watchlist = read("crates/moo-daemon-core/src/ipc/handlers_watchlist.rs");
     assert!(watchlist.contains("&dyn WatchlistCapability"));
     let industry = read("crates/moo-daemon-core/src/ipc/handlers_us_industry.rs");
-    assert!(industry.contains("service: &DaemonService"));
+    // 000S.27 migrated the industry cluster; the checkpoint verifies it.
+    assert!(industry.contains("&dyn IndustryMarketCapability"));
 }
 
 #[test]
@@ -182,7 +185,8 @@ fn implemented_capabilities_have_real_commit_objects() {
 }
 
 #[test]
-fn planned_capability_not_used() {
+fn industry_market_capability_is_wired() {
+    // 000S.27 migrated the industry cluster; the checkpoint verifies wiring.
     let grep = std::process::Command::new("grep")
         .args([
             "-rn",
@@ -193,8 +197,8 @@ fn planned_capability_not_used() {
         .output()
         .unwrap();
     assert!(
-        !grep.status.success(),
-        "planned capability IndustryMarketCapability referenced by an IPC handler"
+        grep.status.success(),
+        "IndustryMarketCapability not referenced by an IPC handler"
     );
 }
 

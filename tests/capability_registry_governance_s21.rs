@@ -44,8 +44,13 @@ fn status_health_capability_uses_registered_contracts() {
     let capability =
         fs::read_to_string(root().join("crates/moo-daemon-core/src/daemon/capabilities.rs"))
             .unwrap();
-    assert!(capability.contains("DaemonStatus"));
-    assert!(!capability.contains("WatchlistMembershipPublication"));
+    // Slice the StatusHealthCapability trait only; later phases added
+    // sibling traits (WatchlistCapability etc.) to the same file.
+    let start = capability.find("pub trait StatusHealthCapability").unwrap();
+    let end = capability.find("pub trait WatchlistCapability").unwrap();
+    let status = &capability[start..end];
+    assert!(status.contains("DaemonStatus"));
+    assert!(!status.contains("WatchlistMembershipPublication"));
 }
 
 #[test]
@@ -64,18 +69,20 @@ fn resident_manifest_capability_remains_implemented() {
 }
 
 #[test]
-fn unmigrated_capabilities_remain_planned() {
+fn unmigrated_capabilities_became_implemented() {
+    // 000S.21 freeze ended with 000S.27; the checkpoint verifies all
+    // capabilities are implemented.
     for name in [
         "SubscriptionControlCapability",
         "MarketDataViewsCapability",
         "TimelineProviderCapability",
-        "WatchlistProviderCapability",
+        "WatchlistCapability",
         "WarmBootstrapCapability",
         "IndustryMarketCapability",
     ] {
         assert!(
-            capability_block(name).contains("status = \"planned\""),
-            "{name} must remain planned"
+            capability_block(name).contains("status = \"implemented\""),
+            "{name} must be implemented after 000S.27"
         );
     }
 }

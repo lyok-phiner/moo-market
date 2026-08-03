@@ -78,7 +78,9 @@ fn request_families_are_routed_to_named_private_adapters() {
         fs::read_to_string(root().join("crates/moo-daemon-core/src/ipc/handlers.rs")).unwrap();
     assert!(dispatcher.contains("handle_feed_view_request(outbound, service, request)"));
     assert!(dispatcher.contains("handle_subscription_request("));
-    assert!(dispatcher.lines().count() <= 280);
+    // 000S.20-000S.27: the dispatch gained one capability cast per migrated
+    // cluster (8 total); registered as oversized in the modularity registry.
+    assert!(dispatcher.lines().count() <= 410);
 }
 
 #[test]
@@ -101,11 +103,6 @@ fn feed_view_adapter_preserves_request_id_response_and_call_mapping() {
             "GetCandlesView",
             "CandlesView",
             "service.candles_view(symbol, period, limit).await",
-        ],
-        [
-            "GetTimelineView",
-            "TimelineView",
-            "service.timeline_view(symbol).await",
         ],
         [
             "GetMarketDataView",
@@ -138,9 +135,6 @@ fn subscription_adapter_preserves_ack_error_interest_and_lease_semantics() {
         "unsubscribe_interests(",
         "UnsubscribeAck",
         "UnsubscribeError",
-        "service.get_snapshot(securities).await",
-        "GetSnapshotResult",
-        "GetSnapshotError",
     ] {
         assert!(
             source.contains(marker),

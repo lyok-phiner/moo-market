@@ -198,6 +198,10 @@ fn service_decomposition_line_count_does_not_regress() {
         let cap = match rel {
             // Phase 468A2: rate-limit state + timeline + single-flight added ~247 lines
             "crates/moo-daemon-core/src/daemon/service_watchlist.rs" => 600,
+            // 000S.22: SubscriptionControlCapability adapter appended
+            "crates/moo-daemon-core/src/daemon/service_subscriptions.rs" => 550,
+            // 000S.24: MarketDataViewsCapability adapter appended
+            "crates/moo-daemon-core/src/daemon/service_feed_leases.rs" => 450,
             _ => 400,
         };
         assert!(

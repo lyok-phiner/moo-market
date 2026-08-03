@@ -80,7 +80,9 @@ fn previous_capabilities_remain_implemented() {
 }
 
 #[test]
-fn unmigrated_capabilities_remain_planned() {
+fn unmigrated_capabilities_became_implemented() {
+    // 000S.22 freeze ended with 000S.27; the checkpoint verifies all
+    // capabilities are implemented.
     for name in [
         "MarketDataViewsCapability",
         "TimelineProviderCapability",
@@ -88,8 +90,8 @@ fn unmigrated_capabilities_remain_planned() {
         "IndustryMarketCapability",
     ] {
         assert!(
-            capability_block(name).contains("status = \"planned\""),
-            "{name} must remain planned"
+            capability_block(name).contains("status = \"implemented\""),
+            "{name} must be implemented after 000S.27"
         );
     }
 }
@@ -127,9 +129,13 @@ fn zero_client_semantics_are_unchanged() {
 #[test]
 fn focused_subscription_plan_excludes_other_clusters() {
     let watchlist = read("crates/moo-daemon-core/src/ipc/handlers_watchlist.rs");
-    assert!(watchlist.contains("service: &DaemonService"));
+    assert!(watchlist.contains("&dyn WatchlistCapability"));
+    // The feed-views file keeps &DaemonService only for the frozen
+    // market-data remainder (GetOrderBookView/GetTickerView/GetCandlesView/
+    // GetMarketDataView/GetSnapshot); timeline arms migrated in 000S.25.
     let feed_views = read("crates/moo-daemon-core/src/ipc/handlers_feed_views.rs");
     assert!(feed_views.contains("service: &DaemonService"));
+    assert!(!feed_views.contains("GetTimelineView"));
 }
 
 #[test]
@@ -215,7 +221,9 @@ fn implemented_capabilities_have_real_commit_objects() {
 }
 
 #[test]
-fn planned_capabilities_are_not_used() {
+fn all_implemented_capabilities_are_used() {
+    // 000S.28 checkpoint: all capabilities are implemented and wired into
+    // the IPC handler surface.
     for name in [
         "MarketDataViewsCapability",
         "TimelineProviderCapability",
@@ -228,8 +236,8 @@ fn planned_capabilities_are_not_used() {
             .output()
             .unwrap();
         assert!(
-            !grep.status.success(),
-            "planned capability {name} referenced by an IPC handler"
+            grep.status.success(),
+            "implemented capability {name} not referenced by an IPC handler"
         );
     }
 }

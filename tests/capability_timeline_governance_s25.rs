@@ -75,12 +75,15 @@ fn previous_capabilities_remain_implemented() {
 
 #[test]
 fn remaining_capabilities_remain_planned() {
-    for name in ["IndustryMarketCapability"] {
-        assert!(
-            capability_block(name).contains("status = \"planned\""),
-            "{name} must remain planned"
-        );
-    }
+    let block = capability_block("IndustryMarketCapability");
+    assert!(
+        block.contains("status = \"implemented\""),
+        "IndustryMarket must be implemented after 000S.27"
+    );
+    assert!(
+        !block.contains("status = \"planned\""),
+        "IndustryMarket must not remain planned after 000S.27"
+    );
 }
 
 #[test]
@@ -176,18 +179,32 @@ fn implemented_capabilities_have_real_commit_objects() {
 }
 
 #[test]
-fn planned_capabilities_are_not_used() {
-    for name in ["IndustryMarketCapability"] {
-        let grep = std::process::Command::new("grep")
-            .args(["-rn", name, "crates/moo-daemon-core/src/ipc/"])
-            .current_dir(root())
-            .output()
-            .unwrap();
+fn migrated_cluster_handlers_have_no_daemon_service() {
+    // 000S.28 checkpoint: the 8 capability-migrated handler files must have
+    // zero &DaemonService references. (S25 originally asserted the planned
+    // capability was unused; that premise ended with 000S.27.)
+    let migrated = [
+        "handlers_resident_manifest.rs",
+        "handlers_status.rs",
+        "handlers_subscriptions.rs",
+        "handlers_watchlist.rs",
+        "handlers_custom_groups.rs",
+        "handlers_market_data_views.rs",
+        "handlers_timeline.rs",
+        "handlers_warm_bootstrap.rs",
+        "handlers_us_industry.rs",
+        "handlers_market_breadth.rs",
+    ];
+    for file in migrated {
+        let content = read(&format!("crates/moo-daemon-core/src/ipc/{file}"));
         assert!(
-            !grep.status.success(),
-            "planned capability {name} referenced by an IPC handler"
+            !content.contains("DaemonService"),
+            "{file} still references DaemonService"
         );
     }
+    // Documented remaining seams (dispatch / server session / product pilot /
+    // the 000S.24-frozen feed-views remainder) are NOT migrated handler files;
+    // they remain &DaemonService by explicit scope decisions (000S.22, 000S.24).
 }
 
 #[test]

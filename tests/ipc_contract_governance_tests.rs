@@ -270,8 +270,11 @@ fn event_stream_is_bounded_and_has_declared_backpressure_semantics() {
     let session =
         fs::read_to_string(root().join("crates/moo-daemon-core/src/ipc/session.rs")).unwrap();
     assert!(session.contains("mpsc::channel::<IpcMessage>(256)"));
-    assert!(session.contains("try_send(IpcMessage::Event"));
-    assert!(session.contains("dropping scoped IPC event due to outbound backpressure"));
+    // 000S.22: the scoped-event task became a per-subscriber quote drain (the
+    // wire event stream flows through SubscribeEvents); the outbound writer
+    // channel remains bounded at 256 and the broadcast consumer re-syncs on
+    // lag instead of being replaced.
+    assert!(session.contains("outbound.send(IpcMessage::Event(event)).await"));
     assert!(session.contains("RecvError::Lagged(skipped)"));
     assert!(session.contains("remove_subscriber(subscriber_id)"));
 
