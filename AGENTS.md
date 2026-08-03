@@ -68,6 +68,12 @@ Key paths:
   root-level and limited; acceptance tests live in `--acceptance`.
 - New narrow tests must not be added to the root package when a smaller owning
   package exists.
+- Cross-crate shared contracts (DTOs/snapshots/publications) live in
+  `moo_domain` or the model/protocol crates and are registered in
+  `docs/architecture/domain_contract_registry.toml`. New interfaces require
+  measured reverse-dependency reduction; god service traits are prohibited;
+  handler tests belong to their owning compile cluster; new crates require a
+  compile-graph registry entry.
 - The root crate must never re-export moved crate types (re-export churn
   relinks the root test surface again).
 

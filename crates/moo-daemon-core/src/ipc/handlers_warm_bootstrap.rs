@@ -74,7 +74,7 @@ pub(super) async fn handle_warm_bootstrap_pilot(
         capability,
         daemon_epoch: publication.daemon_epoch,
         source_generation: publication.connection_generation,
-        session_identity: crate::daemon::runtime_policy::today_date_string(),
+        session_identity: moo_domain::today_date_string(),
         status,
         watchlist,
         sequence_fence: publication.version,

@@ -577,3 +577,7 @@ category = "Governance"
 [[targets]]
 path = "tests/validation_pipeline_s11.rs"
 category = "Governance"
+
+[[targets]]
+path = "tests/domain_contract_governance_s18.rs"
+category = "Governance"

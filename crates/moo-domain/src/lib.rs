@@ -102,6 +102,7 @@ mod types_candles;
 mod types_quotes;
 mod types_us_industry;
 mod types_watchlist;
+mod watchlist_publication;
 
 pub use benchmark_registry::BenchmarkRegistry;
 pub use etf25::ETF25;
@@ -143,3 +144,6 @@ pub use timeline_repository::{
 pub use timeline_service::{ActiveTimelineIndex, TimelineService, TimelineUpdateResult};
 pub use types::*;
 pub use types_us_industry::*;
+pub use watchlist_publication::{
+    today_date_string, WatchlistMembershipPublication, WatchlistPublicationSource,
+};

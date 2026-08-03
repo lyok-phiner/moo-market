@@ -134,7 +134,7 @@ pub(super) async fn handle_get_configured_watchlist_securities(
                     result.group_name.clone(),
                     members,
                     connection_generation,
-                    crate::daemon::watchlist_version::WatchlistPublicationSource::Refresh,
+                    moo_domain::WatchlistPublicationSource::Refresh,
                 )
                 .await?;
             outbound
@@ -199,9 +199,9 @@ pub(super) async fn handle_modify_configured_watchlist(
                     confirmed_connection_generation,
                     match result.operation {
                         moo::WatchlistModifyOperation::Add => {
-                            crate::daemon::watchlist_version::WatchlistPublicationSource::Add
+                            moo_domain::WatchlistPublicationSource::Add
                         }
-                        _ => crate::daemon::watchlist_version::WatchlistPublicationSource::Delete,
+                        _ => moo_domain::WatchlistPublicationSource::Delete,
                     },
                 )
                 .await?;

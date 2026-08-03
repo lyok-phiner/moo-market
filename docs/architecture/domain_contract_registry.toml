@@ -1,0 +1,77 @@
+# Domain Contract Registry (000S.18)
+# Every cross-crate shared contract must be registered here before it can be
+# referenced by IPC boundaries.
+
+registry_version = 1
+
+[[contracts]]
+name = "WatchlistMembershipPublication"
+owner = "moo-domain"
+module = "crates/moo-domain/src/watchlist_publication.rs"
+serialization = "serde_json"
+consumers = ["daemon-core watchlist", "warm bootstrap IPC"]
+version = 1
+
+[[contracts]]
+name = "WatchlistPublicationSource"
+owner = "moo-domain"
+module = "crates/moo-domain/src/watchlist_publication.rs"
+serialization = "serde_json"
+consumers = ["watchlist commit", "IPC watchlist handlers"]
+version = 1
+
+[[contracts]]
+name = "today_date_string"
+owner = "moo-domain"
+module = "crates/moo-domain/src/watchlist_publication.rs"
+serialization = "none"
+consumers = ["warm bootstrap IPC", "market-data mirrors"]
+version = 1
+
+[[contracts]]
+name = "DaemonStatus"
+owner = "moo-daemon-models"
+module = "crates/moo-daemon-models/src/lib.rs"
+serialization = "serde_json"
+consumers = ["status IPC", "TUI"]
+version = 1
+
+[[contracts]]
+name = "OpenDConnectionStatus"
+owner = "moo-daemon-models"
+module = "crates/moo-daemon-models/src/lib.rs"
+serialization = "serde_json"
+consumers = ["status/health IPC", "TUI"]
+version = 1
+
+[[contracts]]
+name = "TimelineSnapshot"
+owner = "moo-domain"
+module = "crates/moo-domain/src/timeline.rs"
+serialization = "serde_json"
+consumers = ["timeline IPC"]
+version = 1
+
+[[contracts]]
+name = "ResidentManifest"
+owner = "moo-domain"
+module = "crates/moo-domain/src/resident_session_cache.rs"
+serialization = "serde_json"
+consumers = ["resident-manifest IPC"]
+version = 1
+
+[[contracts]]
+name = "WarmBootstrapSnapshot"
+owner = "moo-daemon-models"
+module = "crates/moo-daemon-models/src/warm_bootstrap.rs"
+serialization = "serde_json"
+consumers = ["warm bootstrap IPC"]
+version = 1
+
+[[contracts]]
+name = "SubscriptionTable"
+owner = "moo-subscription-runtime"
+module = "crates/moo-subscription-runtime/src/subscription_table.rs"
+serialization = "serde_json"
+consumers = ["subscription IPC", "daemon service"]
+version = 1
