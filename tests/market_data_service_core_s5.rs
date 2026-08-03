@@ -10,11 +10,12 @@ fn root() -> PathBuf {
 fn unified_market_data_service_owns_product_registry_and_session_caches() {
     let core = fs::read_to_string(root().join("crates/moo-daemon-core/src/daemon/service_core.rs"))
         .unwrap();
-    let service =
-        fs::read_to_string(root().join("crates/moo-daemon-core/src/daemon/market_data_service.rs"))
-            .unwrap();
+    let service = fs::read_to_string(
+        root().join("crates/moo-market-data-service/src/market_data_service.rs"),
+    )
+    .unwrap();
     assert!(core.contains("market_data: MarketDataService"));
-    assert!(service.contains("pub(super) struct MarketDataService"));
+    assert!(service.contains("pub struct MarketDataService"));
     assert!(service.contains("CanonicalProductRegistry"));
     assert!(service.contains("CanonicalProductCache"));
     assert!(service.contains("ResidentSessionCache"));

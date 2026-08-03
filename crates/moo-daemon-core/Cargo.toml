@@ -18,6 +18,7 @@ moo-daemon-models = { path = "../moo-daemon-models" }
 moo-domain = { path = "../moo-domain" }
 moo-ipc-foundation = { path = "../moo-ipc-foundation" }
 moo-ipc-protocol = { path = "../moo-ipc-protocol" }
+moo-market-data-service = { path = "../moo-market-data-service" }
 moo-performance = { path = "../moo-performance" }
 moo-persistence-foundation = { path = "../moo-persistence-foundation" }
 moo-rate-limit = { path = "../moo-rate-limit" }

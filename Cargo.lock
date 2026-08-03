@@ -1124,6 +1124,7 @@ dependencies = [
  "moo-domain",
  "moo-ipc-foundation",
  "moo-ipc-protocol",
+ "moo-market-data-service",
  "moo-performance",
  "moo-persistence-foundation",
  "moo-rate-limit",
@@ -1173,6 +1174,17 @@ version = "0.1.0"
 dependencies = [
  "moo-domain",
  "serde",
+]
+
+[[package]]
+name = "moo-market-data-service"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "moo",
+ "moo-domain",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

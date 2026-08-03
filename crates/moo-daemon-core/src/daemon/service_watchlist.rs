@@ -52,12 +52,9 @@ impl DaemonService {
         drop(publication);
         let mut inner = self.inner.lock().await;
         let snapshot = inner.watchlist_snapshot.clone();
-        super::service_resident_session_cache::mirror_membership(
-            &mut inner,
-            &group_name,
-            &snapshot,
-            committed.version,
-        );
+        inner
+            .market_data
+            .mirror_membership(&group_name, &snapshot, committed.version);
         Ok(committed)
     }
 

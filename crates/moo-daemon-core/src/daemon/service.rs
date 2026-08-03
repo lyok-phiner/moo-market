@@ -1,5 +1,3 @@
-#[path = "market_data_service.rs"]
-mod market_data_service;
 #[path = "service_benchmark_batch.rs"]
 mod service_benchmark_batch;
 #[path = "service_core.rs"]
@@ -45,13 +43,6 @@ mod service_product_cache_mirror_tests;
 mod service_product_timeline_view;
 #[path = "service_refresh.rs"]
 mod service_refresh;
-#[path = "service_resident_minutebar.rs"]
-mod service_resident_minutebar;
-#[cfg(test)]
-#[path = "service_resident_minutebar_tests.rs"]
-mod service_resident_minutebar_tests;
-#[path = "service_resident_session_cache.rs"]
-mod service_resident_session_cache;
 #[path = "service_snapshot.rs"]
 mod service_snapshot;
 #[path = "service_startup.rs"]

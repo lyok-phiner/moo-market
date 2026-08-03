@@ -124,6 +124,18 @@ tests + lifecycle process tests). Measured: a daemon service edit relinks
 is NOT regenerated. The daemon crate's own recompile (~250s on 4 cores)
 dominates the daemon-edit wall time; the root rlib is unchanged.
 
+## 000S.15 outcome (Boundary 1: moo-market-data-service)
+
+The MarketDataService core was extracted: Canonical Product registry, Product
+validation cache, Resident Session Cache, replay journal, the Canonical
+MinuteBar producer, and the quote/timeline/K1M/membership mirrors moved into
+`crates/moo-market-data-service` (pure moo_domain/chrono deps). daemon-core
+holds a `moo_market_data_service::MarketDataService` and calls its mirror
+methods. Measured: a market-data edit builds the daemon-core tests in ~8s
+(was ~300s, -97%). A daemon-core service edit still rebuilds the crate
+(~250s); Boundary 2 (subscription-runtime and/or daemon IPC-runtime) is the
+staged follow-up.
+
 ## Proposed boundaries (measured expectation)
 
 ### Boundary A: `moo-tui-core` (Stage 3)

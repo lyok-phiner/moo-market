@@ -10,13 +10,13 @@ fn live_quote_and_k1m_fanout_mirror_after_legacy_cache_write() {
             .unwrap();
     let quote_write = source.find("self.snapshots.update(quote.clone())").unwrap();
     let quote_mirror = source
-        .find("mirror_quote(self, &quote)")
+        .find("market_data.mirror_quote(&quote)")
         .expect("live quote fanout must mirror resident session cache");
     let candle_write = source
         .find("self.candles_cache.insert(key.clone(), result.clone())")
         .unwrap();
     let candle_mirror = source
-        .find("mirror_k1m(self, &result)")
+        .find("market_data.mirror_k1m(&result)")
         .expect("live K1M fanout must mirror resident session cache");
     assert!(
         quote_write < quote_mirror,

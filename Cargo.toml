@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "crates/moo-tui-core", "crates/moo-daemon-core", "crates/moo-security", "crates/moo-performance", "crates/moo-config-foundation", "crates/moo-domain", "crates/moo-rate-limit", "crates/moo-ipc-foundation", "crates/moo-ipc-protocol", "crates/moo-persistence-foundation", "crates/moo-config-persistence", "crates/moo-daemon-models", "crates/moo-service-contracts"]
+members = [".", "crates/moo-tui-core", "crates/moo-daemon-core", "crates/moo-market-data-service", "crates/moo-security", "crates/moo-performance", "crates/moo-config-foundation", "crates/moo-domain", "crates/moo-rate-limit", "crates/moo-ipc-foundation", "crates/moo-ipc-protocol", "crates/moo-persistence-foundation", "crates/moo-config-persistence", "crates/moo-daemon-models", "crates/moo-service-contracts"]
 
 [package]
 name = "moo"

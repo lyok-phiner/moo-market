@@ -4,13 +4,14 @@ Budgets are targets for the crate-boundary migration. Baselines are measured on
 the canonical 4-core host. "Partial-cold" means one source file in the stated
 scope changed since the last full compile.
 
-registry_version = 3
+registry_version = 4
 host_note = "4 cores, 15GB RAM, NVMe, canonical target/ (61GB); 000S.13 moo-tui-core extracted"
 baseline_incident_seconds = 475
 minimum_improvement = "60% reduction from 475s (<= 190s representative partial-cold)"
 measurement_command = "scripts/validate.sh --full-fast (step timings in /tmp/moo-validate-last.tsv)"
 measured_after_000s13 = "TUI edit relinks 23 root test binaries (was 178, -87%)"
-measured_after_000s14 = "daemon edit relinks ~12-15 root test binaries (was ~168, -92%); root lib rlib unchanged; daemon-core crate recompile dominates the daemon-edit wall time"
+measured_after_000s14 = "daemon edit relinks ~12-15 root test binaries (was ~168, -92%)"
+measured_after_000s15 = "market-data edit builds daemon-core tests in ~8s (was ~300s, -97%); daemon-core service edits still rebuild the crate (~250s, Boundary 2 staged)"
 
 [[scenarios]]
 name = "tui_presentation_edit"
@@ -24,6 +25,16 @@ warm_target_seconds = 90
 cold_target_seconds = 120
 measured_after = "23 root test binaries relinked (measured), root lib rlib unchanged, moo-tui-core incremental"
 measurement_command = "scripts/validate.sh --full-fast --timings"
+
+[[scenarios]]
+name = "market_data_service_edit"
+changed_scope = "crates/moo-market-data-service"
+maximum_packages_recompiled = 3
+maximum_test_binaries_relinked = 25
+warm_target_seconds = 90
+cold_target_seconds = 120
+measured_after = "~8s daemon-core tests build (was ~300s, -97%)"
+measurement_command = "scripts/validate.sh --focused market_data_service --timings"
 
 [[scenarios]]
 name = "daemon_lifecycle_edit"

@@ -7,6 +7,18 @@ use moo::{
 use super::DaemonService;
 
 impl DaemonService {
+    pub async fn resident_manifest_snapshot(
+        &self,
+        after_sequence: Option<u64>,
+    ) -> (
+        moo_domain::ResidentManifest<moo_domain::CanonicalProductPayload>,
+        u64,
+        moo_domain::ResidentReplay<moo_domain::CanonicalProductPayload>,
+    ) {
+        let inner = self.inner.lock().await;
+        inner.market_data.resident_manifest_snapshot(after_sequence)
+    }
+
     pub async fn snapshot(&self, security: &Security) -> Option<BasicQuote> {
         self.inner.lock().await.snapshots.get(security).cloned()
     }
@@ -14,7 +26,7 @@ impl DaemonService {
     pub async fn update_snapshot(&self, quote: BasicQuote) {
         let mut inner = self.inner.lock().await;
         inner.snapshots.update(quote.clone());
-        super::service_resident_session_cache::mirror_quote(&mut inner, &quote);
+        inner.market_data.mirror_quote(&quote);
     }
 
     pub async fn get_snapshot(

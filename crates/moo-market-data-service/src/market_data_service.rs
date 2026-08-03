@@ -6,21 +6,20 @@
 
 use std::collections::BTreeMap;
 
-pub(super) struct MarketDataService {
-    pub(super) product_registry: moo_domain::CanonicalProductRegistry,
-    pub(super) product_timeline_cache:
+pub struct MarketDataService {
+    pub product_registry: moo_domain::CanonicalProductRegistry,
+    pub product_timeline_cache:
         moo_domain::CanonicalProductCache<moo_domain::CanonicalProductPayload>,
-    pub(super) resident_session_cache:
+    pub resident_session_cache:
         moo_domain::ResidentSessionCache<moo_domain::CanonicalProductPayload>,
     /// Bounded post-snapshot Product updates; this is request/reply replay,
     /// not a second daemon event stream.
-    pub(super) resident_replay:
-        moo_domain::ResidentReplayJournal<moo_domain::CanonicalProductPayload>,
+    pub resident_replay: moo_domain::ResidentReplayJournal<moo_domain::CanonicalProductPayload>,
     /// Bounded identity/revision state for daemon-generated completed K_1M bars.
-    pub(super) minute_bar_ledger: BTreeMap<moo_domain::ProductId, (moo_domain::OneMinuteBar, u64)>,
-    pub(super) minute_bar_revision: u64,
+    pub minute_bar_ledger: BTreeMap<moo_domain::ProductId, (moo_domain::OneMinuteBar, u64)>,
+    pub minute_bar_revision: u64,
     /// Last mutable K_1M candle per symbol; a later push completes it.
-    pub(super) minute_bar_pending: BTreeMap<moo::Security, moo::CandleView>,
+    pub minute_bar_pending: BTreeMap<moo::Security, moo::CandleView>,
 }
 
 impl Default for MarketDataService {

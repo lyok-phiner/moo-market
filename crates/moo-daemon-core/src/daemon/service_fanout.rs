@@ -174,7 +174,7 @@ impl FanoutState for Inner {
     fn route_kline(&mut self, result: GetCandlesResult) {
         let key = (result.security.clone(), result.period);
         self.candles_cache.insert(key.clone(), result.clone());
-        super::service_resident_session_cache::mirror_k1m(self, &result);
+        self.market_data.mirror_k1m(&result);
 
         if result.period == KlinePeriod::Min1 {
             for candle in &result.candles {
@@ -254,7 +254,7 @@ impl FanoutState for Inner {
             "BasicQuote push received"
         );
         self.snapshots.update(quote.clone());
-        super::service_resident_session_cache::mirror_quote(self, &quote);
+        self.market_data.mirror_quote(&quote);
         tracing::debug!(
             symbol = %moo::api::helpers::format_symbol(&security),
             cache_hit = self.snapshots.get(&security).is_some(),

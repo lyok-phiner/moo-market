@@ -43,11 +43,18 @@ Key paths:
   TUI-specific RS presentation. It depends on the root `moo` crate for
   service/client APIs and on `moo_domain`; the root `moo` crate does NOT depend
   on it. The `moo-tui` binary lives in `moo-tui-core`.
+- `moo-market-data-service` (`crates/moo-market-data-service`) owns the
+  MarketDataService core: Canonical Product registry, validation cache,
+  Resident Session Cache, replay journal, the Canonical MinuteBar producer,
+  and the quote/timeline/K1M/membership mirrors. It is pure cache/read (never
+  fetches OpenD) and has no lifecycle/TUI dependency.
 - `moo-daemon-core` (`crates/moo-daemon-core`) owns daemon service state,
-  MarketDataService, resident session cache integration, OpenD-facing
-  orchestration, feed/interest management, daemon IPC handlers, lifecycle
-  support, and daemon diagnostics. It depends on the root `moo` crate; the
-  root does NOT depend on it; the `moo-daemon` binary lives there.
+  OpenD-facing orchestration, feed/interest management, daemon IPC handlers,
+  and lifecycle support. It depends on the root `moo` crate and
+  `moo-market-data-service`; the root does NOT depend on it; the `moo-daemon`
+  binary lives there. New market-data/cache tests go to
+  `moo-market-data-service`; new daemon lifecycle/IPC tests go to
+  `moo-daemon-core`.
 - Root `moo` (`src/`) owns shared API/config/client types, the RS pipeline,
   opend protocol helpers, and composition. It must not gain new TUI or daemon
   implementation modules.

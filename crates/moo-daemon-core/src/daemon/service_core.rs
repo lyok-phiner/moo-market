@@ -29,10 +29,11 @@ use moo::api::{
 use moo_daemon_models::IpcEvent;
 
 use super::{
-    market_data_service::MarketDataService, us_industry_monitor::UsIndustryMonitor, DaemonEvent,
-    DaemonQuoteClient, RefreshStatus, StartupFeedStatus,
+    us_industry_monitor::UsIndustryMonitor, DaemonEvent, DaemonQuoteClient, RefreshStatus,
+    StartupFeedStatus,
 };
 use crate::daemon::OpenDConnectionStatus;
+use moo_market_data_service::MarketDataService;
 
 pub struct DaemonService {
     pub(super) client: Arc<dyn DaemonQuoteClient>,

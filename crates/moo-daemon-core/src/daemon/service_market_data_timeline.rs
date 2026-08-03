@@ -153,7 +153,7 @@ impl DaemonService {
             super::service_product_cache_mirror::mirror_timeline_if_enabled(
                 &mut inner, &dataset, generation,
             );
-            super::service_resident_session_cache::mirror_timeline(&mut inner, &dataset);
+            inner.market_data.mirror_timeline(&dataset);
         }
     }
     pub async fn recover_timeline_after_generation(&self) {
