@@ -589,3 +589,7 @@ category = "Governance"
 [[targets]]
 path = "tests/capability_registry_governance_s21.rs"
 category = "Governance"
+
+[[targets]]
+path = "tests/capability_subscription_governance_s22.rs"
+category = "Governance"

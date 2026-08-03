@@ -35,3 +35,9 @@ handlers_watchlist.rs,watchlist,symbol_view
 handlers_watchlist.rs,watchlist,watchlist_membership_publication
 handlers_watchlist.rs,watchlist,watchlist_snapshot
 handlers_watchlist.rs,watchlist,watchlist_view
+# 000S.22: subscription cluster migrated to SubscriptionControlCapability
+# (moo-subscription-runtime). handler: handlers_subscriptions.rs; session ops:
+# subscribe/subscribe_events/remove_subscriber. Relocated out of the
+# subscription handler (not absorbed): GetSnapshot (market-data views cluster,
+# now in handlers_feed_views.rs) and WatchTimelineByKey/UnwatchTimelineByKey
+# (timeline lifecycle, now in handlers_feed_views.rs with subscriber context).

@@ -73,6 +73,17 @@ Key paths:
   evidence pass; capabilities require measured reverse-dependency reduction and
   registry entries; god capabilities are prohibited; IPC runtime may not depend
   on daemon-core; handler tests belong to owning capability clusters.
+- Micro-migration phases (one capability per commit) run **focused
+  package/cluster validation only** (package-specific check/clippy/nextest,
+  governance tests, `git diff --check`) and must NOT run workspace-wide
+  `--full`/`--full-fast`/nextest/test; the workspace-wide full/full-fast gate
+  is deferred to the capability-migration checkpoint phase so cold
+  workspace compilation is not paid twice per capability.
+- Implemented capabilities require complete migration provenance and evidence:
+  `migration_phase`, `implementation_commit` (a real git object, not a
+  placeholder), `implemented_date`, `evidence_report`, focused validation
+  scope, and relink budgets, all recorded in
+  `docs/architecture/capability_registry.toml`.
 - Cross-crate shared contracts (DTOs/snapshots/publications) live in
   `moo_domain` or the model/protocol crates and are registered in
   `docs/architecture/domain_contract_registry.toml`. New interfaces require

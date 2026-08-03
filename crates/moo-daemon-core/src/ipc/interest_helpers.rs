@@ -2,8 +2,9 @@ use std::{collections::HashSet, sync::Arc};
 
 use tokio::sync::Mutex;
 
-use crate::daemon::{DaemonService, SubscriberId, SubscriptionKey};
+use crate::daemon::{SubscriberId, SubscriptionKey};
 use moo::{MooError, Security, SubType};
+use moo_subscription_runtime::SubscriptionControlCapability;
 
 pub(crate) async fn record_interests(
     interests: &Arc<Mutex<HashSet<SubscriptionKey>>>,
@@ -19,7 +20,7 @@ pub(crate) async fn record_interests(
 }
 
 pub(crate) async fn unsubscribe_interests(
-    service: &DaemonService,
+    subscription_capability: &dyn SubscriptionControlCapability,
     subscriber_id: SubscriberId,
     interests: &Arc<Mutex<HashSet<SubscriptionKey>>>,
     securities: &[Security],
@@ -27,9 +28,10 @@ pub(crate) async fn unsubscribe_interests(
 ) -> Result<(), MooError> {
     for security in securities {
         for sub_type in sub_types {
-            service
-                .unsubscribe(subscriber_id, security, *sub_type)
-                .await?;
+            subscription_capability
+                .unsubscribe(subscriber_id, security.clone(), *sub_type)
+                .await
+                .map_err(|err| MooError::Internal(err.to_string()))?;
             interests
                 .lock()
                 .await

@@ -39,12 +39,35 @@ focused_validation_scope = "capability_status"
 
 [[capabilities]]
 name = "SubscriptionControlCapability"
-status = "planned"
+status = "implemented"
+migration_phase = "000S.22"
+implementation_commit = "14bfb66"
+implemented_date = "2026-08-03"
+evidence_report = "reports/000S.22-INCREMENTAL-CAPABILITY-MIGRATION-SUBSCRIPTION_Report.md"
 owner_crate = "moo-subscription-runtime"
 compile_cluster = "subscription"
-methods = ["subscribe", "subscribe_events", "remove_subscriber"]
-contracts = ["SubscriptionTable", "FeedLeaseTable"]
-direct_dependencies = ["moo-subscription-runtime"]
+methods = [
+    "subscribe",
+    "subscribe_events",
+    "remove_subscriber",
+    "ensure_symbol_feeds_for",
+    "release_symbol_feeds_for",
+    "add_interests_for_subscriber",
+    "unsubscribe",
+]
+contracts = [
+    "SubscriptionLease",
+    "SubscriptionControlError",
+    "SubscriberId",
+    "FeedLeaseOwner",
+    "IpcEvent",
+    "SymbolView",
+    "BasicQuote",
+]
+direct_dependencies = ["moo-subscription-runtime", "moo-daemon-models", "moo-domain"]
+relink_budget = 20
+focused_validation_scope = "capability_subscription"
+adapter_owner = "moo-daemon-core"
 reverse_dependency_budget = 3
 relink_budget = 20
 focused_validation_scope = "capability_subscription"

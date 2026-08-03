@@ -5,4 +5,6 @@ edition = "2021"
 
 [dependencies]
 moo-domain = { path = "../moo-domain" }
+moo-daemon-models = { path = "../moo-daemon-models" }
+tokio = { version = "1", features = ["sync"] }
 serde = { version = "1", features = ["derive"] }

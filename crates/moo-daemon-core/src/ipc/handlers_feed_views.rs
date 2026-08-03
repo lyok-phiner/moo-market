@@ -6,11 +6,12 @@ use moo::{
     MooError,
 };
 
-use crate::daemon::DaemonService;
+use crate::daemon::{DaemonService, SubscriberId};
 
 pub(super) async fn handle_feed_view_request(
     outbound: &mpsc::Sender<IpcMessage>,
     service: &DaemonService,
+    subscriber_id: SubscriberId,
     request: IpcRequest,
 ) -> Result<(), MooError> {
     match request {
@@ -126,6 +127,112 @@ pub(super) async fn handle_feed_view_request(
                 IpcMessage::Response(IpcResponse::MarketDataViewResult { request_id, view }),
             )
             .await
+        }
+        IpcRequest::WatchTimelineByKey { request_id, key } => {
+            if service.timeline_snapshot_by_key(&key).await.is_none() {
+                return send_response(
+                    outbound,
+                    IpcMessage::Response(IpcResponse::TimelineStatus {
+                        request_id,
+                        status: moo::TimelineStatusUpdate {
+                            symbol: key.symbol,
+                            status: moo::TimelineStatus::Unavailable,
+                            generation: 0,
+                            revision: None,
+                        },
+                    }),
+                )
+                .await;
+            }
+            let response = service
+                .ensure_symbol_feeds_for(
+                    crate::daemon::FeedLeaseOwner::session(subscriber_id),
+                    key.symbol.clone(),
+                    vec![moo::MarketDataFeed::Timeline],
+                )
+                .await;
+            let status = if response.is_ok() {
+                moo::TimelineStatus::Loading
+            } else {
+                moo::TimelineStatus::Error
+            };
+            send_response(
+                outbound,
+                IpcMessage::Response(IpcResponse::TimelineStatus {
+                    request_id,
+                    status: moo::TimelineStatusUpdate {
+                        symbol: key.symbol,
+                        status,
+                        generation: 0,
+                        revision: None,
+                    },
+                }),
+            )
+            .await
+        }
+        IpcRequest::UnwatchTimelineByKey { request_id, key } => {
+            if service.timeline_snapshot_by_key(&key).await.is_none() {
+                return send_response(
+                    outbound,
+                    IpcMessage::Response(IpcResponse::TimelineStatus {
+                        request_id,
+                        status: moo::TimelineStatusUpdate {
+                            symbol: key.symbol,
+                            status: moo::TimelineStatus::Unavailable,
+                            generation: 0,
+                            revision: None,
+                        },
+                    }),
+                )
+                .await;
+            }
+            let response = service
+                .release_symbol_feeds_for(
+                    crate::daemon::FeedLeaseOwner::session(subscriber_id),
+                    key.symbol.clone(),
+                    vec![moo::MarketDataFeed::Timeline],
+                )
+                .await;
+            let status = if response.is_ok() {
+                moo::TimelineStatus::Unavailable
+            } else {
+                moo::TimelineStatus::Error
+            };
+            send_response(
+                outbound,
+                IpcMessage::Response(IpcResponse::TimelineStatus {
+                    request_id,
+                    status: moo::TimelineStatusUpdate {
+                        symbol: key.symbol,
+                        status,
+                        generation: 0,
+                        revision: None,
+                    },
+                }),
+            )
+            .await
+        }
+        IpcRequest::GetSnapshot {
+            request_id,
+            securities,
+            sub_types: _,
+        } => {
+            tracing::info!(
+                ?request_id,
+                securities = securities.len(),
+                "IPC GetSnapshot request"
+            );
+            let response = match service.get_snapshot(securities).await {
+                Ok(results) => IpcResponse::GetSnapshotResult {
+                    request_id,
+                    results,
+                },
+                Err(err) => IpcResponse::GetSnapshotError {
+                    request_id,
+                    message: err.to_string(),
+                },
+            };
+            send_response(outbound, IpcMessage::Response(response)).await
         }
         request => Err(MooError::Internal(format!(
             "feed-view adapter received unsupported request: {request:?}"

@@ -32,12 +32,25 @@ coverage matrix, `--timings` prints the last run's per-step timings, and
 
 ## Legacy lightweight scripts
 
+## Micro-migration validation policy (000S.22)
+
+Capability micro-migrations (one capability per commit) run **focused
+package/cluster validation only**: package-specific
+check/clippy/nextest, capability governance tests, and `git diff --check`.
+They must NOT run workspace-wide `--full`, `--full-fast`, or workspace-wide
+nextest/test — cold workspace compilation is paid once at the
+capability-migration checkpoint phase, not once per capability.
+
 Scope resolution for `--focused` (reusable by any future phase):
 
 - `--test NAME` — an exact Cargo test target;
 - `category=CATEGORY` — every target whose category in `tests/test_category_registry.toml` equals CATEGORY;
 - `NAME` — every registered target whose path and category together contain every `_`-separated token of NAME (for example `resident_session_cache`, `warm_bootstrap`, `canonical_minutebar`, `market_data_service`, `ipc_governance`, `rs1m`);
 - `expr( ... )` — passthrough as a cargo-nextest filter expression.
+- `capability_subscription` — the 000S.22 capability scope: selects
+  `tests/capability_subscription_governance_s22.rs`, additionally runs the
+  `moo-subscription-runtime` library tests, and maps to packages
+  `moo-subscription-runtime` + `moo-daemon-core` + `moo` in the planner.
 
 Focused mode runs one format check, one fast workspace `cargo check`, the
 selected test targets via `cargo nextest run`, and `git diff --check`. It never

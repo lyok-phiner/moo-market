@@ -6,18 +6,19 @@ use crate::ipc::handlers_response::send_response;
 use crate::ipc::interest_helpers::{record_interests, unsubscribe_interests};
 use moo::{IpcMessage, IpcRequest, IpcResponse, MooError};
 
-use crate::daemon::{DaemonService, FeedLeaseOwner, SubscriberId, SubscriptionKey};
+use crate::daemon::{FeedLeaseOwner, SubscriberId, SubscriptionKey};
+use moo_subscription_runtime::SubscriptionControlCapability;
 
 pub(super) async fn handle_subscription_request(
     outbound: &mpsc::Sender<IpcMessage>,
-    service: &DaemonService,
+    subscription_capability: &dyn SubscriptionControlCapability,
     subscriber_id: SubscriberId,
     interests: &Arc<Mutex<HashSet<SubscriptionKey>>>,
     request: IpcRequest,
 ) -> Result<(), MooError> {
     match request {
         IpcRequest::WatchTimeline { request_id, symbol } => {
-            let response = service
+            let response = subscription_capability
                 .ensure_symbol_feeds_for(
                     FeedLeaseOwner::session(subscriber_id),
                     symbol.clone(),
@@ -52,7 +53,7 @@ pub(super) async fn handle_subscription_request(
             }
         }
         IpcRequest::UnwatchTimeline { request_id, symbol } => {
-            let response = service
+            let response = subscription_capability
                 .release_symbol_feeds_for(
                     FeedLeaseOwner::session(subscriber_id),
                     symbol.clone(),
@@ -86,90 +87,6 @@ pub(super) async fn handle_subscription_request(
                 }
             }
         }
-        IpcRequest::WatchTimelineByKey { request_id, key } => {
-            if service.timeline_snapshot_by_key(&key).await.is_none() {
-                return send_response(
-                    outbound,
-                    IpcMessage::Response(IpcResponse::TimelineStatus {
-                        request_id,
-                        status: moo::TimelineStatusUpdate {
-                            symbol: key.symbol,
-                            status: moo::TimelineStatus::Unavailable,
-                            generation: 0,
-                            revision: None,
-                        },
-                    }),
-                )
-                .await;
-            }
-            let response = service
-                .ensure_symbol_feeds_for(
-                    FeedLeaseOwner::session(subscriber_id),
-                    key.symbol.clone(),
-                    vec![moo::MarketDataFeed::Timeline],
-                )
-                .await;
-            let status = if response.is_ok() {
-                moo::TimelineStatus::Loading
-            } else {
-                moo::TimelineStatus::Error
-            };
-            send_response(
-                outbound,
-                IpcMessage::Response(IpcResponse::TimelineStatus {
-                    request_id,
-                    status: moo::TimelineStatusUpdate {
-                        symbol: key.symbol,
-                        status,
-                        generation: 0,
-                        revision: None,
-                    },
-                }),
-            )
-            .await
-        }
-        IpcRequest::UnwatchTimelineByKey { request_id, key } => {
-            if service.timeline_snapshot_by_key(&key).await.is_none() {
-                return send_response(
-                    outbound,
-                    IpcMessage::Response(IpcResponse::TimelineStatus {
-                        request_id,
-                        status: moo::TimelineStatusUpdate {
-                            symbol: key.symbol,
-                            status: moo::TimelineStatus::Unavailable,
-                            generation: 0,
-                            revision: None,
-                        },
-                    }),
-                )
-                .await;
-            }
-            let response = service
-                .release_symbol_feeds_for(
-                    FeedLeaseOwner::session(subscriber_id),
-                    key.symbol.clone(),
-                    vec![moo::MarketDataFeed::Timeline],
-                )
-                .await;
-            let status = if response.is_ok() {
-                moo::TimelineStatus::Unavailable
-            } else {
-                moo::TimelineStatus::Error
-            };
-            send_response(
-                outbound,
-                IpcMessage::Response(IpcResponse::TimelineStatus {
-                    request_id,
-                    status: moo::TimelineStatusUpdate {
-                        symbol: key.symbol,
-                        status,
-                        generation: 0,
-                        revision: None,
-                    },
-                }),
-            )
-            .await
-        }
         IpcRequest::EnsureSymbolFeeds {
             request_id,
             symbol,
@@ -181,7 +98,7 @@ pub(super) async fn handle_subscription_request(
                 feeds = ?feeds,
                 "TIMELINE_LIFECYCLE stage=TIMELINE_REQUEST_RECEIVED_BY_DAEMON"
             );
-            let response = match service
+            let response = match subscription_capability
                 .ensure_symbol_feeds_for(
                     FeedLeaseOwner::session(subscriber_id),
                     symbol.clone(),
@@ -213,7 +130,7 @@ pub(super) async fn handle_subscription_request(
                 feeds = feeds.len(),
                 "IPC ReleaseSymbolFeeds request"
             );
-            let response = match service
+            let response = match subscription_capability
                 .release_symbol_feeds_for(
                     FeedLeaseOwner::session(subscriber_id),
                     symbol.clone(),
@@ -245,7 +162,7 @@ pub(super) async fn handle_subscription_request(
                 sub_types = sub_types.len(),
                 "IPC Subscribe request"
             );
-            let response = match service
+            let response = match subscription_capability
                 .add_interests_for_subscriber(subscriber_id, securities.clone(), sub_types.clone())
                 .await
             {
@@ -276,7 +193,7 @@ pub(super) async fn handle_subscription_request(
                 "IPC Unsubscribe request"
             );
             let response = match unsubscribe_interests(
-                service,
+                subscription_capability,
                 subscriber_id,
                 interests,
                 &securities,
@@ -290,29 +207,6 @@ pub(super) async fn handle_subscription_request(
                     sub_types,
                 },
                 Err(err) => IpcResponse::UnsubscribeError {
-                    request_id,
-                    message: err.to_string(),
-                },
-            };
-            send_response(outbound, IpcMessage::Response(response)).await
-        }
-        IpcRequest::GetSnapshot {
-            request_id,
-            securities,
-            sub_types,
-        } => {
-            tracing::info!(
-                ?request_id,
-                securities = securities.len(),
-                sub_types = sub_types.len(),
-                "IPC GetSnapshot request"
-            );
-            let response = match service.get_snapshot(securities).await {
-                Ok(results) => IpcResponse::GetSnapshotResult {
-                    request_id,
-                    results,
-                },
-                Err(err) => IpcResponse::GetSnapshotError {
                     request_id,
                     message: err.to_string(),
                 },

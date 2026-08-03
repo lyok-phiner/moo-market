@@ -10,12 +10,22 @@ registry (`docs/architecture/capability_registry.toml`) is authoritative.
 - **ResidentManifestCapability** (moo-market-data-service): `resident_manifest_snapshot`
   — used by the resident-manifest IPC handler. Implemented by the daemon's
   thin adapter delegating to `MarketDataService` (no business logic, no cache
-  duplication, no OpenD fetch, no subscription behavior).
+  duplication, no OpenD fetch, no subscription behavior). (000S.20)
+- **StatusHealthCapability** (moo-daemon-core): `status` — used by the
+  GetStatus IPC handler; `opend_status` belongs to the watchlist cluster and
+  `record_ipc_request` is dispatch accounting, neither absorbed. (000S.21)
+- **SubscriptionControlCapability** (moo-subscription-runtime):
+  `subscribe`, `subscribe_events`, `remove_subscriber`,
+  `ensure_symbol_feeds_for`, `release_symbol_feeds_for`,
+  `add_interests_for_subscriber`, `unsubscribe` — used by the subscription
+  handler and the session's subscription operations; thin daemon-core adapter
+  (relay adapts the daemon lease channel to the runtime lease contract;
+  `DaemonEvent::Ipc` is never constructed). Market-data/timeline reads
+  (GetSnapshot, WatchTimelineByKey/UnwatchTimelineByKey guards) were relocated
+  to the feed-views cluster rather than absorbed. (000S.22)
 
 ## Planned
 
-- StatusHealthCapability
-- SubscriptionControlCapability
 - MarketDataViewsCapability
 - TimelineProviderCapability
 - WatchlistProviderCapability
@@ -26,7 +36,11 @@ registry (`docs/architecture/capability_registry.toml`) is authoritative.
 
 Capability migrations use **One Cluster → One Commit → Green**. A capability
 moves from planned to implemented only after focused tests and compile-fanout
-evidence pass (reported per phase).
+evidence pass (reported per phase). Micro-migration phases run focused
+package/cluster validation only; the workspace-wide full/full-fast gate is
+deferred to the capability-migration checkpoint phase. Implemented
+capabilities require complete provenance (migration_phase, implementation_commit
+as a real git object, implemented_date, evidence_report) in the registry.
 
 ## Prohibited
 

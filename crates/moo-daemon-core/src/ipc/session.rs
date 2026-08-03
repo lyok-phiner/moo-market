@@ -15,7 +15,8 @@ use moo::{
     MooError,
 };
 
-use crate::daemon::{DaemonEvent, DaemonService, SubscriberId, SubscriptionKey};
+use crate::daemon::{DaemonService, SubscriberId, SubscriptionKey};
+use moo_subscription_runtime::SubscriptionControlCapability;
 
 pub async fn serve_connection<S>(service: Arc<DaemonService>, stream: S) -> Result<(), MooError>
 where
@@ -33,7 +34,11 @@ where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
     let (mut reader, writer) = tokio::io::split(stream);
-    let mut lease = service.subscribe(Vec::new()).await?;
+    let subscription = service.as_ref() as &dyn SubscriptionControlCapability;
+    let mut lease = subscription
+        .subscribe(Vec::new())
+        .await
+        .map_err(|err| moo::MooError::Internal(err.to_string()))?;
     let subscriber_id = lease.subscriber_id;
     tracing::info!(?subscriber_id, "IPC client connected");
     let interests = Arc::new(Mutex::new(HashSet::<SubscriptionKey>::new()));
@@ -42,19 +47,13 @@ where
     let (outbound_tx, mut outbound_rx) = mpsc::channel::<IpcMessage>(256);
     let writer = Arc::new(Mutex::new(writer));
 
-    // Subscriber-scoped K_1M events use the bounded daemon session queue.
-    let mut daemon_events = lease.receiver;
-    let event_outbound = outbound_tx.clone();
+    // Subscriber-scoped quote stream: drained and dropped. The IPC event wire
+    // stream flows exclusively through SubscribeEvents (broadcast); the
+    // per-subscriber BasicQuote stream is not part of the IPC event format.
+    let mut scoped_quotes = lease.receiver;
     let scoped_event_task = tokio::spawn(async move {
-        while let Some(event) = daemon_events.recv().await {
-            if let DaemonEvent::Ipc(event) = event {
-                if event_outbound.try_send(IpcMessage::Event(*event)).is_err() {
-                    tracing::warn!(
-                        ?subscriber_id,
-                        "dropping scoped IPC event due to outbound backpressure"
-                    );
-                }
-            }
+        while scoped_quotes.recv().await.is_some() {
+            // Per-subscriber BasicQuote stream is intentionally not forwarded.
         }
     });
 
@@ -92,6 +91,7 @@ where
         &mut reader,
         &outbound_tx,
         codec.as_ref(),
+        subscription,
         &service,
         subscriber_id,
         &interests,
@@ -100,18 +100,19 @@ where
 
     writer_task.abort();
     scoped_event_task.abort();
-    let cleanup_result = service.remove_subscriber(subscriber_id).await;
+    let cleanup_result = subscription.remove_subscriber(subscriber_id).await;
     tracing::info!(
         ?subscriber_id,
         "IPC client disconnected and subscriber cleaned up"
     );
-    read_result.and(cleanup_result)
+    read_result.and(cleanup_result.map_err(|err| moo::MooError::Internal(err.to_string())))
 }
 
 async fn read_loop<R>(
     reader: &mut R,
     outbound: &mpsc::Sender<IpcMessage>,
     codec: &dyn IpcCodec,
+    subscription: &dyn SubscriptionControlCapability,
     service: &DaemonService,
     subscriber_id: SubscriberId,
     interests: &Arc<Mutex<HashSet<SubscriptionKey>>>,
@@ -133,7 +134,7 @@ where
             IpcMessage::Request(request) => match request {
                 IpcRequest::SubscribeEvents { request_id } => {
                     if event_forwarder.is_empty() {
-                        let mut rx = service.subscribe_events().await;
+                        let mut rx = subscription.subscribe_events().await;
                         let outbound = outbound.clone();
                         event_forwarder.start(tokio::spawn(async move {
                             loop {

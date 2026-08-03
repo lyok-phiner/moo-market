@@ -54,19 +54,26 @@ pub async fn handle_request(
         | IpcRequest::GetTimelineViewByKey { .. }
         | IpcRequest::GetTimelineSnapshotByKey { .. }
         | IpcRequest::ResyncTimelineByKey { .. }
-        | IpcRequest::GetMarketDataView { .. }) => {
-            handle_feed_view_request(outbound, service, request).await
+        | IpcRequest::GetMarketDataView { .. }
+        | IpcRequest::GetSnapshot { .. }
+        | IpcRequest::WatchTimelineByKey { .. }
+        | IpcRequest::UnwatchTimelineByKey { .. }) => {
+            handle_feed_view_request(outbound, service, subscriber_id, request).await
         }
         request @ (IpcRequest::WatchTimeline { .. }
         | IpcRequest::UnwatchTimeline { .. }
-        | IpcRequest::WatchTimelineByKey { .. }
-        | IpcRequest::UnwatchTimelineByKey { .. }
         | IpcRequest::EnsureSymbolFeeds { .. }
         | IpcRequest::ReleaseSymbolFeeds { .. }
         | IpcRequest::Subscribe { .. }
-        | IpcRequest::Unsubscribe { .. }
-        | IpcRequest::GetSnapshot { .. }) => {
-            handle_subscription_request(outbound, service, subscriber_id, interests, request).await
+        | IpcRequest::Unsubscribe { .. }) => {
+            handle_subscription_request(
+                outbound,
+                service as &dyn moo_subscription_runtime::SubscriptionControlCapability,
+                subscriber_id,
+                interests,
+                request,
+            )
+            .await
         }
         IpcRequest::GetStatus { request_id } => {
             handle_get_status(

@@ -200,6 +200,7 @@ run_focused() {
   case "$scope" in
     tui|rs1m) nextest_args=(-p moo-tui-core --lib "${nextest_args[@]}") ;;
     domain) nextest_args=(-p moo-domain "${nextest_args[@]}") ;;
+    capability_subscription) nextest_args=(-p moo-subscription-runtime --lib -p moo "${nextest_args[@]}") ;;
     daemon|lifecycle|market_data_service) nextest_args=("${nextest_args[@]}") ;;
   esac
   run_step "cargo nextest run ${nextest_args[*]}" "$(timeout_for 1200)" /tmp/moo-validate-nextest.log cargo nextest run "${nextest_args[@]}"
@@ -400,11 +401,32 @@ mapping = {
     "market_data_service": ["moo"],
     "ipc": ["moo", "moo-ipc-protocol"],
     "governance": ["moo"],
+    "capability_subscription": ["moo-subscription-runtime", "moo-daemon-core", "moo"],
+}
+capability_meta = {
+    "capability_subscription": {
+        "capability": "SubscriptionControlCapability",
+        "handlers": ["handlers_subscriptions.rs", "session.rs (subscribe/remove_subscriber/subscribe_events)", "interest_helpers.rs"],
+        "excluded": ["watchlist", "market-data views", "timeline/candles", "warm bootstrap", "industry/breadth", "status", "metrics"],
+        "units": 3,
+        "relinks": 20,
+    },
 }
 selected = mapping.get(scope, ["moo"])
 for name in selected:
     if name in pkgs:
         print(f"  {name}")
+meta = capability_meta.get(scope)
+if meta:
+    print(f"selected capability: {meta['capability']}")
+    print("selected handler cluster:")
+    for h in meta["handlers"]:
+        print(f"  {h}")
+    print("excluded capability clusters:")
+    for e in meta["excluded"]:
+        print(f"  {e}")
+    print(f"expected compile units (packages rebuilt): <= {meta['units']}")
+    print(f"expected test binaries relinked: <= {meta['relinks']}")
 PYEOF
     echo "selected test targets:"
     for flag in "${TEST_FLAGS[@]}"; do
@@ -413,7 +435,16 @@ PYEOF
     done
     if [[ -n "$NEXTEST_EXPR" ]]; then echo "  (nextest filter: $NEXTEST_EXPR)"; fi
     echo "expected compile fanout: moo lib + selected test binaries (narrow); no workspace-wide rebuild"
-    echo "commands: cargo fmt --all --check; cargo check; cargo nextest run ${TEST_FLAGS[*]}${NEXTEST_EXPR:+ $NEXTEST_EXPR}; git diff --check"
+    if [[ "$scope" == capability_* ]]; then
+        echo "commands:"
+        echo "  cargo fmt --all --check"
+        echo "  cargo clippy -p moo-subscription-runtime --all-targets -- -D warnings"
+        echo "  cargo clippy -p moo-daemon-core --all-targets -- -D warnings"
+        echo "  cargo nextest run ${TEST_FLAGS[*]}${NEXTEST_EXPR:+ $NEXTEST_EXPR}"
+        echo "  git diff --check"
+    else
+        echo "commands: cargo fmt --all --check; cargo check; cargo nextest run ${TEST_FLAGS[*]}${NEXTEST_EXPR:+ $NEXTEST_EXPR}; git diff --check"
+    fi
     echo "== dry run: no commands executed =="
     exit 0
   fi

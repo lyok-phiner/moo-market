@@ -1225,8 +1225,10 @@ dependencies = [
 name = "moo-subscription-runtime"
 version = "0.1.0"
 dependencies = [
+ "moo-daemon-models",
  "moo-domain",
  "serde",
+ "tokio",
 ]
 
 [[package]]

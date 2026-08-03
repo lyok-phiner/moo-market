@@ -6,10 +6,14 @@
 //! or OpenD-transport ownership.
 
 mod feed_lease;
+mod subscription_capability;
 mod subscription_table;
 
 pub use feed_lease::{BasicQuoteFeedPolicyState, FeedLeaseOwner, FeedLeaseTable};
 pub use moo_domain::MarketDataFeed;
+pub use subscription_capability::{
+    SubscriptionControlCapability, SubscriptionControlError, SubscriptionLease,
+};
 pub use subscription_table::{
     PersistedSubscription, SubscriberId, SubscriptionKey, SubscriptionTable,
 };
