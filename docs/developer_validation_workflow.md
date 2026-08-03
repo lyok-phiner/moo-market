@@ -6,6 +6,53 @@ Moo uses three validation tiers so local feedback is fast without creating ambig
 
 The executable tier inventory is `docs/validation_tier_registry.toml`. The shared implementation is `scripts/release-check.py`.
 
+## Validation modes (focused / full / ci)
+
+000S.9 defines three explicit validation modes via one dispatcher:
+
+```bash
+scripts/validate.sh --focused <scope>   # during development
+scripts/validate.sh --full              # once before phase completion (authoritative)
+scripts/validate.sh --ci                # deterministic CI/release pipeline
+```
+
+Scope resolution for `--focused` (reusable by any future phase):
+
+- `--test NAME` — an exact Cargo test target;
+- `category=CATEGORY` — every target whose category in `tests/test_category_registry.toml` equals CATEGORY;
+- `NAME` — every registered target whose path and category together contain every `_`-separated token of NAME (for example `resident_session_cache`, `warm_bootstrap`, `canonical_minutebar`, `market_data_service`, `ipc_governance`, `rs1m`);
+- `expr( ... )` — passthrough as a cargo-nextest filter expression.
+
+Focused mode runs one format check, one fast workspace `cargo check`, the
+selected test targets via `cargo nextest run`, and `git diff --check`. It never
+runs workspace-wide clippy or the complete test suite.
+
+Full mode is the single authoritative pre-completion gate:
+
+```bash
+cargo fmt --all --check
+cargo clippy --all-targets --all-features -- -D warnings
+cargo nextest run
+cargo test --doc
+git diff --check
+```
+
+It performs exactly one complete test execution (cargo-nextest). Doctests are
+executed separately because nextest does not run them. `cargo check` is not
+repeated in full mode: strict all-target all-features clippy compiles every
+target and fails on any compile error or warning. Do not stack additional
+full-suite commands (`cargo test -q`, `cargo test --all-targets`, `cargo test
+--no-run`) on top of full mode unless a specific missing guarantee is being
+investigated.
+
+CI mode runs the same guarantee set deterministically: per-step logs under
+`$MOO_VALIDATION_CI_LOG_DIR`, machine-readable `VALIDATE_STEP`/`VALIDATE_RESULT`
+lines, explicit timeouts, an added fixture-integrity check, and the original
+first-failing exit status (`MOO_VALIDATION_CI_CONTINUE=1` collects the full
+failure matrix while preserving it).
+
+## Legacy lightweight scripts
+
 For lightweight local workflows, use the project-owned scripts:
 
 ```bash

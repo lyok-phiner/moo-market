@@ -36,9 +36,12 @@ full = true
 release = true
 
 [commands]
+focused = "scripts/validate.sh --focused <scope>"
+full = "scripts/validate.sh --full"
+ci = "scripts/validate.sh --ci"
 fast = "scripts/validate-fast.sh"
 phase = "scripts/validate-phase.sh --test <affected-target>"
-full = "scripts/validate-full.sh"
+legacy_full = "scripts/validate-full.sh"
 profile = "scripts/profile-validation.sh"
 incremental_experiment = "CARGO_INCREMENTAL=1 cargo check --all-targets"
 artifact_profile = "Cargo [profile.dev] and [profile.test] debug = 0; no target or test coverage is omitted"

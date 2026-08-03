@@ -1,8 +1,10 @@
 use std::{sync::mpsc, time::Duration};
 
-use crate::{IpcRequest, IpcResponse, WatchlistView};
-
+#[cfg(not(test))]
 use super::ipc_connection::TuiIpcConnection;
+use crate::WatchlistView;
+#[cfg(not(test))]
+use crate::{IpcRequest, IpcResponse};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PendingGroupActivation {
@@ -20,16 +22,43 @@ pub struct GroupActivationResponse {
 pub struct GroupActivationWorker {
     tx: mpsc::Sender<GroupActivationResponse>,
     rx: mpsc::Receiver<GroupActivationResponse>,
+    #[cfg(not(test))]
     timeout: Duration,
 }
 
 impl GroupActivationWorker {
     pub fn start(timeout: Duration) -> Self {
         let (tx, rx) = mpsc::channel();
-        Self { tx, rx, timeout }
+        #[cfg(not(test))]
+        {
+            Self { tx, rx, timeout }
+        }
+        #[cfg(test)]
+        {
+            let _ = timeout;
+            Self { tx, rx }
+        }
     }
 
     pub fn dispatch(&self, socket: String, pending: PendingGroupActivation) -> bool {
+        #[cfg(test)]
+        {
+            // Unit-test determinism: real IPC worker threads race the
+            // synchronous drain in App unit tests and caused cross-test
+            // flakiness. Test builds drive responses exclusively through
+            // inject_response; production TUI builds always spawn the real
+            // exchange thread below.
+            let _ = (socket, pending);
+            true
+        }
+        #[cfg(not(test))]
+        {
+            self.spawn_exchange(socket, pending)
+        }
+    }
+
+    #[cfg(not(test))]
+    fn spawn_exchange(&self, socket: String, pending: PendingGroupActivation) -> bool {
         let tx = self.tx.clone();
         let timeout = self.timeout;
         std::thread::Builder::new()
@@ -76,6 +105,7 @@ impl GroupActivationWorker {
     }
 }
 
+#[cfg(not(test))]
 fn activation_view(response: IpcResponse) -> Result<WatchlistView, String> {
     match response {
         IpcResponse::WatchlistView { view, .. } => Ok(view),

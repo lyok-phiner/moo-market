@@ -44,20 +44,33 @@ Cargo reuse is valid only when the canonical workspace path, pinned toolchain, t
 
 Before completion, record workspace type, worktree usage, Cargo target path/reuse status, consistency inputs, relevant timings, commit, and clean status in the phase report. Follow `docs/agent_workspace_policy.md` and `docs/agent_workspace_registry.toml`.
 
-Validation entry points:
+Validation modes (000S.9):
+
+```bash
+scripts/validate.sh --focused <scope>   # during development (fast, selected tests)
+scripts/validate.sh --full              # once before every Phase completion commit
+scripts/validate.sh --ci                # deterministic CI/release pipeline validation
+```
+
+Legacy development aids remain available:
 
 ```bash
 scripts/validate-fast.sh
 scripts/validate-phase.sh --test <affected-target>
-scripts/validate-full.sh
 scripts/profile-validation.sh
 scripts/profile-incremental.sh
 ```
 
-Use the fast or focused entry points during iteration, but run
-`scripts/validate-full.sh` once before every Phase completion commit. The full
-entry point is the canonical non-redundant gate and must not be replaced by a
-focused command. Target intent is documented in
+Workflow: use `--focused <scope>` during development, run exactly one
+`--full` before every Phase completion commit, and use `--ci` for CI/release
+pipeline validation. Full mode is the canonical non-redundant gate: one format
+check, one strict all-target all-features clippy step (which compiles every
+target and fails on compile errors or warnings), one `cargo nextest run` (the
+authoritative full test runner), one `cargo test --doc` (doctests, which
+nextest does not execute), and `git diff --check`. Do not stack overlapping
+full-suite commands (`validate-full.sh` + `cargo nextest run` + `cargo test
+--no-run`) unless a specific missing guarantee is being investigated; that
+duplicates the complete test execution. Target intent is documented in
 `docs/validation_target_taxonomy.toml`; full and release coverage retain all
 registered Cargo targets.
 

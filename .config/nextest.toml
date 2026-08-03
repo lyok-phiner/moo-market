@@ -1,0 +1,22 @@
+# cargo-nextest configuration audit (000S.9).
+#
+# Findings:
+# - The workspace has no feature flags, so --all-features == default features.
+# - No test target requires serialization: no shared mutable global state,
+#   ports, external resources, or environment-variable races are owned by the
+#   test surface; nextest runs unit/integration tests in parallel.
+# - Slow tests (soak, live lifecycle) are intentionally NOT given aggressive
+#   timeouts here; they are governed by their own test bodies.
+# - Retries stay disabled so a failure is never silently re-run to pass.
+#
+# Profile "ci" is selected only by `scripts/validate.sh --ci`.
+
+[profile.default]
+# nextest defaults already match the audit: parallel execution, zero retries.
+retries = 0
+
+[profile.ci]
+# Deterministic CI: stop at the first failing test and report it. Retries stay
+# disabled so flaky behavior is surfaced rather than hidden.
+fail-fast = true
+retries = 0

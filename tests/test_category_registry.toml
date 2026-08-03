@@ -603,3 +603,7 @@ category = "Integration"
 [[targets]]
 path = "tests/daemon_minutebar_resident_s8.rs"
 category = "Integration"
+
+[[targets]]
+path = "tests/validation_pipeline_s9.rs"
+category = "Governance"
