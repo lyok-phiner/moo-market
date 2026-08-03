@@ -53,7 +53,10 @@ exit 0
         &dir.join("git"),
         r#"#!/usr/bin/env bash
 echo "GIT $*" >> "${MOO_VALIDATE_TEST_LOG:?}"
-if [[ "$1" == "rev-parse" ]]; then echo deadbeef; fi
+case "$1" in
+  rev-parse) echo "/home/phiner/projects/moo/code" ;;
+  worktree) echo "worktree /home/phiner/projects/moo/code" ;;
+esac
 exit 0
 "#,
     );
@@ -178,8 +181,13 @@ fn blocking_failure_stops_expensive_followup() {
     let output = run_validate(&dir, &["--full"], &[("MOO_VALIDATE_TEST_FMT_EXIT", "7")]);
     assert_eq!(output.status.code(), Some(7));
     let lines = log_lines(&dir);
-    assert_eq!(lines.iter().filter(|l| l.starts_with("CARGO")).count(), 1);
-    assert!(lines[0].contains("CARGO fmt --all --check"));
+    let cargo_lines: Vec<_> = lines.iter().filter(|l| l.starts_with("CARGO")).collect();
+    assert_eq!(
+        cargo_lines.len(),
+        1,
+        "no expensive followup after a blocking failure"
+    );
+    assert!(cargo_lines[0].contains("CARGO fmt --all --check"));
 }
 
 #[test]
@@ -194,7 +202,8 @@ fn canonical_target_directory_is_reused() {
     ] {
         let source = fs::read_to_string(repo_root().join(script)).unwrap();
         assert!(
-            !source.contains("CARGO_TARGET_DIR=") && !source.contains("--target-dir"),
+            !source.lines().any(|l| l.starts_with("CARGO_TARGET_DIR="))
+                && !source.contains("--target-dir"),
             "{script} must not override the canonical target directory"
         );
     }

@@ -79,8 +79,21 @@ pub(super) async fn run_opend_supervisor(
                 connect_duration_ms = attempt_started.elapsed().as_millis(),
                 "OpenD connection established"
             );
-            run_generation_bootstrap(&service, &runtime_config, &core_symbols, generation).await;
-            service.recover_timeline_after_generation().await;
+            // Shutdown-aware bootstrap: the generation bootstrap retries with
+            // sleeps that do not observe the shutdown watch; a permanently
+            // rate-limited or unavailable source would otherwise block graceful
+            // shutdown until the stop timeout. Interrupt it here instead.
+            tokio::select! {
+                _ = shutdown.changed() => {
+                    tracing::info!(generation, "shutdown interrupted generation bootstrap");
+                    return;
+                }
+                () = async {
+                    run_generation_bootstrap(&service, &runtime_config, &core_symbols, generation)
+                        .await;
+                    service.recover_timeline_after_generation().await;
+                } => {}
+            }
             attempt = 0;
             loop {
                 tokio::select! {

@@ -68,41 +68,45 @@ and failure matrix.
 
 ## Agent Workspace and Build Cache Policy
 
+Agents must work only in the canonical checkout `/home/phiner/projects/moo/code`.
+Git worktrees, detached temporary checkouts, copied repository trees, and
+alternate `CARGO_TARGET_DIR` values are prohibited unless the user explicitly
+approves them. The validation scripts enforce this with a checkout guard that
+fails when validation is launched outside the canonical root, from a linked
+worktree, or with a redirected target directory (`MOO_VALIDATION_ALLOW_NONCANONICAL=1`
+is the documented opt-in override).
+
 Agents must work directly in this main repository checkout and preserve its existing `target/` directory. Do not create or use linked Git worktrees, temporary repositories, copied repository trees, `CARGO_TARGET_DIR`, or `--target-dir` for ordinary implementation or governed validation.
 
 Cargo reuse is valid only when the canonical workspace path, pinned toolchain, target, features, lockfile, profile, and compilation environment are compatible. Artifact reuse never caches a command result: every required validation command still executes and Cargo fingerprinting decides freshness.
 
 Before completion, record workspace type, worktree usage, Cargo target path/reuse status, consistency inputs, relevant timings, commit, and clean status in the phase report. Follow `docs/agent_workspace_policy.md` and `docs/agent_workspace_registry.toml`.
 
-Validation modes (000S.9):
+Validation modes (000S.9 / 000S.11):
 
 ```bash
 scripts/validate.sh --focused <scope>   # during development (fast, selected tests)
+scripts/validate.sh --full-fast         # local completion (offline, deterministic)
 scripts/validate.sh --full              # once before every Phase completion commit
+scripts/validate.sh --acceptance        # real OpenD/TUI/soak (explicit, never default)
 scripts/validate.sh --ci                # deterministic CI/release pipeline validation
+scripts/validate.sh --plan|--explain|--timings|--full --dry-run   # tooling
 ```
 
-Legacy development aids remain available:
-
-```bash
-scripts/validate-fast.sh
-scripts/validate-phase.sh --test <affected-target>
-scripts/profile-validation.sh
-scripts/profile-incremental.sh
-```
-
-Workflow: use `--focused <scope>` during development, run exactly one
-`--full` before every Phase completion commit, and use `--ci` for CI/release
-pipeline validation. Full mode is the canonical non-redundant gate: one format
-check, one strict all-target all-features clippy step (which compiles every
-target and fails on compile errors or warnings), one `cargo nextest run` (the
-authoritative full test runner), one `cargo test --doc` (doctests, which
-nextest does not execute), and `git diff --check`. Do not stack overlapping
-full-suite commands (`validate-full.sh` + `cargo nextest run` + `cargo test
---no-run`) unless a specific missing guarantee is being investigated; that
-duplicates the complete test execution. Target intent is documented in
-`docs/validation_target_taxonomy.toml`; full and release coverage retain all
-registered Cargo targets.
+Workflow: `--focused` during development, `--full-fast` for local completion,
+exactly one `--full` before every Phase completion commit, `--acceptance` only
+for real-environment acceptance, and `--ci` for CI/release. Full-fast is the
+deterministic offline gate: one format check, one strict all-target
+all-features clippy step, one `cargo nextest run` (authoritative test runner),
+one `cargo test --doc` (doctests), and `git diff --check`. Full adds fixture
+integrity, a slow-test report, and the canonical-checkout guard. Real OpenD,
+interactive TUI, soak, and long lifecycle work live only in `--acceptance` and
+are never triggered by default validation. Do not stack overlapping full-suite
+commands (`validate-full.sh` + `cargo nextest run` + `cargo test --no-run`)
+unless a specific missing guarantee is being investigated; that duplicates the
+complete test execution. Target intent is documented in
+`docs/validation_target_taxonomy.toml` and `docs/validation_coverage_matrix.md`;
+full and release coverage retain all registered Cargo targets.
 
 ## Run Commands
 

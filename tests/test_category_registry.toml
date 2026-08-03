@@ -611,3 +611,7 @@ category = "Governance"
 [[targets]]
 path = "tests/daemon_lifecycle_command_s10.rs"
 category = "Integration"
+
+[[targets]]
+path = "tests/validation_pipeline_s11.rs"
+category = "Governance"

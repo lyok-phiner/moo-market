@@ -1,16 +1,15 @@
 #!/usr/bin/env bash
-# 000S.9 — three explicit validation modes (focused | full | ci).
+# 000S.9 / 000S.11 — explicit validation modes.
 #
-#   scripts/validate.sh --focused <scope>
-#   scripts/validate.sh --full
-#   scripts/validate.sh --ci
+#   scripts/validate.sh --focused <scope>   during development
+#   scripts/validate.sh --full-fast         local completion (offline, deterministic)
+#   scripts/validate.sh --full              phase completion (full-fast + extended)
+#   scripts/validate.sh --acceptance        real OpenD/TUI/soak (never default)
+#   scripts/validate.sh --ci                deterministic CI
+#   scripts/validate.sh --plan|--explain|--timings|--full --dry-run   tooling
 #
 # Legacy positional modes (targeted|phase <profile>|full) remain available for
-# compatibility. The new modes are the authoritative workflow:
-#
-#   during development   -> --focused <scope>
-#   before phase commit  -> --full            (exactly once, authoritative)
-#   CI / release         -> --ci              (deterministic, machine-readable)
+# compatibility.
 #
 # Scope resolution (--focused):
 #   --test NAME          exact Cargo test target
@@ -39,8 +38,14 @@ usage() {
   cat >&2 <<'EOF'
 usage:
   scripts/validate.sh --focused <scope>   focused development validation
-  scripts/validate.sh --full              one authoritative full validation
+  scripts/validate.sh --full-fast         local completion (offline deterministic)
+  scripts/validate.sh --full              phase completion (full-fast + extended)
+  scripts/validate.sh --acceptance        real OpenD/TUI/soak acceptance (explicit)
   scripts/validate.sh --ci                deterministic CI validation
+  scripts/validate.sh --plan              print the command plan for each mode
+  scripts/validate.sh --explain           print the coverage matrix
+  scripts/validate.sh --timings           print the last run's step timings
+  scripts/validate.sh <mode> --dry-run    print exact commands without running
   scripts/validate.sh targeted|phase <profile>|full   legacy modes
 EOF
   exit 2
@@ -56,14 +61,23 @@ case "${1:-}" in
     scope="${2:-}"
     if [[ -z "$scope" ]]; then usage; fi
     ;;
+  --full-fast) mode="full_fast" ;;
   --full) mode="full" ;;
+  --acceptance) mode="acceptance" ;;
   --ci) mode="ci" ;;
+  --plan) mode="plan" ;;
+  --explain) mode="explain" ;;
+  --timings) mode="timings" ;;
   targeted|phase|full)
     mode="legacy-${1}"
     legacy_profile="${2:-}"
     ;;
   *) usage ;;
 esac
+dry_run=0
+for arg in "$@"; do
+  if [[ "$arg" == "--dry-run" ]]; then dry_run=1; fi
+done
 
 RESULTS=()
 declare -A STEP_DURATIONS
@@ -91,17 +105,20 @@ run_step() {
     echo "complete log: $log_file"
     tail -50 "$log_file" || true
     RESULTS+=("$label|FAIL|${elapsed}s|$status")
+    record_timing "$label" "$elapsed" "$status"
     return 124
   elif [[ "$status" -ne 0 ]]; then
     echo "[FAIL] $label (${elapsed}s, exit $status)"
     echo "complete log: $log_file"
     tail -50 "$log_file" || true
     RESULTS+=("$label|FAIL|${elapsed}s|$status")
+    record_timing "$label" "$elapsed" "$status"
     return "$status"
   fi
   echo "[PASS] $label (${elapsed}s)"
   RESULTS+=("$label|PASS|${elapsed}s|0")
   STEP_DURATIONS["$label"]="$elapsed"
+  record_timing "$label" "$elapsed" 0
 }
 
 fingerprint() {
@@ -183,22 +200,6 @@ run_focused() {
   run_step "git diff --check" "$(timeout_for 60)" /tmp/moo-validate-diff.log git diff --check
 }
 
-# ---- full mode (authoritative, one full test execution) ----
-run_full() {
-  run_step "cargo fmt --all --check" "$(timeout_for 120)" /tmp/moo-validate-fmt.log cargo fmt --all --check
-  # Strict all-target all-feature clippy is the single compilation + lint gate:
-  # the workspace declares no features, so --all-features compiles every target
-  # and fails on any compile error or warning. This subsumes a separate
-  # `cargo check --all-targets` and avoids a duplicated workspace compile.
-  run_step "cargo clippy --all-targets --all-features -- -D warnings" "$(timeout_for 900)" /tmp/moo-validate-clippy.log cargo clippy --all-targets --all-features -- -D warnings
-  # cargo-nextest is the authoritative full test runner: it executes every
-  # unit and integration target (including governance) in parallel.
-  run_step "cargo nextest run" "$(timeout_for 1800)" /tmp/moo-validate-nextest.log cargo nextest run
-  # Doctests are uniquely executed by cargo test --doc; nextest does not run them.
-  run_step "cargo test --doc" "$(timeout_for 900)" /tmp/moo-validate-doc.log cargo test --doc
-  run_step "git diff --check" "$(timeout_for 60)" /tmp/moo-validate-diff.log git diff --check
-}
-
 # ---- ci mode (deterministic, machine-readable, bounded) ----
 ci_log_dir="${MOO_VALIDATION_CI_LOG_DIR:-/tmp/moo-ci-validate}"
 ci_continue="${MOO_VALIDATION_CI_CONTINUE:-1}"
@@ -263,15 +264,143 @@ run_ci() {
   exit "$first_failure"
 }
 
+# ---- S11 canonical checkout guard ----
+CANONICAL_ROOT="/home/phiner/projects/moo/code"
+guard_canonical_checkout() {
+  if [[ "${MOO_VALIDATION_ALLOW_NONCANONICAL:-0}" == "1" ]]; then
+    echo "[GUARD] non-canonical checkout allowed by MOO_VALIDATION_ALLOW_NONCANONICAL=1"
+    return 0
+  fi
+  local physical
+  physical="$(pwd -P)"
+  if [[ "$physical" != "$CANONICAL_ROOT" ]]; then
+    echo "[GUARD] FAIL: validation must run in the canonical checkout $CANONICAL_ROOT (cwd: $physical)" >&2
+    return 2
+  fi
+  local toplevel
+  toplevel="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+  if [[ "$toplevel" != "$CANONICAL_ROOT" ]]; then
+    echo "[GUARD] FAIL: git toplevel is $toplevel, expected $CANONICAL_ROOT" >&2
+    return 2
+  fi
+  local primary
+  primary="$(git worktree list --porcelain 2>/dev/null | awk 'NR==1{print $2}')"
+  if [[ "$primary" != "$CANONICAL_ROOT" ]]; then
+    echo "[GUARD] FAIL: primary worktree is $primary, expected $CANONICAL_ROOT" >&2
+    return 2
+  fi
+  if [[ -n "${CARGO_TARGET_DIR:-}" ]]; then
+    echo "[GUARD] FAIL: CARGO_TARGET_DIR is set ($CARGO_TARGET_DIR); canonical target/ must be used" >&2
+    return 2
+  fi
+  echo "[GUARD] PASS: canonical checkout $CANONICAL_ROOT (primary worktree, canonical target/)"
+}
+
+# ---- S11 step-timing persistence ----
+TIMINGS_FILE="${MOO_VALIDATION_TIMINGS_FILE:-/tmp/moo-validate-last.tsv}"
+record_timing() {
+  local label="$1" elapsed="$2" exit_code="$3"
+  local started_at finished_at
+  started_at="$(date +%s)"
+  finished_at="$((started_at + elapsed))"
+  printf '%s\t%s\t%s\t%s\t%s\n' "$label" "$started_at" "$finished_at" "$elapsed" "$exit_code" >> "$TIMINGS_FILE"
+}
+export -f record_timing >/dev/null 2>&1 || true
+
+# ---- S11 full-fast / acceptance / tooling ----
+run_full_fast() {
+  run_step "cargo fmt --all --check" "$(timeout_for 120)" /tmp/moo-validate-fmt.log cargo fmt --all --check
+  # Strict all-target all-features clippy is the single compile+lint gate
+  # (workspace declares no features). It compiles every target in check mode.
+  run_step "cargo clippy --all-targets --all-features -- -D warnings" "$(timeout_for 900)" /tmp/moo-validate-clippy.log cargo clippy --all-targets --all-features -- -D warnings
+  # cargo-nextest is the authoritative offline full test runner (parallel).
+  run_step "cargo nextest run" "$(timeout_for 1800)" /tmp/moo-validate-nextest.log cargo nextest run
+  # Doctests are uniquely executed by cargo test --doc (workspace currently
+  # contains 0 doctests; retained as the documented guarantee owner).
+  run_step "cargo test --doc" "$(timeout_for 900)" /tmp/moo-validate-doc.log cargo test --doc
+  run_step "git diff --check" "$(timeout_for 60)" /tmp/moo-validate-diff.log git diff --check
+}
+
+run_acceptance() {
+  echo "[ACCEPTANCE] real OpenD/TUI/soak acceptance is explicit and never runs in default validation"
+  if [[ ! -x "$root/scripts/validation/acceptance.sh" ]]; then
+    echo "[ACCEPTANCE] FAIL: scripts/validation/acceptance.sh is required for --acceptance" >&2
+    return 2
+  fi
+  "$root/scripts/validation/acceptance.sh"
+}
+
+print_plan() {
+  local mode_plan="$1"
+  echo "== validation plan: $mode_plan =="
+  echo "target_dir=$(pwd -P)/target"
+  echo "features=default (workspace declares none; --all-features == default)"
+  echo "parallelism=parallel (nextest), cargo jobs=$(nproc)"
+  echo "fingerprint_env: CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-<unset>} RUSTFLAGS=${RUSTFLAGS:-<unset>} RUSTC_WRAPPER=${RUSTC_WRAPPER:-<unset>} RUSTDOCFLAGS=${RUSTDOCFLAGS:-<unset>} CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-<unset>} CARGO_INCREMENTAL=${CARGO_INCREMENTAL:-<unset>} CARGO_HOME=${CARGO_HOME:-<unset>} RUSTUP_TOOLCHAIN=${RUSTUP_TOOLCHAIN:-<unset>}"
+  case "$mode_plan" in
+    focused) echo "commands: cargo fmt --all --check; cargo check; cargo nextest run <scope>; git diff --check" ;;
+    full_fast) echo "commands: cargo fmt --all --check; cargo clippy --all-targets --all-features -- -D warnings; cargo nextest run; cargo test --doc; git diff --check" ;;
+    full) echo "commands: cargo fmt --all --check; cargo clippy --all-targets --all-features -- -D warnings; cargo nextest run; cargo test --doc; git diff --check; fixture json integrity (check_fixtures.py); slow-test report; checkout guard" ;;
+    acceptance) echo "commands: scripts/validation/acceptance.sh (real OpenD/TUI/soak/lifecycle)" ;;
+    ci) echo "commands: full-fast steps with VALIDATE_STEP machine output, bounded timeouts, MOO_VALIDATION_CI_LOG_DIR logs" ;;
+  esac
+}
+
+print_explain() {
+  echo "== validation coverage matrix (000S.11) =="
+  echo "guarantee|mode|command|requires network|requires daemon|parallel"
+  echo "formatting|full-fast|cargo fmt --all --check|no|no|yes"
+  echo "compilation+zero warnings|full-fast|cargo clippy --all-targets --all-features -- -D warnings|no|no|yes"
+  echo "unit+integration+governance tests|full-fast|cargo nextest run|no|no|yes"
+  echo "doctests|full-fast|cargo test --doc|no|no|no"
+  echo "git diff hygiene|full-fast|git diff --check|no|no|yes"
+  echo "fixture integrity|full|check_fixtures.py|no|no|yes"
+  echo "checkout guard|full|guard_canonical_checkout|no|no|yes"
+  echo "slow-test report|full|timings file + nextest log|no|no|yes"
+  echo "real OpenD/TUI/soak|acceptance|scripts/validation/acceptance.sh|yes|yes|no"
+}
+
+print_timings() {
+  echo "== last validation step timings: $TIMINGS_FILE =="
+  if [[ ! -f "$TIMINGS_FILE" ]]; then
+    echo "no recorded timings yet (run --full-fast or --full first)"
+    return 0
+  fi
+  awk -F '\t' '{ printf "%-55s start=%s end=%s elapsed=%ss exit=%s\n", $1, $2, $3, $4, $5 }' "$TIMINGS_FILE"
+}
+
 # ---- legacy modes (unchanged behavior) ----
 run_common() {
   run_step "cargo fmt --all --check" "$(timeout_for 120)" /tmp/moo-validate-fmt.log cargo fmt --all --check
 }
 
+if [[ "$dry_run" == "1" ]]; then
+  print_plan "$mode"
+  echo "== dry run: no commands executed =="
+  exit 0
+fi
+
 case "$mode" in
   focused) run_focused ;;
-  full) run_full ;;
-  ci) run_ci ;;
+  full_fast)
+    guard_canonical_checkout || exit $?
+    run_full_fast
+    ;;
+  full)
+    guard_canonical_checkout || exit $?
+    run_full_fast
+    run_step "fixture json integrity" "$(timeout_for 300)" /tmp/moo-validate-fixtures.log python3 "$root/scripts/validation/check_fixtures.py"
+    echo "== slow-test report =="
+    echo "step timings persisted to $TIMINGS_FILE; nextest per-test timings are in /tmp/moo-validate-nextest.log"
+    ;;
+  acceptance) run_acceptance || exit $? ;;
+  ci)
+    guard_canonical_checkout || exit $?
+    run_ci
+    ;;
+  plan) print_plan "focused"; print_plan "full_fast"; print_plan "full"; print_plan "acceptance"; print_plan "ci" ;;
+  explain) print_explain ;;
+  timings) print_timings ;;
 esac
 
 if [[ "$mode" == "legacy-full" ]]; then

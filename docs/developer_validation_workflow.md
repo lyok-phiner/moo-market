@@ -6,15 +6,31 @@ Moo uses three validation tiers so local feedback is fast without creating ambig
 
 The executable tier inventory is `docs/validation_tier_registry.toml`. The shared implementation is `scripts/release-check.py`.
 
-## Validation modes (focused / full / ci)
+## Validation modes (focused / full-fast / full / acceptance / ci)
 
-000S.9 defines three explicit validation modes via one dispatcher:
+000S.9/000S.11 define explicit validation modes via one dispatcher:
 
 ```bash
 scripts/validate.sh --focused <scope>   # during development
+scripts/validate.sh --full-fast         # local completion (offline deterministic)
 scripts/validate.sh --full              # once before phase completion (authoritative)
+scripts/validate.sh --acceptance        # real OpenD/TUI/soak (explicit, never default)
 scripts/validate.sh --ci                # deterministic CI/release pipeline
 ```
+
+Full-fast is the deterministic offline gate: format, strict all-target
+all-features clippy, one `cargo nextest run`, doctests, and `git diff --check`.
+Full composes full-fast plus fixture integrity, the slow-test report, and the
+canonical-checkout guard. Real OpenD, interactive TUI, soak, and long lifecycle
+work live only in `--acceptance` (`scripts/validation/acceptance.sh`) and are
+never triggered by ordinary full validation.
+
+Tooling: `--plan` prints exact commands/environment, `--explain` prints the
+coverage matrix, `--timings` prints the last run's per-step timings, and
+`<mode> --dry-run` prints commands without executing them. See
+`docs/validation_coverage_matrix.md`.
+
+## Legacy lightweight scripts
 
 Scope resolution for `--focused` (reusable by any future phase):
 

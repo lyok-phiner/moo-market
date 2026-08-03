@@ -186,7 +186,10 @@ fn daemon_start_foreground_remains_attached() {
         .stderr(Stdio::null())
         .spawn()
         .expect("spawn run");
-    std::thread::sleep(Duration::from_millis(1500));
+    assert!(
+        wait_ready(&env, Duration::from_secs(15)),
+        "run must become IPC-ready without detaching"
+    );
     assert!(
         child.try_wait().expect("try_wait").is_none(),
         "run must remain attached"
@@ -492,7 +495,10 @@ fn daemon_start_foreground_is_equivalent_to_run_subcommand() {
         .stderr(Stdio::null())
         .spawn()
         .expect("spawn foreground start");
-    std::thread::sleep(Duration::from_millis(1500));
+    assert!(
+        wait_ready(&env, Duration::from_secs(15)),
+        "foreground start must become IPC-ready without detaching"
+    );
     assert!(
         child.try_wait().expect("try_wait").is_none(),
         "foreground start must remain attached"
