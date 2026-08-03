@@ -16,8 +16,7 @@ use crate::ipc::{
     handlers_warm_bootstrap::handle_warm_bootstrap_pilot,
     handlers_watchlist::{
         handle_get_configured_watchlist_group, handle_get_configured_watchlist_securities,
-        handle_get_symbol_view, handle_get_watchlist, handle_get_watchlist_groups,
-        handle_get_watchlist_groups_from_opend, handle_get_watchlist_market_data_view,
+        handle_get_watchlist, handle_get_watchlist_groups, handle_get_watchlist_groups_from_opend,
         handle_get_watchlist_securities, handle_get_watchlist_view,
         handle_modify_configured_watchlist, handle_modify_watchlist,
     },
@@ -56,6 +55,8 @@ pub async fn handle_request(
         | IpcRequest::ResyncTimelineByKey { .. }
         | IpcRequest::GetMarketDataView { .. }
         | IpcRequest::GetSnapshot { .. }
+        | IpcRequest::GetSymbolView { .. }
+        | IpcRequest::GetWatchlistMarketDataView { .. }
         | IpcRequest::WatchTimelineByKey { .. }
         | IpcRequest::UnwatchTimelineByKey { .. }) => {
             handle_feed_view_request(outbound, service, subscriber_id, request).await
@@ -84,45 +85,93 @@ pub async fn handle_request(
             .await
         }
         IpcRequest::GetWatchlist { request_id } => {
-            handle_get_watchlist(outbound, service, request_id).await
+            handle_get_watchlist(
+                outbound,
+                service as &dyn crate::daemon::WatchlistCapability,
+                request_id,
+            )
+            .await
         }
         IpcRequest::GetWatchlistView { request_id } => {
-            handle_get_watchlist_view(outbound, service, request_id).await
+            handle_get_watchlist_view(
+                outbound,
+                service as &dyn crate::daemon::WatchlistCapability,
+                request_id,
+            )
+            .await
         }
-        IpcRequest::GetSymbolView { request_id, symbol } => {
-            handle_get_symbol_view(outbound, service, request_id, symbol).await
-        }
+
         IpcRequest::RefreshWatchlist { request_id } => {
-            handle_refresh_watchlist(outbound, service, request_id).await
+            handle_refresh_watchlist(
+                outbound,
+                service as &dyn crate::daemon::WatchlistCapability,
+                request_id,
+            )
+            .await
         }
         IpcRequest::AddToWatchlist {
             request_id,
             group_name,
             securities,
-        } => handle_add_to_watchlist(outbound, service, request_id, group_name, securities).await,
+        } => {
+            handle_add_to_watchlist(
+                outbound,
+                service as &dyn crate::daemon::WatchlistCapability,
+                request_id,
+                group_name,
+                securities,
+            )
+            .await
+        }
         IpcRequest::RemoveFromWatchlist {
             request_id,
             group_name,
             securities,
         } => {
-            handle_remove_from_watchlist(outbound, service, request_id, group_name, securities)
-                .await
+            handle_remove_from_watchlist(
+                outbound,
+                service as &dyn crate::daemon::WatchlistCapability,
+                request_id,
+                group_name,
+                securities,
+            )
+            .await
         }
         IpcRequest::ListCustomGroups {
             request_id,
             force_refresh,
-        } => handle_list_custom_groups(outbound, service, request_id, force_refresh).await,
+        } => {
+            handle_list_custom_groups(
+                outbound,
+                service as &dyn crate::daemon::WatchlistCapability,
+                request_id,
+                force_refresh,
+            )
+            .await
+        }
         IpcRequest::GetCustomGroupSymbols {
             request_id,
             group_name,
-        } => handle_get_custom_group_symbols(outbound, service, request_id, group_name).await,
+        } => {
+            handle_get_custom_group_symbols(
+                outbound,
+                service as &dyn crate::daemon::WatchlistCapability,
+                request_id,
+                group_name,
+            )
+            .await
+        }
         IpcRequest::AddSymbolsToCustomGroup {
             request_id,
             group_name,
             securities,
         } => {
             handle_add_symbols_to_custom_group(
-                outbound, service, request_id, group_name, securities,
+                outbound,
+                service as &dyn crate::daemon::WatchlistCapability,
+                request_id,
+                group_name,
+                securities,
             )
             .await
         }
@@ -132,7 +181,11 @@ pub async fn handle_request(
             securities,
         } => {
             handle_remove_symbols_from_custom_group(
-                outbound, service, request_id, group_name, securities,
+                outbound,
+                service as &dyn crate::daemon::WatchlistCapability,
+                request_id,
+                group_name,
+                securities,
             )
             .await
         }
@@ -141,8 +194,14 @@ pub async fn handle_request(
             group_name,
             securities,
         } => {
-            handle_set_custom_group_symbols(outbound, service, request_id, group_name, securities)
-                .await
+            handle_set_custom_group_symbols(
+                outbound,
+                service as &dyn crate::daemon::WatchlistCapability,
+                request_id,
+                group_name,
+                securities,
+            )
+            .await
         }
         IpcRequest::MoveWatchlistItem {
             request_id,
@@ -155,7 +214,7 @@ pub async fn handle_request(
         } => {
             handle_move_watchlist_item(
                 outbound,
-                service,
+                service as &dyn crate::daemon::WatchlistCapability,
                 request_id,
                 mutation_id,
                 base_membership_generation,
@@ -173,26 +232,35 @@ pub async fn handle_request(
             )
             .await
         }
-        IpcRequest::GetWatchlistMarketDataView {
-            request_id,
-            group_name,
-            periods,
-        } => {
-            handle_get_watchlist_market_data_view(
-                outbound, service, request_id, group_name, periods,
+        IpcRequest::GetWatchlistGroups { request_id } => {
+            handle_get_watchlist_groups(
+                outbound,
+                service as &dyn crate::daemon::WatchlistCapability,
+                request_id,
             )
             .await
         }
-        IpcRequest::GetWatchlistGroups { request_id } => {
-            handle_get_watchlist_groups(outbound, service, request_id).await
-        }
         IpcRequest::GetWatchlistGroupsFromOpend { request_id, filter } => {
-            handle_get_watchlist_groups_from_opend(outbound, service, request_id, filter).await
+            handle_get_watchlist_groups_from_opend(
+                outbound,
+                service as &dyn crate::daemon::WatchlistCapability,
+                request_id,
+                filter,
+            )
+            .await
         }
         IpcRequest::GetWatchlistSecurities {
             request_id,
             group_name,
-        } => handle_get_watchlist_securities(outbound, service, request_id, group_name).await,
+        } => {
+            handle_get_watchlist_securities(
+                outbound,
+                service as &dyn crate::daemon::WatchlistCapability,
+                request_id,
+                group_name,
+            )
+            .await
+        }
         IpcRequest::ModifyWatchlist {
             request_id,
             group_name,
@@ -201,7 +269,7 @@ pub async fn handle_request(
         } => {
             handle_modify_watchlist(
                 outbound,
-                service,
+                service as &dyn crate::daemon::WatchlistCapability,
                 request_id,
                 moo::ModifyWatchlistRequest {
                     group_name,
@@ -212,10 +280,20 @@ pub async fn handle_request(
             .await
         }
         IpcRequest::GetConfiguredWatchlistGroup { request_id } => {
-            handle_get_configured_watchlist_group(outbound, service, request_id).await
+            handle_get_configured_watchlist_group(
+                outbound,
+                service as &dyn crate::daemon::WatchlistCapability,
+                request_id,
+            )
+            .await
         }
         IpcRequest::GetConfiguredWatchlistSecurities { request_id } => {
-            handle_get_configured_watchlist_securities(outbound, service, request_id).await
+            handle_get_configured_watchlist_securities(
+                outbound,
+                service as &dyn crate::daemon::WatchlistCapability,
+                request_id,
+            )
+            .await
         }
         IpcRequest::ModifyConfiguredWatchlist {
             request_id,
@@ -228,7 +306,7 @@ pub async fn handle_request(
         } => {
             handle_modify_configured_watchlist(
                 outbound,
-                service,
+                service as &dyn crate::daemon::WatchlistCapability,
                 request_id,
                 mutation_id,
                 base_membership_generation,

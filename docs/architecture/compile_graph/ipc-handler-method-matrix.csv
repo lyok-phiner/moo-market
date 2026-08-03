@@ -41,3 +41,9 @@ handlers_watchlist.rs,watchlist,watchlist_view
 # subscription handler (not absorbed): GetSnapshot (market-data views cluster,
 # now in handlers_feed_views.rs) and WatchTimelineByKey/UnwatchTimelineByKey
 # (timeline lifecycle, now in handlers_feed_views.rs with subscriber context).
+# 000S.23: watchlist cluster migrated to WatchlistCapability (daemon-core).
+# handlers: handlers_watchlist.rs + handlers_custom_groups.rs. Relocated out of
+# the watchlist handler file (not absorbed): GetSymbolView and
+# GetWatchlistMarketDataView -> feed-views cluster (market-data views).
+# opend_status cluster use is only the connection generation
+# (opend_connection_generation); the status capability did not absorb it.

@@ -23,12 +23,19 @@ registry (`docs/architecture/capability_registry.toml`) is authoritative.
   `DaemonEvent::Ipc` is never constructed). Market-data/timeline reads
   (GetSnapshot, WatchTimelineByKey/UnwatchTimelineByKey guards) were relocated
   to the feed-views cluster rather than absorbed. (000S.22)
+- **WatchlistCapability** (moo-daemon-core): the watchlist/configured-groups
+  cluster (19 methods) — snapshots/views, membership publication + commits,
+  OpenD group discovery/securities, configured custom-group mutation/reorder/
+  set, runtime refresh. `opend_connection_generation()` exposes only the
+  generation (the sole watchlist-cluster use of `opend_status`, per the S21
+  decision). Market-data reads (GetSymbolView, GetWatchlistMarketDataView)
+  were relocated to the feed-views cluster rather than absorbed. Thin
+  daemon-core adapter. (000S.23)
 
 ## Planned
 
 - MarketDataViewsCapability
 - TimelineProviderCapability
-- WatchlistProviderCapability
 - WarmBootstrapCapability
 - IndustryMarketCapability
 

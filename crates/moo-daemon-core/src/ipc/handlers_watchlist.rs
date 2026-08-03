@@ -1,21 +1,21 @@
 use tokio::sync::mpsc;
 
-use crate::daemon::DaemonService;
+use crate::daemon::WatchlistCapability;
 use moo::{
     ipc::{IpcMessage, IpcResponse},
-    KlinePeriod, MooError, Security,
+    MooError, Security,
 };
 
 pub(super) async fn handle_get_watchlist(
     outbound: &mpsc::Sender<IpcMessage>,
-    service: &DaemonService,
+    watchlist_capability: &dyn WatchlistCapability,
     request_id: Option<u64>,
 ) -> Result<(), MooError> {
     tracing::info!(?request_id, "IPC GetWatchlist request");
     outbound
         .send(IpcMessage::Response(IpcResponse::WatchlistSnapshot {
             request_id,
-            snapshot: service.watchlist_snapshot().await,
+            snapshot: watchlist_capability.watchlist_snapshot().await,
         }))
         .await
         .map_err(|_| MooError::Internal("outbound channel closed".into()))
@@ -23,71 +23,25 @@ pub(super) async fn handle_get_watchlist(
 
 pub(super) async fn handle_get_watchlist_view(
     outbound: &mpsc::Sender<IpcMessage>,
-    service: &DaemonService,
+    watchlist_capability: &dyn WatchlistCapability,
     request_id: Option<u64>,
 ) -> Result<(), MooError> {
     tracing::info!(?request_id, "IPC GetWatchlistView request");
     outbound
         .send(IpcMessage::Response(IpcResponse::WatchlistView {
             request_id,
-            view: service.watchlist_view().await,
+            view: watchlist_capability.watchlist_view().await,
         }))
-        .await
-        .map_err(|_| MooError::Internal("outbound channel closed".into()))
-}
-
-pub(super) async fn handle_get_symbol_view(
-    outbound: &mpsc::Sender<IpcMessage>,
-    service: &DaemonService,
-    request_id: Option<u64>,
-    symbol: Security,
-) -> Result<(), MooError> {
-    tracing::info!(?request_id, symbol = ?symbol, "IPC GetSymbolView request");
-    let view = service.symbol_view(symbol).await;
-    tracing::debug!(
-        symbol = %moo::api::helpers::format_symbol(&view.symbol),
-        cache_hit = view.quote.is_some(),
-        "IPC GetSymbolView cache result"
-    );
-    outbound
-        .send(IpcMessage::Response(IpcResponse::SymbolView {
-            request_id,
-            view,
-        }))
-        .await
-        .map_err(|_| MooError::Internal("outbound channel closed".into()))
-}
-
-pub(super) async fn handle_get_watchlist_market_data_view(
-    outbound: &mpsc::Sender<IpcMessage>,
-    service: &DaemonService,
-    request_id: Option<u64>,
-    group_name: Option<String>,
-    periods: Vec<KlinePeriod>,
-) -> Result<(), MooError> {
-    tracing::info!(
-        ?request_id,
-        ?group_name,
-        periods = ?periods,
-        "IPC GetWatchlistMarketDataView request"
-    );
-    let view = service
-        .get_watchlist_market_data_view(group_name, periods)
-        .await;
-    outbound
-        .send(IpcMessage::Response(
-            IpcResponse::WatchlistMarketDataViewResult { request_id, view },
-        ))
         .await
         .map_err(|_| MooError::Internal("outbound channel closed".into()))
 }
 
 pub(super) async fn handle_get_configured_watchlist_group(
     outbound: &mpsc::Sender<IpcMessage>,
-    service: &DaemonService,
+    watchlist_capability: &dyn WatchlistCapability,
     request_id: Option<u64>,
 ) -> Result<(), MooError> {
-    let group = service.configured_watchlist_group().await;
+    let group = watchlist_capability.configured_watchlist_group().await;
     tracing::info!(
         ?request_id,
         configured_group_response = if group.is_some() {
@@ -111,24 +65,29 @@ pub(super) async fn handle_get_configured_watchlist_group(
 
 pub(super) async fn handle_get_configured_watchlist_securities(
     outbound: &mpsc::Sender<IpcMessage>,
-    service: &DaemonService,
+    watchlist_capability: &dyn WatchlistCapability,
     request_id: Option<u64>,
 ) -> Result<(), MooError> {
-    let group = service.configured_watchlist_group().await;
+    let group = watchlist_capability.configured_watchlist_group().await;
     let Some(group) = group else {
         return send_watchlist_error(outbound, request_id, MooError::WatchlistGroupNotConfigured)
             .await;
     };
-    match service.get_watchlist_securities_from_opend(group).await {
+    match watchlist_capability
+        .get_watchlist_securities_from_opend(group)
+        .await
+    {
         Ok(result) => {
-            let current = service.watchlist_membership_publication().await;
-            let connection_generation = service.opend_status().await.generation;
+            let current = watchlist_capability
+                .watchlist_membership_publication()
+                .await;
+            let connection_generation = watchlist_capability.opend_connection_generation().await;
             let members = result
                 .securities
                 .iter()
                 .map(|item| item.security.clone())
                 .collect();
-            let publication = service
+            let publication = watchlist_capability
                 .commit_configured_watchlist_membership(
                     current.version,
                     result.group_name.clone(),
@@ -156,7 +115,7 @@ pub(super) async fn handle_get_configured_watchlist_securities(
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn handle_modify_configured_watchlist(
     outbound: &mpsc::Sender<IpcMessage>,
-    service: &DaemonService,
+    watchlist_capability: &dyn WatchlistCapability,
     request_id: Option<u64>,
     mutation_id: u64,
     base_membership_generation: u64,
@@ -165,7 +124,7 @@ pub(super) async fn handle_modify_configured_watchlist(
     operation: moo::WatchlistModifyOperation,
     symbols: Vec<Security>,
 ) -> Result<(), MooError> {
-    match service
+    match watchlist_capability
         .modify_watchlist_foundation(moo::ModifyWatchlistRequest {
             group_name,
             operation,
@@ -174,15 +133,18 @@ pub(super) async fn handle_modify_configured_watchlist(
         .await
     {
         Ok(result) => {
-            let confirmed_order: Vec<moo::Security> = service
+            let confirmed_order: Vec<moo::Security> = watchlist_capability
                 .get_watchlist_securities_from_opend(result.group_name.clone())
                 .await?
                 .securities
                 .into_iter()
                 .map(|item| item.security)
                 .collect();
-            let confirmed_connection_generation = service.opend_status().await.generation;
-            let current = service.watchlist_membership_publication().await;
+            let confirmed_connection_generation =
+                watchlist_capability.opend_connection_generation().await;
+            let current = watchlist_capability
+                .watchlist_membership_publication()
+                .await;
             if current.version != base_membership_generation {
                 return send_watchlist_error(
                     outbound,
@@ -191,7 +153,7 @@ pub(super) async fn handle_modify_configured_watchlist(
                 )
                 .await;
             }
-            let publication = service
+            let publication = watchlist_capability
                 .commit_configured_watchlist_membership(
                     current.version,
                     result.group_name.clone(),
@@ -231,11 +193,14 @@ pub(super) async fn handle_modify_configured_watchlist(
 
 pub(super) async fn handle_get_watchlist_groups_from_opend(
     outbound: &mpsc::Sender<IpcMessage>,
-    service: &DaemonService,
+    watchlist_capability: &dyn WatchlistCapability,
     request_id: Option<u64>,
     filter: moo::WatchlistGroupFilter,
 ) -> Result<(), MooError> {
-    match service.fetch_watchlist_groups_from_opend(filter).await {
+    match watchlist_capability
+        .fetch_watchlist_groups_from_opend(filter)
+        .await
+    {
         Ok(result) => outbound
             .send(IpcMessage::Response(IpcResponse::WatchlistGroups {
                 request_id,
@@ -249,16 +214,18 @@ pub(super) async fn handle_get_watchlist_groups_from_opend(
 
 pub(super) async fn handle_get_watchlist_securities(
     outbound: &mpsc::Sender<IpcMessage>,
-    service: &DaemonService,
+    watchlist_capability: &dyn WatchlistCapability,
     request_id: Option<u64>,
     group_name: moo::WatchlistGroupName,
 ) -> Result<(), MooError> {
-    match service
+    match watchlist_capability
         .get_exact_custom_watchlist_securities(group_name)
         .await
     {
         Ok(result) => {
-            let publication = service.watchlist_membership_publication().await;
+            let publication = watchlist_capability
+                .watchlist_membership_publication()
+                .await;
             outbound
                 .send(IpcMessage::Response(IpcResponse::WatchlistSecurities {
                     request_id,
@@ -277,13 +244,16 @@ pub(super) async fn handle_get_watchlist_securities(
 
 pub(super) async fn handle_modify_watchlist(
     outbound: &mpsc::Sender<IpcMessage>,
-    service: &DaemonService,
+    watchlist_capability: &dyn WatchlistCapability,
     request_id: Option<u64>,
     request: moo::ModifyWatchlistRequest,
 ) -> Result<(), MooError> {
-    match service.modify_watchlist_foundation(request).await {
+    match watchlist_capability
+        .modify_watchlist_foundation(request)
+        .await
+    {
         Ok(result) => {
-            let confirmed_order = service
+            let confirmed_order = watchlist_capability
                 .get_watchlist_securities_from_opend(result.group_name.clone())
                 .await?
                 .securities
@@ -303,7 +273,9 @@ pub(super) async fn handle_modify_watchlist(
                         base_membership_generation: 0,
                         confirmed_membership_generation: 1,
                         base_connection_generation: 0,
-                        confirmed_connection_generation: service.opend_status().await.generation,
+                        confirmed_connection_generation: watchlist_capability
+                            .opend_connection_generation()
+                            .await,
                     },
                 }))
                 .await
@@ -329,11 +301,14 @@ async fn send_watchlist_error(
 
 pub(super) async fn handle_get_watchlist_groups(
     outbound: &mpsc::Sender<IpcMessage>,
-    service: &DaemonService,
+    watchlist_capability: &dyn WatchlistCapability,
     request_id: Option<u64>,
 ) -> Result<(), MooError> {
     tracing::info!(?request_id, "IPC GetWatchlistGroups request");
-    match service.get_remote_custom_watchlist_groups().await {
+    match watchlist_capability
+        .get_remote_custom_watchlist_groups()
+        .await
+    {
         Ok(view) => outbound
             .send(IpcMessage::Response(IpcResponse::WatchlistGroupsResult {
                 request_id,

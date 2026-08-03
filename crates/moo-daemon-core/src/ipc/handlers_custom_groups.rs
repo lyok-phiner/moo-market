@@ -1,6 +1,6 @@
 use tokio::sync::mpsc;
 
-use crate::daemon::DaemonService;
+use crate::daemon::WatchlistCapability;
 use moo::{
     ipc::{IpcMessage, IpcResponse},
     MooError, Security, WatchlistModifyOp,
@@ -8,13 +8,13 @@ use moo::{
 
 pub(super) async fn handle_refresh_watchlist(
     outbound: &mpsc::Sender<IpcMessage>,
-    service: &DaemonService,
+    watchlist_capability: &dyn WatchlistCapability,
     request_id: Option<u64>,
 ) -> Result<(), MooError> {
     tracing::info!(?request_id, "IPC RefreshWatchlist request");
-    match service.refresh_watchlist_runtime().await {
+    match watchlist_capability.refresh_watchlist_runtime().await {
         Ok(result) => {
-            let snapshot = service.watchlist_snapshot().await;
+            let snapshot = watchlist_capability.watchlist_snapshot().await;
             outbound
                 .send(IpcMessage::Response(IpcResponse::RefreshWatchlistAck {
                     request_id,
@@ -36,14 +36,14 @@ pub(super) async fn handle_refresh_watchlist(
 
 pub(super) async fn handle_add_to_watchlist(
     outbound: &mpsc::Sender<IpcMessage>,
-    service: &DaemonService,
+    watchlist_capability: &dyn WatchlistCapability,
     request_id: Option<u64>,
     group_name: String,
     securities: Vec<Security>,
 ) -> Result<(), MooError> {
     handle_watchlist_modify(
         outbound,
-        service,
+        watchlist_capability,
         request_id,
         group_name,
         securities,
@@ -54,14 +54,14 @@ pub(super) async fn handle_add_to_watchlist(
 
 pub(super) async fn handle_remove_from_watchlist(
     outbound: &mpsc::Sender<IpcMessage>,
-    service: &DaemonService,
+    watchlist_capability: &dyn WatchlistCapability,
     request_id: Option<u64>,
     group_name: String,
     securities: Vec<Security>,
 ) -> Result<(), MooError> {
     handle_watchlist_modify(
         outbound,
-        service,
+        watchlist_capability,
         request_id,
         group_name,
         securities,
@@ -72,12 +72,12 @@ pub(super) async fn handle_remove_from_watchlist(
 
 pub(super) async fn handle_list_custom_groups(
     outbound: &mpsc::Sender<IpcMessage>,
-    service: &DaemonService,
+    watchlist_capability: &dyn WatchlistCapability,
     request_id: Option<u64>,
     force_refresh: Option<bool>,
 ) -> Result<(), MooError> {
     tracing::info!(?request_id, ?force_refresh, "IPC ListCustomGroups request");
-    match service.list_configured_custom_groups().await {
+    match watchlist_capability.list_configured_custom_groups().await {
         Ok(groups) => outbound
             .send(IpcMessage::Response(IpcResponse::CustomGroups {
                 request_id,
@@ -98,12 +98,12 @@ pub(super) async fn handle_list_custom_groups(
 
 pub(super) async fn handle_get_custom_group_symbols(
     outbound: &mpsc::Sender<IpcMessage>,
-    service: &DaemonService,
+    watchlist_capability: &dyn WatchlistCapability,
     request_id: Option<u64>,
     group_name: String,
 ) -> Result<(), MooError> {
     tracing::info!(?request_id, group_name = %group_name, "IPC GetCustomGroupSymbols request");
-    match service
+    match watchlist_capability
         .get_configured_custom_group_symbols(&group_name)
         .await
     {
@@ -128,7 +128,7 @@ pub(super) async fn handle_get_custom_group_symbols(
 
 pub(super) async fn handle_add_symbols_to_custom_group(
     outbound: &mpsc::Sender<IpcMessage>,
-    service: &DaemonService,
+    watchlist_capability: &dyn WatchlistCapability,
     request_id: Option<u64>,
     group_name: String,
     securities: Vec<Security>,
@@ -139,7 +139,7 @@ pub(super) async fn handle_add_symbols_to_custom_group(
         securities = securities.len(),
         "IPC AddSymbolsToCustomGroup request"
     );
-    match service
+    match watchlist_capability
         .add_symbols_to_configured_custom_group(&group_name, securities)
         .await
     {
@@ -163,7 +163,7 @@ pub(super) async fn handle_add_symbols_to_custom_group(
 
 pub(super) async fn handle_remove_symbols_from_custom_group(
     outbound: &mpsc::Sender<IpcMessage>,
-    service: &DaemonService,
+    watchlist_capability: &dyn WatchlistCapability,
     request_id: Option<u64>,
     group_name: String,
     securities: Vec<Security>,
@@ -174,7 +174,7 @@ pub(super) async fn handle_remove_symbols_from_custom_group(
         securities = securities.len(),
         "IPC RemoveSymbolsFromCustomGroup request"
     );
-    match service
+    match watchlist_capability
         .remove_symbols_from_configured_custom_group(&group_name, securities)
         .await
     {
@@ -199,7 +199,7 @@ pub(super) async fn handle_remove_symbols_from_custom_group(
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn handle_move_watchlist_item(
     outbound: &mpsc::Sender<IpcMessage>,
-    service: &DaemonService,
+    watchlist_capability: &dyn WatchlistCapability,
     request_id: Option<u64>,
     _mutation_id: u64,
     _base_membership_generation: u64,
@@ -208,7 +208,7 @@ pub(super) async fn handle_move_watchlist_item(
     security: Security,
     direction: moo::WatchlistMoveDirection,
 ) -> Result<(), MooError> {
-    match service
+    match watchlist_capability
         .reorder_configured_custom_group(&group_name, security, direction)
         .await
     {
@@ -232,7 +232,7 @@ pub(super) async fn handle_move_watchlist_item(
 
 pub(super) async fn handle_set_custom_group_symbols(
     outbound: &mpsc::Sender<IpcMessage>,
-    service: &DaemonService,
+    watchlist_capability: &dyn WatchlistCapability,
     request_id: Option<u64>,
     group_name: String,
     securities: Vec<Security>,
@@ -243,7 +243,7 @@ pub(super) async fn handle_set_custom_group_symbols(
         securities = securities.len(),
         "IPC SetCustomGroupSymbols request"
     );
-    match service
+    match watchlist_capability
         .set_configured_custom_group_symbols(&group_name, securities)
         .await
     {
@@ -267,13 +267,13 @@ pub(super) async fn handle_set_custom_group_symbols(
 
 async fn handle_watchlist_modify(
     outbound: &mpsc::Sender<IpcMessage>,
-    service: &DaemonService,
+    watchlist_capability: &dyn WatchlistCapability,
     request_id: Option<u64>,
     group_name: String,
     securities: Vec<Security>,
     op: WatchlistModifyOp,
 ) -> Result<(), MooError> {
-    match service
+    match watchlist_capability
         .modify_configured_watchlist(&group_name, op, securities.clone())
         .await
     {

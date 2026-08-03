@@ -97,15 +97,46 @@ relink_budget = 20
 focused_validation_scope = "capability_timeline"
 
 [[capabilities]]
-name = "WatchlistProviderCapability"
-status = "planned"
+name = "WatchlistCapability"
+status = "implemented"
+migration_phase = "000S.23"
+implementation_commit = "68ca569"
+implemented_date = "2026-08-03"
+evidence_report = "reports/000S.23-INCREMENTAL-CAPABILITY-MIGRATION-WATCHLIST_Report.md"
 owner_crate = "moo-daemon-core"
 compile_cluster = "watchlist"
-methods = ["watchlist_snapshot", "watchlist_view", "watchlist_membership_publication", "configured_watchlist_group", "refresh_watchlist_runtime", "get_watchlist_securities_from_opend", "fetch_watchlist_groups_from_opend", "get_remote_custom_watchlist_groups", "modify_watchlist_foundation", "list_configured_custom_groups"]
-contracts = ["WatchlistSnapshot", "WatchlistView", "WatchlistMembershipPublication"]
+methods = [
+    "watchlist_snapshot",
+    "watchlist_view",
+    "configured_watchlist_group",
+    "opend_connection_generation",
+    "get_watchlist_securities_from_opend",
+    "watchlist_membership_publication",
+    "commit_configured_watchlist_membership",
+    "modify_watchlist_foundation",
+    "fetch_watchlist_groups_from_opend",
+    "get_exact_custom_watchlist_securities",
+    "get_remote_custom_watchlist_groups",
+    "refresh_watchlist_runtime",
+    "list_configured_custom_groups",
+    "get_configured_custom_group_symbols",
+    "add_symbols_to_configured_custom_group",
+    "remove_symbols_from_configured_custom_group",
+    "reorder_configured_custom_group",
+    "set_configured_custom_group_symbols",
+    "modify_configured_watchlist",
+]
+contracts = [
+    "WatchlistSnapshot",
+    "WatchlistView",
+    "WatchlistGroupsView",
+    "WatchlistMembershipPublication",
+    "WatchlistPublicationSource",
+]
 direct_dependencies = ["moo-domain"]
 reverse_dependency_budget = 3
 relink_budget = 20
+focused_validation_scope = "capability_watchlist"
 focused_validation_scope = "capability_watchlist"
 
 [[capabilities]]

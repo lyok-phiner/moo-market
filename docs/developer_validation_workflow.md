@@ -51,6 +51,10 @@ Scope resolution for `--focused` (reusable by any future phase):
   `tests/capability_subscription_governance_s22.rs`, additionally runs the
   `moo-subscription-runtime` library tests, and maps to packages
   `moo-subscription-runtime` + `moo-daemon-core` + `moo` in the planner.
+- `capability_watchlist` — the 000S.23 capability scope: selects
+  `tests/capability_watchlist_governance_s23.rs`, additionally runs the
+  `moo-daemon-core` library tests, and maps to packages `moo-daemon-core`
+  + `moo` in the planner.
 
 Focused mode runs one format check, one fast workspace `cargo check`, the
 selected test targets via `cargo nextest run`, and `git diff --check`. It never

@@ -236,3 +236,269 @@ impl DaemonService {
         }
     }
 }
+
+// ===================== 000S.23 WatchlistCapability =========================
+// Thin daemon-core adapter: delegates to the existing watchlist/configured-
+// groups service methods (which own the orchestration). No market-data or
+// subscription logic; no OpenD request side effects beyond the existing
+// methods; no cache duplication.
+
+impl crate::daemon::WatchlistCapability for crate::daemon::DaemonService {
+    fn watchlist_snapshot(
+        &self,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = moo_domain::WatchlistSnapshot> + Send + '_>,
+    > {
+        Box::pin(async move { self.watchlist_snapshot().await })
+    }
+
+    fn watchlist_view(
+        &self,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = moo_domain::WatchlistView> + Send + '_>>
+    {
+        Box::pin(async move { self.watchlist_view().await })
+    }
+
+    fn configured_watchlist_group(
+        &self,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Option<moo::WatchlistGroupName>> + Send + '_>,
+    > {
+        Box::pin(async move { self.configured_watchlist_group().await })
+    }
+
+    fn opend_connection_generation(
+        &self,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = u64> + Send + '_>> {
+        Box::pin(async move { self.opend_status().await.generation })
+    }
+
+    fn get_watchlist_securities_from_opend(
+        &self,
+        group_name: moo::WatchlistGroupName,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<
+                    Output = Result<moo::GetWatchlistSecuritiesResult, moo::MooError>,
+                > + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move { self.get_watchlist_securities_from_opend(group_name).await })
+    }
+
+    fn watchlist_membership_publication(
+        &self,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<Output = moo_domain::WatchlistMembershipPublication>
+                + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move { self.watchlist_membership_publication().await })
+    }
+
+    fn commit_configured_watchlist_membership(
+        &self,
+        expected_version: u64,
+        group: moo::WatchlistGroupName,
+        ordered_members: Vec<moo::Security>,
+        connection_generation: u64,
+        source: moo_domain::WatchlistPublicationSource,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<
+                    Output = Result<moo_domain::WatchlistMembershipPublication, moo::MooError>,
+                > + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move {
+            self.commit_configured_watchlist_membership(
+                expected_version,
+                group,
+                ordered_members,
+                connection_generation,
+                source,
+            )
+            .await
+        })
+    }
+
+    fn modify_watchlist_foundation(
+        &self,
+        request: moo::ModifyWatchlistRequest,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<Output = Result<moo::ModifyWatchlistResult, moo::MooError>>
+                + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move { self.modify_watchlist_foundation(request).await })
+    }
+
+    fn fetch_watchlist_groups_from_opend(
+        &self,
+        filter: moo::WatchlistGroupFilter,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<Output = Result<moo::GetWatchlistGroupsResult, moo::MooError>>
+                + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move { self.fetch_watchlist_groups_from_opend(filter).await })
+    }
+
+    fn get_exact_custom_watchlist_securities(
+        &self,
+        group_name: moo::WatchlistGroupName,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<
+                    Output = Result<moo::GetWatchlistSecuritiesResult, moo::MooError>,
+                > + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move { self.get_exact_custom_watchlist_securities(group_name).await })
+    }
+
+    fn get_remote_custom_watchlist_groups(
+        &self,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<Output = Result<moo_domain::WatchlistGroupsView, moo::MooError>>
+                + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move { self.get_remote_custom_watchlist_groups().await })
+    }
+
+    fn refresh_watchlist_runtime(
+        &self,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<Output = Result<moo::RefreshWatchlistResult, moo::MooError>>
+                + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move { self.refresh_watchlist_runtime().await })
+    }
+
+    fn list_configured_custom_groups(
+        &self,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<Output = Result<Vec<moo::WatchlistGroup>, moo::MooError>>
+                + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move { self.list_configured_custom_groups().await })
+    }
+
+    fn get_configured_custom_group_symbols<'a>(
+        &'a self,
+        group_name: &'a str,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<Output = Result<Vec<moo::WatchlistItem>, moo::MooError>>
+                + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move { self.get_configured_custom_group_symbols(group_name).await })
+    }
+
+    fn add_symbols_to_configured_custom_group<'a>(
+        &'a self,
+        group_name: &'a str,
+        symbols: Vec<moo::Security>,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<Output = Result<moo::CustomGroupMutationResult, moo::MooError>>
+                + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move {
+            self.add_symbols_to_configured_custom_group(group_name, symbols)
+                .await
+        })
+    }
+
+    fn remove_symbols_from_configured_custom_group<'a>(
+        &'a self,
+        group_name: &'a str,
+        symbols: Vec<moo::Security>,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<Output = Result<moo::CustomGroupMutationResult, moo::MooError>>
+                + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move {
+            self.remove_symbols_from_configured_custom_group(group_name, symbols)
+                .await
+        })
+    }
+
+    fn reorder_configured_custom_group<'a>(
+        &'a self,
+        group_name: &'a str,
+        security: moo::Security,
+        direction: moo::WatchlistMoveDirection,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<Output = Result<moo::WatchlistReorderResult, moo::MooError>>
+                + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move {
+            self.reorder_configured_custom_group(group_name, security, direction)
+                .await
+        })
+    }
+
+    fn set_configured_custom_group_symbols<'a>(
+        &'a self,
+        group_name: &'a str,
+        symbols: Vec<moo::Security>,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<Output = Result<moo::CustomGroupSetResult, moo::MooError>>
+                + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move {
+            self.set_configured_custom_group_symbols(group_name, symbols)
+                .await
+        })
+    }
+
+    fn modify_configured_watchlist<'a>(
+        &'a self,
+        group_name: &'a str,
+        op: moo::WatchlistModifyOp,
+        securities: Vec<moo::Security>,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<Output = Result<moo_domain::WatchlistSnapshot, moo::MooError>>
+                + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move {
+            self.modify_configured_watchlist(group_name, op, securities)
+                .await
+        })
+    }
+}

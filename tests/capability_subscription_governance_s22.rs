@@ -84,7 +84,6 @@ fn unmigrated_capabilities_remain_planned() {
     for name in [
         "MarketDataViewsCapability",
         "TimelineProviderCapability",
-        "WatchlistProviderCapability",
         "WarmBootstrapCapability",
         "IndustryMarketCapability",
     ] {
@@ -220,7 +219,6 @@ fn planned_capabilities_are_not_used() {
     for name in [
         "MarketDataViewsCapability",
         "TimelineProviderCapability",
-        "WatchlistProviderCapability",
         "WarmBootstrapCapability",
         "IndustryMarketCapability",
     ] {
