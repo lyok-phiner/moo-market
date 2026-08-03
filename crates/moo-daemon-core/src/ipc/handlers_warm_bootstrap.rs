@@ -9,24 +9,26 @@ use moo::{
     MooError, ProductCapability,
 };
 
-use crate::daemon::DaemonService;
+use crate::daemon::{StatusHealthCapability, WarmBootstrapCapability, WatchlistCapability};
 
 pub(super) async fn handle_warm_bootstrap_pilot(
     outbound: &mpsc::Sender<IpcMessage>,
-    service: &DaemonService,
+    warm_bootstrap: &dyn WarmBootstrapCapability,
+    watchlist: &dyn WatchlistCapability,
+    status_health: &dyn StatusHealthCapability,
     request_id: Option<u64>,
     capabilities: Vec<ProductCapability>,
     known_sequence_fence: Option<u64>,
 ) -> Result<(), MooError> {
     let started = Instant::now();
-    service.record_warm_bootstrap_attempt().await;
+    warm_bootstrap.record_warm_bootstrap_attempt().await;
     let Some(capability) = product_compat::record_negotiation(&capabilities) else {
-        service.record_warm_bootstrap_fallback().await;
+        warm_bootstrap.record_warm_bootstrap_fallback().await;
         return unavailable(outbound, request_id, "Product capability V1 is required").await;
     };
-    let publication = service.watchlist_membership_publication().await;
+    let publication = watchlist.watchlist_membership_publication().await;
     let Some(group) = publication.group.clone() else {
-        service.record_warm_bootstrap_fallback().await;
+        warm_bootstrap.record_warm_bootstrap_fallback().await;
         return unavailable(outbound, request_id, "configured membership is not ready").await;
     };
     if known_sequence_fence == Some(publication.version) {
@@ -36,21 +38,24 @@ pub(super) async fn handle_warm_bootstrap_pilot(
             "warm bootstrap not modified"
         );
     }
-    let membership = service.watchlist_snapshot().await;
-    let status = service.status().await;
-    let watchlist = service.watchlist_view().await;
+    let membership = watchlist.watchlist_snapshot().await;
+    let status = status_health.status().await;
+    let watchlist_view = watchlist.watchlist_view().await;
     let mut symbols = status.diagnostics.core_symbols.clone();
     symbols.extend(publication.ordered_members.iter().cloned());
     let mut seen = HashSet::new();
     symbols.retain(|symbol| seen.insert(symbol.clone()));
-    let symbol_views = service.warm_cached_symbol_views(&symbols).await;
+    let symbol_views = warm_bootstrap.warm_cached_symbol_views(&symbols).await;
     let mut timeline_views = Vec::new();
     let mut candles_views = Vec::new();
     for symbol in symbols.iter().take(64).cloned() {
-        if let Some(view) = service.warm_cached_timeline_view(symbol.clone()).await {
+        if let Some(view) = warm_bootstrap
+            .warm_cached_timeline_view(symbol.clone())
+            .await
+        {
             timeline_views.push(view);
         }
-        if let Some(view) = service
+        if let Some(view) = warm_bootstrap
             .warm_cached_candles_view(symbol, moo::KlinePeriod::Min1, 390)
             .await
         {
@@ -60,7 +65,7 @@ pub(super) async fn handle_warm_bootstrap_pilot(
     let estimated_payload_bytes =
         serde_json::to_vec(&(&symbol_views, &timeline_views, &candles_views))
             .map_or(0, |bytes| bytes.len());
-    service
+    warm_bootstrap
         .record_warm_bootstrap_success(
             symbol_views.len(),
             estimated_payload_bytes,
@@ -76,7 +81,7 @@ pub(super) async fn handle_warm_bootstrap_pilot(
         source_generation: publication.connection_generation,
         session_identity: moo_domain::today_date_string(),
         status,
-        watchlist,
+        watchlist: watchlist_view,
         sequence_fence: publication.version,
         membership_version: publication.version,
         membership,

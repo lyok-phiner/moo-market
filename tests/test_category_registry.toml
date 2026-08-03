@@ -605,3 +605,7 @@ category = "Governance"
 [[targets]]
 path = "tests/capability_timeline_governance_s25.rs"
 category = "Governance"
+
+[[targets]]
+path = "tests/capability_warm_bootstrap_governance_s26.rs"
+category = "Governance"

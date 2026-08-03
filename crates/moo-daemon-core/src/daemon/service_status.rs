@@ -293,3 +293,62 @@ impl super::DaemonService {
         }
     }
 }
+
+// ===================== 000S.26 WarmBootstrapCapability =====================
+// Thin daemon-core adapter: delegates to the existing warm-cache reads and
+// warm-bootstrap accounting. No watchlist/status/subscription logic absorbed;
+// no cache duplication; no OpenD request side effects.
+
+impl crate::daemon::WarmBootstrapCapability for crate::daemon::DaemonService {
+    fn record_warm_bootstrap_attempt(
+        &self,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+        Box::pin(async move { self.record_warm_bootstrap_attempt().await })
+    }
+
+    fn record_warm_bootstrap_fallback(
+        &self,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+        Box::pin(async move { self.record_warm_bootstrap_fallback().await })
+    }
+
+    fn record_warm_bootstrap_success(
+        &self,
+        products: usize,
+        bytes: usize,
+        latency_us: u64,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+        Box::pin(async move {
+            self.record_warm_bootstrap_success(products, bytes, latency_us)
+                .await
+        })
+    }
+
+    fn warm_cached_symbol_views<'a>(
+        &'a self,
+        symbols: &'a [moo_domain::Security],
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Vec<moo_domain::SymbolView>> + Send + 'a>>
+    {
+        Box::pin(async move { self.warm_cached_symbol_views(symbols).await })
+    }
+
+    fn warm_cached_timeline_view(
+        &self,
+        security: moo_domain::Security,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Option<moo_domain::TimelineView>> + Send + '_>,
+    > {
+        Box::pin(async move { self.warm_cached_timeline_view(security).await })
+    }
+
+    fn warm_cached_candles_view(
+        &self,
+        security: moo_domain::Security,
+        period: moo::KlinePeriod,
+        limit: usize,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Option<moo_domain::CandlesView>> + Send + '_>,
+    > {
+        Box::pin(async move { self.warm_cached_candles_view(security, period, limit).await })
+    }
+}

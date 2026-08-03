@@ -197,3 +197,43 @@ pub trait WatchlistCapability: Send + Sync {
         >,
     >;
 }
+
+/// WarmBootstrap capability (000S.26): the warm-bootstrap pilot cluster's own
+/// compile-cluster need — warm-cached view reads + warm-bootstrap accounting.
+/// The handler also needs watchlist-membership and daemon-status reads; those
+/// come from their owning capabilities (WatchlistCapability,
+/// StatusHealthCapability) via bounded multi-capability injection, so this
+/// capability absorbs no watchlist/status logic. Contracts only (SymbolView,
+/// TimelineView, CandlesView in moo-domain).
+pub trait WarmBootstrapCapability: Send + Sync {
+    fn record_warm_bootstrap_attempt(
+        &self,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>>;
+    fn record_warm_bootstrap_fallback(
+        &self,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>>;
+    fn record_warm_bootstrap_success(
+        &self,
+        products: usize,
+        bytes: usize,
+        latency_us: u64,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>>;
+    fn warm_cached_symbol_views<'a>(
+        &'a self,
+        symbols: &'a [moo_domain::Security],
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Vec<moo_domain::SymbolView>> + Send + 'a>>;
+    fn warm_cached_timeline_view(
+        &self,
+        security: moo_domain::Security,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Option<moo_domain::TimelineView>> + Send + '_>,
+    >;
+    fn warm_cached_candles_view(
+        &self,
+        security: moo_domain::Security,
+        period: moo::KlinePeriod,
+        limit: usize,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Option<moo_domain::CandlesView>> + Send + '_>,
+    >;
+}

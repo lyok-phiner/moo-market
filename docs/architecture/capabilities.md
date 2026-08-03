@@ -44,10 +44,16 @@ registry (`docs/architecture/capability_registry.toml`) is authoritative.
   SymbolFeeds belong to the subscription cluster per 000S.22). Registered
   domain contracts only (TimelineView, TimelineSnapshot, TimelineDatasetKey).
   Thin daemon-core adapter. (000S.25)
+- **WarmBootstrapCapability** (moo-daemon-core): the warm-bootstrap pilot's own
+  cluster — warm-cached symbol/timeline/candles reads + warm-bootstrap
+  accounting (attempt/fallback/success). The handler additionally receives the
+  WatchlistCapability (membership publication/snapshot/view) and the
+  StatusHealthCapability (daemon status) via bounded multi-capability
+  injection; the warm-bootstrap capability absorbs no watchlist/status logic.
+  (000S.26)
 
 ## Planned
 
-- WarmBootstrapCapability
 - IndustryMarketCapability
 
 ## Migration rule

@@ -12,7 +12,7 @@ pub mod persistence;
 pub(crate) mod rate_limit_state;
 pub(crate) mod request_timeline;
 pub mod runtime_policy;
-pub use capabilities::{StatusHealthCapability, WatchlistCapability};
+pub use capabilities::{StatusHealthCapability, WarmBootstrapCapability, WatchlistCapability};
 mod runtime_policy_time;
 pub mod runtime_state;
 pub mod service;

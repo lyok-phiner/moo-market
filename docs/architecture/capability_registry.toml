@@ -150,15 +150,27 @@ focused_validation_scope = "capability_watchlist"
 
 [[capabilities]]
 name = "WarmBootstrapCapability"
-status = "planned"
+status = "implemented"
+migration_phase = "000S.26"
+implementation_commit = "19dde9d"
+implemented_date = "2026-08-03"
+evidence_report = "reports/000S.26-INCREMENTAL-CAPABILITY-MIGRATION-WARM-BOOTSTRAP_Report.md"
 owner_crate = "moo-daemon-core"
 compile_cluster = "warm_bootstrap"
-methods = ["warm_cached_symbol_views", "warm_cached_candles_view", "record_warm_bootstrap_attempt", "record_warm_bootstrap_fallback", "record_warm_bootstrap_success"]
-contracts = ["SymbolView", "CandlesView", "WarmBootstrapSnapshot"]
-direct_dependencies = ["moo-daemon-models"]
+methods = [
+    "record_warm_bootstrap_attempt",
+    "record_warm_bootstrap_fallback",
+    "record_warm_bootstrap_success",
+    "warm_cached_symbol_views",
+    "warm_cached_timeline_view",
+    "warm_cached_candles_view",
+]
+contracts = ["SymbolView", "TimelineView", "CandlesView"]
+direct_dependencies = ["moo-domain"]
 reverse_dependency_budget = 3
 relink_budget = 20
-focused_validation_scope = "capability_bootstrap"
+focused_validation_scope = "capability_warm_bootstrap"
+injected_capabilities = ["WatchlistCapability", "StatusHealthCapability"]
 
 [[capabilities]]
 name = "IndustryMarketCapability"

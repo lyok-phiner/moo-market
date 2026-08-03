@@ -204,6 +204,7 @@ run_focused() {
     capability_watchlist) nextest_args=(-p moo-daemon-core --lib -p moo "${nextest_args[@]}") ;;
     capability_market_data_views) nextest_args=(-p moo-market-data-service --lib -p moo "${nextest_args[@]}") ;;
     capability_timeline) nextest_args=(-p moo-market-data-service --lib -p moo "${nextest_args[@]}") ;;
+    capability_warm_bootstrap) nextest_args=(-p moo-daemon-core --lib -p moo "${nextest_args[@]}") ;;
     daemon|lifecycle|market_data_service) nextest_args=("${nextest_args[@]}") ;;
   esac
   run_step "cargo nextest run ${nextest_args[*]}" "$(timeout_for 1200)" /tmp/moo-validate-nextest.log cargo nextest run "${nextest_args[@]}"
@@ -408,6 +409,7 @@ mapping = {
     "capability_watchlist": ["moo-daemon-core", "moo"],
     "capability_market_data_views": ["moo-market-data-service", "moo-daemon-core", "moo"],
     "capability_timeline": ["moo-market-data-service", "moo-daemon-core", "moo"],
+    "capability_warm_bootstrap": ["moo-daemon-core", "moo"],
 }
 capability_meta = {
     "capability_subscription": {
@@ -436,6 +438,13 @@ capability_meta = {
         "handlers": ["handlers_timeline.rs (GetTimelineView/GetTimelineSnapshot/ResyncTimeline, ByKey variants, WatchTimelineByKey/UnwatchTimelineByKey)"],
         "excluded": ["market-data views (GetOrderBookView/GetTickerView/GetCandlesView/GetMarketDataView/GetSnapshot stay in feed-views)", "watchlist", "subscription (lease ops used only for ByKey lifecycle arms)", "warm bootstrap", "industry/breadth", "status", "metrics"],
         "units": 3,
+        "relinks": 20,
+    },
+    "capability_warm_bootstrap": {
+        "capability": "WarmBootstrapCapability",
+        "handlers": ["handlers_warm_bootstrap.rs (WarmBootstrapPilot)"],
+        "excluded": ["watchlist (membership reads via WatchlistCapability injection)", "status (status() via StatusHealthCapability injection)", "industry/breadth", "metrics beyond warm-bootstrap accounting", "timeline/candles (warm-cached views only)"],
+        "units": 4,
         "relinks": 20,
     },
 }

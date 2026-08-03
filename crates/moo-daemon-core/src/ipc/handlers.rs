@@ -367,7 +367,9 @@ pub async fn handle_request(
         } => {
             handle_warm_bootstrap_pilot(
                 outbound,
-                service,
+                service as &dyn crate::daemon::WarmBootstrapCapability,
+                service as &dyn crate::daemon::WatchlistCapability,
+                service as &dyn crate::daemon::StatusHealthCapability,
                 request_id,
                 capabilities,
                 known_sequence_fence,

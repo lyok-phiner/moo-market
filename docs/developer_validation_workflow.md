@@ -63,6 +63,10 @@ Scope resolution for `--focused` (reusable by any future phase):
   `tests/capability_timeline_governance_s25.rs`, additionally runs the
   `moo-market-data-service` library tests, and maps to packages
   `moo-market-data-service` + `moo-daemon-core` + `moo` in the planner.
+- `capability_warm_bootstrap` — the 000S.26 capability scope: selects
+  `tests/capability_warm_bootstrap_governance_s26.rs`, additionally runs the
+  `moo-daemon-core` library tests, and maps to packages `moo-daemon-core`
+  + `moo` in the planner.
 
 Focused mode runs one format check, one fast workspace `cargo check`, the
 selected test targets via `cargo nextest run`, and `git diff --check`. It never

@@ -59,3 +59,8 @@ handlers_watchlist.rs,watchlist,watchlist_view
 # ByKey lifecycle arms receive the subscription capability for lease ops.
 # GetOrderBookView/GetTickerView/GetCandlesView/GetMarketDataView/GetSnapshot
 # remain in handlers_feed_views.rs (&DaemonService; market-data-views cluster).
+# 000S.26: warm-bootstrap cluster migrated to WarmBootstrapCapability
+# (moo-daemon-core). handlers_warm_bootstrap.rs (WarmBootstrapPilot) receives
+# WarmBootstrapCapability + WatchlistCapability + StatusHealthCapability via
+# bounded multi-capability injection (membership/status reads come from their
+# owning clusters). IndustryMarketCapability remains the only planned cluster.
