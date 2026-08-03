@@ -14,6 +14,7 @@ mod handlers_resident_manifest;
 mod handlers_response;
 mod handlers_status;
 mod handlers_subscriptions;
+mod handlers_timeline;
 mod handlers_us_industry;
 mod handlers_warm_bootstrap;
 mod handlers_watchlist;

@@ -203,6 +203,7 @@ run_focused() {
     capability_subscription) nextest_args=(-p moo-subscription-runtime --lib -p moo "${nextest_args[@]}") ;;
     capability_watchlist) nextest_args=(-p moo-daemon-core --lib -p moo "${nextest_args[@]}") ;;
     capability_market_data_views) nextest_args=(-p moo-market-data-service --lib -p moo "${nextest_args[@]}") ;;
+    capability_timeline) nextest_args=(-p moo-market-data-service --lib -p moo "${nextest_args[@]}") ;;
     daemon|lifecycle|market_data_service) nextest_args=("${nextest_args[@]}") ;;
   esac
   run_step "cargo nextest run ${nextest_args[*]}" "$(timeout_for 1200)" /tmp/moo-validate-nextest.log cargo nextest run "${nextest_args[@]}"
@@ -406,6 +407,7 @@ mapping = {
     "capability_subscription": ["moo-subscription-runtime", "moo-daemon-core", "moo"],
     "capability_watchlist": ["moo-daemon-core", "moo"],
     "capability_market_data_views": ["moo-market-data-service", "moo-daemon-core", "moo"],
+    "capability_timeline": ["moo-market-data-service", "moo-daemon-core", "moo"],
 }
 capability_meta = {
     "capability_subscription": {
@@ -426,6 +428,13 @@ capability_meta = {
         "capability": "MarketDataViewsCapability",
         "handlers": ["handlers_market_data_views.rs (GetSymbolView, GetWatchlistMarketDataView)"],
         "excluded": ["timeline/candles (GetTimeline*/GetCandlesView/GetOrderBookView/GetTickerView/GetMarketDataView/GetSnapshot stay in feed-views)", "watchlist", "subscription", "warm bootstrap", "industry/breadth", "status", "metrics"],
+        "units": 3,
+        "relinks": 20,
+    },
+    "capability_timeline": {
+        "capability": "TimelineProviderCapability",
+        "handlers": ["handlers_timeline.rs (GetTimelineView/GetTimelineSnapshot/ResyncTimeline, ByKey variants, WatchTimelineByKey/UnwatchTimelineByKey)"],
+        "excluded": ["market-data views (GetOrderBookView/GetTickerView/GetCandlesView/GetMarketDataView/GetSnapshot stay in feed-views)", "watchlist", "subscription (lease ops used only for ByKey lifecycle arms)", "warm bootstrap", "industry/breadth", "status", "metrics"],
         "units": 3,
         "relinks": 20,
     },

@@ -6,12 +6,11 @@ use moo::{
     MooError,
 };
 
-use crate::daemon::{DaemonService, SubscriberId};
+use crate::daemon::DaemonService;
 
 pub(super) async fn handle_feed_view_request(
     outbound: &mpsc::Sender<IpcMessage>,
     service: &DaemonService,
-    subscriber_id: SubscriberId,
     request: IpcRequest,
 ) -> Result<(), MooError> {
     match request {
@@ -54,68 +53,6 @@ pub(super) async fn handle_feed_view_request(
             )
             .await
         }
-        IpcRequest::GetTimelineView { request_id, symbol }
-        | IpcRequest::GetTimelineSnapshot { request_id, symbol }
-        | IpcRequest::ResyncTimeline {
-            request_id, symbol, ..
-        } => {
-            let legacy = service.timeline_view(symbol).await;
-            let snapshot = moo::TimelineSnapshot {
-                symbol: legacy.symbol.clone(),
-                session: legacy.session.clone(),
-                points: legacy.items,
-                status: match legacy.status {
-                    moo::FeedDataStatus::Live => moo::TimelineStatus::Ready,
-                    moo::FeedDataStatus::SubscribedNoData => moo::TimelineStatus::Loading,
-                    moo::FeedDataStatus::Stale => moo::TimelineStatus::Stale,
-                    moo::FeedDataStatus::Failed => moo::TimelineStatus::Error,
-                    moo::FeedDataStatus::NotRequested | moo::FeedDataStatus::Subscribing => {
-                        moo::TimelineStatus::Loading
-                    }
-                },
-                generation: 0,
-                revision: 0,
-                requested_trading_date: legacy
-                    .session
-                    .as_ref()
-                    .map(|session| session.market_date.clone()),
-                source: Some(moo::TimelineDatasetSource::MemoryCache),
-                acquisition_state: Some(moo::TimelineAcquisitionState::Ready),
-            };
-            send_response(
-                outbound,
-                IpcMessage::Response(IpcResponse::TimelineSnapshot {
-                    request_id,
-                    snapshot,
-                }),
-            )
-            .await
-        }
-        IpcRequest::GetTimelineViewByKey { request_id, key }
-        | IpcRequest::GetTimelineSnapshotByKey { request_id, key }
-        | IpcRequest::ResyncTimelineByKey {
-            request_id, key, ..
-        } => {
-            let snapshot = service.timeline_snapshot_by_key(&key).await;
-            send_response(
-                outbound,
-                IpcMessage::Response(IpcResponse::TimelineSnapshot {
-                    request_id,
-                    snapshot: snapshot.unwrap_or_else(|| moo::TimelineSnapshot {
-                        symbol: key.symbol.clone(),
-                        session: None,
-                        points: Vec::new(),
-                        status: moo::TimelineStatus::Unavailable,
-                        generation: 0,
-                        revision: 0,
-                        requested_trading_date: Some(key.requested_trading_date.clone()),
-                        source: None,
-                        acquisition_state: Some(moo::TimelineAcquisitionState::Unavailable),
-                    }),
-                }),
-            )
-            .await
-        }
         IpcRequest::GetMarketDataView {
             request_id,
             symbols,
@@ -125,90 +62,6 @@ pub(super) async fn handle_feed_view_request(
             send_response(
                 outbound,
                 IpcMessage::Response(IpcResponse::MarketDataViewResult { request_id, view }),
-            )
-            .await
-        }
-        IpcRequest::WatchTimelineByKey { request_id, key } => {
-            if service.timeline_snapshot_by_key(&key).await.is_none() {
-                return send_response(
-                    outbound,
-                    IpcMessage::Response(IpcResponse::TimelineStatus {
-                        request_id,
-                        status: moo::TimelineStatusUpdate {
-                            symbol: key.symbol,
-                            status: moo::TimelineStatus::Unavailable,
-                            generation: 0,
-                            revision: None,
-                        },
-                    }),
-                )
-                .await;
-            }
-            let response = service
-                .ensure_symbol_feeds_for(
-                    crate::daemon::FeedLeaseOwner::session(subscriber_id),
-                    key.symbol.clone(),
-                    vec![moo::MarketDataFeed::Timeline],
-                )
-                .await;
-            let status = if response.is_ok() {
-                moo::TimelineStatus::Loading
-            } else {
-                moo::TimelineStatus::Error
-            };
-            send_response(
-                outbound,
-                IpcMessage::Response(IpcResponse::TimelineStatus {
-                    request_id,
-                    status: moo::TimelineStatusUpdate {
-                        symbol: key.symbol,
-                        status,
-                        generation: 0,
-                        revision: None,
-                    },
-                }),
-            )
-            .await
-        }
-        IpcRequest::UnwatchTimelineByKey { request_id, key } => {
-            if service.timeline_snapshot_by_key(&key).await.is_none() {
-                return send_response(
-                    outbound,
-                    IpcMessage::Response(IpcResponse::TimelineStatus {
-                        request_id,
-                        status: moo::TimelineStatusUpdate {
-                            symbol: key.symbol,
-                            status: moo::TimelineStatus::Unavailable,
-                            generation: 0,
-                            revision: None,
-                        },
-                    }),
-                )
-                .await;
-            }
-            let response = service
-                .release_symbol_feeds_for(
-                    crate::daemon::FeedLeaseOwner::session(subscriber_id),
-                    key.symbol.clone(),
-                    vec![moo::MarketDataFeed::Timeline],
-                )
-                .await;
-            let status = if response.is_ok() {
-                moo::TimelineStatus::Unavailable
-            } else {
-                moo::TimelineStatus::Error
-            };
-            send_response(
-                outbound,
-                IpcMessage::Response(IpcResponse::TimelineStatus {
-                    request_id,
-                    status: moo::TimelineStatusUpdate {
-                        symbol: key.symbol,
-                        status,
-                        generation: 0,
-                        revision: None,
-                    },
-                }),
             )
             .await
         }

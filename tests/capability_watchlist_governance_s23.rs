@@ -76,11 +76,7 @@ fn previous_capabilities_remain_implemented() {
 
 #[test]
 fn remaining_capabilities_remain_planned() {
-    for name in [
-        "TimelineProviderCapability",
-        "WarmBootstrapCapability",
-        "IndustryMarketCapability",
-    ] {
+    for name in ["WarmBootstrapCapability", "IndustryMarketCapability"] {
         assert!(
             capability_block(name).contains("status = \"planned\""),
             "{name} must remain planned"
@@ -188,11 +184,7 @@ fn implemented_capabilities_have_real_commit_objects() {
 
 #[test]
 fn planned_capabilities_are_not_used() {
-    for name in [
-        "TimelineProviderCapability",
-        "WarmBootstrapCapability",
-        "IndustryMarketCapability",
-    ] {
+    for name in ["WarmBootstrapCapability", "IndustryMarketCapability"] {
         let grep = std::process::Command::new("grep")
             .args(["-rn", name, "crates/moo-daemon-core/src/ipc/"])
             .current_dir(root())

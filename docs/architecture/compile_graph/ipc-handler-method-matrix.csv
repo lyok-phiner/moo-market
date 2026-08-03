@@ -53,3 +53,9 @@ handlers_watchlist.rs,watchlist,watchlist_view
 # cluster in 000S.23. Timeline/other feed-view handlers remain &DaemonService
 # in handlers_feed_views.rs (TimelineProviderCapability is a separate planned
 # cluster).
+# 000S.25: timeline cluster migrated to TimelineProviderCapability
+# (moo-market-data-service). handlers_timeline.rs (GetTimelineView/
+# GetTimelineSnapshot/ResyncTimeline, ByKey variants, Watch/UnwatchTimelineByKey).
+# ByKey lifecycle arms receive the subscription capability for lease ops.
+# GetOrderBookView/GetTickerView/GetCandlesView/GetMarketDataView/GetSnapshot
+# remain in handlers_feed_views.rs (&DaemonService; market-data-views cluster).

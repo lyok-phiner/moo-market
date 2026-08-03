@@ -91,10 +91,14 @@ focused_validation_scope = "capability_market_data"
 
 [[capabilities]]
 name = "TimelineProviderCapability"
-status = "planned"
-owner_crate = "moo-domain"
+status = "implemented"
+migration_phase = "000S.25"
+implementation_commit = "b0c216d"
+implemented_date = "2026-08-03"
+evidence_report = "reports/000S.25-INCREMENTAL-CAPABILITY-MIGRATION-TIMELINE_Report.md"
+owner_crate = "moo-market-data-service"
 compile_cluster = "timeline"
-methods = ["timeline_view", "timeline_snapshot_by_key", "warm_cached_timeline_view"]
+methods = ["timeline_view", "timeline_snapshot_by_key"]
 contracts = ["TimelineView", "TimelineSnapshot", "TimelineDatasetKey"]
 direct_dependencies = ["moo-domain"]
 reverse_dependency_budget = 2

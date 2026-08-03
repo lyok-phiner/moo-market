@@ -42,3 +42,21 @@ pub trait MarketDataViewsCapability: Send + Sync {
         periods: Vec<moo::KlinePeriod>,
     ) -> Pin<Box<dyn std::future::Future<Output = moo_domain::WatchlistMarketDataView> + Send + '_>>;
 }
+
+/// Timeline capability (000S.25): the timeline IPC cluster's compile-cluster
+/// need. Returns registered domain contracts only (TimelineView,
+/// TimelineSnapshot, TimelineDatasetKey in moo-domain). No market-data-view,
+/// watchlist, status, or subscription methods. The ByKey watch/unwatch
+/// lifecycle arms additionally receive the SubscriptionControlCapability for
+/// lease coordination (the S22 baseline placed ensure/release_symbol_feeds_for
+/// in the subscription cluster).
+pub trait TimelineProviderCapability: Send + Sync {
+    fn timeline_view(
+        &self,
+        security: moo_domain::Security,
+    ) -> Pin<Box<dyn std::future::Future<Output = moo_domain::TimelineView> + Send + '_>>;
+    fn timeline_snapshot_by_key<'a>(
+        &'a self,
+        key: &'a moo_domain::TimelineDatasetKey,
+    ) -> Pin<Box<dyn std::future::Future<Output = Option<moo_domain::TimelineSnapshot>> + Send + 'a>>;
+}

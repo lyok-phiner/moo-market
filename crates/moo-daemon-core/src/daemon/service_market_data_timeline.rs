@@ -460,3 +460,27 @@ impl DaemonService {
         inner.timeline_repository.snapshot(key)
     }
 }
+
+// ===================== 000S.25 TimelineProviderCapability ==================
+// Thin daemon-core adapter: delegates to the existing timeline view builders
+// (which own the cache reads / orchestration). No market-data-view, watchlist,
+// status, or subscription logic; no cache duplication.
+
+impl moo_market_data_service::TimelineProviderCapability for super::DaemonService {
+    fn timeline_view(
+        &self,
+        security: moo_domain::Security,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = moo_domain::TimelineView> + Send + '_>>
+    {
+        Box::pin(async move { self.timeline_view(security).await })
+    }
+
+    fn timeline_snapshot_by_key<'a>(
+        &'a self,
+        key: &'a moo_domain::TimelineDatasetKey,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Option<moo_domain::TimelineSnapshot>> + Send + 'a>,
+    > {
+        Box::pin(async move { self.timeline_snapshot_by_key(key).await })
+    }
+}

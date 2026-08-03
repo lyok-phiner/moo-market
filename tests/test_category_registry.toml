@@ -601,3 +601,7 @@ category = "Governance"
 [[targets]]
 path = "tests/capability_market_data_views_governance_s24.rs"
 category = "Governance"
+
+[[targets]]
+path = "tests/capability_timeline_governance_s25.rs"
+category = "Governance"

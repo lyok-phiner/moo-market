@@ -13,6 +13,7 @@ use crate::ipc::{
     handlers_response::send_response,
     handlers_status::handle_get_status,
     handlers_subscriptions::handle_subscription_request,
+    handlers_timeline::handle_timeline_request,
     handlers_us_industry::handle_get_us_industry_movers,
     handlers_warm_bootstrap::handle_warm_bootstrap_pilot,
     handlers_watchlist::{
@@ -48,17 +49,26 @@ pub async fn handle_request(
         request @ (IpcRequest::GetOrderBookView { .. }
         | IpcRequest::GetTickerView { .. }
         | IpcRequest::GetCandlesView { .. }
-        | IpcRequest::GetTimelineView { .. }
+        | IpcRequest::GetMarketDataView { .. }
+        | IpcRequest::GetSnapshot { .. }) => {
+            handle_feed_view_request(outbound, service, request).await
+        }
+        request @ (IpcRequest::GetTimelineView { .. }
         | IpcRequest::GetTimelineSnapshot { .. }
         | IpcRequest::ResyncTimeline { .. }
         | IpcRequest::GetTimelineViewByKey { .. }
         | IpcRequest::GetTimelineSnapshotByKey { .. }
         | IpcRequest::ResyncTimelineByKey { .. }
-        | IpcRequest::GetMarketDataView { .. }
-        | IpcRequest::GetSnapshot { .. }
         | IpcRequest::WatchTimelineByKey { .. }
         | IpcRequest::UnwatchTimelineByKey { .. }) => {
-            handle_feed_view_request(outbound, service, subscriber_id, request).await
+            handle_timeline_request(
+                outbound,
+                service as &dyn moo_market_data_service::TimelineProviderCapability,
+                service as &dyn moo_subscription_runtime::SubscriptionControlCapability,
+                subscriber_id,
+                request,
+            )
+            .await
         }
         IpcRequest::GetSymbolView { request_id, symbol } => {
             handle_get_symbol_view(

@@ -36,10 +36,17 @@ registry (`docs/architecture/capability_registry.toml`) is authoritative.
   the Watchlist cluster in 000S.23, now migrated off `&DaemonService`.
   Returns registered domain contracts only (SymbolView,
   WatchlistMarketDataView). Thin daemon-core adapter. (000S.24)
+- **TimelineProviderCapability** (moo-market-data-service): `timeline_view`,
+  `timeline_snapshot_by_key` — the timeline IPC cluster (GetTimelineView/
+  GetTimelineSnapshot/ResyncTimeline + ByKey variants + Watch/UnwatchTimeline-
+  ByKey lifecycle). The ByKey lifecycle arms additionally receive the
+  SubscriptionControlCapability for lease coordination (ensure/release
+  SymbolFeeds belong to the subscription cluster per 000S.22). Registered
+  domain contracts only (TimelineView, TimelineSnapshot, TimelineDatasetKey).
+  Thin daemon-core adapter. (000S.25)
 
 ## Planned
 
-- TimelineProviderCapability
 - WarmBootstrapCapability
 - IndustryMarketCapability
 
