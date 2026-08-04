@@ -42,6 +42,7 @@ usage:
   scripts/validate.sh --full              phase completion (full-fast + extended)
   scripts/validate.sh --acceptance        real OpenD/TUI/soak acceptance (explicit)
   scripts/validate.sh --ci                deterministic CI validation
+  scripts/validate.sh --governance         standing governance gate (registries + budgets + provenance)
   scripts/validate.sh --plan              print the command plan for each mode
   scripts/validate.sh --explain           print the coverage matrix
   scripts/validate.sh --timings           print the last run's step timings
@@ -65,6 +66,7 @@ case "${1:-}" in
   --full) mode="full" ;;
   --acceptance) mode="acceptance" ;;
   --ci) mode="ci" ;;
+  --governance) mode="governance" ;;
   --plan) mode="plan" ;;
   --explain) mode="explain" ;;
   --timings) mode="timings" ;;
@@ -246,6 +248,7 @@ run_ci() {
     "cargo clippy --all-targets --all-features -- -D warnings|900|$ci_log_dir/clippy.log|cargo|clippy|--all-targets|--all-features|--|-D|warnings"
     "cargo nextest run --workspace --profile ci|1800|$ci_log_dir/nextest.log|cargo|nextest|run|--workspace|--profile|ci"
     "cargo test --doc|900|$ci_log_dir/doc.log|cargo|test|--doc"
+    "governance gate (registry integrity + budgets + provenance)|900|$ci_log_dir/governance.log|bash|$root/scripts/validation/governance.sh"
     "fixture json integrity|300|$ci_log_dir/fixtures.log|python3|$root/scripts/validation/check_fixtures.py"
     "git diff --check|60|$ci_log_dir/diff.log|git|diff|--check"
   )
@@ -515,6 +518,10 @@ case "$mode" in
   ci)
     guard_canonical_checkout || exit $?
     run_ci
+    ;;
+  governance)
+    guard_canonical_checkout || exit $?
+    bash "$root/scripts/validation/governance.sh"
     ;;
   plan) print_plan "focused"; print_plan "full_fast"; print_plan "full"; print_plan "acceptance"; print_plan "ci" ;;
   explain) print_explain ;;

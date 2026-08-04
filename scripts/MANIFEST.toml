@@ -17,6 +17,7 @@ wrappers = ["scripts/run-tui.sh"]
 [validation]
 purpose = "build, test, and release validation workflows"
 paths = [
+  "scripts/validation/governance.sh",
   "scripts/validation/validate.sh",
   "scripts/validation/check_fixtures.py",
   "scripts/validation/validate-fast.sh",

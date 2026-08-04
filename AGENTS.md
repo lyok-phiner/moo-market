@@ -68,22 +68,26 @@ Key paths:
   root-level and limited; acceptance tests live in `--acceptance`.
 - New narrow tests must not be added to the root package when a smaller owning
   package exists.
-- Capability migrations use One Cluster → One Commit → Green; a capability
-  moves from planned to implemented only after focused tests and compile-fanout
-  evidence pass; capabilities require measured reverse-dependency reduction and
-  registry entries; god capabilities are prohibited; IPC runtime may not depend
-  on daemon-core; handler tests belong to owning capability clusters.
-- Micro-migration phases (one capability per commit) run **focused
-  package/cluster validation only** (package-specific check/clippy/nextest,
-  governance tests, `git diff --check`) and must NOT run workspace-wide
-  `--full`/`--full-fast`/nextest/test; the workspace-wide full/full-fast gate
-  is deferred to the capability-migration checkpoint phase so cold
-  workspace compilation is not paid twice per capability.
-- Implemented capabilities require complete migration provenance and evidence:
-  `migration_phase`, `implementation_commit` (a real git object, not a
-  placeholder), `implemented_date`, `evidence_report`, focused validation
-  scope, and relink budgets, all recorded in
-  `docs/architecture/capability_registry.toml`.
+- The capability-migration program (000S.20-000S.27) is complete: all 8 IPC
+  clusters are decoupled from `DaemonService` behind narrow capabilities, all
+  registered implemented with complete provenance, and the architecture is
+  frozen (000S.29). **Permanent governance** (000S.30):
+  - `scripts/validate.sh --governance` (and the `--ci` governance step) runs
+    the standing gate: every registry TOML must parse cleanly, and the
+    governance suites must pass (capability budgets, module-size budgets,
+    compile-graph registry consistency, provenance, IPC contract governance).
+  - All capabilities remain implemented with complete provenance:
+    `migration_phase`, `implementation_commit` (a real git object, not a
+    placeholder), `implemented_date`, `evidence_report`, focused validation
+    scope, and relink budgets, all recorded in
+    `docs/architecture/capability_registry.toml`.
+  - No new capability may be added without registry entry + provenance +
+    measured fanout evidence; god capabilities are prohibited; IPC runtime may
+    not depend on daemon-core; handler tests belong to owning capability
+    clusters.
+  - The standing pre-release gate is `scripts/validate.sh --full` (workspace
+    full-fast + fixture integrity); `--acceptance` requires explicit real
+    OpenD/TUI evidence.`
 - Cross-crate shared contracts (DTOs/snapshots/publications) live in
   `moo_domain` or the model/protocol crates and are registered in
   `docs/architecture/domain_contract_registry.toml`. New interfaces require

@@ -1,8 +1,8 @@
 # Incremental Compilation Budget (000S.12)
 
-Budgets are targets for the crate-boundary migration. Baselines are measured on
-the canonical 4-core host. "Partial-cold" means one source file in the stated
-scope changed since the last full compile.
+# Budgets are targets for the crate-boundary migration. Baselines are measured on
+# the canonical 4-core host. "Partial-cold" means one source file in the stated
+# scope changed since the last full compile.
 
 registry_version = 5
 host_note = "4 cores, 15GB RAM, NVMe, canonical target/ (61GB); 000S.13 moo-tui-core extracted"

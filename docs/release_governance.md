@@ -210,6 +210,9 @@ Secrets used by a future publisher/signing job must be isolated from untrusted p
 
 ### Validate and package
 
+- [ ] Run `scripts/validate.sh --governance` (standing gate, 000S.30): every
+  registry TOML parses cleanly; capability budgets, module-size budgets,
+  compile-graph registry consistency, and provenance suites pass.
 - [ ] Run `scripts/release-check.sh --json-report <path> --package-dir <dir>`.
 - [ ] Verify every mandatory command passed.
 - [ ] Verify both binaries report matching version/commit/toolchain/target.

@@ -27,6 +27,11 @@ never triggered by ordinary full validation.
 
 Tooling: `--plan` prints exact commands/environment, `--explain` prints the
 coverage matrix, `--timings` prints the last run's per-step timings, and
+`--governance` runs the standing governance gate (000S.30): registry TOML
+integrity over all docs/tests/config registries plus the capability budget,
+module-size budget, compile-graph registry consistency, and provenance suites;
+it is also a step of `--ci`.
+
 `<mode> --dry-run` prints commands without executing them. See
 `docs/validation_coverage_matrix.md`.
 

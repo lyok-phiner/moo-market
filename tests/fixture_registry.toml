@@ -48,5 +48,4 @@ format = "json"
 category = "acceptance"
 owner_test = "rs1m_phase9a_acceptance"
 purpose = "RS1m reference oracle output for Phase 9.A functional correctness acceptance."
-purpose = "Protocol v1 heartbeat event compatibility fixture."
 external_dependencies = []

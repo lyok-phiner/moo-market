@@ -167,11 +167,19 @@ fn implemented_capability_has_complete_provenance() {
 }
 
 #[test]
-fn micro_capability_phase_forbids_workspace_full_validation() {
+fn permanent_governance_replaces_micro_migration_policy() {
+    // 000S.22 established the micro-migration focused-validation policy for
+    // the 000S.20-000S.27 program; 000S.30 replaced it with the permanent
+    // standing governance posture (program complete, architecture frozen).
     let agents = read("AGENTS.md");
     assert!(
-        agents.contains("Micro-migration phases") && agents.contains("focused"),
-        "AGENTS.md must document the micro-migration focused-validation policy"
+        agents.contains("Permanent governance") && agents.contains("--governance"),
+        "AGENTS.md must document the standing governance gate"
+    );
+    let workflow = read("docs/developer_validation_workflow.md");
+    assert!(
+        workflow.contains("--governance"),
+        "developer_validation_workflow.md must document --governance"
     );
 }
 

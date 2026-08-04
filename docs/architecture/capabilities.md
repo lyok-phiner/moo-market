@@ -57,9 +57,13 @@ registry (`docs/architecture/capability_registry.toml`) is authoritative.
   handlers. Registered domain contracts only (UsIndustryDirectionalRankings,
   MarketBreadthSnapshot). Thin daemon-core adapter. (000S.27)
 
-All 8 capabilities are implemented. The workspace-wide full/full-fast
-validation checkpoint is a separate phase after the final micro migration; it
-must not be combined with a micro migration.
+All 8 capabilities are implemented and the architecture is frozen (000S.29).
+Standing governance (000S.30): `scripts/validate.sh --governance` and the
+`--ci` governance step enforce registry TOML integrity plus the capability
+budget, module-size budget, compile-graph registry consistency, and provenance
+suites. The pre-release gate is `scripts/validate.sh --full`; `--acceptance`
+requires explicit real OpenD/TUI evidence. No new capability may be added
+without registry entry, provenance, and measured fanout evidence.
 
 ## Migration rule
 
