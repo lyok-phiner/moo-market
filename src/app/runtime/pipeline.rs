@@ -648,3 +648,97 @@ mod tests {
         assert_eq!(r1.is_session_active(), r2.is_session_active());
     }
 }
+
+#[cfg(test)]
+mod b06_tests {
+    use super::*;
+    use moo_domain::MarketDate;
+    use crate::normalizer::NormalizedPayload;
+
+    fn bars(sym: &str, sid: SessionId, start_min: u16, count: u16, base: f64) -> Vec<moo_domain::OneMinuteBar> {
+        (0..count)
+            .filter_map(|i| {
+                let minute = MinuteIndex::try_new(start_min + i).ok()?;
+                let ts = sid.timestamp_for_index(minute);
+                moo_domain::OneMinuteBar::try_new(
+                    Symbol::parse(sym).unwrap(),
+                    ts,
+                    "2024-01-02",
+                    base + i as f64,
+                    base + i as f64 + 1.0,
+                    base + i as f64,
+                    base + i as f64 + 0.5,
+                    100,
+                )
+                .ok()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn duplicate_rs_revision_does_not_recompute_rs() {
+        let sid = SessionId::new(MarketDate::new(2024, 1, 2));
+        let mut r = RSPipelineRuntime::new();
+        let aapl = Symbol::parse("US.AAPL").unwrap();
+        let qqq = Symbol::parse("US.QQQ").unwrap();
+        r.add_tracked_symbol(aapl.clone(), qqq.clone()).unwrap();
+        r.start_session(sid);
+        let tracked = bars("US.AAPL", sid, 0, 60, 100.0);
+        let bench = bars("US.QQQ", sid, 0, 60, 200.0);
+
+        let first = r.hydrate_historical(&aapl, &qqq, &tracked, &bench);
+        let rev1 = r.snapshot_revision(&aapl);
+        let second = r.hydrate_historical(&aapl, &qqq, &tracked, &bench);
+        let rev2 = r.snapshot_revision(&aapl);
+        assert!(first > 0);
+        // Already-Computed minutes are not recomputed; revision is stable.
+        assert_eq!(rev1, rev2, "duplicate hydration must not bump revision");
+        assert!(second <= first);
+        assert_eq!(
+            r.snapshot(&aapl).unwrap().valid_count,
+            60,
+            "idempotent recompute preserves the series"
+        );
+    }
+
+    #[test]
+    fn rs_incremental_update_matches_full_recompute() {
+        let sid = SessionId::new(MarketDate::new(2024, 1, 2));
+        let mut r = RSPipelineRuntime::new();
+        let aapl = Symbol::parse("US.AAPL").unwrap();
+        let qqq = Symbol::parse("US.QQQ").unwrap();
+        r.add_tracked_symbol(aapl.clone(), qqq.clone()).unwrap();
+        r.start_session(sid);
+
+        // Live path: feed per-minute events through process_normalized_event.
+        let mut live = RSPipelineRuntime::new();
+        live.add_tracked_symbol(aapl.clone(), qqq.clone()).unwrap();
+        live.start_session(sid);
+        let mk = |sec: &str, price: f64, idx: u16| NormalizedMarketEvent {
+            security: sec.into(),
+            sub_type: "basicquote".into(),
+            timestamp_ms: sid.timestamp_for_index(MinuteIndex::try_new(idx).unwrap()).as_unix_millis() as u64,
+            payload: NormalizedPayload::QuoteData {
+                last_price: Some(format!("{price:.2}")),
+                volume: Some(100),
+                change_rate: None,
+            },
+        };
+        // 61 minutes so the minute-59 bar completes via the idx-60 rollover
+        // (the live incremental path reconciles a minute only after its bar
+        // completes on the following minute's event).
+        for idx in 0..61u16 {
+            let _ = live.process_normalized_event(&mk("US.AAPL", 100.0 + idx as f64, idx));
+            let _ = live.process_normalized_event(&mk("US.QQQ", 200.0 + idx as f64, idx));
+        }
+
+        // Full path: hydrate_historical from the same bars.
+        let bars_tracked = bars("US.AAPL", sid, 0, 60, 100.0);
+        let bars_bench = bars("US.QQQ", sid, 0, 60, 200.0);
+        r.hydrate_historical(&aapl, &qqq, &bars_tracked, &bars_bench);
+
+        let full = r.snapshot(&aapl).unwrap();
+        let inc = live.snapshot(&aapl).unwrap();
+        assert_eq!(full.valid_count, inc.valid_count, "incremental and full converge");
+    }
+}

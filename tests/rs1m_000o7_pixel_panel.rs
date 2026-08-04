@@ -104,7 +104,9 @@ fn price_chart_visual_baseline_unchanged() {
     // The price intraday block still uses select_timeline_widget_for_key +
     // TimelinePresentationPolicy + TimelineGeometryAdapter + the shared
     // renderer on row_rects.intraday_chart.
-    assert!(src.contains("select_timeline_widget_for_key("));
+    // BUGFIX-B06: the panel uses the cache-aware selector (unchanged
+    // revisions reuse the memoized widget model instead of re-transforming).
+    assert!(src.contains("select_timeline_widget_cached("));
     assert!(src.contains("TimelinePresentationPolicy::default().derive("));
     assert!(src.contains("TimelineGeometryAdapter.layout("));
     assert!(src.contains("row_rects.intraday_chart"));

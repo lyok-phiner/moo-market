@@ -14,7 +14,7 @@ use crate::tui::app::App;
 use crate::tui::model::MainPanelFocus;
 use crate::tui::presentation::list_row::MarketListRow;
 use crate::tui::presentation::timeline::{
-    rs_chart_header, rs_header_visible, rs_intraday_render_model, select_timeline_widget_for_key,
+    rs_chart_header, rs_header_visible, rs_intraday_render_model, select_timeline_widget_cached,
     RsChartHeader, TimelineGeometryAdapter, TimelinePresentationPolicy, TimelineRenderModel,
     ViewportSize, RS_HEADER_ROWS,
 };
@@ -258,7 +258,8 @@ pub(crate) fn render_top4_chart_panel(frame: &mut Frame<'_>, app: &App, area: Re
                 }
 
                 let row_key = app.data_store.timeline_key_for_symbol(&row_data.security);
-                let widget = select_timeline_widget_for_key(
+                let widget = select_timeline_widget_cached(
+                    &mut app.timeline_widget_cache.borrow_mut(),
                     &app.data_store,
                     &row_data.security,
                     row_key.as_ref(),

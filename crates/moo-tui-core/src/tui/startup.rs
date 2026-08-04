@@ -5,7 +5,7 @@ use std::{
 };
 
 use crate::tui::ipc::{TuiIpcClient, TuiMembershipResult};
-use moo::{app::runtime::rs_trace, CandleView, MarketBreadthSnapshot, Security, SymbolView};
+use moo::{CandleView, MarketBreadthSnapshot, Security, SymbolView};
 
 /// Canonical startup worker (BUGFIX-B05 clean break).
 ///

@@ -266,7 +266,11 @@ impl App {
                                 }
                             }
                         }
-                        return true;
+                        // BUGFIX-B06: request a draw only when the event was
+                        // accepted.  Rejected (stale/duplicate) timeline events
+                        // change no state and must not force a full render
+                        // during bulk hydration.
+                        return accepted;
                     }
                     tracing::info!(target: "timeline_handoff", conversion = false, "TIMELINE_HANDOFF_ADAPTER");
                 }

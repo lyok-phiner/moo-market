@@ -95,3 +95,11 @@ classification = "aggregate_ipc_test_support"
 metadata_id = "timeline.aggregate_ipc_test_support"
 production = false
 allowed = true
+
+[[constructors]]
+path = "crates/moo-domain/src/timeline_repository.rs"
+symbol = "TimelinePointView"
+classification = "repository_test_support"
+metadata_id = "timeline.repository_test_support"
+production = false
+allowed = true

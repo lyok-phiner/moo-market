@@ -242,6 +242,8 @@ pub struct App {
     /// when the snapshot revision or viewport changes (never per frame).
     pub(crate) rs_render_cache:
         std::cell::RefCell<crate::tui::watchlist_charts::rs_render_cache::RsRenderCache>,
+    pub(crate) timeline_widget_cache:
+        std::cell::RefCell<crate::tui::presentation::timeline::TimelineWidgetCache>,
     pub(crate) active_custom_group_members: std::collections::HashSet<moo::Security>,
     live_event_diagnostics: LiveEventDiagnostics,
     data_integrity: DataIntegrity,

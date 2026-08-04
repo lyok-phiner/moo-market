@@ -765,3 +765,181 @@ fn startup_state_transitions_are_monotonic() {
     app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
     assert!(matches!(app.state(), ScreenState::Loaded { .. }));
 }
+
+// ─── BUGFIX-B06 synthetic hydration-burst CPU benchmark ─────────────────────
+//
+// Times each post-entry hydration stage with a large watchlist so the hot
+// path is measurable without a live market: timeline store apply, RS
+// historical hydration, chart model transforms, and full draws.
+
+fn burst_symbols(n: usize) -> Vec<String> {
+    (0..n).map(|i| format!("T{:03}", i)).collect()
+}
+
+fn candle_time(day: u32, minute: u16) -> String {
+    format!("2026-08-{:02} {:02}:{:02}:00", day, 9 + minute / 60, minute % 60)
+}
+
+fn make_candles(_symbol: &str, minutes: u16) -> Vec<moo::CandleView> {
+    (0..minutes)
+        .map(|m| moo::CandleView {
+            time: candle_time(4, m),
+            open: "100.0".into(),
+            high: "101.0".into(),
+            low: "99.0".into(),
+            close: format!("{:.1}", 100.0 + (m as f64) * 0.01),
+            volume: 100,
+            turnover: None,
+        })
+        .collect()
+}
+
+fn make_timeline_input(symbol: &str, points: usize) -> crate::tui::data::TimelineSnapshotInput {
+    crate::tui::data::TimelineSnapshotInput {
+        key: moo::TimelineDatasetKey {
+            symbol: Security::new(Market::Us, symbol),
+            requested_trading_date: "2026-08-04".into(),
+            interval: moo::TimelineInterval::OneMinute,
+            session_scope: moo::TimelineSessionScope::Regular,
+        },
+        symbol: Security::new(Market::Us, symbol),
+        display_name: symbol.into(),
+        trading_date: "2026-08-04".into(),
+        timezone: "America/New_York".into(),
+        session_open: "09:30:00".into(),
+        session_close: "16:00:00".into(),
+        session_minutes: 390,
+        previous_close: Some(100.0),
+        points: (0..points)
+            .map(|i| crate::tui::data::TimelinePointInput {
+                timestamp: candle_time(4, i as u16),
+                price: 100.0 + (i as f64) * 0.01,
+                average_price: None,
+                volume: Some(100),
+                turnover: None,
+            })
+            .collect(),
+        status: crate::tui::data::TimelineStatusInput::Ready,
+        generation: 1,
+        revision: 1,
+    }
+}
+
+/// Rank the per-stage cost of a 32-symbol hydration burst.  Not an assertion
+/// test: prints stage timings so a regression/benchmark harness can observe
+/// the profile.  The RS hydration + full draws are the potential hotspots.
+#[test]
+fn burst_hydration_stage_timings() {
+    let symbols = burst_symbols(32);
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    let symbol_refs: Vec<&str> = symbols.iter().map(String::as_str).collect();
+    app.apply_membership_result(Ok(membership_result(&symbol_refs, None)), None);
+
+    // Stage 1: timeline store hydration (32 snapshots x 390 points).
+    let t0 = std::time::Instant::now();
+    for sym in &symbols {
+        let input = make_timeline_input(sym, 390);
+        let event = TuiLiveUpdate::Event(moo::IpcEvent::TimelineSnapshotUpdatedByKey(
+            moo::TimelineKeySnapshot {
+                key: input.key.clone(),
+                snapshot: moo::TimelineSnapshot {
+                    symbol: input.symbol.clone(),
+                    session: None,
+                    points: input
+                        .points
+                        .iter()
+                        .map(|p| moo::TimelinePointView {
+                            time: p.timestamp.clone(),
+                            price: format!("{}", p.price),
+                            volume: p.volume,
+                            avg_price: None,
+                            previous_close: None,
+                        })
+                        .collect(),
+                    status: moo::TimelineStatus::Ready,
+                    generation: 1,
+                    revision: 1,
+                    requested_trading_date: Some("2026-08-04".into()),
+                    source: None,
+                    acquisition_state: None,
+                },
+            },
+        ));
+        app.apply_live_update(event);
+    }
+    let timeline_ms = t0.elapsed().as_millis();
+
+    // Stage 2: RS historical hydration (32 symbols + benchmark, 390 bars each).
+    let mut candles_by_symbol = Vec::new();
+    for sym in &symbols {
+        candles_by_symbol.push((Security::new(Market::Us, sym), make_candles(sym, 390)));
+    }
+    candles_by_symbol.push((Security::new(Market::Us, "QQQ"), make_candles("QQQ", 390)));
+    let t1 = std::time::Instant::now();
+    app.init_rs_pipeline();
+    let hydrated = app.apply_rs_hydration(candles_by_symbol);
+    let rs_ms = t1.elapsed().as_millis();
+
+    // Stage 3: 50 full draws (chart transforms + render).
+    let backend = ratatui::backend::TestBackend::new(160, 48);
+    let mut terminal = ratatui::Terminal::new(backend).expect("terminal");
+    let t2 = std::time::Instant::now();
+    for _ in 0..50 {
+        terminal
+            .draw(|frame| crate::tui::render::draw(frame, &app))
+            .expect("draw");
+    }
+    let render_ms = t2.elapsed().as_millis();
+
+    eprintln!(
+        "B06BURST timeline_hydration_ms={timeline_ms} rs_hydration_ms={rs_ms} (samples={hydrated}) draws_50_ms={render_ms} symbols={}",
+        symbols.len()
+    );
+}
+
+/// BUGFIX-B06: a rejected duplicate timeline event changes no state and must
+/// not request a draw.  Bulk hydration of unchanged revisions coalesces into
+/// far fewer render passes.
+#[test]
+fn duplicate_timeline_revision_does_not_request_draw() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    let symbol = us_aapl();
+    let snapshot = |revision: u64| {
+        let key = moo::TimelineDatasetKey {
+            symbol: symbol.clone(),
+            requested_trading_date: "2026-07-28".into(),
+            interval: moo::TimelineInterval::OneMinute,
+            session_scope: moo::TimelineSessionScope::Regular,
+        };
+        moo::IpcEvent::TimelineSnapshotUpdatedByKey(moo::TimelineKeySnapshot {
+            key,
+            snapshot: moo::TimelineSnapshot {
+                symbol: symbol.clone(),
+                session: None,
+                points: vec![moo::TimelinePointView {
+                    time: "2026-07-28 09:31:00".into(),
+                    price: "100.0".into(),
+                    volume: Some(1),
+                    avg_price: None,
+                    previous_close: None,
+                }],
+                status: moo::TimelineStatus::Ready,
+                generation: 1,
+                revision,
+                requested_trading_date: Some("2026-07-28".into()),
+                source: None,
+                acquisition_state: None,
+            },
+        })
+    };
+    // First application changes state -> draw requested.
+    assert!(app.apply_live_update(TuiLiveUpdate::Event(snapshot(1))));
+    // Same generation+revision is a duplicate no-op -> no draw.
+    assert!(
+        !app.apply_live_update(TuiLiveUpdate::Event(snapshot(1))),
+        "duplicate revision must not request a draw"
+    );
+    // A newer revision changes state -> draw requested.
+    assert!(app.apply_live_update(TuiLiveUpdate::Event(snapshot(2))));
+}

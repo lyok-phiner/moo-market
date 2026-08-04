@@ -5,7 +5,7 @@ implementation_authorized = false
 ui_optimization_roadmap = "docs/tui_ui_optimization_roadmap.md"
 ui_optimization_phase = "Phase-070"
 ui_optimization_implementation_authorized = false
-oversized_module_count = 19
+oversized_module_count = 20
 known_scc_count = 0
 finalization_phase = 98
 feature_readiness_phase = 101
@@ -355,6 +355,21 @@ compatibility = "preserve historical baseline, current baseline, UpdateRT, and r
 rollback = "restore prior writer calls while retaining repository tests"
 focused_tests = ["daemon_tests", "timeline_equivalence"]
 desired_outcome = "all production timeline writers use TimelineService"
+
+[[candidates]]
+order = 30
+wave = 5
+path = "crates/moo-tui-core/src/tui/presentation/timeline/widget_model.rs"
+owner = "TUI application maintainers"
+responsibility = "timeline widget model + memoized per-revision render cache (BUGFIX-B06)"
+extraction = "deferred; keep memoization keyed by dataset revision; extract only with render hot-path evidence"
+target_modules = ["crates/moo-tui-core/src/tui/presentation/timeline/widget_model.rs"]
+risk = "medium"
+prerequisites = ["render hot-path evidence"]
+compatibility = "preserve chart transform semantics and per-revision cache invalidation"
+rollback = "restore inline widget model build while retaining the cache"
+focused_tests = ["b06_cache_tests", "rs1m_000o7_pixel_panel"]
+desired_outcome = "single authoritative timeline widget transform with memoized reuse"
 
 [[candidates]]
 order = 29

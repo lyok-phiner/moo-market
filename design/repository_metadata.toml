@@ -171,3 +171,17 @@ replacement = ""
 rationale = "Test-only aggregate and IPC lifecycle point fixture."
 production = false
 test_only = true
+
+[[symbols]]
+id = "timeline.repository_test_support"
+symbol = "TimelinePointView"
+path = "crates/moo-domain/src/timeline_repository.rs"
+owner = "TimelineRepositoryTests"
+authority = "TestSupportTimelineRepository"
+specification = "Timeline Behavioral Specification v1.0"
+introduced_phase = "BUGFIX-B06"
+status = "active"
+replacement = ""
+rationale = "Domain repository benchmark fixture for the incremental push burst test."
+production = false
+test_only = true

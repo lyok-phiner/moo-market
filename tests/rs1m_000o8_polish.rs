@@ -67,7 +67,9 @@ fn rs_legend_header_wired() {
 #[test]
 fn price_chart_path_unchanged() {
     let src = panel_prod();
-    assert!(src.contains("select_timeline_widget_for_key("));
+    // BUGFIX-B06: the panel uses the cache-aware selector; the memoized
+    // widget model is keyed by dataset revision.
+    assert!(src.contains("select_timeline_widget_cached("));
     assert!(src.contains("TimelineGeometryAdapter.layout("));
     assert!(src.contains("row_rects.intraday_chart"));
 }

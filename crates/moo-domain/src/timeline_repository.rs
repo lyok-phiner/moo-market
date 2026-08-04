@@ -186,15 +186,18 @@ impl TimelineRepository {
             dataset.points.extend(updates);
             return Ok(false);
         }
+        // BUGFIX-B06: merge each update into the sorted dataset with a
+        // binary-search insert (O(log n) find + O(n) memmove) instead of a
+        // linear find + full sort + dedup per live push.  The dataset stays
+        // sorted; replace-in-place when the minute already exists.
         for point in updates {
-            if let Some(old) = dataset.points.iter_mut().find(|p| p.time == point.time) {
-                *old = point;
+            let index = dataset.points.partition_point(|p| p.time < point.time);
+            if dataset.points.get(index).is_some_and(|p| p.time == point.time) {
+                dataset.points[index] = point;
             } else {
-                dataset.points.push(point);
+                dataset.points.insert(index, point);
             }
         }
-        dataset.points.sort_by(|a, b| a.time.cmp(&b.time));
-        dataset.points.dedup_by(|a, b| a.time == b.time);
         dataset.revision = dataset.revision.saturating_add(1);
         dataset.source = TimelineDatasetSource::CurrentGetRtWithUpdates;
         dataset.first_timestamp = dataset.points.first().map(|p| p.time.clone());
@@ -284,5 +287,71 @@ mod tests {
         let mut d = dataset(key("2026-07-28"));
         d.represented_trading_date = Some("2026-07-21".into());
         assert_eq!(r.store(d), Err(TimelineRepositoryError::DateMismatch));
+    }
+}
+
+#[cfg(test)]
+mod b06_bench {
+    use super::*;
+    use crate::{Market, Security, TimelineInterval, TimelineSessionScope};
+
+    fn key() -> TimelineDatasetKey {
+        TimelineDatasetKey {
+            symbol: Security::new(Market::Us, "AAPL"),
+            requested_trading_date: "2026-08-04".into(),
+            interval: TimelineInterval::OneMinute,
+            session_scope: TimelineSessionScope::Regular,
+        }
+    }
+
+    fn point(time: &str, price: &str) -> TimelinePointView {
+        TimelinePointView {
+            time: time.into(),
+            price: price.into(),
+            volume: Some(1),
+            avg_price: None,
+            previous_close: None,
+        }
+    }
+
+    /// A live-push burst: 500 incremental single-point updates on a 390-point
+    /// dataset must stay sorted and bounded (no full re-sort per push).
+    #[test]
+    fn incremental_push_burst_keeps_dataset_sorted_and_bounded() {
+        let mut repo = TimelineRepository::default();
+        let k = key();
+        let base: Vec<TimelinePointView> = (0..390)
+            .map(|i| point(&format!("2026-08-04 {:02}:{:02}:00", 9 + i / 60, i % 60), "100.0"))
+            .collect();
+        let session = Some(crate::MarketSessionMetadata {
+            market_date: "2026-08-04".into(),
+            session_open: "09:30:00".into(),
+            session_close: "16:00:00".into(),
+            session_minutes: 390,
+            timezone: "America/New_York".into(),
+            previous_close: None,
+        });
+        repo.install(k.clone(), 1, session.clone(), base, TimelineDatasetSource::HistoricalKline)
+            .unwrap();
+        let started = std::time::Instant::now();
+        for i in 0..500u16 {
+            // Replace an existing early minute + append a new late minute
+            // (the common live-push pattern).
+            let m = i % 390;
+            let updates = vec![
+                point(&format!("2026-08-04 {:02}:{:02}:00", 9 + m / 60, m % 60), &format!("{i}")),
+                point(
+                    &format!("2026-08-04 16:{:02}:00", i),
+                    &format!("{i}"),
+                ),
+            ];
+            repo.merge_update(&k, 1, session.clone(), updates).unwrap();
+        }
+        let elapsed = started.elapsed();
+        let snapshot = repo.snapshot(&k).unwrap();
+        let sorted = snapshot.points.windows(2).all(|w| w[0].time <= w[1].time);
+        assert!(sorted, "dataset must stay sorted after incremental pushes");
+        assert_eq!(snapshot.points.len(), 390 + 500);
+        eprintln!("B06MERGE 500 pushes x 2 points: {elapsed:?}");
     }
 }

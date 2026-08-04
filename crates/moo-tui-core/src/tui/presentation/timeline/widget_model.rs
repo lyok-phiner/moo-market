@@ -41,6 +41,47 @@ pub(crate) struct TimelineWidgetModel {
     pub(crate) revision: Option<u64>,
 }
 
+/// BUGFIX-B06: memoize the timeline widget model per dataset key + revision
+/// so unchanged snapshots are not re-transformed on every draw.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct TimelineWidgetCache {
+    entries: std::collections::HashMap<moo::TimelineDatasetKey, (u64, u64, TimelineWidgetModel)>,
+}
+
+impl TimelineWidgetCache {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn get(
+        &self,
+        key: &moo::TimelineDatasetKey,
+        generation: u64,
+        revision: u64,
+    ) -> Option<&TimelineWidgetModel> {
+        self.entries
+            .get(key)
+            .filter(|(g, r, _)| *g == generation && *r == revision)
+            .map(|(_, _, model)| model)
+    }
+
+    pub fn insert(
+        &mut self,
+        key: moo::TimelineDatasetKey,
+        generation: u64,
+        revision: u64,
+        model: TimelineWidgetModel,
+    ) {
+        self.entries.insert(key, (generation, revision, model));
+    }
+
+    /// Bound the cache to the visible dataset keys.
+    pub fn retain(&mut self, keys: impl Iterator<Item = moo::TimelineDatasetKey>) {
+        let keep: std::collections::HashSet<_> = keys.collect();
+        self.entries.retain(|key, _| keep.contains(key));
+    }
+}
+
 pub(crate) fn select_timeline_widget(store: &TuiStore, symbol: &Security) -> TimelineWidgetModel {
     let key = store
         .active_timeline_key()
@@ -110,6 +151,36 @@ pub(crate) fn select_timeline_widget_for_key(
                 revision,
             }
         }
+    }
+}
+
+/// BUGFIX-B06 cache-aware selector: reuse the memoized widget model for an
+/// unchanged (generation, revision); otherwise build and memoize it.
+pub(crate) fn select_timeline_widget_cached(
+    cache: &mut TimelineWidgetCache,
+    store: &TuiStore,
+    symbol: &Security,
+    key: Option<&moo::TimelineDatasetKey>,
+) -> TimelineWidgetModel {
+    let state = key.and_then(|key| store.timelines.get(key));
+    let Some((snapshot, status)) = state.and_then(|state| {
+        state
+            .snapshot
+            .as_ref()
+            .filter(|snapshot| &snapshot.symbol == symbol)
+            .map(|snapshot| (snapshot, state.status))
+    }) else {
+        return select_timeline_widget_for_key(store, symbol, key);
+    };
+    if let Some(key) = key {
+        if let Some(cached) = cache.get(key, snapshot.generation, snapshot.revision) {
+            return cached.clone();
+        }
+        let model = from_snapshot(snapshot, status);
+        cache.insert(key.clone(), snapshot.generation, snapshot.revision, model.clone());
+        model
+    } else {
+        from_snapshot(snapshot, status)
     }
 }
 
@@ -302,5 +373,72 @@ mod tests {
             assert_eq!(model.latest_price, Some(expected));
         }
         assert_eq!(store.active_timeline_key(), active_before.as_ref());
+    }
+}
+
+/// BUGFIX-B06: the memoized widget cache reuses an unchanged revision instead
+/// of re-transforming the snapshot.
+#[cfg(test)]
+mod b06_cache_tests {
+    use super::*;
+
+    fn key() -> moo::TimelineDatasetKey {
+        moo::TimelineDatasetKey {
+            symbol: Security::new(moo::Market::Us, "AAPL"),
+            requested_trading_date: "2026-07-28".into(),
+            interval: moo::TimelineInterval::OneMinute,
+            session_scope: moo::TimelineSessionScope::Regular,
+        }
+    }
+
+    fn widget(points: usize, revision: u64) -> TimelineWidgetModel {
+        TimelineWidgetModel {
+            symbol: Security::new(moo::Market::Us, "AAPL"),
+            display_name: "AAPL".into(),
+            trading_date: Some("2026-07-28".into()),
+            session_label: Some("RTH".into()),
+            session_minutes: 390,
+            status: TimelineWidgetStatus::Ready,
+            previous_close: None,
+            ordered_points: (0..points)
+                .map(|i| WidgetPoint {
+                    timestamp: format!("2026-07-28 09:{:02}:00", i),
+                    session_index: Some(i as u16),
+                    price: i as f64,
+                    average_price: None,
+                    volume: None,
+                    valid: true,
+                })
+                .collect(),
+            latest_price: Some(0.0),
+            price_change: None,
+            price_change_percent: None,
+            raw_min: Some(0.0),
+            raw_max: Some(points as f64),
+            generation: Some(1),
+            revision: Some(revision),
+        }
+    }
+
+    #[test]
+    fn duplicate_timeline_revision_does_not_recompute_chart() {
+        let mut cache = TimelineWidgetCache::new();
+        let k = key();
+        cache.insert(k.clone(), 1, 5, widget(390, 5));
+        // Unchanged revision: the cache returns the same memoized model.
+        let cached = cache.get(&k, 1, 5).expect("cached at revision 5");
+        assert_eq!(cached.ordered_points.len(), 390);
+        // A new revision requires a rebuild (cache miss forces recompute).
+        assert!(cache.get(&k, 1, 6).is_none());
+    }
+
+    #[test]
+    fn chart_cache_reuses_unchanged_revision() {
+        let mut cache = TimelineWidgetCache::new();
+        let k = key();
+        cache.insert(k.clone(), 1, 7, widget(200, 7));
+        let first = cache.get(&k, 1, 7).expect("revision 7 cached");
+        assert_eq!(first.ordered_points.len(), 200);
+        assert!(cache.get(&k, 1, 8).is_none(), "revision 8 not built");
     }
 }

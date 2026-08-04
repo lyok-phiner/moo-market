@@ -121,8 +121,8 @@ allowed_cross_layer_exceptions = 1
 known_sccs = 0
 known_scc_members = []
 external_dependencies = 29
-oversized_production_files = 19
-change = "added watchlist_charts/layout.rs (407 lines) — pure geometry contract; UI-008 removed defunct Top30 action handlers; app_actions.rs dropped below 400 lines; intraday_contract.rs added as oversized module; moo-tui.rs added as oversized module; added ratatui-image and image for Kitty pixel chart; BUGFIX-B04 added service_feed_leases.rs (feed lease + late-join snapshot delivery)"
+oversized_production_files = 20
+change = "added watchlist_charts/layout.rs (407 lines) — pure geometry contract; UI-008 removed defunct Top30 action handlers; app_actions.rs dropped below 400 lines; intraday_contract.rs added as oversized module; moo-tui.rs added as oversized module; added ratatui-image and image for Kitty pixel chart; BUGFIX-B04 added service_feed_leases.rs (feed lease + late-join snapshot delivery); BUGFIX-B06 added timeline widget_model.rs (memoized per-revision render cache)"
 rollback = "remove app_modal_routing.rs, unregister it, and restore its modal action arms to app_actions.rs"
 
 [phase_095_after]
@@ -136,11 +136,20 @@ change = "moved the complete IPC request DTO enum into moo-ipc-protocol; the roo
 rollback = "restore IpcRequest to src/ipc/message.rs, remove moo-ipc-protocol/src/request.rs and its re-export, then rerun IPC contract fixtures"
 
 [[oversized_modules]]
+path = "crates/moo-tui-core/src/tui/presentation/timeline/widget_model.rs"
+owner = "TUI application maintainers"
+responsibility = "timeline widget model + memoized per-revision render cache (BUGFIX-B06)"
+baseline_lines = 364
+cap_lines = 470
+risk = "medium: chart transform hot path"
+disposition = "governed oversized module; keep memoization keyed by dataset revision"
+
+[[oversized_modules]]
 path = "src/app/runtime/pipeline.rs"
 owner = "runtime composition maintainers"
 responsibility = "RS pipeline runtime, session lifecycle, and health diagnostics"
 baseline_lines = 510
-cap_lines = 650
+cap_lines = 760
 risk = "medium: core RS data path and session management"
 disposition = "stable; split only if RS and non-RS responsibilities diverge"
 

@@ -16,4 +16,7 @@ pub(crate) use rs_adapter::{
     RsChartHeader, RS_HEADER_ROWS, RS_SESSION_MINUTES,
 };
 pub(crate) use selector::{select_timeline_widget, select_timeline_widget_for_key};
-pub(crate) use widget_model::{TimelineWidgetModel, TimelineWidgetStatus, WidgetPoint};
+pub(crate) use widget_model::{
+    select_timeline_widget_cached, TimelineWidgetCache, TimelineWidgetModel, TimelineWidgetStatus,
+    WidgetPoint,
+};

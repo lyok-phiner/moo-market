@@ -61,6 +61,9 @@ impl App {
             rs_render_cache: std::cell::RefCell::new(
                 crate::tui::watchlist_charts::rs_render_cache::RsRenderCache::new(),
             ),
+            timeline_widget_cache: std::cell::RefCell::new(
+                crate::tui::presentation::timeline::TimelineWidgetCache::new(),
+            ),
             active_custom_group_members: std::collections::HashSet::new(),
             live_event_diagnostics: LiveEventDiagnostics::default(),
             data_integrity: DataIntegrity::default(),
