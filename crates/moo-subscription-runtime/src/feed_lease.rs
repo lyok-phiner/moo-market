@@ -249,6 +249,15 @@ impl FeedLeaseTable {
             .map(|key| key.feed_key.security.clone())
             .collect()
     }
+
+    /// Returns the distinct symbols with an active lease for `feed`.
+    pub fn active_symbols_for_feed(&self, feed: &MarketDataFeed) -> Vec<Security> {
+        self.aggregate_counts
+            .keys()
+            .filter(|key| &key.feed == feed)
+            .map(|key| key.security.clone())
+            .collect()
+    }
 }
 
 impl Default for FeedLeaseTable {

@@ -223,17 +223,28 @@ impl DaemonService {
         }
         // Refresh timeline cache only after the first Timeline subscription has
         // been acknowledged by OpenD.
-        if feeds.iter().any(|f| f == &MarketDataFeed::Timeline)
-            && (!refresh_cache_if_missing || {
+        if feeds.iter().any(|f| f == &MarketDataFeed::Timeline) {
+            let installed = if !refresh_cache_if_missing || {
                 let inner = self.inner.lock().await;
                 inner.timeline_opend_subscribed.contains(&security)
-            })
-        {
+            } {
+                self.refresh_timeline_cache_if_missing(&security).await
+            } else {
+                false
+            };
+            // BUGFIX-B04 late-join delivery: when the baseline was already
+            // cached (warm daemon, TUI restart, reconnect) or the refresh was
+            // skipped, re-broadcast the current snapshot so the joining lease
+            // holder sees the intraday chart immediately instead of waiting
+            // for the next live push.
+            if !installed {
+                self.publish_cached_timeline_snapshot(&security).await;
+            }
             tracing::info!(
                 symbol = %moo::api::helpers::format_symbol(&security),
+                installed,
                 "TIMELINE_LIFECYCLE stage=TIMELINE_CACHE_CHECK"
             );
-            self.refresh_timeline_cache_if_missing(&security).await;
         }
         // Subscribe for first-active Kline periods
         for period in should_prepare_kline_periods {

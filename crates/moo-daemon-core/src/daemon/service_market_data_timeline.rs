@@ -159,7 +159,7 @@ impl DaemonService {
     pub async fn recover_timeline_after_generation(&self) {
         let symbols = {
             let mut inner = self.inner.lock().await;
-            let active = inner
+            let mut active = inner
                 .timeline_repository
                 .iter()
                 .filter(|(key, _)| {
@@ -169,6 +169,18 @@ impl DaemonService {
                 })
                 .map(|(key, _)| key.symbol.clone())
                 .collect::<Vec<_>>();
+            // BUGFIX-B04: also recover symbols with an active timeline lease
+            // whose baseline was never installed (e.g. the lease was registered
+            // while OpenD was unavailable and the cache refresh was skipped).
+            // Otherwise the chart would stay empty until a live push or a TUI
+            // restart.
+            for symbol in
+                inner.feed_leases.active_symbols_for_feed(&MarketDataFeed::Timeline)
+            {
+                if !active.contains(&symbol) {
+                    active.push(symbol);
+                }
+            }
             for s in &active {
                 let keys = inner
                     .timeline_repository
@@ -191,20 +203,20 @@ impl DaemonService {
             .await;
         }
     }
-    pub(super) async fn refresh_timeline_cache_if_missing(&self, security: &Security) {
+    pub(super) async fn refresh_timeline_cache_if_missing(&self, security: &Security) -> bool {
         self.refresh_timeline_cache_for_selection(
             security,
             moo::timeline_normalization::TimelineDateSelection::Latest,
             false,
         )
-        .await;
+        .await
     }
     async fn refresh_timeline_cache_for_selection(
         &self,
         security: &Security,
         selection: moo::timeline_normalization::TimelineDateSelection,
         allow_compatibility_fallback: bool,
-    ) {
+    ) -> bool {
         if self
             .inner
             .lock()
@@ -213,7 +225,9 @@ impl DaemonService {
             .iter()
             .any(|(key, _)| &key.symbol == security)
         {
-            return;
+            // Already cached: the caller (lease registration) must re-deliver
+            // the existing snapshot to the joining client.
+            return false;
         }
         let load = load_timeline_baseline_with(
             security,
@@ -241,12 +255,12 @@ impl DaemonService {
                         if !result.points.is_empty() {
                             self.publish_timeline_snapshot_result(security, result)
                                 .await;
-                            return;
+                            return true;
                         }
                     }
                 }
                 self.publish_timeline_error(security).await;
-                return;
+                return false;
             }
         };
         let (session, points) = match normalized {
@@ -286,7 +300,7 @@ impl DaemonService {
                         Ok(result) if !result.points.is_empty() => (result.session, result.points),
                         _ => {
                             self.publish_timeline_error(security).await;
-                            return;
+                            return false;
                         }
                     }
                 } else {
@@ -296,6 +310,89 @@ impl DaemonService {
         };
         self.apply_timeline_completion(security, session, points)
             .await;
+        true
+    }
+
+    /// Broadcast the cached timeline snapshot (legacy + keyed variants, plus
+    /// the status pair) so a newly registered timeline lease holder receives
+    /// the current baseline immediately.  Idempotent and safe to call on every
+    /// lease (re)registration: clients deduplicate via generation/revision.
+    /// Returns `true` when a ready/empty snapshot was published.
+    pub(super) async fn publish_cached_timeline_snapshot(&self, security: &Security) -> bool {
+        let inner = self.inner.lock().await;
+        let generation = inner.timeline_generation;
+        let Some(key) = inner.timeline_repository.key_for_symbol(security) else {
+            return false;
+        };
+        let Some(dataset) = inner.timeline_repository.get(&key) else {
+            return false;
+        };
+        if !matches!(
+            dataset.acquisition_state,
+            moo::TimelineAcquisitionState::Ready | moo::TimelineAcquisitionState::Empty
+        ) {
+            return false;
+        }
+        let snapshot = inner.timeline_repository.snapshot(&key).unwrap();
+        let latest = snapshot.points.last();
+        tracing::info!(
+            target: "timeline_evidence",
+            symbol = %moo::api::helpers::format_symbol(security),
+            points = snapshot.points.len(),
+            status = ?snapshot.status,
+            generation = snapshot.generation,
+            revision = snapshot.revision,
+            "TIMELINE_DAEMON_LEASE_SNAPSHOT"
+        );
+        moo::timeline_handoff_trace::refresh(
+            "DAEMON_TIMELINE_PUBLISH",
+            "TimelineSnapshotUpdatedByKey",
+            &key,
+            snapshot.generation,
+            Some(snapshot.revision),
+            snapshot.points.len(),
+            latest.map(|point| point.time.as_str()),
+            latest.map(|point| point.price.as_str()),
+            &[
+                ("published", "true".into()),
+                ("source", "cached_lease_join".into()),
+                (
+                    "subscriber_count",
+                    inner.event_broadcast.receiver_count().to_string(),
+                ),
+                ("generation", generation.to_string()),
+            ],
+        );
+        let _ = inner
+            .event_broadcast
+            .send(moo::IpcEvent::TimelineSnapshotUpdated(snapshot.clone()));
+        let _ = inner
+            .event_broadcast
+            .send(moo::IpcEvent::TimelineSnapshotUpdatedByKey(
+                moo::TimelineKeySnapshot {
+                    key: key.clone(),
+                    snapshot: snapshot.clone(),
+                },
+            ));
+        let _ = inner.event_broadcast.send(moo::IpcEvent::TimelineStatus(
+            moo::TimelineStatusUpdate {
+                symbol: security.clone(),
+                status: snapshot.status,
+                generation: snapshot.generation,
+                revision: Some(snapshot.revision),
+            },
+        ));
+        let _ = inner
+            .event_broadcast
+            .send(moo::IpcEvent::TimelineStatusByKey(
+                moo::TimelineKeyStatusUpdate {
+                    key,
+                    status: snapshot.status,
+                    generation: snapshot.generation,
+                    revision: Some(snapshot.revision),
+                },
+            ));
+        true
     }
     async fn publish_timeline_snapshot_result(
         &self,

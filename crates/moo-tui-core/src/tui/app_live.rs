@@ -36,6 +36,12 @@ impl App {
     pub(super) fn drain_live_updates(&mut self) -> bool {
         let mut changed = false;
         if let Some(symbol) = self.current_detail().map(|detail| detail.security.clone()) {
+            crate::tui::startup_trace::emit(
+                "selection_committed",
+                Some(self.live_session_generation),
+                Some(&symbol),
+                None,
+            );
             self.data_store
                 .dispatch(crate::tui::data::TuiDataEvent::SelectSymbol(symbol.clone()));
             // Keep Presentation's exact keyed Timeline selection synchronized
@@ -126,6 +132,12 @@ impl App {
     pub fn apply_live_update(&mut self, update: TuiLiveUpdate) -> bool {
         match update {
             TuiLiveUpdate::Connected => {
+                crate::tui::startup_trace::emit(
+                    "ipc_connected",
+                    Some(self.live_session_generation),
+                    None,
+                    None,
+                );
                 self.data_store
                     .dispatch(crate::tui::data::TuiDataEvent::IpcConnected {
                         client_generation: self.live_session_generation,
@@ -197,14 +209,53 @@ impl App {
             | update @ TuiLiveUpdate::Event(IpcEvent::TimelineStatusByKey(_))
             | update @ TuiLiveUpdate::Event(IpcEvent::TimelineResetRequiredByKey(_)) => {
                 if let TuiLiveUpdate::Event(event) = update {
+                    let symbol = timeline_event_symbol(&event);
+                    crate::tui::startup_trace::emit(
+                        "timeline_event_received",
+                        Some(self.live_session_generation),
+                        symbol.as_ref(),
+                        None,
+                    );
                     moo::timeline_handoff_trace::event(&event, "event_dequeue");
                     if let Some(data_event) =
                         crate::tui::ipc_adapter::timeline::event_to_data_event(&event)
                     {
                         let accepted = self.data_store.dispatch(data_event);
+                        crate::tui::startup_trace::emit(
+                            if accepted {
+                                "timeline_event_applied"
+                            } else {
+                                "timeline_event_rejected"
+                            },
+                            Some(self.live_session_generation),
+                            symbol.as_ref(),
+                            if accepted { None } else { Some("stale_or_duplicate") },
+                        );
                         tracing::info!(target: "timeline_handoff", accepted, "TIMELINE_HANDOFF_DISPATCH");
                         if moo::timeline_handoff_trace::refresh_enabled() {
                             tracing::info!(target: "timeline_refresh", stage = "APP_RENDER_SCHEDULE", accepted, render_will_run = true, "TIMELINE_REFRESH_TRACE");
+                        }
+                        if accepted && self.data_store.active_timeline_key().is_some() {
+                            // The chart state became ready/renderable.
+                            if let Some(snapshot) = symbol.as_ref().and_then(|s| {
+                                self.data_store
+                                    .timeline_key_for_symbol(s)
+                                    .and_then(|key| self.data_store.timeline_snapshot_by_key(&key))
+                            }) {
+                                if !snapshot.points.is_empty()
+                                    && matches!(
+                                        snapshot.status,
+                                        crate::tui::data::TimelineClientStatus::Ready
+                                    )
+                                {
+                                    crate::tui::startup_trace::emit(
+                                        "chart_state_ready",
+                                        Some(self.live_session_generation),
+                                        symbol.as_ref(),
+                                        None,
+                                    );
+                                }
+                            }
                         }
                         return true;
                     }
@@ -326,6 +377,21 @@ fn securities_from_details(details: &[SelectedSymbolDetail]) -> Vec<Security> {
         .iter()
         .map(|detail| detail.security.clone())
         .collect()
+}
+
+/// Extract the symbol from a timeline IPC event for correlation tracing.
+fn timeline_event_symbol(event: &IpcEvent) -> Option<Security> {
+    match event {
+        IpcEvent::TimelineSnapshotUpdated(snapshot)
+        | IpcEvent::TimelineReplacement(snapshot) => Some(snapshot.symbol.clone()),
+        IpcEvent::TimelineStatus(status) => Some(status.symbol.clone()),
+        IpcEvent::TimelineResetRequired(reset) => Some(reset.symbol.clone()),
+        IpcEvent::TimelineSnapshotUpdatedByKey(envelope)
+        | IpcEvent::TimelineReplacementByKey(envelope) => Some(envelope.snapshot.symbol.clone()),
+        IpcEvent::TimelineStatusByKey(status) => Some(status.key.symbol.clone()),
+        IpcEvent::TimelineResetRequiredByKey(reset) => Some(reset.key.symbol.clone()),
+        _ => None,
+    }
 }
 
 fn apply_symbol_view_to_row(row: &mut WatchlistTableRow, view: &moo::SymbolView) {

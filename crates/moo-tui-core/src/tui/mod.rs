@@ -41,6 +41,8 @@ pub mod rs_widget;
 pub mod screen;
 mod startup;
 #[doc(hidden)]
+pub mod startup_trace;
+#[doc(hidden)]
 pub mod startup_test_support {
     pub use super::startup::retry_delay;
 }

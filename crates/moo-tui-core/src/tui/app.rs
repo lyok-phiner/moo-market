@@ -334,6 +334,12 @@ fn convert_candles(
 }
 
 impl App {
+    /// One-shot: emit `chart_first_render` once the selected symbol's
+    /// timeline chart has a ready snapshot with points on screen.
+    fn emit_chart_first_render_if_ready(&mut self) {
+        crate::tui::startup_trace::emit_chart_first_render(&self.data_store);
+    }
+
     pub fn etf_market_has_items(&self) -> bool {
         self.etf_market.has_selectable_rows()
     }
@@ -969,6 +975,7 @@ impl App {
         terminal.draw(|frame| render::draw(frame, self))?;
         let _ = draw_scheduler.take();
         frames_drawn += 1;
+        self.emit_chart_first_render_if_ready();
         moo::performance::record(
             moo::performance::Metric::StartupFirstFrame,
             first_frame_started.elapsed(),
@@ -1018,6 +1025,7 @@ impl App {
                 let frame_timer =
                     moo::performance::Timer::start(moo::performance::Metric::FrameRender);
                 terminal.draw(|frame| render::draw(frame, self))?;
+                self.emit_chart_first_render_if_ready();
                 frame_timer.finish();
                 frames_drawn += 1;
                 if moo::timeline_handoff_trace::refresh_enabled()

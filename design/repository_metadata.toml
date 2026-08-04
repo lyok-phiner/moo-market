@@ -103,6 +103,20 @@ production = false
 test_only = true
 
 [[symbols]]
+id = "timeline.tui_app_live_test_support"
+symbol = "TimelinePointView"
+path = "crates/moo-tui-core/src/tui/app_live_tests.rs"
+owner = "TimelineTuiAppLiveTests"
+authority = "TestSupportTuiAppLive"
+specification = "Timeline Behavioral Specification v1.0"
+introduced_phase = "BUGFIX-B04"
+status = "active"
+replacement = ""
+rationale = "TUI app live test fixture for the accepted-timeline-update draw invariant."
+production = false
+test_only = true
+
+[[symbols]]
 id = "timeline.integration_test_support"
 symbol = "TimelinePointView"
 path = "tests/daemon_tests.rs"

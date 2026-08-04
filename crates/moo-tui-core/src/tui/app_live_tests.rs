@@ -69,6 +69,63 @@ fn tui_subscribes_to_visible_watchlist_symbols() {
     }
 }
 
+/// BUGFIX-B04: an accepted timeline update must request a redraw (return
+/// true) so the chart becomes visible.  The event arrives before any chart
+/// state exists (late-join snapshot) and must still be applied and rendered.
+#[test]
+fn accepted_timeline_update_requests_draw() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+
+    let symbol = us_aapl();
+    let key = moo::TimelineDatasetKey {
+        symbol: symbol.clone(),
+        requested_trading_date: "2026-07-28".into(),
+        interval: moo::TimelineInterval::OneMinute,
+        session_scope: moo::TimelineSessionScope::Regular,
+    };
+    let snapshot = moo::TimelineSnapshot {
+        symbol: symbol.clone(),
+        session: Some(moo::api::MarketSessionMetadata {
+            market_date: "2026-07-28".into(),
+            session_open: "09:30:00".into(),
+            session_close: "16:00:00".into(),
+            session_minutes: 390,
+            timezone: "America/New_York".into(),
+            previous_close: None,
+        }),
+        points: vec![moo::TimelinePointView {
+            time: "2026-07-28 09:31:00".into(),
+            price: "100.0".into(),
+            volume: Some(10),
+            avg_price: None,
+            previous_close: None,
+        }],
+        status: moo::TimelineStatus::Ready,
+        generation: 1,
+        revision: 1,
+        requested_trading_date: Some("2026-07-28".into()),
+        source: Some(moo::TimelineDatasetSource::MemoryCache),
+        acquisition_state: Some(moo::TimelineAcquisitionState::Ready),
+    };
+    let event = IpcEvent::TimelineSnapshotUpdatedByKey(moo::TimelineKeySnapshot {
+        key: key.clone(),
+        snapshot,
+    });
+    let changed = apply_live_update_for_test(&mut app, TuiLiveUpdate::Event(event));
+    assert!(
+        changed,
+        "an accepted timeline snapshot must request a redraw (BUGFIX-B04)"
+    );
+    // The chart state must now be present and renderable via the store.
+    let store = &app.data_store;
+    let applied = store
+        .timeline_snapshot_by_key(&key)
+        .expect("snapshot must be stored");
+    assert_eq!(applied.points.len(), 1);
+    assert_eq!(applied.status, crate::tui::data::TimelineClientStatus::Ready);
+}
+
 #[test]
 fn interactive_tui_creates_pending_rows_from_watchlist_membership() {
     let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));

@@ -57,6 +57,14 @@ production = false
 allowed = true
 
 [[constructors]]
+path = "crates/moo-tui-core/src/tui/app_live_tests.rs"
+symbol = "TimelinePointView"
+classification = "tui_app_live_test_support"
+metadata_id = "timeline.tui_app_live_test_support"
+production = false
+allowed = true
+
+[[constructors]]
 path = "tests/daemon_tests.rs"
 symbol = "TimelinePointView"
 classification = "integration_test_support"

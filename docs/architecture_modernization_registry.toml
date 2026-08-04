@@ -5,7 +5,7 @@ implementation_authorized = false
 ui_optimization_roadmap = "docs/tui_ui_optimization_roadmap.md"
 ui_optimization_phase = "Phase-070"
 ui_optimization_implementation_authorized = false
-oversized_module_count = 18
+oversized_module_count = 19
 known_scc_count = 0
 finalization_phase = 98
 feature_readiness_phase = 101
@@ -355,6 +355,21 @@ compatibility = "preserve historical baseline, current baseline, UpdateRT, and r
 rollback = "restore prior writer calls while retaining repository tests"
 focused_tests = ["daemon_tests", "timeline_equivalence"]
 desired_outcome = "all production timeline writers use TimelineService"
+
+[[candidates]]
+order = 29
+wave = 5
+path = "crates/moo-daemon-core/src/daemon/service_feed_leases.rs"
+owner = "daemon service maintainers"
+responsibility = "feed lease registration and late-join snapshot delivery (BUGFIX-B04)"
+extraction = "extract lease-registration orchestration and snapshot publish helper only with feed-lease regression evidence"
+target_modules = ["crates/moo-daemon-core/src/daemon/service_feed_leases.rs"]
+risk = "medium"
+prerequisites = ["feed lease idempotency evidence"]
+compatibility = "preserve idempotent ensure semantics and per-lease snapshot delivery"
+rollback = "restore inline lease registration while retaining late-join delivery"
+focused_tests = ["ipc_timeline_startup_gap_tests", "daemon_tests"]
+desired_outcome = "single authoritative lease + baseline delivery orchestration"
 
 [[candidates]]
 order = 23

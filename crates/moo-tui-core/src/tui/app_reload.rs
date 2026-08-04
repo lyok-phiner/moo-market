@@ -67,6 +67,12 @@ impl App {
         self.state = ScreenState::Loading;
         match result {
             Ok(load) => {
+                crate::tui::startup_trace::emit(
+                    "watchlist_ready",
+                    Some(self.live_session_generation),
+                    None,
+                    None,
+                );
                 self.daemon_status = Some(load.status.clone());
                 let model = build_pending_live_model("Connected", &load);
                 self.active_custom_group_members = model

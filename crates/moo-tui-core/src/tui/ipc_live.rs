@@ -134,6 +134,7 @@ pub fn start_live_watchlist_updates_with_timeline_and_independent(
                     independent: independent_securities,
                     timeline: timeline_symbols.unwrap_or_default(),
                 },
+                session_generation,
                 diag_path,
                 tx,
                 thread_stop,
@@ -154,6 +155,7 @@ async fn live_watchlist_reconnect_loop(
     socket_path: String,
     codec: JsonIpcCodec,
     plan: LiveSubscriptionPlan,
+    session_generation: u64,
     diag_path: String,
     tx: mpsc::Sender<TuiLiveUpdate>,
     stop: Arc<AtomicBool>,
@@ -163,6 +165,7 @@ async fn live_watchlist_reconnect_loop(
             socket_path.clone(),
             codec,
             plan.clone(),
+            session_generation,
             diag_path.clone(),
             tx.clone(),
             Arc::clone(&stop),
@@ -205,6 +208,7 @@ async fn live_watchlist_update_loop(
     socket_path: String,
     codec: JsonIpcCodec,
     plan: LiveSubscriptionPlan,
+    session_generation: u64,
     _diag_path: String,
     tx: mpsc::Sender<TuiLiveUpdate>,
     stop: Arc<AtomicBool>,
@@ -218,6 +222,12 @@ async fn live_watchlist_update_loop(
 
     write_request(&mut writer, &codec, build_subscribe_events_request()).await?;
     expect_events_subscribed(&mut reader, &codec).await?;
+    crate::tui::startup_trace::emit(
+        "event_capabilities_accepted",
+        Some(session_generation),
+        None,
+        None,
+    );
 
     let mut request_securities = plan.watchlist.clone();
     for security in plan.independent {
@@ -264,6 +274,12 @@ async fn live_watchlist_update_loop(
             let _ = tx.send(TuiLiveUpdate::InitialSymbolView(view));
         }
         if plan.timeline.iter().any(|timeline| timeline == &security) {
+            crate::tui::startup_trace::emit(
+                "timeline_interest_requested",
+                Some(session_generation),
+                Some(&security),
+                None,
+            );
             tracing::info!(
                 target: "watchlist_source_trace",
                 stage = "emitted_request",

@@ -25,7 +25,7 @@ const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[
         438,
     ),
     ("crates/moo-tui-core/src/tui/ipc.rs", 470), // 000P.1 K_1M reconstruction IPC
-    ("crates/moo-tui-core/src/tui/app.rs", 1130), // hydration re-anchor + 000P.5 group sanitizer/cache
+    ("crates/moo-tui-core/src/tui/app.rs", 1190), // BUGFIX-B04 chart_first_render one-shot
     ("crates/moo-tui-core/src/tui/ipc_live.rs", 650),
     ("crates/moo-tui-core/src/tui/app_live.rs", 650), // Diagnostics pipeline instrumentation
     ("crates/moo-tui-core/src/tui/etf_market.rs", 450), // Identity-keyed rank movement lifecycle state
@@ -43,8 +43,8 @@ const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[
     ), // Kitty chart transport + RS pixel raster tests (000O.7)
     (
         "crates/moo-daemon-core/src/daemon/service_market_data_timeline.rs",
-        470,
-    ), // timeline writer orchestration
+        600,
+    ), // timeline writer orchestration + BUGFIX-B04 late-join snapshot publish
     ("src/api/types.rs", 450),
     ("src/runtime_health.rs", 340),
     ("crates/moo-tui-core/src/bin/moo-tui.rs", 450),

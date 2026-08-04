@@ -183,6 +183,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
     let process_started = std::time::Instant::now();
+    moo_tui_core::tui::startup_trace::startup_begin();
     if std::env::var_os("MOO_STARTUP_TIMING").is_some() {
         eprintln!("MOO_STARTUP stage=process_start elapsed_ms=0 wait_kind=synchronous");
     }

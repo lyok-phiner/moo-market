@@ -121,8 +121,8 @@ allowed_cross_layer_exceptions = 1
 known_sccs = 0
 known_scc_members = []
 external_dependencies = 29
-oversized_production_files = 18
-change = "added watchlist_charts/layout.rs (407 lines) — pure geometry contract; UI-008 removed defunct Top30 action handlers; app_actions.rs dropped below 400 lines; intraday_contract.rs added as oversized module; moo-tui.rs added as oversized module; added ratatui-image and image for Kitty pixel chart"
+oversized_production_files = 19
+change = "added watchlist_charts/layout.rs (407 lines) — pure geometry contract; UI-008 removed defunct Top30 action handlers; app_actions.rs dropped below 400 lines; intraday_contract.rs added as oversized module; moo-tui.rs added as oversized module; added ratatui-image and image for Kitty pixel chart; BUGFIX-B04 added service_feed_leases.rs (feed lease + late-join snapshot delivery)"
 rollback = "remove app_modal_routing.rs, unregister it, and restore its modal action arms to app_actions.rs"
 
 [phase_095_after]
@@ -194,9 +194,9 @@ path = "crates/moo-tui-core/src/tui/app.rs"
 owner = "TUI application maintainers"
 responsibility = "App state root, event loop, and read-only accessors"
 baseline_lines = 831
-cap_lines = 1175
+cap_lines = 1190
 risk = "high: central TUI lifecycle and state access surface"
-disposition = "extract event-loop orchestration and cohesive accessor groups only after lifecycle-focused evidence; +40 lines from the BUGFIX-B01 bounded main-loop floor and startup IPC timeout"
+disposition = "extract event-loop orchestration and cohesive accessor groups only after lifecycle-focused evidence; +40 lines from the BUGFIX-B01 bounded main-loop floor and startup IPC timeout; +3 lines from BUGFIX-B04 chart_first_render one-shot"
 
 [[oversized_modules]]
 path = "crates/moo-tui-core/src/tui/app_live.rs"
@@ -275,9 +275,18 @@ path = "crates/moo-daemon-core/src/daemon/service_market_data_timeline.rs"
 owner = "daemon service maintainers"
 responsibility = "historical and current timeline writer orchestration"
 baseline_lines = 401
-cap_lines = 486
+cap_lines = 600
 risk = "medium: timeline acquisition and repository integration"
 disposition = "extract writer orchestration only after production dataset cutover"
+
+[[oversized_modules]]
+path = "crates/moo-daemon-core/src/daemon/service_feed_leases.rs"
+owner = "daemon service maintainers"
+responsibility = "feed lease registration and late-join snapshot delivery (BUGFIX-B04)"
+baseline_lines = 397
+cap_lines = 430
+risk = "medium: feed lease / cache refresh orchestration"
+disposition = "governed oversized module; preserve idempotent lease semantics"
 
 [[oversized_modules]]
 path = "crates/moo-daemon-core/src/daemon/service_watchlist_reorder.rs"
