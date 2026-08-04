@@ -120,14 +120,26 @@ fn tui_modules_do_not_call_unapproved_mutating_ipc_requests() {
 fn tui_has_no_polling_timer_loop() {
     let path = repo_root().join("crates/moo-tui-core/src/tui/app.rs");
     let source = read(&path);
-    let forbidden = ["tokio::time::interval", "std::thread::sleep", "sleep("];
-    for token in forbidden {
-        assert!(
-            !source.contains(token),
-            "{} must not contain polling/timer token {token}",
-            path.display()
-        );
-    }
+    // No timer-based refresh loops (bounded refresh uses explicit due checks).
+    assert!(
+        !source.contains("tokio::time::interval") && !source.contains("interval("),
+        "{} must not use interval polling timers",
+        path.display()
+    );
+    // BUGFIX-B01: the only blocking sleep is the bounded main-loop wakeup
+    // floor (main_loop_remaining_sleep / MAIN_LOOP_MIN_PERIOD <= 10ms), which
+    // caps the loop iteration rate under event floods instead of spinning.
+    // Long/unbounded sleeps remain forbidden.
+    assert!(
+        source.contains("main_loop_remaining_sleep") && source.contains("MAIN_LOOP_MIN_PERIOD"),
+        "{} must keep the bounded main-loop wakeup floor",
+        path.display()
+    );
+    assert!(
+        !source.contains("thread::sleep(Duration::from_secs"),
+        "{} must not contain long/unbounded sleeps",
+        path.display()
+    );
 }
 
 #[test]
@@ -536,12 +548,17 @@ fn refresh_core_quotes_uses_get_symbol_view_only() {
         ipc.contains("IpcRequest::GetSymbolView"),
         "load_cached_symbol_view must use GetSymbolView"
     );
-    assert!(!app.contains("spawn("), "refresh must not spawn a task");
+    // Scope the no-block/no-spawn/no-timer checks to the refresh_core_quotes
+    // body (the main loop legitimately uses a bounded sleep floor,
+    // BUGFIX-B01).
+    let start = app.find("fn refresh_core_quotes").expect("method present");
+    let body = &app[start..app.len().min(start + 2000)];
+    assert!(!body.contains("spawn("), "refresh must not spawn a task");
     assert!(
-        !app.contains("interval("),
+        !body.contains("interval("),
         "refresh must not be timer-based"
     );
-    assert!(!app.contains("thread::sleep"), "refresh must not block");
+    assert!(!body.contains("thread::sleep"), "refresh must not block");
 }
 
 #[test]

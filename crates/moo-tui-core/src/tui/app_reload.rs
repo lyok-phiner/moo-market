@@ -52,7 +52,7 @@ impl App {
         self.data_integrity.clear_alarm();
         let result = self
             .client
-            .load_watchlist_membership(requested_group.clone());
+            .load_watchlist_membership(requested_group.clone(), self.request_timeout);
         self.apply_membership_result(result, requested_group);
     }
 

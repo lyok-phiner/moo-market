@@ -22,11 +22,16 @@ pub(crate) struct StartupWorker {
 }
 
 impl StartupWorker {
-    pub(crate) fn start(generation: u64, client: TuiIpcClient, group: Option<String>) -> Self {
+    pub(crate) fn start(
+        generation: u64,
+        client: TuiIpcClient,
+        group: Option<String>,
+        request_timeout: Duration,
+    ) -> Self {
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
             let started = Instant::now();
-            let membership = client.load_watchlist_membership(group);
+            let membership = client.load_watchlist_membership(group, request_timeout);
             let failed = membership.is_err();
             let _ = tx.send(StartupEvent::Membership(Box::new(membership)));
             if failed {
@@ -34,9 +39,11 @@ impl StartupWorker {
                 record_timing("startup_attempt_failed", started, "background_ipc_wait");
                 return;
             }
-            let _ = tx.send(StartupEvent::Breadth(client.load_market_breadth()));
+            let _ = tx.send(StartupEvent::Breadth(
+                client.load_market_breadth(request_timeout),
+            ));
             let etf = client
-                .load_watchlist_membership(Some("ETF".to_string()))
+                .load_watchlist_membership(Some("ETF".to_string()), request_timeout)
                 .map(|result| {
                     result
                         .watchlist

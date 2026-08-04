@@ -73,7 +73,10 @@ impl MarketBreadthWorkflow {
         }
         self.refresh_in_flight = true;
         let now = Instant::now();
-        self.apply_refresh_result(client.load_market_breadth(), now);
+        self.apply_refresh_result(
+            client.load_market_breadth(std::time::Duration::from_secs(15)),
+            now,
+        );
     }
 
     pub(crate) fn apply_refresh_result(

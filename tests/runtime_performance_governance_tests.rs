@@ -88,7 +88,6 @@ fn renderer_and_tui_event_loop_have_no_blocking_io_or_async_locks() {
         let source = fs::read_to_string(&path).unwrap();
         if name.starts_with("render") || name == "app.rs" {
             for forbidden in [
-                "std::thread::sleep",
                 "tokio::time::sleep",
                 ".lock().await",
                 ".read().await",
@@ -100,6 +99,28 @@ fn renderer_and_tui_event_loop_have_no_blocking_io_or_async_locks() {
                     !source.contains(forbidden),
                     "{} contains UI blocking/lock token {forbidden}",
                     path.display()
+                );
+            }
+            // BUGFIX-B01: the ONLY std::thread::sleep allowed in the event
+            // loop is the bounded main-loop wakeup floor (<= 10ms, driven by
+            // main_loop_remaining_sleep/MAIN_LOOP_MIN_PERIOD). It caps the
+            // loop rate under event floods instead of busy-spinning; it is
+            // not blocking I/O and not a lock.
+            if name == "app.rs" {
+                assert!(
+                    source.contains("main_loop_remaining_sleep")
+                        && source.contains("MAIN_LOOP_MIN_PERIOD"),
+                    "app.rs must keep the bounded main-loop wakeup floor"
+                );
+                let bounded = source.split("std::thread::sleep").count().saturating_sub(1);
+                assert!(
+                    bounded <= 1,
+                    "app.rs must not add unbounded sleeps (found {bounded} std::thread::sleep)"
+                );
+            } else {
+                assert!(
+                    !source.contains("std::thread::sleep"),
+                    "{name} must not contain std::thread::sleep"
                 );
             }
         }

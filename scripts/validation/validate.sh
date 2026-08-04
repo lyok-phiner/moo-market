@@ -202,7 +202,7 @@ run_focused() {
   if [[ -n "$NEXTEST_EXPR" ]]; then nextest_args=("$NEXTEST_EXPR"); fi
   # 000S.13: scopes owning a dedicated package also run that package's tests.
   case "$scope" in
-    tui|rs1m) nextest_args=(-p moo-tui-core --lib "${nextest_args[@]}") ;;
+    tui|rs1m) nextest_args=(-p moo-tui-core --lib -p moo "${nextest_args[@]}") ;;
     domain) nextest_args=(-p moo-domain "${nextest_args[@]}") ;;
     capability_subscription) nextest_args=(-p moo-subscription-runtime --lib -p moo "${nextest_args[@]}") ;;
     capability_watchlist) nextest_args=(-p moo-daemon-core --lib -p moo "${nextest_args[@]}") ;;

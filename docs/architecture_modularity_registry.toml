@@ -194,9 +194,9 @@ path = "crates/moo-tui-core/src/tui/app.rs"
 owner = "TUI application maintainers"
 responsibility = "App state root, event loop, and read-only accessors"
 baseline_lines = 831
-cap_lines = 1130
+cap_lines = 1175
 risk = "high: central TUI lifecycle and state access surface"
-disposition = "extract event-loop orchestration and cohesive accessor groups only after lifecycle-focused evidence"
+disposition = "extract event-loop orchestration and cohesive accessor groups only after lifecycle-focused evidence; +40 lines from the BUGFIX-B01 bounded main-loop floor and startup IPC timeout"
 
 [[oversized_modules]]
 path = "crates/moo-tui-core/src/tui/app_live.rs"
@@ -212,9 +212,9 @@ path = "crates/moo-tui-core/src/tui/ipc.rs"
 owner = "TUI application maintainers"
 responsibility = "bounded synchronous TUI IPC client operations"
 baseline_lines = 451
-cap_lines = 470
+cap_lines = 480
 risk = "high: process boundary, framing, timeout, and response correlation"
-disposition = "separate connection/framing mechanism from operation facade only with IPC tests"
+disposition = "separate connection/framing mechanism from operation facade only with IPC tests; +10 lines from the BUGFIX-B01 startup IPC timeout wrappers"
 
 [[oversized_modules]]
 path = "crates/moo-tui-core/src/tui/ipc_live.rs"

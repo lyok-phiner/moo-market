@@ -29,6 +29,7 @@ impl App {
         let app_id = 0;
         Self {
             client,
+            request_timeout,
             show_status: false,
             show_detail: false,
             show_help: false,

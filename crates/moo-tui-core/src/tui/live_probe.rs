@@ -3,7 +3,7 @@ use std::{thread, time::Duration};
 use super::{app::App, ipc::TuiIpcClient};
 
 pub fn run_live_probe(client: TuiIpcClient, group: Option<String>) -> Result<(), String> {
-    let load = client.load_watchlist_membership(group.clone());
+    let load = client.load_watchlist_membership(group.clone(), std::time::Duration::from_secs(30));
     let mut app = App::new(client);
     app.apply_membership_result(load, group);
     for _ in 0..50 {
@@ -25,7 +25,7 @@ pub fn run_live_soak(
     group: Option<String>,
     total_seconds: u64,
 ) -> Result<(), String> {
-    let load = client.load_watchlist_membership(group.clone());
+    let load = client.load_watchlist_membership(group.clone(), std::time::Duration::from_secs(30));
     let mut app = App::new(client);
     app.apply_membership_result(load, group);
 

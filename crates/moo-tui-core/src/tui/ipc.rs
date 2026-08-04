@@ -158,16 +158,24 @@ impl TuiIpcClient {
         })
     }
     /// Fetch US market breadth via IPC.
-    pub fn load_market_breadth(&self) -> Result<MarketBreadthSnapshot, String> {
+    pub fn load_market_breadth(
+        &self,
+        timeout: std::time::Duration,
+    ) -> Result<MarketBreadthSnapshot, String> {
         let socket_path = self.socket_path.clone();
         let codec = self.codec;
         with_ipc_runtime(|rt| {
             rt.block_on(async move {
-                match send_recv(&socket_path, &codec, build_market_breadth_request()).await? {
-                    IpcResponse::MarketBreadth { snapshot, .. } => Ok(snapshot),
-                    IpcResponse::MarketDataViewError { message, .. } => Err(message),
-                    other => Err(format!("unexpected GetMarketBreadth response: {other:?}")),
-                }
+                let future = async {
+                    match send_recv(&socket_path, &codec, build_market_breadth_request()).await? {
+                        IpcResponse::MarketBreadth { snapshot, .. } => Ok(snapshot),
+                        IpcResponse::MarketDataViewError { message, .. } => Err(message),
+                        other => Err(format!("unexpected GetMarketBreadth response: {other:?}")),
+                    }
+                };
+                tokio::time::timeout(timeout, future)
+                    .await
+                    .map_err(|_| format!("market breadth load timed out after {timeout:?}"))?
             })
         })
     }
@@ -213,51 +221,59 @@ impl TuiIpcClient {
     pub fn load_watchlist_membership(
         &self,
         group_name: Option<String>,
+        timeout: std::time::Duration,
     ) -> Result<TuiMembershipResult, String> {
         let socket_path = self.socket_path.clone();
         let codec = self.codec;
         with_ipc_runtime(|rt| {
             rt.block_on(async move {
-                let status = match send_recv(&socket_path, &codec, build_status_request()).await? {
-                    IpcResponse::Status { status, .. } => status,
-                    other => return Err(format!("unexpected GetStatus response: {other:?}")),
-                };
-                let watchlist = if let Some(group) = group_name.as_deref() {
-                    super::ipc_group_membership::load_group(
-                        &socket_path,
-                        &codec,
-                        group,
-                        REQUEST_ID_WATCHLIST_VIEW,
-                    )
-                    .await?
-                } else {
-                    return Ok(TuiMembershipResult {
-                        status,
-                        watchlist: moo::WatchlistView {
-                            source: moo::WatchlistSource::Empty,
-                            load_status: moo::WatchlistLoadStatus::Empty,
-                            groups: Vec::new(),
-                            total_symbols: 0,
-                            subscribed_count: 0,
-                            warnings: Vec::new(),
-                        },
-                        groups: None,
-                        groups_error: Some("No custom group selected".to_string()),
-                        requested_group: None,
-                    });
-                };
-                let (groups, groups_error) =
-                    match Self::fetch_groups_inner(&socket_path, &codec).await {
-                        Ok(view) => (Some(view), None),
-                        Err(e) => (None, Some(e)),
+                let future = async {
+                    let status = match send_recv(&socket_path, &codec, build_status_request())
+                        .await?
+                    {
+                        IpcResponse::Status { status, .. } => status,
+                        other => return Err(format!("unexpected GetStatus response: {other:?}")),
                     };
-                Ok(TuiMembershipResult {
-                    status,
-                    watchlist,
-                    groups,
-                    groups_error,
-                    requested_group: group_name,
-                })
+                    let watchlist = if let Some(group) = group_name.as_deref() {
+                        super::ipc_group_membership::load_group(
+                            &socket_path,
+                            &codec,
+                            group,
+                            REQUEST_ID_WATCHLIST_VIEW,
+                        )
+                        .await?
+                    } else {
+                        return Ok(TuiMembershipResult {
+                            status,
+                            watchlist: moo::WatchlistView {
+                                source: moo::WatchlistSource::Empty,
+                                load_status: moo::WatchlistLoadStatus::Empty,
+                                groups: Vec::new(),
+                                total_symbols: 0,
+                                subscribed_count: 0,
+                                warnings: Vec::new(),
+                            },
+                            groups: None,
+                            groups_error: Some("No custom group selected".to_string()),
+                            requested_group: None,
+                        });
+                    };
+                    let (groups, groups_error) =
+                        match Self::fetch_groups_inner(&socket_path, &codec).await {
+                            Ok(view) => (Some(view), None),
+                            Err(e) => (None, Some(e)),
+                        };
+                    Ok(TuiMembershipResult {
+                        status,
+                        watchlist,
+                        groups,
+                        groups_error,
+                        requested_group: group_name,
+                    })
+                };
+                tokio::time::timeout(timeout, future)
+                    .await
+                    .map_err(|_| format!("watchlist membership load timed out after {timeout:?}"))?
             })
         })
     }

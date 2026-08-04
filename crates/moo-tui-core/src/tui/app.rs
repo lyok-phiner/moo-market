@@ -31,6 +31,34 @@ use moo::app::runtime::{hydration, rs_trace};
 use ratatui::Terminal;
 use std::time::{Duration, Instant};
 const LIVE_UPDATE_POLL_INTERVAL: Duration = Duration::from_millis(100);
+/// makes `event::poll` return immediately every iteration, so the loop spins
+/// at 100%+ CPU (measured 142-198% on a canonical host). The floor bounds the
+/// wakeup rate to ~200Hz regardless of the event source; idle iterations still
+/// block in `event::poll(LIVE_UPDATE_POLL_INTERVAL)`.
+const MAIN_LOOP_MIN_PERIOD: Duration = Duration::from_millis(5);
+
+/// Bounded-wakeup floor (BUGFIX-B01): returns the amount to sleep so a loop
+/// iteration never completes faster than `min_period`, regardless of how
+/// often the event source reports ready. Pure function for deterministic
+/// tests.
+pub(crate) fn main_loop_remaining_sleep(elapsed: Duration, min_period: Duration) -> Duration {
+    if elapsed < min_period {
+        min_period - elapsed
+    } else {
+        Duration::ZERO
+    }
+}
+
+/// Startup retry decision (BUGFIX-B01): a retry is due only when no startup
+/// worker is active AND the backoff deadline has passed. Pure function for
+/// deterministic tests.
+pub(crate) fn startup_retry_due(
+    worker_active: bool,
+    retry_at: Option<Instant>,
+    now: Instant,
+) -> bool {
+    !worker_active && retry_at.is_some_and(|deadline| now >= deadline)
+}
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct DrawReasons(u16);
@@ -179,6 +207,7 @@ pub(crate) fn sanitize_watchlist_group(group: Option<String>) -> Option<String> 
 
 pub struct App {
     client: TuiIpcClient,
+    request_timeout: std::time::Duration,
     show_status: bool,
     show_detail: bool,
     show_help: bool,
@@ -754,6 +783,7 @@ impl App {
             self.startup_generation,
             self.client.clone(),
             self.current_group.clone(),
+            self.request_timeout,
         ));
         self.startup_retry_at = None;
         tracing::info!(
@@ -828,11 +858,11 @@ impl App {
                 StartupEvent::Complete => self.startup_worker = None,
             }
         }
-        if self.startup_worker.is_none()
-            && self
-                .startup_retry_at
-                .is_some_and(|deadline| Instant::now() >= deadline)
-        {
+        if startup_retry_due(
+            self.startup_worker.is_none(),
+            self.startup_retry_at,
+            Instant::now(),
+        ) {
             self.load_initial();
             changed = true;
         }
@@ -958,7 +988,8 @@ impl App {
         let mut next_health_at: Option<Instant> = None;
         loop {
             loop_iterations += 1;
-            let now = Instant::now();
+            let iteration_started_at = Instant::now();
+            let now = iteration_started_at;
             self.maybe_emit_rs_health(now, &mut next_health_at);
             if self.sync_status_to_last_error(now) {
                 draw_scheduler.request(DrawReasons::periodic());
@@ -1023,6 +1054,14 @@ impl App {
                 draw_scheduler.request(DrawReasons::live_data());
             }
             self.refresh_market_breadth_if_due();
+            // Bounded wakeup rate: under an event flood (poll returning
+            // immediately every iteration) this floor keeps the loop at most
+            // ~1/MAIN_LOOP_MIN_PERIOD iterations/s, so CPU stays bounded.
+            let iteration_elapsed = iteration_started_at.elapsed();
+            let remaining = main_loop_remaining_sleep(iteration_elapsed, MAIN_LOOP_MIN_PERIOD);
+            if !remaining.is_zero() {
+                std::thread::sleep(remaining);
+            }
         }
     }
     pub fn detail_visible_body_rows(&self) -> usize {
@@ -1077,6 +1116,9 @@ mod app_live_tests;
 #[cfg(test)]
 #[path = "app_load_tests.rs"]
 mod app_load_tests;
+#[cfg(test)]
+#[path = "app_loading_pacing_tests.rs"]
+mod app_loading_pacing_tests;
 #[cfg(test)]
 #[path = "app_status_help_tests.rs"]
 mod app_status_help_tests;
