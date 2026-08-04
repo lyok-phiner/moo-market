@@ -3,6 +3,7 @@ pub(crate) mod fanout;
 pub mod replay;
 
 pub mod capabilities;
+pub mod capability_adapters;
 pub mod kline_cache;
 pub mod lifecycle;
 mod lifecycle_config;

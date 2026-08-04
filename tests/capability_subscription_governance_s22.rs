@@ -122,7 +122,7 @@ fn remove_subscriber_cleanup_is_unchanged() {
 fn zero_client_semantics_are_unchanged() {
     // remove_subscriber path still exercised by the session teardown; the
     // adapter delegates to the daemon's existing cleanup (no new behavior).
-    let adapter = read("crates/moo-daemon-core/src/daemon/service_subscriptions.rs");
+    let adapter = read("crates/moo-daemon-core/src/daemon/capability_adapters.rs");
     assert!(adapter.contains("DaemonService::remove_subscriber(self, subscriber_id)"));
 }
 

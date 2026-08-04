@@ -6,29 +6,6 @@ use moo::{
 
 use super::DaemonService;
 
-impl moo_market_data_service::ResidentManifestCapability for DaemonService {
-    fn resident_manifest_snapshot(
-        &self,
-        after_sequence: Option<u64>,
-    ) -> std::pin::Pin<
-        Box<
-            dyn std::future::Future<
-                    Output = (
-                        moo_domain::ResidentManifest<moo_domain::CanonicalProductPayload>,
-                        u64,
-                        moo_domain::ResidentReplay<moo_domain::CanonicalProductPayload>,
-                    ),
-                > + Send
-                + '_,
-        >,
-    > {
-        Box::pin(async move {
-            let inner = self.inner.lock().await;
-            inner.market_data.resident_manifest_snapshot(after_sequence)
-        })
-    }
-}
-
 impl DaemonService {
     pub async fn resident_manifest_snapshot(
         &self,

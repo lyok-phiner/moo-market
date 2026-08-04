@@ -394,31 +394,3 @@ impl DaemonService {
         Ok(self.symbol_view(security).await)
     }
 }
-
-// ===================== 000S.24 MarketDataViewsCapability ===================
-// Thin daemon-core adapter: delegates to the existing view builders (which own
-// the cache reads / market-data orchestration). No watchlist, subscription, or
-// status logic; no cache duplication.
-
-impl moo_market_data_service::MarketDataViewsCapability for super::DaemonService {
-    fn symbol_view(
-        &self,
-        security: moo_domain::Security,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = moo_domain::SymbolView> + Send + '_>>
-    {
-        Box::pin(async move { self.symbol_view(security).await })
-    }
-
-    fn get_watchlist_market_data_view(
-        &self,
-        group_name: Option<String>,
-        periods: Vec<moo::KlinePeriod>,
-    ) -> std::pin::Pin<
-        Box<dyn std::future::Future<Output = moo_domain::WatchlistMarketDataView> + Send + '_>,
-    > {
-        Box::pin(async move {
-            self.get_watchlist_market_data_view(group_name, periods)
-                .await
-        })
-    }
-}

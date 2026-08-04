@@ -98,7 +98,7 @@ fn resident_manifest_response_is_unchanged() {
 #[test]
 fn daemon_service_implements_capability_as_thin_adapter() {
     let adapter =
-        fs::read_to_string(root().join("crates/moo-daemon-core/src/daemon/service_snapshot.rs"))
+        fs::read_to_string(root().join("crates/moo-daemon-core/src/daemon/capability_adapters.rs"))
             .unwrap();
     assert!(adapter
         .contains("impl moo_market_data_service::ResidentManifestCapability for DaemonService"));

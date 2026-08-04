@@ -18,6 +18,7 @@ mod handlers_timeline;
 mod handlers_us_industry;
 mod handlers_warm_bootstrap;
 mod handlers_watchlist;
+mod handlers_watchlist_dispatch;
 mod interest_helpers;
 pub mod product_compat;
 mod server;

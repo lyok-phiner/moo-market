@@ -5,7 +5,7 @@ implementation_authorized = false
 ui_optimization_roadmap = "docs/tui_ui_optimization_roadmap.md"
 ui_optimization_phase = "Phase-070"
 ui_optimization_implementation_authorized = false
-oversized_module_count = 21
+oversized_module_count = 18
 known_scc_count = 0
 finalization_phase = 98
 feature_readiness_phase = 101
@@ -191,7 +191,6 @@ rollback = "restore private implementations to client.rs"
 focused_tests = ["api_boundary_tests", "protocol_mapping_tests", "daemon_tests"]
 desired_outcome = "stable facade with owner-local protocol families"
 
-
 [[candidates]]
 order = 6
 wave = 5
@@ -371,6 +370,7 @@ compatibility = "preserve event ordering and generation filtering"
 rollback = "keep current location"
 focused_tests = ["tui_live_lifecycle_tests", "tui_live_refresh_tests"]
 desired_outcome = "stable live event intake boundary"
+
 [[candidates]]
 order = 24
 wave = 8
@@ -417,61 +417,16 @@ focused_tests = ["tui::watchlist_charts"]
 desired_outcome = "Kitty transport remains the single chart-render boundary with extractable pure helpers"
 
 [[candidates]]
-order = 13
+order = 28
 wave = 4
-path = 'crates/moo-daemon-core/src/daemon/service_watchlist.rs'
-owner = 'daemon service maintainers'
-responsibility = 'watchlist service surface + WatchlistCapability thin adapter (000S.23)'
-extraction = 'dedicated adapter module for the WatchlistCapability impl after the capability-migration checkpoint'
+path = "crates/moo-daemon-core/src/daemon/capability_adapters.rs"
+owner = "daemon service maintainers"
+responsibility = "consolidated 8 DaemonService capability impls (000S.29)"
+extraction = "split per-capability adapter files only if the IPC runtime extraction changes the trait homes"
 target_modules = ["crates/moo-daemon-core/src/daemon/capability_adapters.rs"]
-risk = 'medium'
-prerequisites = ["capability-migration checkpoint green", "capture adapter delegation baseline"]
-compatibility = 'no watchlist method, response, fence, or error behavior change'
-rollback = 'inline the adapter impl back into service_watchlist.rs'
-focused_tests = ["capability_watchlist_governance_s23", "api_boundary_tests"]
-desired_outcome = 'service_watchlist.rs back under the 400-line module cap'
-
-[[candidates]]
-order = 15
-wave = 4
-path = 'crates/moo-daemon-core/src/daemon/service_subscriptions.rs'
-owner = 'daemon service maintainers'
-responsibility = 'subscription service surface + SubscriptionControlCapability thin adapter (000S.22) incl. lease relay'
-extraction = 'dedicated adapter module for the SubscriptionControlCapability impl after the capability-migration checkpoint'
-target_modules = ["crates/moo-daemon-core/src/daemon/capability_adapters.rs"]
-risk = 'medium'
-prerequisites = ["capability-migration checkpoint green", "capture adapter delegation baseline"]
-compatibility = 'no subscription/lease/refcount/cleanup behavior change'
-rollback = 'inline the adapter impl back into service_subscriptions.rs'
-focused_tests = ["capability_subscription_governance_s22", "daemon_tests"]
-desired_outcome = 'service_subscriptions.rs back under the 400-line module cap'
-
-[[candidates]]
-order = 16
-wave = 4
-path = 'crates/moo-daemon-core/src/daemon/service_feed_leases.rs'
-owner = 'daemon service maintainers'
-responsibility = 'feed-lease service surface + MarketDataViewsCapability thin adapter (000S.24)'
-extraction = 'dedicated adapter module for the MarketDataViewsCapability impl after the capability-migration checkpoint'
-target_modules = ["crates/moo-daemon-core/src/daemon/capability_adapters.rs"]
-risk = 'low'
+risk = "low"
 prerequisites = ["capability-migration checkpoint green"]
-compatibility = 'no feed-lease/view behavior change'
-rollback = 'inline the adapter impl back into service_feed_leases.rs'
-focused_tests = ["capability_market_data_views_governance_s24"]
-desired_outcome = 'service_feed_leases.rs back under the 400-line module cap'
-
-[[candidates]]
-order = 17
-wave = 4
-path = 'crates/moo-daemon-core/src/ipc/handlers.rs'
-owner = 'IPC runtime maintainers'
-responsibility = 'request dispatch with per-cluster capability casts (000S.20-000S.27)'
-extraction = 'per-cluster dispatch arm groups; the composition seam stays thin until the IPC runtime extraction lands'
-target_modules = ["crates/moo-daemon-core/src/ipc/handlers.rs"]
-risk = 'medium'
-prerequisites = ["capability-migration checkpoint green", "IPC runtime extraction assessment"]
-compatibility = 'no request routing or response behavior change'
-rollback = 'restore inline arms to handlers.rs'
-focused_tests = ["ipc_handlers_modularization_tests", "capability_timeline_governance_s25"]
-desired_outcome = 'handlers.rs back under the 400-line module cap'
+compatibility = "no capability method, boundary, or wire behavior change"
+rollback = "inline adapter impls back into their service files"
+focused_tests = ["capability_timeline_governance_s25", "capability_warm_bootstrap_governance_s26"]
+desired_outcome = "adapter file split into per-capability modules when trait homes change"

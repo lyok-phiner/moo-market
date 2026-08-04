@@ -119,7 +119,7 @@ allowed_cross_layer_exceptions = 1
 known_sccs = 0
 known_scc_members = []
 external_dependencies = 29
-oversized_production_files = 21
+oversized_production_files = 18
 change = "added watchlist_charts/layout.rs (407 lines) — pure geometry contract; UI-008 removed defunct Top30 action handlers; app_actions.rs dropped below 400 lines; intraday_contract.rs added as oversized module; moo-tui.rs added as oversized module; added ratatui-image and image for Kitty pixel chart"
 rollback = "remove app_modal_routing.rs, unregister it, and restore its modal action arms to app_actions.rs"
 
@@ -133,99 +133,59 @@ oversized_production_files = 14
 change = "moved the complete IPC request DTO enum into moo-ipc-protocol; the root message module retains only response/event envelopes and a compatibility facade, preserving protocol v1 serialization and public re-exports; added ratatui-image and image for Kitty pixel chart"
 rollback = "restore IpcRequest to src/ipc/message.rs, remove moo-ipc-protocol/src/request.rs and its re-export, then rerun IPC contract fixtures"
 
+[[oversized_modules]]
+path = "src/app/runtime/pipeline.rs"
+owner = "runtime composition maintainers"
+responsibility = "RS pipeline runtime, session lifecycle, and health diagnostics"
+baseline_lines = 510
+cap_lines = 650
+risk = "medium: core RS data path and session management"
+disposition = "stable; split only if RS and non-RS responsibilities diverge"
 
 [[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_watchlist.rs"
+path = "src/client.rs"
+owner = "client API maintainers"
+responsibility = "OpenD request facade and response normalization"
+baseline_lines = 410
+cap_lines = 422
+risk = "medium: public facade and adapter normalization"
+disposition = "extract protocol-family private adapters only when facade remains stable"
+
+[[oversized_modules]]
+path = "src/ipc/message.rs"
+owner = "IPC contract maintainers"
+responsibility = "IPC request/response/event contract facade"
+baseline_lines = 428
+cap_lines = 500
+risk = "high: wire-compatible IPC schema"
+disposition = "governed oversized module; preserve protocol compatibility"
+
+[[oversized_modules]]
+path = "src/timeline_handoff_trace.rs"
 owner = "daemon service maintainers"
-responsibility = "watchlist service surface + WatchlistCapability thin adapter (19 methods)"
-baseline_lines = 180
-cap_lines = 504
-risk = "medium: thin delegation boilerplate; single cohesive watchlist domain"
-disposition = "extract the WatchlistCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
+responsibility = "default-off Timeline handoff and refresh correlation diagnostics shared by daemon and TUI"
+baseline_lines = 447
+cap_lines = 480
+risk = "low: diagnostics are default-off; no runtime behavior depends on the trace path"
+disposition = "retain as a cohesive diagnostics module; extract structured emit/correlation helpers only if the module grows further"
 
 [[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_subscriptions.rs"
+path = "src/timeline_normalization.rs"
 owner = "daemon service maintainers"
-responsibility = "subscription service surface + SubscriptionControlCapability thin adapter (7 methods + lease relay)"
-baseline_lines = 240
-cap_lines = 511
-risk = "medium: thin delegation boilerplate plus the DaemonEvent->BasicQuote relay; single cohesive subscription domain"
-disposition = "extract the SubscriptionControlCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
+responsibility = "authoritative Timeline date, session, slot, and normalization semantics"
+baseline_lines = 437
+cap_lines = 550
+risk = "high: behavioral specification owner"
+disposition = "governed oversized module; split only without creating a second normalization owner"
 
 [[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_feed_leases.rs"
-owner = "daemon service maintainers"
-responsibility = "feed-lease service surface + MarketDataViewsCapability thin adapter"
-baseline_lines = 272
-cap_lines = 424
-risk = "low: thin delegation boilerplate; market-data view builders"
-disposition = "extract the MarketDataViewsCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/ipc/handlers.rs"
-owner = "IPC runtime maintainers"
-responsibility = "request dispatch with per-cluster capability casts (8 capabilities)"
-baseline_lines = 260
-cap_lines = 405
-risk = "medium: dispatch seam grows one cast per migrated cluster; each arm delegates to a thin handler"
-disposition = "the dispatch remains the composition seam by design; split arms per cluster only if the IPC runtime extraction lands"
-
-[[completed_modularizations]]
-path = "crates/moo-daemon-core/src/daemon/stats.rs"
-owner = "daemon lifecycle maintainers"
-baseline_lines = 1
-facade_lines = 0
-status = "removed"
-behavior = "obsolete internal-only stats shim removed; DaemonStats remains owned by moo-daemon-models and re-exported through daemon::lifecycle and daemon"
-rollback = "restore the one-line re-export if an external compatibility consumer requires the historical module path"
-
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_watchlist.rs"
-owner = "daemon service maintainers"
-responsibility = "watchlist service surface + WatchlistCapability thin adapter (19 methods)"
-baseline_lines = 180
-cap_lines = 504
-risk = "medium: thin delegation boilerplate; single cohesive watchlist domain"
-disposition = "extract the WatchlistCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_subscriptions.rs"
-owner = "daemon service maintainers"
-responsibility = "subscription service surface + SubscriptionControlCapability thin adapter (7 methods + lease relay)"
-baseline_lines = 240
-cap_lines = 511
-risk = "medium: thin delegation boilerplate plus the DaemonEvent->BasicQuote relay; single cohesive subscription domain"
-disposition = "extract the SubscriptionControlCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_feed_leases.rs"
-owner = "daemon service maintainers"
-responsibility = "feed-lease service surface + MarketDataViewsCapability thin adapter"
-baseline_lines = 272
-cap_lines = 424
-risk = "low: thin delegation boilerplate; market-data view builders"
-disposition = "extract the MarketDataViewsCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/ipc/handlers.rs"
-owner = "IPC runtime maintainers"
-responsibility = "request dispatch with per-cluster capability casts (8 capabilities)"
-baseline_lines = 260
-cap_lines = 405
-risk = "medium: dispatch seam grows one cast per migrated cluster; each arm delegates to a thin handler"
-disposition = "the dispatch remains the composition seam by design; split arms per cluster only if the IPC runtime extraction lands"
-
-[[completed_modularizations]]
-path = "crates/moo-daemon-core/src/ipc/handlers.rs"
-owner = "IPC runtime maintainers"
-baseline_lines = 453
-dispatcher_lines = 251
-production_module_lines = { handlers_feed_views = 80, handlers_subscriptions = 176, handlers_response = 34 }
-request_variants_before = 36
-request_variants_after = 36
-status = "completed"
-behavior = "request IDs, response variants, errors, ordering, framing, backpressure, daemon ownership, and IPC v1 serialization preserved"
+path = "crates/moo-tui-core/src/bin/moo-tui.rs"
+owner = "TUI application maintainers"
+responsibility = "TUI binary root: CLI parsing, terminal setup, tracing init, event loop, and shutdown"
+baseline_lines = 406
+cap_lines = 450
+risk = "low: thin composition root, no domain logic"
+disposition = "stable; acceptable size for CLI parsing, terminal setup, tracing init, and main loop"
 
 [[oversized_modules]]
 path = "crates/moo-tui-core/src/tui/app.rs"
@@ -246,15 +206,6 @@ risk = "high: request correlation, generation, retry, and live-session behavior"
 disposition = "extract event-family application behind private methods only with live lifecycle regression evidence"
 
 [[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_watchlist_reorder.rs"
-owner = "daemon service maintainers"
-responsibility = "watchlist reorder validation, upstream mutation, and result mapping"
-baseline_lines = 454
-cap_lines = 454
-risk = "high: remote mutation and ordering invariants"
-disposition = "extract pure reorder validation only if it remains daemon-owned and behavior-identical"
-
-[[oversized_modules]]
 path = "crates/moo-tui-core/src/tui/ipc.rs"
 owner = "TUI application maintainers"
 responsibility = "bounded synchronous TUI IPC client operations"
@@ -264,22 +215,49 @@ risk = "high: process boundary, framing, timeout, and response correlation"
 disposition = "separate connection/framing mechanism from operation facade only with IPC tests"
 
 [[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/us_industry_monitor.rs"
-owner = "daemon service maintainers"
-responsibility = "US industry monitoring state and update policy"
-baseline_lines = 431
-cap_lines = 438
-risk = "high: daemon business policy and update lifecycle"
-disposition = "separate pure ranking/view derivation from monitor lifecycle only under daemon/domain review"
+path = "crates/moo-tui-core/src/tui/ipc_live.rs"
+owner = "TUI application maintainers"
+responsibility = "live IPC event intake and Timeline event adaptation"
+baseline_lines = 631
+cap_lines = 700
+risk = "high: event ordering and generation filtering"
+disposition = "governed oversized module; extract only with lifecycle evidence"
 
 [[oversized_modules]]
-path = "src/client.rs"
-owner = "client API maintainers"
-responsibility = "OpenD request facade and response normalization"
-baseline_lines = 410
-cap_lines = 422
-risk = "medium: public facade and adapter normalization"
-disposition = "extract protocol-family private adapters only when facade remains stable"
+path = "crates/moo-tui-core/src/tui/watchlist_charts/layout.rs"
+owner = "TUI application maintainers"
+responsibility = "pure geometry contract for top-4 chart panel rows and columns"
+baseline_lines = 407
+cap_lines = 450
+risk = "low: pure geometry, no data, no IPC, no renderer"
+disposition = "stable layout contract; extend rows/columns only when chart semantics require new split strategy"
+
+[[oversized_modules]]
+path = "crates/moo-tui-core/src/tui/watchlist_charts/panel.rs"
+owner = "TUI application maintainers"
+responsibility = "Top4 chart panel composition: info column, shared-pixel RS chart, price chart, legend"
+baseline_lines = 413
+cap_lines = 470
+risk = "medium: panel composition; geometry and renderer routing must stay consistent"
+disposition = "keep as composition layer; extract helpers if it grows further"
+
+[[oversized_modules]]
+path = "crates/moo-tui-core/src/tui/watchlist_charts/pixel_renderer.rs"
+owner = "TUI application maintainers"
+responsibility = "Kitty pixel chart transport: raster identity, row-scoped protocol slots, and renderer cache decisions"
+baseline_lines = 539
+cap_lines = 680
+risk = "medium: central Kitty transport; cache/placement behavior must remain consistent"
+disposition = "retain as the single chart transport boundary; split only the raster-identity helpers after further growth"
+
+[[oversized_modules]]
+path = "crates/moo-daemon-core/src/daemon/capability_adapters.rs"
+owner = "daemon service maintainers"
+responsibility = "all 8 DaemonService capability impls (000S.20-000S.27) consolidated (000S.29)"
+baseline_lines = 564
+cap_lines = 564
+risk = "low: thin delegation boilerplate; single cohesive adapter file"
+disposition = "split per-capability adapter files only if the IPC runtime extraction changes the trait homes"
 
 [[oversized_modules]]
 path = "crates/moo-daemon-core/src/daemon/lifecycle_config.rs"
@@ -300,85 +278,42 @@ risk = "medium: timeline acquisition and repository integration"
 disposition = "extract writer orchestration only after production dataset cutover"
 
 [[oversized_modules]]
-path = "crates/moo-tui-core/src/tui/watchlist_charts/layout.rs"
-owner = "TUI application maintainers"
-responsibility = "pure geometry contract for top-4 chart panel rows and columns"
-baseline_lines = 407
-cap_lines = 450
-risk = "low: pure geometry, no data, no IPC, no renderer"
-disposition = "stable layout contract; extend rows/columns only when chart semantics require new split strategy"
+path = "crates/moo-daemon-core/src/daemon/service_watchlist_reorder.rs"
+owner = "daemon service maintainers"
+responsibility = "watchlist reorder validation, upstream mutation, and result mapping"
+baseline_lines = 454
+cap_lines = 454
+risk = "high: remote mutation and ordering invariants"
+disposition = "extract pure reorder validation only if it remains daemon-owned and behavior-identical"
 
 [[oversized_modules]]
-path = "src/app/runtime/pipeline.rs"
-owner = "runtime composition maintainers"
-responsibility = "RS pipeline runtime, session lifecycle, and health diagnostics"
-baseline_lines = 510
-cap_lines = 650
-risk = "medium: core RS data path and session management"
-disposition = "stable; split only if RS and non-RS responsibilities diverge"
+path = "crates/moo-daemon-core/src/daemon/us_industry_monitor.rs"
+owner = "daemon service maintainers"
+responsibility = "US industry monitoring state and update policy"
+baseline_lines = 431
+cap_lines = 438
+risk = "high: daemon business policy and update lifecycle"
+disposition = "separate pure ranking/view derivation from monitor lifecycle only under daemon/domain review"
 
-[[oversized_modules]]
-path = "crates/moo-tui-core/src/bin/moo-tui.rs"
-owner = "TUI application maintainers"
-responsibility = "TUI binary root: CLI parsing, terminal setup, tracing init, event loop, and shutdown"
-baseline_lines = 406
-cap_lines = 450
-risk = "low: thin composition root, no domain logic"
-disposition = "stable; acceptable size for CLI parsing, terminal setup, tracing init, and main loop"
-
-[[duplicate_helpers]]
-name = "security display formatting"
-canonical_owner = "src/api/helpers.rs::format_symbol"
-duplicate_path = "crates/moo-tui-core/src/tui/app_actions.rs::format_security"
-baseline_instances = 2
-phase_021_instances = 1
+[[completed_modularizations]]
+path = "crates/moo-daemon-core/src/daemon/stats.rs"
+owner = "daemon lifecycle maintainers"
+baseline_lines = 1
+facade_lines = 0
 status = "removed"
-reason = "pure canonical symbol formatting already existed in the API facade"
+behavior = "obsolete internal-only stats shim removed; DaemonStats remains owned by moo-daemon-models and re-exported through daemon::lifecycle and daemon"
+rollback = "restore the one-line re-export if an external compatibility consumer requires the historical module path"
 
-
-[[refactoring_candidates]]
-priority = 2
-module = "crates/moo-daemon-core/src/ipc/handlers.rs"
-benefit = "complete request-family dispatch extraction and reduce adapter fan-in"
-risk = "high"
-rollback = "restore inline match arms without contract changes"
-
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_watchlist.rs"
-owner = "daemon service maintainers"
-responsibility = "watchlist service surface + WatchlistCapability thin adapter (19 methods)"
-baseline_lines = 180
-cap_lines = 504
-risk = "medium: thin delegation boilerplate; single cohesive watchlist domain"
-disposition = "extract the WatchlistCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_subscriptions.rs"
-owner = "daemon service maintainers"
-responsibility = "subscription service surface + SubscriptionControlCapability thin adapter (7 methods + lease relay)"
-baseline_lines = 240
-cap_lines = 511
-risk = "medium: thin delegation boilerplate plus the DaemonEvent->BasicQuote relay; single cohesive subscription domain"
-disposition = "extract the SubscriptionControlCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_feed_leases.rs"
-owner = "daemon service maintainers"
-responsibility = "feed-lease service surface + MarketDataViewsCapability thin adapter"
-baseline_lines = 272
-cap_lines = 424
-risk = "low: thin delegation boilerplate; market-data view builders"
-disposition = "extract the MarketDataViewsCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
-
-[[oversized_modules]]
+[[completed_modularizations]]
 path = "crates/moo-daemon-core/src/ipc/handlers.rs"
 owner = "IPC runtime maintainers"
-responsibility = "request dispatch with per-cluster capability casts (8 capabilities)"
-baseline_lines = 260
-cap_lines = 405
-risk = "medium: dispatch seam grows one cast per migrated cluster; each arm delegates to a thin handler"
-disposition = "the dispatch remains the composition seam by design; split arms per cluster only if the IPC runtime extraction lands"
+baseline_lines = 453
+dispatcher_lines = 251
+production_module_lines = "{'handlers_feed_views': 80, 'handlers_subscriptions': 176, 'handlers_response': 34}"
+request_variants_before = 36
+request_variants_after = 36
+status = "completed"
+behavior = "request IDs, response variants, errors, ordering, framing, backpressure, daemon ownership, and IPC v1 serialization preserved"
 
 [[completed_modularizations]]
 path = "crates/moo-tui-core/src/tui/app_actions.rs"
@@ -390,43 +325,6 @@ modal_routing_lines = 86
 status = "completed"
 behavior = "the Action enum, input modal precedence, App::apply page/detail precedence, picker/help ordering, manual-input focus restoration, feature workflows, worker lifecycle, request/fence generations, and App state authority remain unchanged"
 
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_watchlist.rs"
-owner = "daemon service maintainers"
-responsibility = "watchlist service surface + WatchlistCapability thin adapter (19 methods)"
-baseline_lines = 180
-cap_lines = 504
-risk = "medium: thin delegation boilerplate; single cohesive watchlist domain"
-disposition = "extract the WatchlistCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_subscriptions.rs"
-owner = "daemon service maintainers"
-responsibility = "subscription service surface + SubscriptionControlCapability thin adapter (7 methods + lease relay)"
-baseline_lines = 240
-cap_lines = 511
-risk = "medium: thin delegation boilerplate plus the DaemonEvent->BasicQuote relay; single cohesive subscription domain"
-disposition = "extract the SubscriptionControlCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_feed_leases.rs"
-owner = "daemon service maintainers"
-responsibility = "feed-lease service surface + MarketDataViewsCapability thin adapter"
-baseline_lines = 272
-cap_lines = 424
-risk = "low: thin delegation boilerplate; market-data view builders"
-disposition = "extract the MarketDataViewsCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/ipc/handlers.rs"
-owner = "IPC runtime maintainers"
-responsibility = "request dispatch with per-cluster capability casts (8 capabilities)"
-baseline_lines = 260
-cap_lines = 405
-risk = "medium: dispatch seam grows one cast per migrated cluster; each arm delegates to a thin handler"
-disposition = "the dispatch remains the composition seam by design; split arms per cluster only if the IPC runtime extraction lands"
-
 [[completed_modularizations]]
 path = "crates/moo-tui-core/src/tui/render.rs"
 owner = "TUI renderer maintainers"
@@ -437,88 +335,14 @@ layout_module_lines = 181
 status = "completed"
 behavior = "responsive breadth/rank/watchlist and left-stack rectangle policy plus terminal-size tests moved together; render order, styles, App presentation reads, group-tab viewport observation, IPC/daemon exclusion, and frame behavior remain unchanged"
 
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_watchlist.rs"
-owner = "daemon service maintainers"
-responsibility = "watchlist service surface + WatchlistCapability thin adapter (19 methods)"
-baseline_lines = 180
-cap_lines = 504
-risk = "medium: thin delegation boilerplate; single cohesive watchlist domain"
-disposition = "extract the WatchlistCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_subscriptions.rs"
-owner = "daemon service maintainers"
-responsibility = "subscription service surface + SubscriptionControlCapability thin adapter (7 methods + lease relay)"
-baseline_lines = 240
-cap_lines = 511
-risk = "medium: thin delegation boilerplate plus the DaemonEvent->BasicQuote relay; single cohesive subscription domain"
-disposition = "extract the SubscriptionControlCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_feed_leases.rs"
-owner = "daemon service maintainers"
-responsibility = "feed-lease service surface + MarketDataViewsCapability thin adapter"
-baseline_lines = 272
-cap_lines = 424
-risk = "low: thin delegation boilerplate; market-data view builders"
-disposition = "extract the MarketDataViewsCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/ipc/handlers.rs"
-owner = "IPC runtime maintainers"
-responsibility = "request dispatch with per-cluster capability casts (8 capabilities)"
-baseline_lines = 260
-cap_lines = 405
-risk = "medium: dispatch seam grows one cast per migrated cluster; each arm delegates to a thin handler"
-disposition = "the dispatch remains the composition seam by design; split arms per cluster only if the IPC runtime extraction lands"
-
 [[completed_modularizations]]
 path = "crates/moo-tui-core/src/tui/model_types.rs"
 owner = "TUI application maintainers"
 baseline_lines = 423
 shared_types_lines = 250
-production_module_lines = { model_watchlist = 115, model_picker = 66 }
+production_module_lines = "{'model_watchlist': 115, 'model_picker': 66}"
 status = "completed"
 behavior = "dashboard/watchlist display values and group-picker projection moved as cohesive TUI-only page families; tui::model re-export paths, App writer ownership, renderer reads, IPC/domain DTOs, and presentation behavior remain unchanged"
-
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_watchlist.rs"
-owner = "daemon service maintainers"
-responsibility = "watchlist service surface + WatchlistCapability thin adapter (19 methods)"
-baseline_lines = 180
-cap_lines = 504
-risk = "medium: thin delegation boilerplate; single cohesive watchlist domain"
-disposition = "extract the WatchlistCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_subscriptions.rs"
-owner = "daemon service maintainers"
-responsibility = "subscription service surface + SubscriptionControlCapability thin adapter (7 methods + lease relay)"
-baseline_lines = 240
-cap_lines = 511
-risk = "medium: thin delegation boilerplate plus the DaemonEvent->BasicQuote relay; single cohesive subscription domain"
-disposition = "extract the SubscriptionControlCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_feed_leases.rs"
-owner = "daemon service maintainers"
-responsibility = "feed-lease service surface + MarketDataViewsCapability thin adapter"
-baseline_lines = 272
-cap_lines = 424
-risk = "low: thin delegation boilerplate; market-data view builders"
-disposition = "extract the MarketDataViewsCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/ipc/handlers.rs"
-owner = "IPC runtime maintainers"
-responsibility = "request dispatch with per-cluster capability casts (8 capabilities)"
-baseline_lines = 260
-cap_lines = 405
-risk = "medium: dispatch seam grows one cast per migrated cluster; each arm delegates to a thin handler"
-disposition = "the dispatch remains the composition seam by design; split arms per cluster only if the IPC runtime extraction lands"
 
 [[completed_modularizations]]
 path = "crates/moo-daemon-core/src/daemon/service_watchlist.rs"
@@ -531,50 +355,6 @@ status = "completed"
 behavior = "remote group/member discovery, TTL cache coordination, rate-limit single-flight, request timeline, and configured-group resolution moved together; mutation ordering, runtime refresh, persistence ownership, IPC DTOs, and reorder transactions remain unchanged"
 rollback = "remove service_watchlist_remote.rs, unregister it, and restore its methods to service_watchlist.rs"
 
-[[refactoring_candidates]]
-priority = 3
-module = "crates/moo-daemon-core/src/daemon/service_watchlist_reorder.rs"
-benefit = "isolate pure reorder validation while retaining remote mutation and rollback authority together"
-risk = "high"
-rollback = "restore validation helpers to service_watchlist_reorder.rs"
-
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_watchlist.rs"
-owner = "daemon service maintainers"
-responsibility = "watchlist service surface + WatchlistCapability thin adapter (19 methods)"
-baseline_lines = 180
-cap_lines = 504
-risk = "medium: thin delegation boilerplate; single cohesive watchlist domain"
-disposition = "extract the WatchlistCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_subscriptions.rs"
-owner = "daemon service maintainers"
-responsibility = "subscription service surface + SubscriptionControlCapability thin adapter (7 methods + lease relay)"
-baseline_lines = 240
-cap_lines = 511
-risk = "medium: thin delegation boilerplate plus the DaemonEvent->BasicQuote relay; single cohesive subscription domain"
-disposition = "extract the SubscriptionControlCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_feed_leases.rs"
-owner = "daemon service maintainers"
-responsibility = "feed-lease service surface + MarketDataViewsCapability thin adapter"
-baseline_lines = 272
-cap_lines = 424
-risk = "low: thin delegation boilerplate; market-data view builders"
-disposition = "extract the MarketDataViewsCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/ipc/handlers.rs"
-owner = "IPC runtime maintainers"
-responsibility = "request dispatch with per-cluster capability casts (8 capabilities)"
-baseline_lines = 260
-cap_lines = 405
-risk = "medium: dispatch seam grows one cast per migrated cluster; each arm delegates to a thin handler"
-disposition = "the dispatch remains the composition seam by design; split arms per cluster only if the IPC runtime extraction lands"
-
 [[completed_modularizations]]
 path = "crates/moo-daemon-core/src/daemon/lifecycle.rs"
 owner = "daemon lifecycle maintainers"
@@ -583,43 +363,6 @@ model_module_lines = 108
 status = "completed"
 behavior = "operational statistics and OpenD connection state models moved to moo-daemon-models; root daemon compatibility paths and runtime behavior remain unchanged"
 rollback = "restore lifecycle status/stat definitions and remove moo-daemon-models"
-
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_watchlist.rs"
-owner = "daemon service maintainers"
-responsibility = "watchlist service surface + WatchlistCapability thin adapter (19 methods)"
-baseline_lines = 180
-cap_lines = 504
-risk = "medium: thin delegation boilerplate; single cohesive watchlist domain"
-disposition = "extract the WatchlistCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_subscriptions.rs"
-owner = "daemon service maintainers"
-responsibility = "subscription service surface + SubscriptionControlCapability thin adapter (7 methods + lease relay)"
-baseline_lines = 240
-cap_lines = 511
-risk = "medium: thin delegation boilerplate plus the DaemonEvent->BasicQuote relay; single cohesive subscription domain"
-disposition = "extract the SubscriptionControlCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_feed_leases.rs"
-owner = "daemon service maintainers"
-responsibility = "feed-lease service surface + MarketDataViewsCapability thin adapter"
-baseline_lines = 272
-cap_lines = 424
-risk = "low: thin delegation boilerplate; market-data view builders"
-disposition = "extract the MarketDataViewsCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/ipc/handlers.rs"
-owner = "IPC runtime maintainers"
-responsibility = "request dispatch with per-cluster capability casts (8 capabilities)"
-baseline_lines = 260
-cap_lines = 405
-risk = "medium: dispatch seam grows one cast per migrated cluster; each arm delegates to a thin handler"
-disposition = "the dispatch remains the composition seam by design; split arms per cluster only if the IPC runtime extraction lands"
 
 [[completed_modularizations]]
 path = "crates/moo-daemon-core/src/daemon/service_types.rs"
@@ -630,43 +373,6 @@ status = "completed"
 behavior = "watchlist feed ownership and refresh diff contracts moved to moo-service-contracts; startup gating and refresh behavior remain root-owned"
 rollback = "restore service ownership/diff definitions and remove moo-service-contracts"
 
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_watchlist.rs"
-owner = "daemon service maintainers"
-responsibility = "watchlist service surface + WatchlistCapability thin adapter (19 methods)"
-baseline_lines = 180
-cap_lines = 504
-risk = "medium: thin delegation boilerplate; single cohesive watchlist domain"
-disposition = "extract the WatchlistCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_subscriptions.rs"
-owner = "daemon service maintainers"
-responsibility = "subscription service surface + SubscriptionControlCapability thin adapter (7 methods + lease relay)"
-baseline_lines = 240
-cap_lines = 511
-risk = "medium: thin delegation boilerplate plus the DaemonEvent->BasicQuote relay; single cohesive subscription domain"
-disposition = "extract the SubscriptionControlCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_feed_leases.rs"
-owner = "daemon service maintainers"
-responsibility = "feed-lease service surface + MarketDataViewsCapability thin adapter"
-baseline_lines = 272
-cap_lines = 424
-risk = "low: thin delegation boilerplate; market-data view builders"
-disposition = "extract the MarketDataViewsCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/ipc/handlers.rs"
-owner = "IPC runtime maintainers"
-responsibility = "request dispatch with per-cluster capability casts (8 capabilities)"
-baseline_lines = 260
-cap_lines = 405
-risk = "medium: dispatch seam grows one cast per migrated cluster; each arm delegates to a thin handler"
-disposition = "the dispatch remains the composition seam by design; split arms per cluster only if the IPC runtime extraction lands"
-
 [[completed_modularizations]]
 path = "crates/moo-daemon-core/src/daemon/persistence.rs"
 owner = "persistence maintainers"
@@ -674,43 +380,6 @@ foundation = "moo-persistence-foundation"
 status = "completed"
 behavior = "subscription JSON parsing/serialization uses the governed persistence foundation while private-file permissions and MooError mapping remain root-owned"
 rollback = "restore local serde_json calls and remove the foundation dependency"
-
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_watchlist.rs"
-owner = "daemon service maintainers"
-responsibility = "watchlist service surface + WatchlistCapability thin adapter (19 methods)"
-baseline_lines = 180
-cap_lines = 504
-risk = "medium: thin delegation boilerplate; single cohesive watchlist domain"
-disposition = "extract the WatchlistCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_subscriptions.rs"
-owner = "daemon service maintainers"
-responsibility = "subscription service surface + SubscriptionControlCapability thin adapter (7 methods + lease relay)"
-baseline_lines = 240
-cap_lines = 511
-risk = "medium: thin delegation boilerplate plus the DaemonEvent->BasicQuote relay; single cohesive subscription domain"
-disposition = "extract the SubscriptionControlCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_feed_leases.rs"
-owner = "daemon service maintainers"
-responsibility = "feed-lease service surface + MarketDataViewsCapability thin adapter"
-baseline_lines = 272
-cap_lines = 424
-risk = "low: thin delegation boilerplate; market-data view builders"
-disposition = "extract the MarketDataViewsCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/ipc/handlers.rs"
-owner = "IPC runtime maintainers"
-responsibility = "request dispatch with per-cluster capability casts (8 capabilities)"
-baseline_lines = 260
-cap_lines = 405
-risk = "medium: dispatch seam grows one cast per migrated cluster; each arm delegates to a thin handler"
-disposition = "the dispatch remains the composition seam by design; split arms per cluster only if the IPC runtime extraction lands"
 
 [[completed_modularizations]]
 path = "src/ipc/message.rs"
@@ -721,103 +390,25 @@ status = "completed"
 behavior = "K-line protocol value types now have independent workspace ownership through moo-ipc-protocol; IPC request/response/event envelopes and wire serialization remain root-owned"
 rollback = "restore the three K-line type definitions to src/ipc/message.rs and remove the compatibility re-export"
 
+[[duplicate_helpers]]
+name = "security display formatting"
+canonical_owner = "src/api/helpers.rs::format_symbol"
+duplicate_path = "crates/moo-tui-core/src/tui/app_actions.rs::format_security"
+baseline_instances = 2
+phase_021_instances = 1
+status = "removed"
+reason = "pure canonical symbol formatting already existed in the API facade"
 
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_watchlist.rs"
-owner = "daemon service maintainers"
-responsibility = "watchlist service surface + WatchlistCapability thin adapter (19 methods)"
-baseline_lines = 180
-cap_lines = 504
-risk = "medium: thin delegation boilerplate; single cohesive watchlist domain"
-disposition = "extract the WatchlistCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
+[[refactoring_candidates]]
+priority = 2
+module = "crates/moo-daemon-core/src/ipc/handlers.rs"
+benefit = "complete request-family dispatch extraction and reduce adapter fan-in"
+risk = "high"
+rollback = "restore inline match arms without contract changes"
 
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_subscriptions.rs"
-owner = "daemon service maintainers"
-responsibility = "subscription service surface + SubscriptionControlCapability thin adapter (7 methods + lease relay)"
-baseline_lines = 240
-cap_lines = 511
-risk = "medium: thin delegation boilerplate plus the DaemonEvent->BasicQuote relay; single cohesive subscription domain"
-disposition = "extract the SubscriptionControlCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_feed_leases.rs"
-owner = "daemon service maintainers"
-responsibility = "feed-lease service surface + MarketDataViewsCapability thin adapter"
-baseline_lines = 272
-cap_lines = 424
-risk = "low: thin delegation boilerplate; market-data view builders"
-disposition = "extract the MarketDataViewsCapability adapter into a dedicated adapter file after the capability-migration checkpoint"
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/ipc/handlers.rs"
-owner = "IPC runtime maintainers"
-responsibility = "request dispatch with per-cluster capability casts (8 capabilities)"
-baseline_lines = 260
-cap_lines = 405
-risk = "medium: dispatch seam grows one cast per migrated cluster; each arm delegates to a thin handler"
-disposition = "the dispatch remains the composition seam by design; split arms per cluster only if the IPC runtime extraction lands"
-
-[[completed_modularizations]]
-path = "src/ipc/message.rs"
-owner = "IPC contract maintainers"
-baseline_lines = 398
-request_protocol_lines = 171
-facade_lines = 233
-status = "completed"
-behavior = "IpcRequest now has a single Rust type identity in moo-ipc-protocol; the root IPC facade continues to re-export it while response/event envelopes remain unchanged"
-rollback = "restore the request enum in src/ipc/message.rs and remove the protocol request module and re-export"
-
-
-[[oversized_modules]]
-path = "src/ipc/message.rs"
-owner = "IPC contract maintainers"
-responsibility = "IPC request/response/event contract facade"
-baseline_lines = 428
-cap_lines = 500
-risk = "high: wire-compatible IPC schema"
-disposition = "governed oversized module; preserve protocol compatibility"
-
-[[oversized_modules]]
-path = "src/timeline_normalization.rs"
-owner = "daemon service maintainers"
-responsibility = "authoritative Timeline date, session, slot, and normalization semantics"
-baseline_lines = 437
-cap_lines = 550
-risk = "high: behavioral specification owner"
-disposition = "governed oversized module; split only without creating a second normalization owner"
-
-[[oversized_modules]]
-path = "crates/moo-tui-core/src/tui/ipc_live.rs"
-owner = "TUI application maintainers"
-responsibility = "live IPC event intake and Timeline event adaptation"
-baseline_lines = 631
-cap_lines = 700
-risk = "high: event ordering and generation filtering"
-disposition = "governed oversized module; extract only with lifecycle evidence"
-[[oversized_modules]]
-path = "src/timeline_handoff_trace.rs"
-owner = "daemon service maintainers"
-responsibility = "default-off Timeline handoff and refresh correlation diagnostics shared by daemon and TUI"
-baseline_lines = 447
-cap_lines = 480
-risk = "low: diagnostics are default-off; no runtime behavior depends on the trace path"
-disposition = "retain as a cohesive diagnostics module; extract structured emit/correlation helpers only if the module grows further"
-
-[[oversized_modules]]
-path = "crates/moo-tui-core/src/tui/watchlist_charts/panel.rs"
-owner = "TUI application maintainers"
-responsibility = "Top4 chart panel composition: info column, shared-pixel RS chart, price chart, legend"
-baseline_lines = 413
-cap_lines = 470
-risk = "medium: panel composition; geometry and renderer routing must stay consistent"
-disposition = "keep as composition layer; extract helpers if it grows further"
-
-[[oversized_modules]]
-path = "crates/moo-tui-core/src/tui/watchlist_charts/pixel_renderer.rs"
-owner = "TUI application maintainers"
-responsibility = "Kitty pixel chart transport: raster identity, row-scoped protocol slots, and renderer cache decisions"
-baseline_lines = 539
-cap_lines = 680
-risk = "medium: central Kitty transport; cache/placement behavior must remain consistent"
-disposition = "retain as the single chart transport boundary; split only the raster-identity helpers after further growth"
+[[refactoring_candidates]]
+priority = 3
+module = "crates/moo-daemon-core/src/daemon/service_watchlist_reorder.rs"
+benefit = "isolate pure reorder validation while retaining remote mutation and rollback authority together"
+risk = "high"
+rollback = "restore validation helpers to service_watchlist_reorder.rs"
