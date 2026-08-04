@@ -153,6 +153,12 @@ kind = "mutation"
 event_relationship = true
 
 [[requests]]
+name = "SubscribeEventsWithCapabilities"
+owner = "client"
+kind = "mutation"
+event_relationship = true
+
+[[requests]]
 name = "RefreshWatchlist"
 owner = "client"
 kind = "mutation"
@@ -306,6 +312,10 @@ owner = "daemon"
 kind = "error"
 [[responses]]
 name = "EventsSubscribed"
+owner = "daemon"
+kind = "ack"
+[[responses]]
+name = "EventsSubscribedWithCapabilities"
 owner = "daemon"
 kind = "ack"
 [[responses]]

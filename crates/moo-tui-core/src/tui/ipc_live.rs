@@ -369,6 +369,7 @@ where
 {
     match read_live_message(reader, codec).await? {
         IpcMessage::Response(IpcResponse::EventsSubscribed { .. }) => Ok(()),
+        IpcMessage::Response(IpcResponse::EventsSubscribedWithCapabilities { .. }) => Ok(()),
         IpcMessage::Response(other) => {
             Err(format!("unexpected SubscribeEvents response: {other:?}"))
         }
@@ -468,8 +469,9 @@ fn buffered_event_kinds(events: &[IpcEvent]) -> Vec<&'static str> {
 }
 
 pub fn build_subscribe_events_request() -> IpcRequest {
-    IpcRequest::SubscribeEvents {
+    IpcRequest::SubscribeEventsWithCapabilities {
         request_id: Some(REQUEST_ID_SUBSCRIBE_EVENTS),
+        event_capabilities: vec![moo::IpcEventCapability::TimelineByKey],
     }
 }
 

@@ -15,6 +15,20 @@ pub enum ProductCapability {
     V1,
 }
 
+/// Client-declared IPC event stream capabilities.
+///
+/// When a client sends `SubscribeEvents` with capabilities, the daemon
+/// filters the outbound event stream to suppress variants the client
+/// has declared it does not need.  A legacy `SubscribeEvents` (without
+/// capabilities) receives the full, unfiltered stream for backward
+/// compatibility.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum IpcEventCapability {
+    /// Client processes keyed timeline events (`*ByKey` variants) and
+    /// does **not** need legacy per-symbol timeline events.
+    TimelineByKey,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProductManifestEntry {
     pub product_id: ProductId,

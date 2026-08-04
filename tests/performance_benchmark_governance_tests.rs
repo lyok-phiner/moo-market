@@ -178,6 +178,37 @@ fn hot_path_registry_covers_required_owners_and_review_dimensions() {
 }
 
 #[test]
+fn ipc_event_budget_registry_and_harness_are_governed() {
+    let registry = registry();
+    let entry = registry["benchmarks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["name"].as_str() == Some("ipc_event_budget"))
+        .expect("ipc_event_budget must be registered");
+    assert_eq!(entry["metric"].as_str(), Some("IpcEventBudget"));
+    assert_eq!(entry["mode"].as_str(), Some("offline_deterministic"));
+    assert!(entry["correctness"]
+        .as_str()
+        .unwrap()
+        .contains("duplicate_ratio_gov == 0.5"));
+
+    let harness = fs::read_to_string(root().join("examples/ipc_event_budget.rs")).unwrap();
+    for marker in [
+        "events_per_sec",
+        "bytes_per_sec",
+        "decode_cost_ns",
+        "duplicate_ratio",
+        "TimelineByKey",
+    ] {
+        assert!(
+            harness.contains(marker),
+            "ipc_event_budget.rs must measure {marker}"
+        );
+    }
+}
+
+#[test]
 fn automated_benchmark_gate_requires_five_runs_and_never_cleans() {
     let script = fs::read_to_string(root().join("scripts/performance-benchmark.py")).unwrap();
     assert!(script.contains("if args.runs < 5"));

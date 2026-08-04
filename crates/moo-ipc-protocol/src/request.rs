@@ -219,4 +219,12 @@ pub enum IpcRequest {
         capabilities: Vec<moo_domain::ProductCapability>,
         after_sequence: Option<u64>,
     },
+    /// Opt-in event stream subscription with declared capabilities.
+    /// The daemon filters the outbound event stream based on the
+    /// capabilities the client advertises.  Clients that send plain
+    /// `SubscribeEvents` receive the full unfiltered stream.
+    SubscribeEventsWithCapabilities {
+        request_id: Option<u64>,
+        event_capabilities: Vec<moo_domain::IpcEventCapability>,
+    },
 }

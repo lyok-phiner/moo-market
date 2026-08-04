@@ -12,7 +12,7 @@ use moo::{
         read_framed_message_checked, write_framed_message, IpcCodec, IpcFrameReadError, IpcMessage,
         IpcRequest, IpcResponse, JsonIpcCodec, DEFAULT_MAX_FRAME_LEN,
     },
-    MooError,
+    IpcEventCapability, MooError,
 };
 
 use crate::daemon::{DaemonService, SubscriberId, SubscriptionKey};
@@ -134,54 +134,50 @@ where
             IpcMessage::Request(request) => match request {
                 IpcRequest::SubscribeEvents { request_id } => {
                     if event_forwarder.is_empty() {
-                        let mut rx = subscription.subscribe_events().await;
-                        let outbound = outbound.clone();
-                        event_forwarder.start(tokio::spawn(async move {
-                            loop {
-                                match rx.recv().await {
-                                    Ok(event) => {
-                                        match &event {
-                                            moo::IpcEvent::TimelineViewUpdated(view) => {
-                                                tracing::info!(
-                                                    symbol = %moo::api::helpers::format_symbol(&view.symbol),
-                                                    point_count = view.items.len(),
-                                                    "TIMELINE_IPC_TRACE stage=IPC_SEND"
-                                                );
-                                            }
-                                            moo::IpcEvent::TimelineSnapshotUpdated(snapshot)
-                                            | moo::IpcEvent::TimelineReplacement(snapshot) => {
-                                                tracing::info!(
-                                                    target: "timeline_evidence",
-                                                    symbol = %moo::api::helpers::format_symbol(&snapshot.symbol),
-                                                    point_count = snapshot.points.len(),
-                                                    status = ?snapshot.status,
-                                                    "TIMELINE_IPC_SEND_SNAPSHOT"
-                                                );
-                                            }
-                                            moo::IpcEvent::TimelineStatus(status) => {
-                                                tracing::info!(
-                                                    target: "timeline_evidence",
-                                                    symbol = %moo::api::helpers::format_symbol(&status.symbol),
-                                                    status = ?status.status,
-                                                    "TIMELINE_IPC_SEND_STATUS"
-                                                );
-                                            }
-                                            _ => {}
-                                        }
-                                        if outbound.send(IpcMessage::Event(event)).await.is_err() {
-                                            break;
-                                        }
-                                    }
-                                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
-                                    Err(tokio::sync::broadcast::error::RecvError::Lagged(skipped)) => {
-                                        tracing::warn!(skipped, "IPC event consumer lagged; resuming without creating a replacement consumer");
-                                    }
-                                }
-                            }
-                        }));
+                        start_event_forwarder(
+                            &mut event_forwarder,
+                            subscription,
+                            outbound.clone(),
+                            HashSet::new(),
+                        )
+                        .await;
                     }
                     let msg = IpcMessage::Response(IpcResponse::EventsSubscribed { request_id });
                     let _ = outbound.send(msg).await;
+                }
+                IpcRequest::SubscribeEventsWithCapabilities {
+                    request_id,
+                    event_capabilities,
+                } => {
+                    if event_forwarder.is_empty() {
+                        let caps: HashSet<IpcEventCapability> =
+                            event_capabilities.iter().copied().collect();
+                        let accepted: Vec<IpcEventCapability> =
+                            caps.iter().copied().collect();
+                        start_event_forwarder(
+                            &mut event_forwarder,
+                            subscription,
+                            outbound.clone(),
+                            caps,
+                        )
+                        .await;
+                        let msg = IpcMessage::Response(
+                            IpcResponse::EventsSubscribedWithCapabilities {
+                                request_id,
+                                accepted_capabilities: accepted,
+                            },
+                        );
+                        let _ = outbound.send(msg).await;
+                    } else {
+                        // Already subscribed — ack without re-subscribing.
+                        let msg = IpcMessage::Response(
+                            IpcResponse::EventsSubscribedWithCapabilities {
+                                request_id,
+                                accepted_capabilities: event_capabilities,
+                            },
+                        );
+                        let _ = outbound.send(msg).await;
+                    }
                 }
                 _ => {
                     handle_request(outbound, codec, service, subscriber_id, interests, request)
@@ -225,5 +221,81 @@ impl Drop for EventForwarder {
         if let Some(task) = self.task.take() {
             task.abort();
         }
+    }
+}
+
+/// Start the per-session event forwarding task.  When `caps` contains
+/// `TimelineByKey`, legacy (non-keyed) timeline events are silently
+/// dropped before they reach the outbound channel, saving serialization
+/// and socket I/O.
+async fn start_event_forwarder(
+    forwarder: &mut EventForwarder,
+    subscription: &dyn moo_subscription_runtime::SubscriptionControlCapability,
+    outbound: mpsc::Sender<IpcMessage>,
+    caps: HashSet<IpcEventCapability>,
+) {
+    let mut rx = subscription.subscribe_events().await;
+    let suppress_legacy_timeline = caps.contains(&IpcEventCapability::TimelineByKey);
+    forwarder.start(tokio::spawn(async move {
+        loop {
+            match rx.recv().await {
+                Ok(event) => {
+                    if suppress_legacy_timeline && is_legacy_timeline_event(&event) {
+                        continue;
+                    }
+                    log_timeline_event_trace(&event);
+                    if outbound.send(IpcMessage::Event(event)).await.is_err() {
+                        break;
+                    }
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(skipped)) => {
+                    tracing::warn!(skipped, "IPC event consumer lagged; resuming without creating a replacement consumer");
+                }
+            }
+        }
+    }));
+}
+
+/// Returns `true` for legacy (non-keyed) timeline events that are
+/// superseded by the `*ByKey` variants.
+fn is_legacy_timeline_event(event: &moo::IpcEvent) -> bool {
+    matches!(
+        event,
+        moo::IpcEvent::TimelineSnapshotUpdated(_)
+            | moo::IpcEvent::TimelineReplacement(_)
+            | moo::IpcEvent::TimelineStatus(_)
+            | moo::IpcEvent::TimelineResetRequired(_)
+    )
+}
+
+fn log_timeline_event_trace(event: &moo::IpcEvent) {
+    match event {
+        moo::IpcEvent::TimelineViewUpdated(view) => {
+            tracing::info!(
+                symbol = %moo::api::helpers::format_symbol(&view.symbol),
+                point_count = view.items.len(),
+                "TIMELINE_IPC_TRACE stage=IPC_SEND"
+            );
+        }
+        moo::IpcEvent::TimelineSnapshotUpdated(snapshot)
+        | moo::IpcEvent::TimelineReplacement(snapshot) => {
+            tracing::info!(
+                target: "timeline_evidence",
+                symbol = %moo::api::helpers::format_symbol(&snapshot.symbol),
+                point_count = snapshot.points.len(),
+                status = ?snapshot.status,
+                "TIMELINE_IPC_SEND_SNAPSHOT"
+            );
+        }
+        moo::IpcEvent::TimelineStatus(status) => {
+            tracing::info!(
+                target: "timeline_evidence",
+                symbol = %moo::api::helpers::format_symbol(&status.symbol),
+                status = ?status.status,
+                "TIMELINE_IPC_SEND_STATUS"
+            );
+        }
+        _ => {}
     }
 }

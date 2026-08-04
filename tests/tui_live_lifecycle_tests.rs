@@ -118,7 +118,7 @@ async fn live_session_reconnects_and_reensures_visible_basic_quote_leases() {
     let (mut first, _) = listener.accept().await.expect("first accept");
     assert!(matches!(
         read_request(&mut first).await,
-        IpcRequest::SubscribeEvents { .. }
+        IpcRequest::SubscribeEventsWithCapabilities { .. }
     ));
     write_message(
         &mut first,
@@ -170,7 +170,7 @@ async fn live_session_reconnects_and_reensures_visible_basic_quote_leases() {
     let (mut second, _) = listener.accept().await.expect("second accept");
     assert!(matches!(
         read_request(&mut second).await,
-        IpcRequest::SubscribeEvents { .. }
+        IpcRequest::SubscribeEventsWithCapabilities { .. }
     ));
     write_message(
         &mut second,
@@ -239,7 +239,7 @@ async fn live_session_ensures_each_visible_symbol_once_per_connection() {
     let (mut stream, _) = listener.accept().await.expect("accept");
     assert!(matches!(
         read_request(&mut stream).await,
-        IpcRequest::SubscribeEvents { .. }
+        IpcRequest::SubscribeEventsWithCapabilities { .. }
     ));
     write_message(
         &mut stream,
@@ -310,7 +310,7 @@ async fn live_session_ensures_each_visible_symbol_once_per_connection() {
 fn live_request_builders_do_not_use_snapshot_or_release_schema() {
     assert!(matches!(
         build_subscribe_events_request(),
-        IpcRequest::SubscribeEvents { .. }
+        IpcRequest::SubscribeEventsWithCapabilities { .. }
     ));
     match build_ensure_basic_quote_request(us_aapl(), 0) {
         IpcRequest::EnsureSymbolFeeds { symbol, feeds, .. } => {

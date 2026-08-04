@@ -113,9 +113,10 @@ pub use product::{
     SessionConsistency, SnapshotKind, SourceConfidence, TimestampConfidence, Validity,
 };
 pub use product_bootstrap::{
-    ProductBootstrapError, ProductBootstrapMetadata, ProductBundleEntry, ProductCapability,
-    ProductDeliveryMode, ProductInterest, ProductInterestMetrics, ProductInterestRegistry,
-    ProductInterestWrite, ProductManifest, ProductManifestEntry, SnapshotBundle,
+    IpcEventCapability, ProductBootstrapError, ProductBootstrapMetadata, ProductBundleEntry,
+    ProductCapability, ProductDeliveryMode, ProductInterest, ProductInterestMetrics,
+    ProductInterestRegistry, ProductInterestWrite, ProductManifest, ProductManifestEntry,
+    SnapshotBundle,
 };
 pub use product_cache::{
     CanonicalProductCache, CanonicalProductCacheMetrics, ProductCacheScope, ProductCacheWrite,

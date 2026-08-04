@@ -98,3 +98,15 @@ unit = "kilobytes"
 samples = 5
 threshold = { statistic = "maximum", maximum = 131072, relative_regression = 0.25 }
 correctness = "same benchmark workload and release profile"
+
+[[benchmarks]]
+name = "ipc_event_budget"
+metric = "IpcEventBudget"
+owner = "IPC protocol/event forwarder"
+hot_path = "daemon->client event encode/decode plus TimelineByKey suppression"
+harness = "examples/ipc_event_budget.rs"
+mode = "offline_deterministic"
+unit = "events_per_second"
+samples = 1600
+threshold = { statistic = "p95_decode_ns", maximum = 50000 }
+correctness = "decoded event equals input; duplicate_ratio_gov == 0.5 for the by_key suppression window"

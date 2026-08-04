@@ -5,7 +5,8 @@ use moo::{
     },
     BasicQuote, BasicQuotePolicyStats, CandleView, CandlesView, CustomGroupMutationResult,
     CustomGroupMutationStatus, CustomGroupSetResult, CustomGroupSymbolOp, DaemonStatus,
-    FeedDataStatus, GetSnapshotResult, GetSnapshotSource, IpcEvent, IpcMessage, IpcRequest,
+    FeedDataStatus, GetSnapshotResult, GetSnapshotSource, IpcEvent, IpcEventCapability,
+    IpcMessage, IpcRequest,
     IpcResponse, JsonIpcCodec, KlinePeriod, Market, MarketDataFeed, MarketDataView,
     OrderBookLevelView, OrderBookView, Security, SubType, SymbolDisplay, SymbolFeedStatus,
     SymbolView, TickerItemView, TickerView, TimelinePointView, TimelineView, WatchlistGroup,
@@ -734,6 +735,26 @@ fn subscribe_events_request_response_roundtrip() {
 
     let response = IpcMessage::Response(IpcResponse::EventsSubscribed {
         request_id: Some(42),
+    });
+    let encoded = codec.encode(&response).unwrap();
+    let decoded: IpcMessage = codec.decode(&encoded).unwrap();
+    assert_eq!(decoded, response);
+}
+
+#[test]
+fn subscribe_events_with_capabilities_request_response_roundtrip() {
+    let codec = JsonIpcCodec;
+    let request = IpcMessage::Request(IpcRequest::SubscribeEventsWithCapabilities {
+        request_id: Some(99),
+        event_capabilities: vec![IpcEventCapability::TimelineByKey],
+    });
+    let encoded = codec.encode(&request).unwrap();
+    let decoded: IpcMessage = codec.decode(&encoded).unwrap();
+    assert_eq!(decoded, request);
+
+    let response = IpcMessage::Response(IpcResponse::EventsSubscribedWithCapabilities {
+        request_id: Some(99),
+        accepted_capabilities: vec![IpcEventCapability::TimelineByKey],
     });
     let encoded = codec.encode(&response).unwrap();
     let decoded: IpcMessage = codec.decode(&encoded).unwrap();

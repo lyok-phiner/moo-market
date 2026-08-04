@@ -63,9 +63,9 @@ pub use moo_daemon_models::{
     StartupFeedFailureKind, StartupFeedStatus, TickerPolicyStats, TimelinePolicyStats,
 };
 pub use moo_domain::{
-    ProductBootstrapError, ProductBundleEntry, ProductCapability, ProductEnvelope, ProductId,
-    ProductKind, ProductLayer, ProductManifest, ProductManifestEntry, ProductQuality,
-    ProductSnapshot, ProductState, ResourceRevision, SnapshotBundle, SnapshotKind,
+    IpcEventCapability, ProductBootstrapError, ProductBundleEntry, ProductCapability,
+    ProductEnvelope, ProductId, ProductKind, ProductLayer, ProductManifest, ProductManifestEntry,
+    ProductQuality, ProductSnapshot, ProductState, ResourceRevision, SnapshotBundle, SnapshotKind,
 };
 
 impl From<moo_config_foundation::ConfigError> for MooError {

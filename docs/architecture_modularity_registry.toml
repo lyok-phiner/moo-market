@@ -158,7 +158,7 @@ path = "src/ipc/message.rs"
 owner = "IPC contract maintainers"
 responsibility = "IPC request/response/event contract facade"
 baseline_lines = 428
-cap_lines = 500
+cap_lines = 510
 risk = "high: wire-compatible IPC schema"
 disposition = "governed oversized module; preserve protocol compatibility"
 

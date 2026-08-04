@@ -118,6 +118,19 @@ pub async fn handle_request(
             )
             .await
         }
+        IpcRequest::SubscribeEventsWithCapabilities {
+            request_id,
+            event_capabilities,
+        } => {
+            send_response(
+                outbound,
+                IpcMessage::Response(IpcResponse::EventsSubscribedWithCapabilities {
+                    request_id,
+                    accepted_capabilities: event_capabilities,
+                }),
+            )
+            .await
+        }
         IpcRequest::GetUsIndustryMovers { request_id } => {
             handle_get_us_industry_movers(outbound, industry, request_id).await
         }

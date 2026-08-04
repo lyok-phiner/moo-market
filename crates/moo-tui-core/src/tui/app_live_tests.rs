@@ -57,7 +57,7 @@ fn symbol_view(price: &str, update_time: &str) -> SymbolView {
 #[test]
 fn tui_subscribes_to_visible_watchlist_symbols() {
     match build_subscribe_events_request() {
-        moo::IpcRequest::SubscribeEvents { .. } => {}
+        moo::IpcRequest::SubscribeEventsWithCapabilities { .. } => {}
         other => panic!("unexpected request: {other:?}"),
     }
     match build_ensure_basic_quote_request(us_aapl(), 0) {

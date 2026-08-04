@@ -9,9 +9,9 @@ const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[
     ("crates/moo-tui-core/src/tui/app_actions.rs", 492),
     ("crates/moo-tui-core/src/tui/model_types.rs", 440),
     ("crates/moo-tui-core/src/tui/render.rs", 657),
-    // IPC wire facade cap is governed at 500 in the modularity registry;
+    // IPC wire facade cap is governed at 510 in the modularity registry;
     // additive, capability-gated Product pilot envelopes remain owned here.
-    ("src/ipc/message.rs", 500),
+    ("src/ipc/message.rs", 510),
     (
         "crates/moo-daemon-core/src/daemon/service_watchlist.rs",
         600,

@@ -210,9 +210,14 @@ pub enum IpcRequest {
         capabilities: Vec<crate::ProductCapability>,
         after_sequence: Option<u64>,
     },
+    SubscribeEventsWithCapabilities {
+        request_id: Option<u64>,
+        event_capabilities: Vec<crate::IpcEventCapability>,
+    },
 }
 const _IPC_REQUEST_VARIANT_NAMES: &[&str] = &[
     "SubscribeEvents",
+    "SubscribeEventsWithCapabilities",
     "AddSymbolsToCustomGroup",
     "RemoveSymbolsFromCustomGroup",
     "ListCustomGroups",
@@ -256,6 +261,10 @@ pub enum IpcResponse {
     },
     EventsSubscribed {
         request_id: Option<u64>,
+    },
+    EventsSubscribedWithCapabilities {
+        request_id: Option<u64>,
+        accepted_capabilities: Vec<crate::IpcEventCapability>,
     },
     GetSnapshotResult {
         request_id: Option<u64>,
