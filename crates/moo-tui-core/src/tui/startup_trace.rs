@@ -72,7 +72,7 @@ pub fn startup_begin() {
 }
 
 /// Emit a structured startup event with the correlation fields.
-pub(crate) fn emit(
+pub fn emit(
     event: &'static str,
     session_generation: Option<u64>,
     symbol: Option<&Security>,
@@ -95,6 +95,18 @@ pub(crate) fn emit(
 
 static CHART_FIRST_RENDER_EMITTED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
+static FIRST_USEFUL_RENDER_EMITTED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// One-shot `first_useful_render`: the first draw of a loaded watchlist.
+pub(crate) fn emit_first_useful_render() {
+    if !enabled()
+        || FIRST_USEFUL_RENDER_EMITTED.swap(true, std::sync::atomic::Ordering::Relaxed)
+    {
+        return;
+    }
+    emit("first_useful_render", None, None, None);
+}
 
 /// One-shot `chart_first_render`: emitted the first time a draw shows the
 /// selected symbol's intraday chart with a ready snapshot.

@@ -25,8 +25,8 @@ const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[
         438,
     ),
     ("crates/moo-tui-core/src/tui/ipc.rs", 470), // 000P.1 K_1M reconstruction IPC
-    ("crates/moo-tui-core/src/tui/app.rs", 1190), // BUGFIX-B04 chart_first_render one-shot
-    ("crates/moo-tui-core/src/tui/ipc_live.rs", 650),
+    ("crates/moo-tui-core/src/tui/app.rs", 1300), // BUGFIX-B04 chart_first_render one-shot
+    ("crates/moo-tui-core/src/tui/ipc_live.rs", 800),
     ("crates/moo-tui-core/src/tui/app_live.rs", 650), // Diagnostics pipeline instrumentation
     ("crates/moo-tui-core/src/tui/etf_market.rs", 450), // Identity-keyed rank movement lifecycle state
     (

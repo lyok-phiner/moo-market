@@ -113,10 +113,9 @@ impl App {
 
                 self.clamp_selection_to_rows();
                 self.restart_live_updates_for_current_model();
-                // Fetch cached BasicQuote views for core symbols so the panel
-                // populates immediately without waiting for the next market push.
-                self.refresh_core_quotes();
-                // Initialize the RS pipeline to compute chart data
+                // BUGFIX-B05: core-symbol quote refresh and RS1M historical
+                // hydration moved to the background startup worker; the main
+                // thread must not block the first render on synchronous IPC.
                 self.init_rs_pipeline();
             }
             Err(message) => {

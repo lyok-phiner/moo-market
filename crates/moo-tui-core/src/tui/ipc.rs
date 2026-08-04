@@ -185,15 +185,17 @@ impl TuiIpcClient {
         quote_securities: Vec<Security>,
         core_securities: Vec<Security>,
         timeline_symbols: Option<Vec<Security>>,
+        priority_symbol: Option<Security>,
     ) -> TuiLiveUpdates {
         let diag_path = std::env::var("MOO_BENCHMARK_DIAGNOSTIC_PATH").unwrap_or_default();
-        ipc_live::start_live_watchlist_updates_with_timeline_and_independent(
+        ipc_live::start_live_plan(
             self.socket_path.clone(),
             self.codec,
             session_generation,
             quote_securities,
             core_securities,
-            timeline_symbols,
+            timeline_symbols.unwrap_or_default(),
+            priority_symbol,
             diag_path,
         )
     }

@@ -110,3 +110,15 @@ unit = "events_per_second"
 samples = 1600
 threshold = { statistic = "p95_decode_ns", maximum = 50000 }
 correctness = "decoded event equals input; duplicate_ratio_gov == 0.5 for the by_key suppression window"
+
+[[benchmarks]]
+name = "startup_progressive"
+metric = "StartupProgressive"
+owner = "TUI startup state machine"
+hot_path = "progressive rendering milestones: shell -> watchlist -> selected quote -> selected chart -> background hydration"
+harness = "MOO_TUI_STARTUP_TRACE=1 startup milestone instrumentation"
+mode = "environment_observational"
+unit = "milliseconds"
+samples = 50
+threshold = { statistic = "report_only", maximum = 0 }
+correctness = "milestones emitted in monotonic order with correlated startup_id; warm-cache runs meet shell<=250ms and selected chart<=2000ms"

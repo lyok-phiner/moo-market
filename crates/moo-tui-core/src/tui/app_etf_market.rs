@@ -2,32 +2,14 @@
 //!
 //! Membership is independent of the active CUSTOM watchlist. Cached reads do
 //! not subscribe, call OpenD, or alter daemon/TUI lifecycle ownership.
+//!
+//! BUGFIX-B05 clean break: cached-quote hydration for ETF members moved to
+//! the background startup worker (`StartupEvent::EtfCachedQuotes`); the
+//! main-thread synchronous path was deleted.
 
 use super::App;
 
 impl App {
-    /// Hydrate independent ETF members from cached daemon SymbolViews once
-    /// after membership loads. Missing cache data remains explicit/empty.
-    pub(super) fn hydrate_etf_cached_quotes(&mut self) {
-        let members = self.etf_market.members.clone();
-        for security in members {
-            match self.client.load_cached_symbol_view(security.clone()) {
-                Ok(view) => {
-                    let available = view.quote.is_some();
-                    self.etf_market.apply_cached_quote(&view);
-                    tracing::info!(
-                        symbol = %moo::api::helpers::format_symbol(&security),
-                        cache_source = "legacy_symbol_view",
-                        quote_available = available,
-                        "ETF_BENCHMARK_DIAG stage=cached_quote_hydrated"
-                    );
-                }
-                Err(error) => tracing::warn!(
-                    symbol = %moo::api::helpers::format_symbol(&security),
-                    error = %error,
-                    "ETF_BENCHMARK_DIAG stage=cached_quote_unavailable"
-                ),
-            }
-        }
-    }
+    // Background hydration applies ETF quotes via `EtfCachedQuotes`; no
+    // synchronous IPC is performed on the main thread during startup.
 }

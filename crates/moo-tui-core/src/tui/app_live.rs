@@ -19,6 +19,8 @@ impl App {
             .unwrap_or_default();
         quote_securities.retain(|security| self.active_custom_group_members.contains(security));
         let timeline_symbols = quote_securities.clone();
+        // BUGFIX-B05: the selected row's interest is registered first.
+        let priority_symbol = self.current_detail().map(|detail| detail.security.clone());
         // BasicQuote transport may include independent feature symbols. Their
         // events are routed to feature-owned state and cannot create Watchlist rows.
         self.live_updates = Some(self.client.start_live_quote_updates(
@@ -26,6 +28,7 @@ impl App {
             quote_securities,
             self.core_symbols.clone(),
             Some(timeline_symbols),
+            priority_symbol,
         ));
     }
 
@@ -182,6 +185,12 @@ impl App {
                     .total_symbol_updates
                     == 0
                 {
+                    crate::tui::startup_trace::emit(
+                        "selected_quote_ready",
+                        Some(self.live_session_generation),
+                        Some(&view.symbol),
+                        None,
+                    );
                     moo::performance::record(
                         moo::performance::Metric::FirstLiveQuote,
                         self.process_started_at.elapsed(),

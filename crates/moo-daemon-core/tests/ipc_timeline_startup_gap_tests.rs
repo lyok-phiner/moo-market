@@ -711,3 +711,40 @@ async fn chart_appears_after_slow_daemon_response() {
     );
     drop(writer);
 }
+
+// ─── BUGFIX-B05: canonical startup path (no separate cold/warm impl) ───────
+
+/// Cold cache: the canonical `ensure_symbol_feeds_for` path loads the
+/// baseline and delivers the snapshot (one path, cache-miss branch).
+#[tokio::test]
+async fn cold_cache_uses_canonical_path() {
+    let service = service();
+    let mut rx = service.subscribe_events().await;
+    ensure_timeline_lease(&service, "AAPL").await;
+    let envelope = wait_for_bykey_snapshot(&mut rx, "AAPL", Duration::from_secs(3))
+        .await
+        .expect("cold cache must deliver through the canonical path");
+    assert!(envelope.snapshot.points.len() >= 3);
+}
+
+/// Warm cache: the SAME `ensure_symbol_feeds_for` path re-delivers the cached
+/// snapshot (cache-hit branch) — there is no second startup implementation.
+#[tokio::test]
+async fn warm_cache_uses_canonical_path() {
+    let service = service();
+    {
+        let mut rx = service.subscribe_events().await;
+        ensure_timeline_lease(&service, "AAPL").await;
+        assert!(
+            wait_for_bykey_snapshot(&mut rx, "AAPL", Duration::from_secs(3))
+                .await
+                .is_some()
+        );
+    }
+    let mut rx = service.subscribe_events().await;
+    ensure_timeline_lease(&service, "AAPL").await;
+    let envelope = wait_for_bykey_snapshot(&mut rx, "AAPL", Duration::from_secs(3))
+        .await
+        .expect("warm cache must deliver through the canonical path");
+    assert!(envelope.snapshot.points.len() >= 3);
+}

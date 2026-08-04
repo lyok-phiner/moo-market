@@ -25,6 +25,9 @@ struct LiveSubscriptionPlan {
     watchlist: Vec<Security>,
     independent: Vec<Security>,
     timeline: Vec<Security>,
+    /// Selected-symbol-first (BUGFIX-B05): the selected row's quote/timeline
+    /// interest is registered before the rest of the watchlist.
+    priority: Option<Security>,
 }
 
 #[allow(clippy::large_enum_variant)]
@@ -109,6 +112,31 @@ pub fn start_live_watchlist_updates_with_timeline_and_independent(
     timeline_symbols: Option<Vec<Security>>,
     diag_path: String,
 ) -> TuiLiveUpdates {
+    start_live_plan(
+        socket_path,
+        codec,
+        session_generation,
+        quote_securities,
+        independent_securities,
+        timeline_symbols.unwrap_or_default(),
+        None,
+        diag_path,
+    )
+}
+
+/// Selected-symbol-first variant (BUGFIX-B05): `priority` registers its
+/// quote/timeline interest before every other symbol.
+#[allow(clippy::too_many_arguments)]
+pub fn start_live_plan(
+    socket_path: String,
+    codec: JsonIpcCodec,
+    session_generation: u64,
+    quote_securities: Vec<Security>,
+    independent_securities: Vec<Security>,
+    timeline_symbols: Vec<Security>,
+    priority: Option<Security>,
+    diag_path: String,
+) -> TuiLiveUpdates {
     let (tx, rx) = mpsc::channel();
     let stop = Arc::new(AtomicBool::new(false));
     let thread_stop = Arc::clone(&stop);
@@ -132,7 +160,8 @@ pub fn start_live_watchlist_updates_with_timeline_and_independent(
                 LiveSubscriptionPlan {
                     watchlist: quote_securities,
                     independent: independent_securities,
-                    timeline: timeline_symbols.unwrap_or_default(),
+                    timeline: timeline_symbols,
+                    priority,
                 },
                 session_generation,
                 diag_path,
@@ -174,6 +203,12 @@ async fn live_watchlist_reconnect_loop(
         {
             Ok(()) if stop.load(Ordering::Relaxed) => return,
             Ok(()) => {
+                tracing::warn!(
+                    target: "watchlist_source_trace",
+                    stage = "live_loop_exited",
+                    reason = "session_ended",
+                    "WATCHLIST_SUBSCRIPTION_REQUEST"
+                );
                 if tx
                     .send(TuiLiveUpdate::Reconnecting(
                         "live IPC session ended; reconnecting".to_string(),
@@ -184,6 +219,12 @@ async fn live_watchlist_reconnect_loop(
                 }
             }
             Err(err) => {
+                tracing::warn!(
+                    target: "watchlist_source_trace",
+                    stage = "live_loop_exited",
+                    reason = %err,
+                    "WATCHLIST_SUBSCRIPTION_REQUEST"
+                );
                 if stop.load(Ordering::Relaxed) {
                     return;
                 }
@@ -235,6 +276,10 @@ async fn live_watchlist_update_loop(
             request_securities.push(security);
         }
     }
+    // BUGFIX-B05 selected-symbol-first: the selected row's quote + timeline
+    // interest is registered before every other symbol so its chart is not
+    // blocked by the rest of the watchlist handshake.
+    prioritize_selected(&mut request_securities, plan.priority.as_ref());
     tracing::info!(
         target: "watchlist_source_trace",
         stage = "subscription_intent",
@@ -249,6 +294,16 @@ async fn live_watchlist_update_loop(
     for (index, security) in request_securities.iter().cloned().enumerate() {
         if stop.load(Ordering::Relaxed) {
             return Ok(());
+        }
+        // BUGFIX-B05 milestone: the selected symbol's quote interest is
+        // registered first (index 0 is the priority symbol when set).
+        if plan.priority.as_ref() == Some(&security) {
+            crate::tui::startup_trace::emit(
+                "selected_quote_interest_ready",
+                Some(session_generation),
+                Some(&security),
+                None,
+            );
         }
         tracing::info!(
             target: "watchlist_source_trace",
@@ -275,7 +330,11 @@ async fn live_watchlist_update_loop(
         }
         if plan.timeline.iter().any(|timeline| timeline == &security) {
             crate::tui::startup_trace::emit(
-                "timeline_interest_requested",
+                if plan.priority.as_ref() == Some(&security) {
+                    "selected_timeline_interest_ready"
+                } else {
+                    "timeline_interest_requested"
+                },
                 Some(session_generation),
                 Some(&security),
                 None,
@@ -299,11 +358,13 @@ async fn live_watchlist_update_loop(
     }
     let _ = tx.send(TuiLiveUpdate::Connected);
 
-    // Drop the writer half: all subscription requests are complete.
-    // This removes EPOLLOUT from the epoll interest set, preventing
-    // spurious wakeups when the socket is write-ready but no writes
-    // are needed.
-    drop(writer);
+    // Keep the write half alive for the whole session: dropping it issues
+    // shutdown(SHUT_WR), which EOFs the daemon's reader and closes the
+    // session ~1s later, forcing the live loop to reconnect and re-run the
+    // entire subscription handshake (BUGFIX-B05 root cause of slow first
+    // quote).  The tokio reactor only registers EPOLLOUT while a write is
+    // pending, so an idle writer does not spin.
+    let _idle_writer = writer;
 
     while !stop.load(Ordering::Relaxed) {
         match tokio::time::timeout(
@@ -674,5 +735,41 @@ mod tests {
             buffered.as_slice(),
             [IpcEvent::Heartbeat { unix_ms: 42 }]
         ));
+    }
+}
+
+/// BUGFIX-B05: reorder the handshake list so the selected symbol is first.
+fn prioritize_selected(request_securities: &mut Vec<Security>, priority: Option<&Security>) {
+    if let Some(priority) = priority {
+        if let Some(index) = request_securities.iter().position(|s| s == priority) {
+            let selected = request_securities.remove(index);
+            request_securities.insert(0, selected);
+        }
+    }
+}
+
+#[cfg(test)]
+mod priority_tests {
+    use super::*;
+    use moo::Market;
+
+    #[test]
+    fn selected_symbol_load_is_prioritized() {
+        let mut list = vec![
+            Security::new(Market::Us, "HOOD"),
+            Security::new(Market::Us, "GTLB"),
+            Security::new(Market::Us, "ORCL"),
+        ];
+        let selected = Security::new(Market::Us, "GTLB");
+        prioritize_selected(&mut list, Some(&selected));
+        assert_eq!(list[0], selected, "selected symbol must be registered first");
+        assert_eq!(list.len(), 3);
+    }
+
+    #[test]
+    fn priority_not_in_list_is_noop() {
+        let mut list = vec![Security::new(Market::Us, "HOOD")];
+        prioritize_selected(&mut list, Some(&Security::new(Market::Us, "MISSING")));
+        assert_eq!(list.len(), 1);
     }
 }

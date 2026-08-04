@@ -2,6 +2,7 @@ use std::time::Instant;
 
 use super::{
     app_live::test_support::apply_live_update_for_test, app_test_fixtures::membership_result, App,
+    ScreenState,
 };
 use crate::tui::{
     input::Action,
@@ -617,4 +618,150 @@ fn core_quote_new_symbol_starts_pending() {
         spy_quote.last_price.is_none(),
         "new core symbol starts pending"
     );
+}
+
+// ─── BUGFIX-B05 progressive rendering invariants ───────────────────────────
+
+use crate::tui::startup::{StartupEvent, StartupWorker};
+
+/// The watchlist becomes usable (Loaded) from the membership event alone;
+/// background hydration events (core quotes, ETF quotes, RS candles) are not
+/// required for the first useful render.
+#[test]
+fn watchlist_renders_before_background_hydration() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    assert!(
+        matches!(app.state(), ScreenState::Loaded { .. }),
+        "watchlist must be Loaded from membership alone"
+    );
+    let rows = app.current_model().map(|m| m.rows.len()).unwrap_or(0);
+    assert_eq!(rows, 1, "watchlist rows present without background hydration");
+}
+
+/// The first useful render does not wait for ETF membership or RS candles:
+/// applying membership alone reaches Loaded; ETF/RS events arrive later and
+/// only add secondary state.
+#[test]
+fn first_useful_render_does_not_wait_for_etf_or_rs() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    // No ETF membership, no RS candles have been applied, yet the model is
+    // Loaded and renderable.
+    assert!(matches!(app.state(), ScreenState::Loaded { .. }));
+    assert!(app.etf_market.members.is_empty());
+}
+
+/// Old-session live results are rejected: after restarting the live session
+/// (generation N), an update tagged with an earlier generation is dropped.
+#[test]
+fn old_session_result_is_rejected() {
+    // The store is generation-aware: a snapshot from an older session
+    // (lower generation) cannot overwrite a newer session's state.
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    app.data_store.dispatch(crate::tui::data::TuiDataEvent::IpcConnected {
+        client_generation: 7,
+    });
+    let symbol = us_aapl();
+    let key = moo::TimelineDatasetKey {
+        symbol: symbol.clone(),
+        requested_trading_date: "2026-07-28".into(),
+        interval: moo::TimelineInterval::OneMinute,
+        session_scope: moo::TimelineSessionScope::Regular,
+    };
+    let newer = crate::tui::data::TimelineSnapshotInput {
+        key: key.clone(),
+        symbol: symbol.clone(),
+        display_name: "AAPL".into(),
+        trading_date: "2026-07-28".into(),
+        timezone: "America/New_York".into(),
+        session_open: "09:30:00".into(),
+        session_close: "16:00:00".into(),
+        session_minutes: 390,
+        previous_close: None,
+        points: vec![crate::tui::data::TimelinePointInput {
+            timestamp: "2026-07-28 09:31:00".into(),
+            price: 101.0,
+            average_price: None,
+            volume: Some(1),
+            turnover: None,
+        }],
+        status: crate::tui::data::TimelineStatusInput::Ready,
+        generation: 7,
+        revision: 2,
+    };
+    assert!(app.data_store.dispatch(
+        crate::tui::data::TuiDataEvent::TimelineKeySnapshot(
+            crate::tui::data::TimelineKeySnapshotInput {
+                key: key.clone(),
+                snapshot: newer.clone(),
+            }
+        )
+    ));
+    // An older-session (generation 6, revision 1) result is rejected.
+    let stale = crate::tui::data::TimelineSnapshotInput {
+        key: key.clone(),
+        symbol,
+        display_name: "AAPL".into(),
+        trading_date: "2026-07-28".into(),
+        timezone: "America/New_York".into(),
+        session_open: "09:30:00".into(),
+        session_close: "16:00:00".into(),
+        session_minutes: 390,
+        previous_close: None,
+        points: Vec::new(),
+        status: crate::tui::data::TimelineStatusInput::ReadyEmpty,
+        generation: 6,
+        revision: 1,
+    };
+    assert!(!app.data_store.dispatch(
+        crate::tui::data::TuiDataEvent::TimelineKeySnapshot(
+            crate::tui::data::TimelineKeySnapshotInput {
+                key,
+                snapshot: stale,
+            }
+        )
+    ));
+}
+
+/// Background hydration is bounded: the startup worker posts exactly one
+/// Membership event followed by a terminal Complete, never an unbounded
+/// stream.
+#[test]
+fn background_hydration_is_bounded() {
+    let client = TuiIpcClient::new("/tmp/test.sock");
+    let worker = StartupWorker::start(1, client, None, std::time::Duration::from_secs(1));
+    let mut saw_membership = false;
+    let mut saw_complete = false;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    while std::time::Instant::now() < deadline {
+        match worker.try_recv() {
+            Ok(StartupEvent::Membership(_)) => saw_membership = true,
+            Ok(StartupEvent::Complete) => {
+                saw_complete = true;
+                break;
+            }
+            Ok(_) => {}
+            Err(std::sync::mpsc::TryRecvError::Empty) => std::thread::sleep(
+                std::time::Duration::from_millis(10),
+            ),
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => break,
+        }
+    }
+    assert!(saw_membership, "worker must emit membership first");
+    assert!(saw_complete, "worker must terminate with Complete (bounded)");
+}
+
+/// Startup state transitions are monotonic: once Loaded, membership never
+/// regresses to Loading unless a reload is explicitly requested.
+#[test]
+fn startup_state_transitions_are_monotonic() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    assert!(matches!(app.state(), ScreenState::Loading));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    assert!(matches!(app.state(), ScreenState::Loaded { .. }));
+    // Applying the same membership again stays Loaded (idempotent).
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    assert!(matches!(app.state(), ScreenState::Loaded { .. }));
 }

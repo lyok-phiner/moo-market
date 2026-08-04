@@ -203,6 +203,7 @@ fn diagnostics_exist_for_all_acceptance_conditions() {
         "src/app/runtime/pipeline.rs",
         "src/app/runtime/hydration.rs",
         "crates/moo-tui-core/src/tui/app.rs",
+        "crates/moo-tui-core/src/tui/startup.rs",
         "crates/moo-tui-core/src/tui/watchlist_charts/panel.rs",
     ];
     let all: String = files

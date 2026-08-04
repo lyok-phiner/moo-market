@@ -49,6 +49,7 @@ impl App {
             first_frame_recorded: false,
             startup_generation: 0,
             startup_worker: None,
+            initial_load_started: false,
             startup_retry_attempt: 0,
             startup_retry_at: None,
             manual_add_input: None,

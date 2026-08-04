@@ -178,6 +178,33 @@ fn hot_path_registry_covers_required_owners_and_review_dimensions() {
 }
 
 #[test]
+fn startup_progressive_benchmark_is_registered_and_governed() {
+    let registry = registry();
+    let entry = registry["benchmarks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["name"].as_str() == Some("startup_progressive"))
+        .expect("startup_progressive must be registered");
+    assert_eq!(entry["metric"].as_str(), Some("StartupProgressive"));
+    assert_eq!(entry["mode"].as_str(), Some("environment_observational"));
+
+    let governance =
+        fs::read_to_string(root().join("tests/startup_progressive_rendering_tests.rs")).unwrap();
+    for marker in [
+        "no_legacy_startup_path_remains",
+        "single_canonical_startup_path",
+        "selected_symbol_first_and_stages_measured",
+        "independent_startup_requests_run_in_parallel",
+    ] {
+        assert!(
+            governance.contains(marker),
+            "startup governance missing {marker}"
+        );
+    }
+}
+
+#[test]
 fn ipc_event_budget_registry_and_harness_are_governed() {
     let registry = registry();
     let entry = registry["benchmarks"]

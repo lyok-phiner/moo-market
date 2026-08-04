@@ -222,6 +222,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             return Ok(());
         }
         println!("Launching TUI...");
+        moo_tui_core::tui::startup_trace::emit("daemon_ready", None, None, None);
     }
     if std::env::var_os("MOO_STARTUP_TIMING").is_some() {
         eprintln!(

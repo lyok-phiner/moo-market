@@ -227,6 +227,7 @@ pub struct App {
     first_frame_recorded: bool,
     startup_generation: u64,
     startup_worker: Option<StartupWorker>,
+    initial_load_started: bool,
     startup_retry_attempt: u32,
     startup_retry_at: Option<Instant>,
     manual_add_input: Option<String>,
@@ -336,7 +337,12 @@ fn convert_candles(
 impl App {
     /// One-shot: emit `chart_first_render` once the selected symbol's
     /// timeline chart has a ready snapshot with points on screen.
-    fn emit_chart_first_render_if_ready(&mut self) {
+    pub fn emit_chart_first_render_if_ready(&mut self) {
+        // BUGFIX-B05: first useful render = the first draw of a loaded
+        // watchlist (ScreenState::Loaded), emitted once.
+        if matches!(self.state, ScreenState::Loaded { .. }) {
+            crate::tui::startup_trace::emit_first_useful_render();
+        }
         crate::tui::startup_trace::emit_chart_first_render(&self.data_store);
     }
 
@@ -415,61 +421,40 @@ impl App {
         self.rs_runtime.process_normalized_event(&event);
     }
 
-    /// Reconstruct the RS1m curve from current-session historical K_1M minute
-    /// data (the same authoritative source that populates the price chart) so
-    /// the curve is available at any time of day — after market close, after a
-    /// TUI restart, reload, or reconnect — without waiting for a new live tick.
-    fn hydrate_rs_from_history(&mut self) {
+    /// Apply fetched current-session K_1M history to the RS pipeline
+    /// (BUGFIX-B05).  The candle fetch itself runs on the background startup
+    /// worker; this main-thread apply phase only converts and hydrates.
+    fn apply_rs_hydration(
+        &mut self,
+        fetched: Vec<(moo::Security, Vec<moo::CandleView>)>,
+    ) -> bool {
         if !self.rs_runtime.is_session_active() {
-            return;
+            return false;
         }
         let Some(mut session_id) = self.rs_runtime.session_id() else {
-            return;
+            return false;
         };
         let securities: Vec<moo::Security> = self
             .current_model()
             .map(|model| model.rows.iter().map(|row| row.security.clone()).collect())
             .unwrap_or_default();
         let benchmark = moo::Security::new(moo::Market::Us, "QQQ");
-
-        let mut all: Vec<moo::Security> = securities.clone();
-        all.push(benchmark.clone());
-        all.sort_by(|a, b| {
-            moo::api::helpers::format_symbol(a).cmp(&moo::api::helpers::format_symbol(b))
-        });
-        all.dedup();
-
-        // One current-session K_1M fetch per symbol; benchmark fetched once.
-        let mut candles_by_symbol: std::collections::HashMap<moo::Security, Vec<moo::CandleView>> =
-            std::collections::HashMap::new();
-        let mut anchor_date: Option<chrono::NaiveDate> = None;
-        for security in all {
-            let Ok(candles) = self
-                .client
-                .get_candles_view(&security, moo::KlinePeriod::Min1, 390)
-            else {
-                rs_trace::trace(
-                    "hydrate_fetch_failed",
-                    &[("security", moo::api::helpers::format_symbol(&security))],
-                );
-                continue;
-            };
-            if let (None, Some(first)) = (
-                anchor_date,
-                candles.items.first().and_then(|c| {
-                    chrono::NaiveDate::parse_from_str(&c.time[..10.min(c.time.len())], "%Y-%m-%d")
-                        .ok()
-                }),
-            ) {
-                anchor_date = Some(first);
-            }
-            candles_by_symbol.insert(security, candles.items);
-        }
+        let candles_by_symbol: std::collections::HashMap<moo::Security, Vec<moo::CandleView>> =
+            fetched.into_iter().collect();
 
         // 000P.4: the market data date is authoritative. If the daemon serves
         // candles for a trading day different from the system-clock session
         // (clock skew / frozen test server), re-anchor the RS session to the
         // data date so the cross-session filter accepts the bars.
+        let anchor_date = candles_by_symbol
+            .values()
+            .filter_map(|candles| {
+                candles.iter().find_map(|candle| {
+                    chrono::NaiveDate::parse_from_str(&candle.time[..10.min(candle.time.len())], "%Y-%m-%d")
+                        .ok()
+                })
+            })
+            .min();
         if let Some(anchor) = anchor_date {
             let current_date = chrono::NaiveDate::from_ymd_opt(
                 session_id.market_date.year,
@@ -521,6 +506,7 @@ impl App {
             })
             .unwrap_or_default();
 
+        let mut applied = false;
         for security in &securities {
             let Ok(tracked) =
                 moo_domain::Symbol::parse_qualified(moo::api::helpers::format_symbol(security))
@@ -561,6 +547,7 @@ impl App {
                 &tracked_bars,
                 &benchmark_bars,
             );
+            applied |= computed > 0;
             rs_trace::trace(
                 "hydrate_reconstructed",
                 &[
@@ -570,6 +557,15 @@ impl App {
             );
         }
         self.rs_chain_probe("hydration_completed");
+        if applied {
+            crate::tui::startup_trace::emit(
+                "background_hydration_complete",
+                Some(self.live_session_generation),
+                None,
+                None,
+            );
+        }
+        applied
     }
 
     /// Emit a consolidated RS1m chain-probe record (MOO_RS_TRACE=1) covering
@@ -687,9 +683,9 @@ impl App {
         if !self.rs_benchmark_missing.is_empty() {
             tracing::warn!(missing = ?self.rs_benchmark_missing, "RS1m: benchmark symbols not subscribed");
         }
-        // Historical current-session reconstruction: make the RS curve
-        // available at any time of day without waiting for a live tick.
-        self.hydrate_rs_from_history();
+        // BUGFIX-B05: historical K_1M hydration is fetched by the background
+        // startup worker and applied via apply_rs_hydration when it arrives;
+        // it must not block the first render with synchronous IPC.
     }
 
     /// Stop the RS pipeline and clear all session data.
@@ -780,6 +776,7 @@ impl App {
         }
     }
     pub fn load_initial(&mut self) {
+        self.initial_load_started = true;
         self.startup_generation = self.startup_generation.wrapping_add(1).max(1);
         self.state = ScreenState::Loading;
         if app_warm_bootstrap::try_warm_bootstrap(self) {
@@ -839,9 +836,11 @@ impl App {
                     } else {
                         self.startup_retry_attempt = 0;
                         self.startup_retry_at = None;
-                        self.refresh_membership(
-                            crate::tui::watchlist_membership::MembershipRefreshReason::Startup,
-                        );
+                        // BUGFIX-B05 clean break: the StartupWorker's
+                        // membership result is authoritative and fresh; the
+                        // duplicate refresh_membership(Startup) IPC round trip
+                        // is deleted (it competed with the live session for
+                        // daemon/OpenD and delayed the first quote/chart).
                     }
                 }
                 StartupEvent::Breadth(result) => {
@@ -854,14 +853,78 @@ impl App {
                             self.etf_market.members = members;
                             self.etf_market.update_rank_movements();
                             self.etf_market.error = None;
-                            self.hydrate_etf_cached_quotes();
+                            // BUGFIX-B05: cached quote hydration for ETF
+                            // members moved to the background worker
+                            // (EtfCachedQuotes); must not block the first
+                            // chart with synchronous IPC.
                         }
                         Err(error) => self.etf_market.error = Some(error),
                     }
                     self.etf_market.loading = false;
                     self.etf_market.update_rank_movements();
                 }
-                StartupEvent::Complete => self.startup_worker = None,
+                StartupEvent::EtfCachedQuotes(result) => {
+                    // Background hydration (BUGFIX-B05): apply ETF member
+                    // cached quotes without synchronous IPC on the main thread.
+                    match result {
+                        Ok(views) => {
+                            for (_, view) in views {
+                                self.etf_market.apply_cached_quote(&view);
+                            }
+                            changed = true;
+                        }
+                        Err(err) => {
+                            tracing::warn!(?err, "background ETF quote hydration failed");
+                        }
+                    }
+                }
+                StartupEvent::CoreQuotes(result) => {
+                    // Background hydration (BUGFIX-B05): apply cached core
+                    // symbol quotes when the worker fetch completes.
+                    match result {
+                        Ok(views) => {
+                            for (security, view) in views {
+                                tracing::info!(
+                                    target: "watchlist_source_trace",
+                                    stage = "background_core_quote",
+                                    symbol = %moo::api::helpers::format_symbol(&security),
+                                    "WATCHLIST_SOURCE_STAGE"
+                                );
+                                self.update_core_quote(&view);
+                            }
+                            changed = true;
+                        }
+                        Err(err) => {
+                            tracing::warn!(?err, "background core quote hydration failed");
+                        }
+                    }
+                }
+                StartupEvent::RsCandles(result) => {
+                    // Background hydration (BUGFIX-B05): feed the fetched
+                    // K_1M history into the RS pipeline on the main thread.
+                    match result {
+                        Ok(candles) => {
+                            if self.apply_rs_hydration(candles) {
+                                changed = true;
+                            }
+                        }
+                        Err(err) => {
+                            tracing::warn!(?err, "background RS hydration failed");
+                        }
+                    }
+                }
+                StartupEvent::Complete => {
+                    self.startup_worker = None;
+                    // BUGFIX-B05: the background startup worker finishing is
+                    // the authoritative background-hydration-complete signal
+                    // (core quotes, ETF quotes, RS candles all fetched).
+                    crate::tui::startup_trace::emit(
+                        "background_hydration_complete",
+                        Some(self.live_session_generation),
+                        None,
+                        None,
+                    );
+                }
             }
         }
         if startup_retry_due(
@@ -944,7 +1007,17 @@ impl App {
     }
 
     pub fn initialize_graphics(&self) {
-        let picker = ratatui_image::picker::Picker::from_query_stdio().ok();
+        // BUGFIX-B05: bound the terminal capability query.  The ratatui-image
+        // default query timeout is 2s per step; terminals that do not answer
+        // (script/pty, slow SSH, tmux without passthrough) would otherwise
+        // block the first frame for seconds.  A 120ms query only costs real
+        // Kitty/iTerm2 terminals a few ms of answer latency and falls back to
+        // the unicode renderer when unanswered.
+        let options = ratatui_image::picker::cap_parser::QueryStdioOptions {
+            timeout: std::time::Duration::from_millis(120),
+            ..Default::default()
+        };
+        let picker = ratatui_image::picker::Picker::from_query_stdio_with_options(options).ok();
         // RS1m chart: separate instance of the same pixel renderer type.
         let make_pixel =
             crate::tui::watchlist_charts::pixel_renderer::KittyPixelRenderer::from_picker;
@@ -991,7 +1064,12 @@ impl App {
             wait_kind = "synchronous_terminal_setup",
             "TUI first frame ready"
         );
-        self.load_initial();
+        // BUGFIX-B05: the membership worker is started before the health gate
+        // (main) so the daemon round trip overlaps terminal setup; only start
+        // it here when main did not already.
+        if !self.initial_load_started {
+            self.load_initial();
+        }
         let mut next_health_at: Option<Instant> = None;
         loop {
             loop_iterations += 1;

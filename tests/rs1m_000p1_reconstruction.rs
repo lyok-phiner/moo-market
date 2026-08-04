@@ -308,17 +308,26 @@ fn reload_and_reconnect_rehydrate_rs_curve() {
 
 #[test]
 fn price_visible_implies_rs_reconstruction_attempted() {
-    // The production TUI must attempt RS hydration from history on the load
-    // path (the same path that populates the price chart).
+    // BUGFIX-B05 clean break: the production TUI must attempt RS hydration
+    // from history on the canonical startup path.  The candle fetch moved to
+    // the background startup worker (`fetch_rs_candles` -> `RsCandles` event
+    // -> `apply_rs_hydration` on the main thread), so the first price chart
+    // is never blocked by synchronous history IPC.
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let app = std::fs::read_to_string(root.join("crates/moo-tui-core/src/tui/app.rs")).unwrap();
     assert!(
-        app.contains("hydrate_rs_from_history"),
-        "App must hydrate RS from history on load"
+        app.contains("apply_rs_hydration"),
+        "App must apply RS hydration on the canonical startup path"
     );
     assert!(
         app.contains("init_rs_pipeline"),
-        "hydration runs from the RS init path"
+        "RS session init runs from the membership path"
+    );
+    let startup =
+        std::fs::read_to_string(root.join("crates/moo-tui-core/src/tui/startup.rs")).unwrap();
+    assert!(
+        startup.contains("fetch_rs_candles"),
+        "RS history fetch runs on the background startup worker"
     );
 }
 
