@@ -1,5 +1,8 @@
 # AGENTS.md
 
+Contributors should also read `CONTRIBUTING.md` for the standing gates and
+development loop.
+
 ## Project Scope
 
 This repository is a Rust daemon/client project for MooMoo/Futu OpenD market-data access.

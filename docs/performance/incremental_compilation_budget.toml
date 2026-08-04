@@ -5,6 +5,8 @@
 # scope changed since the last full compile.
 
 registry_version = 5
+frozen_at = "000S.31"
+baseline_tag = "architecture-baseline-000S.31"
 host_note = "4 cores, 15GB RAM, NVMe, canonical target/ (61GB); 000S.13 moo-tui-core extracted"
 baseline_incident_seconds = 475
 minimum_improvement = "60% reduction from 475s (<= 190s representative partial-cold)"

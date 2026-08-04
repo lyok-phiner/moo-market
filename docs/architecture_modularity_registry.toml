@@ -1,4 +1,6 @@
 registry_version = 1
+frozen_at = "000S.31"
+baseline_tag = "architecture-baseline-000S.31"
 scc_reduction_plans = []
 
 [phase_097_after]

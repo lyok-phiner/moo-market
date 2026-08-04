@@ -43,6 +43,7 @@ usage:
   scripts/validate.sh --acceptance        real OpenD/TUI/soak acceptance (explicit)
   scripts/validate.sh --ci                deterministic CI validation
   scripts/validate.sh --governance         standing governance gate (registries + budgets + provenance)
+  scripts/validate.sh --dashboard          regression dashboard vs the frozen 000S.31 baseline
   scripts/validate.sh --plan              print the command plan for each mode
   scripts/validate.sh --explain           print the coverage matrix
   scripts/validate.sh --timings           print the last run's step timings
@@ -67,6 +68,7 @@ case "${1:-}" in
   --acceptance) mode="acceptance" ;;
   --ci) mode="ci" ;;
   --governance) mode="governance" ;;
+  --dashboard) mode="dashboard" ;;
   --plan) mode="plan" ;;
   --explain) mode="explain" ;;
   --timings) mode="timings" ;;
@@ -249,6 +251,7 @@ run_ci() {
     "cargo nextest run --workspace --profile ci|1800|$ci_log_dir/nextest.log|cargo|nextest|run|--workspace|--profile|ci"
     "cargo test --doc|900|$ci_log_dir/doc.log|cargo|test|--doc"
     "governance gate (registry integrity + budgets + provenance)|900|$ci_log_dir/governance.log|bash|$root/scripts/validation/governance.sh"
+    "regression dashboard (vs 000S.31 baseline)|300|$ci_log_dir/dashboard.log|bash|$root/scripts/validation/regression_dashboard.sh"
     "fixture json integrity|300|$ci_log_dir/fixtures.log|python3|$root/scripts/validation/check_fixtures.py"
     "git diff --check|60|$ci_log_dir/diff.log|git|diff|--check"
   )
@@ -323,7 +326,14 @@ record_timing() {
 export -f record_timing >/dev/null 2>&1 || true
 
 # ---- S11 full-fast / acceptance / tooling ----
+record_mode_wall() {
+  local mode="$1" start="$2" end="$3"
+  # 5-field TSV (label/start/end/elapsed/exit), matching run_step's format.
+  printf 'mode_%s\t%s\t%s\t%s\t0\n' "$mode" "$start" "$end" "$((end - start))" >> "$TIMINGS_FILE"
+}
+
 run_full_fast() {
+  local _ff_start; _ff_start="$(date +%s)"
   run_step "cargo fmt --all --check" "$(timeout_for 120)" /tmp/moo-validate-fmt.log cargo fmt --all --check
   # Strict all-target all-features clippy is the single compile+lint gate
   # (workspace declares no features). It compiles every target in check mode.
@@ -334,6 +344,7 @@ run_full_fast() {
   # contains 0 doctests; retained as the documented guarantee owner).
   run_step "cargo test --doc" "$(timeout_for 900)" /tmp/moo-validate-doc.log cargo test --doc
   run_step "git diff --check" "$(timeout_for 60)" /tmp/moo-validate-diff.log git diff --check
+  record_mode_wall "full_fast" "$_ff_start" "$(date +%s)"
 }
 
 run_acceptance() {
@@ -509,8 +520,10 @@ case "$mode" in
     ;;
   full)
     guard_canonical_checkout || exit $?
+    _full_start="$(date +%s)"
     run_full_fast
     run_step "fixture json integrity" "$(timeout_for 300)" /tmp/moo-validate-fixtures.log python3 "$root/scripts/validation/check_fixtures.py"
+    record_mode_wall "full" "$_full_start" "$(date +%s)"
     echo "== slow-test report =="
     echo "step timings persisted to $TIMINGS_FILE; nextest per-test timings are in /tmp/moo-validate-nextest.log"
     ;;
@@ -522,6 +535,10 @@ case "$mode" in
   governance)
     guard_canonical_checkout || exit $?
     bash "$root/scripts/validation/governance.sh"
+    ;;
+  dashboard)
+    guard_canonical_checkout || exit $?
+    bash "$root/scripts/validation/regression_dashboard.sh"
     ;;
   plan) print_plan "focused"; print_plan "full_fast"; print_plan "full"; print_plan "acceptance"; print_plan "ci" ;;
   explain) print_explain ;;

@@ -1,0 +1,52 @@
+# Contributing
+
+Thank you for contributing to `moo`. This is a Rust daemon/client project for
+MooMoo/Futu OpenD market-data access. Please read `AGENTS.md` first — it is the
+authoritative agent/contributor guide for scope, architecture, and ownership.
+
+## Architecture posture (post-000S.31)
+
+The architecture is **frozen**: the 8 capability clusters (000S.20-000S.27) are
+decoupled from `DaemonService`, the workspace was stabilized (000S.29), and
+permanent governance is in place (000S.30-000S.31). No new capabilities,
+feature work, or capability refactoring without an explicit task spec.
+
+## Standing gates (always run before committing)
+
+```text
+scripts/validate.sh --governance    registry TOML integrity + capability/module-size/
+                                    compile-graph budgets + provenance suites
+scripts/validate.sh --dashboard     regression dashboard vs the frozen 000S.31 baseline
+scripts/validate.sh --full          the pre-release gate (full-fast + fixture integrity)
+scripts/validate.sh --acceptance    explicit real OpenD/TUI acceptance (never default)
+```
+
+Budget registries are frozen at `architecture-baseline-000S.31`; changing a
+budget requires a new measured baseline + governance review. Do not edit the
+release baseline (`docs/performance/release_baseline_000S.31.toml`) without a
+new measured capture.
+
+## Development loop
+
+```text
+scripts/validate.sh --focused <scope>    focused development validation
+scripts/validate.sh --focused <scope> --dry-run    inspect the exact commands
+scripts/validate.sh --plan / --explain / --timings
+```
+
+Focused scopes: `capability_subscription`, `capability_watchlist`,
+`capability_market_data_views`, `capability_timeline`,
+`capability_warm_bootstrap`, `capability_industry_market`, `governance`,
+`daemon`, `tui`, `rs1m`, `domain`, `ipc`, `lifecycle`.
+
+## Rules
+
+- Canonical checkout only: `/home/phiner/projects/moo/code`; no git worktree,
+  no alternate `CARGO_TARGET_DIR`, no `target/` clean.
+- Zero warnings: `cargo clippy --all-targets --all-features -- -D warnings`.
+- Every `tests/*.rs` file registered in `tests/test_category_registry.toml`.
+- Cross-crate shared contracts live in `moo_domain`/model crates and are
+  registered in `docs/architecture/domain_contract_registry.toml`.
+- No credentials, transient logs, screenshots, traces, or private market data
+  in commits.
+- Real evidence only: never fabricate replay/market/timing/performance data.

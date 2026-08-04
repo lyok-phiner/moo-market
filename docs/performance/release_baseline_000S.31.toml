@@ -1,0 +1,41 @@
+# Release Baseline (000S.31) — frozen post-refactoring benchmark baselines.
+#
+# All values are REAL measurements captured on the canonical 4-core host
+# (4 cores, 15GB RAM, NVMe, canonical target/) at the architecture-baseline
+# tag. The regression dashboard (scripts/validation/regression_dashboard.sh)
+# compares CI runs against these frozen values; do not edit without a new
+# measured baseline + governance review.
+
+registry_version = 1
+baseline_phase = "000S.31"
+tag = "architecture-baseline-000S.31"
+host_note = "4 cores, 15GB RAM, NVMe, canonical target/; warm = no source change since last full compile"
+captured = "2026-08-04"
+test_count = 2444
+
+[validation]
+# Warm wall-clock (seconds) for the standing pre-release gates.
+# full-fast: fmt + clippy -D warnings + nextest --workspace + doctests + diff
+# full: full-fast + fixture integrity + canonical-checkout guard
+full_fast_warm_seconds = 56
+full_warm_seconds = 53
+# nextest --workspace step: wall and pure test-execution (test run inside nextest)
+nextest_step_seconds = 42
+nextest_test_execution_seconds = 40
+# per-edit compile fanout (capability_adapters.rs edit -> moo-daemon-core tests)
+daemon_core_tests_edit_seconds = 20
+
+[daemon]
+# Zero-client background daemon lifecycle on the canonical host (real probes).
+# OpenD server version 10.8, protocol 1008, Ready state during measurement.
+start_ms = 223
+stop_ms = 206
+rss_mb = 18.0
+idle_cpu_percent = 0.60
+opend_server = "10.8"
+
+[dashboard]
+# Regression guardrails: a step is WARN at 1.5x baseline, FAIL at 2.5x.
+warn_multiplier = 1.5
+fail_multiplier = 2.5
+timings_file = "/tmp/moo-validate-last.tsv"

@@ -30,6 +30,16 @@ if bad:
     print(f"TOML integrity: {bad} registry file(s) failed to parse")
     sys.exit(1)
 print(f"TOML integrity: {len(files)} registries parse cleanly")
+# 1b. Governance budgets must be frozen at the 000S.31 baseline.
+import pathlib as _pl
+for _rel in ["docs/architecture/capability_registry.toml",
+             "docs/architecture_modularity_registry.toml",
+             "docs/performance/incremental_compilation_budget.toml"]:
+    _d = tomllib.loads((root / _rel).read_text())
+    if _d.get("frozen_at") != "000S.31" or _d.get("baseline_tag") != "architecture-baseline-000S.31":
+        print(f"budget freeze FAIL: {_rel} must carry frozen_at=000S.31 baseline_tag=architecture-baseline-000S.31")
+        sys.exit(1)
+print("budget freeze: capability/module/incremental budgets frozen at 000S.31")
 PY
 [[ $? -eq 0 ]] || failures=$((failures + 1))
 
