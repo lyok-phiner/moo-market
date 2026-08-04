@@ -1006,6 +1006,9 @@ impl App {
             if self.drain_group_activation() {
                 draw_scheduler.request(DrawReasons::group());
             }
+            if self.drain_reorder_outcomes() {
+                draw_scheduler.request(DrawReasons::live_data());
+            }
             if self.drain_live_updates() {
                 draw_scheduler.request(DrawReasons::live_data());
                 live_events_drained += 1;
@@ -1049,9 +1052,6 @@ impl App {
                         draw_scheduler.request(DrawReasons::input());
                     }
                 }
-            }
-            if self.drain_live_updates() {
-                draw_scheduler.request(DrawReasons::live_data());
             }
             self.refresh_market_breadth_if_due();
             // Bounded wakeup rate: under an event flood (poll returning

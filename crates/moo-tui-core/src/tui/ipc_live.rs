@@ -283,6 +283,12 @@ async fn live_watchlist_update_loop(
     }
     let _ = tx.send(TuiLiveUpdate::Connected);
 
+    // Drop the writer half: all subscription requests are complete.
+    // This removes EPOLLOUT from the epoll interest set, preventing
+    // spurious wakeups when the socket is write-ready but no writes
+    // are needed.
+    drop(writer);
+
     while !stop.load(Ordering::Relaxed) {
         match tokio::time::timeout(
             Duration::from_millis(250),
@@ -292,6 +298,13 @@ async fn live_watchlist_update_loop(
         {
             Ok(Ok(bytes)) => match codec.decode(&bytes).map_err(|err| err.to_string())? {
                 IpcMessage::Event(event) => {
+                    // Drop legacy (non-keyed) timeline events: the TUI data
+                    // adapter only processes ByKey variants.  Dropping them
+                    // here avoids the channel send, pattern match, and
+                    // conversion overhead in the main thread.
+                    if is_legacy_timeline_event(&event) {
+                        continue;
+                    }
                     moo::timeline_handoff_trace::event(&event, "tui_ipc_receive");
                     moo::timeline_handoff_trace::event(&event, "TUI_TIMELINE_RECEIVE");
                     tracing::info!(target: "timeline_evidence", event = ?event, "TIMELINE_TUI_EVENT_RECEIVED");
@@ -418,6 +431,16 @@ where
             }
         }
     }
+}
+
+fn is_legacy_timeline_event(event: &IpcEvent) -> bool {
+    matches!(
+        event,
+        IpcEvent::TimelineSnapshotUpdated(_)
+            | IpcEvent::TimelineReplacement(_)
+            | IpcEvent::TimelineStatus(_)
+            | IpcEvent::TimelineResetRequired(_)
+    )
 }
 
 fn ipc_event_kind(event: &IpcEvent) -> &'static str {

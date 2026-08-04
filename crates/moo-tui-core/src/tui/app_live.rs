@@ -68,8 +68,15 @@ impl App {
                 }
             }
         }
-        changed |= self.drain_membership_refresh();
-        changed |= self.drain_reorder_outcomes();
+        // Coalesce: when multiple SymbolViewUpdated events for the same
+        // symbol arrive in one batch, keep only the latest one.  This
+        // avoids redundant row updates, RS pipeline feeds, and ETF quote
+        // applications for superseded snapshots.
+        if updates.len() > 1 {
+            coalesce_symbol_view_updates(&mut updates);
+        }
+        // Note: drain_membership_refresh() and drain_reorder_outcomes() are
+        // called by the outer event loop; they are not duplicated here.
         // Check for watchlist mutation results (non-blocking)
         loop {
             match self.wl_rx.try_recv() {
@@ -420,6 +427,50 @@ fn format_percent(value: &str) -> String {
         .filter(|value| value.is_finite())
         .map(|value| format!("{value:.2}%"))
         .unwrap_or_else(|| "-".to_string())
+}
+
+/// Coalesce SymbolViewUpdated events within a drained batch: when multiple
+/// updates for the same symbol are present, earlier ones are replaced by a
+/// no-op placeholder so only the latest update is applied.  All non-
+/// SymbolViewUpdated events are left in their original positions to preserve
+/// ordering semantics.
+fn coalesce_symbol_view_updates(updates: &mut Vec<TuiLiveUpdate>) {
+    // Walk backwards to find the last index for each symbol.
+    let mut last_index: std::collections::HashMap<moo::Security, usize> =
+        std::collections::HashMap::new();
+    for (i, update) in updates.iter().enumerate() {
+        if let TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(view)) = update {
+            last_index.insert(view.symbol.clone(), i);
+        }
+    }
+    // Nothing to coalesce if every symbol appears only once.
+    if last_index.values().all(|_| true) {
+        // Quick check: count how many SymbolViewUpdated events exist.
+        let total: usize = updates
+            .iter()
+            .filter(|u| matches!(u, TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(_))))
+            .count();
+        if total <= last_index.len() {
+            return;
+        }
+    }
+    // Mark superseded SymbolViewUpdated entries for removal.
+    let mut i = 0;
+    while i < updates.len() {
+        if let TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(view)) = &updates[i] {
+            if last_index.get(&view.symbol) != Some(&i) {
+                updates.remove(i);
+                // Adjust remaining last_index entries.
+                for val in last_index.values_mut() {
+                    if *val > i {
+                        *val -= 1;
+                    }
+                }
+                continue;
+            }
+        }
+        i += 1;
+    }
 }
 
 #[cfg(test)]
