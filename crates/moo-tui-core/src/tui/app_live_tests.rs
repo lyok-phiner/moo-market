@@ -825,6 +825,93 @@ fn make_timeline_input(symbol: &str, points: usize) -> crate::tui::data::Timelin
     }
 }
 
+/// BUGFIX-B08 test helper: build a MultiSymbolRsBatch the same way the
+/// background worker does (off-thread pure compute).
+fn build_rs_batch_for_test(
+    symbols: &[String],
+    candles_by_symbol: Vec<(Security, Vec<moo::CandleView>)>,
+) -> moo::app::runtime::rs_hydration_batch::MultiSymbolRsBatch {
+    use moo::app::runtime::rs_hydration_batch::compute_symbol_rs;
+    use moo::app::runtime::session::SessionResolver;
+    use moo_domain::UtcMillis;
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as i64;
+    let clock_session =
+        SessionResolver::for_timestamp(UtcMillis::from_unix_millis(now_ms)).session_id();
+    // 000P.4: anchor to the candle date (the real worker does this too).
+    let anchor_date = candles_by_symbol
+        .iter()
+        .filter_map(|(_, candles)| {
+            candles.iter().find_map(|candle| {
+                chrono::NaiveDate::parse_from_str(
+                    &candle.time[..10.min(candle.time.len())],
+                    "%Y-%m-%d",
+                )
+                .ok()
+            })
+        })
+        .min();
+    let session_id = match anchor_date {
+        Some(date) => {
+            let d = date.format("%Y-%m-%d").to_string();
+            let p: Vec<&str> = d.split('-').collect();
+            moo_domain::SessionId::new(moo_domain::MarketDate::new(
+                p[0].parse().expect("year"),
+                p[1].parse().expect("month"),
+                p[2].parse().expect("day"),
+            ))
+        }
+        None => clock_session,
+    };
+    let current = moo::app::runtime::hydration::current_session_minute(session_id);
+    let benchmark = Security::new(Market::Us, "QQQ");
+    let benchmark_symbol = moo_domain::Symbol::parse_qualified("US.QQQ").unwrap();
+    let benchmark_candles = candles_by_symbol
+        .iter()
+        .find(|(s, _)| *s == benchmark)
+        .map(|(_, c)| c.clone())
+        .unwrap_or_default();
+    let benchmark_bars = moo::app::runtime::rs_hydration_batch::convert_candles(
+        &benchmark,
+        &benchmark_candles,
+        session_id,
+        current,
+    );
+    let mut results = Vec::new();
+    for sym in symbols {
+        let security = Security::new(Market::Us, sym);
+        let tracked_symbol = moo_domain::Symbol::parse_qualified(
+            moo::api::helpers::format_symbol(&security),
+        )
+        .unwrap();
+        let candles = candles_by_symbol
+            .iter()
+            .find(|(s, _)| *s == security)
+            .map(|(_, c)| c.clone())
+            .unwrap_or_default();
+        let series = compute_symbol_rs(
+            session_id,
+            current,
+            &security,
+            &tracked_symbol,
+            &benchmark,
+            &benchmark_symbol,
+            &candles,
+            &benchmark_candles,
+        );
+        results.push(series);
+    }
+    moo::app::runtime::rs_hydration_batch::MultiSymbolRsBatch {
+        startup_generation: 1,
+        session_id,
+        anchor_date: None,
+        benchmark_bars,
+        results,
+    }
+}
+
 /// Rank the per-stage cost of a 32-symbol hydration burst.  Not an assertion
 /// test: prints stage timings so a regression/benchmark harness can observe
 /// the profile.  The RS hydration + full draws are the potential hotspots.
@@ -875,9 +962,16 @@ fn burst_hydration_stage_timings() {
         candles_by_symbol.push((Security::new(Market::Us, sym), make_candles(sym, 390)));
     }
     candles_by_symbol.push((Security::new(Market::Us, "QQQ"), make_candles("QQQ", 390)));
-    let t1 = std::time::Instant::now();
+    let t_worker = std::time::Instant::now();
     app.init_rs_pipeline();
-    let hydrated = app.apply_rs_hydration(candles_by_symbol);
+    let batch = build_rs_batch_for_test(&symbols, candles_by_symbol);
+    let worker_compute_ms = t_worker.elapsed().as_millis();
+    // Match the batch generation to the app's startup generation.
+    let generation = app.startup_generation;
+    let mut batch = batch;
+    batch.startup_generation = generation;
+    let t1 = std::time::Instant::now();
+    let hydrated = app.apply_rs_batch(batch);
     let rs_ms = t1.elapsed().as_millis();
 
     // Stage 3: 50 full draws (chart transforms + render).
@@ -892,7 +986,7 @@ fn burst_hydration_stage_timings() {
     let render_ms = t2.elapsed().as_millis();
 
     eprintln!(
-        "B06BURST timeline_hydration_ms={timeline_ms} rs_hydration_ms={rs_ms} (samples={hydrated}) draws_50_ms={render_ms} symbols={}",
+        "B06BURST timeline_hydration_ms={timeline_ms} worker_compute_ms={worker_compute_ms} main_thread_apply_ms={rs_ms} (samples={hydrated}) draws_50_ms={render_ms} symbols={}",
         symbols.len()
     );
 }

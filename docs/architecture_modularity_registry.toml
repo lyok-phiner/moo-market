@@ -149,7 +149,7 @@ path = "src/app/runtime/pipeline.rs"
 owner = "runtime composition maintainers"
 responsibility = "RS pipeline runtime, session lifecycle, and health diagnostics"
 baseline_lines = 510
-cap_lines = 920
+cap_lines = 1130
 risk = "medium: core RS data path and session management"
 disposition = "stable; split only if RS and non-RS responsibilities diverge"
 

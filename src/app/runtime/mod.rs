@@ -9,6 +9,7 @@ mod minutebar_product;
 pub mod pipeline;
 mod rs1m_product_shadow;
 pub mod rs_health;
+pub mod rs_hydration_batch;
 pub mod rs_trace;
 pub mod session;
 pub use pipeline::RSPipelineRuntime;

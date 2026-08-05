@@ -312,14 +312,14 @@ fn reload_and_reconnect_rehydrate_rs_curve() {
 fn price_visible_implies_rs_reconstruction_attempted() {
     // BUGFIX-B05 clean break: the production TUI must attempt RS hydration
     // from history on the canonical startup path.  The candle fetch moved to
-    // the background startup worker (`fetch_rs_candles` -> `RsCandles` event
-    // -> `apply_rs_hydration` on the main thread), so the first price chart
-    // is never blocked by synchronous history IPC.
+    // the background startup worker (`compute_rs_batch` -> `RsBatch` event
+    // -> `apply_rs_batch` atomic install), so the first price chart is never
+    // blocked by synchronous history IPC.
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let app = std::fs::read_to_string(root.join("crates/moo-tui-core/src/tui/app.rs")).unwrap();
     assert!(
-        app.contains("apply_rs_hydration"),
-        "App must apply RS hydration on the canonical startup path"
+        app.contains("apply_rs_batch"),
+        "App must apply the RS batch on the canonical startup path"
     );
     assert!(
         app.contains("init_rs_pipeline"),
@@ -328,8 +328,8 @@ fn price_visible_implies_rs_reconstruction_attempted() {
     let startup =
         std::fs::read_to_string(root.join("crates/moo-tui-core/src/tui/startup.rs")).unwrap();
     assert!(
-        startup.contains("fetch_rs_candles"),
-        "RS history fetch runs on the background startup worker"
+        startup.contains("compute_rs_batch"),
+        "RS history fetch and compute run on the background startup worker"
     );
 }
 

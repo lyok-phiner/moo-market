@@ -60,7 +60,7 @@ fn single_canonical_startup_path() {
         "StartupEvent::EtfMembership",
         "StartupEvent::EtfCachedQuotes",
         "StartupEvent::CoreQuotes",
-        "StartupEvent::RsCandles",
+        "StartupEvent::RsBatch",
         "StartupEvent::Complete",
     ] {
         assert!(startup.contains(marker), "canonical worker missing {marker}");
@@ -105,5 +105,5 @@ fn independent_startup_requests_run_in_parallel() {
     assert!(startup.contains("let _ = tx.send(StartupEvent::Membership"));
     // No milestone waits on CoreQuotes/RsCandles before rendering.
     let app = read("crates/moo-tui-core/src/tui/app.rs");
-    assert!(app.contains("StartupEvent::RsCandles"));
+    assert!(app.contains("StartupEvent::RsBatch"));
 }

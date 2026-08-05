@@ -69,6 +69,29 @@ impl RSStore {
         changed
     }
 
+    /// BUGFIX-B08: atomically install a MULTI-symbol batch with a SINGLE
+    /// public revision increment across the whole batch.  Returns the number
+    /// of samples that changed store state.  This is the one store
+    /// transaction for an entire historical hydration generation.
+    pub fn install_multi(
+        &mut self,
+        entries: impl IntoIterator<Item = (Symbol, Vec<(MinuteIndex, RS1mSample)>)>,
+    ) -> usize {
+        let mut changed = 0usize;
+        for (symbol, samples) in entries {
+            let series = self.series_by_symbol.entry(symbol).or_default();
+            for (minute, sample) in samples {
+                if series.insert(minute, sample) != InsertOutcome::Unchanged {
+                    changed += 1;
+                }
+            }
+        }
+        if changed > 0 {
+            self.revision = self.revision.saturating_add(1);
+        }
+        changed
+    }
+
     /// Retrieve a sample by symbol and minute.
     pub fn get_sample(&self, symbol: &Symbol, minute: MinuteIndex) -> Option<&RS1mSample> {
         self.series_by_symbol.get(symbol)?.get(minute)

@@ -27,7 +27,7 @@ pub(crate) enum StartupEvent {
     EtfMembership(Result<Vec<Security>, String>),
     EtfCachedQuotes(Result<Vec<(Security, SymbolView)>, String>),
     CoreQuotes(Result<Vec<(Security, SymbolView)>, String>),
-    RsCandles(Result<Vec<(Security, Vec<CandleView>)>, String>),
+    RsBatch(Result<moo::app::runtime::rs_hydration_batch::MultiSymbolRsBatch, String>),
     Complete,
 }
 
@@ -99,9 +99,10 @@ impl StartupWorker {
                 &client,
                 &core_symbols,
             )));
-            let _ = tx.send(StartupEvent::RsCandles(fetch_rs_candles(
+            let _ = tx.send(StartupEvent::RsBatch(compute_rs_batch(
                 &client,
                 &securities,
+                generation,
             )));
             let _ = tx.send(StartupEvent::Complete);
             moo::performance::record(
@@ -154,15 +155,24 @@ fn fetch_cached_quotes(
     Ok(views)
 }
 
-/// Fetch one current-session K_1M candle series per watchlist symbol plus the
-/// RS benchmark (US.QQQ) for historical reconstruction.
-fn fetch_rs_candles(
+/// BUGFIX-B08: compute the ENTIRE historical RS batch off the main thread.
+/// Fetches one current-session K_1M series per watchlist symbol plus the
+/// benchmark (US.QQQ), converts candles to bars, aligns minutes, computes
+/// every per-minute RS sample (pure `calculate_rs1m`), and returns ONE
+/// immutable `MultiSymbolRsBatch`.  No App mutation, store write, public
+/// revision, event, or draw request happens on this thread.
+fn compute_rs_batch(
     client: &TuiIpcClient,
     securities: &[Security],
-) -> Result<Vec<(Security, Vec<CandleView>)>, String> {
+    startup_generation: u64,
+) -> Result<moo::app::runtime::rs_hydration_batch::MultiSymbolRsBatch, String> {
+    use moo::app::runtime::rs_hydration_batch::compute_symbol_rs;
+    use moo::app::runtime::session::SessionResolver;
+    use moo_domain::UtcMillis;
+
     let benchmark = Security::new(moo::Market::Us, "QQQ");
     let mut all: Vec<Security> = securities.to_vec();
-    all.push(benchmark);
+    all.push(benchmark.clone());
     all.sort_by(|a, b| {
         moo::api::helpers::format_symbol(a).cmp(&moo::api::helpers::format_symbol(b))
     });
@@ -184,7 +194,140 @@ fn fetch_rs_candles(
             }
         }
     }
-    Ok(candles_by_symbol)
+    if candles_by_symbol.is_empty() {
+        return Ok(moo::app::runtime::rs_hydration_batch::MultiSymbolRsBatch {
+            startup_generation,
+            session_id: SessionResolver::for_timestamp(UtcMillis::from_unix_millis(
+                chrono::Utc::now().timestamp_millis(),
+            ))
+            .session_id(),
+            anchor_date: None,
+            benchmark_bars: Vec::new(),
+            results: Vec::new(),
+        });
+    }
+
+    // 000P.4: the market data date is authoritative.  Use it as the
+    // conversion session so `candle_to_one_minute_bar` accepts the candles;
+    // the main thread re-anchors the live runtime to this session.
+    let anchor_date = candles_by_symbol
+        .iter()
+        .filter_map(|(_, candles)| {
+            candles.iter().find_map(|candle| {
+                chrono::NaiveDate::parse_from_str(
+                    &candle.time[..10.min(candle.time.len())],
+                    "%Y-%m-%d",
+                )
+                .ok()
+            })
+        })
+        .min();
+    let clock_session = SessionResolver::for_timestamp(UtcMillis::from_unix_millis(
+        chrono::Utc::now().timestamp_millis(),
+    ))
+    .session_id();
+    let session_id = match anchor_date {
+        Some(date) => {
+            let d = date.format("%Y-%m-%d").to_string();
+            let parts: Vec<&str> = d.split('-').collect();
+            moo_domain::SessionId::new(moo_domain::MarketDate::new(
+                parts[0].parse().expect("year"),
+                parts[1].parse().expect("month"),
+                parts[2].parse().expect("day"),
+            ))
+        }
+        None => clock_session,
+    };
+    let current = moo::app::runtime::hydration::current_session_minute(session_id);
+
+    let benchmark_symbol = moo_domain::Symbol::parse_qualified("US.QQQ")
+        .expect("US.QQQ is canonical");
+    let benchmark_bars = candles_by_symbol
+        .iter()
+        .find(|(security, _)| *security == benchmark)
+        .map(|(_, candles)| {
+            let bars = moo::app::runtime::rs_hydration_batch::convert_candles(
+                &benchmark,
+                candles,
+                session_id,
+                current,
+            );
+            moo::app::runtime::rs_trace::trace(
+                "hydrate_fetched",
+                &[
+                    ("security", moo::api::helpers::format_symbol(&benchmark)),
+                    ("request_period", "Min1".to_string()),
+                    ("candles_received", candles.len().to_string()),
+                    ("candle_response_dates", candle_response_dates(candles)),
+                    ("candles_rejected", candles.len().saturating_sub(bars.len()).to_string()),
+                    ("bars", bars.len().to_string()),
+                ],
+            );
+            bars
+        })
+        .unwrap_or_default();
+
+    let mut results = Vec::new();
+    for (security, candles) in &candles_by_symbol {
+        if *security == benchmark {
+            continue;
+        }
+        let Ok(tracked_symbol) = moo_domain::Symbol::parse_qualified(
+            moo::api::helpers::format_symbol(security),
+        ) else {
+            continue;
+        };
+        let benchmark_candles: &[CandleView] = candles_by_symbol
+            .iter()
+            .find(|(s, _)| *s == benchmark)
+            .map(|(_, c)| c.as_slice())
+            .unwrap_or(&[]);
+        let series = compute_symbol_rs(
+            session_id,
+            current,
+            security,
+            &tracked_symbol,
+            &benchmark,
+            &benchmark_symbol,
+            candles,
+            benchmark_candles,
+        );
+        moo::app::runtime::rs_trace::trace(
+            "hydrate_fetched",
+            &[
+                ("security", moo::api::helpers::format_symbol(security)),
+                ("request_period", "Min1".to_string()),
+                ("candles_received", candles.len().to_string()),
+                ("candle_response_dates", candle_response_dates(candles)),
+                ("candles_rejected", candles.len().saturating_sub(series.tracked_bars.len()).to_string()),
+                ("bars", series.tracked_bars.len().to_string()),
+            ],
+        );
+        moo::app::runtime::rs_trace::trace(
+            "hydrate_reconstructed",
+            &[
+                ("tracked", tracked_symbol.as_str().to_string()),
+                ("minutes", series.samples.len().to_string()),
+            ],
+        );
+        results.push(series);
+    }
+
+    Ok(moo::app::runtime::rs_hydration_batch::MultiSymbolRsBatch {
+        startup_generation,
+        session_id,
+        anchor_date,
+        benchmark_bars,
+        results,
+    })
+}
+
+fn candle_response_dates(candles: &[CandleView]) -> String {
+    let date = |candle: &CandleView| candle.time.chars().take(10).collect::<String>();
+    match (candles.first(), candles.last()) {
+        (Some(first), Some(last)) => format!("{}..{}", date(first), date(last)),
+        _ => "none".into(),
+    }
 }
 
 fn membership_symbols<'a>(

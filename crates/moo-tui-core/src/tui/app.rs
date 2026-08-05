@@ -23,11 +23,10 @@ use super::{
         WatchlistMutationOutcome,
     },
 };
-use chrono::Datelike;
 use crossterm::event::{self, Event};
 use moo::app::opend_lifecycle::OpenDLifecycle;
 use moo::app::runtime::RSPipelineRuntime;
-use moo::app::runtime::{hydration, rs_trace};
+use moo::app::runtime::rs_trace;
 use ratatui::Terminal;
 use std::time::{Duration, Instant};
 const LIVE_UPDATE_POLL_INTERVAL: Duration = Duration::from_millis(100);
@@ -301,41 +300,6 @@ pub struct App {
     stock_detail_tx: ::std::sync::mpsc::Sender<app_stock_detail::StockDetailEvent>,
     stock_detail_rx: ::std::sync::mpsc::Receiver<app_stock_detail::StockDetailEvent>,
 }
-/// First..last candle date prefix for the trace (000P.3 §5).
-fn candle_date_range(candles: &[moo::CandleView]) -> String {
-    let date_of = |c: &moo::CandleView| -> String { c.time.chars().take(10).collect() };
-    match (candles.first(), candles.last()) {
-        (Some(first), Some(last)) => format!("{}..{}", date_of(first), date_of(last)),
-        _ => "none".to_string(),
-    }
-}
-
-/// Convert fetched candles into completed session bars (000P.1 semantics).
-fn convert_candles(
-    security: &moo::Security,
-    candles: &[moo::CandleView],
-    session_id: moo_domain::SessionId,
-    current: Option<u16>,
-    rejected: &mut usize,
-) -> Vec<moo_domain::OneMinuteBar> {
-    candles
-        .iter()
-        .filter_map(|candle| {
-            match moo::app::runtime::hydration::candle_to_one_minute_bar(
-                security, candle, session_id,
-            ) {
-                Ok((bar, slot)) => {
-                    moo::app::runtime::hydration::is_completed_slot(slot, current).then_some(bar)
-                }
-                Err(_) => {
-                    *rejected += 1;
-                    None
-                }
-            }
-        })
-        .collect()
-}
-
 impl App {
     /// One-shot: emit `chart_first_render` once the selected symbol's
     /// timeline chart has a ready snapshot with points on screen.
@@ -424,150 +388,73 @@ impl App {
     }
 
     /// Apply fetched current-session K_1M history to the RS pipeline
-    /// (BUGFIX-B05).  The candle fetch itself runs on the background startup
-    /// worker; this main-thread apply phase only converts and hydrates.
-    fn apply_rs_hydration(
+    /// (BUGFIX-B05/B08).  The ENTIRE historical RS compute (candle
+    /// conversion, benchmark preparation, minute alignment, full-series
+    /// calculation) runs on the background startup worker and arrives as one
+    /// immutable `MultiSymbolRsBatch`.  The main thread only validates the
+    /// generation, re-anchors the live session if the market-data date
+    /// differs (000P.4), atomically installs the batch (one store
+    /// transaction, one public revision), marks the view dirty once, and
+    /// requests exactly one draw.
+    fn apply_rs_batch(
         &mut self,
-        fetched: Vec<(moo::Security, Vec<moo::CandleView>)>,
+        batch: moo::app::runtime::rs_hydration_batch::MultiSymbolRsBatch,
     ) -> bool {
+        // Stale startup generations are rejected atomically.
+        if batch.startup_generation != self.startup_generation {
+            tracing::warn!(
+                batch_generation = batch.startup_generation,
+                current_generation = self.startup_generation,
+                "stale RS hydration batch rejected"
+            );
+            return false;
+        }
+        if batch.results.is_empty() {
+            return false;
+        }
         if !self.rs_runtime.is_session_active() {
             return false;
         }
-        let Some(mut session_id) = self.rs_runtime.session_id() else {
-            return false;
-        };
-        let securities: Vec<moo::Security> = self
-            .current_model()
-            .map(|model| model.rows.iter().map(|row| row.security.clone()).collect())
-            .unwrap_or_default();
-        let benchmark = moo::Security::new(moo::Market::Us, "QQQ");
-        let candles_by_symbol: std::collections::HashMap<moo::Security, Vec<moo::CandleView>> =
-            fetched.into_iter().collect();
-
-        // 000P.4: the market data date is authoritative. If the daemon serves
-        // candles for a trading day different from the system-clock session
-        // (clock skew / frozen test server), re-anchor the RS session to the
-        // data date so the cross-session filter accepts the bars.
-        let anchor_date = candles_by_symbol
-            .values()
-            .filter_map(|candles| {
-                candles.iter().find_map(|candle| {
-                    chrono::NaiveDate::parse_from_str(&candle.time[..10.min(candle.time.len())], "%Y-%m-%d")
-                        .ok()
-                })
-            })
-            .min();
-        if let Some(anchor) = anchor_date {
-            let current_date = chrono::NaiveDate::from_ymd_opt(
-                session_id.market_date.year,
-                session_id.market_date.month as u32,
-                session_id.market_date.day as u32,
-            );
-            let has_samples = self
-                .rs_runtime
-                .health
-                .samples_valid_total
-                .saturating_add(self.rs_runtime.health.reconstructed_minutes_total)
-                > 0;
-            if current_date != Some(anchor) && !has_samples {
-                rs_trace::trace(
-                    "hydration_session_reanchored",
-                    &[
-                        ("from", format!("{current_date:?}")),
-                        ("to", anchor.to_string()),
-                    ],
-                );
-                self.rs_runtime
-                    .start_session(moo_domain::SessionId::new(moo_domain::MarketDate {
-                        year: anchor.year(),
-                        month: anchor.month() as u8,
-                        day: anchor.day() as u8,
-                    }));
-                session_id = self.rs_runtime.session_id().expect("session re-anchored");
-            }
-        }
-        let current = hydration::current_session_minute(session_id);
-
-        let benchmark_bars: Vec<moo_domain::OneMinuteBar> = candles_by_symbol
-            .get(&benchmark)
-            .map(|candles| {
-                let mut rejected = 0usize;
-                let bars = convert_candles(&benchmark, candles, session_id, current, &mut rejected);
-                rs_trace::trace(
-                    "hydrate_fetched",
-                    &[
-                        ("security", moo::api::helpers::format_symbol(&benchmark)),
-                        ("request_period", "Min1".to_string()),
-                        ("candles_received", candles.len().to_string()),
-                        ("candle_response_dates", candle_date_range(candles)),
-                        ("candles_rejected", rejected.to_string()),
-                        ("bars", bars.len().to_string()),
-                    ],
-                );
-                bars
-            })
-            .unwrap_or_default();
-
-        let mut applied = false;
-        for security in &securities {
-            let Ok(tracked) =
-                moo_domain::Symbol::parse_qualified(moo::api::helpers::format_symbol(security))
-            else {
-                continue;
-            };
-            let Ok(benchmark_sym) =
-                moo_domain::Symbol::parse_qualified(moo::api::helpers::format_symbol(&benchmark))
-            else {
-                continue;
-            };
-            let tracked_bars: Vec<moo_domain::OneMinuteBar> = candles_by_symbol
-                .get(security)
-                .map(|candles| {
-                    let mut rejected = 0usize;
-                    let bars =
-                        convert_candles(security, candles, session_id, current, &mut rejected);
-                    rs_trace::trace(
-                        "hydrate_fetched",
-                        &[
-                            ("security", moo::api::helpers::format_symbol(security)),
-                            ("request_period", "Min1".to_string()),
-                            ("candles_received", candles.len().to_string()),
-                            ("candle_response_dates", candle_date_range(candles)),
-                            ("candles_rejected", rejected.to_string()),
-                            ("bars", bars.len().to_string()),
-                        ],
-                    );
-                    bars
-                })
-                .unwrap_or_default();
-            if tracked_bars.is_empty() && benchmark_bars.is_empty() {
-                continue;
-            }
-            let computed = self.rs_runtime.hydrate_historical(
-                &tracked,
-                &benchmark_sym,
-                &tracked_bars,
-                &benchmark_bars,
-            );
-            applied |= computed > 0;
+        // 000P.4 re-anchor: if the batch was computed for a different market
+        // date than the live session, start a new session (resets the store)
+        // before installing.
+        let current_session = self.rs_runtime.session_id();
+        let needs_reanchor = current_session != Some(batch.session_id);
+        if needs_reanchor {
             rs_trace::trace(
-                "hydrate_reconstructed",
+                "hydration_session_reanchored",
                 &[
-                    ("tracked", tracked.as_str().to_string()),
-                    ("minutes", computed.to_string()),
+                    ("from", format!("{current_session:?}")),
+                    ("to", format!("{:?}", batch.session_id)),
                 ],
             );
+            self.rs_runtime.start_session(batch.session_id);
+        }
+        // One atomic install: ingest bars, one store transaction, one public
+        // revision, computed minutes marked for the live path.
+        let changed = self.rs_runtime.install_rs_batch(&batch);
+        tracing::info!(
+            target: "timeline_refresh",
+            stage = "RS_BATCH_INSTALL",
+            symbols = batch.results.len(),
+            samples_installed = changed,
+            points_computed = self.rs_runtime.health.rs_batch_points_computed,
+            commits = self.rs_runtime.health.rs_batch_commits,
+            revision_bumps = self.rs_runtime.health.rs_batch_revision_bumps,
+            "TIMELINE_REFRESH_TRACE"
+        );
+        if changed == 0 {
+            return false;
         }
         self.rs_chain_probe("hydration_completed");
-        if applied {
-            crate::tui::startup_trace::emit(
-                "background_hydration_complete",
-                Some(self.live_session_generation),
-                None,
-                None,
-            );
-        }
-        applied
+        crate::tui::startup_trace::emit(
+            "background_hydration_complete",
+            Some(self.live_session_generation),
+            None,
+            None,
+        );
+        // Exactly one dirty transition for the whole batch -> one draw.
+        true
     }
 
     /// Emit a consolidated RS1m chain-probe record (MOO_RS_TRACE=1) covering
@@ -901,12 +788,14 @@ impl App {
                         }
                     }
                 }
-                StartupEvent::RsCandles(result) => {
-                    // Background hydration (BUGFIX-B05): feed the fetched
-                    // K_1M history into the RS pipeline on the main thread.
+                StartupEvent::RsBatch(result) => {
+                    // Background hydration (BUGFIX-B05/B08): the full RS
+                    // series was computed on the worker; the main thread only
+                    // validates the generation and atomically installs the
+                    // batch (one transaction, one revision, one draw).
                     match result {
-                        Ok(candles) => {
-                            if self.apply_rs_hydration(candles) {
+                        Ok(batch) => {
+                            if self.apply_rs_batch(batch) {
                                 changed = true;
                             }
                         }
