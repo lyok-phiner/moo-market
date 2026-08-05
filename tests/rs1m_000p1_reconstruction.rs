@@ -89,7 +89,9 @@ fn after_hours_startup_reconstructs_rs_curve() {
         Some(MinuteIndex::try_new(119).unwrap())
     );
     assert!(snap.latest_valid.is_some());
-    assert_eq!(snap.revision, 120);
+    // BUGFIX-B07: the 120-point historical batch commits atomically with a
+    // single public revision increment (previously one per point).
+    assert_eq!(snap.revision, 1);
     // Provenance is historical reconstruction.
     let sample = snap.sample_at(MinuteIndex::try_new(0).unwrap()).unwrap();
     assert_eq!(

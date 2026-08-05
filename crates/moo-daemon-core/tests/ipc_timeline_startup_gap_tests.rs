@@ -30,12 +30,17 @@ fn us(symbol: &str) -> Security {
     Security::new(Market::Us, symbol)
 }
 
-/// Current-date candle time helper (the timeline cache is date-aware).
+/// Current-New-York-trading-day candle time helper.  The daemon's timeline
+/// date candidates use the New York calendar date (`date_candidates`),
+/// which can differ from the UTC date after UTC midnight; using the NY date
+/// keeps the fixture aligned with the daemon's session selection.
 fn candle_time(hhmmss: &str) -> String {
-    format!(
-        "{} {hhmmss}",
-        moo_daemon_core::daemon::runtime_policy::today_date_string()
-    )
+    use chrono::TimeZone;
+    let ny_date = chrono::FixedOffset::east_opt(-5 * 3600)
+        .expect("NY offset")
+        .from_utc_datetime(&chrono::Utc::now().naive_utc())
+        .date_naive();
+    format!("{ny_date} {hhmmss}")
 }
 
 fn bars(_security: &Security) -> Vec<CandleView> {

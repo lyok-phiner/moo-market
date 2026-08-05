@@ -46,6 +46,29 @@ impl RSStore {
         outcome
     }
 
+    /// BUGFIX-B07: atomically commit a batch of samples for one symbol with a
+    /// single public revision increment.  Returns the number of samples that
+    /// actually changed store state.  Historical hydration must use this so a
+    /// 390-point batch produces exactly one revision bump, one cache
+    /// invalidation, and one render-model rebuild.
+    pub fn insert_batch(
+        &mut self,
+        symbol: Symbol,
+        samples: impl IntoIterator<Item = (MinuteIndex, RS1mSample)>,
+    ) -> usize {
+        let series = self.series_by_symbol.entry(symbol).or_default();
+        let mut changed = 0usize;
+        for (minute, sample) in samples {
+            if series.insert(minute, sample) != InsertOutcome::Unchanged {
+                changed += 1;
+            }
+        }
+        if changed > 0 {
+            self.revision = self.revision.saturating_add(1);
+        }
+        changed
+    }
+
     /// Retrieve a sample by symbol and minute.
     pub fn get_sample(&self, symbol: &Symbol, minute: MinuteIndex) -> Option<&RS1mSample> {
         self.series_by_symbol.get(symbol)?.get(minute)

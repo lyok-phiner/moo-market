@@ -78,7 +78,9 @@ fn live_chain_stage_table_has_non_zero_values() {
     // Stage: store / snapshot / series.
     let snap = runtime.snapshot(&aapl()).expect("snapshot_exists=true");
     assert_eq!(snap.valid_count, 30, "snapshot_valid_count");
-    assert_eq!(snap.revision, 30, "store_revision");
+    // BUGFIX-B07: the 30-point historical batch commits atomically with a
+    // single public revision increment.
+    assert_eq!(snap.revision, 1, "store_revision");
     let series = moo_tui_core::tui_rs_data::RSIntradaySeries::from_snapshot(&snap);
     let valid_points = series.points.iter().filter(|p| p.is_point()).count();
     assert_eq!(valid_points, 30, "series_valid_points");

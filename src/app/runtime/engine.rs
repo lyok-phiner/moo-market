@@ -169,6 +169,77 @@ impl RsEngine {
     /// duplicate event delivery idempotent and protects a stored sample from
     /// being overwritten by late-rollover artifacts. The explicit corrected-bar
     /// path passes `allow_recompute == true`.
+    /// BUGFIX-B07: batch-compute RS samples for a set of minutes WITHOUT
+    /// touching the public store.  The runtime commits the returned samples
+    /// atomically (one revision bump) after this pure computation returns.
+    /// Already-Computed minutes are skipped (idempotent) and Waiting minutes
+    /// keep their pair state.  No App mutation, public revision bump, channel
+    /// event, or draw request happens inside this loop.
+    pub(crate) fn compute_batch(
+        &mut self,
+        health: &mut RSLiveDiagnostics,
+        tracked: &Symbol,
+        benchmark: &Symbol,
+        minutes: &std::collections::BTreeSet<MinuteIndex>,
+    ) -> Vec<(MinuteIndex, RS1mSample)> {
+        let mut samples = Vec::with_capacity(minutes.len());
+        for minute_idx in minutes.iter().copied() {
+            let key = (tracked.clone(), benchmark.clone(), minute_idx);
+            if self.pair_states.get(&key) == Some(&PairState::Computed) {
+                continue; // already computed by the live path; idempotent
+            }
+            let (has_track, has_bench) = self
+                .session_cache
+                .as_ref()
+                .map(|cache| {
+                    (
+                        cache.bar(tracked, minute_idx).is_some(),
+                        cache.bar(benchmark, minute_idx).is_some(),
+                    )
+                })
+                .unwrap_or((false, false));
+            if !(has_track && has_bench) {
+                let state = match (has_track, has_bench) {
+                    (true, false) => PairState::WaitingBenchmark,
+                    (false, true) => PairState::WaitingTracked,
+                    (false, false) => PairState::WaitingBoth,
+                    (true, true) => unreachable!("both present handled above"),
+                };
+                self.pair_states.insert(key, state);
+                continue;
+            }
+            health.tracked_bars_total += 1;
+            health.benchmark_bars_total += 1;
+            health.matched_pairs_total += 1;
+            health.samples_attempted_total += 1;
+            health.rs_batch_points_computed += 1;
+            let cache = self
+                .session_cache
+                .as_mut()
+                .expect("session active during batch compute");
+            let result = self
+                .incremental_pipeline
+                .update_minute(cache, tracked, benchmark, minute_idx);
+            let status_str = format!("{:?}", result.sample.status);
+            *health.samples_by_status.entry(status_str).or_insert(0) += 1;
+            if matches!(result.sample.status, RS1mSampleStatus::Valid) {
+                health.samples_valid_total += 1;
+            } else {
+                health.samples_invalid_status_total += 1;
+            }
+            let mut sample = result.sample;
+            let had_previous = self.rs_store.get_sample(tracked, minute_idx).is_some();
+            sample.quality = RS1mSampleQuality {
+                source_kind: SampleSourceKind::HistoricalReconstruction,
+                recomputed: false,
+                replaced_previous: had_previous,
+            };
+            self.pair_states.insert(key, PairState::Computed);
+            samples.push((minute_idx, sample));
+        }
+        samples
+    }
+
     pub(crate) fn reconcile_pair(
         &mut self,
         health: &mut RSLiveDiagnostics,

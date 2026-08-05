@@ -50,6 +50,10 @@ pub struct RSLiveDiagnostics {
 
     pub samples_attempted_total: u64,
     pub samples_valid_total: u64,
+    // BUGFIX-B07 counters: historical batch compute/commit accounting.
+    pub rs_batch_points_computed: u64,
+    pub rs_batch_commits: u64,
+    pub rs_batch_revision_bumps: u64,
     pub samples_invalid_status_total: u64,
     pub samples_from_correction_total: u64,
     pub samples_replaced_previous_total: u64,
@@ -108,6 +112,9 @@ impl RSLiveDiagnostics {
             matched_pairs_total: 0,
             samples_attempted_total: 0,
             samples_valid_total: 0,
+            rs_batch_points_computed: 0,
+            rs_batch_commits: 0,
+            rs_batch_revision_bumps: 0,
             samples_invalid_status_total: 0,
             samples_from_correction_total: 0,
             samples_replaced_previous_total: 0,
@@ -201,6 +208,15 @@ impl RSLiveDiagnostics {
         lines.push(format!(
             "reconstructed_minutes_total={}",
             self.reconstructed_minutes_total
+        ));
+        lines.push(format!(
+            "rs_batch_points_computed={}",
+            self.rs_batch_points_computed
+        ));
+        lines.push(format!("rs_batch_commits={}", self.rs_batch_commits));
+        lines.push(format!(
+            "rs_batch_revision_bumps={}",
+            self.rs_batch_revision_bumps
         ));
         lines.push(format!(
             "renderer_invocations_total={}",

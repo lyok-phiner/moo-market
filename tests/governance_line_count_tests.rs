@@ -33,7 +33,7 @@ const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[
         "crates/moo-tui-core/src/tui/watchlist_charts/layout.rs",
         450,
     ), // RS-TUI-002 geometry contract
-    ("src/app/runtime/pipeline.rs", 760),               // 000P.1 historical reconstruction API
+    ("src/app/runtime/pipeline.rs", 920),               // 000P.1 historical reconstruction API
     ("crates/moo-tui-core/src/tui/presentation/timeline/widget_model.rs", 470), // BUGFIX-B06 memoized widget cache
     ("crates/moo-tui-core/src/tui/watchlist_charts/panel.rs", 470), // watchlist chart panel + RS render cache
     ("src/timeline_normalization.rs", 500), // INTRADAY-CHART-CORRECTNESS-002 session metadata

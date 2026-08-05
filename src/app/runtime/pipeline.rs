@@ -234,23 +234,22 @@ impl RSPipelineRuntime {
             };
             minutes.insert(minute_idx);
         }
-        let mut computed = 0usize;
-        for minute_idx in minutes {
-            if self
+        // BUGFIX-B07: compute the full batch in memory (no store writes, no
+        // public revision bumps, no events, no draw requests inside the loop),
+        // then commit atomically with a single revision increment.
+        let samples = self
+            .engine
+            .compute_batch(&mut self.health, tracked, benchmark, &minutes);
+        let computed = samples.len();
+        if computed > 0 {
+            self.health.rs_batch_commits += 1;
+            self.health.rs_batch_revision_bumps += 1;
+            let changed = self
                 .engine
-                .reconcile_pair(
-                    &mut self.health,
-                    tracked,
-                    benchmark,
-                    minute_idx,
-                    moo_domain::SampleSourceKind::HistoricalReconstruction,
-                    false,
-                )
-                .is_some()
-            {
-                computed += 1;
-                self.health.reconstructed_minutes_total += 1;
-            }
+                .rs_store
+                .insert_batch(tracked.clone(), samples);
+            self.health.reconstructed_minutes_total =
+                self.health.reconstructed_minutes_total.saturating_add(changed as u64);
         }
         self.update_store_health();
         computed
@@ -740,5 +739,154 @@ mod b06_tests {
         let full = r.snapshot(&aapl).unwrap();
         let inc = live.snapshot(&aapl).unwrap();
         assert_eq!(full.valid_count, inc.valid_count, "incremental and full converge");
+    }
+}
+
+#[cfg(test)]
+mod b07_tests {
+    use super::*;
+    use moo_domain::MarketDate;
+
+    fn bars(sym: &str, sid: SessionId, count: u16, base: f64) -> Vec<moo_domain::OneMinuteBar> {
+        (0..count)
+            .filter_map(|i| {
+                let minute = MinuteIndex::try_new(i).ok()?;
+                let ts = sid.timestamp_for_index(minute);
+                moo_domain::OneMinuteBar::try_new(
+                    Symbol::parse(sym).unwrap(),
+                    ts,
+                    "2024-01-02",
+                    base + i as f64,
+                    base + i as f64 + 1.0,
+                    base + i as f64,
+                    base + i as f64 + 0.5,
+                    100,
+                )
+                .ok()
+            })
+            .collect()
+    }
+
+    fn runtime(aapl: &Symbol, qqq: &Symbol, sid: SessionId) -> RSPipelineRuntime {
+        let mut r = RSPipelineRuntime::new();
+        r.add_tracked_symbol(aapl.clone(), qqq.clone()).unwrap();
+        r.start_session(sid);
+        r
+    }
+
+    /// 390 historical points produce exactly ONE public revision increment
+    /// and ONE series commit (no per-point public revision bumps).
+    #[test]
+    fn historical_390_points_increment_revision_once() {
+        let sid = SessionId::new(MarketDate::new(2024, 1, 2));
+        let aapl = Symbol::parse("US.AAPL").unwrap();
+        let qqq = Symbol::parse("US.QQQ").unwrap();
+        let mut r = runtime(&aapl, &qqq, sid);
+        let tracked = bars("US.AAPL", sid, 390, 100.0);
+        let bench = bars("US.QQQ", sid, 390, 200.0);
+        let rev0 = r.snapshot_revision(&aapl).unwrap_or(0);
+
+        let computed = r.hydrate_historical(&aapl, &qqq, &tracked, &bench);
+        assert_eq!(computed, 390, "all 390 minutes computed");
+        assert_eq!(r.health.rs_batch_points_computed, 390);
+        assert_eq!(r.health.rs_batch_commits, 1, "one atomic series commit");
+        assert_eq!(r.health.rs_batch_revision_bumps, 1);
+        let rev1 = r.snapshot_revision(&aapl).unwrap();
+        assert_eq!(
+            rev1 - rev0,
+            1,
+            "390-point batch must bump the public revision exactly once"
+        );
+        assert_eq!(r.snapshot(&aapl).unwrap().valid_count, 390);
+    }
+
+    /// Live one-minute updates commit once per completed minute; duplicates
+    /// commit zero times (revision stable).
+    #[test]
+    fn live_one_minute_update_commits_once_and_duplicate_zero() {
+        let sid = SessionId::new(MarketDate::new(2024, 1, 2));
+        let aapl = Symbol::parse("US.AAPL").unwrap();
+        let qqq = Symbol::parse("US.QQQ").unwrap();
+        let mut r = runtime(&aapl, &qqq, sid);
+        use crate::normalizer::NormalizedPayload;
+        let mk = |sec: &str, price: f64, idx: u16| NormalizedMarketEvent {
+            security: sec.into(),
+            sub_type: "basicquote".into(),
+            timestamp_ms: sid.timestamp_for_index(MinuteIndex::try_new(idx).unwrap()).as_unix_millis() as u64,
+            payload: NormalizedPayload::QuoteData {
+                last_price: Some(format!("{price:.2}")),
+                volume: Some(100),
+                change_rate: None,
+            },
+        };
+        let rev0 = r.snapshot_revision(&aapl).unwrap_or(0);
+        // Complete minute 0 (events at minute 0 and 1 roll it over).
+        for idx in [0u16, 1u16] {
+            let _ = r.process_normalized_event(&mk("US.AAPL", 100.0 + idx as f64, idx));
+            let _ = r.process_normalized_event(&mk("US.QQQ", 200.0 + idx as f64, idx));
+        }
+        let rev1 = r.snapshot_revision(&aapl).unwrap();
+        assert_eq!(rev1 - rev0, 1, "one completed minute -> one revision bump");
+        // Duplicate BARS through the historical batch: already-Computed
+        // minutes commit zero times and the revision is stable.
+        let tracked = bars("US.AAPL", sid, 1, 100.0);
+        let bench = bars("US.QQQ", sid, 1, 200.0);
+        let n2 = r.hydrate_historical(&aapl, &qqq, &tracked, &bench);
+        let rev2 = r.snapshot_revision(&aapl).unwrap();
+        assert_eq!(rev1, rev2, "duplicate minute commits zero times");
+        assert_eq!(n2, 0, "already-Computed minutes produce no new samples");
+    }
+
+    /// The batch result matches the pointwise reference (the live incremental
+    /// path) for the same bars.
+    #[test]
+    fn batch_rs_matches_pointwise_reference() {
+        let sid = SessionId::new(MarketDate::new(2024, 1, 2));
+        let aapl = Symbol::parse("US.AAPL").unwrap();
+        let qqq = Symbol::parse("US.QQQ").unwrap();
+        let tracked = bars("US.AAPL", sid, 60, 100.0);
+        let bench = bars("US.QQQ", sid, 60, 200.0);
+
+        let mut batch = runtime(&aapl, &qqq, sid);
+        batch.hydrate_historical(&aapl, &qqq, &tracked, &bench);
+
+        // Pointwise oracle: the SAME bars computed minute-by-minute through
+        // the engine's per-point compute, each committed with insert_sample
+        // (390 separate public revision bumps).  The batch result must be
+        // value-identical.
+        let mut pointwise = runtime(&aapl, &qqq, sid);
+        for bar in tracked.iter().chain(bench.iter()) {
+            let _ = pointwise.ingest_legacy_minute_bar(bar.clone());
+        }
+        let mut minutes = std::collections::BTreeSet::new();
+        for i in 0..60u16 {
+            minutes.insert(MinuteIndex::try_new(i).unwrap());
+        }
+        for m in minutes {
+            let one: std::collections::BTreeSet<MinuteIndex> =
+                std::iter::once(m).collect();
+            let samples = pointwise
+                .engine
+                .compute_batch(&mut pointwise.health, &aapl, &qqq, &one);
+            for (minute, sample) in samples {
+                pointwise
+                    .engine
+                    .rs_store
+                    .insert_sample(aapl.clone(), minute, sample);
+            }
+        }
+        let b = batch.snapshot(&aapl).unwrap();
+        let p = pointwise.snapshot(&aapl).unwrap();
+        assert_eq!(b.valid_count, p.valid_count, "batch == pointwise valid count");
+        let bv = b.sample_at(MinuteIndex::try_new(30).unwrap()).map(|s| s.value);
+        let pv = p.sample_at(MinuteIndex::try_new(30).unwrap()).map(|s| s.value);
+        assert_eq!(bv, pv);
+        // The pointwise oracle bumped the store revision 60 times (one per
+        // insert_sample); the atomic batch bumped it exactly once.
+        let p_rev = pointwise.snapshot_revision(&aapl).unwrap();
+        let b_rev = batch.snapshot_revision(&aapl).unwrap();
+        assert_eq!(p_rev, 60, "pointwise oracle: one revision per point");
+        assert_eq!(b_rev, 1, "batch: one public revision for the whole series");
+        assert_eq!(batch.health.rs_batch_revision_bumps, 1);
     }
 }
