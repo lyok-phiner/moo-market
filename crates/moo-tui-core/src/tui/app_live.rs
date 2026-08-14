@@ -13,6 +13,8 @@ impl App {
         self.data_integrity
             .begin_session(self.live_session_generation);
         self.live_updates = None;
+        self.last_synced_timeline_symbol = None;
+        self.last_symbol_quotes.clear();
         let mut quote_securities = self
             .current_model()
             .map(|model| securities_from_details(&model.details))
@@ -39,14 +41,21 @@ impl App {
     pub(super) fn drain_live_updates(&mut self) -> bool {
         let mut changed = false;
         if let Some(symbol) = self.current_detail().map(|detail| detail.security.clone()) {
-            crate::tui::startup_trace::emit(
-                "selection_committed",
-                Some(self.live_session_generation),
-                Some(&symbol),
-                None,
-            );
-            self.data_store
-                .dispatch(crate::tui::data::TuiDataEvent::SelectSymbol(symbol.clone()));
+            // Selection synchronization is edge-triggered. The old code
+            // dispatched SelectSymbol on every loop, which did no state work
+            // but still emitted a store trace and performed the timeline-key
+            // lookup at the live-update cadence.
+            if self.last_synced_timeline_symbol.as_ref() != Some(&symbol) {
+                crate::tui::startup_trace::emit(
+                    "selection_committed",
+                    Some(self.live_session_generation),
+                    Some(&symbol),
+                    None,
+                );
+                self.data_store
+                    .dispatch(crate::tui::data::TuiDataEvent::SelectSymbol(symbol.clone()));
+                self.last_synced_timeline_symbol = Some(symbol.clone());
+            }
             // Keep Presentation's exact keyed Timeline selection synchronized
             // with the watchlist row selected by the user.
             if self.data_store.activate_timeline_for_symbol(&symbol) {
@@ -207,6 +216,13 @@ impl App {
                 {
                     self.data_integrity.check_initial(&view, now);
                 }
+                let duplicate = self.remember_quote_and_check_duplicate(&view);
+                if duplicate {
+                    // Preserve duplicate detection for diagnostics, but do
+                    // not re-run RS, ETF ranking, or row/detail formatting or
+                    // request a draw for an unchanged snapshot.
+                    return false;
+                }
                 self.apply_symbol_view_update(&view)
             }
             update @ TuiLiveUpdate::Event(IpcEvent::TimelineSnapshotUpdated(_))
@@ -238,7 +254,11 @@ impl App {
                             },
                             Some(self.live_session_generation),
                             symbol.as_ref(),
-                            if accepted { None } else { Some("stale_or_duplicate") },
+                            if accepted {
+                                None
+                            } else {
+                                Some("stale_or_duplicate")
+                            },
                         );
                         tracing::info!(target: "timeline_handoff", accepted, "TIMELINE_HANDOFF_DISPATCH");
                         if moo::timeline_handoff_trace::refresh_enabled() {
@@ -300,11 +320,31 @@ impl App {
                 {
                     self.data_integrity.check(&view, now);
                 }
+                let duplicate = self.remember_quote_and_check_duplicate(&view);
+                if duplicate {
+                    return false;
+                }
                 self.apply_symbol_view_update(&view)
             }
             TuiLiveUpdate::Event(_) => false,
             TuiLiveUpdate::Error(message) => self.set_live_update_error(message),
         }
+    }
+
+    /// Remember a quote payload and report whether this IPC snapshot repeats
+    /// the last payload for the symbol. The cache is bounded by the active
+    /// live session and is cleared when that session is replaced.
+    fn remember_quote_and_check_duplicate(&mut self, view: &moo::SymbolView) -> bool {
+        let Some(quote) = view.quote.as_ref() else {
+            return false;
+        };
+        let duplicate = self
+            .last_symbol_quotes
+            .get(&view.symbol)
+            .is_some_and(|previous| previous.as_ref() == Some(quote));
+        self.last_symbol_quotes
+            .insert(view.symbol.clone(), Some(quote.clone()));
+        duplicate
     }
 
     pub(super) fn update_core_quote(&mut self, view: &moo::SymbolView) -> bool {
@@ -395,8 +435,9 @@ fn securities_from_details(details: &[SelectedSymbolDetail]) -> Vec<Security> {
 /// Extract the symbol from a timeline IPC event for correlation tracing.
 fn timeline_event_symbol(event: &IpcEvent) -> Option<Security> {
     match event {
-        IpcEvent::TimelineSnapshotUpdated(snapshot)
-        | IpcEvent::TimelineReplacement(snapshot) => Some(snapshot.symbol.clone()),
+        IpcEvent::TimelineSnapshotUpdated(snapshot) | IpcEvent::TimelineReplacement(snapshot) => {
+            Some(snapshot.symbol.clone())
+        }
         IpcEvent::TimelineStatus(status) => Some(status.symbol.clone()),
         IpcEvent::TimelineResetRequired(reset) => Some(reset.symbol.clone()),
         IpcEvent::TimelineSnapshotUpdatedByKey(envelope)
@@ -514,42 +555,24 @@ fn format_percent(value: &str) -> String {
 /// SymbolViewUpdated events are left in their original positions to preserve
 /// ordering semantics.
 fn coalesce_symbol_view_updates(updates: &mut Vec<TuiLiveUpdate>) {
-    // Walk backwards to find the last index for each symbol.
-    let mut last_index: std::collections::HashMap<moo::Security, usize> =
-        std::collections::HashMap::new();
-    for (i, update) in updates.iter().enumerate() {
-        if let TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(view)) = update {
-            last_index.insert(view.symbol.clone(), i);
-        }
-    }
-    // Nothing to coalesce if every symbol appears only once.
-    if last_index.values().all(|_| true) {
-        // Quick check: count how many SymbolViewUpdated events exist.
-        let total: usize = updates
-            .iter()
-            .filter(|u| matches!(u, TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(_))))
-            .count();
-        if total <= last_index.len() {
-            return;
-        }
-    }
-    // Mark superseded SymbolViewUpdated entries for removal.
-    let mut i = 0;
-    while i < updates.len() {
-        if let TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(view)) = &updates[i] {
-            if last_index.get(&view.symbol) != Some(&i) {
-                updates.remove(i);
-                // Adjust remaining last_index entries.
-                for val in last_index.values_mut() {
-                    if *val > i {
-                        *val -= 1;
-                    }
-                }
-                continue;
+    // Keep the last snapshot per symbol in one linear pass. Repeated Vec::remove
+    // plus index repair made a large quote burst quadratic before it reached
+    // the already-coalesced application path.
+    let mut seen = std::collections::HashSet::new();
+    let mut coalesced = Vec::with_capacity(updates.len());
+    for update in updates.drain(..).rev() {
+        let keep = match &update {
+            TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(view)) => {
+                seen.insert(view.symbol.clone())
             }
+            _ => true,
+        };
+        if keep {
+            coalesced.push(update);
         }
-        i += 1;
     }
+    coalesced.reverse();
+    *updates = coalesced;
 }
 
 #[cfg(test)]

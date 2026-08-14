@@ -55,6 +55,8 @@ impl App {
             manual_add_input: None,
             manual_add_restore_focus: None,
             live_updates: None,
+            last_synced_timeline_symbol: None,
+            last_symbol_quotes: std::collections::HashMap::new(),
             data_store: crate::tui::data::TuiStore::default(),
             kitty_pixel_renderer: std::cell::RefCell::new(None),
             rs_kitty_pixel_renderer: std::cell::RefCell::new(None),

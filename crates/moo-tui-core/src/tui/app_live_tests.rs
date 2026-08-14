@@ -219,6 +219,21 @@ fn tui_applies_repeated_quote_updates_to_existing_row() {
 }
 
 #[test]
+fn duplicate_ipc_quote_is_deduplicated_without_a_draw_request() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
+    let update = TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view(
+        "101.000000",
+        "t1",
+    )));
+
+    assert!(apply_live_update_for_test(&mut app, update.clone()));
+    assert!(!apply_live_update_for_test(&mut app, update));
+    assert_eq!(app.current_model().unwrap().rows[0].last, "101.00");
+    assert_eq!(app.last_symbol_quotes.len(), 1);
+}
+
+#[test]
 fn tui_redraw_path_observes_updated_row_values() {
     let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
     app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);

@@ -284,7 +284,12 @@ impl EtfMarketState {
                 || old.name != quote.name
         }) != Some(false);
         self.quotes.insert(view.symbol.clone(), quote);
-        self.update_rank_movements();
+        // Ranking is derived only from changed quote payloads. Re-sorting all
+        // ETF rows for an unchanged duplicate push was a hidden full-view
+        // rebuild on the hot IPC path.
+        if changed {
+            self.update_rank_movements();
+        }
         changed
     }
 

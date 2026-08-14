@@ -25,8 +25,8 @@ use super::{
 };
 use crossterm::event::{self, Event};
 use moo::app::opend_lifecycle::OpenDLifecycle;
-use moo::app::runtime::RSPipelineRuntime;
 use moo::app::runtime::rs_trace;
+use moo::app::runtime::RSPipelineRuntime;
 use ratatui::Terminal;
 use std::time::{Duration, Instant};
 const LIVE_UPDATE_POLL_INTERVAL: Duration = Duration::from_millis(100);
@@ -135,6 +135,22 @@ impl DrawSchedulerState {
     pub(crate) fn is_dirty(&self) -> bool {
         self.dirty
     }
+}
+
+/// Record a draw request at the scheduler boundary. Keeping this accounting
+/// next to the coalescing decision makes trace counters describe actual
+/// requests rather than inferred loop iterations.
+fn request_draw(
+    scheduler: &mut DrawSchedulerState,
+    reasons: DrawReasons,
+    render_requests: &mut u64,
+    dirty_state_transitions: &mut u64,
+) {
+    *render_requests = render_requests.saturating_add(1);
+    if !scheduler.is_dirty() {
+        *dirty_state_transitions = dirty_state_transitions.saturating_add(1);
+    }
+    scheduler.request(reasons);
 }
 #[path = "app_accessors.rs"]
 mod app_accessors;
@@ -251,6 +267,13 @@ pub struct App {
     core_symbols: Vec<moo::Security>,
     core_quotes:
         std::collections::HashMap<moo::Security, crate::tui::core_symbols::CoreSymbolQuoteView>,
+    /// Last selected timeline symbol synchronized into the presentation store.
+    /// Selection is a state transition, not a per-loop heartbeat.
+    pub(crate) last_synced_timeline_symbol: Option<moo::Security>,
+    /// Last quote payload accepted from IPC. This bounded, session-scoped
+    /// cache lets duplicate pushes be diagnosed without re-running RS, ETF,
+    /// row, and detail work for an unchanged snapshot.
+    pub(crate) last_symbol_quotes: std::collections::HashMap<moo::Security, Option<moo::QuoteView>>,
 
     wl_pending: Option<PendingWatchlistMutation>,
     wl_rx: ::std::sync::mpsc::Receiver<WatchlistMutationOutcome>,
@@ -933,6 +956,8 @@ impl App {
         let mut loop_iterations = 0u64;
         let mut frames_drawn = 0u64;
         let mut draws_skipped = 0u64;
+        let mut render_requests = 1u64;
+        let mut dirty_state_transitions = 1u64;
         let mut input_events = 0u64;
         let mut live_events_drained = 0u64;
         let mut last_perf_summary = Instant::now();
@@ -968,25 +993,60 @@ impl App {
             let now = iteration_started_at;
             self.maybe_emit_rs_health(now, &mut next_health_at);
             if self.sync_status_to_last_error(now) {
-                draw_scheduler.request(DrawReasons::periodic());
+                request_draw(
+                    &mut draw_scheduler,
+                    DrawReasons::periodic(),
+                    &mut render_requests,
+                    &mut dirty_state_transitions,
+                );
             }
             if self.clear_expired_status(Instant::now()) {
-                draw_scheduler.request(DrawReasons::periodic());
+                request_draw(
+                    &mut draw_scheduler,
+                    DrawReasons::periodic(),
+                    &mut render_requests,
+                    &mut dirty_state_transitions,
+                );
             }
             if self.drain_startup_events() {
-                draw_scheduler.request(DrawReasons::startup());
+                request_draw(
+                    &mut draw_scheduler,
+                    DrawReasons::startup(),
+                    &mut render_requests,
+                    &mut dirty_state_transitions,
+                );
             }
             if self.drain_membership_refresh() {
-                draw_scheduler.request(DrawReasons::membership());
+                request_draw(
+                    &mut draw_scheduler,
+                    DrawReasons::membership(),
+                    &mut render_requests,
+                    &mut dirty_state_transitions,
+                );
             }
             if self.drain_group_activation() {
-                draw_scheduler.request(DrawReasons::group());
+                request_draw(
+                    &mut draw_scheduler,
+                    DrawReasons::group(),
+                    &mut render_requests,
+                    &mut dirty_state_transitions,
+                );
             }
             if self.drain_reorder_outcomes() {
-                draw_scheduler.request(DrawReasons::live_data());
+                request_draw(
+                    &mut draw_scheduler,
+                    DrawReasons::live_data(),
+                    &mut render_requests,
+                    &mut dirty_state_transitions,
+                );
             }
             if self.drain_live_updates() {
-                draw_scheduler.request(DrawReasons::live_data());
+                request_draw(
+                    &mut draw_scheduler,
+                    DrawReasons::live_data(),
+                    &mut render_requests,
+                    &mut dirty_state_transitions,
+                );
                 live_events_drained += 1;
             }
             self.refresh_groups_if_empty();
@@ -1000,11 +1060,13 @@ impl App {
                 if moo::timeline_handoff_trace::refresh_enabled()
                     && last_perf_summary.elapsed() >= Duration::from_secs(1)
                 {
-                    tracing::info!(target: "timeline_refresh", stage = "EVENT_LOOP_PERF_SUMMARY", interval_ms = last_perf_summary.elapsed().as_millis(), loop_iterations, draw_requests = frames_drawn + draws_skipped, frames_drawn, draws_skipped, draws_coalesced = 0u64, input_events, live_events_drained, startup_events_drained = 0u64, membership_events_drained = 0u64, group_events_drained = 0u64, periodic_refresh_requests = reasons.contains(DrawReasons::periodic()) as u64, idle_iterations = draws_skipped, max_draw_duration_us = 0u64, total_draw_duration_us = 0u64, max_input_wait_us = 0u64, max_live_batch_size = live_events_drained, rs_batch_points_computed = self.rs_runtime.health.rs_batch_points_computed, rs_batch_commits = self.rs_runtime.health.rs_batch_commits, rs_batch_revision_bumps = self.rs_runtime.health.rs_batch_revision_bumps, "TIMELINE_REFRESH_TRACE");
+                    tracing::info!(target: "timeline_refresh", stage = "EVENT_LOOP_PERF_SUMMARY", interval_ms = last_perf_summary.elapsed().as_millis(), loop_iterations, draw_requests = render_requests, frames_drawn, draws_skipped, draws_coalesced = render_requests.saturating_sub(frames_drawn), dirty_state_transitions, input_events, live_events_drained, startup_events_drained = 0u64, membership_events_drained = 0u64, group_events_drained = 0u64, periodic_refresh_requests = reasons.contains(DrawReasons::periodic()) as u64, idle_iterations = draws_skipped, max_draw_duration_us = 0u64, total_draw_duration_us = 0u64, max_input_wait_us = 0u64, max_live_batch_size = live_events_drained, rs_batch_points_computed = self.rs_runtime.health.rs_batch_points_computed, rs_batch_commits = self.rs_runtime.health.rs_batch_commits, rs_batch_revision_bumps = self.rs_runtime.health.rs_batch_revision_bumps, "TIMELINE_REFRESH_TRACE");
                     last_perf_summary = Instant::now();
                     loop_iterations = 0;
                     frames_drawn = 0;
                     draws_skipped = 0;
+                    render_requests = 0;
+                    dirty_state_transitions = 0;
                     input_events = 0;
                     live_events_drained = 0;
                 }
@@ -1026,7 +1088,12 @@ impl App {
                         if self.apply(action) {
                             return Ok(());
                         }
-                        draw_scheduler.request(DrawReasons::input());
+                        request_draw(
+                            &mut draw_scheduler,
+                            DrawReasons::input(),
+                            &mut render_requests,
+                            &mut dirty_state_transitions,
+                        );
                     }
                 }
             }
