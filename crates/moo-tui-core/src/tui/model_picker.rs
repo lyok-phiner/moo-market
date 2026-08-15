@@ -12,11 +12,45 @@ pub struct GroupPickerItem {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BenchmarkPickerItem {
+    pub label: String,
+    pub benchmark: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct BenchmarkPickerState {
+    pub items: Vec<BenchmarkPickerItem>,
+    pub selected_index: usize,
+    pub open: bool,
+    pub last_error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GroupPickerState {
     pub items: Vec<GroupPickerItem>,
     pub selected_index: usize,
     pub open: bool,
     pub last_error: Option<String>,
+}
+
+pub fn build_benchmark_picker(active: &str) -> BenchmarkPickerState {
+    let items = moo_domain::BenchmarkId::candidates()
+        .into_iter()
+        .map(|id| BenchmarkPickerItem {
+            label: id.as_str().to_string(),
+            benchmark: id.as_str().to_string(),
+        })
+        .collect::<Vec<_>>();
+    let selected_index = items
+        .iter()
+        .position(|item| item.benchmark == active)
+        .unwrap_or(0);
+    BenchmarkPickerState {
+        items,
+        selected_index,
+        open: true,
+        last_error: None,
+    }
 }
 
 pub fn build_group_picker(

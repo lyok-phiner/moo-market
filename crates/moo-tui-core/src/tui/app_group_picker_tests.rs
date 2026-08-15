@@ -1,6 +1,8 @@
 use super::{app_test_fixtures::*, *};
 use crate::tui::input::Action;
-use moo::{WatchlistGroupsDiagnostics, WatchlistGroupsSource, WatchlistGroupsView};
+use moo::{
+    Market, Security, WatchlistGroupsDiagnostics, WatchlistGroupsSource, WatchlistGroupsView,
+};
 
 #[test]
 fn picker_includes_only_custom_daemon_groups() {
@@ -398,4 +400,30 @@ fn group_scroll_reconciles_after_refresh() {
     app.reconcile_group_list_after_refresh();
     assert_eq!(app.visible_group_index(), 2);
     assert!(app.visible_group_scroll_offset() <= app.visible_group_index());
+}
+
+#[test]
+fn benchmark_switch_preserves_intraday_state_and_group_membership() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_load_result(
+        Ok(load_result(&["AAPL", "MSFT", "NVDA", "TSLA"], None, true)),
+        Some("Tech".into()),
+    );
+    app.rs_benchmark_symbols
+        .push(Security::new(Market::Us, "QQQ"));
+    let before_group = app.current_group().map(str::to_string);
+    let before_members = app.active_custom_group_members.clone();
+    let startup_generation = app.startup_generation;
+    let rs_generation = app.rs_hydration_generation;
+    app.commit_benchmark_change(moo_domain::BenchmarkId::us("SPY").unwrap());
+    assert_eq!(app.current_group().map(str::to_string), before_group);
+    assert_eq!(app.active_custom_group_members, before_members);
+    assert_eq!(app.startup_generation, startup_generation);
+    assert_eq!(app.rs_hydration_generation, rs_generation + 1);
+    assert!(app.startup_worker_is_rs_only);
+    assert_eq!(
+        app.startup_worker.as_ref().unwrap().generation(),
+        rs_generation + 1
+    );
+    assert!(!app.picker_open());
 }

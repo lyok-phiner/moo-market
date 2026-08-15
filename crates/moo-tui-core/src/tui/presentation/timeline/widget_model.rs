@@ -177,7 +177,12 @@ pub(crate) fn select_timeline_widget_cached(
             return cached.clone();
         }
         let model = from_snapshot(snapshot, status);
-        cache.insert(key.clone(), snapshot.generation, snapshot.revision, model.clone());
+        cache.insert(
+            key.clone(),
+            snapshot.generation,
+            snapshot.revision,
+            model.clone(),
+        );
         model
     } else {
         from_snapshot(snapshot, status)

@@ -1,6 +1,5 @@
 use super::{App, MainPanelFocus, UiMessageSeverity, UiMessageSource};
 use crate::tui::input::Action;
-use moo::app::runtime::pipeline::RSPipelineRuntime;
 use crate::tui::model::TuiPage;
 
 impl App {
@@ -15,6 +14,16 @@ impl App {
         if self.main_panel_focus == MainPanelFocus::DetailPanel
             && self.apply_detail_scroll_action(&action)
         {
+            return false;
+        }
+        if self.benchmark_picker_open() {
+            match action {
+                Action::PickerApply => self.apply_benchmark_picker(),
+                Action::PickerCancel => self.close_benchmark_picker(),
+                Action::MoveUp => self.move_benchmark_picker(-1),
+                Action::MoveDown => self.move_benchmark_picker(1),
+                _ => {}
+            }
             return false;
         }
         if let Some(route) = super::app_modal_routing::modal_route(&action) {
@@ -59,17 +68,8 @@ impl App {
                 self.show_status = !self.show_status;
                 false
             }
-            Action::ToggleBenchmark => {
-                let next = if self.rs_policy.default.as_str() == "US.QQQ" { "SPY" } else { "QQQ" };
-                if let Ok(id) = moo_domain::BenchmarkId::us(next) {
-                    self.rs_policy.default = id;
-                    self.rs_runtime = RSPipelineRuntime::with_policy(self.rs_policy.clone());
-                    self.rs_benchmark_symbols.clear();
-                    self.rs_benchmark_missing.clear();
-                    self.publish_status(UiMessageSeverity::Info, UiMessageSource::System,
-                        format!("RS benchmark changed to {} (reload required)", self.rs_policy.default.as_str()));
-                    self.load_initial();
-                }
+            Action::OpenBenchmarkPicker => {
+                self.open_benchmark_picker();
                 false
             }
             Action::Enter => {
@@ -90,7 +90,9 @@ impl App {
                 false
             }
             Action::MoveUp => {
-                if self.picker_open() {
+                if self.benchmark_picker_open() {
+                    self.move_benchmark_picker(-1);
+                } else if self.picker_open() {
                     self.move_picker_up();
                 } else if self.main_panel_focus == MainPanelFocus::EtfBenchmark {
                     self.etf_market.move_selection(-1);
@@ -110,7 +112,9 @@ impl App {
                 false
             }
             Action::MoveDown => {
-                if self.picker_open() {
+                if self.benchmark_picker_open() {
+                    self.move_benchmark_picker(1);
+                } else if self.picker_open() {
                     self.move_picker_down();
                 } else if self.main_panel_focus == MainPanelFocus::EtfBenchmark {
                     self.etf_market.move_selection(1);

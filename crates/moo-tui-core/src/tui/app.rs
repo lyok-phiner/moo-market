@@ -6,7 +6,10 @@ use super::{
     live_diagnostics::{LiveEventDiagnostics, LiveEventDiagnosticsSnapshot},
     market_breadth::{MarketBreadthState, MarketBreadthWorkflow},
     membership_refresh::MembershipRefreshWorker,
-    model::{DetailScroll, GroupPickerState, LoadedViewModel, MainPanelFocus, WatchlistContext},
+    model::{
+        BenchmarkPickerState, DetailScroll, GroupPickerState, LoadedViewModel, MainPanelFocus,
+        WatchlistContext,
+    },
     model::{StockDetailPageState, TuiPage},
     preferences::{TuiUiPreferences, CURRENT_TUI_PREFS_VERSION},
     price_flash::PriceFlashState,
@@ -237,10 +240,16 @@ pub struct App {
     visible_group_viewport_width: std::cell::Cell<usize>,
     current_group: Option<String>,
     group_picker: Option<GroupPickerState>,
+    benchmark_picker: Option<BenchmarkPickerState>,
+    rs_policy_generation: u64,
     state: ScreenState,
     process_started_at: Instant,
     first_frame_recorded: bool,
     startup_generation: u64,
+    /// Generation fencing for RS hydration independent of application startup
+    /// and timeline/live-session generations.
+    rs_hydration_generation: u64,
+    startup_worker_is_rs_only: bool,
     startup_worker: Option<StartupWorker>,
     initial_load_started: bool,
     startup_retry_attempt: u32,
@@ -312,6 +321,7 @@ pub struct App {
     /// Populated by `init_rs_pipeline`; non-empty means explicit degradation.
     pub rs_benchmark_missing: Vec<String>,
     pub(crate) rs_policy: moo_domain::RsBenchmarkPolicy,
+    pub(crate) rs_policy_persisted: bool,
     pub selected_industry_code: Option<String>,
     /// RS1m pipeline runtime
     pub rs_runtime: RSPipelineRuntime,
@@ -424,12 +434,31 @@ impl App {
         &mut self,
         batch: moo::app::runtime::rs_hydration_batch::MultiSymbolRsBatch,
     ) -> bool {
+        tracing::info!(target: "rs_switch_trace", stage = "RS_BATCH_GATE_CHECK", benchmark = %batch.benchmark, batch_rs_hydration_generation = batch.startup_generation, current_rs_hydration_generation = self.rs_hydration_generation, batch_policy_generation = batch.benchmark_policy_generation, current_policy_generation = self.rs_policy_generation, symbol_count = batch.results.len(), sample_count = batch.results.iter().map(|r| r.samples.len()).sum::<usize>(), "RS batch gate check");
         // Stale startup generations are rejected atomically.
-        if batch.startup_generation != self.startup_generation {
+        if batch.startup_generation != self.rs_hydration_generation
+            || !batch.context_matches(&self.rs_policy, self.rs_policy_generation)
+        {
+            let reason = if batch.startup_generation != self.rs_hydration_generation {
+                "rs_hydration_generation"
+            } else if batch.benchmark_policy_generation != self.rs_policy_generation {
+                "policy_generation"
+            } else if batch.benchmark != self.rs_policy.default.symbol().clone() {
+                "benchmark_mismatch"
+            } else {
+                "sample_benchmark_mismatch"
+            };
             tracing::warn!(
+                target: "rs_benchmark_transaction",
+                event = "stale_batch_rejected",
+                rejection_reason = reason,
                 batch_generation = batch.startup_generation,
-                current_generation = self.startup_generation,
-                "stale RS hydration batch rejected"
+                current_generation = self.rs_hydration_generation,
+                policy_generation = self.rs_policy_generation,
+                batch_policy_generation = batch.benchmark_policy_generation,
+                batch_benchmark = %batch.benchmark,
+                current_benchmark = %self.rs_policy.default.as_str(),
+                "stale or mismatched RS hydration batch rejected"
             );
             return false;
         }
@@ -456,12 +485,16 @@ impl App {
         }
         // One atomic install: ingest bars, one store transaction, one public
         // revision, computed minutes marked for the live path.
+        let before_samples = self.rs_runtime.health.store_total_samples.get();
         let rs_apply = crate::tui::startup_trace::milestone_begin("RS_BATCH_APPLY_BEGIN");
         let changed = self.rs_runtime.install_rs_batch(&batch);
         rs_apply.end();
         crate::tui::startup_trace::milestone("RS_BATCH_APPLY_END");
         tracing::info!(
-            target: "timeline_refresh",
+            target: "rs_benchmark_transaction",
+            event = "batch_activated",
+            benchmark = %batch.benchmark,
+            policy_generation = self.rs_policy_generation,
             stage = "RS_BATCH_INSTALL",
             symbols = batch.results.len(),
             samples_installed = changed,
@@ -471,7 +504,11 @@ impl App {
             formula_version = "cumulative_session_v2",
             "TIMELINE_REFRESH_TRACE"
         );
+        tracing::info!(target: "rs_switch_trace", stage = "RS_STORE_AFTER_APPLY", benchmark = %batch.benchmark, rs_hydration_generation = batch.startup_generation, policy_generation = batch.benchmark_policy_generation, before_samples, after_samples = self.rs_runtime.health.store_total_samples.get(), revision = self.rs_runtime.health.rs_batch_revision_bumps, "RS store state after apply");
         self.rs_numeric_probe(&batch);
+        for result in &batch.results {
+            tracing::info!(target: "rs_switch_trace", stage = "RS_SNAPSHOT_BUILT", benchmark = %batch.benchmark, symbol = %result.symbol, rs_hydration_generation = batch.startup_generation, policy_generation = batch.benchmark_policy_generation, sample_count = result.samples.len(), "RS snapshot built");
+        }
 
         if changed == 0 {
             return false;
@@ -490,10 +527,7 @@ impl App {
     /// Emit a bounded numeric proof for the active cumulative formula. This
     /// is opt-in with MOO_RS_TRACE=1 and samples only the anchor plus the next
     /// two aligned points per hydrated symbol.
-    fn rs_numeric_probe(
-        &self,
-        batch: &moo::app::runtime::rs_hydration_batch::MultiSymbolRsBatch,
-    ) {
+    fn rs_numeric_probe(&self, batch: &moo::app::runtime::rs_hydration_batch::MultiSymbolRsBatch) {
         if !rs_trace::enabled() {
             return;
         }
@@ -517,8 +551,14 @@ impl App {
             };
             for (minute, sample) in result.samples.iter().take(3) {
                 let (Some(tracked), Some(benchmark)) = (
-                    result.tracked_bars.iter().find(|bar| bar.minute_ts == sample.minute_ts),
-                    result.benchmark_bars.iter().find(|bar| bar.minute_ts == sample.minute_ts),
+                    result
+                        .tracked_bars
+                        .iter()
+                        .find(|bar| bar.minute_ts == sample.minute_ts),
+                    result
+                        .benchmark_bars
+                        .iter()
+                        .find(|bar| bar.minute_ts == sample.minute_ts),
                 ) else {
                     continue;
                 };
@@ -533,13 +573,13 @@ impl App {
                     &[
                         ("formula_version", "cumulative_session_v2".to_string()),
                         ("symbol", result.symbol.as_str().to_string()),
-                        ("benchmark", "US.QQQ".to_string()),
+                        ("benchmark", batch.benchmark.as_str().to_string()),
                         ("anchor_minute", anchor_minute.value().to_string()),
                         ("minute", minute.value().to_string()),
                         ("stock_anchor_close", anchor_tracked.close.to_string()),
-                        ("qqq_anchor_close", anchor_benchmark.close.to_string()),
+                        ("benchmark_anchor_close", anchor_benchmark.close.to_string()),
                         ("stock_close", tracked.close.to_string()),
-                        ("qqq_close", benchmark.close.to_string()),
+                        ("benchmark_close", benchmark.close.to_string()),
                         ("stored_rs", stored_rs.to_string()),
                         ("expected_rs", expected_rs.to_string()),
                         ("display_percent", display_percent.to_string()),
@@ -749,12 +789,6 @@ impl App {
         } else {
             self.current_group = sanitize_watchlist_group(prefs.last_group.clone());
         }
-        if let Some(raw) = &prefs.rs_benchmark {
-            if let Ok(id) = moo_domain::BenchmarkId::parse(raw) {
-                self.rs_policy.default = id;
-                self.rs_runtime = RSPipelineRuntime::with_policy(self.rs_policy.clone());
-            }
-        }
     }
     /// Build a `TuiUiPreferences` from current app state.
     pub fn current_ui_preferences(&self) -> TuiUiPreferences {
@@ -763,7 +797,7 @@ impl App {
             show_status: self.show_status,
             show_detail: self.show_detail,
             last_group: self.current_group.clone(),
-            rs_benchmark: Some(self.rs_policy.default.as_str().to_string()),
+            rs_benchmark: None,
         }
     }
     pub fn load_initial(&mut self) {
@@ -773,12 +807,15 @@ impl App {
         if app_warm_bootstrap::try_warm_bootstrap(self) {
             return;
         }
+        self.rs_hydration_generation = self.startup_generation;
+        self.startup_worker_is_rs_only = false;
         self.startup_worker = Some(StartupWorker::start(
-            self.startup_generation,
+            self.rs_hydration_generation,
             self.client.clone(),
             self.current_group.clone(),
             self.request_timeout,
             self.rs_policy.clone(),
+            self.rs_policy_generation,
         ));
         self.startup_retry_at = None;
         tracing::info!(
@@ -794,12 +831,22 @@ impl App {
         let mut changed = false;
         let mut events = Vec::new();
         if let Some(worker) = &self.startup_worker {
-            if worker.generation() != self.startup_generation {
+            let expected_generation = if self.startup_worker_is_rs_only {
+                self.rs_hydration_generation
+            } else {
+                self.startup_generation
+            };
+            if worker.generation() != expected_generation {
                 return false;
             }
             loop {
                 match worker.try_recv() {
-                    Ok(event) => events.push(event),
+                    Ok(event) => {
+                        if let StartupEvent::RsBatch(Ok(batch)) = &event {
+                            tracing::info!(target: "rs_switch_trace", stage = "RS_BATCH_CHANNEL_RECV", benchmark = %batch.benchmark, rs_hydration_generation = batch.startup_generation, policy_generation = batch.benchmark_policy_generation, symbol_count = batch.results.len(), sample_count = batch.results.iter().map(|r| r.samples.len()).sum::<usize>(), "RS batch received by TUI");
+                        }
+                        events.push(event)
+                    }
                     Err(std::sync::mpsc::TryRecvError::Empty) => break,
                     Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                         events.push(StartupEvent::Complete);
@@ -909,6 +956,7 @@ impl App {
                 }
                 StartupEvent::Complete => {
                     self.startup_worker = None;
+                    self.startup_worker_is_rs_only = false;
                     // BUGFIX-B05: the background startup worker finishing is
                     // the authoritative background-hydration-complete signal
                     // (core quotes, ETF quotes, RS candles all fetched).
@@ -1199,9 +1247,10 @@ impl App {
             if event::poll(poll_timeout)? {
                 if let Event::Key(key) = event::read()? {
                     input_events += 1;
-                    let action = crate::tui::input::map_key_event(
+                    let action = crate::tui::input::map_key_event_with_benchmark_picker(
                         key,
                         self.picker_open(),
+                        self.benchmark_picker_open(),
                         self.show_help,
                         self.manual_add_open(),
                     );

@@ -174,8 +174,9 @@ impl DaemonService {
             // while OpenD was unavailable and the cache refresh was skipped).
             // Otherwise the chart would stay empty until a live push or a TUI
             // restart.
-            for symbol in
-                inner.feed_leases.active_symbols_for_feed(&MarketDataFeed::Timeline)
+            for symbol in inner
+                .feed_leases
+                .active_symbols_for_feed(&MarketDataFeed::Timeline)
             {
                 if !active.contains(&symbol) {
                     active.push(symbol);
@@ -411,14 +412,15 @@ impl DaemonService {
                     snapshot: snapshot.clone(),
                 },
             ));
-        let _ = inner.event_broadcast.send(moo::IpcEvent::TimelineStatus(
-            moo::TimelineStatusUpdate {
-                symbol: security.clone(),
-                status: snapshot.status,
-                generation: snapshot.generation,
-                revision: Some(snapshot.revision),
-            },
-        ));
+        let _ =
+            inner
+                .event_broadcast
+                .send(moo::IpcEvent::TimelineStatus(moo::TimelineStatusUpdate {
+                    symbol: security.clone(),
+                    status: snapshot.status,
+                    generation: snapshot.generation,
+                    revision: Some(snapshot.revision),
+                }));
         let _ = inner
             .event_broadcast
             .send(moo::IpcEvent::TimelineStatusByKey(

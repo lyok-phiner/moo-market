@@ -192,7 +192,11 @@ impl TimelineRepository {
         // sorted; replace-in-place when the minute already exists.
         for point in updates {
             let index = dataset.points.partition_point(|p| p.time < point.time);
-            if dataset.points.get(index).is_some_and(|p| p.time == point.time) {
+            if dataset
+                .points
+                .get(index)
+                .is_some_and(|p| p.time == point.time)
+            {
                 dataset.points[index] = point;
             } else {
                 dataset.points.insert(index, point);
@@ -321,7 +325,12 @@ mod b06_bench {
         let mut repo = TimelineRepository::default();
         let k = key();
         let base: Vec<TimelinePointView> = (0..390)
-            .map(|i| point(&format!("2026-08-04 {:02}:{:02}:00", 9 + i / 60, i % 60), "100.0"))
+            .map(|i| {
+                point(
+                    &format!("2026-08-04 {:02}:{:02}:00", 9 + i / 60, i % 60),
+                    "100.0",
+                )
+            })
             .collect();
         let session = Some(crate::MarketSessionMetadata {
             market_date: "2026-08-04".into(),
@@ -331,19 +340,25 @@ mod b06_bench {
             timezone: "America/New_York".into(),
             previous_close: None,
         });
-        repo.install(k.clone(), 1, session.clone(), base, TimelineDatasetSource::HistoricalKline)
-            .unwrap();
+        repo.install(
+            k.clone(),
+            1,
+            session.clone(),
+            base,
+            TimelineDatasetSource::HistoricalKline,
+        )
+        .unwrap();
         let started = std::time::Instant::now();
         for i in 0..500u16 {
             // Replace an existing early minute + append a new late minute
             // (the common live-push pattern).
             let m = i % 390;
             let updates = vec![
-                point(&format!("2026-08-04 {:02}:{:02}:00", 9 + m / 60, m % 60), &format!("{i}")),
                 point(
-                    &format!("2026-08-04 16:{:02}:00", i),
+                    &format!("2026-08-04 {:02}:{:02}:00", 9 + m / 60, m % 60),
                     &format!("{i}"),
                 ),
+                point(&format!("2026-08-04 16:{:02}:00", i), &format!("{i}")),
             ];
             repo.merge_update(&k, 1, session.clone(), updates).unwrap();
         }

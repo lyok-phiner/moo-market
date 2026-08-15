@@ -7,10 +7,10 @@
 //! clean).
 
 use super::*;
-use std::time::Instant;
 use crate::tui::presentation::timeline::{
     NumericRange, ReferenceLineSpec, RenderPoint, RenderSegment, RenderStatus,
 };
+use std::time::Instant;
 
 fn rs_model(points: &[(f64, f64)], width: u16, height: u16) -> TimelineRenderModel {
     TimelineRenderModel {
@@ -151,7 +151,10 @@ fn representative_390_point_raster_is_fast_and_scan_free() {
     );
     assert_eq!(full_image_scan_count(), 0);
     assert!(!rgba.is_empty());
-    assert!(elapsed_ms < 2_000.0, "raster regression: {elapsed_ms:.3} ms");
+    assert!(
+        elapsed_ms < 2_000.0,
+        "raster regression: {elapsed_ms:.3} ms"
+    );
 }
 
 /// Pixel-buffer sanity: full session has curve pixels and a zero line, and no

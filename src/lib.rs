@@ -55,10 +55,10 @@ pub use api::{
     WatchlistSource, WatchlistSymbolView, WatchlistView, WatchlistWarning,
 };
 pub use config::{
-    load_app_config, load_app_config_from, AppConfig, AppConfigOverrides, IndicatorsConfig,
-    MooConfig, RelativeStrengthConfig,
+    load_app_config, load_app_config_from, load_semantic_settings, migrate_legacy_rs_benchmark,
+    resolve_rs_policy, resolve_semantic_settings_path, save_semantic_settings, AppConfig,
+    AppConfigOverrides, IndicatorsConfig, MooConfig, RelativeStrengthConfig, SemanticUserSettings,
 };
-pub use moo_domain::{BenchmarkId, RsBenchmarkPolicy, RsComputationContext};
 pub use error::{ErrorClass, MooError};
 pub use moo_daemon_models::{
     BasicQuotePolicyStats, DaemonDiagnosticsStatus, DaemonStats, DaemonStatus, KlinePolicyStats,
@@ -66,6 +66,7 @@ pub use moo_daemon_models::{
     RefreshWatchlistResult, StartupFeedAcquisitionResult, StartupFeedFailure,
     StartupFeedFailureKind, StartupFeedStatus, TickerPolicyStats, TimelinePolicyStats,
 };
+pub use moo_domain::{BenchmarkId, RsBenchmarkPolicy, RsComputationContext};
 pub use moo_domain::{
     IpcEventCapability, ProductBootstrapError, ProductBundleEntry, ProductCapability,
     ProductEnvelope, ProductId, ProductKind, ProductLayer, ProductManifest, ProductManifestEntry,

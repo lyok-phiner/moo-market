@@ -27,6 +27,7 @@ pub(super) fn modal_route(action: &Action) -> Option<ModalRoute> {
     match action {
         Action::ToggleHelp => Some(ModalRoute::ToggleHelp),
         Action::OpenPicker => Some(ModalRoute::OpenPicker),
+        Action::OpenBenchmarkPicker => None,
         Action::PickerApply => Some(ModalRoute::ApplyPicker),
         Action::PickerCancel => Some(ModalRoute::CancelPicker),
         Action::BeginManualAdd => Some(ModalRoute::BeginManualAdd),

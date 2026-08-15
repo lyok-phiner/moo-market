@@ -112,7 +112,12 @@ pub fn milestone(stage: &'static str) {
 }
 
 /// Emit a chart-slot milestone without storing chart data or per-pixel detail.
-pub(crate) fn chart_milestone(stage: &'static str, slot: usize, symbol: &str, chart_type: &'static str) {
+pub(crate) fn chart_milestone(
+    stage: &'static str,
+    slot: usize,
+    symbol: &str,
+    chart_type: &'static str,
+) {
     if !enabled() {
         return;
     }
@@ -150,9 +155,7 @@ static FIRST_USEFUL_RENDER_EMITTED: std::sync::atomic::AtomicBool =
 
 /// One-shot `first_useful_render`: the first draw of a loaded watchlist.
 pub(crate) fn emit_first_useful_render() {
-    if !enabled()
-        || FIRST_USEFUL_RENDER_EMITTED.swap(true, std::sync::atomic::Ordering::Relaxed)
-    {
+    if !enabled() || FIRST_USEFUL_RENDER_EMITTED.swap(true, std::sync::atomic::Ordering::Relaxed) {
         return;
     }
     emit("first_useful_render", None, None, None);
@@ -162,9 +165,7 @@ pub(crate) fn emit_first_useful_render() {
 /// selected symbol's intraday chart with a ready snapshot.
 pub(crate) fn emit_chart_first_render(store: &crate::tui::data::TuiStore) {
     use crate::tui::data::TimelineClientStatus;
-    if !enabled()
-        || CHART_FIRST_RENDER_EMITTED.load(std::sync::atomic::Ordering::Relaxed)
-    {
+    if !enabled() || CHART_FIRST_RENDER_EMITTED.load(std::sync::atomic::Ordering::Relaxed) {
         return;
     }
     let symbol = store
@@ -172,15 +173,17 @@ pub(crate) fn emit_chart_first_render(store: &crate::tui::data::TuiStore) {
         .map(|key| key.symbol.clone())
         .or_else(|| {
             store.timelines.iter().find_map(|(_, state)| {
-                state.snapshot.as_ref().map(|snapshot| snapshot.symbol.clone())
+                state
+                    .snapshot
+                    .as_ref()
+                    .map(|snapshot| snapshot.symbol.clone())
             })
         });
     let ready = store
         .active_timeline_key()
         .and_then(|key| store.timeline_snapshot_by_key(key))
         .is_some_and(|snapshot| {
-            !snapshot.points.is_empty()
-                && snapshot.status == TimelineClientStatus::Ready
+            !snapshot.points.is_empty() && snapshot.status == TimelineClientStatus::Ready
         });
     if ready {
         CHART_FIRST_RENDER_EMITTED.store(true, std::sync::atomic::Ordering::Relaxed);

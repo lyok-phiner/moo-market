@@ -26,6 +26,7 @@ pub struct RSIntradaySnapshot {
     /// Formula and benchmark-policy provenance for this RS series.
     pub formula_version: u32,
     pub benchmark_policy_version: u32,
+    pub benchmark_policy_generation: u64,
     /// Number of Valid samples.
     pub valid_count: usize,
     /// Number of Pending-class samples.
@@ -61,10 +62,12 @@ impl RSIntradaySnapshot {
             revision,
             CUMULATIVE_RS_FORMULA_VERSION,
             CURRENT_RS_BENCHMARK_POLICY_VERSION,
+            0,
             series,
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn from_series_with_provenance(
         session_id: SessionId,
         symbol: Symbol,
@@ -72,6 +75,7 @@ impl RSIntradaySnapshot {
         revision: u64,
         formula_version: u32,
         benchmark_policy_version: u32,
+        benchmark_policy_generation: u64,
         series: &DaySeries<RS1mSample>,
     ) -> Self {
         let mut samples = Vec::with_capacity(series.capacity_minutes());
@@ -106,6 +110,7 @@ impl RSIntradaySnapshot {
             revision,
             formula_version,
             benchmark_policy_version,
+            benchmark_policy_generation,
             valid_count,
             pending_count,
             missing_count,

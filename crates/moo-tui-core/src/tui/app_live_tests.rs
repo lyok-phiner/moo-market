@@ -124,7 +124,10 @@ fn accepted_timeline_update_requests_draw() {
         .timeline_snapshot_by_key(&key)
         .expect("snapshot must be stored");
     assert_eq!(applied.points.len(), 1);
-    assert_eq!(applied.status, crate::tui::data::TimelineClientStatus::Ready);
+    assert_eq!(
+        applied.status,
+        crate::tui::data::TimelineClientStatus::Ready
+    );
 }
 
 #[test]
@@ -222,10 +225,7 @@ fn tui_applies_repeated_quote_updates_to_existing_row() {
 fn duplicate_ipc_quote_is_deduplicated_without_a_draw_request() {
     let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
     app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-    let update = TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view(
-        "101.000000",
-        "t1",
-    )));
+    let update = TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("101.000000", "t1")));
 
     assert!(apply_live_update_for_test(&mut app, update.clone()));
     assert!(!apply_live_update_for_test(&mut app, update));
@@ -651,7 +651,10 @@ fn watchlist_renders_before_background_hydration() {
         "watchlist must be Loaded from membership alone"
     );
     let rows = app.current_model().map(|m| m.rows.len()).unwrap_or(0);
-    assert_eq!(rows, 1, "watchlist rows present without background hydration");
+    assert_eq!(
+        rows, 1,
+        "watchlist rows present without background hydration"
+    );
 }
 
 /// The first useful render does not wait for ETF membership or RS candles:
@@ -675,9 +678,10 @@ fn old_session_result_is_rejected() {
     // (lower generation) cannot overwrite a newer session's state.
     let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
     app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-    app.data_store.dispatch(crate::tui::data::TuiDataEvent::IpcConnected {
-        client_generation: 7,
-    });
+    app.data_store
+        .dispatch(crate::tui::data::TuiDataEvent::IpcConnected {
+            client_generation: 7,
+        });
     let symbol = us_aapl();
     let key = moo::TimelineDatasetKey {
         symbol: symbol.clone(),
@@ -706,14 +710,14 @@ fn old_session_result_is_rejected() {
         generation: 7,
         revision: 2,
     };
-    assert!(app.data_store.dispatch(
-        crate::tui::data::TuiDataEvent::TimelineKeySnapshot(
+    assert!(app
+        .data_store
+        .dispatch(crate::tui::data::TuiDataEvent::TimelineKeySnapshot(
             crate::tui::data::TimelineKeySnapshotInput {
                 key: key.clone(),
                 snapshot: newer.clone(),
             }
-        )
-    ));
+        )));
     // An older-session (generation 6, revision 1) result is rejected.
     let stale = crate::tui::data::TimelineSnapshotInput {
         key: key.clone(),
@@ -730,14 +734,14 @@ fn old_session_result_is_rejected() {
         generation: 6,
         revision: 1,
     };
-    assert!(!app.data_store.dispatch(
-        crate::tui::data::TuiDataEvent::TimelineKeySnapshot(
+    assert!(!app
+        .data_store
+        .dispatch(crate::tui::data::TuiDataEvent::TimelineKeySnapshot(
             crate::tui::data::TimelineKeySnapshotInput {
                 key,
                 snapshot: stale,
             }
-        )
-    ));
+        )));
 }
 
 /// Background hydration is bounded: the startup worker posts exactly one
@@ -752,6 +756,7 @@ fn background_hydration_is_bounded() {
         None,
         std::time::Duration::from_secs(1),
         moo_domain::RsBenchmarkPolicy::default(),
+        1,
     );
     let mut saw_membership = false;
     let mut saw_complete = false;
@@ -764,14 +769,17 @@ fn background_hydration_is_bounded() {
                 break;
             }
             Ok(_) => {}
-            Err(std::sync::mpsc::TryRecvError::Empty) => std::thread::sleep(
-                std::time::Duration::from_millis(10),
-            ),
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                std::thread::sleep(std::time::Duration::from_millis(10))
+            }
             Err(std::sync::mpsc::TryRecvError::Disconnected) => break,
         }
     }
     assert!(saw_membership, "worker must emit membership first");
-    assert!(saw_complete, "worker must terminate with Complete (bounded)");
+    assert!(
+        saw_complete,
+        "worker must terminate with Complete (bounded)"
+    );
 }
 
 /// Startup state transitions are monotonic: once Loaded, membership never
@@ -798,7 +806,12 @@ fn burst_symbols(n: usize) -> Vec<String> {
 }
 
 fn candle_time(day: u32, minute: u16) -> String {
-    format!("2026-08-{:02} {:02}:{:02}:00", day, 9 + minute / 60, minute % 60)
+    format!(
+        "2026-08-{:02} {:02}:{:02}:00",
+        day,
+        9 + minute / 60,
+        minute % 60
+    )
 }
 
 fn make_candles(_symbol: &str, minutes: u16) -> Vec<moo::CandleView> {
@@ -848,6 +861,22 @@ fn make_timeline_input(symbol: &str, points: usize) -> crate::tui::data::Timelin
 
 /// BUGFIX-B08 test helper: build a MultiSymbolRsBatch the same way the
 /// background worker does (off-thread pure compute).
+pub(crate) fn test_batch_for_symbols(
+    symbols: &[&str],
+    benchmark_code: &str,
+) -> moo::app::runtime::rs_hydration_batch::MultiSymbolRsBatch {
+    let mut candles_by_symbol = symbols
+        .iter()
+        .map(|sym| (Security::new(Market::Us, *sym), make_candles(sym, 390)))
+        .collect::<Vec<_>>();
+    candles_by_symbol.push((
+        Security::new(Market::Us, benchmark_code),
+        make_candles(benchmark_code, 390),
+    ));
+    let owned = symbols.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
+    build_rs_batch_for_test(&owned, candles_by_symbol)
+}
+
 fn build_rs_batch_for_test(
     symbols: &[String],
     candles_by_symbol: Vec<(Security, Vec<moo::CandleView>)>,
@@ -903,10 +932,9 @@ fn build_rs_batch_for_test(
     let mut results = Vec::new();
     for sym in symbols {
         let security = Security::new(Market::Us, sym);
-        let tracked_symbol = moo_domain::Symbol::parse_qualified(
-            moo::api::helpers::format_symbol(&security),
-        )
-        .unwrap();
+        let tracked_symbol =
+            moo_domain::Symbol::parse_qualified(moo::api::helpers::format_symbol(&security))
+                .unwrap();
         let candles = candles_by_symbol
             .iter()
             .find(|(s, _)| *s == security)
@@ -926,6 +954,8 @@ fn build_rs_batch_for_test(
     }
     moo::app::runtime::rs_hydration_batch::MultiSymbolRsBatch {
         startup_generation: 1,
+        benchmark_policy_generation: 1,
+        benchmark: benchmark_symbol,
         session_id,
         anchor_date: None,
         benchmark_bars,
@@ -988,7 +1018,7 @@ fn burst_hydration_stage_timings() {
     let batch = build_rs_batch_for_test(&symbols, candles_by_symbol);
     let worker_compute_ms = t_worker.elapsed().as_millis();
     // Match the batch generation to the app's startup generation.
-    let generation = app.startup_generation;
+    let generation = app.rs_hydration_generation;
     let mut batch = batch;
     batch.startup_generation = generation;
     let t1 = std::time::Instant::now();

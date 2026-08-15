@@ -63,7 +63,10 @@ fn single_canonical_startup_path() {
         "StartupEvent::RsBatch",
         "StartupEvent::Complete",
     ] {
-        assert!(startup.contains(marker), "canonical worker missing {marker}");
+        assert!(
+            startup.contains(marker),
+            "canonical worker missing {marker}"
+        );
     }
     // The worker runs on one background thread (not the main loop).
     assert!(startup.contains("thread::spawn"));
@@ -79,7 +82,11 @@ fn selected_symbol_first_and_stages_measured() {
     assert!(live.contains("selected_timeline_interest_ready"));
     assert!(live.contains("\"event_capabilities_accepted\""));
     let app_live = read("crates/moo-tui-core/src/tui/app_live.rs");
-    for event in ["\"ipc_connected\"", "\"selection_committed\"", "\"chart_state_ready\""] {
+    for event in [
+        "\"ipc_connected\"",
+        "\"selection_committed\"",
+        "\"chart_state_ready\"",
+    ] {
         assert!(app_live.contains(event), "app_live missing {event}");
     }
     let reload = read("crates/moo-tui-core/src/tui/app_reload.rs");

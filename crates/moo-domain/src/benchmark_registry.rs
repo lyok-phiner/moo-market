@@ -2,6 +2,13 @@ use std::collections::BTreeMap;
 
 use crate::{DomainError, Symbol};
 
+/// Canonical global RS benchmark universe used by configuration and selectors.
+pub const RS_BENCHMARK_UNIVERSE: &[&str] = &[
+    "QQQ", "SPY", "IWM", "DIA", "IGV", "SOXX", "CIBR", "SKYY", "FDN", "XBI", "IHI", "KBE", "KRE",
+    "KIE", "XHB", "XRT", "IYT", "ITA", "XOP", "OIH", "GDX", "XME", "TAN", "ICLN", "PAVE", "MOO",
+    "VNQ", "SRVR", "JETS",
+];
+
 /// Single owner for ETF25 benchmark selection and symbol overrides.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BenchmarkRegistry {
@@ -19,6 +26,10 @@ impl Default for BenchmarkRegistry {
 }
 
 impl BenchmarkRegistry {
+    pub fn approved_benchmarks() -> impl Iterator<Item = &'static str> {
+        RS_BENCHMARK_UNIVERSE.iter().copied()
+    }
+
     pub fn get_default_benchmark(&self) -> &Symbol {
         &self.default_benchmark
     }
@@ -72,7 +83,7 @@ fn validate_benchmark(value: &str) -> Result<Symbol, DomainError> {
     let symbol = Symbol::parse(value).map_err(|_| DomainError::InvalidBenchmark {
         value: value.to_string(),
     })?;
-    if !crate::etf25::ETF25
+    if !RS_BENCHMARK_UNIVERSE
         .iter()
         .any(|candidate| *candidate == symbol.as_str())
     {

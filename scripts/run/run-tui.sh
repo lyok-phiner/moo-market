@@ -7,6 +7,7 @@ CODE_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 DAEMON_STARTED=0
 DAEMON_PID=""
 REUSED_DAEMON=0
+STATE_PATH_WAS_EXPLICIT=0
 KEEP_DAEMON="${MOO_DEV_KEEP_DAEMON:-0}"
 SKIP_BUILD="${MOO_DEV_SKIP_BUILD:-0}"
 REQUIRE_CLEAN_GIT="${MOO_DEV_REQUIRE_CLEAN_GIT:-0}"
@@ -137,6 +138,9 @@ init_env() {
         SOCKET_WAS_EXPLICIT=0
     fi
     export MOO_IPC_SOCKET_PATH="${MOO_IPC_SOCKET_PATH:-/tmp/moo-dev.sock}"
+    if [ -n "${MOO_SUBSCRIPTION_STATE_PATH+x}" ]; then
+        STATE_PATH_WAS_EXPLICIT=1
+    fi
     export MOO_SUBSCRIPTION_STATE_PATH="${MOO_SUBSCRIPTION_STATE_PATH:-/tmp/moo-dev-subscriptions.json}"
     export MOO_DEV_DAEMON_LOG="${MOO_DEV_DAEMON_LOG:-/tmp/moo-dev-daemon.log}"
     export MOO_DEV_DAEMON_PID_FILE="${MOO_DEV_DAEMON_PID_FILE:-/tmp/moo-dev-daemon.pid}"
@@ -277,8 +281,14 @@ validate_running_daemon_config() {
     [ -z "$actual" ] || [ "$actual" = "$MOO_IPC_SOCKET_PATH" ] || \
         fail "running moo-daemon IPC socket mismatch: requested=$MOO_IPC_SOCKET_PATH actual=$actual"
     actual="$(process_env_value "$pid" MOO_SUBSCRIPTION_STATE_PATH)"
-    [ -z "$actual" ] || [ "$actual" = "$MOO_SUBSCRIPTION_STATE_PATH" ] || \
-        fail "running moo-daemon state path mismatch: requested=$MOO_SUBSCRIPTION_STATE_PATH actual=$actual"
+    if [ -n "$actual" ] && [ "$actual" != "$MOO_SUBSCRIPTION_STATE_PATH" ]; then
+        if [ "$STATE_PATH_WAS_EXPLICIT" -eq 1 ]; then
+            fail "running moo-daemon state path mismatch: requested=$MOO_SUBSCRIPTION_STATE_PATH actual=$actual"
+        fi
+        MOO_SUBSCRIPTION_STATE_PATH="$actual"
+        export MOO_SUBSCRIPTION_STATE_PATH
+        log "[daemon] adopting authoritative subscription state path $MOO_SUBSCRIPTION_STATE_PATH"
+    fi
     if [ -n "${MOO_WATCHLIST_GROUP:-}" ]; then
         actual="$(process_env_value "$pid" MOO_WATCHLIST_GROUP)"
         [ "$actual" = "$MOO_WATCHLIST_GROUP" ] || \
@@ -413,6 +423,15 @@ discover_existing_daemon() {
 
     MOO_IPC_SOCKET_PATH="$status_socket"
     export MOO_IPC_SOCKET_PATH
+    if [ "$STATE_PATH_WAS_EXPLICIT" -eq 0 ]; then
+        local authoritative_state_path
+        authoritative_state_path="$(process_env_value "$status_pid" MOO_SUBSCRIPTION_STATE_PATH)"
+        if [ -n "$authoritative_state_path" ]; then
+            MOO_SUBSCRIPTION_STATE_PATH="$authoritative_state_path"
+            export MOO_SUBSCRIPTION_STATE_PATH
+            log "[daemon] adopting authoritative subscription state path $MOO_SUBSCRIPTION_STATE_PATH"
+        fi
+    fi
     validate_running_daemon_config "$status_pid"
     if ! status_probe; then
         fail "existing moo-daemon PID $status_pid is not healthy on socket $status_socket"

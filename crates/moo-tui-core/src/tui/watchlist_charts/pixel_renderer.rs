@@ -137,9 +137,10 @@ impl KittyPixelRenderer {
         }
         let fingerprint = fingerprint(area, model, self.metrics);
         let model_ready = chart_model_ready(model);
-        let cache_hit = self.slots.get(&row).is_some_and(|entry| {
-            entry.fingerprint == fingerprint && entry.protocol.is_some()
-        });
+        let cache_hit = self
+            .slots
+            .get(&row)
+            .is_some_and(|entry| entry.fingerprint == fingerprint && entry.protocol.is_some());
         if moo::timeline_handoff_trace::refresh_enabled() && !cache_hit {
             tracing::info!(target: "timeline_refresh", stage = "RENDERER_CACHE_DECISION", row_index = row, symbol = %symbol, generation = ?model.generation, revision = ?model.revision, new_fingerprint = format_args!("{fingerprint:016x}"), cache_hit = false, "TIMELINE_REFRESH_TRACE");
         }
@@ -268,9 +269,11 @@ impl KittyPixelRenderer {
             symbol,
             chart_type,
         } = pending;
-        if self.slots.get(&row).is_some_and(|entry| {
-            entry.fingerprint == fingerprint && entry.protocol.is_some()
-        }) {
+        if self
+            .slots
+            .get(&row)
+            .is_some_and(|entry| entry.fingerprint == fingerprint && entry.protocol.is_some())
+        {
             return false;
         }
 
@@ -297,28 +300,17 @@ impl KittyPixelRenderer {
         let raster = crate::tui::startup_trace::milestone_begin("GRAPHICS_RASTER_BEGIN");
         let (image, stats) = draw_frame(width, height, &model);
         raster.end();
-        crate::tui::startup_trace::chart_milestone(
-            "GRAPHICS_RASTER_END",
-            row,
-            &symbol,
-            chart_type,
-        );
+        crate::tui::startup_trace::chart_milestone("GRAPHICS_RASTER_END", row, &symbol, chart_type);
         crate::tui::startup_trace::milestone("GRAPHICS_RASTER_END");
         let (nontransparent_pixel_count, raster_digest) = image
             .as_rgba8()
             .map(|rgba| (count_nontransparent(rgba), digest_bytes(rgba.as_raw())))
             .unwrap_or_default();
         save_evidence_frame(&image, row, &symbol);
-        let protocol_create =
-            crate::tui::startup_trace::milestone_begin("PROTOCOL_CREATE_BEGIN");
+        let protocol_create = crate::tui::startup_trace::milestone_begin("PROTOCOL_CREATE_BEGIN");
         let protocol = self.picker.new_resize_protocol(image);
         protocol_create.end();
-        crate::tui::startup_trace::chart_milestone(
-            "PROTOCOL_CREATE_END",
-            row,
-            &symbol,
-            chart_type,
-        );
+        crate::tui::startup_trace::chart_milestone("PROTOCOL_CREATE_END", row, &symbol, chart_type);
         crate::tui::startup_trace::milestone("PROTOCOL_CREATE_END");
 
         let entry = self.slots.get_mut(&row).expect("pending slot exists");
@@ -362,7 +354,11 @@ impl KittyPixelRenderer {
 
     pub(crate) fn clear_invisible_rows(&mut self, visible: usize) {
         self.slots.retain(|row, _| *row < visible);
-        if self.pending.as_ref().is_some_and(|pending| pending.row >= visible) {
+        if self
+            .pending
+            .as_ref()
+            .is_some_and(|pending| pending.row >= visible)
+        {
             self.pending = None;
         }
     }
@@ -555,14 +551,7 @@ fn save_evidence_frame(image: &DynamicImage, row: usize, symbol: &str) {
     }
 }
 
-fn draw_line(
-    image: &mut RgbaImage,
-    x0: f64,
-    y0: f64,
-    x1: f64,
-    y1: f64,
-    color: Rgba<u8>,
-) -> usize {
+fn draw_line(image: &mut RgbaImage, x0: f64, y0: f64, x1: f64, y1: f64, color: Rgba<u8>) -> usize {
     let mut writes = 0;
     let mut x0 = x0.round() as i32;
     let mut y0 = y0.round() as i32;

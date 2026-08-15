@@ -247,7 +247,13 @@ mod startup_gap_tests {
     #[test]
     fn empty_initial_snapshot_is_retried() {
         let mut store = TuiStore::default();
-        let empty = snapshot_event(snapshot_input("AAPL", 1, 1, TimelineStatusInput::ReadyEmpty, 0));
+        let empty = snapshot_event(snapshot_input(
+            "AAPL",
+            1,
+            1,
+            TimelineStatusInput::ReadyEmpty,
+            0,
+        ));
         assert!(store.dispatch(empty));
         assert_eq!(
             store.timelines.get(&key_for("AAPL")).unwrap().status,
@@ -256,7 +262,10 @@ mod startup_gap_tests {
         // Retry with a newer generation: must be accepted (not rejected as
         // a stale duplicate of the empty snapshot).
         let ready = snapshot_event(snapshot_input("AAPL", 2, 1, TimelineStatusInput::Ready, 5));
-        assert!(store.dispatch(ready), "newer ready snapshot must be accepted");
+        assert!(
+            store.dispatch(ready),
+            "newer ready snapshot must be accepted"
+        );
         let snapshot = store.timeline_snapshot_by_key(&key_for("AAPL")).unwrap();
         assert_eq!(snapshot.points.len(), 5);
         assert_eq!(snapshot.status, TimelineClientStatus::Ready);
@@ -269,11 +278,14 @@ mod startup_gap_tests {
         let mut store = TuiStore::default();
         let ready = snapshot_event(snapshot_input("AAPL", 3, 2, TimelineStatusInput::Ready, 5));
         assert!(store.dispatch(ready));
-        let empty = snapshot_event(snapshot_input("AAPL", 1, 1, TimelineStatusInput::ReadyEmpty, 0));
-        assert!(
-            !store.dispatch(empty),
-            "older generation must be rejected"
-        );
+        let empty = snapshot_event(snapshot_input(
+            "AAPL",
+            1,
+            1,
+            TimelineStatusInput::ReadyEmpty,
+            0,
+        ));
+        assert!(!store.dispatch(empty), "older generation must be rejected");
         let snapshot = store.timeline_snapshot_by_key(&key_for("AAPL")).unwrap();
         assert_eq!(snapshot.points.len(), 5);
         assert_eq!(snapshot.status, TimelineClientStatus::Ready);
@@ -295,14 +307,20 @@ mod startup_gap_tests {
         let accepted = store.dispatch(late);
         assert!(accepted, "late result updates its own key");
         assert_eq!(
-            store.active_timeline_key().map(|key| key.symbol.code.as_str()),
+            store
+                .active_timeline_key()
+                .map(|key| key.symbol.code.as_str()),
             Some("NVDA"),
             "old symbol result must not become the active chart"
         );
         // The old symbol's key is still updated and renderable when selected
         // again.
         assert_eq!(
-            store.timeline_snapshot_by_key(&key_for("AAPL")).unwrap().points.len(),
+            store
+                .timeline_snapshot_by_key(&key_for("AAPL"))
+                .unwrap()
+                .points
+                .len(),
             4
         );
     }
@@ -321,7 +339,11 @@ mod startup_gap_tests {
             "current-generation snapshot must be accepted"
         );
         assert_eq!(
-            store.timeline_snapshot_by_key(&key_for("AAPL")).unwrap().points.len(),
+            store
+                .timeline_snapshot_by_key(&key_for("AAPL"))
+                .unwrap()
+                .points
+                .len(),
             3
         );
         // A stale (lower-generation) snapshot is still fenced out.
@@ -376,13 +398,21 @@ mod startup_gap_tests {
         // preserved; a newer revision (live update) is accepted.
         assert!(!store.dispatch(replayed));
         assert_eq!(
-            store.timeline_snapshot_by_key(&key_for("AAPL")).unwrap().points.len(),
+            store
+                .timeline_snapshot_by_key(&key_for("AAPL"))
+                .unwrap()
+                .points
+                .len(),
             3
         );
         let newer = snapshot_event(snapshot_input("AAPL", 2, 1, TimelineStatusInput::Ready, 4));
         assert!(store.dispatch(newer));
         assert_eq!(
-            store.timeline_snapshot_by_key(&key_for("AAPL")).unwrap().points.len(),
+            store
+                .timeline_snapshot_by_key(&key_for("AAPL"))
+                .unwrap()
+                .points
+                .len(),
             4
         );
     }

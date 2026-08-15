@@ -27,8 +27,8 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
         frame.area(),
     );
     let mut constraints = Vec::new();
-    if app.picker_open() {
-        constraints.push(Constraint::Length(5));
+    if app.picker_open() || app.benchmark_picker_open() {
+        constraints.push(Constraint::Length(8));
     }
     if app.manual_add_open() {
         constraints.push(Constraint::Length(3));
@@ -49,6 +49,32 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
             .style(app.theme().surface_style(SurfaceRole::Popup))
             .wrap(Wrap { trim: true })
             .block(popup_block(app.theme(), "Group Picker"));
+        frame.render_widget(picker, chunks[index]);
+        index += 1;
+    } else if app.benchmark_picker_open() {
+        let text = app
+            .benchmark_picker_state()
+            .map(|picker| {
+                let mut out = format!("Active: {}\n", app.rs_benchmark());
+                for (i, item) in picker.items.iter().enumerate() {
+                    out.push_str(&format!(
+                        "{}{}\n",
+                        if i == picker.selected_index {
+                            "> "
+                        } else {
+                            "  "
+                        },
+                        item.label
+                    ));
+                }
+                out.push_str("Enter: apply  Esc: cancel");
+                out
+            })
+            .unwrap_or_else(|| "Benchmark candidates unavailable".to_string());
+        let picker = Paragraph::new(text)
+            .style(app.theme().surface_style(SurfaceRole::Popup))
+            .wrap(Wrap { trim: true })
+            .block(popup_block(app.theme(), "RS Benchmark Picker"));
         frame.render_widget(picker, chunks[index]);
         index += 1;
     }

@@ -2,8 +2,88 @@ use super::App;
 use crate::tui::model::{build_group_picker, GroupPickerState};
 
 impl App {
+    pub(super) fn commit_benchmark_change(&mut self, id: moo_domain::BenchmarkId) {
+        if id == self.rs_policy.default {
+            return;
+        }
+        // Prepare boundary: persist the canonical semantic proposal before
+        // changing externally visible runtime state. A persistence failure
+        // therefore leaves the old policy, series, feeds, and charts active.
+        let settings = moo::SemanticUserSettings {
+            version: moo::config::CURRENT_SEMANTIC_SETTINGS_VERSION,
+            rs_benchmark: Some(id.as_str().to_string()),
+        };
+        if let Err(error) =
+            moo::save_semantic_settings(&moo::resolve_semantic_settings_path(), &settings)
+        {
+            self.publish_status(
+                super::UiMessageSeverity::Error,
+                super::UiMessageSource::System,
+                format!("RS benchmark change not activated: persistence failed ({error})"),
+            );
+            return;
+        }
+
+        // Commit boundary: fence the old generation before rebuilding any
+        // runtime state. Historical results carry the same generation and are
+        // rejected if they race this transition.
+        let old_benchmark = self.rs_policy.default.clone();
+        self.rs_policy.default = id;
+        self.rs_policy_generation = self.rs_policy_generation.wrapping_add(1).max(1);
+        self.rs_policy_persisted = true;
+        self.rs_runtime =
+            moo::app::runtime::pipeline::RSPipelineRuntime::with_policy(self.rs_policy.clone());
+        self.rs_benchmark_symbols.clear();
+        self.rs_benchmark_missing.clear();
+        self.rs_render_cache.borrow_mut().clear();
+
+        // Benchmark-scoped rebuild: retain the loaded watchlist model, live
+        // quote session, timeline store, and intraday chart state. Only the
+        // RS runtime and its background hydration generation are replaced.
+        self.init_rs_pipeline();
+        let securities = self
+            .current_model()
+            .map(|model| model.rows.iter().map(|row| row.security.clone()).collect())
+            .unwrap_or_default();
+        self.rs_hydration_generation = self.rs_hydration_generation.wrapping_add(1).max(1);
+        self.startup_worker_is_rs_only = true;
+        self.startup_worker = Some(crate::tui::startup::StartupWorker::start_rs_only(
+            self.rs_hydration_generation,
+            self.client.clone(),
+            securities,
+            self.request_timeout,
+            self.rs_policy.clone(),
+            self.rs_policy_generation,
+        ));
+        tracing::info!(
+            target: "rs_benchmark_transaction",
+            event = "benchmark_commit",
+            old_benchmark = %old_benchmark.as_str(),
+            new_benchmark = %self.rs_policy.default.as_str(),
+            policy_generation = self.rs_policy_generation,
+            persistence = "confirmed_before_activation",
+            "RS benchmark transaction committed"
+        );
+        self.publish_status(
+            super::UiMessageSeverity::Info,
+            super::UiMessageSource::System,
+            format!(
+                "RS benchmark changed to {}; rebuilding",
+                self.rs_policy.default.as_str()
+            ),
+        );
+    }
+
     pub fn picker_open(&self) -> bool {
         self.group_picker.as_ref().map(|p| p.open).unwrap_or(false)
+    }
+
+    pub fn benchmark_picker_open(&self) -> bool {
+        self.benchmark_picker.as_ref().is_some_and(|p| p.open)
+    }
+
+    pub fn benchmark_picker_state(&self) -> Option<&crate::tui::model::BenchmarkPickerState> {
+        self.benchmark_picker.as_ref()
     }
 
     pub fn picker_state(&self) -> Option<&GroupPickerState> {
@@ -22,6 +102,47 @@ impl App {
             .as_ref()
             .and_then(|p| p.items.get(p.selected_index))
             .and_then(|item| (!item.group_name.is_empty()).then(|| item.group_name.clone()))
+    }
+
+    pub(super) fn open_benchmark_picker(&mut self) {
+        self.benchmark_picker = Some(crate::tui::model::build_benchmark_picker(
+            self.rs_policy.default.as_str(),
+        ));
+    }
+
+    pub(super) fn close_benchmark_picker(&mut self) {
+        if let Some(picker) = &mut self.benchmark_picker {
+            picker.open = false;
+        }
+    }
+
+    pub(super) fn move_benchmark_picker(&mut self, delta: isize) {
+        if let Some(picker) = &mut self.benchmark_picker {
+            let len = picker.items.len();
+            if len > 0 {
+                picker.selected_index = if delta < 0 {
+                    picker.selected_index.saturating_sub(delta.unsigned_abs())
+                } else {
+                    picker
+                        .selected_index
+                        .saturating_add(delta as usize)
+                        .min(len - 1)
+                };
+            }
+        }
+    }
+
+    pub(super) fn apply_benchmark_picker(&mut self) {
+        let Some(picker) = self.benchmark_picker.take() else {
+            return;
+        };
+        let Some(item) = picker.items.get(picker.selected_index) else {
+            return;
+        };
+        let Ok(id) = moo_domain::BenchmarkId::parse(&item.benchmark) else {
+            return;
+        };
+        self.commit_benchmark_change(id);
     }
 
     pub(super) fn open_picker(&mut self) {

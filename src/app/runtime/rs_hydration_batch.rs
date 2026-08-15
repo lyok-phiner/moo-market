@@ -7,10 +7,10 @@
 //! (one store transaction, one public revision), marks the view dirty once,
 //! and requests exactly one draw.
 
-use chrono::NaiveDate;
-use moo_domain::{calculate_cumulative_rs1m, MinuteIndex, RS1mSample, SessionId, Symbol};
 use crate::api::CandleView;
 use crate::api::Security;
+use chrono::NaiveDate;
+use moo_domain::{calculate_cumulative_rs1m, MinuteIndex, RS1mSample, SessionId, Symbol};
 
 /// One symbol's computed series plus the bars needed to converge the live
 /// session cache on the main thread.
@@ -28,6 +28,10 @@ pub struct SymbolRsSeries {
 pub struct MultiSymbolRsBatch {
     /// Startup generation this batch belongs to (stale batches are rejected).
     pub startup_generation: u64,
+    /// RS benchmark policy generation used for this immutable batch.
+    pub benchmark_policy_generation: u64,
+    /// Qualified benchmark identity used by every result.
+    pub benchmark: Symbol,
     /// Session the candles were converted against (after 000P.4 re-anchor).
     pub session_id: SessionId,
     /// Authoritative market-data date discovered from the candles, if any.
@@ -35,6 +39,19 @@ pub struct MultiSymbolRsBatch {
     /// Benchmark (US.QQQ) bars prepared once for the whole batch.
     pub benchmark_bars: Vec<moo_domain::OneMinuteBar>,
     pub results: Vec<SymbolRsSeries>,
+}
+
+impl MultiSymbolRsBatch {
+    pub fn context_matches(&self, policy: &moo_domain::RsBenchmarkPolicy, generation: u64) -> bool {
+        self.benchmark_policy_generation == generation
+            && self.benchmark == policy.default.symbol().clone()
+            && self.results.iter().all(|result| {
+                result
+                    .samples
+                    .iter()
+                    .all(|(_, sample)| sample.benchmark == self.benchmark)
+            })
+    }
 }
 
 /// Convert candles and compute the per-minute RS series for one symbol pair.
@@ -89,9 +106,10 @@ pub fn compute_symbol_rs(
     let anchor_benchmark_close = benchmark_by_minute[anchor_minute].close;
     let mut samples = Vec::with_capacity(minutes.len());
     for minute in minutes {
-        let (Some(tracked_bar), Some(benchmark_bar)) =
-            (tracked_by_minute.get(&minute), benchmark_by_minute.get(&minute))
-        else {
+        let (Some(tracked_bar), Some(benchmark_bar)) = (
+            tracked_by_minute.get(&minute),
+            benchmark_by_minute.get(&minute),
+        ) else {
             continue; // waiting minute: no sample yet
         };
         if let Ok(mut sample) = calculate_cumulative_rs1m(

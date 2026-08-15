@@ -44,7 +44,7 @@ if [ ! -t 0 ] || [ ! -t 1 ]; then
 fi
 
 cd "$CODE_DIR"
-artifact_phase="${MOO_CAPTURE_ARTIFACT_PHASE:-P020}"
+artifact_phase="${MOO_CAPTURE_ARTIFACT_PHASE:-P031}"
 mkdir -p "$CODE_DIR/artifacts/$artifact_phase"
 run_stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 # $$ makes an interrupted/repeated invocation unique even within one second.

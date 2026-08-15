@@ -91,8 +91,8 @@ mod product_cache;
 mod product_registry;
 mod resident_session_cache;
 mod rs1m;
-mod rs_benchmark_policy;
 mod rs1m_calculator;
+mod rs_benchmark_policy;
 mod rs_intraday_snapshot;
 mod session_cache;
 pub mod timeline;
@@ -128,12 +128,12 @@ pub use resident_session_cache::{
     ResidentReplayJournal, ResidentSessionCache, ResidentSessionCacheMetrics,
 };
 pub use rs1m::*;
-pub use rs_benchmark_policy::{
-    BenchmarkId, RsBenchmarkPolicy, RsComputationContext,
-    CUMULATIVE_RS_FORMULA_VERSION, CURRENT_RS_BENCHMARK_POLICY_VERSION,
-};
 pub use rs1m_calculator::{
     calculate_cumulative_rs1m, calculate_cumulative_rs1m_append, calculate_rs1m, Rs1mCalculator,
+};
+pub use rs_benchmark_policy::{
+    BenchmarkId, RsBenchmarkPolicy, RsComputationContext, CUMULATIVE_RS_FORMULA_VERSION,
+    CURRENT_RS_BENCHMARK_POLICY_VERSION,
 };
 pub use rs_intraday_snapshot::RSIntradaySnapshot;
 pub use session_cache::{

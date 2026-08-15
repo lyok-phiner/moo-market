@@ -770,7 +770,10 @@ mod priority_tests {
         ];
         let selected = Security::new(Market::Us, "GTLB");
         prioritize_selected(&mut list, Some(&selected));
-        assert_eq!(list[0], selected, "selected symbol must be registered first");
+        assert_eq!(
+            list[0], selected,
+            "selected symbol must be registered first"
+        );
         assert_eq!(list.len(), 3);
     }
 

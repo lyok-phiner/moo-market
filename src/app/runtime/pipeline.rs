@@ -19,6 +19,7 @@ pub struct RSPipelineRuntime {
     pub health: RSLiveDiagnostics,
     /// Immutable semantic benchmark policy for this runtime generation.
     policy: RsBenchmarkPolicy,
+    policy_generation: u64,
 }
 
 impl RSPipelineRuntime {
@@ -31,6 +32,7 @@ impl RSPipelineRuntime {
             engine: RsEngine::new(),
             health: RSLiveDiagnostics::new(),
             policy,
+            policy_generation: 1,
         }
     }
 
@@ -232,7 +234,11 @@ impl RSPipelineRuntime {
         //    product-shadow observe is intentionally skipped for the bulk
         //    install to keep the main-thread apply fast).
         for result in &batch.results {
-            for bar in result.tracked_bars.iter().chain(batch.benchmark_bars.iter()) {
+            for bar in result
+                .tracked_bars
+                .iter()
+                .chain(batch.benchmark_bars.iter())
+            {
                 if let Some(cache) = self.engine.session_cache.as_mut() {
                     let _ = cache.insert_bar(bar.clone());
                 }
@@ -259,7 +265,11 @@ impl RSPipelineRuntime {
                         .insert((symbol, benchmark, minute), PairState::Computed);
                 }
             }
-            if let Some(benchmark) = result.samples.first().map(|(_, sample)| sample.benchmark.clone()) {
+            if let Some(benchmark) = result
+                .samples
+                .first()
+                .map(|(_, sample)| sample.benchmark.clone())
+            {
                 self.engine.install_cumulative_state_from_series(
                     &result.symbol,
                     &benchmark,
@@ -325,12 +335,11 @@ impl RSPipelineRuntime {
         if computed > 0 {
             self.health.rs_batch_commits += 1;
             self.health.rs_batch_revision_bumps += 1;
-            let changed = self
-                .engine
-                .rs_store
-                .insert_batch(tracked.clone(), samples);
-            self.health.reconstructed_minutes_total =
-                self.health.reconstructed_minutes_total.saturating_add(changed as u64);
+            let changed = self.engine.rs_store.insert_batch(tracked.clone(), samples);
+            self.health.reconstructed_minutes_total = self
+                .health
+                .reconstructed_minutes_total
+                .saturating_add(changed as u64);
         }
         self.update_store_health();
         computed
@@ -561,6 +570,7 @@ impl RSPipelineRuntime {
             self.engine.rs_store.revision(),
             context.formula_version,
             context.benchmark_policy_version,
+            self.policy_generation,
             series,
         );
         crate::app::runtime::rs_trace::trace(
@@ -736,10 +746,16 @@ mod tests {
 #[cfg(test)]
 mod b06_tests {
     use super::*;
-    use moo_domain::MarketDate;
     use crate::normalizer::NormalizedPayload;
+    use moo_domain::MarketDate;
 
-    fn bars(sym: &str, sid: SessionId, start_min: u16, count: u16, base: f64) -> Vec<moo_domain::OneMinuteBar> {
+    fn bars(
+        sym: &str,
+        sid: SessionId,
+        start_min: u16,
+        count: u16,
+        base: f64,
+    ) -> Vec<moo_domain::OneMinuteBar> {
         (0..count)
             .filter_map(|i| {
                 let minute = MinuteIndex::try_new(start_min + i).ok()?;
@@ -843,7 +859,9 @@ mod b06_tests {
         let mk = |sec: &str, price: f64, idx: u16| NormalizedMarketEvent {
             security: sec.into(),
             sub_type: "basicquote".into(),
-            timestamp_ms: sid.timestamp_for_index(MinuteIndex::try_new(idx).unwrap()).as_unix_millis() as u64,
+            timestamp_ms: sid
+                .timestamp_for_index(MinuteIndex::try_new(idx).unwrap())
+                .as_unix_millis() as u64,
             payload: NormalizedPayload::QuoteData {
                 last_price: Some(format!("{price:.2}")),
                 volume: Some(100),
@@ -869,13 +887,20 @@ mod b06_tests {
 
         let full = r.snapshot(&aapl).unwrap();
         let inc = live.snapshot(&aapl).unwrap();
-        assert_eq!(full.valid_count, inc.valid_count, "incremental and full converge");
+        assert_eq!(
+            full.valid_count, inc.valid_count,
+            "incremental and full converge"
+        );
         for minute in 0..60u16 {
             let index = MinuteIndex::try_new(minute).unwrap();
             let historical = full.sample_at(index).and_then(|sample| sample.value);
             let incremental = inc.sample_at(index).and_then(|sample| sample.value);
-            let historical = historical.expect("historical cumulative sample").as_decimal();
-            let incremental = incremental.expect("incremental cumulative sample").as_decimal();
+            let historical = historical
+                .expect("historical cumulative sample")
+                .as_decimal();
+            let incremental = incremental
+                .expect("incremental cumulative sample")
+                .as_decimal();
             assert!(
                 (historical - incremental).abs() < 1e-12,
                 "minute {minute} cumulative RS differs: historical={historical} incremental={incremental}"
@@ -961,7 +986,9 @@ mod b07_tests {
         let mk = |sec: &str, price: f64, idx: u16| NormalizedMarketEvent {
             security: sec.into(),
             sub_type: "basicquote".into(),
-            timestamp_ms: sid.timestamp_for_index(MinuteIndex::try_new(idx).unwrap()).as_unix_millis() as u64,
+            timestamp_ms: sid
+                .timestamp_for_index(MinuteIndex::try_new(idx).unwrap())
+                .as_unix_millis() as u64,
             payload: NormalizedPayload::QuoteData {
                 last_price: Some(format!("{price:.2}")),
                 volume: Some(100),
@@ -1012,8 +1039,7 @@ mod b07_tests {
             minutes.insert(MinuteIndex::try_new(i).unwrap());
         }
         for m in minutes {
-            let one: std::collections::BTreeSet<MinuteIndex> =
-                std::iter::once(m).collect();
+            let one: std::collections::BTreeSet<MinuteIndex> = std::iter::once(m).collect();
             let samples = pointwise
                 .engine
                 .compute_batch(&mut pointwise.health, &aapl, &qqq, &one);
@@ -1026,9 +1052,16 @@ mod b07_tests {
         }
         let b = batch.snapshot(&aapl).unwrap();
         let p = pointwise.snapshot(&aapl).unwrap();
-        assert_eq!(b.valid_count, p.valid_count, "batch == pointwise valid count");
-        let bv = b.sample_at(MinuteIndex::try_new(30).unwrap()).map(|s| s.value);
-        let pv = p.sample_at(MinuteIndex::try_new(30).unwrap()).map(|s| s.value);
+        assert_eq!(
+            b.valid_count, p.valid_count,
+            "batch == pointwise valid count"
+        );
+        let bv = b
+            .sample_at(MinuteIndex::try_new(30).unwrap())
+            .map(|s| s.value);
+        let pv = p
+            .sample_at(MinuteIndex::try_new(30).unwrap())
+            .map(|s| s.value);
         assert_eq!(bv, pv);
         // The pointwise oracle bumped the store revision 60 times (one per
         // insert_sample); the atomic batch bumped it exactly once.
@@ -1043,9 +1076,7 @@ mod b07_tests {
 #[cfg(test)]
 mod b08_tests {
     use super::*;
-    use crate::app::runtime::rs_hydration_batch::{
-        compute_symbol_rs, MultiSymbolRsBatch,
-    };
+    use crate::app::runtime::rs_hydration_batch::{compute_symbol_rs, MultiSymbolRsBatch};
     use moo_domain::MarketDate;
 
     fn session() -> SessionId {
@@ -1057,8 +1088,7 @@ mod b08_tests {
             .map(|i| {
                 let minute = MinuteIndex::try_new(i).unwrap();
                 let ts = session().timestamp_for_index(minute);
-                let dt = chrono::DateTime::from_timestamp_millis(ts.as_unix_millis())
-                    .expect("ts");
+                let dt = chrono::DateTime::from_timestamp_millis(ts.as_unix_millis()).expect("ts");
                 crate::api::CandleView {
                     time: dt.format("%Y-%m-%d %H:%M:%S").to_string(),
                     open: format!("{}", base + i as f64),
@@ -1103,6 +1133,8 @@ mod b08_tests {
         }
         MultiSymbolRsBatch {
             startup_generation: 7,
+            benchmark_policy_generation: 1,
+            benchmark: benchmark_symbol,
             session_id: sid,
             anchor_date: None,
             benchmark_bars,
@@ -1163,9 +1195,9 @@ mod b08_tests {
         let mut r = runtime(&aapl, &qqq, sid);
         let mut b = batch(&["AAPL"]);
         b.startup_generation = 99; // stale
-        // The runtime does not check generation (the App does); verify the
-        // App-level rejection path via the public guard in apply_rs_batch by
-        // constructing the same check directly on the generation field.
+                                   // The runtime does not check generation (the App does); verify the
+                                   // App-level rejection path via the public guard in apply_rs_batch by
+                                   // constructing the same check directly on the generation field.
         assert_ne!(b.startup_generation, 7);
         let _ = r.install_rs_batch(&b); // install still works for a valid runtime
         assert!(r.snapshot(&aapl).is_some());

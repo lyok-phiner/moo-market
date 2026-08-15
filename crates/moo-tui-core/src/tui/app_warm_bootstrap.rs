@@ -45,6 +45,7 @@ pub(super) fn try_warm_bootstrap(app: &mut App) -> bool {
         app.current_group.clone(),
         app.request_timeout,
         app.rs_policy.clone(),
+        app.rs_policy_generation,
     ));
     true
 }

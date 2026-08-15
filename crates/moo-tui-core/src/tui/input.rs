@@ -7,7 +7,7 @@ pub enum Action {
     Reload,
     RefreshConfiguredMembership,
     ToggleStatus,
-    ToggleBenchmark,
+    OpenBenchmarkPicker,
     ToggleDetail,
     MoveUp,
     MoveDown,
@@ -44,12 +44,29 @@ pub fn map_key_event(
     help_open: bool,
     manual_add_open: bool,
 ) -> Option<Action> {
-    map_key_event_inner(event, picker_open, help_open, manual_add_open)
+    map_key_event_inner(event, picker_open, false, help_open, manual_add_open)
+}
+
+pub fn map_key_event_with_benchmark_picker(
+    event: KeyEvent,
+    picker_open: bool,
+    benchmark_picker_open: bool,
+    help_open: bool,
+    manual_add_open: bool,
+) -> Option<Action> {
+    map_key_event_inner(
+        event,
+        picker_open,
+        benchmark_picker_open,
+        help_open,
+        manual_add_open,
+    )
 }
 
 fn map_key_event_inner(
     event: KeyEvent,
     picker_open: bool,
+    benchmark_picker_open: bool,
     help_open: bool,
     manual_add_open: bool,
 ) -> Option<Action> {
@@ -68,6 +85,15 @@ fn map_key_event_inner(
             _ => None,
         };
     }
+    if benchmark_picker_open {
+        return match event.code {
+            KeyCode::Enter => Some(Action::PickerApply),
+            KeyCode::Esc => Some(Action::PickerCancel),
+            KeyCode::Up => Some(Action::MoveUp),
+            KeyCode::Down => Some(Action::MoveDown),
+            _ => None,
+        };
+    }
     if event.code == KeyCode::F(12) {
         return Some(Action::ToggleDiagnostics);
     }
@@ -79,6 +105,8 @@ fn map_key_event_inner(
         };
     }
     if picker_open {
+        // Group picker retains its established routing; benchmark picker has its own App modal state.
+
         return match event.code {
             KeyCode::Enter => Some(Action::PickerApply),
             KeyCode::Esc => Some(Action::PickerCancel),
@@ -100,7 +128,7 @@ fn map_key_event_inner(
         (KeyCode::Char('r'), _) => Some(Action::Reload),
         (KeyCode::Char('u'), _) => Some(Action::RefreshConfiguredMembership),
         (KeyCode::Char('s'), _) => Some(Action::ToggleStatus),
-        (KeyCode::Char('b'), _) => Some(Action::ToggleBenchmark),
+        (KeyCode::Char('b'), _) => Some(Action::OpenBenchmarkPicker),
         (KeyCode::Char('d'), _) => Some(Action::ToggleDetail),
         (KeyCode::Char('g'), _) => Some(Action::OpenPicker),
         (KeyCode::Char('w'), _) => Some(Action::FocusWatchlistPanel),

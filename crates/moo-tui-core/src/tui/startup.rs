@@ -38,17 +38,50 @@ pub(crate) struct StartupWorker {
 }
 
 impl StartupWorker {
+    pub(crate) fn start_rs_only(
+        generation: u64,
+        client: TuiIpcClient,
+        securities: Vec<Security>,
+        request_timeout: Duration,
+        benchmark_policy: RsBenchmarkPolicy,
+        benchmark_policy_generation: u64,
+    ) -> Self {
+        let (tx, rx) = mpsc::channel();
+        let benchmark = benchmark_policy.default.as_str().to_string();
+        let symbol_count = securities.len();
+        thread::spawn(move || {
+            tracing::info!(target: "rs_switch_trace", stage = "RS_ONLY_WORKER_START", benchmark = %benchmark, rs_hydration_generation = generation, policy_generation = benchmark_policy_generation, symbol_count, "RS-only worker started");
+            let batch = compute_rs_batch(
+                &client,
+                &securities,
+                generation,
+                &benchmark_policy,
+                benchmark_policy_generation,
+            );
+            if let Ok(batch) = &batch {
+                tracing::info!(target: "rs_switch_trace", stage = "RS_BATCH_CREATED", benchmark = %batch.benchmark, rs_hydration_generation = batch.startup_generation, policy_generation = batch.benchmark_policy_generation, symbol_count = batch.results.len(), sample_count = batch.results.iter().map(|r| r.samples.len()).sum::<usize>(), "RS batch created");
+            }
+            tracing::info!(target: "rs_switch_trace", stage = "RS_BATCH_CHANNEL_SEND", benchmark = %benchmark, rs_hydration_generation = generation, policy_generation = benchmark_policy_generation, "RS batch sent to TUI channel");
+            let _ = tx.send(StartupEvent::RsBatch(batch));
+            let _ = tx.send(StartupEvent::Complete);
+            let _ = request_timeout;
+        });
+        Self { generation, rx }
+    }
+
     pub(crate) fn start(
         generation: u64,
         client: TuiIpcClient,
         group: Option<String>,
         request_timeout: Duration,
         benchmark_policy: RsBenchmarkPolicy,
+        benchmark_policy_generation: u64,
     ) -> Self {
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
             let started = Instant::now();
-            let membership_request = crate::tui::startup_trace::milestone_begin("MEMBERSHIP_REQUEST");
+            let membership_request =
+                crate::tui::startup_trace::milestone_begin("MEMBERSHIP_REQUEST");
             let membership = client.load_watchlist_membership(group, request_timeout);
             membership_request.end();
             let failed = membership.is_err();
@@ -68,11 +101,7 @@ impl StartupWorker {
                     .into_iter()
                     .map(|symbol| symbol.symbol.clone())
                     .collect();
-            let core_symbols = membership
-                .status
-                .diagnostics
-                .core_symbols
-                .clone();
+            let core_symbols = membership.status.diagnostics.core_symbols.clone();
             let _ = tx.send(StartupEvent::Breadth(
                 client.load_market_breadth(request_timeout),
             ));
@@ -107,6 +136,7 @@ impl StartupWorker {
                 &securities,
                 generation,
                 &benchmark_policy,
+                benchmark_policy_generation,
             )));
             let _ = tx.send(StartupEvent::Complete);
             moo::performance::record(
@@ -170,6 +200,7 @@ fn compute_rs_batch(
     securities: &[Security],
     startup_generation: u64,
     benchmark_policy: &RsBenchmarkPolicy,
+    benchmark_policy_generation: u64,
 ) -> Result<moo::app::runtime::rs_hydration_batch::MultiSymbolRsBatch, String> {
     use moo::app::runtime::rs_hydration_batch::compute_symbol_rs;
     use moo::app::runtime::session::SessionResolver;
@@ -178,9 +209,7 @@ fn compute_rs_batch(
     let rs_compute = crate::tui::startup_trace::milestone_begin("RS_BATCH_COMPUTE_BEGIN");
     crate::tui::startup_trace::milestone("TIMELINE_HISTORY_REQUEST_BEGIN");
 
-    let benchmark = benchmark_policy
-        .default
-        .security();
+    let benchmark = benchmark_policy.default.security();
     let mut all: Vec<Security> = securities.to_vec();
     all.push(benchmark.clone());
     all.sort_by(|a, b| {
@@ -217,6 +246,8 @@ fn compute_rs_batch(
         crate::tui::startup_trace::milestone("RS_BATCH_COMPUTE_END");
         return Ok(moo::app::runtime::rs_hydration_batch::MultiSymbolRsBatch {
             startup_generation,
+            benchmark_policy_generation,
+            benchmark: benchmark_policy.default.symbol().clone(),
             session_id: SessionResolver::for_timestamp(UtcMillis::from_unix_millis(
                 chrono::Utc::now().timestamp_millis(),
             ))
@@ -266,10 +297,7 @@ fn compute_rs_batch(
         .find(|(security, _)| *security == benchmark)
         .map(|(_, candles)| {
             let bars = moo::app::runtime::rs_hydration_batch::convert_candles(
-                &benchmark,
-                candles,
-                session_id,
-                current,
+                &benchmark, candles, session_id, current,
             );
             moo::app::runtime::rs_trace::trace(
                 "hydrate_fetched",
@@ -278,7 +306,10 @@ fn compute_rs_batch(
                     ("request_period", "Min1".to_string()),
                     ("candles_received", candles.len().to_string()),
                     ("candle_response_dates", candle_response_dates(candles)),
-                    ("candles_rejected", candles.len().saturating_sub(bars.len()).to_string()),
+                    (
+                        "candles_rejected",
+                        candles.len().saturating_sub(bars.len()).to_string(),
+                    ),
                     ("bars", bars.len().to_string()),
                 ],
             );
@@ -291,9 +322,9 @@ fn compute_rs_batch(
         if *security == benchmark {
             continue;
         }
-        let Ok(tracked_symbol) = moo_domain::Symbol::parse_qualified(
-            moo::api::helpers::format_symbol(security),
-        ) else {
+        let Ok(tracked_symbol) =
+            moo_domain::Symbol::parse_qualified(moo::api::helpers::format_symbol(security))
+        else {
             continue;
         };
         let benchmark_candles: &[CandleView] = candles_by_symbol
@@ -318,7 +349,13 @@ fn compute_rs_batch(
                 ("request_period", "Min1".to_string()),
                 ("candles_received", candles.len().to_string()),
                 ("candle_response_dates", candle_response_dates(candles)),
-                ("candles_rejected", candles.len().saturating_sub(series.tracked_bars.len()).to_string()),
+                (
+                    "candles_rejected",
+                    candles
+                        .len()
+                        .saturating_sub(series.tracked_bars.len())
+                        .to_string(),
+                ),
                 ("bars", series.tracked_bars.len().to_string()),
             ],
         );
@@ -337,6 +374,8 @@ fn compute_rs_batch(
     crate::tui::startup_trace::milestone("RS_BATCH_COMPUTE_END");
     Ok(moo::app::runtime::rs_hydration_batch::MultiSymbolRsBatch {
         startup_generation,
+        benchmark_policy_generation,
+        benchmark: benchmark_symbol,
         session_id,
         anchor_date,
         benchmark_bars,

@@ -31,6 +31,8 @@ pub struct TuiUiPreferences {
     #[serde(default)]
     pub show_detail: bool,
     pub last_group: Option<String>,
+    // P022 compatibility field. It is read only by the one-time migration and
+    // never used as semantic runtime authority.
     #[serde(default)]
     pub rs_benchmark: Option<String>,
 }

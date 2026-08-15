@@ -5,8 +5,7 @@
 
 use moo_domain::{
     calculate_cumulative_rs1m, calculate_cumulative_rs1m_append, MinuteIndex, OneMinuteBar,
-    RS1mSample, RS1mSampleQuality,
-    SampleSourceKind, SessionCache, Symbol,
+    RS1mSample, RS1mSampleQuality, SampleSourceKind, SessionCache, Symbol,
 };
 
 use crate::app::runtime::{
@@ -125,7 +124,10 @@ impl RsEngine {
             .session_cache
             .as_ref()
             .and_then(|cache| {
-                Some((cache.bar(tracked, minute_idx)?.clone(), cache.bar(benchmark, minute_idx)?.clone()))
+                Some((
+                    cache.bar(tracked, minute_idx)?.clone(),
+                    cache.bar(benchmark, minute_idx)?.clone(),
+                ))
             })
             .expect("matched bars must exist before cumulative RS computation");
         let key = (tracked.clone(), benchmark.clone());
@@ -235,7 +237,8 @@ impl RsEngine {
     ) -> Vec<(MinuteIndex, RS1mSample)> {
         let pairs = self.aligned_pair_bars(tracked, benchmark);
         let Some((_, anchor_tracked, anchor_benchmark)) = pairs.first().cloned() else {
-            self.cumulative_states.remove(&(tracked.clone(), benchmark.clone()));
+            self.cumulative_states
+                .remove(&(tracked.clone(), benchmark.clone()));
             return Vec::new();
         };
         let mut samples = Vec::with_capacity(pairs.len());
@@ -506,13 +509,19 @@ impl RsEngine {
         let tracked_by_minute: std::collections::BTreeMap<_, _> = tracked_bars
             .iter()
             .filter_map(|bar| {
-                Some((MinuteIndex::from_session_timestamp(session, bar.minute_ts).ok()?, bar))
+                Some((
+                    MinuteIndex::from_session_timestamp(session, bar.minute_ts).ok()?,
+                    bar,
+                ))
             })
             .collect();
         let benchmark_by_minute: std::collections::BTreeMap<_, _> = benchmark_bars
             .iter()
             .filter_map(|bar| {
-                Some((MinuteIndex::from_session_timestamp(session, bar.minute_ts).ok()?, bar))
+                Some((
+                    MinuteIndex::from_session_timestamp(session, bar.minute_ts).ok()?,
+                    bar,
+                ))
             })
             .collect();
         let Some(first_tracked) = tracked_by_minute.get(first_minute) else {

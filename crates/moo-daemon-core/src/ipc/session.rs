@@ -152,8 +152,7 @@ where
                     if event_forwarder.is_empty() {
                         let caps: HashSet<IpcEventCapability> =
                             event_capabilities.iter().copied().collect();
-                        let accepted: Vec<IpcEventCapability> =
-                            caps.iter().copied().collect();
+                        let accepted: Vec<IpcEventCapability> = caps.iter().copied().collect();
                         start_event_forwarder(
                             &mut event_forwarder,
                             subscription,
@@ -161,21 +160,19 @@ where
                             caps,
                         )
                         .await;
-                        let msg = IpcMessage::Response(
-                            IpcResponse::EventsSubscribedWithCapabilities {
+                        let msg =
+                            IpcMessage::Response(IpcResponse::EventsSubscribedWithCapabilities {
                                 request_id,
                                 accepted_capabilities: accepted,
-                            },
-                        );
+                            });
                         let _ = outbound.send(msg).await;
                     } else {
                         // Already subscribed — ack without re-subscribing.
-                        let msg = IpcMessage::Response(
-                            IpcResponse::EventsSubscribedWithCapabilities {
+                        let msg =
+                            IpcMessage::Response(IpcResponse::EventsSubscribedWithCapabilities {
                                 request_id,
                                 accepted_capabilities: event_capabilities,
-                            },
-                        );
+                            });
                         let _ = outbound.send(msg).await;
                     }
                 }

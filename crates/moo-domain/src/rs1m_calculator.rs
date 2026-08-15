@@ -120,8 +120,7 @@ pub fn calculate_cumulative_rs1m_append(
         });
     }
     let value = Rs1mValue::try_new(
-        previous_value
-            * (tracked_bar.close / previous_tracked_close)
+        previous_value * (tracked_bar.close / previous_tracked_close)
             / (benchmark_bar.close / previous_benchmark_close),
     )?;
     Ok(RS1mSample::valid(
@@ -229,16 +228,12 @@ mod tests {
         let benchmark_anchor = 201.0;
         let tracked = bar("AAPL", 101.0, 102.01, 120_000);
         let benchmark = bar("QQQ", 201.0, 202.005, 120_000);
-        let direct = calculate_cumulative_rs1m(
-            &tracked,
-            &benchmark,
-            tracked_anchor,
-            benchmark_anchor,
-        )
-        .unwrap()
-        .value
-        .unwrap()
-        .as_decimal();
+        let direct =
+            calculate_cumulative_rs1m(&tracked, &benchmark, tracked_anchor, benchmark_anchor)
+                .unwrap()
+                .value
+                .unwrap()
+                .as_decimal();
         let previous = 1.0;
         let recursive = calculate_cumulative_rs1m_append(
             &tracked,
@@ -276,15 +271,14 @@ mod tests {
         for (index, ((stock_open, stock_close), (bench_open, bench_close))) in
             stock.into_iter().zip(benchmark).enumerate()
         {
-            let tracked = bar("AAPL", stock_close, stock_close, (index as i64 + 1) * 60_000);
+            let tracked = bar(
+                "AAPL",
+                stock_close,
+                stock_close,
+                (index as i64 + 1) * 60_000,
+            );
             let benchmark_bar = bar("QQQ", bench_close, bench_close, (index as i64 + 1) * 60_000);
-            let sample = calculate_cumulative_rs1m(
-                &tracked,
-                &benchmark_bar,
-                100.0,
-                200.0,
-            )
-            .unwrap();
+            let sample = calculate_cumulative_rs1m(&tracked, &benchmark_bar, 100.0, 200.0).unwrap();
             let _ = (stock_open, bench_open);
             let displayed = (sample.value.unwrap().as_decimal() - 1.0) * 100.0;
             assert!((displayed - expected[index] * 100.0).abs() < 1e-4);
@@ -314,7 +308,10 @@ mod tests {
             1.0,
         )
         .unwrap();
-        assert!((direct.value.unwrap().as_decimal() - appended.value.unwrap().as_decimal()).abs() < EPSILON);
+        assert!(
+            (direct.value.unwrap().as_decimal() - appended.value.unwrap().as_decimal()).abs()
+                < EPSILON
+        );
         assert_eq!(later_tracked.minute_ts.as_unix_millis(), 180_000);
     }
 

@@ -7,24 +7,18 @@
 //! snapshot only at baseline-load completion, so a warm-daemon client saw an
 //! empty chart until the next live push (or forever, after hours).
 
-use std::{
-    future::Future,
-    pin::Pin,
-    sync::Arc,
-    time::Duration,
-};
+use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
 
 use moo::{
     api::{CandleView, KlinePeriod, Security},
-    BasicQuoteStream, GetBasicQuoteResult, GetCandlesResult, GetOrderBookResult,
-    GetTickerResult, GetTimelineResult, IpcCodec, IpcEvent, Market, MarketDataFeed, MooError,
-    SubType, WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
     opend::request_history_kline::GetHistoryKlineResult,
+    BasicQuoteStream, GetBasicQuoteResult, GetCandlesResult, GetOrderBookResult, GetTickerResult,
+    GetTimelineResult, IpcCodec, IpcEvent, Market, MarketDataFeed, MooError, SubType,
+    WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
 };
 use moo_daemon_core::daemon::{
     DaemonQuoteClient, DaemonService, DaemonWatchlistClient, FeedLeaseOwner, SubscriberId,
 };
-
 
 fn us(symbol: &str) -> Security {
     Security::new(Market::Us, symbol)
@@ -220,14 +214,7 @@ impl DaemonQuoteClient for FakeQuoteClient {
         _begin_time: &'a str,
         _end_time: &'a str,
         _max_count: i32,
-    ) -> Pin<
-        Box<
-            dyn Future<
-                    Output = Result<GetHistoryKlineResult, MooError>,
-                > + Send
-                + 'a,
-        >,
-    > {
+    ) -> Pin<Box<dyn Future<Output = Result<GetHistoryKlineResult, MooError>> + Send + 'a>> {
         let candles = bars(&security);
         Box::pin(async move {
             Ok(GetHistoryKlineResult {
@@ -364,9 +351,8 @@ async fn warm_release_redelivers_cached_snapshot_to_new_lease() {
     let mut rx = service.subscribe_events().await;
     ensure_timeline_lease(&service, "AAPL").await;
     let envelope = wait_for_bykey_snapshot(&mut rx, "AAPL", Duration::from_secs(3)).await;
-    let snapshot = envelope.expect(
-        "warm lease must re-receive the cached snapshot (late-join gap) - BUGFIX-B04",
-    );
+    let snapshot = envelope
+        .expect("warm lease must re-receive the cached snapshot (late-join gap) - BUGFIX-B04");
     assert!(
         snapshot.snapshot.points.len() >= 3,
         "cached snapshot must carry the baseline points"
@@ -428,9 +414,7 @@ async fn warm_lease_delivers_coherent_snapshot_and_status_pair() {
             {
                 saw_snapshot = true;
             }
-            Ok(Ok(IpcEvent::TimelineStatusByKey(status)))
-                if status.key.symbol.code == "AAPL" =>
-            {
+            Ok(Ok(IpcEvent::TimelineStatusByKey(status))) if status.key.symbol.code == "AAPL" => {
                 saw_status = true;
             }
             Ok(Ok(_)) => continue,
@@ -461,7 +445,11 @@ async fn warm_lease_snapshot_carries_session_metadata() {
     let envelope = wait_for_bykey_snapshot(&mut rx, "AAPL", Duration::from_secs(3))
         .await
         .expect("warm snapshot");
-    let session = envelope.snapshot.session.as_ref().expect("session metadata");
+    let session = envelope
+        .snapshot
+        .session
+        .as_ref()
+        .expect("session metadata");
     assert!(
         !session.market_date.is_empty(),
         "session market_date must be present"
@@ -504,9 +492,7 @@ async fn read_frame(
     let len = u32::from_be_bytes(lb) as usize;
     let mut bytes = vec![0u8; len];
     reader.read_exact(&mut bytes).await.unwrap();
-    moo::ipc::JsonIpcCodec
-        .decode(&bytes)
-        .map_err(|_| ())
+    moo::ipc::JsonIpcCodec.decode(&bytes).map_err(|_| ())
 }
 
 /// A ByKey-capable session joining a warm daemon (simulated TUI restart /
@@ -542,9 +528,9 @@ async fn bykey_negotiation_has_no_startup_gap() {
     )
     .await;
     match read_frame(&mut reader, Duration::from_secs(2)).await {
-        Ok(moo::IpcMessage::Response(
-            moo::IpcResponse::EventsSubscribedWithCapabilities { .. },
-        )) => {}
+        Ok(moo::IpcMessage::Response(moo::IpcResponse::EventsSubscribedWithCapabilities {
+            ..
+        })) => {}
         other => panic!("expected subscription ack, got {other:?}"),
     }
 
@@ -569,9 +555,9 @@ async fn bykey_negotiation_has_no_startup_gap() {
             panic!("ByKey client received no snapshot after warm lease registration");
         }
         match read_frame(&mut reader, remaining).await {
-            Ok(moo::IpcMessage::Event(moo::IpcEvent::TimelineSnapshotUpdatedByKey(
-                envelope,
-            ))) if envelope.key.symbol.code == "AAPL" => {
+            Ok(moo::IpcMessage::Event(moo::IpcEvent::TimelineSnapshotUpdatedByKey(envelope)))
+                if envelope.key.symbol.code == "AAPL" =>
+            {
                 assert!(
                     envelope.snapshot.points.len() >= 3,
                     "cached snapshot must carry baseline points"
@@ -609,9 +595,9 @@ async fn event_subscription_ready_before_required_delivery() {
     .await;
     // The forwarder is created during SubscribeEvents; the ack confirms it.
     match read_frame(&mut reader, Duration::from_secs(2)).await {
-        Ok(moo::IpcMessage::Response(
-            moo::IpcResponse::EventsSubscribedWithCapabilities { .. },
-        )) => {}
+        Ok(moo::IpcMessage::Response(moo::IpcResponse::EventsSubscribedWithCapabilities {
+            ..
+        })) => {}
         other => panic!("expected subscription ack, got {other:?}"),
     }
     write_frame(
@@ -636,9 +622,9 @@ async fn event_subscription_ready_before_required_delivery() {
             break;
         }
         match read_frame(&mut reader, remaining).await {
-            Ok(moo::IpcMessage::Event(moo::IpcEvent::TimelineSnapshotUpdatedByKey(
-                envelope,
-            ))) if envelope.key.symbol.code == "AAPL" => {
+            Ok(moo::IpcMessage::Event(moo::IpcEvent::TimelineSnapshotUpdatedByKey(envelope)))
+                if envelope.key.symbol.code == "AAPL" =>
+            {
                 saw_snapshot = true;
                 break;
             }
@@ -646,7 +632,10 @@ async fn event_subscription_ready_before_required_delivery() {
             Err(_) => break,
         }
     }
-    assert!(saw_snapshot, "snapshot must be delivered after subscription ack");
+    assert!(
+        saw_snapshot,
+        "snapshot must be delivered after subscription ack"
+    );
     drop(writer);
 }
 
@@ -671,9 +660,9 @@ async fn chart_appears_after_slow_daemon_response() {
     )
     .await;
     match read_frame(&mut reader, Duration::from_secs(2)).await {
-        Ok(moo::IpcMessage::Response(
-            moo::IpcResponse::EventsSubscribedWithCapabilities { .. },
-        )) => {}
+        Ok(moo::IpcMessage::Response(moo::IpcResponse::EventsSubscribedWithCapabilities {
+            ..
+        })) => {}
         other => panic!("expected subscription ack, got {other:?}"),
     }
     // Simulate a slow daemon: the lease is registered by another owner, then

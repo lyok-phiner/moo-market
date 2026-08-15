@@ -6,25 +6,18 @@
 //! - non-timeline events (heartbeat) are unaffected by capability filtering
 //! - the ack echoes the accepted capability set
 
-use std::{
-    future::Future,
-    pin::Pin,
-    sync::Arc,
-    time::Duration,
-};
+use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
 
 use moo::{
     ipc::{IpcCodec, JsonIpcCodec},
-    BasicQuoteStream, GetBasicQuoteResult, GetCandlesResult, GetOrderBookResult,
-    GetTickerResult, GetTimelineResult, IpcEventCapability, IpcMessage, IpcRequest,
-    IpcResponse, KlinePeriod, Market, MooError, Security, SubType, TimelineDatasetKey,
-    TimelineInterval, TimelineKeySnapshot, TimelineKeyStatusUpdate, TimelineResetRequired,
-    TimelineSessionScope, TimelineSnapshot, TimelineStatus, TimelineStatusUpdate,
-    WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem, WatchlistModifyOp,
+    BasicQuoteStream, GetBasicQuoteResult, GetCandlesResult, GetOrderBookResult, GetTickerResult,
+    GetTimelineResult, IpcEventCapability, IpcMessage, IpcRequest, IpcResponse, KlinePeriod,
+    Market, MooError, Security, SubType, TimelineDatasetKey, TimelineInterval, TimelineKeySnapshot,
+    TimelineKeyStatusUpdate, TimelineResetRequired, TimelineSessionScope, TimelineSnapshot,
+    TimelineStatus, TimelineStatusUpdate, WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem,
+    WatchlistModifyOp,
 };
-use moo_daemon_core::daemon::{
-    DaemonQuoteClient, DaemonService, DaemonWatchlistClient,
-};
+use moo_daemon_core::daemon::{DaemonQuoteClient, DaemonService, DaemonWatchlistClient};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 fn us_aapl() -> Security {
@@ -376,7 +369,9 @@ async fn legacy_subscribe_receives_legacy_and_bykey_events() {
     let resp = e2e_req(
         &mut writer,
         &mut reader,
-        IpcRequest::SubscribeEvents { request_id: Some(1) },
+        IpcRequest::SubscribeEvents {
+            request_id: Some(1),
+        },
     )
     .await;
     assert_eq!(
@@ -502,7 +497,9 @@ async fn capability_client_still_receives_nontimeline_events() {
         IpcMessage::Response(IpcResponse::EventsSubscribedWithCapabilities { .. })
     ));
 
-    service.broadcast_event(moo::IpcEvent::Heartbeat { unix_ms: 42 }).await;
+    service
+        .broadcast_event(moo::IpcEvent::Heartbeat { unix_ms: 42 })
+        .await;
     match read_message(&mut reader, &JsonIpcCodec, 2000).await {
         Ok(IpcMessage::Event(moo::IpcEvent::Heartbeat { unix_ms: 42 })) => {}
         other => panic!("expected heartbeat, got {other:?}"),

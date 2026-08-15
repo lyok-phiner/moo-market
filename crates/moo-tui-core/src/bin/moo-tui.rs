@@ -286,7 +286,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         );
     }
 
-    let rs_policy = app_config.rs_benchmark_policy()?;
+    let semantic_path = moo::resolve_semantic_settings_path();
+    if let Some(raw) = prefs.rs_benchmark.as_deref() {
+        if let Err(error) = moo::migrate_legacy_rs_benchmark(Some(raw), &semantic_path) {
+            eprintln!("WARNING: legacy RS benchmark migration failed: {error}");
+        }
+    }
+    let semantic_settings = moo::load_semantic_settings(&semantic_path).unwrap_or_default();
+    let rs_policy = moo::resolve_rs_policy(&app_config, &semantic_settings)?;
     let mut app = App::with_benchmark_timeout_and_policy(
         client,
         std::time::Duration::from_millis(app_config.daemon.request_timeout_ms),
@@ -317,6 +324,14 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     // Save preferences on clean exit
     if result.is_ok() {
+        let semantic_path = moo::resolve_semantic_settings_path();
+        let semantic_settings = moo::SemanticUserSettings {
+            version: moo::config::CURRENT_SEMANTIC_SETTINGS_VERSION,
+            rs_benchmark: Some(app.rs_benchmark().to_string()),
+        };
+        if let Err(error) = moo::save_semantic_settings(&semantic_path, &semantic_settings) {
+            eprintln!("WARNING: cannot persist semantic RS policy: {error}");
+        }
         let prefs_to_save = app.current_ui_preferences();
         if let moo_tui_core::tui::preferences::TuiPreferencesSaveOutcome::SkippedWithWarning(msg) =
             save_preferences(&prefs_path, &prefs_to_save)

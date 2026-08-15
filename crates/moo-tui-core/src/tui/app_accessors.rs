@@ -29,6 +29,10 @@ impl App {
         self.live_session_generation
     }
 
+    pub fn rs_benchmark(&self) -> &str {
+        self.rs_policy.default.as_str()
+    }
+
     pub fn main_panel_focus(&self) -> MainPanelFocus {
         self.main_panel_focus
     }
