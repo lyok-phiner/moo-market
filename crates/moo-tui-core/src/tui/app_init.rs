@@ -15,11 +15,26 @@ use moo::app::runtime::RSPipelineRuntime;
 
 impl App {
     pub fn new(client: TuiIpcClient) -> Self {
-        Self::with_benchmark_timeout(client, std::time::Duration::from_millis(10_000))
+        Self::with_benchmark_timeout_and_policy(
+            client,
+            std::time::Duration::from_millis(10_000),
+            moo_domain::RsBenchmarkPolicy::default(),
+        )
     }
     pub fn with_benchmark_timeout(
         client: TuiIpcClient,
         request_timeout: std::time::Duration,
+    ) -> Self {
+        Self::with_benchmark_timeout_and_policy(
+            client,
+            request_timeout,
+            moo_domain::RsBenchmarkPolicy::default(),
+        )
+    }
+    pub fn with_benchmark_timeout_and_policy(
+        client: TuiIpcClient,
+        request_timeout: std::time::Duration,
+        rs_policy: moo_domain::RsBenchmarkPolicy,
     ) -> Self {
         let (wl_tx, wl_rx) = ::std::sync::mpsc::channel();
         let wl_cmd_tx =
@@ -106,8 +121,9 @@ impl App {
             etf_market: crate::tui::etf_market::EtfMarketState::default(),
             rs_benchmark_symbols: Vec::new(),
             rs_benchmark_missing: Vec::new(),
+            rs_policy: rs_policy.clone(),
             selected_industry_code: None,
-            rs_runtime: RSPipelineRuntime::new(),
+            rs_runtime: RSPipelineRuntime::with_policy(rs_policy),
             opend: OpenDLifecycle::new(),
             page: TuiPage::Dashboard,
             stock_detail: None,

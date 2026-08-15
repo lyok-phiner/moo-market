@@ -286,9 +286,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         );
     }
 
-    let mut app = App::with_benchmark_timeout(
+    let rs_policy = app_config.rs_benchmark_policy()?;
+    let mut app = App::with_benchmark_timeout_and_policy(
         client,
         std::time::Duration::from_millis(app_config.daemon.request_timeout_ms),
+        rs_policy,
     );
     app.initialize_graphics();
 

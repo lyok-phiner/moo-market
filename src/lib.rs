@@ -54,7 +54,11 @@ pub use api::{
     WatchlistReorderOutcome, WatchlistReorderResult, WatchlistSecurityType, WatchlistSnapshot,
     WatchlistSource, WatchlistSymbolView, WatchlistView, WatchlistWarning,
 };
-pub use config::{load_app_config, load_app_config_from, AppConfig, AppConfigOverrides, MooConfig};
+pub use config::{
+    load_app_config, load_app_config_from, AppConfig, AppConfigOverrides, IndicatorsConfig,
+    MooConfig, RelativeStrengthConfig,
+};
+pub use moo_domain::{BenchmarkId, RsBenchmarkPolicy, RsComputationContext};
 pub use error::{ErrorClass, MooError};
 pub use moo_daemon_models::{
     BasicQuotePolicyStats, DaemonDiagnosticsStatus, DaemonStats, DaemonStatus, KlinePolicyStats,

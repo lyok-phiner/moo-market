@@ -14,7 +14,7 @@
 use std::path::PathBuf;
 
 /// Current version of the preferences schema.
-pub const CURRENT_TUI_PREFS_VERSION: u32 = 1;
+pub const CURRENT_TUI_PREFS_VERSION: u32 = 2;
 
 /// Default preferences file path relative to the working directory.
 const DEFAULT_PREFS_PATH: &str = "data/tui_preferences.json";
@@ -31,6 +31,8 @@ pub struct TuiUiPreferences {
     #[serde(default)]
     pub show_detail: bool,
     pub last_group: Option<String>,
+    #[serde(default)]
+    pub rs_benchmark: Option<String>,
 }
 
 impl Default for TuiUiPreferences {
@@ -40,6 +42,7 @@ impl Default for TuiUiPreferences {
             show_status: false,
             show_detail: false,
             last_group: None,
+            rs_benchmark: None,
         }
     }
 }
@@ -156,10 +159,11 @@ mod tests {
     #[test]
     fn serde_roundtrip() {
         let prefs = TuiUiPreferences {
-            version: 1,
+            version: CURRENT_TUI_PREFS_VERSION,
             show_status: false,
             show_detail: false,
             last_group: Some("Tech".to_string()),
+            rs_benchmark: None,
         };
         let json = serde_json::to_string(&prefs).unwrap();
         let decoded: TuiUiPreferences = serde_json::from_str(&json).unwrap();
@@ -169,10 +173,11 @@ mod tests {
     #[test]
     fn serde_roundtrip_all_none() {
         let prefs = TuiUiPreferences {
-            version: 1,
+            version: CURRENT_TUI_PREFS_VERSION,
             show_status: true,
             show_detail: true,
             last_group: None,
+            rs_benchmark: None,
         };
         let json = serde_json::to_string(&prefs).unwrap();
         let decoded: TuiUiPreferences = serde_json::from_str(&json).unwrap();
@@ -258,10 +263,11 @@ mod tests {
         let path = PathBuf::from("/tmp/moo-test-prefs-roundtrip.json");
         let _ = std::fs::remove_file(&path);
         let prefs = TuiUiPreferences {
-            version: 1,
+            version: CURRENT_TUI_PREFS_VERSION,
             show_status: false,
             show_detail: false,
             last_group: Some("Growth".to_string()),
+            rs_benchmark: None,
         };
         let save_result = save_preferences(&path, &prefs);
         match save_result {
@@ -286,6 +292,7 @@ mod tests {
             show_status: true,
             show_detail: false,
             last_group: None,
+            rs_benchmark: None,
         };
         save_preferences(&path, &prefs);
         let outcome = load_preferences(&path);

@@ -5,7 +5,10 @@
 //! into the runtime), carries a data-change revision, and summarizes sample
 //! quality so the renderer never needs to touch the mutable store.
 
-use crate::{DaySeries, MinuteIndex, RS1mSample, SessionId, Symbol};
+use crate::{
+    DaySeries, MinuteIndex, RS1mSample, SessionId, Symbol, CUMULATIVE_RS_FORMULA_VERSION,
+    CURRENT_RS_BENCHMARK_POLICY_VERSION,
+};
 
 /// Complete immutable view of one tracked symbol's RS1m session series.
 #[derive(Debug, Clone, PartialEq)]
@@ -20,6 +23,9 @@ pub struct RSIntradaySnapshot {
     pub completed_minute: Option<MinuteIndex>,
     /// Store data-change revision at snapshot time.
     pub revision: u64,
+    /// Formula and benchmark-policy provenance for this RS series.
+    pub formula_version: u32,
+    pub benchmark_policy_version: u32,
     /// Number of Valid samples.
     pub valid_count: usize,
     /// Number of Pending-class samples.
@@ -46,6 +52,26 @@ impl RSIntradaySnapshot {
         symbol: Symbol,
         benchmark: Symbol,
         revision: u64,
+        series: &DaySeries<RS1mSample>,
+    ) -> Self {
+        Self::from_series_with_provenance(
+            session_id,
+            symbol,
+            benchmark,
+            revision,
+            CUMULATIVE_RS_FORMULA_VERSION,
+            CURRENT_RS_BENCHMARK_POLICY_VERSION,
+            series,
+        )
+    }
+
+    pub fn from_series_with_provenance(
+        session_id: SessionId,
+        symbol: Symbol,
+        benchmark: Symbol,
+        revision: u64,
+        formula_version: u32,
+        benchmark_policy_version: u32,
         series: &DaySeries<RS1mSample>,
     ) -> Self {
         let mut samples = Vec::with_capacity(series.capacity_minutes());
@@ -78,6 +104,8 @@ impl RSIntradaySnapshot {
             benchmark,
             completed_minute,
             revision,
+            formula_version,
+            benchmark_policy_version,
             valid_count,
             pending_count,
             missing_count,

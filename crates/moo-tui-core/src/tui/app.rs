@@ -311,6 +311,7 @@ pub struct App {
     /// Canonical RS benchmark symbols required but absent from the feed set.
     /// Populated by `init_rs_pipeline`; non-empty means explicit degradation.
     pub rs_benchmark_missing: Vec<String>,
+    pub(crate) rs_policy: moo_domain::RsBenchmarkPolicy,
     pub selected_industry_code: Option<String>,
     /// RS1m pipeline runtime
     pub rs_runtime: RSPipelineRuntime,
@@ -626,9 +627,12 @@ impl App {
             self.rs_runtime.start_session(resolver.session_id());
         }
 
-        // Canonical benchmark identity (US.QQQ) plus its Security form for subscription planning.
-        let benchmark = moo_domain::Symbol::parse_qualified("US.QQQ").expect("US.QQQ is canonical");
-        let qqq = moo::Security::new(moo::Market::Us, "QQQ");
+        // Resolve one immutable benchmark policy for both live registration
+        // and the background historical worker.
+        let subject = moo_domain::Symbol::parse_qualified("US.AAPL").expect("canonical subject");
+        let benchmark_id = self.rs_policy.resolve(&subject);
+        let benchmark = benchmark_id.symbol().clone();
+        let qqq = benchmark_id.security();
         if !self.rs_benchmark_symbols.contains(&qqq) {
             self.rs_benchmark_symbols.push(qqq);
         }
@@ -745,6 +749,12 @@ impl App {
         } else {
             self.current_group = sanitize_watchlist_group(prefs.last_group.clone());
         }
+        if let Some(raw) = &prefs.rs_benchmark {
+            if let Ok(id) = moo_domain::BenchmarkId::parse(raw) {
+                self.rs_policy.default = id;
+                self.rs_runtime = RSPipelineRuntime::with_policy(self.rs_policy.clone());
+            }
+        }
     }
     /// Build a `TuiUiPreferences` from current app state.
     pub fn current_ui_preferences(&self) -> TuiUiPreferences {
@@ -753,6 +763,7 @@ impl App {
             show_status: self.show_status,
             show_detail: self.show_detail,
             last_group: self.current_group.clone(),
+            rs_benchmark: Some(self.rs_policy.default.as_str().to_string()),
         }
     }
     pub fn load_initial(&mut self) {
@@ -767,6 +778,7 @@ impl App {
             self.client.clone(),
             self.current_group.clone(),
             self.request_timeout,
+            self.rs_policy.clone(),
         ));
         self.startup_retry_at = None;
         tracing::info!(

@@ -1,4 +1,7 @@
-use moo_domain::{MinuteIndex, RS1mSample, SessionCache, SessionId, Symbol};
+use moo_domain::{
+    MinuteIndex, RS1mSample, RsBenchmarkPolicy, RsComputationContext, SessionCache, SessionId,
+    Symbol,
+};
 
 use crate::app::runtime::engine::{PairState, RsEngine};
 use crate::app::runtime::rs_health::RSLiveDiagnostics;
@@ -14,13 +17,20 @@ pub struct RSPipelineRuntime {
     engine: RsEngine,
     /// Runtime health diagnostics
     pub health: RSLiveDiagnostics,
+    /// Immutable semantic benchmark policy for this runtime generation.
+    policy: RsBenchmarkPolicy,
 }
 
 impl RSPipelineRuntime {
     pub fn new() -> Self {
+        Self::with_policy(RsBenchmarkPolicy::default())
+    }
+
+    pub fn with_policy(policy: RsBenchmarkPolicy) -> Self {
         Self {
             engine: RsEngine::new(),
             health: RSLiveDiagnostics::new(),
+            policy,
         }
     }
 
@@ -543,11 +553,14 @@ impl RSPipelineRuntime {
             .find(|(tracked, _)| tracked == symbol)
             .map(|(_, benchmark)| benchmark.clone())?;
         let series = self.engine.rs_store.series(symbol)?;
-        let snapshot = RSIntradaySnapshot::from_series(
+        let context: RsComputationContext = self.policy.context_for(symbol);
+        let snapshot = RSIntradaySnapshot::from_series_with_provenance(
             session_id,
             symbol.clone(),
             benchmark,
             self.engine.rs_store.revision(),
+            context.formula_version,
+            context.benchmark_policy_version,
             series,
         );
         crate::app::runtime::rs_trace::trace(

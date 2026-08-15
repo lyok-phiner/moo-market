@@ -1,5 +1,6 @@
 use super::{App, MainPanelFocus, UiMessageSeverity, UiMessageSource};
 use crate::tui::input::Action;
+use moo::app::runtime::pipeline::RSPipelineRuntime;
 use crate::tui::model::TuiPage;
 
 impl App {
@@ -56,6 +57,19 @@ impl App {
             }
             Action::ToggleStatus => {
                 self.show_status = !self.show_status;
+                false
+            }
+            Action::ToggleBenchmark => {
+                let next = if self.rs_policy.default.as_str() == "US.QQQ" { "SPY" } else { "QQQ" };
+                if let Ok(id) = moo_domain::BenchmarkId::us(next) {
+                    self.rs_policy.default = id;
+                    self.rs_runtime = RSPipelineRuntime::with_policy(self.rs_policy.clone());
+                    self.rs_benchmark_symbols.clear();
+                    self.rs_benchmark_missing.clear();
+                    self.publish_status(UiMessageSeverity::Info, UiMessageSource::System,
+                        format!("RS benchmark changed to {} (reload required)", self.rs_policy.default.as_str()));
+                    self.load_initial();
+                }
                 false
             }
             Action::Enter => {

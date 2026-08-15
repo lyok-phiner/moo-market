@@ -5,7 +5,7 @@ use std::{
 };
 
 use crate::tui::ipc::{TuiIpcClient, TuiMembershipResult};
-use moo::{CandleView, MarketBreadthSnapshot, Security, SymbolView};
+use moo::{CandleView, MarketBreadthSnapshot, RsBenchmarkPolicy, Security, SymbolView};
 
 /// Canonical startup worker (BUGFIX-B05 clean break).
 ///
@@ -43,6 +43,7 @@ impl StartupWorker {
         client: TuiIpcClient,
         group: Option<String>,
         request_timeout: Duration,
+        benchmark_policy: RsBenchmarkPolicy,
     ) -> Self {
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
@@ -105,6 +106,7 @@ impl StartupWorker {
                 &client,
                 &securities,
                 generation,
+                &benchmark_policy,
             )));
             let _ = tx.send(StartupEvent::Complete);
             moo::performance::record(
@@ -167,6 +169,7 @@ fn compute_rs_batch(
     client: &TuiIpcClient,
     securities: &[Security],
     startup_generation: u64,
+    benchmark_policy: &RsBenchmarkPolicy,
 ) -> Result<moo::app::runtime::rs_hydration_batch::MultiSymbolRsBatch, String> {
     use moo::app::runtime::rs_hydration_batch::compute_symbol_rs;
     use moo::app::runtime::session::SessionResolver;
@@ -175,7 +178,9 @@ fn compute_rs_batch(
     let rs_compute = crate::tui::startup_trace::milestone_begin("RS_BATCH_COMPUTE_BEGIN");
     crate::tui::startup_trace::milestone("TIMELINE_HISTORY_REQUEST_BEGIN");
 
-    let benchmark = Security::new(moo::Market::Us, "QQQ");
+    let benchmark = benchmark_policy
+        .default
+        .security();
     let mut all: Vec<Security> = securities.to_vec();
     all.push(benchmark.clone());
     all.sort_by(|a, b| {
@@ -255,8 +260,7 @@ fn compute_rs_batch(
     };
     let current = moo::app::runtime::hydration::current_session_minute(session_id);
 
-    let benchmark_symbol = moo_domain::Symbol::parse_qualified("US.QQQ")
-        .expect("US.QQQ is canonical");
+    let benchmark_symbol = benchmark_policy.default.symbol().clone();
     let benchmark_bars = candles_by_symbol
         .iter()
         .find(|(security, _)| *security == benchmark)

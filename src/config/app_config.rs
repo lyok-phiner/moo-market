@@ -17,7 +17,28 @@ pub struct AppConfig {
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
-pub struct IndicatorsConfig {}
+pub struct IndicatorsConfig {
+    #[serde(default)]
+    pub relative_strength: RelativeStrengthConfig,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RelativeStrengthConfig {
+    #[serde(default = "default_rs_policy_version")]
+    pub policy_version: u32,
+    #[serde(default = "default_rs_benchmark")]
+    pub default_benchmark: String,
+}
+
+impl Default for RelativeStrengthConfig {
+    fn default() -> Self {
+        Self { policy_version: default_rs_policy_version(), default_benchmark: default_rs_benchmark() }
+    }
+}
+
+fn default_rs_policy_version() -> u32 { moo_domain::CURRENT_RS_BENCHMARK_POLICY_VERSION }
+fn default_rs_benchmark() -> String { "US.QQQ".to_string() }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct TuiConfig {
@@ -133,6 +154,7 @@ pub fn resolve_config_path() -> Result<Option<PathBuf>, MooError> {
 #[derive(Debug, Default)]
 pub struct AppConfigOverrides {
     pub opend_host: Option<String>,
+    pub rs_default_benchmark: Option<String>,
     pub opend_port: Option<String>,
     pub ipc_socket_path: Option<String>,
     pub watchlist_group: Option<String>,
@@ -146,6 +168,7 @@ impl AppConfigOverrides {
     fn from_env() -> Self {
         Self {
             opend_host: std::env::var("MOO_OPEND_HOST").ok(),
+            rs_default_benchmark: std::env::var("MOO_RS_DEFAULT_BENCHMARK").ok(),
             opend_port: std::env::var("MOO_OPEND_PORT").ok(),
             ipc_socket_path: std::env::var("MOO_IPC_SOCKET_PATH").ok(),
             watchlist_group: std::env::var("MOO_WATCHLIST_GROUP").ok(),
@@ -212,6 +235,9 @@ fn apply_overrides(config: &mut AppConfig, values: AppConfigOverrides) -> Result
     if let Some(value) = values.opend_host {
         config.daemon.opend_host = value;
     }
+    if let Some(value) = values.rs_default_benchmark {
+        config.indicators.relative_strength.default_benchmark = value;
+    }
     if let Some(value) = values.opend_port {
         config.daemon.opend_port = value
             .parse()
@@ -256,7 +282,20 @@ fn apply_overrides(config: &mut AppConfig, values: AppConfigOverrides) -> Result
     Ok(())
 }
 impl AppConfig {
+    pub fn rs_benchmark_policy(&self) -> Result<moo_domain::RsBenchmarkPolicy, MooError> {
+        let policy = moo_domain::RsBenchmarkPolicy {
+            version: self.indicators.relative_strength.policy_version,
+            default: moo_domain::BenchmarkId::parse(&self.indicators.relative_strength.default_benchmark)
+                .map_err(|error| MooError::InvalidConfig(format!("invalid RS benchmark policy: {error}")))?,
+            market_overrides: Default::default(),
+            symbol_overrides: Default::default(),
+        };
+        policy.validate().map_err(|error| MooError::InvalidConfig(format!("invalid RS benchmark policy: {error}")))?;
+        Ok(policy)
+    }
+
     pub fn validate(&self) -> Result<(), MooError> {
+        self.rs_benchmark_policy()?;
         if self
             .market_data
             .core_symbols

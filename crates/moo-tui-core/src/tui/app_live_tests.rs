@@ -746,7 +746,13 @@ fn old_session_result_is_rejected() {
 #[test]
 fn background_hydration_is_bounded() {
     let client = TuiIpcClient::new("/tmp/test.sock");
-    let worker = StartupWorker::start(1, client, None, std::time::Duration::from_secs(1));
+    let worker = StartupWorker::start(
+        1,
+        client,
+        None,
+        std::time::Duration::from_secs(1),
+        moo_domain::RsBenchmarkPolicy::default(),
+    );
     let mut saw_membership = false;
     let mut saw_complete = false;
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
