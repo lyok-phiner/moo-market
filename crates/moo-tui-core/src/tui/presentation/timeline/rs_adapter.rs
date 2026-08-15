@@ -39,7 +39,8 @@ pub(crate) struct RsChartHeader {
     pub latest: String,
 }
 
-/// Format an RS1m decimal spread as a signed percent label (`+0.12%`).
+/// Format the zero-centered cumulative relative-performance projection as a
+/// signed percent label (`+1.23%`). `value` is `(cumulative_index - 1.0)`.
 pub(crate) fn format_rs_value(value: f64) -> String {
     format!("{:+.2}%", value * 100.0)
 }

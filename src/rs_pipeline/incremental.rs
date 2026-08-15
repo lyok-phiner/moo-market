@@ -12,9 +12,12 @@ pub struct IncrementalUpdateResult {
     pub replaced: bool,
 }
 
-/// Incremental RS1m update pipeline.
-/// Only the affected symbol/minute is recomputed.
-/// Calculator remains stateless. SessionCache is read-only.
+/// Legacy instantaneous per-bar RS1m update helper.
+///
+/// The active `RSPipelineRuntime` uses `RsEngine`'s session-anchored
+/// cumulative state. This compatibility helper remains available for legacy
+/// callers/tests and is not the active chart semantics.
+/// Only the affected symbol/minute is recomputed; the calculator is stateless.
 #[derive(Debug, Clone)]
 pub struct IncrementalRSUpdatePipeline;
 

@@ -92,6 +92,27 @@ impl RSStore {
         changed
     }
 
+    /// Atomically replace one symbol's complete current-session series and
+    /// bump the public revision once. Used only by exceptional corrections.
+    pub fn replace_series(
+        &mut self,
+        symbol: Symbol,
+        samples: impl IntoIterator<Item = (MinuteIndex, RS1mSample)>,
+    ) -> usize {
+        let mut series = DaySeries::new();
+        let mut changed = 0usize;
+        for (minute, sample) in samples {
+            if series.insert(minute, sample) != InsertOutcome::Unchanged {
+                changed += 1;
+            }
+        }
+        self.series_by_symbol.insert(symbol, series);
+        if changed > 0 {
+            self.revision = self.revision.saturating_add(1);
+        }
+        changed
+    }
+
     /// Retrieve a sample by symbol and minute.
     pub fn get_sample(&self, symbol: &Symbol, minute: MinuteIndex) -> Option<&RS1mSample> {
         self.series_by_symbol.get(symbol)?.get(minute)

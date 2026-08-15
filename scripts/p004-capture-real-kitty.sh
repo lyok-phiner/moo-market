@@ -44,7 +44,7 @@ if [ ! -t 0 ] || [ ! -t 1 ]; then
 fi
 
 cd "$CODE_DIR"
-artifact_phase="${MOO_CAPTURE_ARTIFACT_PHASE:-P013}"
+artifact_phase="${MOO_CAPTURE_ARTIFACT_PHASE:-P020}"
 mkdir -p "$CODE_DIR/artifacts/$artifact_phase"
 run_stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 # $$ makes an interrupted/repeated invocation unique even within one second.
@@ -80,6 +80,7 @@ PY
 # launcher path, including its normal build and daemon reuse/start behavior.
 set +e
 MOO_P004_CAPTURE_ENTRY=1 \
+MOO_RS_TRACE=1 \
 MOO_TUI_BIN_OVERRIDE="$SCRIPT_DIR/p004-capture-real-kitty.sh" \
 MOO_CAPTURE_OUTPUT="$output" \
 "$CODE_DIR/scripts/run-tui.sh"

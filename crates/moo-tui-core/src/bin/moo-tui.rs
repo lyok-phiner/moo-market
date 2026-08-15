@@ -149,7 +149,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             .add_directive("timeline_refresh=info".parse()?)
             .add_directive("timeline_handoff=info".parse()?)
             .add_directive("tui_startup=info".parse()?)
-            .add_directive("p003_milestone=info".parse()?);
+            .add_directive("p003_milestone=info".parse()?)
+            .add_directive("rs_trace=info".parse()?);
     }
     let _ = tracing_subscriber::fmt()
         .with_env_filter(filter)

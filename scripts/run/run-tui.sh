@@ -189,6 +189,51 @@ check_opend() {
         fail "OpenD TCP check failed for $MOO_OPEND_HOST:$MOO_OPEND_PORT; start OpenD or set MOO_OPEND_HOST/MOO_OPEND_PORT. Daemon was not started."
 }
 
+write_daemon_fingerprint() {
+    local phase="$1" pid="$2" output_dir="${MOO_CAPTURE_OUTPUT:-}"
+    [ -n "$output_dir" ] || return 0
+    is_numeric_pid "$pid" || return 0
+    mkdir -p -- "$output_dir"
+    DAEMON_FINGERPRINT_PHASE="$phase" \
+    DAEMON_FINGERPRINT_PID="$pid" \
+    DAEMON_FINGERPRINT_EXPECTED="$DAEMON_BIN" \
+    DAEMON_FINGERPRINT_SOCKET="$MOO_IPC_SOCKET_PATH" \
+    python3 - "$output_dir/daemon-fingerprint-$phase.json" <<'PY'
+import hashlib, json, os, pathlib, sys
+pid = os.environ["DAEMON_FINGERPRINT_PID"]
+expected = pathlib.Path(os.environ["DAEMON_FINGERPRINT_EXPECTED"])
+def sha(path):
+    try:
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                h.update(chunk)
+        return h.hexdigest()
+    except OSError:
+        return None
+proc = pathlib.Path("/proc") / pid
+exe_link = os.path.realpath(proc / "exe") if proc.exists() else None
+starttime = None
+try:
+    fields = (proc / "stat").read_text().split()
+    starttime = int(fields[21])
+except (OSError, ValueError, IndexError):
+    pass
+record = {
+    "phase": os.environ["DAEMON_FINGERPRINT_PHASE"],
+    "pid": int(pid),
+    "socket": os.environ["DAEMON_FINGERPRINT_SOCKET"],
+    "expected_binary": str(expected),
+    "expected_sha256": sha(expected),
+    "proc_exe": str(proc / "exe") if proc.exists() else None,
+    "resolved_exe": exe_link,
+    "proc_exe_sha256": sha(proc / "exe") if proc.exists() else None,
+    "starttime_ticks": starttime,
+}
+pathlib.Path(sys.argv[1]).write_text(json.dumps(record, indent=2) + "\n")
+PY
+}
+
 build_binaries() {
     if [ "$SKIP_BUILD" = "1" ]; then
         log "[build] skipped"
@@ -404,6 +449,7 @@ start_daemon_if_needed() {
     while true; do
         if status_probe; then
             log "[daemon] ready"
+            write_daemon_fingerprint post-start "$DAEMON_PID"
             return 0
         fi
         if ! pid_alive "$DAEMON_PID"; then
@@ -487,9 +533,15 @@ main() {
     check_repo
     check_toolchain
     check_opend
-    build_binaries
+    # Resolve and fingerprint a reused daemon before Cargo can replace the
+    # on-disk executable. This preserves a hashable /proc/<pid>/exe snapshot
+    # while retaining the stale-daemon guard.
     resolve_pid_file
+    if [ "$REUSED_DAEMON" -eq 1 ]; then
+        write_daemon_fingerprint pre-build "$DAEMON_PID"
+    fi
     inspect_socket
+    build_binaries
     if [ "${MOO_DEV_TEST_EXIT_AFTER:-}" = "socket" ]; then
         return 0
     fi

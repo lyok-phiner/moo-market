@@ -467,8 +467,11 @@ impl App {
             points_computed = self.rs_runtime.health.rs_batch_points_computed,
             commits = self.rs_runtime.health.rs_batch_commits,
             revision_bumps = self.rs_runtime.health.rs_batch_revision_bumps,
+            formula_version = "cumulative_session_v2",
             "TIMELINE_REFRESH_TRACE"
         );
+        self.rs_numeric_probe(&batch);
+
         if changed == 0 {
             return false;
         }
@@ -481,6 +484,68 @@ impl App {
         );
         // Exactly one dirty transition for the whole batch -> one draw.
         true
+    }
+
+    /// Emit a bounded numeric proof for the active cumulative formula. This
+    /// is opt-in with MOO_RS_TRACE=1 and samples only the anchor plus the next
+    /// two aligned points per hydrated symbol.
+    fn rs_numeric_probe(
+        &self,
+        batch: &moo::app::runtime::rs_hydration_batch::MultiSymbolRsBatch,
+    ) {
+        if !rs_trace::enabled() {
+            return;
+        }
+        for result in &batch.results {
+            let Some((anchor_minute, anchor_sample)) = result.samples.first() else {
+                continue;
+            };
+            let Some(anchor_tracked) = result
+                .tracked_bars
+                .iter()
+                .find(|bar| bar.minute_ts == anchor_sample.minute_ts)
+            else {
+                continue;
+            };
+            let Some(anchor_benchmark) = result
+                .benchmark_bars
+                .iter()
+                .find(|bar| bar.minute_ts == anchor_sample.minute_ts)
+            else {
+                continue;
+            };
+            for (minute, sample) in result.samples.iter().take(3) {
+                let (Some(tracked), Some(benchmark)) = (
+                    result.tracked_bars.iter().find(|bar| bar.minute_ts == sample.minute_ts),
+                    result.benchmark_bars.iter().find(|bar| bar.minute_ts == sample.minute_ts),
+                ) else {
+                    continue;
+                };
+                let Some(stored_rs) = sample.value.map(|value| value.as_decimal()) else {
+                    continue;
+                };
+                let expected_rs = (tracked.close / anchor_tracked.close)
+                    / (benchmark.close / anchor_benchmark.close);
+                let display_percent = (stored_rs - 1.0) * 100.0;
+                rs_trace::trace(
+                    "rs_cumulative_numeric_sample",
+                    &[
+                        ("formula_version", "cumulative_session_v2".to_string()),
+                        ("symbol", result.symbol.as_str().to_string()),
+                        ("benchmark", "US.QQQ".to_string()),
+                        ("anchor_minute", anchor_minute.value().to_string()),
+                        ("minute", minute.value().to_string()),
+                        ("stock_anchor_close", anchor_tracked.close.to_string()),
+                        ("qqq_anchor_close", anchor_benchmark.close.to_string()),
+                        ("stock_close", tracked.close.to_string()),
+                        ("qqq_close", benchmark.close.to_string()),
+                        ("stored_rs", stored_rs.to_string()),
+                        ("expected_rs", expected_rs.to_string()),
+                        ("display_percent", display_percent.to_string()),
+                    ],
+                );
+            }
+        }
     }
 
     /// Emit a consolidated RS1m chain-probe record (MOO_RS_TRACE=1) covering

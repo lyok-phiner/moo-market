@@ -8,7 +8,7 @@
 //! and requests exactly one draw.
 
 use chrono::NaiveDate;
-use moo_domain::{calculate_rs1m, MinuteIndex, RS1mSample, SessionId, Symbol};
+use moo_domain::{calculate_cumulative_rs1m, MinuteIndex, RS1mSample, SessionId, Symbol};
 use crate::api::CandleView;
 use crate::api::Security;
 
@@ -75,6 +75,18 @@ pub fn compute_symbol_rs(
         minutes.insert(*minute);
     }
 
+    let Some(anchor_minute) = minutes.iter().find(|minute| {
+        tracked_by_minute.contains_key(minute) && benchmark_by_minute.contains_key(minute)
+    }) else {
+        return SymbolRsSeries {
+            symbol: tracked_symbol.clone(),
+            tracked_bars,
+            benchmark_bars,
+            samples: Vec::new(),
+        };
+    };
+    let anchor_tracked_close = tracked_by_minute[anchor_minute].close;
+    let anchor_benchmark_close = benchmark_by_minute[anchor_minute].close;
     let mut samples = Vec::with_capacity(minutes.len());
     for minute in minutes {
         let (Some(tracked_bar), Some(benchmark_bar)) =
@@ -82,7 +94,12 @@ pub fn compute_symbol_rs(
         else {
             continue; // waiting minute: no sample yet
         };
-        if let Ok(mut sample) = calculate_rs1m(tracked_bar, benchmark_bar) {
+        if let Ok(mut sample) = calculate_cumulative_rs1m(
+            tracked_bar,
+            benchmark_bar,
+            anchor_tracked_close,
+            anchor_benchmark_close,
+        ) {
             sample.quality = moo_domain::RS1mSampleQuality {
                 source_kind: moo_domain::SampleSourceKind::HistoricalReconstruction,
                 recomputed: false,

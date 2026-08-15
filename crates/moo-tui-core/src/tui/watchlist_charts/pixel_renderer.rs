@@ -609,8 +609,11 @@ fn chart_model_ready(model: &TimelineRenderModel) -> bool {
             .any(|segment| !segment.points.is_empty())
 }
 
+const ACTIVE_RS_FORMULA_VERSION: u64 = 2;
+
 fn fingerprint(area: Rect, model: &TimelineRenderModel, metrics: PixelMetrics) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    ACTIVE_RS_FORMULA_VERSION.hash(&mut hasher);
     area.hash(&mut hasher);
     metrics.hash(&mut hasher);
     model.generation.hash(&mut hasher);

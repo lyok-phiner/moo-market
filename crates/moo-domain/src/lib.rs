@@ -127,7 +127,9 @@ pub use resident_session_cache::{
     ResidentReplayJournal, ResidentSessionCache, ResidentSessionCacheMetrics,
 };
 pub use rs1m::*;
-pub use rs1m_calculator::{calculate_rs1m, Rs1mCalculator};
+pub use rs1m_calculator::{
+    calculate_cumulative_rs1m, calculate_cumulative_rs1m_append, calculate_rs1m, Rs1mCalculator,
+};
 pub use rs_intraday_snapshot::RSIntradaySnapshot;
 pub use session_cache::{
     AlignmentResult, BarStore, DaySeries, InsertOutcome, MarketDate, MinuteAligner, MinuteIndex,

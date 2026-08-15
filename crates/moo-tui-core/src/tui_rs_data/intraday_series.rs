@@ -1,4 +1,4 @@
-//! RS1m Phase 000O.6 — Intraday Series and Chart Data Model.
+//! RS1m Phase 000O.6 — Cumulative Session RS Intraday Series and Chart Data Model.
 //!
 //! `RSIntradaySeries` is the production chart-data model: the single,
 //! deterministic, side-effect-free transformation
@@ -18,7 +18,8 @@ use crate::curve::{SessionDate, SessionMinute};
 use moo_domain::RSIntradaySnapshot;
 use moo_domain::{SampleRenderClass, Symbol};
 
-/// Vertical padding applied on top of the observed max absolute value.
+/// Vertical padding applied on top of the observed max absolute displayed
+/// relative-performance value (the cumulative index minus 1.0).
 pub const VERTICAL_PADDING_FACTOR: f64 = 1.10;
 /// Floor for the vertical range so a degenerate/empty series keeps a usable,
 /// zero-centered scale (0.1 percentage points).
@@ -45,7 +46,8 @@ pub enum SeriesPointKind {
 pub struct RSIntradayPoint {
     pub minute: SessionMinute,
     pub kind: SeriesPointKind,
-    /// Some only for `Valid` minutes.
+    /// Some only for `Valid` minutes. This is the chart projection
+    /// `(cumulative_index - 1.0)`; the source RS sample stores the index.
     pub value: Option<f64>,
 }
 
@@ -56,7 +58,8 @@ impl RSIntradayPoint {
     }
 }
 
-/// Symmetric zero-centered vertical range.
+/// Symmetric zero-centered vertical range for the decimal relative-
+/// performance projection.
 ///
 /// The range is always `[-padded_max_abs, +padded_max_abs]`, so the zero line
 /// is always inside the chart (see `contains_zero`).
@@ -92,7 +95,8 @@ impl Default for RSZeroAxis {
     }
 }
 
-/// Immutable chart-data model for one tracked symbol's RS1m intraday chart.
+/// Immutable chart-data model for one tracked symbol's cumulative session RS
+/// intraday chart.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RSIntradaySeries {
     pub symbol: Symbol,
@@ -129,7 +133,10 @@ impl RSIntradaySeries {
                 Some(sample) => match sample.status.render_class() {
                     SampleRenderClass::Valid => match sample.value {
                         Some(v) if v.as_decimal().is_finite() => {
-                            let decimal = v.as_decimal();
+                            // Storage is the cumulative index (1.0 means
+                            // benchmark parity); chart geometry is the
+                            // zero-centered decimal projection.
+                            let decimal = v.as_decimal() - 1.0;
                             min_valid = min_valid.min(decimal);
                             max_valid = max_valid.max(decimal);
                             any_valid = true;

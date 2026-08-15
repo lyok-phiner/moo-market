@@ -74,6 +74,7 @@ impl RSPipelineRuntime {
             session_id.market_date.year, session_id.market_date.month, session_id.market_date.day,
         )));
         self.engine.rs_store.clear();
+        self.engine.cumulative_states.clear();
         self.engine.pair_states.clear();
         self.health.session_active = true;
         self.health.session_date = format!(
@@ -247,6 +248,15 @@ impl RSPipelineRuntime {
                         .pair_states
                         .insert((symbol, benchmark, minute), PairState::Computed);
                 }
+            }
+            if let Some(benchmark) = result.samples.first().map(|(_, sample)| sample.benchmark.clone()) {
+                self.engine.install_cumulative_state_from_series(
+                    &result.symbol,
+                    &benchmark,
+                    &result.tracked_bars,
+                    &batch.benchmark_bars,
+                    &result.samples,
+                );
             }
         }
         self.health.rs_batch_commits = self.health.rs_batch_commits.saturating_add(1);
@@ -565,6 +575,7 @@ impl RSPipelineRuntime {
         self.engine.session_cache = None;
         self.engine.aggregator = None;
         self.engine.rs_store.clear();
+        self.engine.cumulative_states.clear();
         self.engine.tracked_symbols.clear();
         self.engine.benchmark_symbols.clear();
         self.engine.pair_states.clear();
@@ -736,6 +747,48 @@ mod b06_tests {
     }
 
     #[test]
+    fn cumulative_correction_rebuilds_one_series_revision() {
+        let sid = SessionId::new(MarketDate::new(2024, 1, 2));
+        let tracked_symbol = Symbol::parse("US.AAPL").unwrap();
+        let benchmark_symbol = Symbol::parse("US.QQQ").unwrap();
+        let tracked = bars("US.AAPL", sid, 0, 10, 100.0);
+        let benchmark = bars("US.QQQ", sid, 0, 10, 200.0);
+        let mut runtime = RSPipelineRuntime::new();
+        runtime
+            .add_tracked_symbol(tracked_symbol.clone(), benchmark_symbol.clone())
+            .unwrap();
+        runtime.start_session(sid);
+        runtime.hydrate_historical(&tracked_symbol, &benchmark_symbol, &tracked, &benchmark);
+        let before = runtime.snapshot(&tracked_symbol).unwrap();
+        let revision_before = runtime.snapshot_revision(&tracked_symbol).unwrap();
+        let mut corrected = tracked[3].clone();
+        corrected.close += 10.0;
+        corrected.high = corrected.close;
+        runtime
+            .ingest_bar_to_session_cache(corrected)
+            .expect("correction should be accepted");
+        let after = runtime.snapshot(&tracked_symbol).unwrap();
+        let revision_after = runtime.snapshot_revision(&tracked_symbol).unwrap();
+        assert_eq!(revision_after - revision_before, 1);
+        assert_eq!(
+            before
+                .sample_at(MinuteIndex::try_new(2).unwrap())
+                .and_then(|sample| sample.value),
+            after
+                .sample_at(MinuteIndex::try_new(2).unwrap())
+                .and_then(|sample| sample.value)
+        );
+        assert_ne!(
+            before
+                .sample_at(MinuteIndex::try_new(3).unwrap())
+                .and_then(|sample| sample.value),
+            after
+                .sample_at(MinuteIndex::try_new(3).unwrap())
+                .and_then(|sample| sample.value)
+        );
+    }
+
+    #[test]
     fn duplicate_rs_revision_does_not_recompute_rs() {
         let sid = SessionId::new(MarketDate::new(2024, 1, 2));
         let mut r = RSPipelineRuntime::new();
@@ -788,8 +841,12 @@ mod b06_tests {
         // (the live incremental path reconciles a minute only after its bar
         // completes on the following minute's event).
         for idx in 0..61u16 {
+            // Two quotes per minute reproduce the same open/close bars as the
+            // historical fixture; the next minute closes the prior bucket.
             let _ = live.process_normalized_event(&mk("US.AAPL", 100.0 + idx as f64, idx));
             let _ = live.process_normalized_event(&mk("US.QQQ", 200.0 + idx as f64, idx));
+            let _ = live.process_normalized_event(&mk("US.AAPL", 100.5 + idx as f64, idx));
+            let _ = live.process_normalized_event(&mk("US.QQQ", 200.5 + idx as f64, idx));
         }
 
         // Full path: hydrate_historical from the same bars.
@@ -800,6 +857,17 @@ mod b06_tests {
         let full = r.snapshot(&aapl).unwrap();
         let inc = live.snapshot(&aapl).unwrap();
         assert_eq!(full.valid_count, inc.valid_count, "incremental and full converge");
+        for minute in 0..60u16 {
+            let index = MinuteIndex::try_new(minute).unwrap();
+            let historical = full.sample_at(index).and_then(|sample| sample.value);
+            let incremental = inc.sample_at(index).and_then(|sample| sample.value);
+            let historical = historical.expect("historical cumulative sample").as_decimal();
+            let incremental = incremental.expect("incremental cumulative sample").as_decimal();
+            assert!(
+                (historical - incremental).abs() < 1e-12,
+                "minute {minute} cumulative RS differs: historical={historical} incremental={incremental}"
+            );
+        }
     }
 }
 
@@ -859,6 +927,13 @@ mod b07_tests {
             "390-point batch must bump the public revision exactly once"
         );
         assert_eq!(r.snapshot(&aapl).unwrap().valid_count, 390);
+        let first = r
+            .snapshot(&aapl)
+            .unwrap()
+            .sample_at(MinuteIndex::try_new(0).unwrap())
+            .and_then(|sample| sample.value)
+            .expect("anchor sample");
+        assert!((first.as_decimal() - 1.0).abs() < 1e-12);
     }
 
     /// Live one-minute updates commit once per completed minute; duplicates

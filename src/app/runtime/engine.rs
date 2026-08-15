@@ -4,8 +4,9 @@
 //! No external mutation of engine internals.
 
 use moo_domain::{
-    MinuteIndex, RS1mSample, RS1mSampleQuality, RS1mSampleStatus, SampleSourceKind, SessionCache,
-    Symbol,
+    calculate_cumulative_rs1m, calculate_cumulative_rs1m_append, MinuteIndex, OneMinuteBar,
+    RS1mSample, RS1mSampleQuality,
+    SampleSourceKind, SessionCache, Symbol,
 };
 
 use crate::app::runtime::{
@@ -13,7 +14,6 @@ use crate::app::runtime::{
     rs_health::RSLiveDiagnostics,
 };
 use crate::bar_aggregator::BarAggregator;
-use crate::rs_pipeline::IncrementalRSUpdatePipeline;
 use crate::rs_store::RSStore;
 
 /// State of one (tracked, benchmark, minute) pair in the current session.
@@ -34,6 +34,16 @@ pub enum PairState {
 }
 
 /// Private RS engine. Owns all mutable RS domain objects.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct CumulativePairState {
+    pub(crate) anchor_tracked_close: f64,
+    pub(crate) anchor_benchmark_close: f64,
+    pub(crate) last_minute: MinuteIndex,
+    pub(crate) last_tracked_close: f64,
+    pub(crate) last_benchmark_close: f64,
+    pub(crate) last_value: f64,
+}
+
 pub(crate) struct RsEngine {
     pub session_cache: Option<SessionCache>,
     /// R10 Product mirror; SessionCache remains the authoritative source.
@@ -46,7 +56,7 @@ pub(crate) struct RsEngine {
     /// Canonical benchmark symbols registered by any tracked symbol (unique).
     /// Used for exact benchmark event classification.
     pub benchmark_symbols: std::collections::BTreeSet<Symbol>,
-    pub incremental_pipeline: IncrementalRSUpdatePipeline,
+    pub cumulative_states: std::collections::BTreeMap<(Symbol, Symbol), CumulativePairState>,
     /// Typed pair state per (tracked, benchmark, minute).
     pub pair_states: std::collections::BTreeMap<(Symbol, Symbol, MinuteIndex), PairState>,
 }
@@ -61,7 +71,7 @@ impl RsEngine {
             rs_store: RSStore::new(),
             tracked_symbols: Vec::new(),
             benchmark_symbols: std::collections::BTreeSet::new(),
-            incremental_pipeline: IncrementalRSUpdatePipeline,
+            cumulative_states: std::collections::BTreeMap::new(),
             pair_states: std::collections::BTreeMap::new(),
         }
     }
@@ -98,9 +108,10 @@ impl RsEngine {
         self.benchmark_symbols.iter().cloned().collect()
     }
 
-    /// Compute one RS1m sample for a pair whose bars are both present, record
-    /// diagnostics, stamp quality metadata, and commit it to RSStore.
-    /// Returns the committed sample.
+    /// Compute and commit one cumulative session-relative sample for a matched
+    /// live minute. The anchors and previous matched closes make the normal
+    /// path O(1); the correction/initialization path is handled by
+    /// `rebuild_cumulative_pair` before this method is called.
     pub(crate) fn compute_pair_and_store(
         &mut self,
         health: &mut RSLiveDiagnostics,
@@ -110,26 +121,72 @@ impl RsEngine {
         source_kind: SampleSourceKind,
         recomputed: bool,
     ) -> RS1mSample {
-        let cache = self
+        let (tracked_bar, benchmark_bar) = self
             .session_cache
-            .as_mut()
-            .expect("session active when computing a pair");
+            .as_ref()
+            .and_then(|cache| {
+                Some((cache.bar(tracked, minute_idx)?.clone(), cache.bar(benchmark, minute_idx)?.clone()))
+            })
+            .expect("matched bars must exist before cumulative RS computation");
+        let key = (tracked.clone(), benchmark.clone());
+        let (sample, next_state) = if let Some(state) = self.cumulative_states.get(&key).copied() {
+            let sample = if minute_idx > state.last_minute {
+                calculate_cumulative_rs1m_append(
+                    &tracked_bar,
+                    &benchmark_bar,
+                    state.anchor_tracked_close,
+                    state.anchor_benchmark_close,
+                    state.last_tracked_close,
+                    state.last_benchmark_close,
+                    state.last_value,
+                )
+            } else {
+                calculate_cumulative_rs1m(
+                    &tracked_bar,
+                    &benchmark_bar,
+                    state.anchor_tracked_close,
+                    state.anchor_benchmark_close,
+                )
+            }
+            .expect("validated bars must produce cumulative RS");
+            let next_state = CumulativePairState {
+                last_minute: minute_idx,
+                last_tracked_close: tracked_bar.close,
+                last_benchmark_close: benchmark_bar.close,
+                last_value: sample.value.expect("valid cumulative RS").as_decimal(),
+                ..state
+            };
+            (sample, next_state)
+        } else {
+            let sample = calculate_cumulative_rs1m(
+                &tracked_bar,
+                &benchmark_bar,
+                tracked_bar.close,
+                benchmark_bar.close,
+            )
+            .expect("anchor bars must produce cumulative RS");
+            let next_state = CumulativePairState {
+                anchor_tracked_close: tracked_bar.close,
+                anchor_benchmark_close: benchmark_bar.close,
+                last_minute: minute_idx,
+                last_tracked_close: tracked_bar.close,
+                last_benchmark_close: benchmark_bar.close,
+                last_value: sample.value.expect("valid cumulative RS").as_decimal(),
+            };
+            (sample, next_state)
+        };
+        self.cumulative_states.insert(key, next_state);
         health.tracked_bars_total += 1;
         health.benchmark_bars_total += 1;
         health.matched_pairs_total += 1;
         health.samples_attempted_total += 1;
-        let result = self
-            .incremental_pipeline
-            .update_minute(cache, tracked, benchmark, minute_idx);
-        let status_str = format!("{:?}", result.sample.status);
-        *health.samples_by_status.entry(status_str).or_insert(0) += 1;
-        if matches!(result.sample.status, RS1mSampleStatus::Valid) {
-            health.samples_valid_total += 1;
-        } else {
-            health.samples_invalid_status_total += 1;
-        }
-        let mut sample = result.sample;
+        *health
+            .samples_by_status
+            .entry(format!("{:?}", sample.status))
+            .or_insert(0) += 1;
+        health.samples_valid_total += 1;
         let had_previous = self.rs_store.get_sample(tracked, minute_idx).is_some();
+        let mut sample = sample;
         sample.quality = RS1mSampleQuality {
             source_kind,
             recomputed,
@@ -137,26 +194,95 @@ impl RsEngine {
         };
         self.rs_store
             .insert_sample(tracked.clone(), minute_idx, sample.clone());
-        crate::app::runtime::rs_trace::trace(
-            "sample_stored",
-            &[
-                ("tracked", tracked.as_str().to_string()),
-                ("minute", format!("{}", minute_idx.value())),
-                ("status", format!("{:?}", sample.status)),
-                ("revision", self.rs_store.revision().to_string()),
-            ],
-        );
-        match source_kind {
-            SampleSourceKind::Correction => health.samples_from_correction_total += 1,
-            SampleSourceKind::LiveRollover
-            | SampleSourceKind::LateRecovery
-            | SampleSourceKind::HistoricalReconstruction
-            | SampleSourceKind::Batch => {}
+        if matches!(source_kind, SampleSourceKind::Correction) {
+            health.samples_from_correction_total += 1;
         }
-        if sample.quality.replaced_previous {
+        if had_previous {
             health.samples_replaced_previous_total += 1;
         }
         sample
+    }
+
+    fn aligned_pair_bars(
+        &self,
+        tracked: &Symbol,
+        benchmark: &Symbol,
+    ) -> Vec<(MinuteIndex, OneMinuteBar, OneMinuteBar)> {
+        let Some(cache) = self.session_cache.as_ref() else {
+            return Vec::new();
+        };
+        (0..moo_domain::REGULAR_SESSION_MINUTES as u16)
+            .filter_map(|raw| {
+                let minute = MinuteIndex::try_new(raw).ok()?;
+                Some((
+                    minute,
+                    cache.bar(tracked, minute)?.clone(),
+                    cache.bar(benchmark, minute)?.clone(),
+                ))
+            })
+            .collect()
+    }
+
+    /// Rebuild one tracked/benchmark cumulative series atomically. This is
+    /// used only for initial state recovery or an explicit correction.
+    pub(crate) fn rebuild_cumulative_pair(
+        &mut self,
+        health: &mut RSLiveDiagnostics,
+        tracked: &Symbol,
+        benchmark: &Symbol,
+        source_kind: SampleSourceKind,
+        recomputed: bool,
+    ) -> Vec<(MinuteIndex, RS1mSample)> {
+        let pairs = self.aligned_pair_bars(tracked, benchmark);
+        let Some((_, anchor_tracked, anchor_benchmark)) = pairs.first().cloned() else {
+            self.cumulative_states.remove(&(tracked.clone(), benchmark.clone()));
+            return Vec::new();
+        };
+        let mut samples = Vec::with_capacity(pairs.len());
+        for (minute, tracked_bar, benchmark_bar) in &pairs {
+            let mut sample = calculate_cumulative_rs1m(
+                tracked_bar,
+                benchmark_bar,
+                anchor_tracked.close,
+                anchor_benchmark.close,
+            )
+            .expect("aligned valid bars must produce cumulative RS");
+            sample.quality = RS1mSampleQuality {
+                source_kind,
+                recomputed,
+                replaced_previous: false,
+            };
+            samples.push((*minute, sample));
+        }
+        let last = samples.last().expect("anchor creates one sample");
+        let (_, last_tracked, last_benchmark) = pairs.last().expect("anchor creates one pair");
+        self.cumulative_states.insert(
+            (tracked.clone(), benchmark.clone()),
+            CumulativePairState {
+                anchor_tracked_close: anchor_tracked.close,
+                anchor_benchmark_close: anchor_benchmark.close,
+                last_minute: last.0,
+                last_tracked_close: last_tracked.close,
+                last_benchmark_close: last_benchmark.close,
+                last_value: last.1.value.expect("valid cumulative RS").as_decimal(),
+            },
+        );
+        self.rs_store
+            .replace_series(tracked.clone(), samples.clone());
+        for (minute, _) in &samples {
+            self.pair_states.insert(
+                (tracked.clone(), benchmark.clone(), *minute),
+                PairState::Computed,
+            );
+        }
+        let count = samples.len() as u64;
+        health.tracked_bars_total = health.tracked_bars_total.saturating_add(count);
+        health.benchmark_bars_total = health.benchmark_bars_total.saturating_add(count);
+        health.matched_pairs_total = health.matched_pairs_total.saturating_add(count);
+        health.samples_attempted_total = health.samples_attempted_total.saturating_add(count);
+        health.samples_valid_total = health.samples_valid_total.saturating_add(count);
+        health.rs_batch_points_computed = health.rs_batch_points_computed.saturating_add(count);
+        samples
     }
 
     /// Reconcile one (tracked, benchmark, minute) pair against the session
@@ -182,60 +308,59 @@ impl RsEngine {
         benchmark: &Symbol,
         minutes: &std::collections::BTreeSet<MinuteIndex>,
     ) -> Vec<(MinuteIndex, RS1mSample)> {
+        let pairs = self.aligned_pair_bars(tracked, benchmark);
+        let Some((_, anchor_tracked, anchor_benchmark)) = pairs.first().cloned() else {
+            return Vec::new();
+        };
+        let pair_by_minute: std::collections::BTreeMap<_, _> = pairs
+            .into_iter()
+            .map(|(minute, tracked_bar, benchmark_bar)| (minute, (tracked_bar, benchmark_bar)))
+            .collect();
         let mut samples = Vec::with_capacity(minutes.len());
         for minute_idx in minutes.iter().copied() {
             let key = (tracked.clone(), benchmark.clone(), minute_idx);
             if self.pair_states.get(&key) == Some(&PairState::Computed) {
-                continue; // already computed by the live path; idempotent
-            }
-            let (has_track, has_bench) = self
-                .session_cache
-                .as_ref()
-                .map(|cache| {
-                    (
-                        cache.bar(tracked, minute_idx).is_some(),
-                        cache.bar(benchmark, minute_idx).is_some(),
-                    )
-                })
-                .unwrap_or((false, false));
-            if !(has_track && has_bench) {
-                let state = match (has_track, has_bench) {
-                    (true, false) => PairState::WaitingBenchmark,
-                    (false, true) => PairState::WaitingTracked,
-                    (false, false) => PairState::WaitingBoth,
-                    (true, true) => unreachable!("both present handled above"),
-                };
-                self.pair_states.insert(key, state);
                 continue;
             }
+            let Some((tracked_bar, benchmark_bar)) = pair_by_minute.get(&minute_idx) else {
+                self.pair_states.insert(key, PairState::WaitingBoth);
+                continue;
+            };
             health.tracked_bars_total += 1;
             health.benchmark_bars_total += 1;
             health.matched_pairs_total += 1;
             health.samples_attempted_total += 1;
             health.rs_batch_points_computed += 1;
-            let cache = self
-                .session_cache
-                .as_mut()
-                .expect("session active during batch compute");
-            let result = self
-                .incremental_pipeline
-                .update_minute(cache, tracked, benchmark, minute_idx);
-            let status_str = format!("{:?}", result.sample.status);
-            *health.samples_by_status.entry(status_str).or_insert(0) += 1;
-            if matches!(result.sample.status, RS1mSampleStatus::Valid) {
-                health.samples_valid_total += 1;
-            } else {
-                health.samples_invalid_status_total += 1;
-            }
-            let mut sample = result.sample;
-            let had_previous = self.rs_store.get_sample(tracked, minute_idx).is_some();
+            let mut sample = calculate_cumulative_rs1m(
+                tracked_bar,
+                benchmark_bar,
+                anchor_tracked.close,
+                anchor_benchmark.close,
+            )
+            .expect("aligned historical bars must produce cumulative RS");
             sample.quality = RS1mSampleQuality {
                 source_kind: SampleSourceKind::HistoricalReconstruction,
                 recomputed: false,
-                replaced_previous: had_previous,
+                replaced_previous: self.rs_store.get_sample(tracked, minute_idx).is_some(),
             };
+            health.samples_valid_total += 1;
             self.pair_states.insert(key, PairState::Computed);
             samples.push((minute_idx, sample));
+        }
+        if let Some((last_minute, last_sample)) = samples.last() {
+            if let Some((last_tracked, last_benchmark)) = pair_by_minute.get(last_minute) {
+                self.cumulative_states.insert(
+                    (tracked.clone(), benchmark.clone()),
+                    CumulativePairState {
+                        anchor_tracked_close: anchor_tracked.close,
+                        anchor_benchmark_close: anchor_benchmark.close,
+                        last_minute: *last_minute,
+                        last_tracked_close: last_tracked.close,
+                        last_benchmark_close: last_benchmark.close,
+                        last_value: last_sample.value.expect("valid cumulative RS").as_decimal(),
+                    },
+                );
+            }
         }
         samples
     }
@@ -285,6 +410,25 @@ impl RsEngine {
                 ],
             );
             return None;
+        }
+        let cumulative_key = (tracked.clone(), benchmark.clone());
+        let needs_rebuild = allow_recompute
+            || self
+                .cumulative_states
+                .get(&cumulative_key)
+                .is_none_or(|state| minute_idx <= state.last_minute);
+        if needs_rebuild {
+            let rebuilt = self.rebuild_cumulative_pair(
+                health,
+                tracked,
+                benchmark,
+                source_kind,
+                allow_recompute,
+            );
+            return rebuilt
+                .into_iter()
+                .find(|(minute, _)| *minute == minute_idx)
+                .map(|(_, sample)| sample);
         }
         crate::app::runtime::rs_trace::trace(
             "pair_compute",
@@ -340,6 +484,60 @@ impl RsEngine {
             .compare(tracked_product, benchmark_product, &sample, &date);
         self.pair_states.insert(key, PairState::Computed);
         Some(sample)
+    }
+
+    pub(crate) fn install_cumulative_state_from_series(
+        &mut self,
+        tracked: &Symbol,
+        benchmark: &Symbol,
+        tracked_bars: &[OneMinuteBar],
+        benchmark_bars: &[OneMinuteBar],
+        samples: &[(MinuteIndex, RS1mSample)],
+    ) {
+        let Some(session) = self.session_cache.as_ref().map(|cache| cache.session_id()) else {
+            return;
+        };
+        let Some((first_minute, _)) = samples.first() else {
+            return;
+        };
+        let Some((last_minute, last_sample)) = samples.last() else {
+            return;
+        };
+        let tracked_by_minute: std::collections::BTreeMap<_, _> = tracked_bars
+            .iter()
+            .filter_map(|bar| {
+                Some((MinuteIndex::from_session_timestamp(session, bar.minute_ts).ok()?, bar))
+            })
+            .collect();
+        let benchmark_by_minute: std::collections::BTreeMap<_, _> = benchmark_bars
+            .iter()
+            .filter_map(|bar| {
+                Some((MinuteIndex::from_session_timestamp(session, bar.minute_ts).ok()?, bar))
+            })
+            .collect();
+        let Some(first_tracked) = tracked_by_minute.get(first_minute) else {
+            return;
+        };
+        let Some(first_benchmark) = benchmark_by_minute.get(first_minute) else {
+            return;
+        };
+        let Some(last_tracked) = tracked_by_minute.get(last_minute) else {
+            return;
+        };
+        let Some(last_benchmark) = benchmark_by_minute.get(last_minute) else {
+            return;
+        };
+        self.cumulative_states.insert(
+            (tracked.clone(), benchmark.clone()),
+            CumulativePairState {
+                anchor_tracked_close: first_tracked.close,
+                anchor_benchmark_close: first_benchmark.close,
+                last_minute: *last_minute,
+                last_tracked_close: last_tracked.close,
+                last_benchmark_close: last_benchmark.close,
+                last_value: last_sample.value.expect("valid cumulative RS").as_decimal(),
+            },
+        );
     }
 
     /// Current state of a (tracked, benchmark, minute) pair, if tracked.
