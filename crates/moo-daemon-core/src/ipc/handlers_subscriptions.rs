@@ -18,6 +18,13 @@ pub(super) async fn handle_subscription_request(
 ) -> Result<(), MooError> {
     match request {
         IpcRequest::WatchTimeline { request_id, symbol } => {
+            tracing::info!(
+                target: "timeline_evidence",
+                request_id = ?request_id,
+                symbol = %moo::api::helpers::format_symbol(&symbol),
+                request_kind = "WatchTimeline",
+                "TIMELINE_DAEMON_REQUEST_RECEIVED"
+            );
             let response = subscription_capability
                 .ensure_symbol_feeds_for(
                     FeedLeaseOwner::session(subscriber_id),

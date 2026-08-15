@@ -35,11 +35,14 @@ fn us(symbol: &str) -> Security {
 /// which can differ from the UTC date after UTC midnight; using the NY date
 /// keeps the fixture aligned with the daemon's session selection.
 fn candle_time(hhmmss: &str) -> String {
-    use chrono::TimeZone;
-    let ny_date = chrono::FixedOffset::east_opt(-5 * 3600)
+    use chrono::{Datelike, TimeZone};
+    let mut ny_date = chrono::FixedOffset::east_opt(-5 * 3600)
         .expect("NY offset")
         .from_utc_datetime(&chrono::Utc::now().naive_utc())
         .date_naive();
+    while ny_date.weekday().number_from_monday() > 5 {
+        ny_date -= chrono::Duration::days(1);
+    }
     format!("{ny_date} {hhmmss}")
 }
 

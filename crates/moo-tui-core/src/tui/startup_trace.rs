@@ -27,6 +27,7 @@
 //! zero cost.
 
 use std::sync::OnceLock;
+use std::time::Instant;
 
 use moo::Security;
 
@@ -43,6 +44,7 @@ fn enabled() -> bool {
 pub(crate) struct StartupId(u64);
 
 static STARTUP_ID: OnceLock<StartupId> = OnceLock::new();
+static PROCESS_START: OnceLock<Instant> = OnceLock::new();
 
 impl StartupId {
     fn fresh() -> Self {
@@ -59,6 +61,7 @@ impl StartupId {
 #[doc(hidden)]
 pub fn startup_begin() {
     let id = *STARTUP_ID.get_or_init(StartupId::fresh);
+    let _ = PROCESS_START.get_or_init(Instant::now);
     if !enabled() {
         return;
     }
@@ -67,8 +70,55 @@ pub fn startup_begin() {
         event = "startup_begin",
         startup_id = id.0,
         process_id = std::process::id(),
+        monotonic_ns = 0u128,
         "TUI_STARTUP"
     );
+}
+
+/// A bounded, opt-in semantic milestone timer. The timestamp is elapsed from
+/// `TUI_EXEC`, not wall clock, so it can be joined directly to /proc samples.
+#[must_use]
+pub struct Milestone {
+    stage: &'static str,
+    started: Option<Instant>,
+}
+
+pub fn milestone_begin(stage: &'static str) -> Milestone {
+    let started = enabled().then(Instant::now);
+    if let Some(now) = started {
+        let base = PROCESS_START.get().copied().unwrap_or(now);
+        tracing::info!(target: "p003_milestone", stage, phase = "begin", monotonic_ns = now.duration_since(base).as_nanos(), "P003_MILESTONE");
+    }
+    Milestone { stage, started }
+}
+
+impl Milestone {
+    pub fn end(self) {
+        let Some(started) = self.started else { return };
+        let now = Instant::now();
+        let base = PROCESS_START.get().copied().unwrap_or(started);
+        tracing::info!(target: "p003_milestone", stage = self.stage, phase = "end", monotonic_ns = now.duration_since(base).as_nanos(), duration_us = now.duration_since(started).as_micros(), "P003_MILESTONE");
+    }
+}
+
+/// Emit a point milestone without creating a timer.
+pub fn milestone(stage: &'static str) {
+    if !enabled() {
+        return;
+    }
+    let now = Instant::now();
+    let base = PROCESS_START.get().copied().unwrap_or(now);
+    tracing::info!(target: "p003_milestone", stage, phase = "point", monotonic_ns = now.duration_since(base).as_nanos(), "P003_MILESTONE");
+}
+
+/// Emit a chart-slot milestone without storing chart data or per-pixel detail.
+pub(crate) fn chart_milestone(stage: &'static str, slot: usize, symbol: &str, chart_type: &'static str) {
+    if !enabled() {
+        return;
+    }
+    let now = Instant::now();
+    let base = PROCESS_START.get().copied().unwrap_or(now);
+    tracing::info!(target: "p003_milestone", stage, phase = "point", slot, %symbol, chart_type, monotonic_ns = now.duration_since(base).as_nanos(), "P003_CHART_MILESTONE");
 }
 
 /// Emit a structured startup event with the correlation fields.
@@ -135,6 +185,7 @@ pub(crate) fn emit_chart_first_render(store: &crate::tui::data::TuiStore) {
     if ready {
         CHART_FIRST_RENDER_EMITTED.store(true, std::sync::atomic::Ordering::Relaxed);
         emit("chart_first_render", None, symbol.as_ref(), None);
+        milestone("UI_STABLE");
     }
 }
 

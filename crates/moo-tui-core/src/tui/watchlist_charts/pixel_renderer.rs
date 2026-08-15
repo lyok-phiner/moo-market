@@ -29,7 +29,18 @@ struct Slot {
     protocol_generation: u64,
     fingerprint: u64,
     raster_digest: u64,
-    protocol: StatefulProtocol,
+    first_visible: bool,
+    protocol: Option<StatefulProtocol>,
+}
+
+struct PendingRender {
+    row: usize,
+    width: u32,
+    height: u32,
+    fingerprint: u64,
+    model: TimelineRenderModel,
+    symbol: String,
+    chart_type: &'static str,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,6 +90,7 @@ pub(crate) struct KittyPixelRenderer {
     picker: Picker,
     metrics: PixelMetrics,
     slots: HashMap<usize, Slot>,
+    pending: Option<PendingRender>,
     next_id: u32,
 }
 
@@ -95,6 +107,7 @@ impl KittyPixelRenderer {
                 cell_height: font.height,
             },
             slots: HashMap::new(),
+            pending: None,
             next_id: 1,
         })
     }
@@ -103,6 +116,7 @@ impl KittyPixelRenderer {
         self.metrics
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn render(
         &mut self,
         frame: &mut Frame<'_>,
@@ -110,6 +124,7 @@ impl KittyPixelRenderer {
         row: usize,
         model: &TimelineRenderModel,
         symbol: &str,
+        chart_type: &'static str,
         _theme: &TuiTheme,
     ) {
         if area.width == 0 || area.height == 0 {
@@ -121,17 +136,16 @@ impl KittyPixelRenderer {
             return;
         }
         let fingerprint = fingerprint(area, model, self.metrics);
-        let cache_hit = self
-            .slots
-            .get(&row)
-            .is_some_and(|entry| entry.fingerprint == fingerprint);
+        let model_ready = chart_model_ready(model);
+        let cache_hit = self.slots.get(&row).is_some_and(|entry| {
+            entry.fingerprint == fingerprint && entry.protocol.is_some()
+        });
         if moo::timeline_handoff_trace::refresh_enabled() && !cache_hit {
             tracing::info!(target: "timeline_refresh", stage = "RENDERER_CACHE_DECISION", row_index = row, symbol = %symbol, generation = ?model.generation, revision = ?model.revision, new_fingerprint = format_args!("{fingerprint:016x}"), cache_hit = false, "TIMELINE_REFRESH_TRACE");
         }
         if !self.slots.contains_key(&row) {
             let image_id = self.allocate_id();
             let placement_id = self.allocate_id();
-            let protocol = self.picker.new_resize_protocol(empty_image(width, height));
             self.slots.insert(
                 row,
                 Slot {
@@ -140,51 +154,52 @@ impl KittyPixelRenderer {
                     protocol_generation: 0,
                     fingerprint: 0,
                     raster_digest: 0,
-                    protocol,
+                    first_visible: false,
+                    protocol: None,
                 },
             );
         }
-        let entry = self.slots.get_mut(&row).expect("slot inserted above");
-        if entry.fingerprint != fingerprint {
-            let (image, stats) = draw_frame(width, height, model);
-            let (nontransparent_pixel_count, raster_digest) = image
-                .as_rgba8()
-                .map(|rgba| (count_nontransparent(rgba), digest_bytes(rgba.as_raw())))
-                .unwrap_or_default();
-            save_evidence_frame(&image, row, symbol);
-            entry.protocol = self.picker.new_resize_protocol(image);
-            entry.protocol_generation = entry.protocol_generation.saturating_add(1);
-            entry.raster_digest = raster_digest;
-            entry.fingerprint = fingerprint;
-            tracing::info!(target: "kitty_pixel", renderer = "kitty_pixel", row, %symbol,
-                trace_stage = "RENDERER_IMAGE_GENERATED",
-                image_id = entry.image_id, placement_id = entry.placement_id,
-                frame_width = width, frame_height = height,
-                render_model_points = stats.render_model_points,
-                geometry_segment_count = stats.geometry_segment_count,
-                x_min = ?stats.x_min, x_max = ?stats.x_max,
-                distinct_x_count = stats.distinct_x_count,
-                x_collision_count = stats.x_collision_count,
-                y_min = ?stats.y_min, y_max = ?stats.y_max,
-                clipped_point_count = stats.clipped_point_count,
-                clipped_segment_count = stats.clipped_segment_count,
-                curve_pixel_write_count = stats.curve_pixel_write_count,
-                reference_line_pixel_write_count = stats.reference_line_pixel_write_count,
-                nontransparent_pixel_count,
-                trace_enabled = moo::timeline_handoff_trace::enabled(),
-                content_generation = ?model.last_index, transmitted = true,
-                "KITTY_PIXEL_INVESTIGATION");
-        } else {
-            tracing::debug!(target: "kitty_pixel", renderer = "kitty_pixel", row,
-                image_id = entry.image_id, placement_id = entry.placement_id,
-                frame_width = width, frame_height = height, transmitted = false,
-                "KITTY_PIXEL_FRAME");
+        if !model_ready && moo::timeline_handoff_trace::refresh_enabled() {
+            tracing::info!(target: "timeline_refresh", stage = "RENDERER_NOT_READY", row_index = row, symbol = %symbol, generation = ?model.generation, revision = ?model.revision, point_count = model.segments.iter().map(|segment| segment.points.len()).sum::<usize>(), "TIMELINE_REFRESH_TRACE");
         }
-        frame.render_stateful_widget(
-            StatefulImage::new().resize(Resize::Scale(None)),
-            area,
-            &mut entry.protocol,
-        );
+        if model_ready && !cache_hit {
+            let replace_pending = self
+                .pending
+                .as_ref()
+                .is_none_or(|pending| pending.row == row);
+            if replace_pending {
+                self.pending = Some(PendingRender {
+                    row,
+                    width,
+                    height,
+                    fingerprint,
+                    model: model.clone(),
+                    symbol: symbol.to_string(),
+                    chart_type,
+                });
+            }
+        }
+
+        let entry = self.slots.get_mut(&row).expect("slot inserted above");
+        if let Some(protocol) = entry.protocol.as_mut() {
+            frame.render_stateful_widget(
+                StatefulImage::new().resize(Resize::Scale(None)),
+                area,
+                protocol,
+            );
+            if entry.fingerprint == fingerprint
+                && !entry.first_visible
+                && entry.protocol_generation > 0
+            {
+                entry.first_visible = true;
+                crate::tui::startup_trace::chart_milestone(
+                    "FIRST_VISIBLE",
+                    row,
+                    symbol,
+                    chart_type,
+                );
+            }
+        }
         if moo::timeline_handoff_trace::refresh_enabled() {
             static RENDER_SEQUENCE: AtomicU64 = AtomicU64::new(0);
             let render_sequence = RENDER_SEQUENCE.fetch_add(1, Ordering::Relaxed) + 1;
@@ -235,8 +250,121 @@ impl KittyPixelRenderer {
         }
     }
 
+    /// Prepare one complete chart outside the real terminal draw closure.
+    ///
+    /// The event loop calls this after a frame has been composed.  A later
+    /// frame then consumes the prepared protocol, so no expensive raster work
+    /// is performed while ratatui owns the terminal frame.
+    pub(crate) fn prepare_next(&mut self) -> bool {
+        let Some(pending) = self.pending.take() else {
+            return false;
+        };
+        let PendingRender {
+            row,
+            width,
+            height,
+            fingerprint,
+            model,
+            symbol,
+            chart_type,
+        } = pending;
+        if self.slots.get(&row).is_some_and(|entry| {
+            entry.fingerprint == fingerprint && entry.protocol.is_some()
+        }) {
+            return false;
+        }
+
+        crate::tui::startup_trace::chart_milestone("SERIES_READY", row, &symbol, chart_type);
+        crate::tui::startup_trace::chart_milestone(
+            "GRAPHICS_REQUEST_ENQUEUE",
+            row,
+            &symbol,
+            chart_type,
+        );
+        crate::tui::startup_trace::chart_milestone(
+            "GRAPHICS_WORKER_BEGIN",
+            row,
+            &symbol,
+            chart_type,
+        );
+        crate::tui::startup_trace::milestone("GRAPHICS_WORKER_BEGIN");
+        crate::tui::startup_trace::chart_milestone(
+            "GRAPHICS_RASTER_BEGIN",
+            row,
+            &symbol,
+            chart_type,
+        );
+        let raster = crate::tui::startup_trace::milestone_begin("GRAPHICS_RASTER_BEGIN");
+        let (image, stats) = draw_frame(width, height, &model);
+        raster.end();
+        crate::tui::startup_trace::chart_milestone(
+            "GRAPHICS_RASTER_END",
+            row,
+            &symbol,
+            chart_type,
+        );
+        crate::tui::startup_trace::milestone("GRAPHICS_RASTER_END");
+        let (nontransparent_pixel_count, raster_digest) = image
+            .as_rgba8()
+            .map(|rgba| (count_nontransparent(rgba), digest_bytes(rgba.as_raw())))
+            .unwrap_or_default();
+        save_evidence_frame(&image, row, &symbol);
+        let protocol_create =
+            crate::tui::startup_trace::milestone_begin("PROTOCOL_CREATE_BEGIN");
+        let protocol = self.picker.new_resize_protocol(image);
+        protocol_create.end();
+        crate::tui::startup_trace::chart_milestone(
+            "PROTOCOL_CREATE_END",
+            row,
+            &symbol,
+            chart_type,
+        );
+        crate::tui::startup_trace::milestone("PROTOCOL_CREATE_END");
+
+        let entry = self.slots.get_mut(&row).expect("pending slot exists");
+        crate::tui::startup_trace::chart_milestone(
+            "GRAPHICS_RESULT_APPLY_BEGIN",
+            row,
+            &symbol,
+            chart_type,
+        );
+        entry.protocol = Some(protocol);
+        entry.protocol_generation = entry.protocol_generation.saturating_add(1);
+        entry.raster_digest = raster_digest;
+        entry.fingerprint = fingerprint;
+        entry.first_visible = false;
+        crate::tui::startup_trace::chart_milestone(
+            "GRAPHICS_RESULT_APPLY_END",
+            row,
+            &symbol,
+            chart_type,
+        );
+        tracing::info!(target: "kitty_pixel", renderer = "kitty_pixel", row, symbol = %symbol,
+            trace_stage = "RENDERER_IMAGE_GENERATED",
+            image_id = entry.image_id, placement_id = entry.placement_id,
+            frame_width = width, frame_height = height,
+            render_model_points = stats.render_model_points,
+            geometry_segment_count = stats.geometry_segment_count,
+            x_min = ?stats.x_min, x_max = ?stats.x_max,
+            distinct_x_count = stats.distinct_x_count,
+            x_collision_count = stats.x_collision_count,
+            y_min = ?stats.y_min, y_max = ?stats.y_max,
+            clipped_point_count = stats.clipped_point_count,
+            clipped_segment_count = stats.clipped_segment_count,
+            curve_pixel_write_count = stats.curve_pixel_write_count,
+            reference_line_pixel_write_count = stats.reference_line_pixel_write_count,
+            nontransparent_pixel_count,
+            trace_enabled = moo::timeline_handoff_trace::enabled(),
+            content_generation = ?model.last_index, transmitted = true,
+            "KITTY_PIXEL_INVESTIGATION");
+        true
+    }
+
     pub(crate) fn clear_invisible_rows(&mut self, visible: usize) {
         self.slots.retain(|row, _| *row < visible);
+        if self.pending.as_ref().is_some_and(|pending| pending.row >= visible) {
+            self.pending = None;
+        }
     }
 
     fn allocate_id(&mut self) -> u32 {
@@ -371,8 +499,10 @@ fn draw_frame(width: u32, height: u32, model: &TimelineRenderModel) -> (DynamicI
     ] {
         for segment in segments {
             for pair in segment.points.windows(2) {
-                let before = count_nontransparent(&image);
-                draw_line(
+                // draw_line returns its bounded in-image write count.  Do not
+                // rescan the whole raster to derive a debug statistic for
+                // every historical segment.
+                stats.curve_pixel_write_count += draw_line(
                     &mut image,
                     pair[0].x * scale_x,
                     pair[0].y * scale_y,
@@ -380,28 +510,36 @@ fn draw_frame(width: u32, height: u32, model: &TimelineRenderModel) -> (DynamicI
                     pair[1].y * scale_y,
                     color,
                 );
-                stats.curve_pixel_write_count +=
-                    count_nontransparent(&image).saturating_sub(before);
             }
             if segment.points.len() == 1 {
                 let p = segment.points[0];
-                let before = count_nontransparent(&image);
-                dot(
+                stats.curve_pixel_write_count += dot(
                     &mut image,
                     (p.x * scale_x).round() as i32,
                     (p.y * scale_y).round() as i32,
                     color,
                 );
-                stats.curve_pixel_write_count +=
-                    count_nontransparent(&image).saturating_sub(before);
             }
         }
     }
     (DynamicImage::ImageRgba8(image), stats)
 }
 
+static FULL_IMAGE_SCAN_COUNT: AtomicU64 = AtomicU64::new(0);
+
 fn count_nontransparent(image: &RgbaImage) -> usize {
+    FULL_IMAGE_SCAN_COUNT.fetch_add(1, Ordering::Relaxed);
     image.pixels().filter(|pixel| pixel[3] != 0).count()
+}
+
+#[cfg(test)]
+pub(crate) fn reset_full_image_scan_count() {
+    FULL_IMAGE_SCAN_COUNT.store(0, Ordering::Relaxed);
+}
+
+#[cfg(test)]
+pub(crate) fn full_image_scan_count() -> u64 {
+    FULL_IMAGE_SCAN_COUNT.load(Ordering::Relaxed)
 }
 
 fn save_evidence_frame(image: &DynamicImage, row: usize, symbol: &str) {
@@ -417,7 +555,15 @@ fn save_evidence_frame(image: &DynamicImage, row: usize, symbol: &str) {
     }
 }
 
-fn draw_line(image: &mut RgbaImage, x0: f64, y0: f64, x1: f64, y1: f64, color: Rgba<u8>) {
+fn draw_line(
+    image: &mut RgbaImage,
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+    color: Rgba<u8>,
+) -> usize {
+    let mut writes = 0;
     let mut x0 = x0.round() as i32;
     let mut y0 = y0.round() as i32;
     let x1 = x1.round() as i32;
@@ -428,7 +574,7 @@ fn draw_line(image: &mut RgbaImage, x0: f64, y0: f64, x1: f64, y1: f64, color: R
     let sy = if y0 < y1 { 1 } else { -1 };
     let mut err = dx + dy;
     loop {
-        dot(image, x0, y0, color);
+        writes += dot(image, x0, y0, color);
         if x0 == x1 && y0 == y1 {
             break;
         }
@@ -442,12 +588,25 @@ fn draw_line(image: &mut RgbaImage, x0: f64, y0: f64, x1: f64, y1: f64, color: R
             y0 += sy;
         }
     }
+    writes
 }
 
-fn dot(image: &mut RgbaImage, x: i32, y: i32, color: Rgba<u8>) {
+fn dot(image: &mut RgbaImage, x: i32, y: i32, color: Rgba<u8>) -> usize {
     if x >= 0 && y >= 0 && (x as u32) < image.width() && (y as u32) < image.height() {
         image.put_pixel(x as u32, y as u32, color);
+        1
+    } else {
+        0
     }
+}
+
+fn chart_model_ready(model: &TimelineRenderModel) -> bool {
+    model.generation.is_some()
+        && model.revision.is_some()
+        && model
+            .segments
+            .iter()
+            .any(|segment| !segment.points.is_empty())
 }
 
 fn fingerprint(area: Rect, model: &TimelineRenderModel, metrics: PixelMetrics) -> u64 {
@@ -661,6 +820,26 @@ mod tests {
         let (small, _) = rasterize_timeline(&model, 100, 10);
         let (large, _) = rasterize_timeline(&model, 390, 20);
         assert_ne!(small, large, "resize must rebuild the pixel viewport");
+    }
+
+    #[test]
+    fn empty_chart_model_is_not_prepared_as_a_visible_artifact() {
+        let empty = rs_model(Vec::new(), 390, 20);
+        assert!(!chart_model_ready(&empty));
+        let ready = rs_model(vec![point(0.0, 0.0)], 390, 20);
+        assert!(chart_model_ready(&ready));
+    }
+
+    #[test]
+    fn rasterization_does_not_scan_full_image_per_segment() {
+        reset_full_image_scan_count();
+        let points = (0..390)
+            .map(|index| point(index as f64, (index % 97) as f64))
+            .collect();
+        let model = rs_model(points, 120, 20);
+        let (rgba, _) = rasterize_timeline(&model, 120, 20);
+        assert!(!rgba.is_empty());
+        assert_eq!(full_image_scan_count(), 0);
     }
 }
 

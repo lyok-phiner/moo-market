@@ -147,7 +147,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     if trace_enabled {
         filter = filter
             .add_directive("timeline_refresh=info".parse()?)
-            .add_directive("timeline_handoff=info".parse()?);
+            .add_directive("timeline_handoff=info".parse()?)
+            .add_directive("tui_startup=info".parse()?)
+            .add_directive("p003_milestone=info".parse()?);
     }
     let _ = tracing_subscriber::fmt()
         .with_env_filter(filter)
@@ -184,6 +186,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let process_started = std::time::Instant::now();
     moo_tui_core::tui::startup_trace::startup_begin();
+    moo_tui_core::tui::startup_trace::milestone("TUI_EXEC");
     if std::env::var_os("MOO_STARTUP_TIMING").is_some() {
         eprintln!("MOO_STARTUP stage=process_start elapsed_ms=0 wait_kind=synchronous");
     }
@@ -265,9 +268,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         );
     }
 
+    let terminal_enter = moo_tui_core::tui::startup_trace::milestone_begin("TERMINAL_ENTER");
     enable_raw_mode()?;
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen)?;
+    terminal_enter.end();
     let backend = CrosstermBackend::new(moo_tui_core::tui::output_trace::TraceWriter::new(
         stdout,
         moo_tui_core::tui::output_trace::enabled(),

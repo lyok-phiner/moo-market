@@ -108,6 +108,7 @@ impl App {
                     model,
                     last_error: None,
                 };
+                crate::tui::startup_trace::milestone("MEMBERSHIP_APPLIED");
 
                 self.set_core_symbols(load.status.diagnostics.core_symbols.clone());
 

@@ -348,15 +348,23 @@ async fn live_watchlist_update_loop(
                 in_active_group = plan.watchlist.contains(&security),
                 "WATCHLIST_SUBSCRIPTION_REQUEST"
             );
-            write_request(
-                &mut writer,
-                &codec,
-                build_watch_timeline_request(security, index),
-            )
-            .await?;
+            let timeline_request = build_watch_timeline_request(security.clone(), index);
+            tracing::info!(
+                target: "timeline_evidence",
+                request_id = ?match &timeline_request {
+                    IpcRequest::WatchTimeline { request_id, .. } => *request_id,
+                    _ => None,
+                },
+                symbol = %moo::api::helpers::format_symbol(&security),
+                request_kind = "WatchTimeline",
+                session_generation,
+                "TIMELINE_TUI_REQUEST_SEND"
+            );
+            write_request(&mut writer, &codec, timeline_request).await?;
         }
     }
     let _ = tx.send(TuiLiveUpdate::Connected);
+    crate::tui::startup_trace::milestone("LIVE_CONNECTED");
 
     // Keep the write half alive for the whole session: dropping it issues
     // shutdown(SHUT_WR), which EOFs the daemon's reader and closes the

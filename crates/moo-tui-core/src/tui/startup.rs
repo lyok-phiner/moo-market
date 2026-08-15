@@ -47,7 +47,9 @@ impl StartupWorker {
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
             let started = Instant::now();
+            let membership_request = crate::tui::startup_trace::milestone_begin("MEMBERSHIP_REQUEST");
             let membership = client.load_watchlist_membership(group, request_timeout);
+            membership_request.end();
             let failed = membership.is_err();
             if failed {
                 let _ = tx.send(StartupEvent::Membership(Box::new(membership)));
@@ -170,6 +172,9 @@ fn compute_rs_batch(
     use moo::app::runtime::session::SessionResolver;
     use moo_domain::UtcMillis;
 
+    let rs_compute = crate::tui::startup_trace::milestone_begin("RS_BATCH_COMPUTE_BEGIN");
+    crate::tui::startup_trace::milestone("TIMELINE_HISTORY_REQUEST_BEGIN");
+
     let benchmark = Security::new(moo::Market::Us, "QQQ");
     let mut all: Vec<Security> = securities.to_vec();
     all.push(benchmark.clone());
@@ -178,9 +183,16 @@ fn compute_rs_batch(
     });
     all.dedup();
     let mut candles_by_symbol = Vec::new();
+    let mut first_history_result = false;
     for security in all {
         match client.get_candles_view(&security, moo::KlinePeriod::Min1, 390) {
-            Ok(view) => candles_by_symbol.push((security, view.items)),
+            Ok(view) => {
+                if !first_history_result {
+                    first_history_result = true;
+                    crate::tui::startup_trace::milestone("TIMELINE_HISTORY_FIRST_RESULT");
+                }
+                candles_by_symbol.push((security, view.items));
+            }
             Err(err) => {
                 moo::app::runtime::rs_trace::trace(
                     "hydrate_fetch_failed",
@@ -195,6 +207,9 @@ fn compute_rs_batch(
         }
     }
     if candles_by_symbol.is_empty() {
+        crate::tui::startup_trace::milestone("TIMELINE_HISTORY_COMPLETE");
+        rs_compute.end();
+        crate::tui::startup_trace::milestone("RS_BATCH_COMPUTE_END");
         return Ok(moo::app::runtime::rs_hydration_batch::MultiSymbolRsBatch {
             startup_generation,
             session_id: SessionResolver::for_timestamp(UtcMillis::from_unix_millis(
@@ -313,6 +328,9 @@ fn compute_rs_batch(
         results.push(series);
     }
 
+    crate::tui::startup_trace::milestone("TIMELINE_HISTORY_COMPLETE");
+    rs_compute.end();
+    crate::tui::startup_trace::milestone("RS_BATCH_COMPUTE_END");
     Ok(moo::app::runtime::rs_hydration_batch::MultiSymbolRsBatch {
         startup_generation,
         session_id,

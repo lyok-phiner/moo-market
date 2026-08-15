@@ -455,7 +455,10 @@ impl App {
         }
         // One atomic install: ingest bars, one store transaction, one public
         // revision, computed minutes marked for the live path.
+        let rs_apply = crate::tui::startup_trace::milestone_begin("RS_BATCH_APPLY_BEGIN");
         let changed = self.rs_runtime.install_rs_batch(&batch);
+        rs_apply.end();
+        crate::tui::startup_trace::milestone("RS_BATCH_APPLY_END");
         tracing::info!(
             target: "timeline_refresh",
             stage = "RS_BATCH_INSTALL",
@@ -921,6 +924,7 @@ impl App {
     }
 
     pub fn initialize_graphics(&self) {
+        let capability_query = crate::tui::startup_trace::milestone_begin("CAPABILITY_QUERY_BEGIN");
         // BUGFIX-B05: bound the terminal capability query.  The ratatui-image
         // default query timeout is 2s per step; terminals that do not answer
         // (script/pty, slow SSH, tmux without passthrough) would otherwise
@@ -932,6 +936,8 @@ impl App {
             ..Default::default()
         };
         let picker = ratatui_image::picker::Picker::from_query_stdio_with_options(options).ok();
+        capability_query.end();
+        crate::tui::startup_trace::milestone("CAPABILITY_QUERY_END");
         // RS1m chart: separate instance of the same pixel renderer type.
         let make_pixel =
             crate::tui::watchlist_charts::pixel_renderer::KittyPixelRenderer::from_picker;
@@ -945,6 +951,19 @@ impl App {
             },
             "INTRADAY_RENDERER_ACTIVE"
         );
+    }
+
+    /// Prepare at most one complete chart per renderer outside terminal.draw.
+    /// The next normal frame composes the resulting ready protocols.
+    pub(crate) fn prepare_pending_chart_artifacts(&mut self) -> bool {
+        let mut prepared = false;
+        if let Some(renderer) = self.kitty_pixel_renderer.borrow_mut().as_mut() {
+            prepared |= renderer.prepare_next();
+        }
+        if let Some(renderer) = self.rs_kitty_pixel_renderer.borrow_mut().as_mut() {
+            prepared |= renderer.prepare_next();
+        }
+        prepared
     }
 
     pub fn run<W: std::io::Write>(
@@ -961,9 +980,23 @@ impl App {
         let mut input_events = 0u64;
         let mut live_events_drained = 0u64;
         let mut last_perf_summary = Instant::now();
+        let shell_draw = crate::tui::startup_trace::milestone_begin("FIRST_SHELL_DRAW_BEGIN");
+        let terminal_draw = crate::tui::startup_trace::milestone_begin("TERMINAL_DRAW_BEGIN");
         terminal.draw(|frame| render::draw(frame, self))?;
+        terminal_draw.end();
+        crate::tui::startup_trace::milestone("TERMINAL_DRAW_END");
+        shell_draw.end();
+        crate::tui::startup_trace::milestone("FIRST_SHELL_DRAW_END");
         let _ = draw_scheduler.take();
         frames_drawn += 1;
+        if self.prepare_pending_chart_artifacts() {
+            request_draw(
+                &mut draw_scheduler,
+                DrawReasons::startup(),
+                &mut render_requests,
+                &mut dirty_state_transitions,
+            );
+        }
         self.emit_chart_first_render_if_ready();
         moo::performance::record(
             moo::performance::Metric::StartupFirstFrame,
@@ -1053,10 +1086,22 @@ impl App {
             if let Some(reasons) = draw_scheduler.take() {
                 let frame_timer =
                     moo::performance::Timer::start(moo::performance::Metric::FrameRender);
+                let terminal_draw =
+                    crate::tui::startup_trace::milestone_begin("TERMINAL_DRAW_BEGIN");
                 terminal.draw(|frame| render::draw(frame, self))?;
+                terminal_draw.end();
+                crate::tui::startup_trace::milestone("TERMINAL_DRAW_END");
                 self.emit_chart_first_render_if_ready();
                 frame_timer.finish();
                 frames_drawn += 1;
+                if self.prepare_pending_chart_artifacts() {
+                    request_draw(
+                        &mut draw_scheduler,
+                        DrawReasons::startup(),
+                        &mut render_requests,
+                        &mut dirty_state_transitions,
+                    );
+                }
                 if moo::timeline_handoff_trace::refresh_enabled()
                     && last_perf_summary.elapsed() >= Duration::from_secs(1)
                 {

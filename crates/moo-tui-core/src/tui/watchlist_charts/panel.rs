@@ -122,7 +122,12 @@ pub(crate) fn render_top4_chart_panel(frame: &mut Frame<'_>, app: &App, area: Re
                                 render_empty_slot(frame, theme, row_rects.rs_chart);
                                 continue;
                             };
+                            let series_build = crate::tui::startup_trace::milestone_begin(
+                                "INTRADAY_SERIES_BUILD_BEGIN",
+                            );
                             let series = RSIntradaySeries::from_snapshot(&snap);
+                            series_build.end();
+                            crate::tui::startup_trace::milestone("INTRADAY_SERIES_BUILD_END");
                             let header = rs_chart_header(&series);
                             let model = rs_intraday_render_model(
                                 &series,
@@ -244,6 +249,7 @@ pub(crate) fn render_top4_chart_panel(frame: &mut Frame<'_>, app: &App, area: Re
                                 i,
                                 &model,
                                 &format_symbol(&row_data.security),
+                                "rs",
                                 theme,
                             );
                         } else {
@@ -282,6 +288,7 @@ pub(crate) fn render_top4_chart_panel(frame: &mut Frame<'_>, app: &App, area: Re
                         i,
                         &render_model,
                         &format_symbol(&row_data.security),
+                        "intraday",
                         theme,
                     );
                 } else {

@@ -25,6 +25,7 @@ impl App {
         let priority_symbol = self.current_detail().map(|detail| detail.security.clone());
         // BasicQuote transport may include independent feature symbols. Their
         // events are routed to feature-owned state and cannot create Watchlist rows.
+        crate::tui::startup_trace::milestone("LIVE_SESSION_START");
         self.live_updates = Some(self.client.start_live_quote_updates(
             self.live_session_generation,
             quote_securities,

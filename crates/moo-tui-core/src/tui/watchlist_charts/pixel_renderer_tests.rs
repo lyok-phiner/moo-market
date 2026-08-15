@@ -7,6 +7,7 @@
 //! clean).
 
 use super::*;
+use std::time::Instant;
 use crate::tui::presentation::timeline::{
     NumericRange, ReferenceLineSpec, RenderPoint, RenderSegment, RenderStatus,
 };
@@ -130,6 +131,27 @@ fn tiny_rs_pixel_rect_clips_cleanly() {
     assert_eq!(identity.width, 47);
     assert_eq!(identity.height, 3);
     assert_eq!(rgba.len(), 47 * 3 * 4, "exact pixel-buffer size, no spill");
+}
+
+/// Representative P008 performance guard: a 390-point chart must remain
+/// comfortably below the multi-second P007 raster cost.
+#[test]
+fn representative_390_point_raster_is_fast_and_scan_free() {
+    reset_full_image_scan_count();
+    let model = full_session_model(390, 40);
+    let started = Instant::now();
+    // Approximate the captured Kitty pixel area (roughly 1000x240) while
+    // retaining the 390-minute model domain.
+    let (rgba, identity) = rasterize_timeline(&model, 1_000, 240);
+    let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
+    eprintln!(
+        "P008_RASTER_BENCH points=390 width=1000 height=240 elapsed_ms={elapsed_ms:.3} digest={:016x} full_image_scans={}",
+        identity.digest,
+        full_image_scan_count()
+    );
+    assert_eq!(full_image_scan_count(), 0);
+    assert!(!rgba.is_empty());
+    assert!(elapsed_ms < 2_000.0, "raster regression: {elapsed_ms:.3} ms");
 }
 
 /// Pixel-buffer sanity: full session has curve pixels and a zero line, and no

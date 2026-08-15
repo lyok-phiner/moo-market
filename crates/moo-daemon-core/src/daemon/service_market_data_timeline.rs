@@ -217,6 +217,13 @@ impl DaemonService {
         selection: moo::timeline_normalization::TimelineDateSelection,
         allow_compatibility_fallback: bool,
     ) -> bool {
+        tracing::info!(
+            target: "timeline_evidence",
+            symbol = %moo::api::helpers::format_symbol(security),
+            selection = ?selection,
+            allow_compatibility_fallback,
+            "TIMELINE_DAEMON_BASELINE_BEGIN"
+        );
         if self
             .inner
             .lock()
@@ -225,6 +232,11 @@ impl DaemonService {
             .iter()
             .any(|(key, _)| &key.symbol == security)
         {
+            tracing::info!(
+                target: "timeline_evidence",
+                symbol = %moo::api::helpers::format_symbol(security),
+                "TIMELINE_DAEMON_BASELINE_CACHE_HIT"
+            );
             // Already cached: the caller (lease registration) must re-deliver
             // the existing snapshot to the joining client.
             return false;
@@ -248,8 +260,26 @@ impl DaemonService {
         )
         .await;
         let normalized = match load {
-            Ok(load) => load.normalization,
-            Err(_) => {
+            Ok(load) => {
+                tracing::info!(
+                    target: "timeline_evidence",
+                    symbol = %moo::api::helpers::format_symbol(security),
+                    normalized = load.normalization.is_some(),
+                    normalized_points = load
+                        .normalization
+                        .as_ref()
+                        .map_or(0, |value| value.points.len()),
+                    "TIMELINE_DAEMON_BASELINE_NORMALIZED"
+                );
+                load.normalization
+            }
+            Err(error) => {
+                tracing::warn!(
+                    target: "timeline_evidence",
+                    symbol = %moo::api::helpers::format_symbol(security),
+                    error = ?error,
+                    "TIMELINE_DAEMON_BASELINE_FAILED"
+                );
                 if allow_compatibility_fallback {
                     if let Ok(result) = self.client.get_timeline(security.clone()).await {
                         if !result.points.is_empty() {
@@ -308,6 +338,13 @@ impl DaemonService {
                 }
             }
         };
+        tracing::info!(
+            target: "timeline_evidence",
+            symbol = %moo::api::helpers::format_symbol(security),
+            points = points.len(),
+            has_session = session.is_some(),
+            "TIMELINE_DAEMON_BASELINE_READY_TO_APPLY"
+        );
         self.apply_timeline_completion(security, session, points)
             .await;
         true

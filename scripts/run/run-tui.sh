@@ -131,6 +131,11 @@ cleanup() {
 init_env() {
     export MOO_OPEND_HOST="${MOO_OPEND_HOST:-127.0.0.1}"
     export MOO_OPEND_PORT="${MOO_OPEND_PORT:-11111}"
+    if [ -n "${MOO_IPC_SOCKET_PATH+x}" ]; then
+        SOCKET_WAS_EXPLICIT=1
+    else
+        SOCKET_WAS_EXPLICIT=0
+    fi
     export MOO_IPC_SOCKET_PATH="${MOO_IPC_SOCKET_PATH:-/tmp/moo-dev.sock}"
     export MOO_SUBSCRIPTION_STATE_PATH="${MOO_SUBSCRIPTION_STATE_PATH:-/tmp/moo-dev-subscriptions.json}"
     export MOO_DEV_DAEMON_LOG="${MOO_DEV_DAEMON_LOG:-/tmp/moo-dev-daemon.log}"
@@ -192,7 +197,11 @@ build_binaries() {
         return 0
     fi
     log "[build] moo-daemon + moo-tui"
-    cargo build --bin moo-daemon --bin moo-tui
+    # The workspace root has no default package owning either binary. Keep
+    # package/bin selection explicit so capture and normal development launches
+    # fail early and clearly instead of asking Cargo to infer a package.
+    cargo build -p moo-daemon-core --bin moo-daemon
+    cargo build -p moo-tui-core --bin moo-tui
 }
 
 status_probe() {
@@ -258,6 +267,10 @@ wait_for_existing_daemon() {
 }
 
 resolve_pid_file() {
+    # First consult daemon-owned runtime metadata. This handles a daemon
+    # started outside this shell (and therefore without the script PID file)
+    # without using pgrep or starting a competing instance.
+    discover_existing_daemon && return 0
     [ -e "$MOO_DEV_DAEMON_PID_FILE" ] || return 0
     [ -f "$MOO_DEV_DAEMON_PID_FILE" ] || \
         fail "PID path exists but is not a regular file: $MOO_DEV_DAEMON_PID_FILE"
@@ -300,6 +313,68 @@ inspect_socket() {
 validate_pid_file_before_start() {
     [ ! -e "$MOO_DEV_DAEMON_PID_FILE" ] || \
         fail "PID file unexpectedly exists after daemon-state resolution: $MOO_DEV_DAEMON_PID_FILE"
+}
+
+discover_existing_daemon() {
+    # Ask the daemon's own lifecycle/status command for its identity.  The
+    # normal launcher defaults to /tmp/moo-dev.sock, while the daemon's
+    # repository config defaults to /tmp/moo.sock; status metadata is the
+    # authoritative bridge between those paths.  An explicitly supplied
+    # socket is honored and is never silently replaced by an unrelated daemon.
+    local status_output status_code=0 status_socket status_pid expected_exe actual_exe expected_sha actual_sha
+    if [ -S "$MOO_IPC_SOCKET_PATH" ]; then
+        status_output="$("$DAEMON_BIN" status 2>&1)" || status_code=$?
+    elif [ "$SOCKET_WAS_EXPLICIT" -eq 1 ]; then
+        return 1
+    else
+        status_output="$(env -u MOO_IPC_SOCKET_PATH "$DAEMON_BIN" status 2>&1)" || status_code=$?
+    fi
+
+    case "$status_code" in
+        3)
+            return 1
+            ;;
+        0)
+            ;;
+        5|6)
+            fail "existing moo-daemon is unhealthy or incompatible; status command returned $status_code: ${status_output//$'\\n'/; }"
+            ;;
+        *)
+            fail "could not determine existing moo-daemon ownership (status=$status_code): ${status_output//$'\\n'/; }"
+            ;;
+    esac
+
+    status_pid="$(printf '%s\\n' "$status_output" | awk -F= '$1 == "pid" { print $2; exit }')"
+    status_socket="$(printf '%s\\n' "$status_output" | awk -F= '$1 == "socket" { print substr($0, index($0, "=") + 1); exit }')"
+    is_numeric_pid "$status_pid" || \
+        fail "existing moo-daemon reported healthy status but no numeric PID: ${status_output//$'\\n'/; }"
+    [ -n "$status_socket" ] || \
+        fail "existing moo-daemon reported healthy status but no socket path: ${status_output//$'\\n'/; }"
+    [ -S "$status_socket" ] || \
+        fail "existing moo-daemon PID $status_pid reported unavailable socket $status_socket"
+    [ "$(stat -c %u "$status_socket" 2>/dev/null || true)" = "$(id -u)" ] || \
+        fail "existing moo-daemon socket is not owned by the current user: pid=$status_pid socket=$status_socket"
+
+    expected_exe="$(readlink -f "$DAEMON_BIN")"
+    actual_exe="$(process_executable "$status_pid")"
+    if [ "$actual_exe" != "$expected_exe" ]; then
+        fail "existing moo-daemon conflict: pid=$status_pid executable=${actual_exe:-unknown}; expected=$expected_exe; socket=$status_socket"
+    fi
+    expected_sha="$(sha256sum "$expected_exe" 2>/dev/null | awk '{print $1}')"
+    actual_sha="$(sha256sum "/proc/$status_pid/exe" 2>/dev/null | awk '{print $1}')"
+    if [ -n "$expected_sha" ] && [ -n "$actual_sha" ] && [ "$expected_sha" != "$actual_sha" ]; then
+        fail "existing moo-daemon binary is stale: pid=$status_pid socket=$status_socket running_sha=$actual_sha expected_sha=$expected_sha; restart the daemon explicitly before capture"
+    fi
+
+    MOO_IPC_SOCKET_PATH="$status_socket"
+    export MOO_IPC_SOCKET_PATH
+    validate_running_daemon_config "$status_pid"
+    if ! status_probe; then
+        fail "existing moo-daemon PID $status_pid is not healthy on socket $status_socket"
+    fi
+    DAEMON_PID="$status_pid"
+    REUSED_DAEMON=1
+    log "[daemon] reusing healthy existing moo-daemon pid=$DAEMON_PID socket=$MOO_IPC_SOCKET_PATH"
 }
 
 start_daemon_if_needed() {
@@ -419,6 +494,11 @@ main() {
         return 0
     fi
     start_daemon_if_needed
+    # Make the selected identity available to capture wrappers. For a reused
+    # daemon this is not the script PID file, and for a newly started daemon it
+    # is the PID that this launcher alone owns and may later stop.
+    export MOO_DEV_SELECTED_DAEMON_PID="$DAEMON_PID"
+    export MOO_DEV_SELECTED_DAEMON_SOCKET="$MOO_IPC_SOCKET_PATH"
     if [ "${MOO_DEV_TEST_EXIT_AFTER:-}" = "ready" ]; then
         return 0
     fi
