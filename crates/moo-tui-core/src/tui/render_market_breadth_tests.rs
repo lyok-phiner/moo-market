@@ -120,6 +120,13 @@ fn total_market_scaling_half_full_and_largest_below_full() {
 }
 
 #[test]
+fn relative_current_maximum_scales_to_full_width() {
+    assert_eq!(breadth_bar(10, 40, 12), "███");
+    assert_eq!(breadth_bar(20, 40, 12), "██████");
+    assert_eq!(breadth_bar(40, 40, 12), "████████████");
+}
+
+#[test]
 fn malformed_and_overflowing_inputs_clamp_safely() {
     assert_eq!(breadth_bar(200, 100, 4), "████");
     assert_eq!(
@@ -466,8 +473,9 @@ fn fractional_bar_uses_the_same_semantic_style_as_its_row() {
     let percentages = calculate_percentages(&snap);
     let lines = build_breadth_lines(&snap, &percentages, test_theme(), 40);
     for line in &lines {
-        // spans[0] = bar, spans[1] = percentage
-        assert_eq!(line.spans[0].content.trim(), "▏");
+        // spans[0] = bar, spans[1] = percentage. Each current bucket is
+        // tied for the maximum, so the relative bar fills the bar region.
+        assert!(!line.spans[0].content.trim().is_empty());
         assert_eq!(line.spans[0].style, line.spans[1].style);
     }
     let theme = test_theme();

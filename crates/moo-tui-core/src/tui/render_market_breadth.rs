@@ -17,7 +17,7 @@ use moo::RiseFallDistributionType;
 pub const BREADTH_MIN_WIDTH: u16 = 18;
 
 /// Preferred width when horizontal space is available.
-pub const BREADTH_PREFERRED_WIDTH: u16 = 42;
+pub const BREADTH_PREFERRED_WIDTH: u16 = 36;
 
 /// Width threshold for showing the percentage column.
 pub const BREADTH_PERCENT_WIDTH: u16 = 18;
@@ -74,14 +74,14 @@ pub(super) fn range_presentation_style(theme: &TuiTheme, range: &moo::RiseFallRa
 }
 
 /// Compute the total rendered eighth-cells on the shared total-market scale.
-pub(super) fn breadth_bar_eighths(count: u64, total: u64, bar_width: usize) -> usize {
-    if count == 0 || total == 0 || bar_width == 0 {
+pub(super) fn breadth_bar_eighths(count: u64, maximum_count: u64, bar_width: usize) -> usize {
+    if count == 0 || maximum_count == 0 || bar_width == 0 {
         return 0;
     }
     let maximum = bar_width.saturating_mul(8);
     let calculated = (count as u128)
         .saturating_mul(maximum as u128)
-        .checked_div(total as u128)
+        .checked_div(maximum_count as u128)
         .unwrap_or(0)
         .min(maximum as u128) as usize;
     calculated.max(1)
@@ -100,8 +100,8 @@ pub(super) fn eighth_char(remainder: usize) -> Option<char> {
     }
 }
 
-pub(super) fn breadth_bar(count: u64, total: u64, bar_width: usize) -> String {
-    let eighths = breadth_bar_eighths(count, total, bar_width);
+pub(super) fn breadth_bar(count: u64, maximum_count: u64, bar_width: usize) -> String {
+    let eighths = breadth_bar_eighths(count, maximum_count, bar_width);
     let full_cells = eighths / 8;
     let remainder = eighths % 8;
     let mut bar = FULL_BLOCK.to_string().repeat(full_cells);
@@ -147,11 +147,16 @@ pub(super) fn build_breadth_lines<'a>(
     theme: &'a TuiTheme,
     area_width: u16,
 ) -> Vec<Line<'a>> {
-    let total = snapshot.total_count;
     let inner_width = area_width.saturating_sub(2) as usize;
     let show_percent = area_width >= BREADTH_PERCENT_WIDTH;
     let percent_width = if show_percent { PERCENT_WIDTH } else { 0 };
     let bar_width = inner_width.saturating_sub(percent_width);
+    let maximum_count = snapshot
+        .ranges
+        .iter()
+        .map(|range| range.stock_count)
+        .max()
+        .unwrap_or(0);
 
     let mut ordered: Vec<_> = snapshot.ranges.iter().enumerate().collect();
     ordered.sort_by_key(|(_, range)| semantic_order_key(range));
@@ -160,7 +165,7 @@ pub(super) fn build_breadth_lines<'a>(
         .into_iter()
         .map(|(source_index, r)| {
             let style = range_presentation_style(theme, r);
-            let bar = breadth_bar(r.stock_count, total, bar_width);
+            let bar = breadth_bar(r.stock_count, maximum_count, bar_width);
             let pct_text = if show_percent {
                 match percentages
                     .get(source_index)
