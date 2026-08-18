@@ -50,6 +50,12 @@ impl DaemonService {
                 let key = (security.clone(), period);
                 let mut inner = self.inner.lock().await;
                 inner.candles_cache.insert(key, get_candles_result.clone());
+                if period == KlinePeriod::Min1 {
+                    inner.kline_cache.ingest_canonical_result(
+                        &get_candles_result,
+                        crate::daemon::kline_cache::CanonicalCandleSource::Historical,
+                    );
+                }
                 inner.market_data.mirror_k1m(&get_candles_result);
             }
             Err(err) => {
@@ -77,6 +83,12 @@ impl DaemonService {
         let key = (result.security.clone(), result.period);
         let mut inner = self.inner.lock().await;
         inner.candles_cache.insert(key, result.clone());
+        if result.period == KlinePeriod::Min1 {
+            inner.kline_cache.ingest_canonical_result(
+                &result,
+                crate::daemon::kline_cache::CanonicalCandleSource::Historical,
+            );
+        }
         inner.market_data.mirror_k1m(&result);
     }
 

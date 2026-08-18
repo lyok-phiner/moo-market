@@ -12,7 +12,7 @@
 use crate::timeline_normalization::{map_slot, parse_timestamp, TimelineSessionSpec, TimelineSlot};
 use chrono::TimeZone;
 use chrono_tz::Tz;
-use moo_domain::{OneMinuteBar, SessionId, Symbol, UtcMillis};
+use moo_domain::{CanonicalCandle, OneMinuteBar, SessionId, Symbol, UtcMillis};
 
 /// Parse a MOOMOO K-line timestamp, accepting both `"YYYY-MM-DD HH:MM:SS"` and
 /// `"YYYY-MM-DD HH:MM"` (minute precision — the exact K_1M format is not
@@ -60,6 +60,74 @@ impl std::fmt::Display for HydrationReject {
 ///
 /// Returns the bar and its session minute index. Rejects non-session, malformed
 /// and OHLC-inconsistent candles (the same validation as live bars).
+
+/// Convert one vendor K_1M view into the canonical candle domain model.
+///
+/// This preserves numeric OHLCV and optional turnover while reusing the same
+/// exchange-local session/minute mapping as RS hydration.
+pub fn candle_to_canonical_candle(
+    security: &crate::Security,
+    candle: &crate::CandleView,
+    session: SessionId,
+) -> Result<CanonicalCandle, HydrationReject> {
+    let (candle_date, candle_time, candle_ts) =
+        parse_candle_time(&candle.time).ok_or(HydrationReject::Parse)?;
+    let session_date = chrono::NaiveDate::from_ymd_opt(
+        session.market_date.year,
+        session.market_date.month as u32,
+        session.market_date.day as u32,
+    )
+    .ok_or(HydrationReject::InvalidBar)?;
+    if candle_date != session_date {
+        return Err(HydrationReject::CrossSession);
+    }
+    let spec = TimelineSessionSpec::for_date(candle_date);
+    let parsed_for_slot = crate::timeline_normalization::ParsedTimelineTimestamp {
+        exchange_datetime: candle_ts,
+        exchange_date: candle_date,
+        exchange_time: candle_time,
+    };
+    let slot = map_slot(&parsed_for_slot, &spec).map_err(|_| HydrationReject::OutsideSession)?;
+    let open = candle
+        .open
+        .parse::<f64>()
+        .map_err(|_| HydrationReject::Parse)?;
+    let high = candle
+        .high
+        .parse::<f64>()
+        .map_err(|_| HydrationReject::Parse)?;
+    let low = candle
+        .low
+        .parse::<f64>()
+        .map_err(|_| HydrationReject::Parse)?;
+    let close = candle
+        .close
+        .parse::<f64>()
+        .map_err(|_| HydrationReject::Parse)?;
+    if candle.volume < 0 {
+        return Err(HydrationReject::InvalidBar);
+    }
+    let symbol = Symbol::parse_qualified(crate::api::helpers::format_symbol(security))
+        .map_err(|_| HydrationReject::InvalidBar)?;
+    CanonicalCandle::try_new(
+        symbol,
+        session,
+        moo_domain::MinuteIndex::try_new(slot.index).map_err(|_| HydrationReject::InvalidBar)?,
+        open,
+        high,
+        low,
+        close,
+        candle.volume as u64,
+        candle
+            .turnover
+            .as_deref()
+            .map(str::parse::<f64>)
+            .transpose()
+            .map_err(|_| HydrationReject::Parse)?,
+    )
+    .map_err(|_| HydrationReject::InvalidBar)
+}
+
 pub fn candle_to_one_minute_bar(
     security: &crate::Security,
     candle: &crate::CandleView,

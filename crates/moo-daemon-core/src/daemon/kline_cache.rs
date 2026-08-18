@@ -4,9 +4,14 @@
 //! from GetKL history and UpdateKL pushes. Bounded to 1000 entries per
 //! security/interval key.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 
-use moo::api::{CandleView, KlinePeriod, Security};
+use chrono::{Datelike, TimeZone};
+use moo::api::{CandleView, GetCandlesResult, KlinePeriod, Security};
+use moo_domain::{
+    aggregate_session, AggregatedCandle, CandleIntervalMinutes, CanonicalCandle, MarketDate,
+    SessionId,
+};
 
 /// A normalized K-line candle from OpenD data, before conversion to the TUI
 /// relative-strength domain model.
@@ -64,15 +69,28 @@ pub fn normalize_candle(
 }
 
 /// Bounded in-memory K-line candle cache, keyed by `(Security, KlinePeriod)`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CanonicalCandleSource {
+    Historical,
+    Realtime,
+}
+
 #[derive(Debug, Clone)]
+struct CanonicalEntry {
+    candle: CanonicalCandle,
+    source: CanonicalCandleSource,
+}
+
 pub struct KlineCache {
     series: HashMap<(Security, KlinePeriod), VecDeque<KlineCandle>>,
+    canonical: HashMap<(String, SessionId), BTreeMap<u16, CanonicalEntry>>,
 }
 
 impl KlineCache {
     pub fn new() -> Self {
         Self {
             series: HashMap::new(),
+            canonical: HashMap::new(),
         }
     }
 }
@@ -123,6 +141,94 @@ impl KlineCache {
         interval: KlinePeriod,
     ) -> Option<&VecDeque<KlineCandle>> {
         self.series.get(&(security.clone(), interval))
+    }
+
+    /// Replace the canonical candle for one session minute. The caller is
+    /// responsible for generation fencing; this store guarantees only one
+    /// candle per `(security, session, minute)` identity.
+    pub fn upsert_canonical(&mut self, candle: CanonicalCandle, source: CanonicalCandleSource) {
+        let entry = self
+            .canonical
+            .entry((candle.symbol.as_str().to_string(), candle.session))
+            .or_default();
+        match entry.get(&candle.minute.value()) {
+            Some(existing)
+                if existing.source == CanonicalCandleSource::Realtime
+                    && source == CanonicalCandleSource::Historical => {}
+            _ => {
+                entry.insert(candle.minute.value(), CanonicalEntry { candle, source });
+            }
+        }
+    }
+
+    /// Convert and merge a K_1M history or UpdateKL result. The domain key
+    /// replaces same-minute state, so repeated current-minute pushes cannot
+    /// append duplicates. Invalid/out-of-session rows are ignored like the
+    /// existing RS hydration boundary.
+    pub fn ingest_canonical_result(
+        &mut self,
+        result: &GetCandlesResult,
+        source: CanonicalCandleSource,
+    ) {
+        if result.period != KlinePeriod::Min1 {
+            return;
+        }
+        for candle in &result.candles {
+            let Some(parsed) = moo::timeline_normalization::parse_timestamp(&candle.time)
+                .or_else(|_| {
+                    chrono::NaiveDateTime::parse_from_str(&candle.time, "%Y-%m-%d %H:%M")
+                        .map_err(|_| moo::timeline_normalization::TimelineNormalizationError::UnsupportedTimestampFormat)
+                        .and_then(|naive| {
+                            let local = chrono_tz::America::New_York
+                                .from_local_datetime(&naive)
+                                .single()
+                                .ok_or(moo::timeline_normalization::TimelineNormalizationError::UnsupportedTimestampFormat)?;
+                            Ok(moo::timeline_normalization::ParsedTimelineTimestamp {
+                                exchange_datetime: local,
+                                exchange_date: local.date_naive(),
+                                exchange_time: local.time(),
+                            })
+                        })
+                })
+                .ok()
+            else {
+                continue;
+            };
+            let session = SessionId::new(MarketDate::new(
+                parsed.exchange_date.year(),
+                parsed.exchange_date.month() as u8,
+                parsed.exchange_date.day() as u8,
+            ));
+            if let Ok(canonical) = moo::app::runtime::hydration::candle_to_canonical_candle(
+                &result.security,
+                candle,
+                session,
+            ) {
+                self.upsert_canonical(canonical, source);
+            }
+        }
+    }
+
+    pub fn canonical_snapshot(
+        &self,
+        security: &Security,
+        session: SessionId,
+    ) -> Option<Vec<CanonicalCandle>> {
+        self.canonical
+            .get(&(moo::api::helpers::format_symbol(security), session))
+            .map(|series| series.values().map(|entry| entry.candle.clone()).collect())
+    }
+
+    pub fn canonical_aggregate(
+        &self,
+        security: &Security,
+        session: SessionId,
+        interval: CandleIntervalMinutes,
+    ) -> Result<Vec<AggregatedCandle>, moo_domain::DomainError> {
+        let candles = self
+            .canonical_snapshot(security, session)
+            .unwrap_or_default();
+        aggregate_session(&candles, interval)
     }
 
     pub fn len(&self) -> usize {
@@ -200,6 +306,82 @@ mod tests {
             .unwrap();
         assert_eq!(series.len(), 1);
         assert!((series[0].close - 105.0).abs() < 0.01);
+    }
+
+    fn canonical_view(time: &str, close: f64) -> moo::CandleView {
+        moo::CandleView {
+            time: time.to_string(),
+            open: (close - 1.0).to_string(),
+            high: (close + 1.0).to_string(),
+            low: (close - 2.0).to_string(),
+            close: close.to_string(),
+            volume: 10,
+            turnover: Some("100.0".to_string()),
+        }
+    }
+
+    #[test]
+    fn ingest_history_and_realtime_feeds_p154_aggregation() {
+        let security = Security::new(moo::Market::Us, "AAPL");
+        let session = SessionId::new(moo_domain::MarketDate::new(2024, 1, 2));
+        let mut cache = KlineCache::new();
+        let historical = moo::GetCandlesResult {
+            security: security.clone(),
+            period: KlinePeriod::Min1,
+            candles: vec![
+                canonical_view("2024-01-02 09:30:00", 100.0),
+                canonical_view("2024-01-02 09:31:00", 101.0),
+                canonical_view("2024-01-02 09:32:00", 102.0),
+            ],
+            update_time: None,
+            freshness: None,
+        };
+        cache.ingest_canonical_result(&historical, CanonicalCandleSource::Historical);
+        let realtime = moo::GetCandlesResult {
+            candles: vec![canonical_view("2024-01-02 09:32:00", 105.0)],
+            ..historical.clone()
+        };
+        cache.ingest_canonical_result(&realtime, CanonicalCandleSource::Realtime);
+        let output = cache
+            .canonical_aggregate(
+                &security,
+                session,
+                CandleIntervalMinutes::try_from_minutes(3).unwrap(),
+            )
+            .unwrap();
+        assert_eq!(output.len(), 1);
+        assert_eq!(output[0].close, 105.0);
+        assert_eq!(output[0].volume, 30);
+        assert_eq!(output[0].turnover, Some(300.0));
+    }
+
+    #[test]
+    fn canonical_same_minute_replaces_and_history_does_not_regress_realtime() {
+        let security = Security::new(moo::Market::Us, "AAPL");
+        let session = SessionId::new(moo_domain::MarketDate::new(2024, 1, 2));
+        let symbol = moo_domain::Symbol::parse_qualified("US.AAPL").unwrap();
+        let minute = moo_domain::MinuteIndex::try_new(31).unwrap();
+        let make = |close: f64| {
+            CanonicalCandle::try_new(
+                symbol.clone(),
+                session,
+                minute,
+                100.0,
+                105.0,
+                99.0,
+                close,
+                10,
+                None,
+            )
+            .unwrap()
+        };
+        let mut cache = KlineCache::new();
+        cache.upsert_canonical(make(101.0), CanonicalCandleSource::Historical);
+        cache.upsert_canonical(make(103.0), CanonicalCandleSource::Realtime);
+        cache.upsert_canonical(make(101.5), CanonicalCandleSource::Historical);
+        let snapshot = cache.canonical_snapshot(&security, session).unwrap();
+        assert_eq!(snapshot.len(), 1);
+        assert_eq!(snapshot[0].close, 103.0);
     }
 
     #[test]
