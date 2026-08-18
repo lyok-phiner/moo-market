@@ -2455,6 +2455,30 @@ mod p097_live_rs_checkpoint_tests {
     }
 
     #[test]
+    fn p146_authoritative_membership_order_is_used_before_loaded_work() {
+        let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+        let result = membership_result(&["D", "B", "A", "C"], Some("FixtureGroup"));
+        app.apply_membership_result(Ok(result), Some("FixtureGroup".into()));
+        let rows = app.visible_rows();
+        assert_eq!(
+            rows.iter()
+                .map(|row| row.security.code.as_str())
+                .collect::<Vec<_>>(),
+            vec!["D", "B", "A", "C"]
+        );
+        assert_eq!(rows.len(), 4);
+    }
+
+    #[test]
+    fn p146_full_watchlist_work_remains_available_after_authoritative_acceptance() {
+        let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+        let result = membership_result(&["D", "B", "A", "C", "E"], Some("FixtureGroup"));
+        app.apply_membership_result(Ok(result), Some("FixtureGroup".into()));
+        assert_eq!(app.visible_rows().len(), 5);
+        assert!(app.rs_runtime.is_session_active());
+    }
+
+    #[test]
     fn p119_zero_dependent_event_is_clean_noop() {
         let mut app = fixture_app();
         assert!(app

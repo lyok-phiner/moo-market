@@ -74,7 +74,31 @@ impl App {
                     None,
                 );
                 self.daemon_status = Some(load.status.clone());
+                // The raw startup response is pending input only. Do not
+                // materialize it as chart-ready Loaded state until the
+                // authoritative ordered membership snapshot is accepted.
                 let model = build_pending_live_model("Connected", &load);
+                let ordered_symbols =
+                    membership_symbols(&load.watchlist, requested_group.as_deref())
+                        .into_iter()
+                        .map(|entry| entry.symbol.clone())
+                        .collect::<Vec<_>>();
+                let group_name = requested_group
+                    .clone()
+                    .unwrap_or_else(|| "watchlist".into());
+                let snapshot = crate::tui::watchlist_membership::build_snapshot(
+                    0,
+                    moo::WatchlistGroupName::new(group_name).expect("startup group name"),
+                    ordered_symbols,
+                    std::time::Instant::now(),
+                    1,
+                    load.status.opend.generation,
+                )
+                .expect("startup membership must be unique");
+                self.membership = crate::tui::watchlist_membership::WatchlistMembershipState::Ready(
+                    snapshot.clone(),
+                );
+                self.membership_generation = snapshot.generation;
                 self.active_custom_group_members = model
                     .details
                     .iter()
@@ -268,7 +292,9 @@ fn membership_symbols<'a>(
             symbols.extend(group.symbols.iter());
         }
     }
-    symbols.sort_by_key(|symbol| moo::api::helpers::format_symbol(&symbol.symbol));
+    // Preserve the daemon membership response order. The accepted startup
+    // membership response is the authoritative ordering input; sorting here
+    // would create a provisional alphabetical model before reconciliation.
     symbols.dedup_by(|a, b| a.symbol == b.symbol);
     symbols
 }
