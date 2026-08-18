@@ -60,7 +60,7 @@ impl std::fmt::Display for HydrationReject {
 ///
 /// Returns the bar and its session minute index. Rejects non-session, malformed
 /// and OHLC-inconsistent candles (the same validation as live bars).
-
+///
 /// Convert one vendor K_1M view into the canonical candle domain model.
 ///
 /// This preserves numeric OHLCV and optional turnover while reusing the same
@@ -232,6 +232,7 @@ mod tests {
 
     fn candle(time: &str, open: &str, high: &str, low: &str, close: &str) -> CandleView {
         CandleView {
+            is_blank: false,
             time: time.into(),
             open: open.into(),
             high: high.into(),

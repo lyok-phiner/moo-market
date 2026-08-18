@@ -1,9 +1,11 @@
 #![allow(dead_code, unused_imports)]
 
+mod candles;
 mod event;
 mod store;
 mod timeline;
 
+pub(crate) use candles::{CandleClientState, CandleClientStatus};
 pub(crate) use event::{
     TimelineKeySnapshotInput, TimelinePointInput, TimelineResetInput, TimelineSnapshotInput,
     TimelineStatusInput, TuiDataEvent,
@@ -12,6 +14,9 @@ pub(crate) use store::TuiStore;
 pub(crate) use timeline::{
     TimelineClientState, TimelineClientStatus, TimelinePoint, TimelineSnapshot,
 };
+
+#[cfg(test)]
+mod candles_tests;
 
 #[cfg(test)]
 mod tests {

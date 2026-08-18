@@ -44,6 +44,7 @@ fn converts_watchlist_market_data_view_to_rows() {
                 symbol: security.clone(),
                 period: KlinePeriod::Min3,
                 items: vec![CandleView {
+                    is_blank: false,
                     time: "t1".to_string(),
                     open: "1".to_string(),
                     high: "2".to_string(),
@@ -129,6 +130,7 @@ fn selected_detail_model_from_full_snapshot_and_quote_display() {
             symbol: security,
             period: KlinePeriod::Min3,
             items: vec![CandleView {
+                is_blank: false,
                 time: "2026-06-27 10:00:00".to_string(),
                 open: "1".to_string(),
                 high: "2".to_string(),

@@ -100,6 +100,9 @@ pub struct CandlesView {
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct CandleView {
+    /// Explicit vendor no-trade/blank minute marker.
+    #[serde(default)]
+    pub is_blank: bool,
     pub time: String,
     pub open: String,
     pub high: String,

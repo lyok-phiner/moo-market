@@ -605,6 +605,8 @@ fn ipc_event_kind(event: &IpcEvent) -> &'static str {
         IpcEvent::OrderBookViewUpdated(_) => "OrderBookViewUpdated",
         IpcEvent::TickerViewUpdated(_) => "TickerViewUpdated",
         IpcEvent::CandlesViewUpdated(_) => "CandlesViewUpdated",
+        IpcEvent::CanonicalCandleSnapshot(_) => "CanonicalCandleSnapshot",
+        IpcEvent::CanonicalCandleUpdate(_) => "CanonicalCandleUpdate",
         IpcEvent::TimelineViewUpdated(_) => "TimelineViewUpdated",
         IpcEvent::TimelineSnapshotUpdated(_) => "TimelineSnapshotUpdated",
         IpcEvent::TimelineReplacement(_) => "TimelineReplacement",

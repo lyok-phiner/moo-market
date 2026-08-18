@@ -190,6 +190,7 @@ pub(crate) fn candle_view_from_proto(kl: proto::qot_common::KLine) -> Option<Can
         return None;
     }
     Some(CandleView {
+        is_blank: kl.is_blank,
         time: kl.time,
         open: format!("{:.6}", open),
         high: format!("{:.6}", high),

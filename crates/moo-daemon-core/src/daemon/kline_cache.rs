@@ -9,8 +9,8 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 use chrono::{Datelike, TimeZone};
 use moo::api::{CandleView, GetCandlesResult, KlinePeriod, Security};
 use moo_domain::{
-    aggregate_session, AggregatedCandle, CandleIntervalMinutes, CanonicalCandle, MarketDate,
-    SessionId,
+    aggregate_session, AggregatedCandle, CandleDataStatus, CandleIntervalMinutes, CanonicalCandle,
+    CanonicalCandleSnapshot, MarketDate, SessionId,
 };
 
 /// A normalized K-line candle from OpenD data, before conversion to the TUI
@@ -219,6 +219,28 @@ impl KlineCache {
             .map(|series| series.values().map(|entry| entry.candle.clone()).collect())
     }
 
+    pub fn canonical_transport_snapshot(
+        &self,
+        security: &Security,
+        session: SessionId,
+        generation: u64,
+        revision: u64,
+    ) -> Option<CanonicalCandleSnapshot> {
+        let candles = self.canonical_snapshot(security, session)?;
+        Some(CanonicalCandleSnapshot {
+            symbol: security.clone(),
+            session: format!(
+                "{:04}-{:02}-{:02}",
+                session.market_date.year, session.market_date.month, session.market_date.day
+            ),
+            generation,
+            revision,
+            status: CandleDataStatus::Ready,
+            candles,
+            blank_minutes: Vec::new(),
+        })
+    }
+
     pub fn canonical_aggregate(
         &self,
         security: &Security,
@@ -310,6 +332,7 @@ mod tests {
 
     fn canonical_view(time: &str, close: f64) -> moo::CandleView {
         moo::CandleView {
+            is_blank: false,
             time: time.to_string(),
             open: (close - 1.0).to_string(),
             high: (close + 1.0).to_string(),

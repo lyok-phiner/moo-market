@@ -167,6 +167,8 @@ pub enum IpcEvent {
     OrderBookViewUpdated(OrderBookView),
     TickerViewUpdated(TickerView),
     CandlesViewUpdated(CandlesView),
+    CanonicalCandleSnapshot(moo_domain::CanonicalCandleSnapshot),
+    CanonicalCandleUpdate(moo_domain::CanonicalCandleUpdate),
     TimelineViewUpdated(TimelineView),
     TimelineSnapshotUpdated(moo_domain::TimelineSnapshot),
     TimelineReplacement(moo_domain::TimelineSnapshot),

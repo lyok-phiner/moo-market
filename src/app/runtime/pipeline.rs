@@ -1677,6 +1677,7 @@ mod b08_tests {
                 let ts = session().timestamp_for_index(minute);
                 let dt = chrono::DateTime::from_timestamp_millis(ts.as_unix_millis()).expect("ts");
                 crate::api::CandleView {
+                    is_blank: false,
                     time: dt.format("%Y-%m-%d %H:%M:%S").to_string(),
                     open: format!("{}", base + i as f64),
                     high: format!("{}", base + i as f64 + 1.0),

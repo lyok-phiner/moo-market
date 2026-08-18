@@ -300,6 +300,7 @@ mod tests {
 
     fn candle(time: &str) -> CandleView {
         CandleView {
+            is_blank: false,
             time: time.into(),
             open: "100.0".into(),
             high: "101.0".into(),

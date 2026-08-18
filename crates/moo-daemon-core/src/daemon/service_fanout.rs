@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use chrono::Datelike;
+
 use tokio::sync::mpsc;
 
 use crate::daemon::{
@@ -351,6 +353,30 @@ impl FanoutState for Inner {
                 1000,
             );
             let _ = self.event_broadcast.send(IpcEvent::CandlesViewUpdated(cv));
+            // Canonical snapshots remain an additive transport alongside the
+            // legacy CandlesView contract; chart-generation wiring is owned by
+            // the future Top-4 resource coordinator.
+            if let Some(parsed) = result
+                .candles
+                .first()
+                .and_then(|candle| moo::timeline_normalization::parse_timestamp(&candle.time).ok())
+            {
+                let session = moo_domain::SessionId::new(moo_domain::MarketDate::new(
+                    parsed.exchange_date.year(),
+                    parsed.exchange_date.month() as u8,
+                    parsed.exchange_date.day() as u8,
+                ));
+                if let Some(snapshot) = self.kline_cache.canonical_transport_snapshot(
+                    &key.0,
+                    session,
+                    0,
+                    result.candles.len() as u64,
+                ) {
+                    let _ = self
+                        .event_broadcast
+                        .send(IpcEvent::CanonicalCandleSnapshot(snapshot));
+                }
+            }
         }
     }
 

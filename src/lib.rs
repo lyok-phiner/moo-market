@@ -68,10 +68,12 @@ pub use moo_daemon_models::{
     StartupFeedFailureKind, StartupFeedStatus, TickerPolicyStats, TimelinePolicyStats,
 };
 pub use moo_domain::{
-    BenchmarkId, CanonicalCompletedSeries, CanonicalFormingBar, CanonicalMinuteProvenance,
-    CanonicalMinuteRevision, CanonicalMinuteSeriesMeta, CanonicalOhlcvBar,
-    CanonicalProvenanceTrust, CanonicalSeriesKey, CanonicalSessionState, OneMinuteBar,
-    RsBenchmarkPolicy, RsCanonicalProvenance, RsComputationContext,
+    aggregate_snapshot, AggregatedCandle, BenchmarkId, CandleChartUniverse, CandleDataStatus,
+    CandleIntervalMinutes, CandleResourceDiff, CanonicalCandle, CanonicalCandleSnapshot,
+    CanonicalCandleUpdate, CanonicalCompletedSeries, CanonicalFormingBar,
+    CanonicalMinuteProvenance, CanonicalMinuteRevision, CanonicalMinuteSeriesMeta,
+    CanonicalOhlcvBar, CanonicalProvenanceTrust, CanonicalSeriesKey, CanonicalSessionState,
+    DomainError, OneMinuteBar, RsBenchmarkPolicy, RsCanonicalProvenance, RsComputationContext,
 };
 pub use moo_domain::{
     IpcEventCapability, ProductBootstrapError, ProductBundleEntry, ProductCapability,

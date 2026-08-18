@@ -849,6 +849,7 @@ mod p069_acceptance_tests {
                     )
                     .unwrap();
                     let candle = CandleView {
+                        is_blank: false,
                         time: format!(
                             "2024-01-02 {:02}:{:02}:00",
                             9 + (30 + i) / 60,

@@ -10,7 +10,9 @@ use crate::{DomainError, MinuteIndex, SessionId, Symbol};
 
 const SUPPORTED_INTERVALS: [u16; 10] = [1, 2, 3, 5, 6, 10, 13, 15, 26, 30];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 pub struct CandleIntervalMinutes(u16);
 
 impl CandleIntervalMinutes {
@@ -41,13 +43,13 @@ impl TryFrom<u16> for CandleIntervalMinutes {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum CandleCompleteness {
     Complete,
     Partial,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct CanonicalCandle {
     pub symbol: Symbol,
     pub session: SessionId,
@@ -108,7 +110,7 @@ impl CanonicalCandle {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct AggregatedCandle {
     pub symbol: Symbol,
     pub session: SessionId,

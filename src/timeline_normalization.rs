@@ -395,6 +395,7 @@ mod tests {
     }
     fn bar(time: &str, close: &str) -> CandleView {
         CandleView {
+            is_blank: false,
             time: time.into(),
             open: close.into(),
             high: close.into(),
