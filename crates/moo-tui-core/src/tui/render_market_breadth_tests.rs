@@ -127,6 +127,16 @@ fn relative_current_maximum_scales_to_full_width() {
 }
 
 #[test]
+fn compact_width_preserves_title_and_percentage_region() {
+    assert_eq!(BREADTH_PREFERRED_WIDTH, 35);
+    assert!(BREADTH_PREFERRED_WIDTH >= BREADTH_MIN_WIDTH);
+    let snapshot = sample_snapshot();
+    let percentages = calculate_percentages(&snapshot);
+    let lines = build_breadth_lines(&snapshot, &percentages, test_theme(), 35);
+    assert!(lines.iter().all(|line| line.spans.len() >= 2));
+}
+
+#[test]
 fn malformed_and_overflowing_inputs_clamp_safely() {
     assert_eq!(breadth_bar(200, 100, 4), "████");
     assert_eq!(

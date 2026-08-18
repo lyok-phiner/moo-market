@@ -17,7 +17,7 @@ use moo::RiseFallDistributionType;
 pub const BREADTH_MIN_WIDTH: u16 = 18;
 
 /// Preferred width when horizontal space is available.
-pub const BREADTH_PREFERRED_WIDTH: u16 = 36;
+pub const BREADTH_PREFERRED_WIDTH: u16 = 35;
 
 /// Width threshold for showing the percentage column.
 pub const BREADTH_PERCENT_WIDTH: u16 = 18;
