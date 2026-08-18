@@ -116,6 +116,25 @@ pub struct RSIntradaySeries {
 }
 
 impl RSIntradaySeries {
+    pub fn append_live_tail(&mut self, envelope: &moo::LiveRsEnvelope) {
+        let idx = envelope.forming_minute.parse::<u16>().unwrap_or_else(|_| {
+            (envelope.sample.minute_ts.as_unix_millis() / 60_000).rem_euclid(390) as u16
+        });
+        let value = envelope.sample.value.map(|v| v.as_decimal() - 1.0);
+        if let Some(existing) = self.points.iter_mut().find(|point| point.minute.0 == idx) {
+            existing.kind = value.map_or(SeriesPointKind::Invalid, |_| SeriesPointKind::Valid);
+            existing.value = value;
+        } else if let Some(value) = value {
+            self.points.push(RSIntradayPoint {
+                minute: SessionMinute(idx),
+                kind: SeriesPointKind::Valid,
+                value: Some(value),
+            });
+        }
+        self.completed_minute = self.completed_minute.max(Some(idx));
+        self.revision = self.revision.saturating_add(1);
+    }
+
     /// The single authoritative transformation: immutable snapshot → series.
     ///
     /// Deterministic and side-effect free: the same snapshot always yields the

@@ -533,6 +533,19 @@ impl moo_market_data_service::TimelineProviderCapability for DaemonService {
     > {
         Box::pin(async move { self.timeline_snapshot_by_key(key).await })
     }
+
+    fn canonical_completed_series(
+        &self,
+        symbol: moo_domain::Security,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<Output = Option<moo_domain::CanonicalCompletedSeries>>
+                + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move { self.canonical_completed_series(symbol).await })
+    }
 }
 
 impl crate::daemon::IndustryMarketCapability for DaemonService {

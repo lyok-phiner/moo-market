@@ -241,6 +241,13 @@ impl DaemonService {
                 self.publish_cached_timeline_snapshot(&security).await;
             }
             tracing::info!(
+                target: "tui_attach_trace",
+                symbol = %moo::api::helpers::format_symbol(&security),
+                installed,
+                snapshot_replay = !installed,
+                "DAEMON_CACHED_SNAPSHOT_REPLAYED"
+            );
+            tracing::info!(
                 symbol = %moo::api::helpers::format_symbol(&security),
                 installed,
                 "TIMELINE_LIFECYCLE stage=TIMELINE_CACHE_CHECK"

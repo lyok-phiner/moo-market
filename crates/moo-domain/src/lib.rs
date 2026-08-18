@@ -84,6 +84,9 @@ impl std::fmt::Display for DomainError {
 impl std::error::Error for DomainError {}
 
 mod benchmark_registry;
+pub mod canonical_minute;
+#[cfg(test)]
+mod canonical_minute_tests;
 mod etf25;
 mod product;
 mod product_bootstrap;
@@ -106,6 +109,11 @@ mod types_watchlist;
 mod watchlist_publication;
 
 pub use benchmark_registry::BenchmarkRegistry;
+pub use canonical_minute::{
+    CanonicalCompletedSeries, CanonicalFormingBar, CanonicalMinuteProvenance,
+    CanonicalMinuteRevision, CanonicalMinuteSeriesMeta, CanonicalOhlcvBar,
+    CanonicalProvenanceTrust, CanonicalSeriesKey, CanonicalSessionState, RsCanonicalProvenance,
+};
 pub use etf25::ETF25;
 pub use product::{
     CalculationIdentity, Completeness, CorrectionStatus, FreshnessState, ProductEnvelope,

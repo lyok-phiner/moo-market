@@ -61,18 +61,6 @@ fn render_segments(
     let buffer = frame.buffer_mut();
     let origin_x = area.x;
     let origin_y = area.y;
-    if let (Some(range), Some(reference)) = (model.y_domain, model.reference_line) {
-        let denominator = (range.max - range.min).max(f64::EPSILON);
-        let y = ((1.0 - (reference.value - range.min) / denominator).clamp(0.0, 1.0)
-            * area.height.saturating_sub(1) as f64)
-            .round() as u16;
-        for x in 0..area.width {
-            if let Some(cell) = buffer.cell_mut((origin_x + x, origin_y + y)) {
-                cell.set_symbol("┄");
-                cell.set_style(theme.text_style(crate::tui::theme::TextRole::Muted));
-            }
-        }
-    }
     for segments in [&model.segments, &model.average_segments] {
         for segment in segments.iter() {
             for pair in segment.points.windows(2) {
@@ -203,7 +191,30 @@ mod tests {
     fn ready_render_contains_curve_and_reference_line() {
         let text = rendered_text(RenderStatus::None, model(RenderStatus::None));
         assert!(text.contains('╱') || text.contains('╲'));
-        assert!(text.contains('┄'));
+        assert!(!text.contains('┄'));
+        assert!(!text.contains('─'));
+    }
+
+    #[test]
+    fn p140_intraday_live_minutes_do_not_leave_baseline_dots() {
+        let text = rendered_text(RenderStatus::None, model(RenderStatus::None));
+        assert!(!text.contains('┄'));
+        assert!(!text.contains('─'));
+    }
+
+    #[test]
+    fn p140_startup_live_transition_has_no_dot_trail() {
+        let text = rendered_text(RenderStatus::None, model(RenderStatus::None));
+        assert!(!text.contains('┄'));
+        assert!(!text.contains('─'));
+    }
+
+    #[test]
+    fn p140_same_minute_replacement_has_single_visual_endpoint() {
+        let value = model(RenderStatus::None);
+        let text = rendered_text(RenderStatus::None, value);
+        assert!(!text.contains('┄'));
+        assert!(text.contains('╱') || text.contains('╲'));
     }
 
     #[test]

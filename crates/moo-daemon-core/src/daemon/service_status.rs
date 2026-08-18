@@ -263,6 +263,10 @@ impl super::DaemonService {
         self.opend_status.lock().await.clone()
     }
 
+    pub async fn daemon_hello(&self) -> moo::DaemonHello {
+        self.inner.lock().await.diagnostics.hello.clone()
+    }
+
     pub async fn status(&self) -> crate::daemon::DaemonStatus {
         let opend = self.opend_status().await;
         let inner = self.inner.lock().await;

@@ -68,6 +68,46 @@ impl TuiIpcClient {
 
     /// Fetch K_1M candles for a security from the daemon (historical
     /// current-session minute data used for RS1m reconstruction).
+    pub fn ensure_canonical_completed_series(
+        &self,
+        security: &Security,
+    ) -> Result<moo::CanonicalCompletedSeries, String> {
+        let socket_path = self.socket_path.clone();
+        let security = security.clone();
+        with_ipc_runtime(|rt| {
+            rt.block_on(moo::client::ensure_canonical_completed_series(
+                &socket_path,
+                &security,
+            ))
+        })
+    }
+
+    pub fn get_canonical_completed_series(
+        &self,
+        security: &Security,
+    ) -> Result<moo::CanonicalCompletedSeries, String> {
+        let socket_path = self.socket_path.clone();
+        let codec = self.codec;
+        let security = security.clone();
+        with_ipc_runtime(|rt| {
+            rt.block_on(async move {
+                send_recv(
+                    &socket_path,
+                    &codec,
+                    moo::IpcRequest::GetCanonicalCompletedSeries {
+                        request_id: Some(32),
+                        symbol: security,
+                    },
+                )
+                .await
+                .and_then(|resp| match resp {
+                    moo::IpcResponse::CanonicalCompletedSeries { series, .. } => Ok(series),
+                    other => Err(format!("canonical completed series unavailable: {other:?}")),
+                })
+            })
+        })
+    }
+
     pub fn get_candles_view(
         &self,
         security: &Security,

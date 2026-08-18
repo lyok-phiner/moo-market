@@ -85,6 +85,115 @@ impl DaemonService {
     }
 }
 
+#[cfg(feature = "integration-test-support")]
+pub struct ProductionDaemonTimelineHarness {
+    service: std::sync::Arc<super::DaemonService>,
+    inner: std::sync::Arc<tokio::sync::Mutex<Inner>>,
+}
+
+#[cfg(feature = "integration-test-support")]
+impl ProductionDaemonTimelineHarness {
+    pub(crate) fn from_service(service: std::sync::Arc<super::DaemonService>) -> Self {
+        let inner = std::sync::Arc::clone(&service.inner);
+        Self { service, inner }
+    }
+    pub async fn prepare(
+        &self,
+        symbol: moo::Security,
+        session: String,
+    ) -> Result<moo::TimelineDatasetKey, moo::MooError> {
+        self.service
+            .ensure_symbol_feeds_for(
+                moo_subscription_runtime::FeedLeaseOwner::CoreSymbols,
+                symbol.clone(),
+                vec![moo::MarketDataFeed::Timeline],
+            )
+            .await?;
+        let mut inner = self.inner.lock().await;
+        let key = moo::TimelineDatasetKey {
+            symbol: symbol.clone(),
+            requested_trading_date: session.clone(),
+            interval: moo::TimelineInterval::OneMinute,
+            session_scope: moo::TimelineSessionScope::Regular,
+        };
+        inner.timeline_generation = 1;
+        let dataset = moo::TimelineDataset {
+            key: key.clone(),
+            canonical: moo::CanonicalMinuteSeriesMeta::for_timeline(
+                &key,
+                moo::CanonicalSessionState::Live,
+                1,
+                None,
+                "p085",
+                1,
+            ),
+            bars: Vec::new(),
+            forming_bar: None,
+            represented_trading_date: Some(session.clone()),
+            session: Some(moo::MarketSessionMetadata {
+                market_date: session,
+                session_open: "09:30:00".into(),
+                session_close: "16:00:00".into(),
+                session_minutes: 390,
+                timezone: "America/New_York".into(),
+                previous_close: None,
+            }),
+            generation: 1,
+            revision: 1,
+            completed_revision: 1,
+            live_revision: 0,
+            source: moo::TimelineDatasetSource::CurrentGetRtWithUpdates,
+            acquisition_state: moo::TimelineAcquisitionState::Ready,
+            points: Vec::new(),
+            first_timestamp: None,
+            last_timestamp: None,
+        };
+        let session_meta = dataset.session.clone();
+        inner
+            .timeline_repository
+            .store(dataset)
+            .expect("support dataset");
+        drop(inner);
+        self.service
+            .update_timeline_snapshot(moo::GetTimelineResult {
+                security: symbol,
+                points: Vec::new(),
+                update_time: None,
+                freshness: None,
+                session: session_meta,
+            })
+            .await;
+        Ok(key)
+    }
+    pub async fn subscribe_events(&self) -> tokio::sync::broadcast::Receiver<moo::IpcEvent> {
+        self.inner.lock().await.event_broadcast.subscribe()
+    }
+    pub async fn inject_decoded_timeline(&self, result: GetTimelineResult) {
+        let mut inner = self.inner.lock().await;
+        <Inner as FanoutState>::route_timeline(&mut *inner, result);
+    }
+    pub async fn key(&self) -> Option<moo::TimelineDatasetKey> {
+        self.inner
+            .lock()
+            .await
+            .timeline_repository
+            .keys()
+            .next()
+            .cloned()
+    }
+    pub async fn live_revision(&self, key: &moo::TimelineDatasetKey) -> Option<u64> {
+        self.inner
+            .lock()
+            .await
+            .timeline_repository
+            .get(key)
+            .map(|dataset| dataset.live_revision)
+    }
+    pub async fn snapshot(&self, key: &moo::TimelineDatasetKey) -> Option<moo::TimelineSnapshot> {
+        self.inner.lock().await.timeline_repository.snapshot(key)
+    }
+}
+
 impl FanoutState for Inner {
     fn route_timeline(&mut self, result: GetTimelineResult) {
         let security = result.security.clone();
@@ -118,6 +227,38 @@ impl FanoutState for Inner {
         }
         tracing::info!(target: "timeline_refresh", stage = "TIMELINE_ROUTE_DECISION", route_outcome = "Selected", selected_key = ?key, "TIMELINE_REFRESH_TRACE");
         let before = self.timeline_repository.snapshot(&key);
+        let mut forming_changed = false;
+        if let Some(point) = result.points.last() {
+            if let (Ok(price), Some(session)) =
+                (point.price.parse::<f64>(), result.session.as_ref())
+            {
+                let minute_identity = point.time.chars().take(16).collect::<String>();
+                let update_ts =
+                    moo_domain::UtcMillis::from_unix_millis(chrono::Utc::now().timestamp_millis());
+                let volume = point.volume.unwrap_or_default().max(0) as u64;
+                let before_live = self
+                    .timeline_repository
+                    .get(&key)
+                    .map(|dataset| dataset.live_revision);
+                let update_result = self.timeline_repository.apply_forming_update(
+                    &key,
+                    generation,
+                    minute_identity,
+                    price,
+                    volume,
+                    update_ts,
+                );
+                forming_changed = update_result.is_ok()
+                    && self
+                        .timeline_repository
+                        .get(&key)
+                        .map(|dataset| dataset.live_revision)
+                        != before_live;
+                if let Some(forming) = self.timeline_repository.forming_bar(&key) {
+                    tracing::info!(target: "p073_acceptance", symbol = %moo::api::helpers::format_symbol(&security), session = %session.market_date, minute = %forming.minute_identity, close = forming.close, volume = forming.volume, completed_revision = before.as_ref().and_then(|s| s.canonical.as_ref()).map(|m| m.revision.completed_revision), live_revision = self.timeline_repository.get(&key).map(|d| d.live_revision), "P074_DAEMON_FORMING");
+                }
+            }
+        }
         let mut service = std::mem::take(&mut self.timeline_service);
         let result = service.apply_incremental(
             &mut self.timeline_repository,
@@ -128,12 +269,13 @@ impl FanoutState for Inner {
         );
         self.timeline_service = service;
         tracing::info!(target: "timeline_refresh", stage = "TIMELINE_INCREMENTAL_APPLY", selected_key = ?key, apply_result = ?result, generation_before = ?before.as_ref().map(|snapshot| snapshot.generation), revision_before = ?before.as_ref().map(|snapshot| snapshot.revision), point_count_before = ?before.as_ref().map(|snapshot| snapshot.points.len()), "TIMELINE_REFRESH_TRACE");
-        if !matches!(result, Ok(TimelineUpdateResult::Applied)) {
+        if !matches!(result, Ok(TimelineUpdateResult::Applied)) && !forming_changed {
             return;
         }
-        if self
-            .feed_leases
-            .has_active_lease(&security, &MarketDataFeed::Timeline)
+        if forming_changed
+            || self
+                .feed_leases
+                .has_active_lease(&security, &MarketDataFeed::Timeline)
         {
             if let Some(snapshot) = self.timeline_repository.snapshot(&key) {
                 let latest = snapshot.points.last();
@@ -164,9 +306,12 @@ impl FanoutState for Inner {
                     .send(IpcEvent::TimelineReplacementByKey(
                         moo::TimelineKeySnapshot {
                             key: key.clone(),
-                            snapshot,
+                            snapshot: snapshot.clone(),
                         },
                     ));
+                if forming_changed {
+                    tracing::info!(target: "p077_acceptance", symbol = %moo::api::helpers::format_symbol(&security), session = %key.requested_trading_date, forming_minute = ?snapshot.forming_bar.as_ref().map(|bar| bar.minute_identity.clone()), completed_revision = snapshot.completed_revision, live_revision = snapshot.live_revision, "P077_DAEMON_FORMING");
+                }
             }
         }
     }

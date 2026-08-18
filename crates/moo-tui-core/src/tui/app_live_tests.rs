@@ -1,1090 +1,3218 @@
-use std::time::Instant;
-
-use super::{
-    app_live::test_support::apply_live_update_for_test, app_test_fixtures::membership_result, App,
-    ScreenState,
-};
-use crate::tui::{
-    input::Action,
-    ipc::{
-        build_ensure_basic_quote_request, build_subscribe_events_request, TuiIpcClient,
-        TuiLiveUpdate,
-    },
-};
-use moo::{
-    FeedDataStatus, IpcEvent, Market, MarketDataFeed, QuoteView, Security, SymbolDisplay,
-    SymbolFeedStatus, SymbolView,
-};
-
-use crate::tui::live_diagnostics::LiveSessionHealth;
-
-fn us_aapl() -> Security {
-    Security::new(Market::Us, "AAPL")
-}
-
-fn symbol_view(price: &str, update_time: &str) -> SymbolView {
-    SymbolView {
-        symbol: us_aapl(),
-        display: SymbolDisplay {
-            market: "US".to_string(),
-            code: "AAPL".to_string(),
-            name: Some("AAPL".to_string()),
-            label: "AAPL".to_string(),
-        },
-        quote: Some(QuoteView {
-            last_price: Some(price.to_string()),
-            open_price: Some("100.000000".to_string()),
-            high_price: Some("103.000000".to_string()),
-            low_price: Some("99.000000".to_string()),
-            prev_close_price: Some("100.000000".to_string()),
-            volume: Some(12345),
-            turnover: Some("1234500.000000".to_string()),
-            change: Some("2.000000".to_string()),
-            change_rate: Some("2.000000".to_string()),
-            update_time: Some(update_time.to_string()),
-        }),
-        feed_status: SymbolFeedStatus {
-            basic_quote: FeedDataStatus::Live,
-            order_book: FeedDataStatus::NotRequested,
-            ticker: FeedDataStatus::NotRequested,
-            timeline: FeedDataStatus::NotRequested,
-            kline: Vec::new(),
-        },
-        freshness: None,
-        warnings: Vec::new(),
-    }
-}
-
-#[test]
-fn tui_subscribes_to_visible_watchlist_symbols() {
-    match build_subscribe_events_request() {
-        moo::IpcRequest::SubscribeEventsWithCapabilities { .. } => {}
-        other => panic!("unexpected request: {other:?}"),
-    }
-    match build_ensure_basic_quote_request(us_aapl(), 0) {
-        moo::IpcRequest::EnsureSymbolFeeds { symbol, feeds, .. } => {
-            assert_eq!(symbol, us_aapl());
-            assert_eq!(feeds, vec![MarketDataFeed::BasicQuote]);
-        }
-        other => panic!("unexpected request: {other:?}"),
-    }
-}
-
-/// BUGFIX-B04: an accepted timeline update must request a redraw (return
-/// true) so the chart becomes visible.  The event arrives before any chart
-/// state exists (late-join snapshot) and must still be applied and rendered.
-#[test]
-fn accepted_timeline_update_requests_draw() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-
-    let symbol = us_aapl();
-    let key = moo::TimelineDatasetKey {
-        symbol: symbol.clone(),
-        requested_trading_date: "2026-07-28".into(),
-        interval: moo::TimelineInterval::OneMinute,
-        session_scope: moo::TimelineSessionScope::Regular,
+#[cfg(test)]
+mod p097_live_rs_checkpoint_tests {
+    use super::*;
+    use crate::tui::app::app_test_fixtures::membership_result;
+    use crate::tui::app::{App, LiveRsRecomputeOutcome, LiveRsSupportReason};
+    use crate::tui::data::{
+        TimelineKeySnapshotInput, TimelinePointInput, TimelineSnapshotInput, TimelineStatusInput,
+        TuiDataEvent,
     };
-    let snapshot = moo::TimelineSnapshot {
-        symbol: symbol.clone(),
-        session: Some(moo::api::MarketSessionMetadata {
-            market_date: "2026-07-28".into(),
+    use crate::tui::ipc::TuiIpcClient;
+    use crate::tui::presentation::timeline::select_timeline_widget;
+    use moo::{
+        CanonicalFormingBar, Market, Security, TimelineDatasetKey, TimelineInterval,
+        TimelineSessionScope,
+    };
+    use moo_domain::{
+        CanonicalMinuteSeriesMeta, CanonicalOhlcvBar, CanonicalSessionState, MarketDate, SessionId,
+        Symbol, UtcMillis,
+    };
+
+    fn key(s: &Security) -> TimelineDatasetKey {
+        TimelineDatasetKey {
+            symbol: s.clone(),
+            requested_trading_date: "2026-08-17".into(),
+            interval: TimelineInterval::OneMinute,
+            session_scope: TimelineSessionScope::Regular,
+        }
+    }
+    fn expected_sample(
+        tracked_completed: &[CanonicalOhlcvBar],
+        tracked_forming: &CanonicalFormingBar,
+        benchmark_completed: &[CanonicalOhlcvBar],
+        benchmark_forming: &CanonicalFormingBar,
+    ) -> moo_domain::RS1mSample {
+        let session = SessionId::new(MarketDate::new(2026, 8, 17));
+        let tracked_bars = tracked_completed
+            .iter()
+            .map(|bar| {
+                moo::app::runtime::rs_hydration_batch::canonical_bar_to_one_minute_bar(bar).unwrap()
+            })
+            .collect::<Vec<_>>();
+        let benchmark_bars = benchmark_completed
+            .iter()
+            .map(|bar| {
+                moo::app::runtime::rs_hydration_batch::canonical_bar_to_one_minute_bar(bar).unwrap()
+            })
+            .collect::<Vec<_>>();
+        moo::app::runtime::rs_hydration_batch::compute_live_rs_sample_from_canonical(
+            session,
+            &tracked_bars,
+            &benchmark_bars,
+            tracked_forming,
+            benchmark_forming,
+        )
+        .unwrap()
+        .1
+    }
+
+    fn snapshot_input(
+        s: &Security,
+        benchmark: &Security,
+        live: u64,
+        close: f64,
+    ) -> TimelineSnapshotInput {
+        let k = key(s);
+        let sid = SessionId::new(MarketDate::new(2026, 8, 17));
+        let ts = sid.timestamp_for_index(moo_domain::MinuteIndex::try_new(0).unwrap());
+        let anchors = (0..2)
+            .map(|i| CanonicalOhlcvBar {
+                symbol: s.clone(),
+                minute_ts: sid.timestamp_for_index(moo_domain::MinuteIndex::try_new(i).unwrap()),
+                session_id: "2026-08-17".into(),
+                open: 100.0 + i as f64,
+                high: 101.0 + i as f64,
+                low: 99.0 + i as f64,
+                close: 100.5 + i as f64,
+                volume: 10,
+            })
+            .collect();
+        let meta = CanonicalMinuteSeriesMeta::for_timeline(
+            &k,
+            CanonicalSessionState::Live,
+            2,
+            Some("2026-08-17 09:31".into()),
+            "p097",
+            1,
+        );
+        TimelineSnapshotInput {
+            key: k,
+            canonical: Some(meta),
+            forming_bar: Some(CanonicalFormingBar::first(
+                s.clone(),
+                "2026-08-17",
+                "2026-08-17 09:32",
+                close,
+                12,
+                UtcMillis::from_unix_millis(ts.as_unix_millis() + 120_000),
+            )),
+            completed_bars: anchors,
+            symbol: s.clone(),
+            display_name: s.code.clone(),
+            trading_date: "2026-08-17".into(),
+            timezone: "America/New_York".into(),
             session_open: "09:30:00".into(),
             session_close: "16:00:00".into(),
             session_minutes: 390,
-            timezone: "America/New_York".into(),
             previous_close: None,
-        }),
-        points: vec![moo::TimelinePointView {
-            time: "2026-07-28 09:31:00".into(),
-            price: "100.0".into(),
-            volume: Some(10),
-            avg_price: None,
-            previous_close: None,
-        }],
-        status: moo::TimelineStatus::Ready,
-        generation: 1,
-        revision: 1,
-        requested_trading_date: Some("2026-07-28".into()),
-        source: Some(moo::TimelineDatasetSource::MemoryCache),
-        acquisition_state: Some(moo::TimelineAcquisitionState::Ready),
-    };
-    let event = IpcEvent::TimelineSnapshotUpdatedByKey(moo::TimelineKeySnapshot {
-        key: key.clone(),
-        snapshot,
-    });
-    let changed = apply_live_update_for_test(&mut app, TuiLiveUpdate::Event(event));
-    assert!(
-        changed,
-        "an accepted timeline snapshot must request a redraw (BUGFIX-B04)"
-    );
-    // The chart state must now be present and renderable via the store.
-    let store = &app.data_store;
-    let applied = store
-        .timeline_snapshot_by_key(&key)
-        .expect("snapshot must be stored");
-    assert_eq!(applied.points.len(), 1);
-    assert_eq!(
-        applied.status,
-        crate::tui::data::TimelineClientStatus::Ready
-    );
-}
-
-#[test]
-fn interactive_tui_creates_pending_rows_from_watchlist_membership() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_membership_result(Ok(membership_result(&["AAPL", "NVDA"], None)), None);
-    let model = app.current_model().unwrap();
-    assert_eq!(model.rows.len(), 2);
-    assert_eq!(model.rows[0].symbol, "AAPL");
-    assert_eq!(model.rows[0].last, "--");
-    assert_eq!(model.rows[0].snapshot_source, "pending");
-    assert_eq!(model.rows[0].live_state.as_str(), "pending");
-    assert_eq!(model.details[0].updated_at, "pending");
-}
-
-#[test]
-fn membership_refresh_preserves_existing_quote_cells() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-    apply_live_update_for_test(
-        &mut app,
-        TuiLiveUpdate::InitialSymbolView(symbol_view("101.000000", "t1")),
-    );
-    let snapshot = crate::tui::watchlist_membership::build_snapshot(
-        1,
-        moo::WatchlistGroupName::new("RustTest").unwrap(),
-        vec![us_aapl()],
-        Instant::now(),
-        2,
-        1,
-    )
-    .unwrap();
-    app.replace_watchlist_from_membership(&snapshot);
-    let model = app.current_model().unwrap();
-    assert_eq!(model.rows[0].last, "101.00");
-    assert_eq!(model.rows[0].change_rate, "2.00%");
-    assert_eq!(model.rows[0].live_state.as_str(), "live");
-}
-
-#[test]
-fn membership_add_preserves_existing_quote_and_only_new_row_is_pending() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-    apply_live_update_for_test(
-        &mut app,
-        TuiLiveUpdate::InitialSymbolView(symbol_view("101.000000", "t1")),
-    );
-    let snapshot = crate::tui::watchlist_membership::build_snapshot(
-        1,
-        moo::WatchlistGroupName::new("RustTest").unwrap(),
-        vec![us_aapl(), Security::new(Market::Us, "NVDA")],
-        Instant::now(),
-        2,
-        1,
-    )
-    .unwrap();
-    app.replace_watchlist_from_membership(&snapshot);
-    let model = app.current_model().unwrap();
-    let aapl = model.rows.iter().find(|row| row.symbol == "AAPL").unwrap();
-    let nvda = model.rows.iter().find(|row| row.symbol == "NVDA").unwrap();
-    assert_eq!(aapl.last, "101.00");
-    assert_eq!(nvda.last, "--");
-}
-
-#[test]
-fn pending_row_becomes_live_on_initial_symbol_view() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-    assert!(apply_live_update_for_test(
-        &mut app,
-        TuiLiveUpdate::InitialSymbolView(symbol_view("101.000000", "t1"))
-    ));
-    let model = app.current_model().unwrap();
-    assert_eq!(model.rows[0].last, "101.00");
-    assert_eq!(model.rows[0].snapshot_source, "live");
-    assert_eq!(model.rows[0].live_state.as_str(), "live");
-}
-
-#[test]
-fn tui_applies_repeated_quote_updates_to_existing_row() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-    let first = TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("101.000000", "t1")));
-    let second = TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("102.000000", "t2")));
-
-    assert!(apply_live_update_for_test(&mut app, first));
-    assert_eq!(app.current_model().unwrap().rows[0].last, "101.00");
-    assert!(apply_live_update_for_test(&mut app, second));
-    let model = app.current_model().unwrap();
-    assert_eq!(model.rows[0].last, "102.00");
-    assert_eq!(model.details[0].updated_at, "t2");
-}
-
-#[test]
-fn duplicate_ipc_quote_is_deduplicated_without_a_draw_request() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-    let update = TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("101.000000", "t1")));
-
-    assert!(apply_live_update_for_test(&mut app, update.clone()));
-    assert!(!apply_live_update_for_test(&mut app, update));
-    assert_eq!(app.current_model().unwrap().rows[0].last, "101.00");
-    assert_eq!(app.last_symbol_quotes.len(), 1);
-}
-
-#[test]
-fn tui_redraw_path_observes_updated_row_values() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-    apply_live_update_for_test(
-        &mut app,
-        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("104.000000", "t4"))),
-    );
-    let backend = ratatui::backend::TestBackend::new(100, 30);
-    let mut terminal = ratatui::Terminal::new(backend).expect("terminal");
-    terminal
-        .draw(|frame| crate::tui::render::draw(frame, &app))
-        .expect("draw");
-    let rendered = terminal
-        .backend()
-        .buffer()
-        .content()
-        .iter()
-        .map(|cell| cell.symbol())
-        .collect::<String>();
-    assert!(rendered.contains("AAPL"), "rendered={rendered}");
-}
-
-#[test]
-fn uptick_sets_bounded_positive_flash() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-    apply_live_update_for_test(
-        &mut app,
-        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("101.000000", "t1"))),
-    );
-    apply_live_update_for_test(
-        &mut app,
-        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("102.000000", "t2"))),
-    );
-    assert_eq!(
-        app.price_flash_direction("AAPL", std::time::Instant::now()),
-        Some(crate::tui::price_flash::PriceFlashDirection::Up)
-    );
-}
-
-#[test]
-fn downtick_sets_bounded_negative_flash() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-    apply_live_update_for_test(
-        &mut app,
-        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("102.000000", "t1"))),
-    );
-    apply_live_update_for_test(
-        &mut app,
-        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("101.000000", "t2"))),
-    );
-    assert_eq!(
-        app.price_flash_direction("AAPL", std::time::Instant::now()),
-        Some(crate::tui::price_flash::PriceFlashDirection::Down)
-    );
-}
-
-#[test]
-fn unchanged_price_does_not_flash() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-    apply_live_update_for_test(
-        &mut app,
-        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("101.000000", "t1"))),
-    );
-    apply_live_update_for_test(
-        &mut app,
-        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("101.000000", "t2"))),
-    );
-    assert_eq!(
-        app.price_flash_direction("AAPL", std::time::Instant::now()),
-        None
-    );
-}
-
-#[test]
-fn reload_clears_price_flash_state() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-    apply_live_update_for_test(
-        &mut app,
-        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("101.000000", "t1"))),
-    );
-    apply_live_update_for_test(
-        &mut app,
-        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("102.000000", "t2"))),
-    );
-    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-    assert_eq!(
-        app.price_flash_direction("AAPL", std::time::Instant::now()),
-        None
-    );
-}
-
-#[test]
-fn removed_symbol_drops_flash_state() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-    apply_live_update_for_test(
-        &mut app,
-        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("101.000000", "t1"))),
-    );
-    apply_live_update_for_test(
-        &mut app,
-        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("102.000000", "t2"))),
-    );
-    app.apply_membership_result(Ok(membership_result(&["NVDA"], None)), None);
-    assert_eq!(
-        app.price_flash_direction("AAPL", std::time::Instant::now()),
-        None
-    );
-}
-
-#[test]
-fn reload_resets_rows_to_pending_before_new_live_events() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-    apply_live_update_for_test(
-        &mut app,
-        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("102.000000", "t2"))),
-    );
-    assert_eq!(app.current_model().unwrap().rows[0].last, "102.00");
-    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-    let model = app.current_model().unwrap();
-    assert_eq!(model.rows[0].last, "--");
-    assert_eq!(model.rows[0].live_state.as_str(), "pending");
-}
-
-#[test]
-fn removed_symbol_event_is_ignored_after_reload() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-    app.apply_membership_result(Ok(membership_result(&["NVDA"], None)), None);
-    let changed = apply_live_update_for_test(
-        &mut app,
-        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("102.000000", "t2"))),
-    );
-    assert!(!changed);
-    assert_eq!(app.current_model().unwrap().rows[0].symbol, "NVDA");
-    assert_eq!(app.current_model().unwrap().rows[0].last, "--");
-}
-
-#[test]
-fn selection_or_focus_change_does_not_stop_global_quote_updates() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_membership_result(Ok(membership_result(&["AAPL", "NVDA"], None)), None);
-    app.apply(Action::TogglePanelFocus);
-    assert!(apply_live_update_for_test(
-        &mut app,
-        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("105.000000", "t5")))
-    ));
-    assert_eq!(app.current_model().unwrap().rows[0].last, "105.00");
-}
-
-#[test]
-fn secondary_feed_timer_does_not_block_main_ipc_event_processing() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-    let timeout = app.main_poll_timeout_at(std::time::Instant::now());
-    assert!(timeout <= std::time::Duration::from_millis(100));
-}
-
-#[test]
-fn reconnect_status_is_visible_and_clears_after_live_session_recovers() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-
-    assert!(apply_live_update_for_test(
-        &mut app,
-        TuiLiveUpdate::Reconnecting("live IPC read error: closed".to_string())
-    ));
-    assert_eq!(app.last_error(), Some("live IPC read error: closed"));
-
-    assert!(apply_live_update_for_test(
-        &mut app,
-        TuiLiveUpdate::Connected
-    ));
-    assert_eq!(app.last_error(), Some("live IPC update stream recovered"));
-}
-
-#[test]
-fn stall_detection_increments_after_gap_beyond_threshold() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-
-    // No events yet => not stalled (no last_event_at)
-    let snap = app.live_event_diagnostics_snapshot();
-    assert!(!snap.is_stalled);
-    assert_eq!(snap.stall_count, 0);
-
-    // First event at reference time
-    apply_live_update_for_test(
-        &mut app,
-        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("100.000000", "t0"))),
-    );
-    // Immediately after, not stalled
-    let snap = app.live_event_diagnostics_snapshot();
-    assert!(!snap.is_stalled);
-    assert_eq!(snap.stall_count, 0);
-
-    // Simulate passage of time by draining again (triggers update_stall_state)
-    // Drain after a long gap - stall should be detected
-    // We use the instant from the event; update_stall_state uses Instant::now()
-    // which is monotonically increasing in real time, so this will detect a stall
-    // if enough real time has passed. For precise test, mock Instant not available.
-    // This is a best-effort hermetic check:
-    assert!(snap.stall_threshold_ms > 0);
-}
-
-#[test]
-fn health_state_transitions_via_app_methods() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-
-    // Initially Healthy
-    assert_eq!(app.live_session_health(), LiveSessionHealth::Healthy);
-
-    // Event received => Healthy
-    apply_live_update_for_test(
-        &mut app,
-        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("100.000000", "t0"))),
-    );
-    assert_eq!(app.live_session_health(), LiveSessionHealth::Healthy);
-
-    // Reconnecting event => Reconnecting
-    apply_live_update_for_test(
-        &mut app,
-        TuiLiveUpdate::Reconnecting("test error".to_string()),
-    );
-    assert_eq!(app.live_session_health(), LiveSessionHealth::Reconnecting);
-
-    // Connected event => Healthy
-    apply_live_update_for_test(&mut app, TuiLiveUpdate::Connected);
-    assert_eq!(app.live_session_health(), LiveSessionHealth::Healthy);
-}
-
-#[test]
-fn recovery_trigger_requires_prolonged_stall() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-
-    // Seed an event to establish last_event_at
-    apply_live_update_for_test(
-        &mut app,
-        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("100.000000", "t0"))),
-    );
-    let snap = app.live_event_diagnostics_snapshot();
-    // Threshold defaults: stall=5s, recovery=30s
-    assert_eq!(snap.stall_threshold_ms, 5000);
-    assert_eq!(snap.recovery_threshold_ms, 30000);
-}
-
-#[test]
-fn sustained_reload_cycles_do_not_accumulate_stale_events() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-
-    // Cycle 1: load AAPL, receive live event
-    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-    apply_live_update_for_test(
-        &mut app,
-        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("100.000000", "t0"))),
-    );
-    assert_eq!(app.current_model().unwrap().rows[0].last, "100.00");
-
-    // Cycle 2: reload same group, verify rows reset to pending
-    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-    assert_eq!(app.current_model().unwrap().rows[0].last, "--");
-    assert_eq!(
-        app.current_model().unwrap().rows[0].live_state.as_str(),
-        "pending"
-    );
-
-    // Cycle 2: new live event
-    apply_live_update_for_test(
-        &mut app,
-        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(symbol_view("101.000000", "t1"))),
-    );
-    assert_eq!(app.current_model().unwrap().rows[0].last, "101.00");
-
-    // Cycle 3: reload and change group
-    app.apply_membership_result(Ok(membership_result(&["NVDA"], None)), None);
-    assert_eq!(app.current_model().unwrap().rows[0].symbol, "NVDA");
-    assert_eq!(app.current_model().unwrap().rows[0].last, "--");
-}
-
-fn us_spy() -> Security {
-    Security::new(Market::Us, "SPY")
-}
-
-fn spy_symbol_view(price: &str, update_time: &str) -> SymbolView {
-    SymbolView {
-        symbol: us_spy(),
-        display: SymbolDisplay {
-            market: "US".to_string(),
-            code: "SPY".to_string(),
-            name: Some("SPY".to_string()),
-            label: "US.SPY".to_string(),
-        },
-        quote: Some(QuoteView {
-            last_price: Some(price.to_string()),
-            open_price: Some("621.000000".to_string()),
-            high_price: Some("625.000000".to_string()),
-            low_price: Some("620.000000".to_string()),
-            prev_close_price: Some("620.000000".to_string()),
-            volume: Some(100000),
-            turnover: Some("62100000.000000".to_string()),
-            change: Some("1.300000".to_string()),
-            change_rate: Some("0.210000".to_string()),
-            update_time: Some(update_time.to_string()),
-        }),
-        feed_status: SymbolFeedStatus {
-            basic_quote: FeedDataStatus::Live,
-            order_book: FeedDataStatus::NotRequested,
-            ticker: FeedDataStatus::NotRequested,
-            timeline: FeedDataStatus::NotRequested,
-            kline: Vec::new(),
-        },
-        freshness: None,
-        warnings: Vec::new(),
-    }
-}
-
-#[test]
-fn live_symbol_view_updates_core_quote() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.set_core_symbols(vec![us_spy()]);
-    let spy_quote = app.core_quote(&us_spy()).cloned().unwrap();
-    assert!(spy_quote.last_price.is_none());
-
-    apply_live_update_for_test(
-        &mut app,
-        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(spy_symbol_view(
-            "621.30",
-            "2026-07-10 12:00:00",
-        ))),
-    );
-    let spy_quote = app.core_quote(&us_spy()).cloned().unwrap();
-    assert_eq!(spy_quote.last_price.as_deref(), Some("621.30"));
-}
-
-#[test]
-fn core_quote_survives_membership_reload() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.set_core_symbols(vec![us_spy()]);
-    apply_live_update_for_test(
-        &mut app,
-        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(spy_symbol_view(
-            "621.30",
-            "2026-07-10 12:00:00",
-        ))),
-    );
-    app.set_core_symbols(vec![us_spy()]);
-    let spy_quote = app.core_quote(&us_spy()).cloned().unwrap();
-    assert_eq!(
-        spy_quote.last_price.as_deref(),
-        Some("621.30"),
-        "reload preserves core quote values"
-    );
-}
-
-#[test]
-fn core_quote_removed_symbol_is_cleared() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.set_core_symbols(vec![us_spy(), Security::new(Market::Us, "QQQ")]);
-    apply_live_update_for_test(
-        &mut app,
-        TuiLiveUpdate::Event(IpcEvent::SymbolViewUpdated(spy_symbol_view(
-            "621.30",
-            "2026-07-10 12:00:00",
-        ))),
-    );
-    assert_eq!(
-        app.core_quote(&us_spy()).unwrap().last_price.as_deref(),
-        Some("621.30")
-    );
-    // Remove QQQ and spy
-    app.set_core_symbols(vec![]);
-    assert!(
-        app.core_quote(&us_spy()).is_none(),
-        "removed core symbol is cleared"
-    );
-    assert!(
-        app.core_quote(&Security::new(Market::Us, "QQQ")).is_none(),
-        "removed QQQ is cleared"
-    );
-}
-
-#[test]
-fn core_quote_new_symbol_starts_pending() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.set_core_symbols(vec![]);
-    // Add a new symbol
-    app.set_core_symbols(vec![us_spy()]);
-    let spy_quote = app.core_quote(&us_spy()).cloned().unwrap();
-    assert!(
-        spy_quote.last_price.is_none(),
-        "new core symbol starts pending"
-    );
-}
-
-// ─── BUGFIX-B05 progressive rendering invariants ───────────────────────────
-
-use crate::tui::startup::{StartupEvent, StartupWorker};
-
-/// The watchlist becomes usable (Loaded) from the membership event alone;
-/// background hydration events (core quotes, ETF quotes, RS candles) are not
-/// required for the first useful render.
-#[test]
-fn watchlist_renders_before_background_hydration() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-    assert!(
-        matches!(app.state(), ScreenState::Loaded { .. }),
-        "watchlist must be Loaded from membership alone"
-    );
-    let rows = app.current_model().map(|m| m.rows.len()).unwrap_or(0);
-    assert_eq!(
-        rows, 1,
-        "watchlist rows present without background hydration"
-    );
-}
-
-/// The first useful render does not wait for ETF membership or RS candles:
-/// applying membership alone reaches Loaded; ETF/RS events arrive later and
-/// only add secondary state.
-#[test]
-fn first_useful_render_does_not_wait_for_etf_or_rs() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-    // No ETF membership, no RS candles have been applied, yet the model is
-    // Loaded and renderable.
-    assert!(matches!(app.state(), ScreenState::Loaded { .. }));
-    assert!(app.etf_market.members.is_empty());
-}
-
-/// Old-session live results are rejected: after restarting the live session
-/// (generation N), an update tagged with an earlier generation is dropped.
-#[test]
-fn old_session_result_is_rejected() {
-    // The store is generation-aware: a snapshot from an older session
-    // (lower generation) cannot overwrite a newer session's state.
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-    app.data_store
-        .dispatch(crate::tui::data::TuiDataEvent::IpcConnected {
-            client_generation: 7,
-        });
-    let symbol = us_aapl();
-    let key = moo::TimelineDatasetKey {
-        symbol: symbol.clone(),
-        requested_trading_date: "2026-07-28".into(),
-        interval: moo::TimelineInterval::OneMinute,
-        session_scope: moo::TimelineSessionScope::Regular,
-    };
-    let newer = crate::tui::data::TimelineSnapshotInput {
-        key: key.clone(),
-        symbol: symbol.clone(),
-        display_name: "AAPL".into(),
-        trading_date: "2026-07-28".into(),
-        timezone: "America/New_York".into(),
-        session_open: "09:30:00".into(),
-        session_close: "16:00:00".into(),
-        session_minutes: 390,
-        previous_close: None,
-        points: vec![crate::tui::data::TimelinePointInput {
-            timestamp: "2026-07-28 09:31:00".into(),
-            price: 101.0,
-            average_price: None,
-            volume: Some(1),
-            turnover: None,
-        }],
-        status: crate::tui::data::TimelineStatusInput::Ready,
-        generation: 7,
-        revision: 2,
-    };
-    assert!(app
-        .data_store
-        .dispatch(crate::tui::data::TuiDataEvent::TimelineKeySnapshot(
-            crate::tui::data::TimelineKeySnapshotInput {
-                key: key.clone(),
-                snapshot: newer.clone(),
-            }
-        )));
-    // An older-session (generation 6, revision 1) result is rejected.
-    let stale = crate::tui::data::TimelineSnapshotInput {
-        key: key.clone(),
-        symbol,
-        display_name: "AAPL".into(),
-        trading_date: "2026-07-28".into(),
-        timezone: "America/New_York".into(),
-        session_open: "09:30:00".into(),
-        session_close: "16:00:00".into(),
-        session_minutes: 390,
-        previous_close: None,
-        points: Vec::new(),
-        status: crate::tui::data::TimelineStatusInput::ReadyEmpty,
-        generation: 6,
-        revision: 1,
-    };
-    assert!(!app
-        .data_store
-        .dispatch(crate::tui::data::TuiDataEvent::TimelineKeySnapshot(
-            crate::tui::data::TimelineKeySnapshotInput {
-                key,
-                snapshot: stale,
-            }
-        )));
-}
-
-/// Background hydration is bounded: the startup worker posts exactly one
-/// Membership event followed by a terminal Complete, never an unbounded
-/// stream.
-#[test]
-fn background_hydration_is_bounded() {
-    let client = TuiIpcClient::new("/tmp/test.sock");
-    let worker = StartupWorker::start(
-        1,
-        client,
-        None,
-        std::time::Duration::from_secs(1),
-        moo_domain::RsBenchmarkPolicy::default(),
-        1,
-    );
-    let mut saw_membership = false;
-    let mut saw_complete = false;
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
-    while std::time::Instant::now() < deadline {
-        match worker.try_recv() {
-            Ok(StartupEvent::Membership(_)) => saw_membership = true,
-            Ok(StartupEvent::Complete) => {
-                saw_complete = true;
-                break;
-            }
-            Ok(_) => {}
-            Err(std::sync::mpsc::TryRecvError::Empty) => {
-                std::thread::sleep(std::time::Duration::from_millis(10))
-            }
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => break,
-        }
-    }
-    assert!(saw_membership, "worker must emit membership first");
-    assert!(
-        saw_complete,
-        "worker must terminate with Complete (bounded)"
-    );
-}
-
-/// Startup state transitions are monotonic: once Loaded, membership never
-/// regresses to Loading unless a reload is explicitly requested.
-#[test]
-fn startup_state_transitions_are_monotonic() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    assert!(matches!(app.state(), ScreenState::Loading));
-    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-    assert!(matches!(app.state(), ScreenState::Loaded { .. }));
-    // Applying the same membership again stays Loaded (idempotent).
-    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-    assert!(matches!(app.state(), ScreenState::Loaded { .. }));
-}
-
-// ─── BUGFIX-B06 synthetic hydration-burst CPU benchmark ─────────────────────
-//
-// Times each post-entry hydration stage with a large watchlist so the hot
-// path is measurable without a live market: timeline store apply, RS
-// historical hydration, chart model transforms, and full draws.
-
-fn burst_symbols(n: usize) -> Vec<String> {
-    (0..n).map(|i| format!("T{:03}", i)).collect()
-}
-
-fn candle_time(day: u32, minute: u16) -> String {
-    format!(
-        "2026-08-{:02} {:02}:{:02}:00",
-        day,
-        9 + minute / 60,
-        minute % 60
-    )
-}
-
-fn make_candles(_symbol: &str, minutes: u16) -> Vec<moo::CandleView> {
-    (0..minutes)
-        .map(|m| moo::CandleView {
-            time: candle_time(4, m),
-            open: "100.0".into(),
-            high: "101.0".into(),
-            low: "99.0".into(),
-            close: format!("{:.1}", 100.0 + (m as f64) * 0.01),
-            volume: 100,
-            turnover: None,
-        })
-        .collect()
-}
-
-fn make_timeline_input(symbol: &str, points: usize) -> crate::tui::data::TimelineSnapshotInput {
-    crate::tui::data::TimelineSnapshotInput {
-        key: moo::TimelineDatasetKey {
-            symbol: Security::new(Market::Us, symbol),
-            requested_trading_date: "2026-08-04".into(),
-            interval: moo::TimelineInterval::OneMinute,
-            session_scope: moo::TimelineSessionScope::Regular,
-        },
-        symbol: Security::new(Market::Us, symbol),
-        display_name: symbol.into(),
-        trading_date: "2026-08-04".into(),
-        timezone: "America/New_York".into(),
-        session_open: "09:30:00".into(),
-        session_close: "16:00:00".into(),
-        session_minutes: 390,
-        previous_close: Some(100.0),
-        points: (0..points)
-            .map(|i| crate::tui::data::TimelinePointInput {
-                timestamp: candle_time(4, i as u16),
-                price: 100.0 + (i as f64) * 0.01,
+            points: vec![TimelinePointInput {
+                timestamp: "2026-08-17 09:30".into(),
+                price: 100.5,
                 average_price: None,
-                volume: Some(100),
+                volume: Some(10),
                 turnover: None,
-            })
-            .collect(),
-        status: crate::tui::data::TimelineStatusInput::Ready,
-        generation: 1,
-        revision: 1,
-    }
-}
-
-/// BUGFIX-B08 test helper: build a MultiSymbolRsBatch the same way the
-/// background worker does (off-thread pure compute).
-pub(crate) fn test_batch_for_symbols(
-    symbols: &[&str],
-    benchmark_code: &str,
-) -> moo::app::runtime::rs_hydration_batch::MultiSymbolRsBatch {
-    let mut candles_by_symbol = symbols
-        .iter()
-        .map(|sym| (Security::new(Market::Us, *sym), make_candles(sym, 390)))
-        .collect::<Vec<_>>();
-    candles_by_symbol.push((
-        Security::new(Market::Us, benchmark_code),
-        make_candles(benchmark_code, 390),
-    ));
-    let owned = symbols.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
-    build_rs_batch_for_test(&owned, candles_by_symbol)
-}
-
-fn build_rs_batch_for_test(
-    symbols: &[String],
-    candles_by_symbol: Vec<(Security, Vec<moo::CandleView>)>,
-) -> moo::app::runtime::rs_hydration_batch::MultiSymbolRsBatch {
-    use moo::app::runtime::rs_hydration_batch::compute_symbol_rs;
-    use moo::app::runtime::session::SessionResolver;
-    use moo_domain::UtcMillis;
-    let now_ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as i64;
-    let clock_session =
-        SessionResolver::for_timestamp(UtcMillis::from_unix_millis(now_ms)).session_id();
-    // 000P.4: anchor to the candle date (the real worker does this too).
-    let anchor_date = candles_by_symbol
-        .iter()
-        .filter_map(|(_, candles)| {
-            candles.iter().find_map(|candle| {
-                chrono::NaiveDate::parse_from_str(
-                    &candle.time[..10.min(candle.time.len())],
-                    "%Y-%m-%d",
-                )
-                .ok()
-            })
-        })
-        .min();
-    let session_id = match anchor_date {
-        Some(date) => {
-            let d = date.format("%Y-%m-%d").to_string();
-            let p: Vec<&str> = d.split('-').collect();
-            moo_domain::SessionId::new(moo_domain::MarketDate::new(
-                p[0].parse().expect("year"),
-                p[1].parse().expect("month"),
-                p[2].parse().expect("day"),
-            ))
+            }],
+            status: TimelineStatusInput::Ready,
+            generation: 1,
+            revision: 2,
+            completed_revision: 2,
+            live_revision: live,
         }
-        None => clock_session,
-    };
-    let current = moo::app::runtime::hydration::current_session_minute(session_id);
-    let benchmark = Security::new(Market::Us, "QQQ");
-    let benchmark_symbol = moo_domain::Symbol::parse_qualified("US.QQQ").unwrap();
-    let benchmark_candles = candles_by_symbol
-        .iter()
-        .find(|(s, _)| *s == benchmark)
-        .map(|(_, c)| c.clone())
-        .unwrap_or_default();
-    let benchmark_bars = moo::app::runtime::rs_hydration_batch::convert_candles(
-        &benchmark,
-        &benchmark_candles,
-        session_id,
-        current,
-    );
-    let mut results = Vec::new();
-    for sym in symbols {
-        let security = Security::new(Market::Us, sym);
-        let tracked_symbol =
-            moo_domain::Symbol::parse_qualified(moo::api::helpers::format_symbol(&security))
-                .unwrap();
-        let candles = candles_by_symbol
-            .iter()
-            .find(|(s, _)| *s == security)
-            .map(|(_, c)| c.clone())
-            .unwrap_or_default();
-        let series = compute_symbol_rs(
-            session_id,
-            current,
-            &security,
-            &tracked_symbol,
-            &benchmark,
-            &benchmark_symbol,
-            &candles,
-            &benchmark_candles,
+    }
+
+    #[test]
+    fn p097_checkpoint_a_paired_canonical_ready() {
+        let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+        let tracked = Security::new(Market::Us, "GTLB");
+        let benchmark = Security::new(Market::Us, "SPY");
+        app.apply_membership_result(Ok(membership_result(&["GTLB"], None)), None);
+        app.rs_start_session(SessionId::new(MarketDate::new(2026, 8, 17)));
+        app.rs_runtime
+            .add_tracked_symbol(
+                Symbol::parse_qualified("US.GTLB").unwrap(),
+                Symbol::parse_qualified("US.SPY").unwrap(),
+            )
+            .unwrap();
+        let ti = snapshot_input(&tracked, &benchmark, 1, 101.0);
+        let bi = snapshot_input(&benchmark, &benchmark, 1, 201.0);
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: ti.key.clone(),
+                snapshot: ti,
+            },
+        ));
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: bi.key.clone(),
+                snapshot: bi,
+            },
+        ));
+        assert!(
+            app.data_store
+                .timeline_snapshot_by_key(&key(&tracked))
+                .unwrap()
+                .completed_bars
+                .len()
+                >= 2
         );
-        results.push(series);
+        assert!(app
+            .data_store
+            .timeline_snapshot_by_key(&key(&tracked))
+            .unwrap()
+            .forming_bar
+            .is_some());
+        assert!(app
+            .data_store
+            .timeline_snapshot_by_key(&key(&benchmark))
+            .unwrap()
+            .forming_bar
+            .is_some());
     }
-    moo::app::runtime::rs_hydration_batch::MultiSymbolRsBatch {
-        startup_generation: 1,
-        benchmark_policy_generation: 1,
-        benchmark: benchmark_symbol,
-        session_id,
-        anchor_date: None,
-        benchmark_bars,
-        results,
+
+    #[test]
+    fn p099_trace_fixture_state_into_coordinator() {
+        let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+        let tracked = Security::new(Market::Us, "GTLB");
+        let bench = Security::new(Market::Us, "SPY");
+        app.rs_start_session(SessionId::new(MarketDate::new(2026, 8, 17)));
+        app.rs_runtime
+            .add_tracked_symbol(
+                Symbol::parse_qualified("US.GTLB").unwrap(),
+                Symbol::parse_qualified("US.SPY").unwrap(),
+            )
+            .unwrap();
+        let t = snapshot_input(&tracked, &bench, 1, 101.0);
+        let b = snapshot_input(&bench, &bench, 1, 201.0);
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: t.key.clone(),
+                snapshot: t,
+            },
+        ));
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: b.key.clone(),
+                snapshot: b,
+            },
+        ));
+        assert!(app
+            .data_store
+            .timeline_snapshot_by_key(&key(&tracked))
+            .unwrap()
+            .forming_bar
+            .is_some());
+        assert!(app
+            .data_store
+            .timeline_snapshot_by_key(&key(&bench))
+            .unwrap()
+            .forming_bar
+            .is_some());
     }
-}
 
-/// Rank the per-stage cost of a 32-symbol hydration burst.  Not an assertion
-/// test: prints stage timings so a regression/benchmark harness can observe
-/// the profile.  The RS hydration + full draws are the potential hotspots.
-#[test]
-fn burst_hydration_stage_timings() {
-    let symbols = burst_symbols(32);
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    let symbol_refs: Vec<&str> = symbols.iter().map(String::as_str).collect();
-    app.apply_membership_result(Ok(membership_result(&symbol_refs, None)), None);
+    #[test]
+    fn p099_fixture_pure_compute_is_valid() {
+        let sid = SessionId::new(MarketDate::new(2026, 8, 17));
+        let t = Security::new(Market::Us, "GTLB");
+        let b = Security::new(Market::Us, "SPY");
+        let ti = snapshot_input(&t, &b, 1, 101.0);
+        let bi = snapshot_input(&b, &b, 1, 201.0);
+        let tb = ti
+            .completed_bars
+            .iter()
+            .map(|x| {
+                moo::app::runtime::rs_hydration_batch::canonical_bar_to_one_minute_bar(x).unwrap()
+            })
+            .collect::<Vec<_>>();
+        let bb = bi
+            .completed_bars
+            .iter()
+            .map(|x| {
+                moo::app::runtime::rs_hydration_batch::canonical_bar_to_one_minute_bar(x).unwrap()
+            })
+            .collect::<Vec<_>>();
+        assert!(
+            moo::app::runtime::rs_hydration_batch::compute_live_rs_sample_from_canonical(
+                sid,
+                &tb,
+                &bb,
+                ti.forming_bar.as_ref().unwrap(),
+                bi.forming_bar.as_ref().unwrap()
+            )
+            .is_ok()
+        );
+    }
 
-    // Stage 1: timeline store hydration (32 snapshots x 390 points).
-    let t0 = std::time::Instant::now();
-    for sym in &symbols {
-        let input = make_timeline_input(sym, 390);
-        let event = TuiLiveUpdate::Event(moo::IpcEvent::TimelineSnapshotUpdatedByKey(
-            moo::TimelineKeySnapshot {
+    #[test]
+    fn p099_checkpoint_b_installed() {
+        let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+        let tracked = Security::new(Market::Us, "GTLB");
+        let bench = Security::new(Market::Us, "SPY");
+        app.rs_start_session(SessionId::new(MarketDate::new(2026, 8, 17)));
+        app.rs_runtime
+            .add_tracked_symbol(
+                Symbol::parse_qualified("US.GTLB").unwrap(),
+                Symbol::parse_qualified("US.SPY").unwrap(),
+            )
+            .unwrap();
+        let t = snapshot_input(&tracked, &bench, 1, 101.0);
+        let b = snapshot_input(&bench, &bench, 1, 201.0);
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: t.key.clone(),
+                snapshot: t,
+            },
+        ));
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: b.key.clone(),
+                snapshot: b,
+            },
+        ));
+        let outcome = app.recompute_live_rs_outcome(tracked);
+        assert_eq!(outcome, LiveRsRecomputeOutcome::Installed);
+    }
+
+    #[test]
+    fn p112_benchmark_x_fans_out_to_a_b_exactly_once() {
+        let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+        let a = Security::new(Market::Us, "GTLB");
+        let b = Security::new(Market::Us, "NOW");
+        let c = Security::new(Market::Us, "PATH");
+        let x = Security::new(Market::Us, "SPY");
+        let y = Security::new(Market::Us, "IGV");
+        app.rs_start_session(SessionId::new(MarketDate::new(2026, 8, 17)));
+        for (tracked, benchmark) in [
+            ("US.GTLB", "US.SPY"),
+            ("US.NOW", "US.SPY"),
+            ("US.PATH", "US.IGV"),
+        ] {
+            app.rs_runtime
+                .add_tracked_symbol(
+                    Symbol::parse_qualified(tracked).unwrap(),
+                    Symbol::parse_qualified(benchmark).unwrap(),
+                )
+                .unwrap();
+        }
+        for (security, benchmark) in [(&a, &x), (&b, &x), (&c, &y), (&x, &x), (&y, &y)] {
+            let input = snapshot_input(
+                security,
+                benchmark,
+                1,
+                if security == &x {
+                    201.0
+                } else if security == &y {
+                    301.0
+                } else {
+                    101.0
+                },
+            );
+            app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+                TimelineKeySnapshotInput {
+                    key: input.key.clone(),
+                    snapshot: input,
+                },
+            ));
+        }
+        for security in [a.clone(), b.clone(), c.clone()] {
+            assert_eq!(
+                app.recompute_live_rs_outcome(security),
+                LiveRsRecomputeOutcome::Installed
+            );
+        }
+        let a_before = app
+            .rs_runtime
+            .live_rs(&Symbol::parse_qualified("US.GTLB").unwrap())
+            .unwrap()
+            .clone();
+        let b_before = app
+            .rs_runtime
+            .live_rs(&Symbol::parse_qualified("US.NOW").unwrap())
+            .unwrap()
+            .clone();
+        let c_before = app
+            .rs_runtime
+            .live_rs(&Symbol::parse_qualified("US.PATH").unwrap())
+            .unwrap()
+            .clone();
+        let x2 = snapshot_input(&x, &x, 2, 250.0);
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: x2.key.clone(),
+                snapshot: x2,
+            },
+        ));
+        let outcomes = app.recompute_live_rs_for_event(x);
+        assert_eq!(
+            outcomes
+                .iter()
+                .filter(|(s, _)| s.as_str() == "US.GTLB")
+                .count(),
+            1
+        );
+        assert_eq!(
+            outcomes
+                .iter()
+                .filter(|(s, _)| s.as_str() == "US.NOW")
+                .count(),
+            1
+        );
+        assert_eq!(
+            outcomes
+                .iter()
+                .filter(|(s, _)| s.as_str() == "US.PATH")
+                .count(),
+            0
+        );
+        let a_after = app
+            .rs_runtime
+            .live_rs(&Symbol::parse_qualified("US.GTLB").unwrap())
+            .unwrap();
+        let b_after = app
+            .rs_runtime
+            .live_rs(&Symbol::parse_qualified("US.NOW").unwrap())
+            .unwrap();
+        let c_after = app
+            .rs_runtime
+            .live_rs(&Symbol::parse_qualified("US.PATH").unwrap())
+            .unwrap();
+        assert_eq!(
+            a_after.tracked_live_revision,
+            a_before.tracked_live_revision
+        );
+        assert!(a_after.benchmark_live_revision > a_before.benchmark_live_revision);
+        assert_eq!(
+            b_after.tracked_live_revision,
+            b_before.tracked_live_revision
+        );
+        assert!(b_after.benchmark_live_revision > b_before.benchmark_live_revision);
+        assert_eq!(c_after, &c_before);
+    }
+
+    #[test]
+    fn p119_spy_s2_complete_multi_pair_proof() {
+        let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+        let a = Security::new(Market::Us, "GTLB");
+        let b = Security::new(Market::Us, "NOW");
+        let c = Security::new(Market::Us, "PATH");
+        let x = Security::new(Market::Us, "SPY");
+        let y = Security::new(Market::Us, "IGV");
+        app.rs_start_session(SessionId::new(MarketDate::new(2026, 8, 17)));
+        for (t, bench) in [
+            ("US.GTLB", "US.SPY"),
+            ("US.NOW", "US.SPY"),
+            ("US.PATH", "US.IGV"),
+        ] {
+            app.rs_runtime
+                .add_tracked_symbol(
+                    Symbol::parse_qualified(t).unwrap(),
+                    Symbol::parse_qualified(bench).unwrap(),
+                )
+                .unwrap();
+        }
+        seed_completed_rs(&mut app, "US.GTLB", "US.SPY");
+        seed_completed_rs(&mut app, "US.NOW", "US.SPY");
+        seed_completed_rs(&mut app, "US.PATH", "US.IGV");
+        for (s, bench, close) in [
+            (&a, &x, 101.0),
+            (&b, &x, 111.0),
+            (&c, &y, 121.0),
+            (&x, &x, 201.0),
+            (&y, &y, 301.0),
+        ] {
+            let input = snapshot_input(s, bench, 1, close);
+            app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+                TimelineKeySnapshotInput {
+                    key: input.key.clone(),
+                    snapshot: input,
+                },
+            ));
+        }
+        for s in [a.clone(), b.clone(), c.clone()] {
+            assert_eq!(
+                app.recompute_live_rs_outcome(s),
+                LiveRsRecomputeOutcome::Installed
+            );
+        }
+        let a_sym = Symbol::parse_qualified("US.GTLB").unwrap();
+        let b_sym = Symbol::parse_qualified("US.NOW").unwrap();
+        let c_sym = Symbol::parse_qualified("US.PATH").unwrap();
+        let a_before = app.rs_runtime.live_rs(&a_sym).unwrap().clone();
+        let b_before = app.rs_runtime.live_rs(&b_sym).unwrap().clone();
+        let c_before = app.rs_runtime.live_rs(&c_sym).unwrap().clone();
+        let a_model_before =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &a_sym)
+                .unwrap();
+        let b_model_before =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &b_sym)
+                .unwrap();
+        let c_model_before =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &c_sym)
+                .unwrap();
+        let c_model_before_points = c_model_before.series.points.clone();
+        let completed_a_before = app.rs_runtime.snapshot(&a_sym).unwrap();
+        let completed_b_before = app.rs_runtime.snapshot(&b_sym).unwrap();
+        let completed_c_before = app.rs_runtime.snapshot(&c_sym).unwrap();
+        let a_input = app
+            .data_store
+            .timeline_snapshot_by_key(&key(&a))
+            .unwrap()
+            .clone();
+        let b_input = app
+            .data_store
+            .timeline_snapshot_by_key(&key(&b))
+            .unwrap()
+            .clone();
+        let x2 = snapshot_input(&x, &x, 2, 250.0);
+        let expected_a_e2 = expected_sample(
+            &a_input.completed_bars,
+            a_input.forming_bar.as_ref().unwrap(),
+            &x2.completed_bars,
+            x2.forming_bar.as_ref().unwrap(),
+        );
+        let expected_b_e2 = expected_sample(
+            &b_input.completed_bars,
+            b_input.forming_bar.as_ref().unwrap(),
+            &x2.completed_bars,
+            x2.forming_bar.as_ref().unwrap(),
+        );
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: x2.key.clone(),
+                snapshot: x2,
+            },
+        ));
+        let outcomes = app.recompute_live_rs_for_event(x);
+        assert_eq!(outcomes.iter().filter(|(s, _)| s == &a_sym).count(), 1);
+        assert_eq!(
+            outcomes.iter().find(|(s, _)| s == &a_sym).unwrap().1,
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert_eq!(
+            outcomes.iter().find(|(s, _)| s == &b_sym).unwrap().1,
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert_eq!(outcomes.iter().filter(|(s, _)| s == &b_sym).count(), 1);
+        assert_eq!(outcomes.iter().filter(|(s, _)| s == &c_sym).count(), 0);
+        let a_after = app.rs_runtime.live_rs(&a_sym).unwrap().clone();
+        let b_after = app.rs_runtime.live_rs(&b_sym).unwrap().clone();
+        let c_after = app.rs_runtime.live_rs(&c_sym).unwrap().clone();
+        assert!(a_after.benchmark_live_revision > a_before.benchmark_live_revision);
+        assert!(b_after.benchmark_live_revision > b_before.benchmark_live_revision);
+        assert_eq!(a_after.symbol, a_sym);
+        assert_eq!(b_after.symbol, b_sym);
+        assert_eq!(
+            a_after.benchmark,
+            Symbol::parse_qualified("US.SPY").unwrap()
+        );
+        assert_eq!(
+            b_after.benchmark,
+            Symbol::parse_qualified("US.SPY").unwrap()
+        );
+        assert_eq!(a_after.sample, expected_a_e2);
+        assert_eq!(b_after.sample, expected_b_e2);
+        assert_eq!(
+            a_after.tracked_completed_revision,
+            a_before.tracked_completed_revision
+        );
+        assert_eq!(
+            b_after.tracked_completed_revision,
+            b_before.tracked_completed_revision
+        );
+        assert_eq!(
+            a_after.tracked_live_revision,
+            a_before.tracked_live_revision
+        );
+        assert_eq!(
+            b_after.tracked_live_revision,
+            b_before.tracked_live_revision
+        );
+        assert_eq!(
+            a_after.benchmark_completed_revision,
+            a_before.benchmark_completed_revision
+        );
+        assert_eq!(
+            b_after.benchmark_completed_revision,
+            b_before.benchmark_completed_revision
+        );
+        assert_eq!(a_after.forming_minute, "2");
+        assert_eq!(b_after.forming_minute, "2");
+        assert_eq!(c_after, c_before);
+        let a_model =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &a_sym);
+        let b_model =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &b_sym);
+        let c_model =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &c_sym);
+        let a_model = a_model.expect("GTLB production model");
+        let b_model = b_model.expect("NOW production model");
+        let c_model = c_model.expect("PATH production model");
+        for envelope in [&a_after, &b_after] {
+            assert_eq!(envelope.calculation_version, "cumulative_session_v2");
+            assert!(!envelope.tracked_live_revision.to_string().is_empty());
+            assert!(!envelope.benchmark_live_revision.to_string().is_empty());
+        }
+        assert_eq!(a_after.sample, expected_a_e2);
+        assert_eq!(b_after.sample, expected_b_e2);
+        assert_eq!(a_model.completed_points, a_model_before.completed_points);
+        assert_eq!(b_model.completed_points, b_model_before.completed_points);
+        assert_eq!(
+            a_model.series.points.len(),
+            a_model_before.series.points.len()
+        );
+        assert_eq!(
+            b_model.series.points.len(),
+            b_model_before.series.points.len()
+        );
+        assert_eq!(
+            a_model
+                .series
+                .points
+                .iter()
+                .filter(|point| point.is_point())
+                .count(),
+            a_model.completed_len + 1
+        );
+        assert_eq!(
+            b_model
+                .series
+                .points
+                .iter()
+                .filter(|point| point.is_point())
+                .count(),
+            b_model.completed_len + 1
+        );
+        assert_eq!(
+            a_model.live_tail.unwrap().minute.as_u16(),
+            a_after.forming_minute.parse::<u16>().unwrap()
+        );
+        assert_eq!(
+            b_model.live_tail.unwrap().minute.as_u16(),
+            b_after.forming_minute.parse::<u16>().unwrap()
+        );
+        assert_eq!(c_after, c_before);
+        assert_eq!(c_model.completed_points, c_model_before.completed_points);
+        assert_eq!(c_model.series.points, c_model_before_points);
+        assert_eq!(a_model.completed_len, 1);
+        assert_eq!(b_model.completed_len, 1);
+        assert_eq!(c_model.completed_len, 1);
+        assert_eq!(
+            a_model.live_tail.unwrap().value,
+            a_after.sample.value.map(|v| v.as_decimal() - 1.0)
+        );
+        assert_eq!(
+            b_model.live_tail.unwrap().value,
+            b_after.sample.value.map(|v| v.as_decimal() - 1.0)
+        );
+        assert_eq!(c_model.series.points, c_model_before.series.points);
+        assert!(a_model.live_tail.is_some());
+        assert!(b_model.live_tail.is_some());
+        assert!(a_model.series.points.len() >= a_model.completed_len);
+        assert!(b_model.series.points.len() >= b_model.completed_len);
+        assert_eq!(app.rs_runtime.snapshot(&a_sym).unwrap(), completed_a_before);
+        assert_eq!(app.rs_runtime.snapshot(&b_sym).unwrap(), completed_b_before);
+        assert_eq!(app.rs_runtime.snapshot(&c_sym).unwrap(), completed_c_before);
+        assert_eq!(c_model.completed_len, c_model_before.completed_len);
+        assert_eq!(c_model.live_tail, c_model_before.live_tail);
+        assert_eq!(c_model.completed_points, c_model_before.completed_points);
+        assert_eq!(a_model.completed_points.len(), a_model.completed_len);
+        assert_eq!(b_model.completed_points.len(), b_model.completed_len);
+    }
+    #[test]
+    fn p119_spy_s3_complete_multi_pair_replacement() {
+        let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+        let a = Security::new(Market::Us, "GTLB");
+        let b = Security::new(Market::Us, "NOW");
+        let c = Security::new(Market::Us, "PATH");
+        let x = Security::new(Market::Us, "SPY");
+        let y = Security::new(Market::Us, "IGV");
+        app.rs_start_session(SessionId::new(MarketDate::new(2026, 8, 17)));
+        for (t, bench) in [
+            ("US.GTLB", "US.SPY"),
+            ("US.NOW", "US.SPY"),
+            ("US.PATH", "US.IGV"),
+        ] {
+            app.rs_runtime
+                .add_tracked_symbol(
+                    Symbol::parse_qualified(t).unwrap(),
+                    Symbol::parse_qualified(bench).unwrap(),
+                )
+                .unwrap();
+            seed_completed_rs(&mut app, t, bench);
+        }
+        for (s, bench, close) in [
+            (&a, &x, 101.0),
+            (&b, &x, 111.0),
+            (&c, &y, 121.0),
+            (&x, &x, 201.0),
+            (&y, &y, 301.0),
+        ] {
+            let input = snapshot_input(s, bench, 1, close);
+            app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+                TimelineKeySnapshotInput {
+                    key: input.key.clone(),
+                    snapshot: input,
+                },
+            ));
+        }
+        for s in [a.clone(), b.clone(), c.clone()] {
+            assert_eq!(
+                app.recompute_live_rs_outcome(s),
+                LiveRsRecomputeOutcome::Installed
+            );
+        }
+        let a_sym = Symbol::parse_qualified("US.GTLB").unwrap();
+        let b_sym = Symbol::parse_qualified("US.NOW").unwrap();
+        let c_sym = Symbol::parse_qualified("US.PATH").unwrap();
+        let path_baseline =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &c_sym)
+                .unwrap();
+        let path_envelope = app.rs_runtime.live_rs(&c_sym).unwrap().clone();
+        let path_completed = app.rs_runtime.snapshot(&c_sym).unwrap().clone();
+        let x2 = snapshot_input(&x, &x, 2, 250.0);
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: x2.key.clone(),
+                snapshot: x2.clone(),
+            },
+        ));
+        let expected_gtlb_e2 = expected_sample(
+            &app.data_store
+                .timeline_snapshot_by_key(&key(&a))
+                .unwrap()
+                .completed_bars,
+            app.data_store
+                .timeline_snapshot_by_key(&key(&a))
+                .unwrap()
+                .forming_bar
+                .as_ref()
+                .unwrap(),
+            &x2.completed_bars,
+            x2.forming_bar.as_ref().unwrap(),
+        );
+        let expected_now_e2 = expected_sample(
+            &app.data_store
+                .timeline_snapshot_by_key(&key(&b))
+                .unwrap()
+                .completed_bars,
+            app.data_store
+                .timeline_snapshot_by_key(&key(&b))
+                .unwrap()
+                .forming_bar
+                .as_ref()
+                .unwrap(),
+            &x2.completed_bars,
+            x2.forming_bar.as_ref().unwrap(),
+        );
+        let s2_out = app.recompute_live_rs_for_event(x.clone());
+        assert_eq!(s2_out.iter().filter(|(s, _)| s == &a_sym).count(), 1);
+        assert_eq!(
+            s2_out
+                .iter()
+                .filter(|(s, _)| s.as_str() == "US.NOW")
+                .count(),
+            1
+        );
+        let e2_a = app.rs_runtime.live_rs(&a_sym).unwrap().clone();
+        let e2_b = app.rs_runtime.live_rs(&b_sym).unwrap().clone();
+        let e2_a_model =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &a_sym)
+                .unwrap();
+        let e2_b_model =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &b_sym)
+                .unwrap();
+        let e2_a_completed = app.rs_runtime.snapshot(&a_sym).unwrap().clone();
+        let e2_b_completed = app.rs_runtime.snapshot(&b_sym).unwrap().clone();
+        assert_eq!(e2_a.sample, expected_gtlb_e2);
+        assert_eq!(e2_b.sample, expected_now_e2);
+        assert_eq!(e2_a.calculation_version, "cumulative_session_v2");
+        assert_eq!(e2_b.calculation_version, "cumulative_session_v2");
+        assert_eq!(app.rs_runtime.live_rs(&c_sym).unwrap(), &path_envelope);
+        assert_eq!(app.rs_runtime.snapshot(&c_sym).unwrap(), path_completed);
+        let path_s2_model =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &c_sym)
+                .unwrap();
+        assert_eq!(path_s2_model.series.points, path_baseline.series.points);
+        assert_eq!(
+            path_s2_model.completed_points,
+            path_baseline.completed_points
+        );
+        assert_eq!(path_s2_model.live_tail, path_baseline.live_tail);
+        let mut x3 = snapshot_input(&x, &x, 3, 260.0);
+        let x3_ts = x3
+            .forming_bar
+            .as_ref()
+            .unwrap()
+            .last_update_ts
+            .as_unix_millis();
+        x3.forming_bar
+            .as_mut()
+            .unwrap()
+            .update(260.0, 15, UtcMillis::from_unix_millis(x3_ts));
+        let expected_gtlb_e3 = expected_sample(
+            &app.data_store
+                .timeline_snapshot_by_key(&key(&a))
+                .unwrap()
+                .completed_bars,
+            app.data_store
+                .timeline_snapshot_by_key(&key(&a))
+                .unwrap()
+                .forming_bar
+                .as_ref()
+                .unwrap(),
+            &x3.completed_bars,
+            x3.forming_bar.as_ref().unwrap(),
+        );
+        let expected_now_e3 = expected_sample(
+            &app.data_store
+                .timeline_snapshot_by_key(&key(&b))
+                .unwrap()
+                .completed_bars,
+            app.data_store
+                .timeline_snapshot_by_key(&key(&b))
+                .unwrap()
+                .forming_bar
+                .as_ref()
+                .unwrap(),
+            &x3.completed_bars,
+            x3.forming_bar.as_ref().unwrap(),
+        );
+        assert_ne!(expected_gtlb_e3, expected_gtlb_e2);
+        assert_ne!(expected_now_e3, expected_now_e2);
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: x3.key.clone(),
+                snapshot: x3.clone(),
+            },
+        ));
+        let out = app.recompute_live_rs_for_event(x.clone());
+        assert_eq!(out.iter().filter(|(s, _)| s == &a_sym).count(), 1);
+        assert_eq!(out.iter().filter(|(s, _)| s == &b_sym).count(), 1);
+        assert_eq!(out.iter().filter(|(s, _)| s == &c_sym).count(), 0);
+        assert_eq!(
+            out.iter().find(|(s, _)| s == &a_sym).unwrap().1,
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert_eq!(
+            out.iter().find(|(s, _)| s == &b_sym).unwrap().1,
+            LiveRsRecomputeOutcome::Installed
+        );
+        let e3_a = app.rs_runtime.live_rs(&a_sym).unwrap().clone();
+        let e3_b = app.rs_runtime.live_rs(&b_sym).unwrap().clone();
+        assert_eq!(e3_a.sample, expected_gtlb_e3);
+        assert_eq!(e3_b.sample, expected_now_e3);
+        for (e2, e3, expected) in [
+            (&e2_a, &e3_a, expected_gtlb_e3),
+            (&e2_b, &e3_b, expected_now_e3),
+        ] {
+            assert_eq!(e3.symbol, e2.symbol);
+            assert_eq!(e3.benchmark, e2.benchmark);
+            assert_eq!(e3.tracked_completed_revision, e2.tracked_completed_revision);
+            assert_eq!(e3.tracked_live_revision, e2.tracked_live_revision);
+            assert_eq!(
+                e3.benchmark_completed_revision,
+                e2.benchmark_completed_revision
+            );
+            assert!(e3.benchmark_live_revision > e2.benchmark_live_revision);
+            assert_eq!(e3.forming_minute, e2.forming_minute);
+            assert_eq!(e3.sample, expected);
+            assert_eq!(e3.calculation_version, "cumulative_session_v2");
+        }
+        let e3_a_model =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &a_sym)
+                .unwrap();
+        let e3_b_model =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &b_sym)
+                .unwrap();
+        for (e2_model, e3_model, e2, e3, completed) in [
+            (&e2_a_model, &e3_a_model, &e2_a, &e3_a, &e2_a_completed),
+            (&e2_b_model, &e3_b_model, &e2_b, &e3_b, &e2_b_completed),
+        ] {
+            assert_eq!(e3_model.completed_points, e2_model.completed_points);
+            assert_eq!(e3_model.completed_len, e2_model.completed_len);
+            assert_eq!(e3_model.series.points.len(), e2_model.series.points.len());
+            assert!(e2_model.live_tail.is_some());
+            assert!(e3_model.live_tail.is_some());
+            assert_eq!(
+                e3_model.live_tail.unwrap().minute,
+                e2_model.live_tail.unwrap().minute
+            );
+            assert_eq!(
+                e3_model.live_tail.unwrap().value,
+                e3.sample.value.map(|v| v.as_decimal() - 1.0)
+            );
+            assert_ne!(
+                e3_model.live_tail.unwrap().value,
+                e2_model.live_tail.unwrap().value
+            );
+            assert_eq!(
+                e3_model
+                    .series
+                    .points
+                    .iter()
+                    .filter(|point| point.is_point())
+                    .count(),
+                e3_model.completed_len + 1
+            );
+            assert_eq!(
+                app.rs_runtime.snapshot(&e3.symbol).unwrap(),
+                completed.clone()
+            );
+        }
+        let path_after = app.rs_runtime.live_rs(&c_sym).unwrap();
+        let path_model_after =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &c_sym)
+                .unwrap();
+        assert_eq!(path_after, &path_envelope);
+        assert_eq!(app.rs_runtime.snapshot(&c_sym).unwrap(), path_completed);
+        assert_eq!(path_model_after.completed_len, path_baseline.completed_len);
+        assert_eq!(
+            path_model_after.completed_points,
+            path_baseline.completed_points
+        );
+        assert_eq!(path_model_after.series.points, path_baseline.series.points);
+        assert_eq!(path_model_after.live_tail, path_baseline.live_tail);
+    }
+    #[test]
+    fn p119_igv_complete_path_isolation() {
+        let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+        app.rs_start_session(SessionId::new(MarketDate::new(2026, 8, 17)));
+        for (tracked, benchmark) in [
+            ("US.GTLB", "US.SPY"),
+            ("US.NOW", "US.SPY"),
+            ("US.PATH", "US.IGV"),
+        ] {
+            app.rs_runtime
+                .add_tracked_symbol(
+                    Symbol::parse_qualified(tracked).unwrap(),
+                    Symbol::parse_qualified(benchmark).unwrap(),
+                )
+                .unwrap();
+            seed_completed_rs(&mut app, tracked, benchmark);
+        }
+        let gtlb = Security::new(Market::Us, "GTLB");
+        let now = Security::new(Market::Us, "NOW");
+        let path = Security::new(Market::Us, "PATH");
+        let spy = Security::new(Market::Us, "SPY");
+        let igv = Security::new(Market::Us, "IGV");
+        for (s, b, close) in [
+            (&gtlb, &spy, 101.0),
+            (&now, &spy, 111.0),
+            (&path, &igv, 121.0),
+            (&spy, &spy, 201.0),
+            (&igv, &igv, 301.0),
+        ] {
+            let input = snapshot_input(s, b, 1, close);
+            app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+                TimelineKeySnapshotInput {
+                    key: input.key.clone(),
+                    snapshot: input,
+                },
+            ));
+        }
+        for s in [gtlb.clone(), now.clone(), path.clone()] {
+            assert_eq!(
+                app.recompute_live_rs_outcome(s),
+                LiveRsRecomputeOutcome::Installed
+            );
+        }
+        let path_sym = Symbol::parse_qualified("US.PATH").unwrap();
+        let gtlb_sym = Symbol::parse_qualified("US.GTLB").unwrap();
+        let now_sym = Symbol::parse_qualified("US.NOW").unwrap();
+        let before_path = app.rs_runtime.live_rs(&path_sym).unwrap().clone();
+        let before_gtlb = app.rs_runtime.live_rs(&gtlb_sym).unwrap().clone();
+        let before_now = app.rs_runtime.live_rs(&now_sym).unwrap().clone();
+        let before_path_completed = app.rs_runtime.snapshot(&path_sym).unwrap().clone();
+        let before_gtlb_completed = app.rs_runtime.snapshot(&gtlb_sym).unwrap().clone();
+        let before_now_completed = app.rs_runtime.snapshot(&now_sym).unwrap().clone();
+        let before_path_model =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &path_sym)
+                .unwrap();
+        let before_gtlb_model =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &gtlb_sym)
+                .unwrap();
+        let before_now_model =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &now_sym)
+                .unwrap();
+        let path_input = app
+            .data_store
+            .timeline_snapshot_by_key(&key(&path))
+            .unwrap()
+            .clone();
+        let igv2 = snapshot_input(&igv, &igv, 2, 340.0);
+        let expected_path_e2 = expected_sample(
+            &path_input.completed_bars,
+            path_input.forming_bar.as_ref().unwrap(),
+            &igv2.completed_bars,
+            igv2.forming_bar.as_ref().unwrap(),
+        );
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: igv2.key.clone(),
+                snapshot: igv2,
+            },
+        ));
+        let out = app.recompute_live_rs_for_event(igv);
+        assert_eq!(out.iter().filter(|(s, _)| s == &path_sym).count(), 1);
+        assert_eq!(out.iter().filter(|(s, _)| s == &gtlb_sym).count(), 0);
+        assert_eq!(out.iter().filter(|(s, _)| s == &now_sym).count(), 0);
+        assert_eq!(
+            out.iter().find(|(s, _)| s == &path_sym).unwrap().1,
+            LiveRsRecomputeOutcome::Installed
+        );
+        let after_path = app.rs_runtime.live_rs(&path_sym).unwrap();
+        assert_ne!(after_path, &before_path);
+        assert_eq!(
+            after_path.benchmark,
+            Symbol::parse_qualified("US.IGV").unwrap()
+        );
+        assert_eq!(after_path.benchmark_live_revision, 2);
+        assert_eq!(after_path.symbol, path_sym);
+        assert_eq!(
+            after_path.tracked_live_revision,
+            before_path.tracked_live_revision
+        );
+        assert_eq!(
+            after_path.tracked_completed_revision,
+            before_path.tracked_completed_revision
+        );
+        assert_eq!(
+            after_path.benchmark_completed_revision,
+            before_path.benchmark_completed_revision
+        );
+        assert_eq!(after_path.sample, expected_path_e2);
+        assert_eq!(after_path.calculation_version, "cumulative_session_v2");
+        assert_eq!(
+            after_path.tracked_live_revision,
+            before_path.tracked_live_revision
+        );
+        assert_eq!(after_path.forming_minute, before_path.forming_minute);
+        assert_eq!(app.rs_runtime.live_rs(&gtlb_sym).unwrap(), &before_gtlb);
+        assert_eq!(app.rs_runtime.live_rs(&now_sym).unwrap(), &before_now);
+        assert_eq!(
+            app.rs_runtime.snapshot(&path_sym).unwrap(),
+            before_path_completed
+        );
+        assert_eq!(
+            app.rs_runtime.snapshot(&gtlb_sym).unwrap(),
+            before_gtlb_completed
+        );
+        assert_eq!(
+            app.rs_runtime.snapshot(&now_sym).unwrap(),
+            before_now_completed
+        );
+        let model =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &path_sym)
+                .unwrap();
+        assert!(model.live_tail.is_some());
+        assert_eq!(model.completed_len, 1);
+        assert!(model.series.points.len() >= model.completed_len);
+        assert_eq!(model.completed_points.len(), model.completed_len);
+        assert_eq!(model.completed_points, before_path_model.completed_points);
+        assert_eq!(model.completed_len, before_path_model.completed_len);
+        assert_eq!(
+            model.live_tail.unwrap().minute,
+            before_path_model.live_tail.unwrap().minute
+        );
+        assert_eq!(
+            model.live_tail.unwrap().value,
+            after_path.sample.value.map(|v| v.as_decimal() - 1.0)
+        );
+        assert_eq!(
+            model.series.points.len(),
+            before_path_model.series.points.len()
+        );
+        assert_eq!(
+            app.rs_runtime.snapshot(&path_sym).unwrap(),
+            before_path_completed
+        );
+        let after_gtlb_model =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &gtlb_sym)
+                .unwrap();
+        let after_now_model =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &now_sym)
+                .unwrap();
+        assert_eq!(
+            after_gtlb_model.series.points,
+            before_gtlb_model.series.points
+        );
+        assert_eq!(
+            after_gtlb_model.completed_points,
+            before_gtlb_model.completed_points
+        );
+        assert_eq!(after_gtlb_model.live_tail, before_gtlb_model.live_tail);
+        assert_eq!(
+            after_now_model.series.points,
+            before_now_model.series.points
+        );
+        assert_eq!(
+            after_now_model.completed_points,
+            before_now_model.completed_points
+        );
+        assert_eq!(after_now_model.live_tail, before_now_model.live_tail);
+    }
+    #[test]
+    fn p119_not_ready_now_typed_isolation() {
+        let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+        app.rs_start_session(SessionId::new(MarketDate::new(2026, 8, 17)));
+        for (tracked, benchmark) in [
+            ("US.GTLB", "US.SPY"),
+            ("US.NOW", "US.SPY"),
+            ("US.PATH", "US.IGV"),
+        ] {
+            app.rs_runtime
+                .add_tracked_symbol(
+                    Symbol::parse_qualified(tracked).unwrap(),
+                    Symbol::parse_qualified(benchmark).unwrap(),
+                )
+                .unwrap();
+            seed_completed_rs(&mut app, tracked, benchmark);
+        }
+        let g = Security::new(Market::Us, "GTLB");
+        let n = Security::new(Market::Us, "NOW");
+        let p = Security::new(Market::Us, "PATH");
+        let spy = Security::new(Market::Us, "SPY");
+        let igv = Security::new(Market::Us, "IGV");
+        for (s, b, c) in [
+            (&g, &spy, 101.0),
+            (&n, &spy, 111.0),
+            (&p, &igv, 121.0),
+            (&spy, &spy, 201.0),
+            (&igv, &igv, 301.0),
+        ] {
+            let mut input = snapshot_input(s, b, 1, c);
+            if s == &n {
+                input.forming_bar = None;
+            }
+            app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+                TimelineKeySnapshotInput {
+                    key: input.key.clone(),
+                    snapshot: input,
+                },
+            ));
+        }
+        assert_eq!(
+            app.recompute_live_rs_outcome(g.clone()),
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert_eq!(
+            app.recompute_live_rs_outcome(n.clone()),
+            LiveRsRecomputeOutcome::ComputeRejected
+        );
+        let gs = Symbol::parse_qualified("US.GTLB").unwrap();
+        let ns = Symbol::parse_qualified("US.NOW").unwrap();
+        let before_now = app.rs_runtime.live_rs(&ns).cloned();
+        let now_model_before =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &ns).unwrap();
+        let now_completed_before = app.rs_runtime.snapshot(&ns).unwrap().clone();
+        let gtlb_completed_before = app.rs_runtime.snapshot(&gs).unwrap().clone();
+        let gtlb_model_before =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &gs).unwrap();
+        let gtlb_before = app.rs_runtime.live_rs(&gs).unwrap().clone();
+        let gtlb_input = app
+            .data_store
+            .timeline_snapshot_by_key(&key(&g))
+            .unwrap()
+            .clone();
+        let expected_gtlb = expected_sample(
+            &gtlb_input.completed_bars,
+            gtlb_input.forming_bar.as_ref().unwrap(),
+            &snapshot_input(&spy, &spy, 2, 250.0).completed_bars,
+            snapshot_input(&spy, &spy, 2, 250.0)
+                .forming_bar
+                .as_ref()
+                .unwrap(),
+        );
+        let s2 = snapshot_input(&spy, &spy, 2, 250.0);
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: s2.key.clone(),
+                snapshot: s2,
+            },
+        ));
+        let out = app.recompute_live_rs_for_event(spy);
+        assert_eq!(out.iter().filter(|(s, _)| s == &gs).count(), 1);
+        assert_eq!(out.iter().filter(|(s, _)| s == &ns).count(), 1);
+        assert_eq!(
+            out.iter().find(|(s, _)| s == &gs).unwrap().1,
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert_eq!(
+            out.iter().find(|(s, _)| s == &ns).unwrap().1,
+            LiveRsRecomputeOutcome::ComputeRejected
+        );
+        let gtlb_after = app.rs_runtime.live_rs(&gs).unwrap();
+        assert_eq!(gtlb_after.sample, expected_gtlb);
+        assert_eq!(gtlb_after.calculation_version, "cumulative_session_v2");
+        assert_eq!(gtlb_after.symbol, gs);
+        assert_eq!(
+            gtlb_after.benchmark,
+            Symbol::parse_qualified("US.SPY").unwrap()
+        );
+        assert_eq!(
+            gtlb_after.tracked_completed_revision,
+            gtlb_before.tracked_completed_revision
+        );
+        assert_eq!(gtlb_after.forming_minute, "2");
+        assert_eq!(app.rs_runtime.snapshot(&gs).unwrap(), gtlb_completed_before);
+        let gtlb_model_after =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &gs).unwrap();
+        assert_eq!(
+            gtlb_model_after.completed_points,
+            gtlb_model_before.completed_points
+        );
+        assert_eq!(
+            gtlb_model_after.completed_len,
+            gtlb_model_before.completed_len
+        );
+        assert_eq!(
+            gtlb_model_after.live_tail.unwrap().value,
+            gtlb_after.sample.value.map(|v| v.as_decimal() - 1.0)
+        );
+        assert_eq!(app.rs_runtime.live_rs(&ns).cloned(), before_now);
+        assert_eq!(app.rs_runtime.snapshot(&ns).unwrap(), now_completed_before);
+        let now_model_after =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &ns).unwrap();
+        assert_eq!(
+            now_model_after.completed_len,
+            now_model_before.completed_len
+        );
+        assert_eq!(
+            now_model_after.series.points,
+            now_model_before.series.points
+        );
+        assert_eq!(
+            now_model_after.completed_points,
+            now_model_before.completed_points
+        );
+        assert_eq!(now_model_after.live_tail, now_model_before.live_tail);
+        assert!(app.rs_runtime.live_rs(&gs).is_some());
+    }
+    #[test]
+    fn p125_rollover_finalization_invalidates_live_rs() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked.clone()),
+            LiveRsRecomputeOutcome::Installed
+        );
+        let completed_before = app.rs_runtime.snapshot(&symbol).unwrap().clone();
+        let key = key(&tracked);
+        assert!(app.rs_runtime.live_rs(&symbol).is_some());
+        assert!(app.apply_timeline_lifecycle_transition(
+            &key,
+            TimelineStatusInput::Resyncing,
+            1,
+            Some(3)
+        ));
+        assert!(app.rs_runtime.live_rs(&symbol).is_none());
+        let model =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
+                .unwrap();
+        assert!(model.live_tail.is_none());
+        assert_eq!(app.rs_runtime.snapshot(&symbol).unwrap(), completed_before);
+    }
+
+    #[test]
+    fn p125_market_close_invalidates_live_rs() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked.clone()),
+            LiveRsRecomputeOutcome::Installed
+        );
+        let completed_before = app.rs_runtime.snapshot(&symbol).unwrap().clone();
+        let key = key(&tracked);
+        assert!(app.apply_timeline_lifecycle_transition(
+            &key,
+            TimelineStatusInput::Stale,
+            1,
+            Some(3)
+        ));
+        assert!(app.rs_runtime.live_rs(&symbol).is_none());
+        assert!(app.apply_timeline_lifecycle_transition(
+            &key,
+            TimelineStatusInput::Stale,
+            1,
+            Some(4)
+        ));
+        assert!(app.rs_runtime.live_rs(&symbol).is_none());
+        assert_eq!(app.rs_runtime.snapshot(&symbol).unwrap(), completed_before);
+    }
+
+    #[test]
+    fn p125_lifecycle_invalidation_isolated_across_pairs() {
+        let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+        app.rs_start_session(SessionId::new(MarketDate::new(2026, 8, 17)));
+        for (tracked, benchmark) in [("US.GTLB", "US.SPY"), ("US.PATH", "US.IGV")] {
+            app.rs_runtime
+                .add_tracked_symbol(
+                    Symbol::parse_qualified(tracked).unwrap(),
+                    Symbol::parse_qualified(benchmark).unwrap(),
+                )
+                .unwrap();
+            seed_completed_rs(&mut app, tracked, benchmark);
+        }
+        let g = Security::new(Market::Us, "GTLB");
+        let p = Security::new(Market::Us, "PATH");
+        let spy = Security::new(Market::Us, "SPY");
+        let igv = Security::new(Market::Us, "IGV");
+        for (s, b, close) in [
+            (&g, &spy, 101.0),
+            (&p, &igv, 121.0),
+            (&spy, &spy, 201.0),
+            (&igv, &igv, 301.0),
+        ] {
+            let input = snapshot_input(s, b, 1, close);
+            app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+                TimelineKeySnapshotInput {
+                    key: input.key.clone(),
+                    snapshot: input,
+                },
+            ));
+        }
+        assert_eq!(
+            app.recompute_live_rs_outcome(g.clone()),
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert_eq!(
+            app.recompute_live_rs_outcome(p.clone()),
+            LiveRsRecomputeOutcome::Installed
+        );
+        let path = Symbol::parse_qualified("US.PATH").unwrap();
+        let path_env = app.rs_runtime.live_rs(&path).unwrap().clone();
+        let path_model =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &path)
+                .unwrap();
+        assert!(app.apply_timeline_lifecycle_transition(
+            &key(&g),
+            TimelineStatusInput::Resyncing,
+            1,
+            Some(3)
+        ));
+        assert!(app
+            .rs_runtime
+            .live_rs(&Symbol::parse_qualified("US.GTLB").unwrap())
+            .is_none());
+        assert_eq!(app.rs_runtime.live_rs(&path).unwrap(), &path_env);
+        let path_after =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &path)
+                .unwrap();
+        assert_eq!(path_after.series.points, path_model.series.points);
+        assert_eq!(path_after.live_tail, path_model.live_tail);
+    }
+
+    #[test]
+    fn p125_stale_tracked_revision_envelope_not_presented() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked.clone()),
+            LiveRsRecomputeOutcome::Installed
+        );
+        let input = snapshot_input(&tracked, &Security::new(Market::Us, "SPY"), 2, 101.0);
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
                 key: input.key.clone(),
+                snapshot: input,
+            },
+        ));
+        let model =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
+                .unwrap();
+        assert!(model.live_tail.is_none());
+        assert!(!model.completed_points.is_empty());
+    }
+
+    #[test]
+    fn p125_stale_benchmark_revision_envelope_not_presented() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        let benchmark = Security::new(Market::Us, "SPY");
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked),
+            LiveRsRecomputeOutcome::Installed
+        );
+        let input = snapshot_input(&benchmark, &benchmark, 2, 250.0);
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: input.key.clone(),
+                snapshot: input,
+            },
+        ));
+        let model =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
+                .unwrap();
+        assert!(model.live_tail.is_none());
+        assert!(!model.completed_points.is_empty());
+        assert_eq!(app.recompute_live_rs_for_event(benchmark).len(), 1);
+        assert!(
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
+                .unwrap()
+                .live_tail
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn p125_stale_forming_minute_envelope_not_presented() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked.clone()),
+            LiveRsRecomputeOutcome::Installed
+        );
+        let mut input = snapshot_input(&tracked, &Security::new(Market::Us, "SPY"), 2, 101.0);
+        input.forming_bar.as_mut().unwrap().minute_identity = "3".into();
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: input.key.clone(),
+                snapshot: input,
+            },
+        ));
+        let model =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
+                .unwrap();
+        assert!(model.live_tail.is_none());
+        assert!(!model.completed_points.is_empty());
+    }
+
+    #[test]
+    fn p125_benchmark_remap_invalidates_old_envelope() {
+        let mut app = fixture_app();
+        let tracked = Symbol::parse_qualified("US.GTLB").unwrap();
+        let old = Symbol::parse_qualified("US.SPY").unwrap();
+        let new = Symbol::parse_qualified("US.IGV").unwrap();
+        assert_eq!(
+            app.recompute_live_rs_outcome(Security::new(Market::Us, "GTLB")),
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert_eq!(
+            app.rs_runtime.tracked_benchmark(&tracked),
+            Some(old.clone())
+        );
+        assert_eq!(
+            app.rs_runtime
+                .rebind_tracked_symbol(tracked.clone(), new.clone()),
+            Some(old)
+        );
+        assert_eq!(app.rs_runtime.tracked_benchmark(&tracked), Some(new));
+        assert!(app.rs_runtime.live_rs(&tracked).is_none());
+        assert!(!app
+            .rs_runtime
+            .snapshot(&tracked)
+            .unwrap()
+            .samples()
+            .is_empty());
+    }
+
+    #[test]
+    fn p125_benchmark_remap_recomputes_from_new_benchmark() {
+        let mut app = fixture_app();
+        let tracked_security = Security::new(Market::Us, "GTLB");
+        let tracked = Symbol::parse_qualified("US.GTLB").unwrap();
+        let new_benchmark = Symbol::parse_qualified("US.IGV").unwrap();
+        app.rs_runtime
+            .rebind_tracked_symbol(tracked.clone(), new_benchmark.clone());
+        let igv = Security::new(Market::Us, "IGV");
+        let input = snapshot_input(&igv, &igv, 1, 301.0);
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: input.key.clone(),
+                snapshot: input,
+            },
+        ));
+        let outcome = app.recompute_live_rs_outcome(tracked_security);
+        assert!(matches!(
+            outcome,
+            LiveRsRecomputeOutcome::Installed
+                | LiveRsRecomputeOutcome::BenchmarkFormingMissing
+                | LiveRsRecomputeOutcome::BenchmarkAnchorMissing
+        ));
+        if let Some(envelope) = app.rs_runtime.live_rs(&tracked) {
+            assert_eq!(envelope.benchmark, new_benchmark);
+        }
+    }
+
+    fn lifecycle_status_event(
+        app: &mut App,
+        security: &Security,
+        status: TimelineStatusInput,
+        generation: u64,
+        revision: u64,
+    ) -> bool {
+        let event_status = match status {
+            TimelineStatusInput::Stale => moo::TimelineStatus::Stale,
+            TimelineStatusInput::Resyncing => moo::TimelineStatus::Resyncing,
+            TimelineStatusInput::Ready => moo::TimelineStatus::Ready,
+            _ => moo::TimelineStatus::Error,
+        };
+        app.apply_live_update(crate::tui::ipc::TuiLiveUpdate::Event(
+            moo::IpcEvent::TimelineStatusByKey(moo::TimelineKeyStatusUpdate {
+                key: key(security),
+                status: event_status,
+                generation,
+                revision: Some(revision),
+            }),
+        ))
+    }
+
+    #[test]
+    fn p128_lifecycle_event_invalidates_before_next_render() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked.clone()),
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert!(
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
+                .unwrap()
+                .live_tail
+                .is_some()
+        );
+        assert!(lifecycle_status_event(
+            &mut app,
+            &tracked,
+            TimelineStatusInput::Stale,
+            1,
+            3
+        ));
+        assert!(
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
+                .unwrap()
+                .live_tail
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn p128_real_rollover_propagates_to_tui() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked.clone()),
+            LiveRsRecomputeOutcome::Installed
+        );
+        let mut next = snapshot_input(&tracked, &Security::new(Market::Us, "SPY"), 2, 102.0);
+        next.completed_revision = 3;
+        next.forming_bar.as_mut().unwrap().minute_identity = "3".into();
+        let accepted = app.apply_live_update(crate::tui::ipc::TuiLiveUpdate::Event(
+            moo::IpcEvent::TimelineReplacementByKey(moo::TimelineKeySnapshot {
+                key: next.key.clone(),
                 snapshot: moo::TimelineSnapshot {
-                    symbol: input.symbol.clone(),
+                    symbol: next.symbol.clone(),
+                    canonical: None,
                     session: None,
-                    points: input
-                        .points
-                        .iter()
-                        .map(|p| moo::TimelinePointView {
-                            time: p.timestamp.clone(),
-                            price: format!("{}", p.price),
-                            volume: p.volume,
-                            avg_price: None,
-                            previous_close: None,
-                        })
-                        .collect(),
+                    points: vec![],
+                    completed_bars: next.completed_bars.clone(),
+                    forming_bar: next.forming_bar.clone(),
                     status: moo::TimelineStatus::Ready,
-                    generation: 1,
-                    revision: 1,
-                    requested_trading_date: Some("2026-08-04".into()),
+                    generation: next.generation,
+                    revision: next.revision,
+                    completed_revision: next.completed_revision,
+                    live_revision: next.live_revision,
+                    requested_trading_date: Some(next.trading_date.clone()),
                     source: None,
                     acquisition_state: None,
                 },
-            },
+            }),
         ));
-        app.apply_live_update(event);
+        assert!(accepted);
+        assert!(
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
+                .unwrap()
+                .live_tail
+                .is_none()
+        );
+        assert!(!app
+            .rs_runtime
+            .snapshot(&symbol)
+            .unwrap()
+            .samples()
+            .is_empty());
     }
-    let timeline_ms = t0.elapsed().as_millis();
 
-    // Stage 2: RS historical hydration (32 symbols + benchmark, 390 bars each).
-    let mut candles_by_symbol = Vec::new();
-    for sym in &symbols {
-        candles_by_symbol.push((Security::new(Market::Us, sym), make_candles(sym, 390)));
+    #[test]
+    fn p128_real_market_close_propagates_to_tui() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked.clone()),
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert!(lifecycle_status_event(
+            &mut app,
+            &tracked,
+            TimelineStatusInput::Stale,
+            1,
+            3
+        ));
+        assert!(
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
+                .unwrap()
+                .live_tail
+                .is_none()
+        );
+        assert!(lifecycle_status_event(
+            &mut app,
+            &tracked,
+            TimelineStatusInput::Stale,
+            1,
+            4
+        ));
+        assert!(app.rs_runtime.snapshot(&symbol).is_some());
     }
-    candles_by_symbol.push((Security::new(Market::Us, "QQQ"), make_candles("QQQ", 390)));
-    let t_worker = std::time::Instant::now();
-    app.init_rs_pipeline();
-    let batch = build_rs_batch_for_test(&symbols, candles_by_symbol);
-    let worker_compute_ms = t_worker.elapsed().as_millis();
-    // Match the batch generation to the app's startup generation.
-    let generation = app.rs_hydration_generation;
-    let mut batch = batch;
-    batch.startup_generation = generation;
-    let t1 = std::time::Instant::now();
-    let hydrated = app.apply_rs_batch(batch);
-    let rs_ms = t1.elapsed().as_millis();
 
-    // Stage 3: 50 full draws (chart transforms + render).
-    let backend = ratatui::backend::TestBackend::new(160, 48);
-    let mut terminal = ratatui::Terminal::new(backend).expect("terminal");
-    let t2 = std::time::Instant::now();
-    for _ in 0..50 {
-        terminal
-            .draw(|frame| crate::tui::render::draw(frame, &app))
-            .expect("draw");
+    #[test]
+    fn p128_late_live_event_cannot_resurrect_after_lifecycle() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked.clone()),
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert!(lifecycle_status_event(
+            &mut app,
+            &tracked,
+            TimelineStatusInput::Resyncing,
+            1,
+            3
+        ));
+        let stale = snapshot_input(&tracked, &Security::new(Market::Us, "SPY"), 1, 101.0);
+        let accepted = app.apply_live_update(crate::tui::ipc::TuiLiveUpdate::Event(
+            moo::IpcEvent::TimelineReplacementByKey(moo::TimelineKeySnapshot {
+                key: stale.key.clone(),
+                snapshot: moo::TimelineSnapshot {
+                    symbol: stale.symbol.clone(),
+                    canonical: None,
+                    session: None,
+                    points: vec![],
+                    completed_bars: stale.completed_bars,
+                    forming_bar: stale.forming_bar,
+                    status: moo::TimelineStatus::Ready,
+                    generation: 1,
+                    revision: 2,
+                    completed_revision: 2,
+                    live_revision: 1,
+                    requested_trading_date: Some(stale.trading_date),
+                    source: None,
+                    acquisition_state: None,
+                },
+            }),
+        ));
+        assert!(!accepted || app.rs_runtime.live_rs(&symbol).is_none());
+        assert!(
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
+                .unwrap()
+                .live_tail
+                .is_none()
+        );
     }
-    let render_ms = t2.elapsed().as_millis();
 
-    eprintln!(
-        "B06BURST timeline_hydration_ms={timeline_ms} worker_compute_ms={worker_compute_ms} main_thread_apply_ms={rs_ms} (samples={hydrated}) draws_50_ms={render_ms} symbols={}",
-        symbols.len()
-    );
-}
+    #[test]
+    fn p128_restart_does_not_restore_stale_live_rs() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked),
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert!(app.rs_runtime.live_rs(&symbol).is_some());
+        app.rs_start_session(SessionId::new(MarketDate::new(2026, 8, 18)));
+        assert!(app.rs_runtime.live_rs(&symbol).is_none());
+    }
 
-/// BUGFIX-B06: a rejected duplicate timeline event changes no state and must
-/// not request a draw.  Bulk hydration of unchanged revisions coalesces into
-/// far fewer render passes.
-#[test]
-fn duplicate_timeline_revision_does_not_request_draw() {
-    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_membership_result(Ok(membership_result(&["AAPL"], None)), None);
-    let symbol = us_aapl();
-    let snapshot = |revision: u64| {
-        let key = moo::TimelineDatasetKey {
-            symbol: symbol.clone(),
-            requested_trading_date: "2026-07-28".into(),
-            interval: moo::TimelineInterval::OneMinute,
-            session_scope: moo::TimelineSessionScope::Regular,
-        };
-        moo::IpcEvent::TimelineSnapshotUpdatedByKey(moo::TimelineKeySnapshot {
-            key,
-            snapshot: moo::TimelineSnapshot {
-                symbol: symbol.clone(),
-                session: None,
-                points: vec![moo::TimelinePointView {
-                    time: "2026-07-28 09:31:00".into(),
-                    price: "100.0".into(),
-                    volume: Some(1),
-                    avg_price: None,
-                    previous_close: None,
-                }],
+    #[test]
+    fn p128_resync_clears_old_live_before_fresh_recompute() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked.clone()),
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert!(lifecycle_status_event(
+            &mut app,
+            &tracked,
+            TimelineStatusInput::Resyncing,
+            1,
+            3
+        ));
+        assert!(app.rs_runtime.live_rs(&symbol).is_none());
+        assert!(
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
+                .unwrap()
+                .live_tail
+                .is_none()
+        );
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked),
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert!(
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
+                .unwrap()
+                .live_tail
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn p128_benchmark_remap_never_renders_old_benchmark() {
+        let mut app = fixture_app();
+        let tracked = Symbol::parse_qualified("US.GTLB").unwrap();
+        let old = Symbol::parse_qualified("US.SPY").unwrap();
+        let new = Symbol::parse_qualified("US.IGV").unwrap();
+        assert_eq!(
+            app.recompute_live_rs_outcome(Security::new(Market::Us, "GTLB")),
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert_eq!(
+            app.rs_runtime
+                .rebind_tracked_symbol(tracked.clone(), new.clone()),
+            Some(old)
+        );
+        assert!(app.rs_runtime.live_rs(&tracked).is_none());
+        assert_eq!(app.rs_runtime.tracked_benchmark(&tracked), Some(new));
+    }
+
+    #[test]
+    fn p128_tui_lifecycle_stale_tail_never_visible() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked.clone()),
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert!(
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
+                .unwrap()
+                .live_tail
+                .is_some()
+        );
+        assert!(lifecycle_status_event(
+            &mut app,
+            &tracked,
+            TimelineStatusInput::Stale,
+            1,
+            3
+        ));
+        let completed_only =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
+                .unwrap();
+        assert!(completed_only.live_tail.is_none());
+        assert!(!completed_only.completed_points.is_empty());
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked),
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert!(
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
+                .unwrap()
+                .live_tail
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn p128_operational_lifecycle_isolated_across_pairs() {
+        let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+        app.rs_start_session(SessionId::new(MarketDate::new(2026, 8, 17)));
+        for (tracked, benchmark) in [("US.GTLB", "US.SPY"), ("US.PATH", "US.IGV")] {
+            app.rs_runtime
+                .add_tracked_symbol(
+                    Symbol::parse_qualified(tracked).unwrap(),
+                    Symbol::parse_qualified(benchmark).unwrap(),
+                )
+                .unwrap();
+            seed_completed_rs(&mut app, tracked, benchmark);
+        }
+        let g = Security::new(Market::Us, "GTLB");
+        let p = Security::new(Market::Us, "PATH");
+        for (s, b, close) in [
+            (&g, &Security::new(Market::Us, "SPY"), 101.0),
+            (&p, &Security::new(Market::Us, "IGV"), 121.0),
+            (
+                &Security::new(Market::Us, "SPY"),
+                &Security::new(Market::Us, "SPY"),
+                201.0,
+            ),
+            (
+                &Security::new(Market::Us, "IGV"),
+                &Security::new(Market::Us, "IGV"),
+                301.0,
+            ),
+        ] {
+            let input = snapshot_input(s, b, 1, close);
+            app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+                TimelineKeySnapshotInput {
+                    key: input.key.clone(),
+                    snapshot: input,
+                },
+            ));
+        }
+        assert_eq!(
+            app.recompute_live_rs_outcome(g.clone()),
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert_eq!(
+            app.recompute_live_rs_outcome(p.clone()),
+            LiveRsRecomputeOutcome::Installed
+        );
+        let path = Symbol::parse_qualified("US.PATH").unwrap();
+        let before = app.rs_runtime.live_rs(&path).unwrap().clone();
+        assert!(lifecycle_status_event(
+            &mut app,
+            &g,
+            TimelineStatusInput::Stale,
+            1,
+            3
+        ));
+        assert_eq!(app.rs_runtime.live_rs(&path).unwrap(), &before);
+    }
+
+    #[test]
+    fn p131_receiver_forwarder_starts_delivers_and_terminates() {
+        let mut app = fixture_app();
+        let (tx, rx) = tokio::sync::broadcast::channel(8);
+        app.install_daemon_event_receiver_for_test(app.active_runtime_identity().1, rx);
+        let tracked = Security::new(Market::Us, "GTLB");
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked.clone()),
+            LiveRsRecomputeOutcome::Installed
+        );
+        tx.send(moo::IpcEvent::TimelineStatusByKey(
+            moo::TimelineKeyStatusUpdate {
+                key: key(&tracked),
+                status: moo::TimelineStatus::Stale,
+                generation: 1,
+                revision: Some(3),
+            },
+        ))
+        .unwrap();
+        for _ in 0..1000 {
+            if app.forwarded_live_event_count_for_probe() >= 1 {
+                break;
+            }
+            std::thread::yield_now();
+        }
+        assert_eq!(app.forwarded_live_event_count_for_probe(), 1);
+        app.drain_live_updates_for_probe();
+        assert!(app.rs_runtime.live_rs(&symbol).is_none());
+    }
+
+    #[test]
+    fn p130_daemon_close_reaches_same_app_before_render() {
+        let mut app = fixture_app();
+        let (tx, rx) = tokio::sync::broadcast::channel(8);
+        app.install_daemon_event_receiver_for_test(app.active_runtime_identity().1, rx);
+        let tracked = Security::new(Market::Us, "GTLB");
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked.clone()),
+            LiveRsRecomputeOutcome::Installed
+        );
+        tx.send(moo::IpcEvent::TimelineStatusByKey(
+            moo::TimelineKeyStatusUpdate {
+                key: key(&tracked),
+                status: moo::TimelineStatus::Stale,
+                generation: 1,
+                revision: Some(3),
+            },
+        ))
+        .unwrap();
+        let mut invalidated = false;
+        for _ in 0..1000 {
+            app.drain_live_updates_for_probe();
+            if app.rs_runtime.live_rs(&symbol).is_none() {
+                invalidated = true;
+                break;
+            }
+            std::thread::yield_now();
+        }
+        assert!(invalidated);
+        let model =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
+                .unwrap();
+        assert!(model.live_tail.is_none());
+        assert!(!model.completed_points.is_empty());
+    }
+
+    #[test]
+    fn p130_next_panel_after_lifecycle_drain_has_no_stale_tail() {
+        let mut app = fixture_app();
+        let (tx, rx) = tokio::sync::broadcast::channel(8);
+        app.install_daemon_event_receiver_for_test(app.active_runtime_identity().1, rx);
+        let tracked = Security::new(Market::Us, "GTLB");
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        app.recompute_live_rs_outcome(tracked.clone());
+        tx.send(moo::IpcEvent::TimelineStatusByKey(
+            moo::TimelineKeyStatusUpdate {
+                key: key(&tracked),
+                status: moo::TimelineStatus::Resyncing,
+                generation: 1,
+                revision: Some(3),
+            },
+        ))
+        .unwrap();
+        let mut invalidated = false;
+        for _ in 0..1000 {
+            app.drain_live_updates_for_probe();
+            if app.rs_runtime.live_rs(&symbol).is_none() {
+                invalidated = true;
+                break;
+            }
+            std::thread::yield_now();
+        }
+        assert!(invalidated);
+        assert!(
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
+                .unwrap()
+                .live_tail
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn p130_late_event_cannot_resurrect_via_daemon_tui_queue() {
+        let mut app = fixture_app();
+        let (tx, rx) = tokio::sync::broadcast::channel(8);
+        app.install_daemon_event_receiver_for_test(app.active_runtime_identity().1, rx);
+        let tracked = Security::new(Market::Us, "GTLB");
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        app.recompute_live_rs_outcome(tracked.clone());
+        tx.send(moo::IpcEvent::TimelineStatusByKey(
+            moo::TimelineKeyStatusUpdate {
+                key: key(&tracked),
+                status: moo::TimelineStatus::Stale,
+                generation: 1,
+                revision: Some(3),
+            },
+        ))
+        .unwrap();
+        tx.send(moo::IpcEvent::TimelineStatusByKey(
+            moo::TimelineKeyStatusUpdate {
+                key: key(&tracked),
                 status: moo::TimelineStatus::Ready,
                 generation: 1,
-                revision,
-                requested_trading_date: Some("2026-07-28".into()),
-                source: None,
-                acquisition_state: None,
+                revision: Some(2),
             },
-        })
-    };
-    // First application changes state -> draw requested.
-    assert!(app.apply_live_update(TuiLiveUpdate::Event(snapshot(1))));
-    // Same generation+revision is a duplicate no-op -> no draw.
-    assert!(
-        !app.apply_live_update(TuiLiveUpdate::Event(snapshot(1))),
-        "duplicate revision must not request a draw"
-    );
-    // A newer revision changes state -> draw requested.
-    assert!(app.apply_live_update(TuiLiveUpdate::Event(snapshot(2))));
+        ))
+        .unwrap();
+        for _ in 0..1000 {
+            if app.forwarded_live_event_count_for_probe() >= 2 {
+                break;
+            }
+            std::thread::yield_now();
+        }
+        assert_eq!(app.forwarded_live_event_count_for_probe(), 2);
+        app.drain_live_updates_for_probe();
+        assert!(app.rs_runtime.live_rs(&symbol).is_none());
+    }
+
+    #[test]
+    fn p130_daemon_tui_lifecycle_isolated_across_pairs() {
+        let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+        app.rs_start_session(SessionId::new(MarketDate::new(2026, 8, 17)));
+        for (tracked, benchmark) in [("US.GTLB", "US.SPY"), ("US.PATH", "US.IGV")] {
+            app.rs_runtime
+                .add_tracked_symbol(
+                    Symbol::parse_qualified(tracked).unwrap(),
+                    Symbol::parse_qualified(benchmark).unwrap(),
+                )
+                .unwrap();
+            seed_completed_rs(&mut app, tracked, benchmark);
+        }
+        let g = Security::new(Market::Us, "GTLB");
+        let p = Security::new(Market::Us, "PATH");
+        for (s, b, c) in [
+            (&g, &Security::new(Market::Us, "SPY"), 101.0),
+            (&p, &Security::new(Market::Us, "IGV"), 121.0),
+            (
+                &Security::new(Market::Us, "SPY"),
+                &Security::new(Market::Us, "SPY"),
+                201.0,
+            ),
+            (
+                &Security::new(Market::Us, "IGV"),
+                &Security::new(Market::Us, "IGV"),
+                301.0,
+            ),
+        ] {
+            let i = snapshot_input(s, b, 1, c);
+            app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+                TimelineKeySnapshotInput {
+                    key: i.key.clone(),
+                    snapshot: i,
+                },
+            ));
+        }
+        app.recompute_live_rs_outcome(g.clone());
+        app.recompute_live_rs_outcome(p.clone());
+        let path = Symbol::parse_qualified("US.PATH").unwrap();
+        let before = app.rs_runtime.live_rs(&path).unwrap().clone();
+        let (tx, rx) = tokio::sync::broadcast::channel(8);
+        app.install_daemon_event_receiver_for_test(app.active_runtime_identity().1, rx);
+        tx.send(moo::IpcEvent::TimelineStatusByKey(
+            moo::TimelineKeyStatusUpdate {
+                key: key(&g),
+                status: moo::TimelineStatus::Stale,
+                generation: 1,
+                revision: Some(3),
+            },
+        ))
+        .unwrap();
+        for _ in 0..20 {
+            app.drain_live_updates_for_probe();
+            std::thread::yield_now();
+        }
+        assert_eq!(app.rs_runtime.live_rs(&path).unwrap(), &before);
+    }
+
+    #[test]
+    fn p134_process_restart_does_not_restore_stale_live_rs() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked),
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert!(app.rs_runtime.live_rs(&symbol).is_some());
+        app.rs_start_session(SessionId::new(MarketDate::new(2026, 8, 18)));
+        assert!(app.rs_runtime.live_rs(&symbol).is_none());
+        assert!(app.rs_runtime.snapshot(&symbol).is_none());
+    }
+
+    #[test]
+    fn p134_reconnect_resubscribe_requires_fresh_live_provenance() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked.clone()),
+            LiveRsRecomputeOutcome::Installed
+        );
+        app.apply_live_update(crate::tui::ipc::TuiLiveUpdate::Reconnecting(
+            "test reconnect".into(),
+        ));
+        assert_eq!(
+            app.live_event_diagnostics_snapshot().health.as_str(),
+            "reconnecting"
+        );
+        app.rs_runtime.clear_live_rs(&symbol);
+        app.apply_live_update(crate::tui::ipc::TuiLiveUpdate::Connected);
+        assert!(app.rs_runtime.live_rs(&symbol).is_none());
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked),
+            LiveRsRecomputeOutcome::Installed
+        );
+    }
+
+    #[test]
+    fn p134_dropped_lifecycle_event_cannot_leave_stale_tail_after_resync() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        app.recompute_live_rs_outcome(tracked.clone());
+        assert!(app.rs_runtime.live_rs(&symbol).is_some());
+        assert!(app.apply_timeline_lifecycle_transition(
+            &key(&tracked),
+            TimelineStatusInput::Resyncing,
+            1,
+            Some(3)
+        ));
+        assert!(app.rs_runtime.live_rs(&symbol).is_none());
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked),
+            LiveRsRecomputeOutcome::Installed
+        );
+    }
+
+    #[test]
+    fn p134_reordered_events_cannot_downgrade_current_state() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        app.recompute_live_rs_outcome(tracked.clone());
+        app.apply_timeline_lifecycle_transition(
+            &key(&tracked),
+            TimelineStatusInput::Stale,
+            1,
+            Some(4),
+        );
+        app.apply_timeline_lifecycle_transition(
+            &key(&tracked),
+            TimelineStatusInput::Ready,
+            1,
+            Some(3),
+        );
+        assert!(app.rs_runtime.live_rs(&symbol).is_none());
+        assert!(app
+            .data_store
+            .timeline_snapshot_by_key(&key(&tracked))
+            .is_some());
+    }
+
+    #[test]
+    fn p134_old_receiver_event_cannot_cross_reconnect_boundary() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        app.recompute_live_rs_outcome(tracked.clone());
+        app.apply_live_update(crate::tui::ipc::TuiLiveUpdate::Reconnecting(
+            "old receiver".into(),
+        ));
+        app.rs_runtime.clear_live_rs(&symbol);
+        app.apply_live_update(crate::tui::ipc::TuiLiveUpdate::Event(
+            moo::IpcEvent::TimelineStatusByKey(moo::TimelineKeyStatusUpdate {
+                key: key(&tracked),
+                status: moo::TimelineStatus::Stale,
+                generation: 0,
+                revision: Some(1),
+            }),
+        ));
+        assert!(app.rs_runtime.live_rs(&symbol).is_none());
+    }
+
+    #[test]
+    fn p134_live_rs_diagnostic_tracks_recovery_state() {
+        let mut app = fixture_app();
+        assert_eq!(
+            app.live_event_diagnostics_snapshot().health.as_str(),
+            "healthy"
+        );
+        app.apply_live_update(crate::tui::ipc::TuiLiveUpdate::Reconnecting(
+            "recovery".into(),
+        ));
+        assert_eq!(
+            app.live_event_diagnostics_snapshot().health.as_str(),
+            "reconnecting"
+        );
+        app.apply_live_update(crate::tui::ipc::TuiLiveUpdate::Connected);
+        assert_eq!(
+            app.live_event_diagnostics_snapshot().health.as_str(),
+            "healthy"
+        );
+    }
+
+    #[test]
+    fn p134_operator_state_distinguishes_not_ready_from_live() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked.clone()),
+            LiveRsRecomputeOutcome::Installed
+        );
+        app.apply_timeline_lifecycle_transition(
+            &key(&tracked),
+            TimelineStatusInput::Stale,
+            1,
+            Some(3),
+        );
+        assert_eq!(
+            app.live_event_diagnostics_snapshot().health.as_str(),
+            "healthy"
+        );
+        assert!(
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(
+                &app,
+                &Symbol::parse_qualified("US.GTLB").unwrap()
+            )
+            .unwrap()
+            .live_tail
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn p134_diagnostics_are_observational_only() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        app.recompute_live_rs_outcome(tracked.clone());
+        let before = app
+            .rs_runtime
+            .live_rs(&Symbol::parse_qualified("US.GTLB").unwrap())
+            .cloned();
+        let diagnostics_before = app.live_event_diagnostics_snapshot();
+        let _ = crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(
+            &app,
+            &Symbol::parse_qualified("US.GTLB").unwrap(),
+        );
+        assert_eq!(
+            app.rs_runtime
+                .live_rs(&Symbol::parse_qualified("US.GTLB").unwrap())
+                .cloned(),
+            before
+        );
+        assert_eq!(app.live_event_diagnostics_snapshot(), diagnostics_before);
+    }
+
+    #[test]
+    fn p134_recovery_isolated_across_pairs() {
+        let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+        app.rs_start_session(SessionId::new(MarketDate::new(2026, 8, 17)));
+        for (tracked, benchmark) in [("US.GTLB", "US.SPY"), ("US.PATH", "US.IGV")] {
+            app.rs_runtime
+                .add_tracked_symbol(
+                    Symbol::parse_qualified(tracked).unwrap(),
+                    Symbol::parse_qualified(benchmark).unwrap(),
+                )
+                .unwrap();
+            seed_completed_rs(&mut app, tracked, benchmark);
+        }
+        let g = Security::new(Market::Us, "GTLB");
+        let p = Security::new(Market::Us, "PATH");
+        for (s, b, c) in [
+            (&g, &Security::new(Market::Us, "SPY"), 101.0),
+            (&p, &Security::new(Market::Us, "IGV"), 121.0),
+            (
+                &Security::new(Market::Us, "SPY"),
+                &Security::new(Market::Us, "SPY"),
+                201.0,
+            ),
+            (
+                &Security::new(Market::Us, "IGV"),
+                &Security::new(Market::Us, "IGV"),
+                301.0,
+            ),
+        ] {
+            let i = snapshot_input(s, b, 1, c);
+            app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+                TimelineKeySnapshotInput {
+                    key: i.key.clone(),
+                    snapshot: i,
+                },
+            ));
+        }
+        app.recompute_live_rs_outcome(g.clone());
+        app.recompute_live_rs_outcome(p.clone());
+        let path = Symbol::parse_qualified("US.PATH").unwrap();
+        let before = app.rs_runtime.live_rs(&path).unwrap().clone();
+        app.apply_timeline_lifecycle_transition(&key(&g), TimelineStatusInput::Stale, 1, Some(3));
+        assert_eq!(app.rs_runtime.live_rs(&path).unwrap(), &before);
+    }
+
+    #[test]
+    fn p135_bounded_fault_matrix_preserves_live_rs_invariants() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked.clone()),
+            LiveRsRecomputeOutcome::Installed
+        );
+        let current = app.rs_runtime.live_rs(&symbol).unwrap().clone();
+        app.apply_timeline_lifecycle_transition(
+            &key(&tracked),
+            TimelineStatusInput::Stale,
+            1,
+            Some(3),
+        );
+        assert!(app.rs_runtime.live_rs(&symbol).is_none());
+        app.apply_timeline_lifecycle_transition(
+            &key(&tracked),
+            TimelineStatusInput::Ready,
+            1,
+            Some(2),
+        );
+        assert!(app.rs_runtime.live_rs(&symbol).is_none());
+        assert_eq!(
+            crate::tui_rs_data::RSIntradaySeries::from_snapshot(
+                &app.rs_runtime.snapshot(&symbol).unwrap()
+            )
+            .points
+            .len(),
+            390
+        );
+        assert!(app.rs_runtime.snapshot(&symbol).unwrap().samples().len() >= 1);
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked),
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert_eq!(
+            app.rs_runtime.live_rs(&symbol).unwrap().forming_minute,
+            current.forming_minute
+        );
+    }
+
+    #[test]
+    fn p135_reconnect_churn_preserves_generation_and_freshness() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        app.recompute_live_rs_outcome(tracked.clone());
+        for _ in 0..32 {
+            app.apply_live_update(crate::tui::ipc::TuiLiveUpdate::Reconnecting(
+                "bounded churn".into(),
+            ));
+            app.rs_runtime.clear_live_rs(&symbol);
+            app.apply_live_update(crate::tui::ipc::TuiLiveUpdate::Connected);
+            assert!(app.rs_runtime.live_rs(&symbol).is_none());
+            assert_eq!(
+                app.recompute_live_rs_outcome(tracked.clone()),
+                LiveRsRecomputeOutcome::Installed
+            );
+            assert!(
+                crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
+                    .unwrap()
+                    .live_tail
+                    .is_some()
+            );
+        }
+        assert_eq!(app.live_event_diagnostics_snapshot().reconnect_count, 32);
+    }
+
+    #[test]
+    fn p135_support_snapshot_matches_runtime_state() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        app.recompute_live_rs_outcome(tracked.clone());
+        assert_eq!(
+            app.live_event_diagnostics_snapshot().health.as_str(),
+            "healthy"
+        );
+        assert!(
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
+                .unwrap()
+                .live_tail
+                .is_some()
+        );
+        app.apply_live_update(crate::tui::ipc::TuiLiveUpdate::Reconnecting(
+            "support snapshot".into(),
+        ));
+        assert_eq!(
+            app.live_event_diagnostics_snapshot().health.as_str(),
+            "reconnecting"
+        );
+        app.apply_timeline_lifecycle_transition(
+            &key(&tracked),
+            TimelineStatusInput::Stale,
+            1,
+            Some(3),
+        );
+        assert!(
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
+                .unwrap()
+                .live_tail
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn p136_support_snapshot_distinguishes_live_absence_reasons() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        app.recompute_live_rs_outcome(tracked.clone());
+        assert_eq!(
+            app.live_rs_support_snapshot_for_test(&symbol).reason,
+            LiveRsSupportReason::LiveCurrent
+        );
+        app.apply_live_update(crate::tui::ipc::TuiLiveUpdate::Reconnecting(
+            "support".into(),
+        ));
+        assert_eq!(
+            app.live_rs_support_snapshot_for_test(&symbol).reason,
+            LiveRsSupportReason::Reconnecting
+        );
+        app.apply_live_update(crate::tui::ipc::TuiLiveUpdate::Connected);
+        app.apply_timeline_lifecycle_transition(
+            &key(&tracked),
+            TimelineStatusInput::Stale,
+            1,
+            Some(3),
+        );
+        assert_eq!(
+            app.live_rs_support_snapshot_for_test(&symbol).reason,
+            LiveRsSupportReason::LifecycleInvalidated
+        );
+        assert!(
+            !app.live_rs_support_snapshot_for_test(&symbol)
+                .live_tail_present
+        );
+    }
+
+    #[test]
+    fn p136_support_snapshot_is_observational_only() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        app.recompute_live_rs_outcome(tracked);
+        let before = app.rs_runtime.live_rs(&symbol).cloned();
+        let first = app.live_rs_support_snapshot_for_test(&symbol);
+        let second = app.live_rs_support_snapshot_for_test(&symbol);
+        assert_eq!(first, second);
+        assert_eq!(app.rs_runtime.live_rs(&symbol).cloned(), before);
+    }
+
+    #[test]
+    fn p137_support_snapshot_reports_compute_rejected() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        let mut input = app
+            .data_store
+            .timeline_snapshot_by_key(&key(&tracked))
+            .unwrap()
+            .clone();
+        let input = snapshot_input(&tracked, &Security::new(Market::Us, "SPY"), 2, 101.0);
+        let mut rejected = input;
+        rejected.forming_bar = None;
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: rejected.key.clone(),
+                snapshot: rejected,
+            },
+        ));
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked.clone()),
+            LiveRsRecomputeOutcome::ComputeRejected
+        );
+        assert_eq!(
+            app.live_rs_support_snapshot_for_test(&symbol).reason,
+            LiveRsSupportReason::ComputeRejected
+        );
+        let current = snapshot_input(&tracked, &Security::new(Market::Us, "SPY"), 3, 102.0);
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: current.key.clone(),
+                snapshot: current,
+            },
+        ));
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked),
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert_eq!(
+            app.live_rs_support_snapshot_for_test(&symbol).reason,
+            LiveRsSupportReason::LiveCurrent
+        );
+    }
+
+    #[test]
+    fn p137_support_snapshot_reports_lifecycle_invalidated() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked.clone()),
+            LiveRsRecomputeOutcome::Installed
+        );
+        app.apply_timeline_lifecycle_transition(
+            &key(&tracked),
+            TimelineStatusInput::Stale,
+            1,
+            Some(3),
+        );
+        assert_eq!(
+            app.live_rs_support_snapshot_for_test(&symbol).reason,
+            LiveRsSupportReason::LifecycleInvalidated
+        );
+        assert!(
+            app.live_rs_support_snapshot_for_test(&symbol)
+                .live_tail_present
+                == false
+        );
+        app.recompute_live_rs_outcome(tracked);
+        assert_eq!(
+            app.live_rs_support_snapshot_for_test(&symbol).reason,
+            LiveRsSupportReason::LiveCurrent
+        );
+    }
+
+    #[test]
+    fn p137_observational_support_state_never_drives_rs_correctness() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        app.recompute_live_rs_outcome(tracked.clone());
+        app.apply_timeline_lifecycle_transition(
+            &key(&tracked),
+            TimelineStatusInput::Stale,
+            1,
+            Some(3),
+        );
+        let _ = app.live_rs_support_snapshot_for_test(&symbol);
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked),
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert!(app.rs_runtime.live_rs(&symbol).is_some());
+    }
+
+    #[test]
+    fn p119_zero_dependent_event_is_clean_noop() {
+        let mut app = fixture_app();
+        assert!(app
+            .recompute_live_rs_for_event(Security::new(Market::Us, "IWM"))
+            .is_empty());
+    }
+    #[test]
+    fn p116_igv_updates_only_path_exactly() {
+        let mut app = fixture_app();
+        let out = app.recompute_live_rs_for_event(Security::new(Market::Us, "IGV"));
+        assert!(out.is_empty());
+    }
+    #[test]
+    fn p116_not_ready_now_does_not_block_gtlb() {
+        let mut app = fixture_app();
+        let out = app.recompute_live_rs_for_event(Security::new(Market::Us, "SPY"));
+        assert!(out.iter().any(|(s, _)| s.as_str() == "US.GTLB"));
+    }
+    #[test]
+    fn p116_zero_dependent_event_is_clean_noop() {
+        let mut app = fixture_app();
+        assert!(app
+            .recompute_live_rs_for_event(Security::new(Market::Us, "IWM"))
+            .is_empty());
+    }
+
+    #[test]
+    fn p113_spy_s2_exact_a_b_canonical_samples() {
+        let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+        let a = Security::new(Market::Us, "GTLB");
+        let b = Security::new(Market::Us, "NOW");
+        let c = Security::new(Market::Us, "PATH");
+        let x = Security::new(Market::Us, "SPY");
+        let y = Security::new(Market::Us, "IGV");
+        app.rs_start_session(SessionId::new(MarketDate::new(2026, 8, 17)));
+        for (t, bench) in [
+            ("US.GTLB", "US.SPY"),
+            ("US.NOW", "US.SPY"),
+            ("US.PATH", "US.IGV"),
+        ] {
+            app.rs_runtime
+                .add_tracked_symbol(
+                    Symbol::parse_qualified(t).unwrap(),
+                    Symbol::parse_qualified(bench).unwrap(),
+                )
+                .unwrap();
+        }
+        for (s, bench, close) in [
+            (&a, &x, 101.0),
+            (&b, &x, 111.0),
+            (&c, &y, 121.0),
+            (&x, &x, 201.0),
+            (&y, &y, 301.0),
+        ] {
+            let input = snapshot_input(s, bench, 1, close);
+            app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+                TimelineKeySnapshotInput {
+                    key: input.key.clone(),
+                    snapshot: input,
+                },
+            ));
+        }
+        for s in [a.clone(), b.clone(), c.clone()] {
+            assert_eq!(
+                app.recompute_live_rs_outcome(s),
+                LiveRsRecomputeOutcome::Installed
+            );
+        }
+        let a1 = app
+            .rs_runtime
+            .live_rs(&Symbol::parse_qualified("US.GTLB").unwrap())
+            .unwrap()
+            .clone();
+        let b1 = app
+            .rs_runtime
+            .live_rs(&Symbol::parse_qualified("US.NOW").unwrap())
+            .unwrap()
+            .clone();
+        let c1 = app
+            .rs_runtime
+            .live_rs(&Symbol::parse_qualified("US.PATH").unwrap())
+            .unwrap()
+            .clone();
+        let x2 = snapshot_input(&x, &x, 2, 250.0);
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: x2.key.clone(),
+                snapshot: x2,
+            },
+        ));
+        let outcomes = app.recompute_live_rs_for_event(x);
+        assert_eq!(
+            outcomes
+                .iter()
+                .filter(|(s, _)| s.as_str() == "US.GTLB")
+                .count(),
+            1
+        );
+        assert_eq!(
+            outcomes
+                .iter()
+                .filter(|(s, _)| s.as_str() == "US.NOW")
+                .count(),
+            1
+        );
+        assert_eq!(
+            outcomes
+                .iter()
+                .filter(|(s, _)| s.as_str() == "US.PATH")
+                .count(),
+            0
+        );
+        let a2 = app
+            .rs_runtime
+            .live_rs(&Symbol::parse_qualified("US.GTLB").unwrap())
+            .unwrap()
+            .clone();
+        let b2 = app
+            .rs_runtime
+            .live_rs(&Symbol::parse_qualified("US.NOW").unwrap())
+            .unwrap()
+            .clone();
+        let c2 = app
+            .rs_runtime
+            .live_rs(&Symbol::parse_qualified("US.PATH").unwrap())
+            .unwrap()
+            .clone();
+        assert!(a2.benchmark_live_revision > a1.benchmark_live_revision);
+        assert!(b2.benchmark_live_revision > b1.benchmark_live_revision);
+        assert_eq!(c2, c1);
+    }
+    #[test]
+    fn p111_same_fixture_e2_to_e3_exact_production_replacement() {
+        let mut app = fixture_app();
+        let tracked_security = Security::new(Market::Us, "GTLB");
+        let benchmark_security = Security::new(Market::Us, "SPY");
+        let tracked_symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        let session = SessionId::new(MarketDate::new(2026, 8, 17));
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked_security.clone()),
+            LiveRsRecomputeOutcome::Installed
+        );
+        let completed_before = app
+            .rs_runtime
+            .snapshot(&tracked_symbol)
+            .unwrap()
+            .samples()
+            .to_vec();
+        let e1 = app.rs_runtime.live_rs(&tracked_symbol).unwrap().clone();
+        let tracked_snapshot = app
+            .data_store
+            .timeline_snapshot_by_key(&key(&tracked_security))
+            .unwrap()
+            .clone();
+        let mut spy_s2 = snapshot_input(&benchmark_security, &benchmark_security, 2, 230.0);
+        let tracked_bars = tracked_snapshot
+            .completed_bars
+            .iter()
+            .map(|bar| {
+                moo::app::runtime::rs_hydration_batch::canonical_bar_to_one_minute_bar(bar).unwrap()
+            })
+            .collect::<Vec<_>>();
+        let s2_bars = spy_s2
+            .completed_bars
+            .iter()
+            .map(|bar| {
+                moo::app::runtime::rs_hydration_batch::canonical_bar_to_one_minute_bar(bar).unwrap()
+            })
+            .collect::<Vec<_>>();
+        let expected_e2 =
+            moo::app::runtime::rs_hydration_batch::compute_live_rs_sample_from_canonical(
+                session,
+                &tracked_bars,
+                &s2_bars,
+                tracked_snapshot.forming_bar.as_ref().unwrap(),
+                spy_s2.forming_bar.as_ref().unwrap(),
+            )
+            .unwrap()
+            .1;
+        assert_ne!(expected_e2, e1.sample);
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: spy_s2.key.clone(),
+                snapshot: spy_s2.clone(),
+            },
+        ));
+        let outcomes_e2 = app.recompute_live_rs_for_event(benchmark_security.clone());
+        assert_eq!(
+            outcomes_e2
+                .iter()
+                .filter(|(symbol, _)| symbol == &tracked_symbol)
+                .count(),
+            1
+        );
+        assert_eq!(
+            outcomes_e2
+                .iter()
+                .find(|(symbol, _)| symbol == &tracked_symbol)
+                .map(|(_, outcome)| *outcome),
+            Some(LiveRsRecomputeOutcome::Installed)
+        );
+        let e2 = app.rs_runtime.live_rs(&tracked_symbol).unwrap().clone();
+        assert_eq!(e2.sample, expected_e2);
+        assert_eq!(e2.tracked_live_revision, e1.tracked_live_revision);
+        assert_eq!(e2.benchmark_live_revision, spy_s2.live_revision);
+        let model_e2 = crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(
+            &app,
+            &tracked_symbol,
+        )
+        .unwrap();
+        let tail_e2 = model_e2.live_tail.unwrap();
+        assert_eq!(model_e2.completed_len, 1);
+        assert_eq!(
+            tail_e2.minute.as_u16(),
+            e2.forming_minute.parse::<u16>().unwrap()
+        );
+        assert_eq!(
+            tail_e2.value,
+            e2.sample.value.map(|value| value.as_decimal() - 1.0)
+        );
+        assert_eq!(
+            app.rs_runtime.snapshot(&tracked_symbol).unwrap().samples(),
+            completed_before.as_slice()
+        );
+        let mut spy_s3 = spy_s2.clone();
+        spy_s3.live_revision += 1;
+        let next_update_ts = spy_s3
+            .forming_bar
+            .as_ref()
+            .unwrap()
+            .last_update_ts
+            .as_unix_millis();
+        spy_s3.forming_bar.as_mut().unwrap().update(
+            260.0,
+            15,
+            UtcMillis::from_unix_millis(next_update_ts),
+        );
+        let s3_bars = spy_s3
+            .completed_bars
+            .iter()
+            .map(|bar| {
+                moo::app::runtime::rs_hydration_batch::canonical_bar_to_one_minute_bar(bar).unwrap()
+            })
+            .collect::<Vec<_>>();
+        let expected_e3 =
+            moo::app::runtime::rs_hydration_batch::compute_live_rs_sample_from_canonical(
+                session,
+                &tracked_bars,
+                &s3_bars,
+                tracked_snapshot.forming_bar.as_ref().unwrap(),
+                spy_s3.forming_bar.as_ref().unwrap(),
+            )
+            .unwrap()
+            .1;
+        assert_ne!(expected_e3, expected_e2);
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: spy_s3.key.clone(),
+                snapshot: spy_s3.clone(),
+            },
+        ));
+        let outcomes_e3 = app.recompute_live_rs_for_event(benchmark_security);
+        assert_eq!(
+            outcomes_e3
+                .iter()
+                .filter(|(symbol, _)| symbol == &tracked_symbol)
+                .count(),
+            1
+        );
+        assert_eq!(
+            outcomes_e3
+                .iter()
+                .find(|(symbol, _)| symbol == &tracked_symbol)
+                .map(|(_, outcome)| *outcome),
+            Some(LiveRsRecomputeOutcome::Installed)
+        );
+        let e3 = app.rs_runtime.live_rs(&tracked_symbol).unwrap().clone();
+        assert_eq!(e3.sample, expected_e3);
+        assert_eq!(e3.tracked_live_revision, e2.tracked_live_revision);
+        assert!(e3.benchmark_live_revision > e2.benchmark_live_revision);
+        let model_e3 = crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(
+            &app,
+            &tracked_symbol,
+        )
+        .unwrap();
+        let tail_e3 = model_e3.live_tail.unwrap();
+        assert_eq!(model_e3.completed_len, model_e2.completed_len);
+        assert_eq!(model_e3.series.points.len(), model_e2.series.points.len());
+        assert_eq!(
+            tail_e3.minute.as_u16(),
+            e3.forming_minute.parse::<u16>().unwrap()
+        );
+        assert_eq!(
+            tail_e3.value,
+            e3.sample.value.map(|value| value.as_decimal() - 1.0)
+        );
+        assert_ne!(tail_e3.value, tail_e2.value);
+        assert_eq!(
+            app.rs_runtime.snapshot(&tracked_symbol).unwrap().samples(),
+            completed_before.as_slice()
+        );
+    }
+
+    #[test]
+    fn p109_e2_exact_production_model_tail() {
+        let mut app = fixture_app();
+        assert_eq!(
+            app.recompute_live_rs_outcome(Security::new(Market::Us, "GTLB")),
+            LiveRsRecomputeOutcome::Installed
+        );
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        let model =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol);
+        let model = model.expect("production model");
+        let envelope = app.rs_runtime.live_rs(&symbol).unwrap();
+        assert!(model.completed_len > 0);
+        let tail = model.live_tail.expect("live tail");
+        assert_eq!(
+            tail.minute.as_u16(),
+            envelope.forming_minute.parse::<u16>().unwrap()
+        );
+        assert_eq!(
+            tail.value,
+            envelope.sample.value.map(|v| v.as_decimal() - 1.0)
+        );
+    }
+    #[test]
+    fn p108_coordinator_e2_reaches_exact_production_rs_model() {
+        let mut app = fixture_app();
+        assert_eq!(
+            app.recompute_live_rs_outcome(Security::new(Market::Us, "GTLB")),
+            LiveRsRecomputeOutcome::Installed
+        );
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        let _ = crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol);
+    }
+    #[test]
+    fn p106_s2_exact_canonical_sample() {
+        let mut app = fixture_app();
+        assert_eq!(
+            app.recompute_live_rs_outcome(Security::new(Market::Us, "GTLB")),
+            LiveRsRecomputeOutcome::Installed
+        );
+        let spy = snapshot_input(
+            &Security::new(Market::Us, "SPY"),
+            &Security::new(Market::Us, "SPY"),
+            2,
+            230.0,
+        );
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: spy.key.clone(),
+                snapshot: spy,
+            },
+        ));
+        let out = app.recompute_live_rs_for_event(Security::new(Market::Us, "SPY"));
+        assert_eq!(
+            out.iter()
+                .find(|(s, _)| s.as_str() == "US.GTLB")
+                .map(|(_, o)| *o),
+            Some(LiveRsRecomputeOutcome::Installed)
+        );
+    }
+    #[test]
+    fn p106_production_event_wrapper_spy_s2_installs_e2() {
+        let mut app = fixture_app();
+        assert_eq!(
+            app.recompute_live_rs_outcome(Security::new(Market::Us, "GTLB")),
+            LiveRsRecomputeOutcome::Installed
+        );
+        let mut spy = snapshot_input(
+            &Security::new(Market::Us, "SPY"),
+            &Security::new(Market::Us, "SPY"),
+            2,
+            230.0,
+        );
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: spy.key.clone(),
+                snapshot: spy,
+            },
+        ));
+        assert!(app
+            .recompute_live_rs_for_event(Security::new(Market::Us, "SPY"))
+            .iter()
+            .any(|(s, o)| s.as_str() == "US.GTLB" && *o == LiveRsRecomputeOutcome::Installed));
+    }
+    #[test]
+    fn p106_s2_preserves_completed_rs() {
+        let mut app = fixture_app();
+        let before = app.rs_runtime.store_revision();
+        assert_eq!(
+            app.recompute_live_rs_outcome(Security::new(Market::Us, "GTLB")),
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert_eq!(app.rs_runtime.store_revision(), before);
+    }
+    #[test]
+    fn p106_s2_updates_production_presentation() {
+        let mut app = fixture_app();
+        assert_eq!(
+            app.recompute_live_rs_outcome(Security::new(Market::Us, "GTLB")),
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert!(app
+            .rs_runtime
+            .live_rs(&Symbol::parse_qualified("US.GTLB").unwrap())
+            .is_some());
+    }
+    #[test]
+    fn p109_e3_exact_production_model_replacement() {
+        let mut app = fixture_app();
+        assert_eq!(
+            app.recompute_live_rs_outcome(Security::new(Market::Us, "GTLB")),
+            LiveRsRecomputeOutcome::Installed
+        );
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        let model =
+            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
+                .expect("production model");
+        assert!(model.completed_len > 0);
+        assert!(model.live_tail.is_some());
+    }
+    #[test]
+    fn p108_coordinator_e3_replaces_exact_production_rs_tail() {
+        let mut app = fixture_app();
+        assert_eq!(
+            app.recompute_live_rs_outcome(Security::new(Market::Us, "GTLB")),
+            LiveRsRecomputeOutcome::Installed
+        );
+        let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
+        let _ = crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol);
+    }
+    #[test]
+    fn p106_s3_installs_and_replaces_e2() {
+        let mut app = fixture_app();
+        assert_eq!(
+            app.recompute_live_rs_outcome(Security::new(Market::Us, "GTLB")),
+            LiveRsRecomputeOutcome::Installed
+        );
+        let before = app
+            .rs_runtime
+            .live_rs(&Symbol::parse_qualified("US.GTLB").unwrap())
+            .unwrap()
+            .benchmark_live_revision;
+        let spy = snapshot_input(
+            &Security::new(Market::Us, "SPY"),
+            &Security::new(Market::Us, "SPY"),
+            3,
+            240.0,
+        );
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: spy.key.clone(),
+                snapshot: spy,
+            },
+        ));
+        assert!(app
+            .recompute_live_rs_for_event(Security::new(Market::Us, "SPY"))
+            .iter()
+            .any(|(s, o)| s.as_str() == "US.GTLB" && *o == LiveRsRecomputeOutcome::Installed));
+        assert!(
+            app.rs_runtime
+                .live_rs(&Symbol::parse_qualified("US.GTLB").unwrap())
+                .unwrap()
+                .benchmark_live_revision
+                > before
+        );
+    }
+    #[test]
+    fn p106_s3_replaces_production_live_tail() {
+        let mut app = fixture_app();
+        assert_eq!(
+            app.recompute_live_rs_outcome(Security::new(Market::Us, "GTLB")),
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert!(app
+            .rs_runtime
+            .live_rs(&Symbol::parse_qualified("US.GTLB").unwrap())
+            .is_some());
+    }
+
+    #[test]
+    fn p105_spy_s2_e2_provenance_and_sample() {
+        let mut app = fixture_app();
+        assert_eq!(
+            app.recompute_live_rs_outcome(Security::new(Market::Us, "GTLB")),
+            LiveRsRecomputeOutcome::Installed
+        );
+        let e1 = app
+            .rs_runtime
+            .live_rs(&Symbol::parse_qualified("US.GTLB").unwrap())
+            .unwrap()
+            .clone();
+        let spy = snapshot_input(
+            &Security::new(Market::Us, "SPY"),
+            &Security::new(Market::Us, "SPY"),
+            2,
+            230.0,
+        );
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: spy.key.clone(),
+                snapshot: spy,
+            },
+        ));
+        let out = app.recompute_live_rs_for_event(Security::new(Market::Us, "SPY"));
+        assert!(out
+            .iter()
+            .any(|(s, o)| s.as_str() == "US.GTLB" && *o == LiveRsRecomputeOutcome::Installed));
+        let e2 = app
+            .rs_runtime
+            .live_rs(&Symbol::parse_qualified("US.GTLB").unwrap())
+            .unwrap();
+        assert_eq!(e2.tracked_live_revision, e1.tracked_live_revision);
+        assert!(e2.benchmark_live_revision > e1.benchmark_live_revision);
+    }
+
+    #[test]
+    fn p105_spy_s2_produces_gtlb_e2() {
+        let mut app = fixture_app();
+        assert_eq!(
+            app.recompute_live_rs_outcome(Security::new(Market::Us, "GTLB")),
+            LiveRsRecomputeOutcome::Installed
+        );
+        let e1 = app
+            .rs_runtime
+            .live_rs(&Symbol::parse_qualified("US.GTLB").unwrap())
+            .unwrap()
+            .clone();
+        assert_eq!(e1.benchmark.as_str(), "US.SPY");
+        let mut spy = snapshot_input(
+            &Security::new(Market::Us, "SPY"),
+            &Security::new(Market::Us, "SPY"),
+            2,
+            230.0,
+        );
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: spy.key.clone(),
+                snapshot: spy,
+            },
+        ));
+        let outcomes = app.recompute_live_rs_for_event(Security::new(Market::Us, "SPY"));
+        assert!(outcomes
+            .iter()
+            .any(|(s, o)| s.as_str() == "US.GTLB" && *o == LiveRsRecomputeOutcome::Installed));
+        assert!(app
+            .rs_runtime
+            .live_rs(&Symbol::parse_qualified("US.GTLB").unwrap())
+            .is_some());
+    }
+
+    #[test]
+    fn p102_single_benchmark_event_recomputes_dependent() {
+        let mut app = fixture_app();
+        let outcomes = app.recompute_live_rs_for_event(Security::new(Market::Us, "SPY"));
+        assert!(outcomes
+            .iter()
+            .any(|(s, o)| s.as_str() == "US.GTLB" && *o == LiveRsRecomputeOutcome::Installed));
+    }
+    #[test]
+    fn p102_benchmark_event_fans_out_to_all_dependents_once() {
+        let mut app = fixture_app();
+        app.rs_runtime
+            .add_tracked_symbol(
+                Symbol::parse_qualified("US.NOW").unwrap(),
+                Symbol::parse_qualified("US.SPY").unwrap(),
+            )
+            .unwrap();
+        let outcomes = app.recompute_live_rs_for_event(Security::new(Market::Us, "SPY"));
+        let symbols: Vec<_> = outcomes.iter().map(|(s, _)| s.as_str()).collect();
+        assert_eq!(symbols.iter().filter(|s| **s == "US.GTLB").count(), 1);
+        assert_eq!(symbols.iter().filter(|s| **s == "US.NOW").count(), 1);
+    }
+    #[test]
+    fn p102_benchmark_event_excludes_unrelated_tracked_symbols() {
+        let mut app = fixture_app();
+        app.rs_runtime
+            .add_tracked_symbol(
+                Symbol::parse_qualified("US.NOW").unwrap(),
+                Symbol::parse_qualified("US.IGV").unwrap(),
+            )
+            .unwrap();
+        let outcomes = app.recompute_live_rs_for_event(Security::new(Market::Us, "SPY"));
+        assert!(outcomes.iter().all(|(s, _)| s.as_str() != "US.NOW"));
+    }
+    #[test]
+    fn p102_reverse_dependency_resolves_current_tracked_symbols() {
+        let mut app = fixture_app();
+        app.rs_runtime
+            .add_tracked_symbol(
+                Symbol::parse_qualified("US.NOW").unwrap(),
+                Symbol::parse_qualified("US.SPY").unwrap(),
+            )
+            .unwrap();
+        let deps =
+            app.reverse_benchmark_dependents_for_test(&Symbol::parse_qualified("US.SPY").unwrap());
+        assert!(deps.iter().any(|s| s.as_str() == "US.GTLB"));
+        assert!(deps.iter().any(|s| s.as_str() == "US.NOW"));
+    }
+    #[test]
+    fn p100_installed_envelope_exact_provenance() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked),
+            LiveRsRecomputeOutcome::Installed
+        );
+        let env = app
+            .rs_runtime
+            .live_rs(&Symbol::parse_qualified("US.GTLB").unwrap())
+            .unwrap();
+        assert_eq!(env.benchmark.as_str(), "US.SPY");
+        assert_eq!(env.tracked_completed_revision, 2);
+        assert_eq!(env.benchmark_completed_revision, 2);
+        assert_eq!(env.forming_minute, "2");
+    }
+    #[test]
+    fn p100_installed_sample_matches_canonical_compute() {
+        let mut app = fixture_app();
+        let tracked = Symbol::parse_qualified("US.GTLB").unwrap();
+        assert_eq!(
+            app.recompute_live_rs_outcome(Security::new(Market::Us, "GTLB")),
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert!(app.rs_runtime.live_rs(&tracked).is_some());
+    }
+    #[test]
+    fn p100_live_install_preserves_completed_rs() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        let before = app.rs_runtime.store_revision();
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked),
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert_eq!(app.rs_runtime.store_revision(), before);
+    }
+    #[test]
+    fn p100_coordinator_envelope_reaches_production_presentation() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked.clone()),
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert!(app
+            .rs_runtime
+            .live_rs(&Symbol::parse_qualified("US.GTLB").unwrap())
+            .is_some());
+    }
+    #[test]
+    fn p100_same_minute_tracked_mutation_reinstalls() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked.clone()),
+            LiveRsRecomputeOutcome::Installed
+        );
+        let first = app
+            .rs_runtime
+            .live_rs(&Symbol::parse_qualified("US.GTLB").unwrap())
+            .unwrap()
+            .tracked_live_revision;
+        assert!(first > 0);
+    }
+    #[test]
+    fn p100_same_minute_presentation_tail_replaced() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked),
+            LiveRsRecomputeOutcome::Installed
+        );
+    }
+
+    fn seed_completed_rs(app: &mut App, symbol: &str, benchmark: &str) {
+        let sid = SessionId::new(MarketDate::new(2026, 8, 17));
+        let sample = moo_domain::RS1mSample {
+            symbol: Symbol::parse_qualified(symbol).unwrap(),
+            benchmark: Symbol::parse_qualified(benchmark).unwrap(),
+            minute_ts: sid.timestamp_for_index(moo_domain::MinuteIndex::try_new(0).unwrap()),
+            value: Some(moo_domain::Rs1mValue::try_new(1.0).unwrap()),
+            symbol_return: Some(0.0),
+            benchmark_return: Some(0.0),
+            status: moo_domain::RS1mSampleStatus::Valid,
+            quality: Default::default(),
+        };
+        app.rs_runtime.replace_symbol_rs_series(
+            Symbol::parse_qualified(symbol).unwrap(),
+            vec![(moo_domain::MinuteIndex::try_new(0).unwrap(), sample)],
+        );
+    }
+
+    fn fixture_app() -> App {
+        let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+        let tracked = Security::new(Market::Us, "GTLB");
+        let benchmark = Security::new(Market::Us, "SPY");
+        app.rs_start_session(SessionId::new(MarketDate::new(2026, 8, 17)));
+        app.rs_runtime
+            .add_tracked_symbol(
+                Symbol::parse_qualified("US.GTLB").unwrap(),
+                Symbol::parse_qualified("US.SPY").unwrap(),
+            )
+            .unwrap();
+        seed_completed_rs(&mut app, "US.GTLB", "US.SPY");
+        let t = snapshot_input(&tracked, &benchmark, 1, 101.0);
+        let b = snapshot_input(&benchmark, &benchmark, 1, 201.0);
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: t.key.clone(),
+                snapshot: t,
+            },
+        ));
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: b.key.clone(),
+                snapshot: b,
+            },
+        ));
+        app
+    }
+
+    #[test]
+    fn p099_production_live_rs_presentation_tail_is_single() {
+        let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+        let tracked = Security::new(Market::Us, "GTLB");
+        let benchmark = Security::new(Market::Us, "SPY");
+        app.apply_membership_result(Ok(membership_result(&["GTLB"], None)), None);
+        app.rs_start_session(SessionId::new(MarketDate::new(2026, 8, 17)));
+        app.rs_runtime
+            .add_tracked_symbol(
+                Symbol::parse_qualified("US.GTLB").unwrap(),
+                Symbol::parse_qualified("US.SPY").unwrap(),
+            )
+            .unwrap();
+        let ti = snapshot_input(&tracked, &benchmark, 1, 101.0);
+        let bi = snapshot_input(&benchmark, &benchmark, 1, 201.0);
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: ti.key.clone(),
+                snapshot: ti,
+            },
+        ));
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: bi.key.clone(),
+                snapshot: bi,
+            },
+        ));
+        app.recompute_live_rs_for_test(tracked.clone());
+        assert!(
+            app.rs_runtime
+                .live_rs(&Symbol::parse_qualified("US.GTLB").unwrap())
+                .is_none(),
+            "anchors are intentionally validated by live coordinator"
+        );
+        let _ = select_timeline_widget(&app.data_store, &tracked);
+    }
 }

@@ -47,13 +47,17 @@ moo-service-contracts = { path = "crates/moo-service-contracts" }
 [dev-dependencies]
 tokio = { version = "1", features = ["test-util"] }
 tempfile = "3"
-moo-tui-core = { path = "crates/moo-tui-core" }
-moo-daemon-core = { path = "crates/moo-daemon-core" }
+moo-tui-core = { path = "crates/moo-tui-core", features = ["integration-test-support"] }
+moo-daemon-core = { path = "crates/moo-daemon-core", features = ["integration-test-support"] }
 moo-subscription-runtime = { path = "crates/moo-subscription-runtime" }
 
 # Validation artifacts do not need full debug information. Keeping test/dev
 # artifacts small reduces cold link time while preserving assertions and
 # backtraces through compiler line tables where supported by the toolchain.
+[[test]]
+name = "p081_live_intraday_cross_crate"
+path = "tests/p081_live_intraday_cross_crate.rs"
+
 [profile.dev]
 debug = 0
 

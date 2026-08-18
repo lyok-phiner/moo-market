@@ -1208,11 +1208,16 @@ async fn timeline_push_updates_cache_and_broadcasts_event() {
     service
         .broadcast_event(moo::IpcEvent::TimelineReplacement(moo::TimelineSnapshot {
             symbol: view.symbol.clone(),
+            canonical: None,
             session: view.session.clone(),
             points: view.items.clone(),
+            completed_bars: Vec::new(),
             status: moo::TimelineStatus::Ready,
             generation: 0,
             revision: 1,
+            completed_revision: 1,
+            live_revision: 0,
+            forming_bar: None,
             requested_trading_date: None,
             source: Some(moo::TimelineDatasetSource::MemoryCache),
             acquisition_state: Some(moo::TimelineAcquisitionState::Ready),
@@ -1297,11 +1302,16 @@ async fn timeline_push_e2e_session_receives_event() {
     service
         .broadcast_event(moo::IpcEvent::TimelineReplacement(moo::TimelineSnapshot {
             symbol: view.symbol.clone(),
+            canonical: None,
             session: view.session.clone(),
             points: view.items.clone(),
+            completed_bars: Vec::new(),
             status: moo::TimelineStatus::Ready,
             generation: 0,
             revision: 1,
+            completed_revision: 1,
+            live_revision: 0,
+            forming_bar: None,
             requested_trading_date: None,
             source: Some(moo::TimelineDatasetSource::MemoryCache),
             acquisition_state: Some(moo::TimelineAcquisitionState::Ready),

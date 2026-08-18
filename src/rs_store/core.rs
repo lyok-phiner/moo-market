@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 
-use moo_domain::{DaySeries, InsertOutcome, MinuteIndex, RS1mSample, Symbol};
+use moo_domain::{
+    DaySeries, InsertOutcome, MinuteIndex, RS1mSample, RsCanonicalProvenance, Symbol,
+};
 
 /// Dedicated store for computed RS1mSample results.
 /// Each symbol has a 390-slot DaySeries (one per session minute).
@@ -9,16 +11,36 @@ use moo_domain::{DaySeries, InsertOutcome, MinuteIndex, RS1mSample, Symbol};
 #[derive(Debug, Clone)]
 pub struct RSStore {
     series_by_symbol: HashMap<Symbol, DaySeries<RS1mSample>>,
-    /// Monotonic data-change revision. Increments whenever a sample is
-    /// inserted or replaced (never on Unchanged); reset by `clear`.
+    provenance_by_symbol: HashMap<Symbol, RsCanonicalProvenance>,
+    /// Monotonic aggregate data-change revision.
     revision: u64,
+    /// Per-symbol revisions used by isolated snapshot consumers.
+    symbol_revisions: HashMap<Symbol, u64>,
+    live_by_symbol: HashMap<Symbol, LiveRsEnvelope>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LiveRsEnvelope {
+    pub symbol: Symbol,
+    pub benchmark: Symbol,
+    pub sample: RS1mSample,
+    pub tracked_completed_revision: u64,
+    pub tracked_live_revision: u64,
+    pub benchmark_completed_revision: u64,
+    pub benchmark_live_revision: u64,
+    pub forming_minute: String,
+    pub market_session: String,
+    pub calculation_version: String,
 }
 
 impl RSStore {
     pub fn new() -> Self {
         Self {
             series_by_symbol: HashMap::new(),
+            provenance_by_symbol: HashMap::new(),
             revision: 0,
+            symbol_revisions: HashMap::new(),
+            live_by_symbol: HashMap::new(),
         }
     }
 
@@ -26,6 +48,52 @@ impl RSStore {
     /// inserted or replaced for a (symbol, minute) slot.
     pub fn revision(&self) -> u64 {
         self.revision
+    }
+
+    pub fn clear_live(&mut self, symbol: &Symbol) {
+        self.live_by_symbol.remove(symbol);
+    }
+
+    pub fn live(&self, symbol: &Symbol) -> Option<&LiveRsEnvelope> {
+        self.live_by_symbol.get(symbol)
+    }
+    pub fn install_live(&mut self, symbol: Symbol, envelope: LiveRsEnvelope) {
+        self.live_by_symbol.insert(symbol, envelope);
+    }
+
+    pub fn provenance(&self, symbol: &Symbol) -> Option<&RsCanonicalProvenance> {
+        self.provenance_by_symbol.get(symbol)
+    }
+
+    pub fn symbol_revision(&self, symbol: &Symbol) -> u64 {
+        self.symbol_revisions.get(symbol).copied().unwrap_or(0)
+    }
+
+    pub(crate) fn transaction_snapshot(
+        &self,
+    ) -> (
+        HashMap<Symbol, DaySeries<RS1mSample>>,
+        u64,
+        HashMap<Symbol, u64>,
+    ) {
+        (
+            self.series_by_symbol.clone(),
+            self.revision,
+            self.symbol_revisions.clone(),
+        )
+    }
+
+    pub(crate) fn restore_transaction_snapshot(
+        &mut self,
+        snapshot: (
+            HashMap<Symbol, DaySeries<RS1mSample>>,
+            u64,
+            HashMap<Symbol, u64>,
+        ),
+    ) {
+        self.series_by_symbol = snapshot.0;
+        self.revision = snapshot.1;
+        self.symbol_revisions = snapshot.2;
     }
 
     /// Insert or replace an RS1mSample for a (symbol, minute) pair.
@@ -37,11 +105,12 @@ impl RSStore {
     ) -> InsertOutcome {
         let outcome = self
             .series_by_symbol
-            .entry(symbol)
+            .entry(symbol.clone())
             .or_default()
             .insert(minute, sample);
         if outcome != InsertOutcome::Unchanged {
             self.revision = self.revision.saturating_add(1);
+            *self.symbol_revisions.entry(symbol).or_default() += 1;
         }
         outcome
     }
@@ -56,7 +125,7 @@ impl RSStore {
         symbol: Symbol,
         samples: impl IntoIterator<Item = (MinuteIndex, RS1mSample)>,
     ) -> usize {
-        let series = self.series_by_symbol.entry(symbol).or_default();
+        let series = self.series_by_symbol.entry(symbol.clone()).or_default();
         let mut changed = 0usize;
         for (minute, sample) in samples {
             if series.insert(minute, sample) != InsertOutcome::Unchanged {
@@ -65,6 +134,7 @@ impl RSStore {
         }
         if changed > 0 {
             self.revision = self.revision.saturating_add(1);
+            *self.symbol_revisions.entry(symbol).or_default() += 1;
         }
         changed
     }
@@ -73,13 +143,22 @@ impl RSStore {
     /// public revision increment across the whole batch.  Returns the number
     /// of samples that changed store state.  This is the one store
     /// transaction for an entire historical hydration generation.
-    pub fn install_multi(
+    pub fn install_multi_with_provenance(
         &mut self,
-        entries: impl IntoIterator<Item = (Symbol, Vec<(MinuteIndex, RS1mSample)>)>,
+        entries: impl IntoIterator<
+            Item = (
+                Symbol,
+                Vec<(MinuteIndex, RS1mSample)>,
+                RsCanonicalProvenance,
+            ),
+        >,
     ) -> usize {
         let mut changed = 0usize;
-        for (symbol, samples) in entries {
-            let series = self.series_by_symbol.entry(symbol).or_default();
+        let mut entry_symbols = Vec::new();
+        for (symbol, samples, provenance) in entries {
+            entry_symbols.push(symbol.clone());
+            self.provenance_by_symbol.insert(symbol.clone(), provenance);
+            let series = self.series_by_symbol.entry(symbol.clone()).or_default();
             for (minute, sample) in samples {
                 if series.insert(minute, sample) != InsertOutcome::Unchanged {
                     changed += 1;
@@ -88,6 +167,9 @@ impl RSStore {
         }
         if changed > 0 {
             self.revision = self.revision.saturating_add(1);
+            for symbol in entry_symbols {
+                *self.symbol_revisions.entry(symbol).or_default() += 1;
+            }
         }
         changed
     }
@@ -106,11 +188,25 @@ impl RSStore {
                 changed += 1;
             }
         }
-        self.series_by_symbol.insert(symbol, series);
+        self.series_by_symbol.insert(symbol.clone(), series);
         if changed > 0 {
             self.revision = self.revision.saturating_add(1);
+            *self.symbol_revisions.entry(symbol).or_default() += 1;
         }
         changed
+    }
+
+    pub fn install_multi(
+        &mut self,
+        entries: impl IntoIterator<Item = (Symbol, Vec<(MinuteIndex, RS1mSample)>)>,
+    ) -> usize {
+        self.install_multi_with_provenance(entries.into_iter().map(|(s, v)| {
+            (
+                s,
+                v,
+                RsCanonicalProvenance::legacy_private("cumulative-session-v2"),
+            )
+        }))
     }
 
     /// Retrieve a sample by symbol and minute.
@@ -139,6 +235,9 @@ impl RSStore {
     /// Clear all data (e.g., for a new session). Resets the revision.
     pub fn clear(&mut self) {
         self.series_by_symbol.clear();
+        self.provenance_by_symbol.clear();
+        self.symbol_revisions.clear();
+        self.live_by_symbol.clear();
         self.revision = 0;
     }
 }
@@ -256,6 +355,26 @@ mod tests {
         let series = store.series(&sym).unwrap();
         assert_eq!(series.capacity_minutes(), 390);
         assert_eq!(series.len_present(), 390);
+    }
+
+    #[test]
+    fn p069_multi_install_keeps_samples_and_provenance_same_generation() {
+        let mut store = RSStore::new();
+        let a = Symbol::parse("US.AAPL").unwrap();
+        let b = Symbol::parse("US.MSFT").unwrap();
+        let m = MinuteIndex::try_new(0).unwrap();
+        let pa = RsCanonicalProvenance::legacy_private("p069-old");
+        let pb = RsCanonicalProvenance::legacy_private("p069-new");
+        let changed = store.install_multi_with_provenance(vec![
+            (a.clone(), vec![(m, sample("AAPL", 0, 1.0))], pa.clone()),
+            (b.clone(), vec![(m, sample("AAPL", 0, 2.0))], pb.clone()),
+        ]);
+        assert_eq!(changed, 2);
+        assert_eq!(store.revision(), 1);
+        assert_eq!(store.provenance(&a), Some(&pa));
+        assert_eq!(store.provenance(&b), Some(&pb));
+        assert!(store.get_sample(&a, m).is_some());
+        assert!(store.get_sample(&b, m).is_some());
     }
 
     #[test]

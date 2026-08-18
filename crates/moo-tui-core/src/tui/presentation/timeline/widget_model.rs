@@ -39,6 +39,10 @@ pub(crate) struct TimelineWidgetModel {
     pub(crate) raw_max: Option<f64>,
     pub(crate) generation: Option<u64>,
     pub(crate) revision: Option<u64>,
+    pub(crate) completed_revision: Option<u64>,
+    pub(crate) live_revision: Option<u64>,
+    pub(crate) forming_minute: Option<String>,
+    pub(crate) tail_value: Option<f64>,
 }
 
 /// BUGFIX-B06: memoize the timeline widget model per dataset key + revision
@@ -149,6 +153,10 @@ pub(crate) fn select_timeline_widget_for_key(
                 raw_max: None,
                 generation,
                 revision,
+                completed_revision: None,
+                live_revision: None,
+                forming_minute: None,
+                tail_value: None,
             }
         }
     }
@@ -190,8 +198,22 @@ pub(crate) fn select_timeline_widget_cached(
 }
 
 fn from_snapshot(snapshot: &TimelineSnapshot, status: TimelineClientStatus) -> TimelineWidgetModel {
-    let ordered_points: Vec<WidgetPoint> = snapshot
-        .points
+    let mut source_points = snapshot.points.clone();
+    if let Some(forming) = &snapshot.forming_bar {
+        if !source_points
+            .iter()
+            .any(|point| point.timestamp.starts_with(&forming.minute_identity))
+        {
+            source_points.push(crate::tui::data::TimelinePoint {
+                timestamp: forming.minute_identity.clone(),
+                price: forming.close,
+                average_price: None,
+                volume: Some(forming.volume as i64),
+                turnover: None,
+            });
+        }
+    }
+    let ordered_points: Vec<WidgetPoint> = source_points
         .iter()
         .enumerate()
         .map(|(fallback_index, point)| WidgetPoint {
@@ -229,7 +251,7 @@ fn from_snapshot(snapshot: &TimelineSnapshot, status: TimelineClientStatus) -> T
         .filter(|value| value.is_finite() && *value != 0.0)
         .zip(price_change)
         .map(|(previous, change)| change / previous * 100.0);
-    TimelineWidgetModel {
+    let result = TimelineWidgetModel {
         symbol: snapshot.symbol.clone(),
         display_name: snapshot.display_name.clone(),
         trading_date: Some(snapshot.trading_date.clone()),
@@ -245,7 +267,18 @@ fn from_snapshot(snapshot: &TimelineSnapshot, status: TimelineClientStatus) -> T
         raw_max,
         generation: Some(snapshot.generation),
         revision: Some(snapshot.revision),
+        completed_revision: Some(snapshot.completed_revision),
+        live_revision: Some(snapshot.live_revision),
+        forming_minute: snapshot
+            .forming_bar
+            .as_ref()
+            .map(|bar| bar.minute_identity.clone()),
+        tail_value: snapshot.forming_bar.as_ref().map(|bar| bar.close),
+    };
+    if moo::timeline_handoff_trace::refresh_enabled() {
+        tracing::info!(target: "p077_acceptance", symbol = %snapshot.symbol.code, session = %snapshot.trading_date, forming_minute = ?result.forming_minute, tail_value = ?result.tail_value, completed_revision = ?result.completed_revision, live_revision = ?result.live_revision, "P077_INTRADAY_LIVE");
     }
+    result
 }
 
 fn session_index_from_timestamp(timestamp: &str, session_open: &str) -> Option<u16> {
@@ -278,7 +311,7 @@ mod tests {
         TuiDataEvent,
     };
     use moo::{Market, TimelineDatasetKey, TimelineInterval, TimelineSessionScope};
-    fn input_for_date(
+    pub(super) fn input_for_date(
         code: &str,
         date: &str,
         previous_close: Option<f64>,
@@ -286,6 +319,9 @@ mod tests {
     ) -> TimelineSnapshotInput {
         let symbol = Security::new(Market::Us, code);
         TimelineSnapshotInput {
+            canonical: None,
+            forming_bar: None,
+            completed_bars: Vec::new(),
             key: TimelineDatasetKey {
                 symbol: symbol.clone(),
                 requested_trading_date: date.into(),
@@ -314,6 +350,8 @@ mod tests {
             status: TimelineStatusInput::Ready,
             generation: 4,
             revision: 9,
+            completed_revision: 9,
+            live_revision: 0,
         }
     }
     fn dispatch(store: &mut TuiStore, input: TimelineSnapshotInput) {
@@ -386,6 +424,7 @@ mod tests {
 #[cfg(test)]
 mod b06_cache_tests {
     use super::*;
+    use crate::tui::data::{TimelineKeySnapshotInput, TuiDataEvent};
 
     fn key() -> moo::TimelineDatasetKey {
         moo::TimelineDatasetKey {
@@ -394,6 +433,42 @@ mod b06_cache_tests {
             interval: moo::TimelineInterval::OneMinute,
             session_scope: moo::TimelineSessionScope::Regular,
         }
+    }
+
+    #[test]
+    fn p077_production_intraday_forming_tail_and_mutation() {
+        let input = tests::input_for_date("AAPL", "2026-07-28", None, &[100.0]);
+        let mut store = TuiStore::default();
+        store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: input.key.clone(),
+                snapshot: input,
+            },
+        ));
+        let symbol = Security::new(moo::Market::Us, "AAPL");
+        let mut model = select_timeline_widget(&store, &symbol);
+        assert_eq!(model.ordered_points.len(), 1);
+        let mut live = tests::input_for_date("AAPL", "2026-07-28", None, &[100.0]);
+        live.revision = 2;
+        live.completed_revision = 9;
+        live.live_revision = 1;
+        live.forming_bar = Some(moo::CanonicalFormingBar::first(
+            symbol.clone(),
+            "2026-07-28",
+            "2026-07-28 09:31:00",
+            101.0,
+            5,
+            moo_domain::UtcMillis::from_unix_millis(1_700_000_000_000),
+        ));
+        store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: live.key.clone(),
+                snapshot: live,
+            },
+        ));
+        model = select_timeline_widget(&store, &symbol);
+        assert_eq!(model.ordered_points.len(), 2);
+        assert_eq!(model.tail_value, Some(101.0));
     }
 
     fn widget(points: usize, revision: u64) -> TimelineWidgetModel {
@@ -422,6 +497,10 @@ mod b06_cache_tests {
             raw_max: Some(points as f64),
             generation: Some(1),
             revision: Some(revision),
+            completed_revision: Some(revision),
+            live_revision: Some(0),
+            forming_minute: None,
+            tail_value: None,
         }
     }
 

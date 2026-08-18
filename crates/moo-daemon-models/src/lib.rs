@@ -20,11 +20,40 @@ pub struct RefreshWatchlistResult {
     pub diff: RefreshWatchlistDiff,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct DaemonHello {
+    pub protocol_major: u16,
+    pub protocol_minor: u16,
+    pub schema_versions: Vec<String>,
+    pub capabilities: Vec<String>,
+    pub build_version: String,
+    pub build_commit: String,
+    pub build_timestamp: String,
+    pub build_identity: String,
+}
+
+impl Default for DaemonHello {
+    fn default() -> Self {
+        Self {
+            protocol_major: 1,
+            protocol_minor: 0,
+            schema_versions: Vec::new(),
+            capabilities: Vec::new(),
+            build_version: String::new(),
+            build_commit: String::new(),
+            build_timestamp: String::new(),
+            build_identity: String::new(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DaemonDiagnosticsStatus {
     pub process_id: u32,
     pub build_commit: String,
     pub build_timestamp: String,
+    #[serde(default)]
+    pub hello: DaemonHello,
     pub ipc_socket_path: String,
     pub opend_host: String,
     pub opend_port: u16,

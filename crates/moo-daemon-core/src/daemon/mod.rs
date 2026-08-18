@@ -47,6 +47,7 @@ pub use lifecycle_config::{
 };
 pub use lifecycle_socket::{cleanup_socket_path, prepare_socket_path};
 pub use moo::opend::is_opend_rate_limit_error;
+pub use moo_daemon_models::DaemonHello;
 pub use moo_subscription_runtime::{BasicQuoteFeedPolicyState, FeedLeaseOwner, FeedLeaseTable};
 pub use moo_subscription_runtime::{
     MarketDataFeed, PersistedSubscription, SubscriberId, SubscriptionKey, SubscriptionTable,

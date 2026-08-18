@@ -15,6 +15,7 @@ pub mod opend_callback;
 pub mod opend_connection;
 pub mod rs_pipeline;
 pub mod rs_store;
+pub use rs_store::core::LiveRsEnvelope;
 pub mod session_cache_ingestion;
 pub mod session_cache_query;
 pub mod timeline_handoff_trace;
@@ -61,12 +62,17 @@ pub use config::{
 };
 pub use error::{ErrorClass, MooError};
 pub use moo_daemon_models::{
-    BasicQuotePolicyStats, DaemonDiagnosticsStatus, DaemonStats, DaemonStatus, KlinePolicyStats,
-    OpenDConnectionState, OpenDConnectionStatus, OrderBookPolicyStats, RefreshStatus,
-    RefreshWatchlistResult, StartupFeedAcquisitionResult, StartupFeedFailure,
+    BasicQuotePolicyStats, DaemonDiagnosticsStatus, DaemonHello, DaemonStats, DaemonStatus,
+    KlinePolicyStats, OpenDConnectionState, OpenDConnectionStatus, OrderBookPolicyStats,
+    RefreshStatus, RefreshWatchlistResult, StartupFeedAcquisitionResult, StartupFeedFailure,
     StartupFeedFailureKind, StartupFeedStatus, TickerPolicyStats, TimelinePolicyStats,
 };
-pub use moo_domain::{BenchmarkId, RsBenchmarkPolicy, RsComputationContext};
+pub use moo_domain::{
+    BenchmarkId, CanonicalCompletedSeries, CanonicalFormingBar, CanonicalMinuteProvenance,
+    CanonicalMinuteRevision, CanonicalMinuteSeriesMeta, CanonicalOhlcvBar,
+    CanonicalProvenanceTrust, CanonicalSeriesKey, CanonicalSessionState, OneMinuteBar,
+    RsBenchmarkPolicy, RsCanonicalProvenance, RsComputationContext,
+};
 pub use moo_domain::{
     IpcEventCapability, ProductBootstrapError, ProductBundleEntry, ProductCapability,
     ProductEnvelope, ProductId, ProductKind, ProductLayer, ProductManifest, ProductManifestEntry,

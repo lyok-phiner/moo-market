@@ -20,6 +20,7 @@ pub enum RuntimeHealthStatus {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RuntimeHealthErrorCategory {
     Configuration,
+    Compatibility,
     SocketMissing,
     SocketPermission,
     ConnectionRefused,
@@ -308,17 +309,68 @@ pub fn doctor(socket_path: &str) -> bool {
     report.mandatory_passed
 }
 
-pub fn startup_gate(socket_path: &str) -> bool {
+pub fn startup_gate(socket_path: &str, mode: &str) -> bool {
     let report = run(socket_path, None);
-    tracing::info!(mandatory_passed = report.mandatory_passed, checks = ?report.checks, "RUNTIME_HEALTH");
-    if report.mandatory_passed {
-        return true;
+    tracing::info!(mandatory_passed = report.mandatory_passed, checks = ?report.checks, mode, "RUNTIME_HEALTH");
+    if !report.mandatory_passed {
+        report.print_compact();
+        if let Some(failed) = report.failed_check() {
+            eprintln!("\nRuntime unavailable\n\nFailed check: {}\n\nReason: {}\n\nSuggested action: Start the daemon and retry.", failed.name, failed.message);
+        }
+        return false;
     }
-    report.print_compact();
-    if let Some(failed) = report.failed_check() {
-        eprintln!("\nRuntime unavailable\n\nFailed check: {}\n\nReason: {}\n\nSuggested action: Start the daemon and retry.", failed.name, failed.message);
+    match compatibility_check(socket_path, mode) {
+        Ok(()) => true,
+        Err(message) => {
+            eprintln!("Runtime compatibility rejected (mode={mode}): {message}");
+            false
+        }
     }
-    false
+}
+
+fn compatibility_check(socket_path: &str, mode: &str) -> Result<(), String> {
+    let hello = crate::client::with_ipc_runtime(|runtime| {
+        runtime.block_on(async {
+            tokio::time::timeout(
+                Duration::from_secs(2),
+                crate::client::get_daemon_hello(socket_path, &crate::JsonIpcCodec),
+            )
+            .await
+            .map_err(|_| "daemon hello timed out".to_string())?
+        })
+    })?;
+    if hello.protocol_major != 1 {
+        return Err(format!(
+            "protocol major {} is unsupported",
+            hello.protocol_major
+        ));
+    }
+    for schema in ["ipc-v1", "timeline-v2"] {
+        if !hello.schema_versions.iter().any(|value| value == schema) {
+            return Err(format!("required schema {schema} is missing"));
+        }
+    }
+    for capability in [
+        "timeline-snapshot-replay",
+        "selected-symbol-rs-benchmark-policy",
+        "cumulative-rs-v2",
+        "subscription-lease-semantics",
+    ] {
+        if !hello.capabilities.iter().any(|value| value == capability) {
+            return Err(format!("required capability {capability} is missing"));
+        }
+    }
+    if mode == "debug" && hello.build_commit != crate::release::BUILD_IDENTITY.build_commit {
+        return Err(format!(
+            "debug build identity mismatch: daemon={} tui={}",
+            hello.build_commit,
+            crate::release::BUILD_IDENTITY.build_commit
+        ));
+    }
+    if mode == "live" && hello.build_commit != crate::release::BUILD_IDENTITY.build_commit {
+        eprintln!("WARNING: live daemon build differs: daemon_commit={} tui_commit={}; protocol compatibility accepted", hello.build_commit, crate::release::BUILD_IDENTITY.build_commit);
+    }
+    Ok(())
 }
 
 fn finish(checks: Vec<RuntimeHealthCheck>) -> RuntimeHealthReport {

@@ -286,6 +286,10 @@ pub enum IpcResponse {
         request_id: Option<u64>,
         status: DaemonStatus,
     },
+    DaemonHello {
+        request_id: Option<u64>,
+        hello: moo_daemon_models::DaemonHello,
+    },
     WatchlistSnapshot {
         request_id: Option<u64>,
         snapshot: WatchlistSnapshot,
@@ -317,6 +321,10 @@ pub enum IpcResponse {
     TimelineSnapshot {
         request_id: Option<u64>,
         snapshot: TimelineSnapshot,
+    },
+    CanonicalCompletedSeries {
+        request_id: Option<u64>,
+        series: moo_domain::CanonicalCompletedSeries,
     },
     TimelineStatus {
         request_id: Option<u64>,

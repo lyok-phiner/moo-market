@@ -19,6 +19,10 @@ pub struct BenchmarkPickerItem {
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct BenchmarkPickerState {
+    pub symbol: String,
+    pub effective: String,
+    pub source: String,
+    pub default_benchmark: String,
     pub items: Vec<BenchmarkPickerItem>,
     pub selected_index: usize,
     pub open: bool,
@@ -33,19 +37,40 @@ pub struct GroupPickerState {
     pub last_error: Option<String>,
 }
 
-pub fn build_benchmark_picker(active: &str) -> BenchmarkPickerState {
-    let items = moo_domain::BenchmarkId::candidates()
-        .into_iter()
-        .map(|id| BenchmarkPickerItem {
-            label: id.as_str().to_string(),
-            benchmark: id.as_str().to_string(),
-        })
-        .collect::<Vec<_>>();
-    let selected_index = items
-        .iter()
-        .position(|item| item.benchmark == active)
-        .unwrap_or(0);
+pub fn build_benchmark_picker(
+    symbol: &str,
+    active: &str,
+    default_benchmark: &str,
+) -> BenchmarkPickerState {
+    let mut items = vec![BenchmarkPickerItem {
+        label: format!("Use default ({default_benchmark})"),
+        benchmark: default_benchmark.to_string(),
+    }];
+    items.extend(
+        moo_domain::BenchmarkId::candidates()
+            .into_iter()
+            .map(|id| BenchmarkPickerItem {
+                label: id.as_str().to_string(),
+                benchmark: id.as_str().to_string(),
+            }),
+    );
+    let selected_index = if active == default_benchmark {
+        0
+    } else {
+        items
+            .iter()
+            .position(|item| item.benchmark == active)
+            .unwrap_or(0)
+    };
     BenchmarkPickerState {
+        symbol: symbol.to_string(),
+        effective: active.to_string(),
+        source: if active == default_benchmark {
+            "default".into()
+        } else {
+            "symbol override".into()
+        },
+        default_benchmark: default_benchmark.to_string(),
         items,
         selected_index,
         open: true,

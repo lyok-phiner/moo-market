@@ -6,6 +6,7 @@ use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveTime, TimeZone, Timel
 use chrono_tz::America::New_York;
 
 use crate::{CandleView, Security, TimelinePointView};
+use moo_domain::{CanonicalOhlcvBar, SessionId, UtcMillis};
 
 pub const TIMELINE_TIMEZONE: &str = "America/New_York";
 pub const RTH_EXPECTED_SLOTS: usize = 390;
@@ -205,19 +206,21 @@ pub struct TimelineNormalizationEvidence {
     pub rejection_counts: BTreeMap<RejectionReason, usize>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TimelineNormalizedPoint {
     pub slot: u16,
     pub timestamp: DateTime<chrono_tz::Tz>,
+    pub bar: CanonicalOhlcvBar,
     pub timeline_point: TimelinePointView,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TimelineNormalizationResult {
     pub symbol: Security,
     pub selected_date: NaiveDate,
     pub session: TimelineSessionSpec,
     pub points: Vec<TimelineNormalizedPoint>,
+    pub bars: Vec<CanonicalOhlcvBar>,
     pub evidence: TimelineNormalizationEvidence,
 }
 
@@ -270,9 +273,60 @@ pub fn normalize_timeline_bars(
                 continue;
             }
         }
+        let open = match bar.open.parse::<f64>() {
+            Ok(value) if value.is_finite() => value,
+            _ => {
+                *rejection_counts
+                    .entry(RejectionReason::InvalidClose)
+                    .or_default() += 1;
+                continue;
+            }
+        };
+        let high = match bar.high.parse::<f64>() {
+            Ok(value) if value.is_finite() => value,
+            _ => {
+                *rejection_counts
+                    .entry(RejectionReason::InvalidClose)
+                    .or_default() += 1;
+                continue;
+            }
+        };
+        let low = match bar.low.parse::<f64>() {
+            Ok(value) if value.is_finite() => value,
+            _ => {
+                *rejection_counts
+                    .entry(RejectionReason::InvalidClose)
+                    .or_default() += 1;
+                continue;
+            }
+        };
+        let close = bar.close.parse::<f64>().expect("validated close");
+        let session_id = SessionId::new(moo_domain::MarketDate::new(
+            request.selected_date.year(),
+            request.selected_date.month() as u8,
+            request.selected_date.day() as u8,
+        ));
+        let canonical_bar = CanonicalOhlcvBar {
+            symbol: request.symbol.clone(),
+            minute_ts: UtcMillis::from_unix_millis(
+                slot.timestamp.with_timezone(&Utc).timestamp_millis(),
+            ),
+            session_id: format!(
+                "{:04}-{:02}-{:02}",
+                session_id.market_date.year,
+                session_id.market_date.month,
+                session_id.market_date.day
+            ),
+            open,
+            high,
+            low,
+            close,
+            volume: bar.volume as u64,
+        };
         let point = TimelineNormalizedPoint {
             slot: slot.index,
             timestamp: slot.timestamp,
+            bar: canonical_bar,
             timeline_point: TimelinePointView {
                 time: bar.time.clone(),
                 price: bar.close.clone(),
@@ -292,6 +346,7 @@ pub fn normalize_timeline_bars(
         return Err(TimelineNormalizationError::NoValidBars);
     }
     let points: Vec<_> = by_slot.into_values().collect();
+    let bars = points.iter().map(|point| point.bar.clone()).collect();
     let first_timestamp = points.first().map(|p| p.timeline_point.time.clone());
     let last_timestamp = points.last().map(|p| p.timeline_point.time.clone());
     let present_slot_count = points.len();
@@ -300,6 +355,7 @@ pub fn normalize_timeline_bars(
         symbol: request.symbol.clone(),
         selected_date: request.selected_date,
         session: request.session.clone(),
+        bars,
         points,
         evidence: TimelineNormalizationEvidence {
             input_count: request.bars.len(),

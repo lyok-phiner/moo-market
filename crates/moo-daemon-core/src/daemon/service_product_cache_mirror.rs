@@ -140,6 +140,9 @@ pub(super) fn read_owner_selection(
         {
             ReadOwnerSelection::Hit(moo::TimelineSnapshot {
                 symbol: dataset.key.symbol.clone(),
+                forming_bar: dataset.forming_bar.clone(),
+                completed_bars: dataset.bars.clone(),
+                canonical: Some(dataset.canonical.clone()),
                 session: dataset.session.clone(),
                 points: dataset.points.clone(),
                 status: match dataset.acquisition_state {
@@ -151,6 +154,8 @@ pub(super) fn read_owner_selection(
                 },
                 generation: dataset.generation,
                 revision: dataset.revision,
+                completed_revision: dataset.completed_revision,
+                live_revision: dataset.live_revision,
                 requested_trading_date: Some(dataset.key.requested_trading_date.clone()),
                 source: Some(dataset.source),
                 acquisition_state: Some(dataset.acquisition_state),

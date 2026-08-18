@@ -11,6 +11,8 @@ mod etf_market;
 mod formatter;
 mod group_activation;
 pub(crate) mod presentation;
+#[cfg(any(test, feature = "integration-test-support"))]
+pub mod test_support;
 
 pub mod input;
 pub mod ipc;

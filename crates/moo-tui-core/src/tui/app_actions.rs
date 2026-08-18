@@ -4,6 +4,34 @@ use crate::tui::model::TuiPage;
 
 impl App {
     pub fn apply(&mut self, action: Action) -> bool {
+        let action_name = format!("{action:?}");
+        if self.input_trace_enabled() {
+            tracing::info!(
+                target: "tui_input_trace",
+                event = "ACTION_APPLY_ENTER",
+                action = %action_name,
+                selected_symbol = %self.input_trace_selected_symbol(),
+                modal_state = self.input_trace_modal_state(),
+                benchmark_picker_open = self.benchmark_picker_open(),
+                "production action apply entered"
+            );
+        }
+        let quit = self.apply_inner(action);
+        if self.input_trace_enabled() {
+            tracing::info!(
+                target: "tui_input_trace",
+                event = "ACTION_APPLY_EXIT",
+                action = %action_name,
+                selected_symbol = %self.input_trace_selected_symbol(),
+                modal_state = self.input_trace_modal_state(),
+                benchmark_picker_open = self.benchmark_picker_open(),
+                "production action apply exited"
+            );
+        }
+        quit
+    }
+
+    fn apply_inner(&mut self, action: Action) -> bool {
         if self.page == TuiPage::StockDetail {
             if matches!(action, Action::Quit | Action::Back) {
                 self.restore_stock_detail_origin();

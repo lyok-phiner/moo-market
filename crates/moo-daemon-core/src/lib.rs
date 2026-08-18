@@ -11,3 +11,5 @@
 pub mod daemon;
 pub mod ipc;
 pub mod subscription;
+#[cfg(feature = "integration-test-support")]
+pub mod test_support;

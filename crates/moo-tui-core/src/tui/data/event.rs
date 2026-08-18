@@ -1,4 +1,4 @@
-use moo::{Security, TimelineDatasetKey};
+use moo::{CanonicalFormingBar, CanonicalMinuteSeriesMeta, Security, TimelineDatasetKey};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TimelineStatusInput {
@@ -23,6 +23,9 @@ pub(crate) struct TimelinePointInput {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct TimelineSnapshotInput {
     pub(crate) key: TimelineDatasetKey,
+    pub(crate) canonical: Option<CanonicalMinuteSeriesMeta>,
+    pub(crate) forming_bar: Option<CanonicalFormingBar>,
+    pub(crate) completed_bars: Vec<moo::CanonicalOhlcvBar>,
     pub(crate) symbol: Security,
     pub(crate) display_name: String,
     pub(crate) trading_date: String,
@@ -35,6 +38,8 @@ pub(crate) struct TimelineSnapshotInput {
     pub(crate) status: TimelineStatusInput,
     pub(crate) generation: u64,
     pub(crate) revision: u64,
+    pub(crate) completed_revision: u64,
+    pub(crate) live_revision: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

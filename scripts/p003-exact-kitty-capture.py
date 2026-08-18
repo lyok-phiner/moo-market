@@ -33,7 +33,7 @@ from datetime import datetime, timezone
 
 HZ = os.sysconf("SC_CLK_TCK")
 SECRET = re.compile(r"(token|secret|password|passwd|credential|api[_-]?key|access[_-]?key)", re.I)
-PREFIXES = ("MOO_", "TERM", "COLORTERM", "KITTY", "TMUX", "STY", "SSH_")
+PREFIXES = ("MOO_", "RUST_LOG", "TERM", "COLORTERM", "KITTY", "TMUX", "STY", "SSH_")
 
 
 def stat_fields(pid: int) -> list[str] | None:
@@ -248,6 +248,8 @@ def main() -> int:
         env.update({"MOO_TUI_STARTUP_TRACE": "1", "MOO_TIMELINE_REFRESH_TRACE": "1", "MOO_STDOUT_TRACE": "1", "MOO_TRACE_LOG": str(trace_log)})
 
     git = git_info(root)
+    input_trace_enabled = env.get("MOO_INPUT_TRACE") == "1"
+    rust_log = env.get("RUST_LOG", "")
     metadata: dict[str, object] = {
         "capture_utc": started_wall,
         "launcher": str(pathlib.Path(__file__).resolve()),
@@ -264,6 +266,16 @@ def main() -> int:
         "clock_ticks_per_second": HZ,
         "rustc": subprocess.run(["rustc", "-Vv"], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False).stdout if shutil.which("rustc") else "unavailable",
         "environment": safe_environment(env),
+        "effective_tracing": {
+            "rust_log": rust_log,
+            "moo_input_trace": env.get("MOO_INPUT_TRACE", ""),
+            "tui_input_trace_enabled": input_trace_enabled and "tui_input_trace=info" in rust_log,
+            "rs_benchmark_transaction_enabled": input_trace_enabled and "rs_benchmark_transaction=info" in rust_log,
+            "directives": [
+                "tui_input_trace=info",
+                "rs_benchmark_transaction=info",
+            ] if input_trace_enabled else [],
+        },
         "terminal": terminal_geometry(),
         "profile": "debug" if "/debug/" in executable else ("release" if "/release/" in executable else "unknown"),
         "daemon_identity": identity(args.daemon_pid) if args.daemon_pid else "not-provided",

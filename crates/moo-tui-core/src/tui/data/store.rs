@@ -198,6 +198,9 @@ mod performance_budget_tests {
         state.select_key(key());
         let snapshot = super::super::event::TimelineSnapshotInput {
             key: key(),
+            canonical: None,
+            forming_bar: None,
+            completed_bars: Vec::new(),
             symbol: Security::new(Market::Us, "BUDGET"),
             display_name: "Budget".into(),
             trading_date: "2026-07-31".into(),
@@ -210,6 +213,8 @@ mod performance_budget_tests {
             status: TimelineStatusInput::ReadyEmpty,
             generation: 1,
             revision: 1,
+            completed_revision: 1,
+            live_revision: 0,
         };
         assert!(state.apply_snapshot(snapshot.clone()));
         assert!(!state.apply_snapshot(snapshot));

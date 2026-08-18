@@ -240,6 +240,13 @@ impl DaemonService {
         Self::with_quote_client(client, persistence_path, min_subscription_duration)
     }
 
+    #[cfg(feature = "integration-test-support")]
+    pub fn into_integration_timeline_harness(
+        self,
+    ) -> super::service_fanout::ProductionDaemonTimelineHarness {
+        super::service_fanout::ProductionDaemonTimelineHarness::from_service(Arc::new(self))
+    }
+
     pub fn with_quote_client(
         client: Arc<dyn DaemonQuoteClient>,
         persistence_path: impl Into<PathBuf>,

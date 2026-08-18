@@ -14,6 +14,7 @@ use crate::{
 };
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[allow(clippy::large_enum_variant)]
 pub enum CanonicalProductPayload {
     Quote(BasicQuote),
     Timeline(TimelineDataset),

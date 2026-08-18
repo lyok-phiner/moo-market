@@ -16,6 +16,8 @@ use crate::ipc::{
     read_framed_message, read_framed_message_checked, write_framed_message,
     write_framed_message_typed, IpcCodec, JsonIpcCodec, DEFAULT_MAX_FRAME_LEN,
 };
+use crate::DaemonHello;
+
 use crate::{
     IpcMessage, IpcRequest, IpcResponse, KlinePeriod, MarketDataFeed, Security, WatchlistView,
 };
@@ -175,6 +177,25 @@ pub fn display_feed_set(period: KlinePeriod) -> Vec<MarketDataFeed> {
     ]
 }
 
+pub async fn get_daemon_hello(
+    socket_path: &str,
+    codec: &JsonIpcCodec,
+) -> Result<DaemonHello, String> {
+    let resp = send_recv(
+        socket_path,
+        codec,
+        IpcRequest::GetDaemonHello {
+            request_id: Some(0x51_11),
+        },
+    )
+    .await
+    .map_err(|e| format!("GetDaemonHello failed: {e}"))?;
+    match resp {
+        IpcResponse::DaemonHello { hello, .. } => Ok(hello),
+        other => Err(format!("unexpected daemon hello response: {other:?}")),
+    }
+}
+
 pub async fn get_status(socket_path: &str, codec: &JsonIpcCodec) -> Result<DaemonStatus, String> {
     let resp = send_recv(
         socket_path,
@@ -315,6 +336,40 @@ pub async fn get_snapshot(socket_path: &str, symbol: &Security) -> Result<IpcRes
 }
 
 /// Get a candles view for a security with a specific period and limit.
+pub async fn ensure_canonical_completed_series(
+    socket_path: &str,
+    symbol: &Security,
+) -> Result<moo_domain::CanonicalCompletedSeries, String> {
+    let codec = JsonIpcCodec;
+    let _ = send_recv(
+        socket_path,
+        &codec,
+        IpcRequest::WatchTimeline {
+            request_id: Some(32),
+            symbol: symbol.clone(),
+        },
+    )
+    .await?;
+    for _ in 0..30 {
+        let response = send_recv(
+            socket_path,
+            &codec,
+            IpcRequest::GetCanonicalCompletedSeries {
+                request_id: Some(33),
+                symbol: symbol.clone(),
+            },
+        )
+        .await?;
+        if let IpcResponse::CanonicalCompletedSeries { series, .. } = response {
+            if !series.bars.is_empty() {
+                return Ok(series);
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    Err("CanonicalHydrationTimeout".into())
+}
+
 pub async fn get_candles_view(
     socket_path: &str,
     symbol: &Security,

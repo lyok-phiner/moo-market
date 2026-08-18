@@ -218,6 +218,10 @@ mod tests {
             raw_max: prices.iter().copied().reduce(f64::max),
             generation: Some(1),
             revision: Some(1),
+            completed_revision: Some(1),
+            live_revision: Some(0),
+            forming_minute: None,
+            tail_value: None,
         }
     }
     #[test]

@@ -67,6 +67,8 @@ mod us_industry_monitor;
 pub use service_core::DaemonService;
 pub(crate) use service_core::Inner;
 pub use service_etf_bootstrap::EtfBootstrapResult;
+#[cfg(feature = "integration-test-support")]
+pub use service_fanout::ProductionDaemonTimelineHarness;
 
 pub use super::service_client::{DaemonQuoteClient, DaemonWatchlistClient};
 pub use super::service_types::{

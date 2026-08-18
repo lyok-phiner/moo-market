@@ -7,6 +7,8 @@ use ratatui::{
     widgets::{Block, Borders, Paragraph, Wrap},
     Frame,
 };
+#[path = "render_benchmark_picker.rs"]
+mod render_benchmark_picker;
 #[path = "render_core_symbols.rs"]
 mod render_core_symbols;
 #[path = "render_etf_market.rs"]
@@ -27,7 +29,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
         frame.area(),
     );
     let mut constraints = Vec::new();
-    if app.picker_open() || app.benchmark_picker_open() {
+    if app.picker_open() {
         constraints.push(Constraint::Length(8));
     }
     if app.manual_add_open() {
@@ -49,32 +51,6 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
             .style(app.theme().surface_style(SurfaceRole::Popup))
             .wrap(Wrap { trim: true })
             .block(popup_block(app.theme(), "Group Picker"));
-        frame.render_widget(picker, chunks[index]);
-        index += 1;
-    } else if app.benchmark_picker_open() {
-        let text = app
-            .benchmark_picker_state()
-            .map(|picker| {
-                let mut out = format!("Active: {}\n", app.rs_benchmark());
-                for (i, item) in picker.items.iter().enumerate() {
-                    out.push_str(&format!(
-                        "{}{}\n",
-                        if i == picker.selected_index {
-                            "> "
-                        } else {
-                            "  "
-                        },
-                        item.label
-                    ));
-                }
-                out.push_str("Enter: apply  Esc: cancel");
-                out
-            })
-            .unwrap_or_else(|| "Benchmark candidates unavailable".to_string());
-        let picker = Paragraph::new(text)
-            .style(app.theme().surface_style(SurfaceRole::Popup))
-            .wrap(Wrap { trim: true })
-            .block(popup_block(app.theme(), "RS Benchmark Picker"));
         frame.render_widget(picker, chunks[index]);
         index += 1;
     }
@@ -107,6 +83,9 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
         index += 1;
     }
     render_main_content(frame, app, chunks[index]);
+    if app.benchmark_picker_open() {
+        render_benchmark_picker::render(frame, app, frame.area());
+    }
     let status_line = render_bottom_status_bar(app);
     frame.render_widget(Paragraph::new(status_line), chunks[chunks.len() - 1]);
 }

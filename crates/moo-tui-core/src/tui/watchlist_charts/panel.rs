@@ -26,7 +26,122 @@ use crate::tui::watchlist_charts::pixel_renderer::rasterize_timeline;
 use crate::tui::watchlist_charts::timeline_renderer::render_timeline;
 use crate::tui_rs_data::RSIntradaySeries;
 use moo::api::helpers::format_symbol;
-use moo_domain::Symbol;
+use moo_domain::{MarketDate, MinuteIndex, SessionId, Symbol};
+
+#[derive(Debug, Clone)]
+pub(crate) struct RSIntradayPanelModel {
+    pub series: RSIntradaySeries,
+    pub header: RsChartHeader,
+    pub completed_len: usize,
+    /// The completed semantic points before the optional mutable live tail.
+    /// This is derived from the same authoritative series used by rendering.
+    pub completed_points: Vec<crate::tui_rs_data::RSIntradayPoint>,
+    pub live_tail: Option<crate::tui_rs_data::RSIntradayPoint>,
+}
+
+pub(crate) fn build_rs_intraday_panel_model(
+    app: &App,
+    rs_sym: &Symbol,
+) -> Option<RSIntradayPanelModel> {
+    let snap = app.rs_runtime.snapshot(rs_sym)?;
+    let completed_len = RSIntradaySeries::from_snapshot(&snap)
+        .points
+        .iter()
+        .filter(|point| {
+            point.kind == crate::tui_rs_data::SeriesPointKind::Valid && point.value.is_some()
+        })
+        .count();
+    let mut series = RSIntradaySeries::from_snapshot(&snap);
+    let completed_points = series
+        .points
+        .iter()
+        .copied()
+        .filter(|point| {
+            point.kind == crate::tui_rs_data::SeriesPointKind::Valid && point.value.is_some()
+        })
+        .collect();
+    let current_live = app.rs_runtime.live_rs(rs_sym).filter(|live| {
+        if live.symbol != *rs_sym || live.calculation_version != "cumulative_session_v2" {
+            return false;
+        }
+        let Some(benchmark) = app.rs_runtime.tracked_benchmark(rs_sym) else {
+            return false;
+        };
+        if live.benchmark != benchmark {
+            return false;
+        }
+        let Some((_, benchmark_code)) = benchmark.as_str().split_once('.') else {
+            return false;
+        };
+        let tracked_code = rs_sym
+            .as_str()
+            .split_once('.')
+            .map_or(rs_sym.as_str(), |(_, code)| code);
+        let tracked_security = moo::Security::new(moo::Market::Us, tracked_code);
+        let benchmark_security = moo::Security::new(moo::Market::Us, benchmark_code);
+        let Some(tracked_key) = app.data_store.timeline_key_for_symbol(&tracked_security) else {
+            return false;
+        };
+        let Some(benchmark_key) = app.data_store.timeline_key_for_symbol(&benchmark_security)
+        else {
+            return false;
+        };
+        let Some(tracked) = app.data_store.timeline_snapshot_by_key(&tracked_key) else {
+            return false;
+        };
+        let Some(benchmark_snapshot) = app.data_store.timeline_snapshot_by_key(&benchmark_key)
+        else {
+            return false;
+        };
+        let Some(tracked_forming) = tracked.forming_bar.as_ref() else {
+            return false;
+        };
+        let Some(benchmark_forming) = benchmark_snapshot.forming_bar.as_ref() else {
+            return false;
+        };
+        let (Ok(year), Ok(month), Ok(day)) = (
+            tracked_forming.market_session[0..4].parse::<i32>(),
+            tracked_forming.market_session[5..7].parse::<u8>(),
+            tracked_forming.market_session[8..10].parse::<u8>(),
+        ) else {
+            return false;
+        };
+        let session = SessionId::new(MarketDate::new(year, month, day));
+        let Ok(minute) =
+            MinuteIndex::from_session_timestamp(session, tracked_forming.last_update_ts)
+        else {
+            return false;
+        };
+        live.tracked_completed_revision == tracked.completed_revision
+            && live.tracked_live_revision == tracked.live_revision
+            && live.benchmark_completed_revision == benchmark_snapshot.completed_revision
+            && live.benchmark_live_revision == benchmark_snapshot.live_revision
+            && live.forming_minute == minute.value().to_string()
+            && tracked_forming.market_session == benchmark_forming.market_session
+            && tracked_forming.minute_identity == benchmark_forming.minute_identity
+    });
+    if let Some(live) = current_live {
+        series.append_live_tail(live);
+    }
+    let header = rs_chart_header(&series)?;
+    let live_tail = current_live.and_then(|_| {
+        series
+            .points
+            .iter()
+            .rev()
+            .find(|point| {
+                point.kind == crate::tui_rs_data::SeriesPointKind::Valid && point.value.is_some()
+            })
+            .copied()
+    });
+    Some(RSIntradayPanelModel {
+        series,
+        header,
+        completed_len,
+        completed_points,
+        live_tail,
+    })
+}
 
 /// Render the Top4 watchlist chart panel into the given area.
 pub(crate) fn render_top4_chart_panel(frame: &mut Frame<'_>, app: &App, area: Rect) {
@@ -118,17 +233,13 @@ pub(crate) fn render_top4_chart_panel(frame: &mut Frame<'_>, app: &App, area: Re
                         let (model, header) = if let Some(cached) = cached.flatten() {
                             (cached.model, cached.header)
                         } else {
-                            let Some(snap) = app.rs_runtime.snapshot(&rs_sym) else {
+                            let Some(panel_model) = build_rs_intraday_panel_model(app, &rs_sym)
+                            else {
                                 render_empty_slot(frame, theme, row_rects.rs_chart);
                                 continue;
                             };
-                            let series_build = crate::tui::startup_trace::milestone_begin(
-                                "INTRADAY_SERIES_BUILD_BEGIN",
-                            );
-                            let series = RSIntradaySeries::from_snapshot(&snap);
-                            series_build.end();
-                            crate::tui::startup_trace::milestone("INTRADAY_SERIES_BUILD_END");
-                            let header = rs_chart_header(&series);
+                            let series = panel_model.series;
+                            let header = panel_model.header;
                             let model = rs_intraday_render_model(
                                 &series,
                                 ViewportSize {
@@ -166,10 +277,10 @@ pub(crate) fn render_top4_chart_panel(frame: &mut Frame<'_>, app: &App, area: Re
                                     rev,
                                     viewport,
                                     model.clone(),
-                                    header.clone(),
+                                    Some(header.clone()),
                                 );
                             }
-                            (model, header)
+                            (model, Some(header))
                         };
                         if let Some(header) = &header {
                             render_rs_header(

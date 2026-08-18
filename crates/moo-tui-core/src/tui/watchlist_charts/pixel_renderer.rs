@@ -734,7 +734,7 @@ mod tests {
     fn rs_zero_axis_maps_to_expected_pixel_row() {
         let model = rs_model(vec![], 100, 20);
         let (rgba, _) = rasterize_timeline(&model, 100, 20);
-        // Reference (zero) line is drawn at y = (h−1)/2 = 9, full width.
+        // RS zero axis remains a legitimate RS rendering reference.
         assert_eq!(count_color(&rgba, [110, 120, 135, 120]), 100);
     }
 

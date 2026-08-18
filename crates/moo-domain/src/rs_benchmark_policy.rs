@@ -86,6 +86,10 @@ impl RsBenchmarkPolicy {
         Ok(())
     }
 
+    pub fn resolve_benchmark_for(&self, subject: &Symbol) -> BenchmarkId {
+        self.resolve(subject)
+    }
+
     pub fn resolve(&self, subject: &Symbol) -> BenchmarkId {
         self.symbol_overrides
             .get(subject)
@@ -144,6 +148,17 @@ mod tests {
         assert!(BenchmarkId::parse("HK.00700").is_err());
         assert!(BenchmarkId::parse("US.AAPL").is_err());
     }
+    #[test]
+    fn symbol_override_resolves_independently_from_default() {
+        let mut p = RsBenchmarkPolicy::default();
+        let gtlb = Symbol::parse_qualified("US.GTLB").unwrap();
+        let now = Symbol::parse_qualified("US.NOW").unwrap();
+        p.symbol_overrides
+            .insert(gtlb.clone(), BenchmarkId::us("SPY").unwrap());
+        assert_eq!(p.resolve_benchmark_for(&gtlb).as_str(), "US.SPY");
+        assert_eq!(p.resolve_benchmark_for(&now).as_str(), "US.QQQ");
+    }
+
     #[test]
     fn context_compatibility_includes_policy_and_formula() {
         let p = RsBenchmarkPolicy::default();

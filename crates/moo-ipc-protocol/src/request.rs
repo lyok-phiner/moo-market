@@ -24,6 +24,9 @@ pub enum IpcRequest {
     GetStatus {
         request_id: Option<u64>,
     },
+    GetDaemonHello {
+        request_id: Option<u64>,
+    },
     GetWatchlist {
         request_id: Option<u64>,
     },
@@ -78,6 +81,10 @@ pub enum IpcRequest {
     GetTimelineSnapshotByKey {
         request_id: Option<u64>,
         key: TimelineDatasetKey,
+    },
+    GetCanonicalCompletedSeries {
+        request_id: Option<u64>,
+        symbol: Security,
     },
     WatchTimelineByKey {
         request_id: Option<u64>,

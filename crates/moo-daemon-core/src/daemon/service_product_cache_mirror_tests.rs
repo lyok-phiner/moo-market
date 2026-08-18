@@ -1,13 +1,26 @@
 use super::service_product_cache_mirror::{read_owner_selection, ReadOwnerSelection};
 
 fn dataset(revision: u64, date: &str) -> moo_domain::TimelineDataset {
+    let key = moo::TimelineDatasetKey {
+        symbol: moo::Security::new(moo::Market::Us, "AAPL"),
+        requested_trading_date: date.into(),
+        interval: moo::TimelineInterval::OneMinute,
+        session_scope: moo::TimelineSessionScope::Regular,
+    };
     moo_domain::TimelineDataset {
-        key: moo::TimelineDatasetKey {
-            symbol: moo::Security::new(moo::Market::Us, "AAPL"),
-            requested_trading_date: date.into(),
-            interval: moo::TimelineInterval::OneMinute,
-            session_scope: moo::TimelineSessionScope::Regular,
-        },
+        bars: Vec::new(),
+        forming_bar: None,
+        completed_revision: revision,
+        live_revision: 0,
+        canonical: moo::CanonicalMinuteSeriesMeta::for_timeline(
+            &key,
+            moo::CanonicalSessionState::Historical,
+            revision,
+            None,
+            "timeline:MemoryCache",
+            7,
+        ),
+        key,
         represented_trading_date: Some(date.into()),
         session: None,
         generation: 7,
@@ -23,11 +36,16 @@ fn dataset(revision: u64, date: &str) -> moo_domain::TimelineDataset {
 fn legacy(dataset: &moo_domain::TimelineDataset) -> moo::TimelineSnapshot {
     moo::TimelineSnapshot {
         symbol: dataset.key.symbol.clone(),
+        forming_bar: dataset.forming_bar.clone(),
+        completed_bars: dataset.bars.clone(),
+        canonical: Some(dataset.canonical.clone()),
         session: None,
         points: dataset.points.clone(),
         status: moo::TimelineStatus::Ready,
         generation: dataset.generation,
         revision: dataset.revision,
+        completed_revision: dataset.completed_revision,
+        live_revision: dataset.live_revision,
         requested_trading_date: Some(dataset.key.requested_trading_date.clone()),
         source: Some(dataset.source),
         acquisition_state: Some(dataset.acquisition_state),

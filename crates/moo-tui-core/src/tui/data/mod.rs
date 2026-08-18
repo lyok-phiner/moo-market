@@ -36,6 +36,9 @@ mod tests {
                 interval: TimelineInterval::OneMinute,
                 session_scope: TimelineSessionScope::Regular,
             },
+            canonical: None,
+            forming_bar: None,
+            completed_bars: Vec::new(),
             symbol,
             display_name: code.to_string(),
             trading_date: "2026-07-28".into(),
@@ -54,6 +57,8 @@ mod tests {
             status,
             generation,
             revision,
+            completed_revision: revision,
+            live_revision: 0,
         }
     }
 
@@ -74,6 +79,167 @@ mod tests {
         dispatch_snapshot(&mut store, input);
         assert_eq!(store.active_timeline_key(), Some(&key));
         assert!(store.timeline_snapshot_by_key(&key).is_some());
+    }
+
+    #[test]
+    fn p077_timeline_store_accepts_newer_live_revision() {
+        let mut store = TuiStore::default();
+        let mut first = snapshot("AAPL", 1, 1, TimelineStatusInput::Ready);
+        first.completed_revision = 1;
+        first.live_revision = 2;
+        dispatch_snapshot(&mut store, first.clone());
+        let mut newer = first;
+        newer.revision = 2;
+        newer.live_revision = 3;
+        dispatch_snapshot(&mut store, newer);
+        let state = store
+            .timeline_snapshot_by_key(&key_for_test("AAPL"))
+            .unwrap();
+        assert_eq!(state.live_revision, 3);
+    }
+
+    #[test]
+    fn p077_timeline_store_rejects_stale_live_revision() {
+        let mut store = TuiStore::default();
+        let mut first = snapshot("AAPL", 1, 2, TimelineStatusInput::Ready);
+        first.live_revision = 3;
+        dispatch_snapshot(&mut store, first);
+        let mut stale = snapshot("AAPL", 1, 2, TimelineStatusInput::Ready);
+        stale.live_revision = 2;
+        dispatch_snapshot(&mut store, stale);
+        assert_eq!(
+            store
+                .timeline_snapshot_by_key(&key_for_test("AAPL"))
+                .unwrap()
+                .live_revision,
+            3
+        );
+    }
+
+    #[test]
+    fn p077_timeline_store_accepts_newer_completed_generation() {
+        let mut store = TuiStore::default();
+        let mut first = snapshot("AAPL", 1, 1, TimelineStatusInput::Ready);
+        first.completed_revision = 1;
+        first.live_revision = 999;
+        dispatch_snapshot(&mut store, first);
+        let mut newer = snapshot("AAPL", 1, 2, TimelineStatusInput::Ready);
+        newer.completed_revision = 2;
+        newer.live_revision = 0;
+        dispatch_snapshot(&mut store, newer);
+        let state = store
+            .timeline_snapshot_by_key(&key_for_test("AAPL"))
+            .unwrap();
+        assert_eq!((state.completed_revision, state.live_revision), (2, 0));
+    }
+
+    #[test]
+    fn p077_timeline_store_duplicate_live_snapshot_is_idempotent() {
+        let mut store = TuiStore::default();
+        let mut value = snapshot("AAPL", 1, 1, TimelineStatusInput::Ready);
+        value.live_revision = 2;
+        dispatch_snapshot(&mut store, value.clone());
+        dispatch_snapshot(&mut store, value);
+        assert_eq!(
+            store
+                .timeline_snapshot_by_key(&key_for_test("AAPL"))
+                .unwrap()
+                .live_revision,
+            2
+        );
+    }
+
+    #[test]
+    fn p079_live_timeline_slow_consumer_converges_to_latest_revision() {
+        let mut store = TuiStore::default();
+        for live in 1..=8u64 {
+            let mut value = snapshot("AAPL", 1, live, TimelineStatusInput::Ready);
+            value.completed_revision = 1;
+            value.live_revision = live;
+            dispatch_snapshot(&mut store, value);
+        }
+        let final_state = store
+            .timeline_snapshot_by_key(&key_for_test("AAPL"))
+            .unwrap();
+        assert_eq!(final_state.live_revision, 8);
+    }
+
+    #[test]
+    fn p079_market_close_clears_forming_state() {
+        let mut store = TuiStore::default();
+        let mut value = snapshot("AAPL", 1, 1, TimelineStatusInput::Ready);
+        value.forming_bar = Some(moo::CanonicalFormingBar::first(
+            symbol("AAPL"),
+            "2026-07-28",
+            "2026-07-28 10:00:00",
+            100.0,
+            1,
+            moo_domain::UtcMillis::from_unix_millis(1),
+        ));
+        dispatch_snapshot(&mut store, value);
+        let mut cleared = snapshot("AAPL", 1, 2, TimelineStatusInput::Ready);
+        cleared.completed_revision = 2;
+        cleared.live_revision = 1;
+        cleared.forming_bar = None;
+        dispatch_snapshot(&mut store, cleared);
+        assert!(store
+            .timeline_snapshot_by_key(&key_for_test("AAPL"))
+            .unwrap()
+            .forming_bar
+            .is_none());
+    }
+
+    #[test]
+    fn p079_session_roll_does_not_leak_prior_forming() {
+        let mut store = TuiStore::default();
+        let mut old = snapshot("AAPL", 1, 1, TimelineStatusInput::Ready);
+        old.forming_bar = Some(moo::CanonicalFormingBar::first(
+            symbol("AAPL"),
+            "2026-07-28",
+            "2026-07-28 10:00:00",
+            100.0,
+            1,
+            moo_domain::UtcMillis::from_unix_millis(1),
+        ));
+        dispatch_snapshot(&mut store, old);
+        let mut next = snapshot("AAPL", 2, 1, TimelineStatusInput::Ready);
+        next.key.requested_trading_date = "2026-07-29".into();
+        next.trading_date = "2026-07-29".into();
+        next.forming_bar = None;
+        let next_key = next.key.clone();
+        dispatch_snapshot(&mut store, next);
+        assert!(store
+            .timeline_snapshot_by_key(&next_key)
+            .unwrap()
+            .forming_bar
+            .is_none());
+    }
+
+    #[test]
+    fn p077_timeline_store_rejects_wrong_session() {
+        let mut store = TuiStore::default();
+        let first = snapshot("AAPL", 1, 1, TimelineStatusInput::Ready);
+        dispatch_snapshot(&mut store, first);
+        let mut wrong = snapshot("AAPL", 1, 2, TimelineStatusInput::Ready);
+        wrong.key.requested_trading_date = "2026-07-29".into();
+        wrong.trading_date = "2026-07-29".into();
+        dispatch_snapshot(&mut store, wrong);
+        assert_eq!(
+            store
+                .timeline_snapshot_by_key(&key_for_test("AAPL"))
+                .unwrap()
+                .trading_date,
+            "2026-07-28"
+        );
+    }
+
+    fn key_for_test(code: &str) -> TimelineDatasetKey {
+        TimelineDatasetKey {
+            symbol: symbol(code),
+            requested_trading_date: "2026-07-28".into(),
+            interval: TimelineInterval::OneMinute,
+            session_scope: TimelineSessionScope::Regular,
+        }
     }
 
     #[test]
@@ -188,6 +354,9 @@ mod startup_gap_tests {
         let symbol = symbol(code);
         TimelineSnapshotInput {
             key: key_for(code),
+            canonical: None,
+            forming_bar: None,
+            completed_bars: Vec::new(),
             symbol: symbol.clone(),
             display_name: code.to_string(),
             trading_date: "2026-07-28".into(),
@@ -208,6 +377,8 @@ mod startup_gap_tests {
             status,
             generation,
             revision,
+            completed_revision: revision,
+            live_revision: 0,
         }
     }
 

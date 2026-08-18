@@ -15,6 +15,10 @@ fn script_path() -> PathBuf {
     repo_root().join("scripts/run-tui.sh")
 }
 
+fn capture_script_path() -> PathBuf {
+    repo_root().join("scripts/p004-capture-real-kitty.sh")
+}
+
 fn temp_dir(name: &str) -> PathBuf {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -316,6 +320,30 @@ fn run_tui_script_rejects_live_expected_daemon_with_missing_socket() {
     assert!(stderr.contains("last_error=IPC socket path absent"));
     child.kill().unwrap();
     child.wait().unwrap();
+}
+
+#[test]
+fn p056_capture_contract_requires_and_accepts_diagnostics() {
+    let missing_output = Command::new(capture_script_path())
+        .env("MOO_P004_CAPTURE_CONTRACT_TEST", "1")
+        .env("MOO_CAPTURE_ARTIFACT_PHASE", "P056")
+        .env_remove("MOO_INPUT_TRACE")
+        .env_remove("RUST_LOG")
+        .output()
+        .expect("run capture contract");
+    assert!(!missing_output.status.success());
+
+    let valid_output = Command::new(capture_script_path())
+        .env("MOO_P004_CAPTURE_CONTRACT_TEST", "1")
+        .env("MOO_CAPTURE_ARTIFACT_PHASE", "P056")
+        .env("MOO_INPUT_TRACE", "1")
+        .env(
+            "RUST_LOG",
+            "info,tui_input_trace=info,rs_benchmark_transaction=info",
+        )
+        .output()
+        .expect("run capture contract");
+    assert!(valid_output.status.success());
 }
 
 #[test]

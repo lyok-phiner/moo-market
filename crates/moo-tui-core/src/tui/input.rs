@@ -220,10 +220,92 @@ mod tests {
         );
     }
     #[test]
+    fn lowercase_b_maps_to_benchmark_picker_open_on_press() {
+        assert_eq!(
+            map_key_event_with_benchmark_picker(
+                KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE),
+                false,
+                false,
+                false,
+                false,
+            ),
+            Some(Action::OpenBenchmarkPicker)
+        );
+    }
+
+    #[test]
+    fn benchmark_picker_open_maps_only_press_events() {
+        for kind in [KeyEventKind::Repeat, KeyEventKind::Release] {
+            assert_eq!(
+                map_key_event_with_benchmark_picker(
+                    KeyEvent::new_with_kind(KeyCode::Char('b'), KeyModifiers::NONE, kind),
+                    false,
+                    false,
+                    false,
+                    false,
+                ),
+                None
+            );
+        }
+        assert_eq!(
+            map_key_event_with_benchmark_picker(
+                KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE),
+                false,
+                false,
+                false,
+                false,
+            ),
+            Some(Action::OpenBenchmarkPicker)
+        );
+    }
+
+    #[test]
+    fn modal_precedence_suppresses_global_b() {
+        assert_eq!(
+            map_key_event_with_benchmark_picker(
+                press(KeyCode::Char('b')),
+                false,
+                true,
+                false,
+                false,
+            ),
+            None
+        );
+        assert_eq!(
+            map_key_event_with_benchmark_picker(
+                press(KeyCode::Char('b')),
+                true,
+                false,
+                false,
+                false,
+            ),
+            None
+        );
+    }
+
+    #[test]
     fn picker_and_help_precedence_remains() {
         assert_eq!(
             map_key_event(press(KeyCode::Enter), true, false, false),
             Some(Action::PickerApply)
+        );
+        assert_eq!(
+            map_key_event_with_benchmark_picker(
+                press(KeyCode::Char('b')),
+                false,
+                false,
+                false,
+                false,
+            ),
+            Some(Action::OpenBenchmarkPicker)
+        );
+        assert_eq!(
+            map_key_event_with_benchmark_picker(press(KeyCode::Enter), false, true, false, false,),
+            Some(Action::PickerApply)
+        );
+        assert_eq!(
+            map_key_event_with_benchmark_picker(press(KeyCode::Down), false, true, false, false,),
+            Some(Action::MoveDown)
         );
         assert_eq!(
             map_key_event(press(KeyCode::Esc), false, true, false),

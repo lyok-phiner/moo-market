@@ -1,4 +1,7 @@
-use crate::{MarketSessionMetadata, Security, TimelinePointView};
+use crate::{
+    CanonicalMinuteSeriesMeta, CanonicalOhlcvBar, CanonicalSessionState, MarketSessionMetadata,
+    Security, TimelinePointView,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum TimelineInterval {
@@ -41,12 +44,21 @@ pub enum TimelineAcquisitionState {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct TimelineDataset {
     pub key: TimelineDatasetKey,
+    pub canonical: CanonicalMinuteSeriesMeta,
+    #[serde(default)]
+    pub bars: Vec<CanonicalOhlcvBar>,
+    #[serde(default)]
+    pub forming_bar: Option<crate::CanonicalFormingBar>,
     pub represented_trading_date: Option<String>,
     pub session: Option<MarketSessionMetadata>,
     pub generation: u64,
     pub revision: u64,
     pub source: TimelineDatasetSource,
     pub acquisition_state: TimelineAcquisitionState,
+    #[serde(default)]
+    pub completed_revision: u64,
+    #[serde(default)]
+    pub live_revision: u64,
     pub points: Vec<TimelinePointView>,
     pub first_timestamp: Option<String>,
     pub last_timestamp: Option<String>,
@@ -66,11 +78,21 @@ pub enum TimelineStatus {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct TimelineSnapshot {
     pub symbol: Security,
+    #[serde(default)]
+    pub canonical: Option<CanonicalMinuteSeriesMeta>,
     pub session: Option<MarketSessionMetadata>,
     pub points: Vec<TimelinePointView>,
+    #[serde(default)]
+    pub completed_bars: Vec<CanonicalOhlcvBar>,
+    #[serde(default)]
+    pub forming_bar: Option<crate::CanonicalFormingBar>,
     pub status: TimelineStatus,
     pub generation: u64,
     pub revision: u64,
+    #[serde(default)]
+    pub completed_revision: u64,
+    #[serde(default)]
+    pub live_revision: u64,
     pub requested_trading_date: Option<String>,
     pub source: Option<TimelineDatasetSource>,
     pub acquisition_state: Option<TimelineAcquisitionState>,
@@ -249,11 +271,23 @@ impl TimelineAggregate {
     pub fn snapshot(&self) -> TimelineSnapshot {
         TimelineSnapshot {
             symbol: self.symbol.clone(),
+            canonical: Some(CanonicalMinuteSeriesMeta::for_timeline(
+                &self.key,
+                CanonicalSessionState::Historical,
+                self.revision,
+                self.points.last().map(|point| point.time.clone()),
+                format!("timeline:{:?}", self.source),
+                self.generation,
+            )),
             session: self.session.clone(),
             points: self.points.clone(),
+            completed_bars: Vec::new(),
+            forming_bar: None,
             status: self.status,
             generation: self.generation,
             revision: self.revision,
+            completed_revision: self.revision,
+            live_revision: 0,
             requested_trading_date: self
                 .key
                 .requested_trading_date
@@ -277,6 +311,18 @@ impl TimelineAggregate {
             .as_ref()
             .map(|session| session.market_date.clone());
         TimelineDataset {
+            bars: Vec::new(),
+            forming_bar: None,
+            completed_revision: self.revision,
+            live_revision: 0,
+            canonical: CanonicalMinuteSeriesMeta::for_timeline(
+                &self.key,
+                CanonicalSessionState::Historical,
+                self.revision,
+                self.points.last().map(|point| point.time.clone()),
+                format!("timeline:{:?}", self.source),
+                self.generation,
+            ),
             key: self.key.clone(),
             represented_trading_date: represented,
             session: self.session.clone(),

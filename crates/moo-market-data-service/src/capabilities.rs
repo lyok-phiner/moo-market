@@ -59,4 +59,14 @@ pub trait TimelineProviderCapability: Send + Sync {
         &'a self,
         key: &'a moo_domain::TimelineDatasetKey,
     ) -> Pin<Box<dyn std::future::Future<Output = Option<moo_domain::TimelineSnapshot>> + Send + 'a>>;
+    fn canonical_completed_series(
+        &self,
+        symbol: moo_domain::Security,
+    ) -> Pin<
+        Box<
+            dyn std::future::Future<Output = Option<moo_domain::CanonicalCompletedSeries>>
+                + Send
+                + '_,
+        >,
+    >;
 }

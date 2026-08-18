@@ -86,6 +86,10 @@ impl RsRenderCache {
         }
     }
 
+    pub fn clear_symbol(&mut self, symbol: &Security) {
+        self.entries.remove(symbol);
+    }
+
     pub fn clear(&mut self) {
         self.entries.clear();
     }

@@ -52,6 +52,25 @@ pub async fn handle_request(
         | IpcRequest::GetSnapshot { .. }) => {
             handle_feed_view_request(outbound, service, request).await
         }
+        IpcRequest::GetCanonicalCompletedSeries { request_id, symbol } => {
+            let series = timeline.canonical_completed_series(symbol).await;
+            let response = series.map_or_else(
+                || {
+                    IpcMessage::Response(IpcResponse::MarketDataViewError {
+                        request_id,
+                        message: "CanonicalSeriesMissing".into(),
+                    })
+                },
+                |series| {
+                    IpcMessage::Response(IpcResponse::CanonicalCompletedSeries {
+                        request_id,
+                        series,
+                    })
+                },
+            );
+            let _ = outbound.send(response).await;
+            Ok(())
+        }
         request @ (IpcRequest::GetTimelineView { .. }
         | IpcRequest::GetTimelineSnapshot { .. }
         | IpcRequest::ResyncTimeline { .. }
@@ -90,6 +109,16 @@ pub async fn handle_request(
         }
         IpcRequest::GetStatus { request_id } => {
             handle_get_status(outbound, status_health, request_id).await
+        }
+        IpcRequest::GetDaemonHello { request_id } => {
+            send_response(
+                outbound,
+                IpcMessage::Response(IpcResponse::DaemonHello {
+                    request_id,
+                    hello: service.daemon_hello().await,
+                }),
+            )
+            .await
         }
         request @ (IpcRequest::GetWatchlist { .. }
         | IpcRequest::GetWatchlistView { .. }

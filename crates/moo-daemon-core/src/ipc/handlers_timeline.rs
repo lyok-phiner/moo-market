@@ -23,6 +23,9 @@ pub(super) async fn handle_timeline_request(
             let legacy = timeline.timeline_view(symbol).await;
             let snapshot = moo::TimelineSnapshot {
                 symbol: legacy.symbol.clone(),
+                forming_bar: None,
+                completed_bars: Vec::new(),
+                canonical: None,
                 session: legacy.session.clone(),
                 points: legacy.items,
                 status: match legacy.status {
@@ -36,6 +39,8 @@ pub(super) async fn handle_timeline_request(
                 },
                 generation: 0,
                 revision: 0,
+                completed_revision: 0,
+                live_revision: 0,
                 requested_trading_date: legacy
                     .session
                     .as_ref()
@@ -64,11 +69,16 @@ pub(super) async fn handle_timeline_request(
                     request_id,
                     snapshot: snapshot.unwrap_or_else(|| moo::TimelineSnapshot {
                         symbol: key.symbol.clone(),
+                        forming_bar: None,
+                        completed_bars: Vec::new(),
+                        canonical: None,
                         session: None,
                         points: Vec::new(),
                         status: moo::TimelineStatus::Unavailable,
                         generation: 0,
                         revision: 0,
+                        completed_revision: 0,
+                        live_revision: 0,
                         requested_trading_date: Some(key.requested_trading_date.clone()),
                         source: None,
                         acquisition_state: Some(moo::TimelineAcquisitionState::Unavailable),

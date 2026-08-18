@@ -98,6 +98,9 @@ fn snapshot_to_input(snapshot: &TimelineSnapshot) -> Option<TimelineSnapshotInpu
             session_scope: moo::TimelineSessionScope::Regular,
         },
         symbol: snapshot.symbol.clone(),
+        canonical: snapshot.canonical.clone(),
+        forming_bar: snapshot.forming_bar.clone(),
+        completed_bars: snapshot.completed_bars.clone(),
         display_name: snapshot.symbol.code.clone(),
         trading_date: session.map_or_else(String::new, |value| value.market_date.clone()),
         timezone: session.map_or_else(String::new, |value| value.timezone.clone()),
@@ -109,6 +112,8 @@ fn snapshot_to_input(snapshot: &TimelineSnapshot) -> Option<TimelineSnapshotInpu
         status: status_from_domain(snapshot.status),
         generation: snapshot.generation,
         revision: snapshot.revision,
+        completed_revision: snapshot.completed_revision,
+        live_revision: snapshot.live_revision,
     })
 }
 

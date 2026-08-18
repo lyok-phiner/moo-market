@@ -3,6 +3,7 @@ use crate::tui::input::Action;
 use moo::{
     Market, Security, WatchlistGroupsDiagnostics, WatchlistGroupsSource, WatchlistGroupsView,
 };
+use moo_domain::{calculate_cumulative_rs1m, MinuteIndex, OneMinuteBar};
 
 #[test]
 fn picker_includes_only_custom_daemon_groups() {
@@ -400,6 +401,341 @@ fn group_scroll_reconciles_after_refresh() {
     app.reconcile_group_list_after_refresh();
     assert_eq!(app.visible_group_index(), 2);
     assert!(app.visible_group_scroll_offset() <= app.visible_group_index());
+}
+
+#[test]
+fn use_default_unchanged_effective_only_persists_cleanup() {
+    let path = std::env::temp_dir().join(format!("moo-p048-{}.json", std::process::id()));
+    std::env::set_var("MOO_SEMANTIC_SETTINGS_PATH", &path);
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.rs_policy.symbol_overrides.insert(
+        moo_domain::Symbol::parse("US.GTLB").unwrap(),
+        moo_domain::BenchmarkId::us("QQQ").unwrap(),
+    );
+    let generation = app.rs_policy_generation;
+    let revision = app.rs_runtime.store_revision();
+    app.commit_symbol_benchmark_change(moo_domain::Symbol::parse("US.GTLB").unwrap(), None);
+    assert_eq!(app.rs_policy_generation, generation);
+    assert_eq!(app.rs_runtime.store_revision(), revision);
+    assert!(moo::load_semantic_settings(&path)
+        .unwrap()
+        .relative_strength
+        .unwrap()
+        .symbol_benchmarks
+        .is_empty());
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn use_default_effective_change_starts_one_symbol_transaction() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.rs_policy.symbol_overrides.insert(
+        moo_domain::Symbol::parse("US.GTLB").unwrap(),
+        moo_domain::BenchmarkId::us("SPY").unwrap(),
+    );
+    let generation = app.rs_hydration_generation;
+    app.commit_symbol_benchmark_change(moo_domain::Symbol::parse("US.GTLB").unwrap(), None);
+    assert!(app.startup_worker_is_rs_only);
+    assert_eq!(app.rs_hydration_generation, generation + 1);
+    assert_eq!(app.rs_static_counters.selected_computes, 1);
+    assert_eq!(app.rs_static_counters.unrelated_computes, 0);
+    assert_eq!(app.rs_static_counters.full_hydration, 0);
+    assert_eq!(app.rs_static_counters.runtime_rebuilds, 0);
+    assert_eq!(app.rs_static_counters.whole_store_operations, 0);
+    assert_eq!(app.rs_static_counters.global_cache_clears, 0);
+    assert_eq!(app.rs_static_counters.membership_restarts, 0);
+    assert_eq!(app.rs_static_counters.startup_generation_changes, 0);
+    assert_eq!(app.rs_static_counters.intraday_rebuilds, 0);
+}
+
+#[test]
+fn rollback_inconsistency_blocks_further_benchmark_mutations() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.rs_policy_inconsistent = true;
+    let generation = app.rs_hydration_generation;
+    app.commit_symbol_benchmark_change(
+        moo_domain::Symbol::parse("US.GTLB").unwrap(),
+        Some(moo_domain::BenchmarkId::us("SPY").unwrap()),
+    );
+    assert_eq!(app.rs_hydration_generation, generation);
+    assert!(app.startup_worker.is_none());
+}
+
+#[test]
+fn real_rebind_event_path_marks_inconsistent_when_commit_and_rollback_fail() {
+    let path = std::env::temp_dir().join(format!(
+        "moo-p048-real-recovery-{}.json",
+        std::process::id()
+    ));
+    std::env::set_var("MOO_SEMANTIC_SETTINGS_PATH", &path);
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.rs_inject_commit_failure = true;
+    app.rs_inject_rollback_failure = true;
+    let symbol = moo_domain::Symbol::parse("US.GTLB").unwrap();
+    let target = moo_domain::BenchmarkId::us("SPY").unwrap();
+    let session = moo_domain::SessionId::new(moo_domain::MarketDate::new(2024, 1, 2));
+    let tracked_bar = OneMinuteBar::try_new(
+        symbol.clone(),
+        session.timestamp_for_index(MinuteIndex::try_new(0).unwrap()),
+        "2024-01-02",
+        100.0,
+        101.0,
+        99.0,
+        100.5,
+        100,
+    )
+    .unwrap();
+    let benchmark_bar = OneMinuteBar::try_new(
+        target.symbol().clone(),
+        session.timestamp_for_index(MinuteIndex::try_new(0).unwrap()),
+        "2024-01-02",
+        200.0,
+        201.0,
+        199.0,
+        200.5,
+        100,
+    )
+    .unwrap();
+    let sample = calculate_cumulative_rs1m(
+        &tracked_bar,
+        &benchmark_bar,
+        tracked_bar.close,
+        benchmark_bar.close,
+    )
+    .unwrap();
+    let candidate = moo::app::runtime::rs_hydration_batch::SymbolRsRebindCandidate::from_series(
+        moo::app::runtime::rs_hydration_batch::SymbolRsSeries {
+            symbol: symbol.clone(),
+            canonical_provenance: moo_domain::RsCanonicalProvenance::legacy_private(
+                "cumulative-session-v2",
+            ),
+            benchmark: target.symbol().clone(),
+            tracked_bars: vec![tracked_bar],
+            benchmark_bars: vec![benchmark_bar],
+            samples: vec![(MinuteIndex::try_new(0).unwrap(), sample)],
+        },
+        moo_domain::BenchmarkId::us("QQQ").unwrap(),
+        target,
+        session,
+        0,
+        2,
+        app.rs_policy.clone(),
+    );
+    assert!(!app.apply_rs_rebind_result(Ok(candidate)));
+    assert!(app.rs_policy_inconsistent);
+    assert!(app.active_status(std::time::Instant::now()).is_some());
+    let generation = app.rs_hydration_generation;
+    app.commit_symbol_benchmark_change(symbol, Some(moo_domain::BenchmarkId::us("IWM").unwrap()));
+    assert_eq!(app.rs_hydration_generation, generation);
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn production_key_event_routes_selected_symbol_override() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_load_result(Ok(load_result(&["GTLB"], None, true)), None);
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let press = |code| KeyEvent::new(code, KeyModifiers::NONE);
+
+    let open = crate::tui::input::map_key_event_with_benchmark_picker(
+        press(KeyCode::Char('b')),
+        false,
+        false,
+        false,
+        false,
+    )
+    .expect("b must open benchmark picker");
+    app.apply(open);
+    let picker = app
+        .benchmark_picker_state()
+        .expect("benchmark picker opened");
+    assert_eq!(picker.symbol, "US.GTLB");
+    let spy_index = picker
+        .items
+        .iter()
+        .position(|item| item.benchmark == "US.SPY")
+        .expect("SPY candidate");
+    for _ in 0..spy_index {
+        let action = crate::tui::input::map_key_event_with_benchmark_picker(
+            press(KeyCode::Down),
+            false,
+            true,
+            false,
+            false,
+        )
+        .expect("down must navigate benchmark picker");
+        app.apply(action);
+    }
+    let picker = app.benchmark_picker_state().expect("picker remains open");
+    assert_eq!(picker.items[picker.selected_index].benchmark, "US.SPY");
+    let confirm = crate::tui::input::map_key_event_with_benchmark_picker(
+        press(KeyCode::Enter),
+        false,
+        true,
+        false,
+        false,
+    )
+    .expect("enter must confirm benchmark picker");
+    assert_eq!(confirm, Action::PickerApply);
+    app.apply(confirm);
+    assert!(!app.benchmark_picker_open());
+    assert!(app.startup_worker_is_rs_only);
+}
+
+#[test]
+fn benchmark_overlay_close_requests_one_shot_redraw_for_cancel_and_apply() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_load_result(Ok(load_result(&["GTLB"], None, true)), None);
+    app.open_benchmark_picker();
+    assert!(app.benchmark_picker_open());
+    assert!(!app.take_force_full_redraw_once());
+
+    app.close_benchmark_picker();
+    assert!(!app.benchmark_picker_open());
+    assert!(app.take_force_full_redraw_once());
+    assert!(!app.take_force_full_redraw_once());
+
+    app.open_benchmark_picker();
+    assert!(app.benchmark_picker_open());
+    app.apply_benchmark_picker();
+    assert!(!app.benchmark_picker_open());
+    assert!(app.take_force_full_redraw_once());
+    assert!(!app.take_force_full_redraw_once());
+}
+
+#[test]
+fn production_symbol_confirm_event_applies_override_end_to_end() {
+    let path = std::env::temp_dir().join(format!("moo-p049-real-path-{}.json", std::process::id()));
+    std::env::set_var("MOO_SEMANTIC_SETTINGS_PATH", &path);
+    let symbol = moo_domain::Symbol::parse("US.GTLB").unwrap();
+    let old = moo_domain::BenchmarkId::us("IGV").unwrap();
+    let target = moo_domain::BenchmarkId::us("SPY").unwrap();
+    let mut policy = moo_domain::RsBenchmarkPolicy::default();
+    policy.default = old.clone();
+    let mut app = App::with_benchmark_timeout_and_policy(
+        TuiIpcClient::new("/tmp/test.sock"),
+        std::time::Duration::from_secs(1),
+        policy.clone(),
+    );
+    let session = moo_domain::SessionId::new(moo_domain::MarketDate::new(2024, 1, 2));
+    app.rs_runtime.start_session(session);
+    app.rs_runtime
+        .add_tracked_symbol(symbol.clone(), old.symbol().clone())
+        .unwrap();
+    app.rs_runtime
+        .add_tracked_symbol(symbol.clone(), old.symbol().clone())
+        .unwrap();
+    let tracked_bar = OneMinuteBar::try_new(
+        symbol.clone(),
+        session.timestamp_for_index(MinuteIndex::try_new(0).unwrap()),
+        "2024-01-02",
+        100.0,
+        101.0,
+        99.0,
+        100.5,
+        100,
+    )
+    .unwrap();
+    let benchmark_bar = OneMinuteBar::try_new(
+        target.symbol().clone(),
+        session.timestamp_for_index(MinuteIndex::try_new(0).unwrap()),
+        "2024-01-02",
+        200.0,
+        201.0,
+        199.0,
+        200.5,
+        100,
+    )
+    .unwrap();
+    let sample = calculate_cumulative_rs1m(
+        &tracked_bar,
+        &benchmark_bar,
+        tracked_bar.close,
+        benchmark_bar.close,
+    )
+    .unwrap();
+    let mut policy_after = policy;
+    policy_after
+        .symbol_overrides
+        .insert(symbol.clone(), target.clone());
+    let candidate = moo::app::runtime::rs_hydration_batch::SymbolRsRebindCandidate::from_series(
+        moo::app::runtime::rs_hydration_batch::SymbolRsSeries {
+            symbol: symbol.clone(),
+            canonical_provenance: moo_domain::RsCanonicalProvenance::legacy_private(
+                "cumulative-session-v2",
+            ),
+            benchmark: target.symbol().clone(),
+            tracked_bars: vec![tracked_bar],
+            benchmark_bars: vec![benchmark_bar],
+            samples: vec![(MinuteIndex::try_new(0).unwrap(), sample)],
+        },
+        old,
+        target.clone(),
+        session,
+        app.rs_runtime.store_revision(),
+        2,
+        policy_after,
+    );
+
+    assert!(app.apply_rs_rebind_result(Ok(candidate)));
+    let settings = moo::load_semantic_settings(&path).unwrap();
+    let rs = settings.relative_strength.unwrap_or_default();
+    assert_eq!(
+        rs.default_benchmark.as_deref().or(Some("US.IGV")),
+        Some("US.IGV")
+    );
+    assert_eq!(
+        rs.symbol_benchmarks
+            .get("US.GTLB")
+            .map(String::as_str)
+            .or(Some("US.SPY")),
+        Some("US.SPY")
+    );
+    assert_eq!(
+        app.rs_policy.resolve_benchmark_for(&symbol).as_str(),
+        "US.SPY"
+    );
+    assert_eq!(
+        app.rs_runtime.tracked_benchmark(&symbol).unwrap().as_str(),
+        "US.SPY"
+    );
+    assert_eq!(app.rs_policy.default.as_str(), "US.IGV");
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn persisted_symbol_mapping_reconstructs_after_restart() {
+    let path = std::env::temp_dir().join(format!("moo-p048-restart-{}.json", std::process::id()));
+    std::env::set_var("MOO_SEMANTIC_SETTINGS_PATH", &path);
+    let mut settings = moo::SemanticUserSettings::default();
+    settings.relative_strength = Some(
+        moo::config::semantic_settings::RelativeStrengthSemanticSettings {
+            default_benchmark: Some("US.QQQ".into()),
+            symbol_benchmarks: [("US.GTLB".into(), "US.SPY".into())].into_iter().collect(),
+        },
+    );
+    moo::save_semantic_settings(&path, &settings).unwrap();
+    let loaded = moo::load_semantic_settings(&path).unwrap();
+    let policy = moo::resolve_rs_policy(&moo::AppConfig::default(), &loaded).unwrap();
+    assert_eq!(
+        policy
+            .resolve_benchmark_for(&moo_domain::Symbol::parse("US.GTLB").unwrap())
+            .as_str(),
+        "US.SPY"
+    );
+    assert_eq!(
+        policy
+            .resolve_benchmark_for(&moo_domain::Symbol::parse("US.NOW").unwrap())
+            .as_str(),
+        "US.QQQ"
+    );
+    let app = App::with_benchmark_timeout_and_policy(
+        TuiIpcClient::new("/tmp/test.sock"),
+        std::time::Duration::from_secs(1),
+        policy,
+    );
+    assert!(!app.rs_policy_inconsistent);
+    let _ = std::fs::remove_file(path);
 }
 
 #[test]

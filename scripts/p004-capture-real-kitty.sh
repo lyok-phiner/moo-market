@@ -11,8 +11,54 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 CODE_DIR="$(cd "$SCRIPT_DIR/.." && pwd -P)"
 
+required_p056_capture_diagnostics() {
+    [ "${MOO_INPUT_TRACE:-}" = "1" ] || return 1
+    case ",${RUST_LOG:-}," in
+        *,tui_input_trace=info,*) ;;
+        *) return 1 ;;
+    esac
+    case ",${RUST_LOG:-}," in
+        *,rs_benchmark_transaction=info,*) ;;
+        *) return 1 ;;
+    esac
+}
+
+# Lightweight contract test hook: validates the fail-closed preflight without
+# a TTY, daemon, or TUI launch. The normal P056 path below supplies these
+# values itself before validating the effective environment.
+if [ "${MOO_P004_CAPTURE_CONTRACT_TEST:-0}" = "1" ]; then
+    [ "${MOO_CAPTURE_ARTIFACT_PHASE:-}" = "P056" ] || exit 1
+    required_p056_capture_diagnostics
+    exit $?
+fi
+
+# P056 is a transaction-evidence capture, not a best-effort visual run. Set
+# the required diagnostics before entering the launcher, then fail before any
+# daemon/TUI launch if the effective contract is not present.
+if [ "${MOO_CAPTURE_ARTIFACT_PHASE:-}" = "P056" ]; then
+    export MOO_INPUT_TRACE=1
+    export RUST_LOG="${RUST_LOG:-info},tui_input_trace=info,rs_benchmark_transaction=info"
+    if ! required_p056_capture_diagnostics; then
+        printf '%s\n' 'ERROR: P056 capture contract requires MOO_INPUT_TRACE=1, tui_input_trace=info, and rs_benchmark_transaction=info.' >&2
+        exit 78
+    fi
+fi
+
 if [ "${MOO_P004_CAPTURE_ENTRY:-0}" = "1" ]; then
     # This process is launched by run/run-tui.sh with the real socket argument.
+    # Re-assert the P056 contract at the final TUI exec boundary because the
+    # development launcher may sanitize/replace environment values.
+    if [ "${MOO_CAPTURE_ARTIFACT_PHASE:-}" = "P056" ]; then
+        export MOO_INPUT_TRACE=1
+        export RUST_LOG="${RUST_LOG:-info}"
+        case ",${RUST_LOG}," in *,tui_input_trace=info,*) ;; *) RUST_LOG="${RUST_LOG},tui_input_trace=info" ;; esac
+        case ",${RUST_LOG}," in *,rs_benchmark_transaction=info,*) ;; *) RUST_LOG="${RUST_LOG},rs_benchmark_transaction=info" ;; esac
+        export RUST_LOG
+        required_p056_capture_diagnostics || {
+            printf '%s\n' 'ERROR: P056 capture contract missing at final TUI exec boundary.' >&2
+            exit 78
+        }
+    fi
     # The normal launcher's PID file is the authoritative daemon identity; no
     # pgrep/guessing is needed, and the user never edits a PID.
     socket="${2:-${MOO_IPC_SOCKET_PATH:-/tmp/moo-dev.sock}}"
@@ -30,12 +76,13 @@ if [ "${MOO_P004_CAPTURE_ENTRY:-0}" = "1" ]; then
             fi
             ;;
     esac
+    export MOO_RUNTIME_MODE=debug
     exec python3 "$CODE_DIR/scripts/p003-exact-kitty-capture.py" \
         --trace \
         "${daemon_args[@]}" \
         --output "${MOO_CAPTURE_OUTPUT:?missing capture artifact path}" \
         -- \
-        "$CODE_DIR/target/debug/moo-tui" --socket "$socket"
+        "$CODE_DIR/target/debug/moo-tui" --socket "$socket" --mode debug
 fi
 
 if [ ! -t 0 ] || [ ! -t 1 ]; then
@@ -81,7 +128,10 @@ PY
 set +e
 MOO_P004_CAPTURE_ENTRY=1 \
 MOO_RS_TRACE=1 \
+MOO_INPUT_TRACE="${MOO_INPUT_TRACE:-$([ "$artifact_phase" = "P051" ] || [ "$artifact_phase" = "P052" ] && printf 1 || printf 0)}" \
+RUST_LOG="${RUST_LOG:-info}" \
 MOO_TUI_BIN_OVERRIDE="$SCRIPT_DIR/p004-capture-real-kitty.sh" \
+MOO_RUNTIME_MODE=debug \
 MOO_CAPTURE_OUTPUT="$output" \
 "$CODE_DIR/scripts/run-tui.sh"
 status=$?

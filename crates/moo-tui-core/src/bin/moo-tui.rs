@@ -19,6 +19,7 @@ struct TuiLaunchOptions {
     live_soak_seconds: Option<u64>,
     probe_only: bool,
     skip_health_check: bool,
+    mode: String,
 }
 
 fn print_usage() {
@@ -28,6 +29,7 @@ moo-tui [doctor] [--socket PATH] [--group NAME] [--live-probe] [--version]
 
 Launch options:
   --socket PATH  daemon IPC socket path (overrides env/default)
+  --mode MODE    runtime compatibility mode: debug or live (default: live)
   --group NAME   initial custom watchlist group name
   --live-probe   non-interactive live-first probe using membership + BasicQuote events
   --skip-health-check  developer-only startup override
@@ -64,6 +66,7 @@ fn parse_flags(flags: &[&str]) -> Result<Option<TuiLaunchOptions>, String> {
     let mut live_soak_seconds: Option<u64> = None;
     let mut probe_only = false;
     let mut skip_health_check = false;
+    let mut mode = "live".to_string();
     let mut i = 0;
 
     while i < flags.len() {
@@ -80,7 +83,20 @@ fn parse_flags(flags: &[&str]) -> Result<Option<TuiLaunchOptions>, String> {
                     live_soak_seconds: None,
                     probe_only: false,
                     skip_health_check: false,
+                    mode: "live".into(),
                 }));
+            }
+            "--mode" => {
+                i += 1;
+                let value = flags
+                    .get(i)
+                    .ok_or_else(|| "error: --mode requires debug or live".to_string())?;
+                if *value != "debug" && *value != "live" {
+                    return Err(format!(
+                        "error: invalid --mode value '{value}'; expected debug or live"
+                    ));
+                }
+                mode = (*value).to_string();
             }
             "--socket" => {
                 i += 1;
@@ -134,12 +150,14 @@ fn parse_flags(flags: &[&str]) -> Result<Option<TuiLaunchOptions>, String> {
         live_soak_seconds,
         probe_only,
         skip_health_check,
+        mode,
     }))
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
     let trace_enabled = std::env::var("MOO_TIMELINE_REFRESH_TRACE").as_deref() == Ok("1")
-        || std::env::var("MOO_STDOUT_TRACE").as_deref() == Ok("1");
+        || std::env::var("MOO_STDOUT_TRACE").as_deref() == Ok("1")
+        || std::env::var("MOO_ACCEPTANCE_TRACE").as_deref() == Ok("1");
     if trace_enabled {
         eprintln!("MOO_TRACE_STDERR_PROBE process_id={}", std::process::id());
     }
@@ -150,7 +168,13 @@ fn main() -> Result<(), Box<dyn Error>> {
             .add_directive("timeline_handoff=info".parse()?)
             .add_directive("tui_startup=info".parse()?)
             .add_directive("p003_milestone=info".parse()?)
-            .add_directive("rs_trace=info".parse()?);
+            .add_directive("rs_trace=info".parse()?)
+            .add_directive("p072_acceptance=info".parse()?);
+    }
+    if std::env::var("MOO_INPUT_TRACE").as_deref() == Ok("1") {
+        filter = filter
+            .add_directive("tui_input_trace=info".parse()?)
+            .add_directive("rs_benchmark_transaction=info".parse()?);
     }
     let _ = tracing_subscriber::fmt()
         .with_env_filter(filter)
@@ -210,6 +234,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             live_soak_seconds: None,
             probe_only: false,
             skip_health_check: false,
+            mode: "live".into(),
         },
         Err(msg) => {
             eprintln!("{msg}");
@@ -222,7 +247,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     if !options.skip_health_check && !options.probe_only && !options.live_probe {
         println!("Checking runtime...");
         let socket = options.socket_path.as_deref().unwrap_or("/tmp/moo.sock");
-        if !moo::runtime_health::startup_gate(socket) {
+        if !moo::runtime_health::startup_gate(socket, &options.mode) {
             return Ok(());
         }
         println!("Launching TUI...");
@@ -325,10 +350,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     // Save preferences on clean exit
     if result.is_ok() {
         let semantic_path = moo::resolve_semantic_settings_path();
-        let semantic_settings = moo::SemanticUserSettings {
-            version: moo::config::CURRENT_SEMANTIC_SETTINGS_VERSION,
-            rs_benchmark: Some(app.rs_benchmark().to_string()),
-        };
+        let mut semantic_settings = moo::load_semantic_settings(&semantic_path).unwrap_or_default();
+        semantic_settings.version = moo::config::CURRENT_SEMANTIC_SETTINGS_VERSION;
+        semantic_settings.rs_benchmark = None;
+        semantic_settings
+            .relative_strength
+            .get_or_insert_with(Default::default)
+            .default_benchmark = Some(app.rs_benchmark().to_string());
         if let Err(error) = moo::save_semantic_settings(&semantic_path, &semantic_settings) {
             eprintln!("WARNING: cannot persist semantic RS policy: {error}");
         }

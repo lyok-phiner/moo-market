@@ -4,8 +4,8 @@
 //! No external mutation of engine internals.
 
 use moo_domain::{
-    calculate_cumulative_rs1m, calculate_cumulative_rs1m_append, MinuteIndex, OneMinuteBar,
-    RS1mSample, RS1mSampleQuality, SampleSourceKind, SessionCache, Symbol,
+    calculate_cumulative_rs1m, calculate_cumulative_rs1m_append, DaySeries, MinuteIndex,
+    OneMinuteBar, RS1mSample, RS1mSampleQuality, SampleSourceKind, SessionCache, Symbol,
 };
 
 use crate::app::runtime::{
@@ -43,6 +43,19 @@ pub(crate) struct CumulativePairState {
     pub(crate) last_value: f64,
 }
 
+pub(crate) struct RuntimeUndoSnapshot {
+    tracked_symbols: Vec<(Symbol, Symbol)>,
+    benchmark_symbols: std::collections::BTreeSet<Symbol>,
+    benchmark_ownership: std::collections::BTreeMap<Symbol, usize>,
+    cumulative_states: std::collections::BTreeMap<(Symbol, Symbol), CumulativePairState>,
+    pair_states: std::collections::BTreeMap<(Symbol, Symbol, MinuteIndex), PairState>,
+    store: (
+        std::collections::HashMap<Symbol, DaySeries<RS1mSample>>,
+        u64,
+        std::collections::HashMap<Symbol, u64>,
+    ),
+}
+
 pub(crate) struct RsEngine {
     pub session_cache: Option<SessionCache>,
     /// R10 Product mirror; SessionCache remains the authoritative source.
@@ -55,6 +68,8 @@ pub(crate) struct RsEngine {
     /// Canonical benchmark symbols registered by any tracked symbol (unique).
     /// Used for exact benchmark event classification.
     pub benchmark_symbols: std::collections::BTreeSet<Symbol>,
+    /// Reference-aware ownership count for each active benchmark dependency.
+    pub benchmark_ownership: std::collections::BTreeMap<Symbol, usize>,
     pub cumulative_states: std::collections::BTreeMap<(Symbol, Symbol), CumulativePairState>,
     /// Typed pair state per (tracked, benchmark, minute).
     pub pair_states: std::collections::BTreeMap<(Symbol, Symbol, MinuteIndex), PairState>,
@@ -70,6 +85,7 @@ impl RsEngine {
             rs_store: RSStore::new(),
             tracked_symbols: Vec::new(),
             benchmark_symbols: std::collections::BTreeSet::new(),
+            benchmark_ownership: std::collections::BTreeMap::new(),
             cumulative_states: std::collections::BTreeMap::new(),
             pair_states: std::collections::BTreeMap::new(),
         }
@@ -93,8 +109,74 @@ impl RsEngine {
             });
         }
         self.benchmark_symbols.insert(benchmark.clone());
+        *self
+            .benchmark_ownership
+            .entry(benchmark.clone())
+            .or_default() += 1;
         self.tracked_symbols.push((tracked, benchmark));
         Ok(())
+    }
+
+    pub(crate) fn rebind_tracked_symbol(
+        &mut self,
+        tracked: &Symbol,
+        benchmark: Symbol,
+    ) -> Option<Symbol> {
+        let entry = self
+            .tracked_symbols
+            .iter_mut()
+            .find(|(symbol, _)| symbol == tracked)?;
+        let old = entry.1.clone();
+        if old == benchmark {
+            return Some(old);
+        }
+        entry.1 = benchmark.clone();
+        if old != benchmark {
+            if let Some(count) = self.benchmark_ownership.get_mut(&old) {
+                *count = count.saturating_sub(1);
+                if *count == 0 {
+                    self.benchmark_ownership.remove(&old);
+                }
+            }
+            *self
+                .benchmark_ownership
+                .entry(benchmark.clone())
+                .or_default() += 1;
+        }
+        self.benchmark_symbols = self.benchmark_ownership.keys().cloned().collect();
+        self.cumulative_states
+            .remove(&(tracked.clone(), old.clone()));
+        self.pair_states
+            .retain(|(symbol, pair_benchmark, _), _| symbol != tracked || pair_benchmark != &old);
+        Some(old)
+    }
+
+    pub(crate) fn benchmark_ownership(&self, benchmark: &Symbol) -> usize {
+        self.benchmark_ownership
+            .get(benchmark)
+            .copied()
+            .unwrap_or(0)
+    }
+
+    pub(crate) fn transaction_snapshot(&self, tracked: &Symbol) -> Option<RuntimeUndoSnapshot> {
+        let _ = tracked;
+        Some(RuntimeUndoSnapshot {
+            tracked_symbols: self.tracked_symbols.clone(),
+            benchmark_symbols: self.benchmark_symbols.clone(),
+            benchmark_ownership: self.benchmark_ownership.clone(),
+            cumulative_states: self.cumulative_states.clone(),
+            pair_states: self.pair_states.clone(),
+            store: self.rs_store.transaction_snapshot(),
+        })
+    }
+
+    pub(crate) fn restore_transaction_snapshot(&mut self, snapshot: RuntimeUndoSnapshot) {
+        self.tracked_symbols = snapshot.tracked_symbols;
+        self.benchmark_symbols = snapshot.benchmark_symbols;
+        self.benchmark_ownership = snapshot.benchmark_ownership;
+        self.cumulative_states = snapshot.cumulative_states;
+        self.pair_states = snapshot.pair_states;
+        self.rs_store.restore_transaction_snapshot(snapshot.store);
     }
 
     /// Exact benchmark classification by canonical identity.
@@ -487,6 +569,25 @@ impl RsEngine {
             .compare(tracked_product, benchmark_product, &sample, &date);
         self.pair_states.insert(key, PairState::Computed);
         Some(sample)
+    }
+
+    pub(crate) fn install_prepared_cumulative_state(
+        &mut self,
+        tracked: &Symbol,
+        benchmark: &Symbol,
+        state: crate::app::runtime::rs_hydration_batch::PreparedCumulativeState,
+    ) {
+        self.cumulative_states.insert(
+            (tracked.clone(), benchmark.clone()),
+            CumulativePairState {
+                anchor_tracked_close: state.anchor_tracked_close,
+                anchor_benchmark_close: state.anchor_benchmark_close,
+                last_minute: state.last_minute,
+                last_tracked_close: state.last_tracked_close,
+                last_benchmark_close: state.last_benchmark_close,
+                last_value: state.last_value,
+            },
+        );
     }
 
     pub(crate) fn install_cumulative_state_from_series(

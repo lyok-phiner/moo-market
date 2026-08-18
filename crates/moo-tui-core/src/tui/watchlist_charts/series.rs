@@ -19,7 +19,7 @@
 //! ```
 
 use crate::curve::model::{CurveMetadata, CurvePoint, CurvePointStatus, CurveSeries};
-use crate::curve::session_axis::SessionDate;
+use crate::curve::session_axis::{SessionDate, SessionMinute};
 use crate::tui::watchlist_charts::model::SeriesState;
 use moo_domain::Symbol;
 
@@ -136,6 +136,31 @@ pub(crate) fn rs_series_from_intraday(
 
 /// Convert a `SeriesView` into a `CurveSeries` for the Viewport/Sampler pipeline.
 /// Returns `None` if the series has no points.
+pub(crate) fn rs_series_from_intraday_with_live(
+    series: &crate::tui_rs_data::RSIntradaySeries,
+    live: Option<&moo::LiveRsEnvelope>,
+    symbol: &Symbol,
+) -> SeriesView {
+    let mut view = rs_series_from_intraday(series, symbol);
+    if let Some(envelope) = live {
+        let idx = (envelope.sample.minute_ts.as_unix_millis() / 60_000).rem_euclid(390) as u16;
+        if let Some(point) = view
+            .points
+            .iter_mut()
+            .find(|point| point.minute == SessionMinute(idx))
+        {
+            point.value = envelope.sample.value.map(|value| value.as_decimal() - 1.0);
+            point.status = CurvePointStatus::Valid;
+        } else if let Some(value) = envelope.sample.value {
+            if let Ok(point) = CurvePoint::valid(idx, SessionMinute(idx), value.as_decimal() - 1.0)
+            {
+                view.points.push(point);
+            }
+        }
+    }
+    view
+}
+
 pub(crate) fn series_view_to_curve(series: &SeriesView) -> Option<CurveSeries> {
     if series.points.is_empty() {
         return None;

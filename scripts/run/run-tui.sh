@@ -38,6 +38,7 @@ Environment:
   MOO_DEV_SKIP_BUILD=1           skip cargo build; require executable binaries
   MOO_DEV_REQUIRE_CLEAN_GIT=1    fail on dirty git status before startup
   MOO_DEV_KEEP_DAEMON=1          keep a daemon started by this script
+  MOO_RUNTIME_MODE                compatibility mode: live (default) or debug
   MOO_TRACE_DIR                   trace log directory (default: /tmp)
 
 Modes:
@@ -179,6 +180,10 @@ check_toolchain() {
     require_command sleep
     require_command test
     require_command timeout
+    if [ "$SKIP_BUILD" = "1" ]; then
+        [ -x "$DAEMON_BIN" ] || fail "MOO_DEV_SKIP_BUILD=1 but daemon binary is not executable: $DAEMON_BIN"
+        [ -x "$TUI_BIN" ] || fail "MOO_DEV_SKIP_BUILD=1 but TUI binary is not executable: $TUI_BIN"
+    fi
 }
 
 check_opend() {
@@ -377,16 +382,20 @@ discover_existing_daemon() {
     # authoritative bridge between those paths.  An explicitly supplied
     # socket is honored and is never silently replaced by an unrelated daemon.
     local status_output status_code=0 status_socket status_pid expected_exe actual_exe expected_sha actual_sha
+    local status_timeout="${MOO_DEV_STATUS_TIMEOUT_SEC:-2}"
     if [ -S "$MOO_IPC_SOCKET_PATH" ]; then
-        status_output="$("$DAEMON_BIN" status 2>&1)" || status_code=$?
+        status_output="$(timeout "$status_timeout" "$DAEMON_BIN" status 2>&1)" || status_code=$?
     elif [ "$SOCKET_WAS_EXPLICIT" -eq 1 ]; then
         return 1
     else
-        status_output="$(env -u MOO_IPC_SOCKET_PATH "$DAEMON_BIN" status 2>&1)" || status_code=$?
+        status_output="$(timeout "$status_timeout" env -u MOO_IPC_SOCKET_PATH "$DAEMON_BIN" status 2>&1)" || status_code=$?
     fi
 
-    case "$status_code" in
-        3)
+    if [ "$status_code" -eq 124 ]; then
+        return 1
+    fi
+
+    case "$status_code" in        3)
             return 1
             ;;
         0)
@@ -417,8 +426,10 @@ discover_existing_daemon() {
     fi
     expected_sha="$(sha256sum "$expected_exe" 2>/dev/null | awk '{print $1}')"
     actual_sha="$(sha256sum "/proc/$status_pid/exe" 2>/dev/null | awk '{print $1}')"
-    if [ -n "$expected_sha" ] && [ -n "$actual_sha" ] && [ "$expected_sha" != "$actual_sha" ]; then
+    if [ "${MOO_RUNTIME_MODE:-live}" = "debug" ] && [ -n "$expected_sha" ] && [ -n "$actual_sha" ] && [ "$expected_sha" != "$actual_sha" ]; then
         fail "existing moo-daemon binary is stale: pid=$status_pid socket=$status_socket running_sha=$actual_sha expected_sha=$expected_sha; restart the daemon explicitly before capture"
+    elif [ -n "$expected_sha" ] && [ -n "$actual_sha" ] && [ "$expected_sha" != "$actual_sha" ]; then
+        warn "live mode: daemon SHA differs from launcher build; IPC compatibility handshake will decide reuse"
     fi
 
     MOO_IPC_SOCKET_PATH="$status_socket"
@@ -539,9 +550,9 @@ launch_tui() {
         prepare_trace_log
         log "[tui] trace mode enabled"
         env MOO_TIMELINE_REFRESH_TRACE=1 MOO_STDOUT_TRACE=1 MOO_TRACE_LOG="$TRACE_LOG" \
-            "$tui_command" --socket "$MOO_IPC_SOCKET_PATH" 2>"$TRACE_LOG"
+            "$tui_command" --socket "$MOO_IPC_SOCKET_PATH" --mode "${MOO_RUNTIME_MODE:-live}" 2>"$TRACE_LOG"
     else
-        "$tui_command" --socket "$MOO_IPC_SOCKET_PATH"
+        "$tui_command" --socket "$MOO_IPC_SOCKET_PATH" --mode "${MOO_RUNTIME_MODE:-live}"
     fi
 }
 

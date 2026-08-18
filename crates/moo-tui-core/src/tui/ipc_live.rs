@@ -45,16 +45,68 @@ pub enum TuiLiveUpdate {
 pub struct TuiLiveUpdates {
     generation: u64,
     rx: mpsc::Receiver<TuiLiveUpdate>,
+    #[cfg(any(test, feature = "integration-test-support"))]
+    forwarded: Arc<std::sync::atomic::AtomicUsize>,
     stop: Arc<AtomicBool>,
     handle: Option<thread::JoinHandle<()>>,
 }
 
 impl TuiLiveUpdates {
+    #[cfg(any(test, feature = "integration-test-support"))]
+    pub(crate) fn from_event_receiver(
+        generation: u64,
+        mut events: tokio::sync::broadcast::Receiver<moo::IpcEvent>,
+    ) -> Self {
+        let (tx, rx) = mpsc::channel();
+        let forwarded = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let forwarded_task = Arc::clone(&forwarded);
+        let stop = Arc::new(AtomicBool::new(false));
+        let thread_stop = Arc::clone(&stop);
+        let handle = thread::spawn(move || {
+            let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            else {
+                return;
+            };
+            runtime.block_on(async move {
+                while !thread_stop.load(Ordering::Relaxed) {
+                    match events.recv().await {
+                        Ok(event) => {
+                            if is_legacy_timeline_event(&event) {
+                                continue;
+                            }
+                            if tx.send(TuiLiveUpdate::Event(event)).is_err() {
+                                break;
+                            }
+                            forwarded_task.fetch_add(1, std::sync::atomic::Ordering::Release);
+                        }
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                    }
+                }
+            });
+        });
+        Self {
+            generation,
+            rx,
+            #[cfg(any(test, feature = "integration-test-support"))]
+            forwarded,
+            stop,
+            handle: Some(handle),
+        }
+    }
+
     pub fn generation(&self) -> u64 {
         self.generation
     }
     pub fn try_recv(&self) -> Result<TuiLiveUpdate, mpsc::TryRecvError> {
         self.rx.try_recv()
+    }
+
+    #[cfg(any(test, feature = "integration-test-support"))]
+    pub(crate) fn forwarded_count(&self) -> usize {
+        self.forwarded.load(std::sync::atomic::Ordering::Acquire)
     }
 }
 
@@ -174,6 +226,8 @@ pub fn start_live_plan(
     TuiLiveUpdates {
         generation: session_generation,
         rx,
+        #[cfg(any(test, feature = "integration-test-support"))]
+        forwarded: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
         stop,
         handle: Some(handle),
     }
@@ -256,13 +310,18 @@ async fn live_watchlist_update_loop(
 ) -> Result<(), String> {
     use tokio::net::UnixStream;
 
+    let attach_id = format!("tui-{}-{}", std::process::id(), session_generation);
+    tracing::info!(target: "tui_attach_trace", attach_id = %attach_id, socket = %socket_path, "TUI_DAEMON_ATTACH_BEGIN");
     let stream = UnixStream::connect(&socket_path)
         .await
         .map_err(|err| format!("cannot connect live IPC to daemon at {socket_path}: {err}."))?;
     let (mut reader, mut writer) = stream.into_split();
+    tracing::info!(target: "tui_attach_trace", attach_id = %attach_id, "TUI_DAEMON_CONNECTED");
 
     write_request(&mut writer, &codec, build_subscribe_events_request()).await?;
+    tracing::info!(target: "tui_attach_trace", attach_id = %attach_id, "TUI_SUBSCRIBE_EVENTS_SENT");
     expect_events_subscribed(&mut reader, &codec).await?;
+    tracing::info!(target: "tui_attach_trace", attach_id = %attach_id, "TUI_SUBSCRIBER_CREATED");
     crate::tui::startup_trace::emit(
         "event_capabilities_accepted",
         Some(session_generation),
@@ -349,6 +408,7 @@ async fn live_watchlist_update_loop(
                 "WATCHLIST_SUBSCRIPTION_REQUEST"
             );
             let timeline_request = build_watch_timeline_request(security.clone(), index);
+            tracing::info!(target: "tui_attach_trace", attach_id = %attach_id, symbol = %moo::api::helpers::format_symbol(&security), "TUI_TIMELINE_INTEREST_SENT");
             tracing::info!(
                 target: "timeline_evidence",
                 request_id = ?match &timeline_request {
@@ -392,6 +452,14 @@ async fn live_watchlist_update_loop(
                     }
                     moo::timeline_handoff_trace::event(&event, "tui_ipc_receive");
                     moo::timeline_handoff_trace::event(&event, "TUI_TIMELINE_RECEIVE");
+                    if matches!(
+                        event,
+                        IpcEvent::TimelineSnapshotUpdatedByKey(_)
+                            | IpcEvent::TimelineReplacementByKey(_)
+                    ) {
+                        tracing::info!(target: "tui_attach_trace", attach_id = %attach_id, "TUI_TIMELINE_SNAPSHOT_RECEIVED");
+                        tracing::info!(target: "tui_attach_trace", attach_id = %attach_id, "TUI_TIMELINE_SNAPSHOT_ACCEPTED");
+                    }
                     tracing::info!(target: "timeline_evidence", event = ?event, "TIMELINE_TUI_EVENT_RECEIVED");
                     if tx.send(TuiLiveUpdate::Event(event)).is_err() {
                         return Ok(());
@@ -417,6 +485,7 @@ async fn live_watchlist_update_loop(
         }
     }
 
+    tracing::info!(target: "tui_attach_trace", attach_id = %attach_id, "TUI_DAEMON_ATTACH_COMPLETE");
     Ok(())
 }
 

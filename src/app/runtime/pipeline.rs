@@ -12,6 +12,15 @@ use moo_domain::RSIntradaySnapshot;
 
 /// End-to-end RS pipeline runtime that connects all components.
 /// Manages session lifecycle and the RS1m data path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RebindFailurePoint {
+    TargetPair,
+    PreparedState,
+    StoreReplace,
+    DependencyTransfer,
+    OldPairRetirement,
+}
+
 pub struct RSPipelineRuntime {
     /// Private RS engine owning all mutable domain state.
     engine: RsEngine,
@@ -20,6 +29,7 @@ pub struct RSPipelineRuntime {
     /// Immutable semantic benchmark policy for this runtime generation.
     policy: RsBenchmarkPolicy,
     policy_generation: u64,
+    rebind_failure: Option<RebindFailurePoint>,
 }
 
 impl RSPipelineRuntime {
@@ -33,6 +43,7 @@ impl RSPipelineRuntime {
             health: RSLiveDiagnostics::new(),
             policy,
             policy_generation: 1,
+            rebind_failure: None,
         }
     }
 
@@ -237,7 +248,7 @@ impl RSPipelineRuntime {
             for bar in result
                 .tracked_bars
                 .iter()
-                .chain(batch.benchmark_bars.iter())
+                .chain(result.benchmark_bars.iter())
             {
                 if let Some(cache) = self.engine.session_cache.as_mut() {
                     let _ = cache.insert_bar(bar.clone());
@@ -245,12 +256,23 @@ impl RSPipelineRuntime {
             }
         }
         // 2. One atomic multi-symbol store transaction, one public revision.
-        let entries: Vec<(moo_domain::Symbol, Vec<(MinuteIndex, RS1mSample)>)> = batch
+        #[allow(clippy::type_complexity)]
+        let entries: Vec<(
+            moo_domain::Symbol,
+            Vec<(MinuteIndex, RS1mSample)>,
+            moo_domain::RsCanonicalProvenance,
+        )> = batch
             .results
             .iter()
-            .map(|result| (result.symbol.clone(), result.samples.clone()))
+            .map(|result| {
+                (
+                    result.symbol.clone(),
+                    result.samples.clone(),
+                    result.canonical_provenance.clone(),
+                )
+            })
             .collect();
-        let changed = self.engine.rs_store.install_multi(entries);
+        let changed = self.engine.rs_store.install_multi_with_provenance(entries);
         // 3. Mark computed minutes so the live path does not recompute.
         for result in &batch.results {
             for (minute, _) in &result.samples {
@@ -274,7 +296,7 @@ impl RSPipelineRuntime {
                     &result.symbol,
                     &benchmark,
                     &result.tracked_bars,
-                    &batch.benchmark_bars,
+                    &result.benchmark_bars,
                     &result.samples,
                 );
             }
@@ -479,9 +501,166 @@ impl RSPipelineRuntime {
         Ok(())
     }
 
+    pub fn rebind_tracked_symbol(&mut self, tracked: Symbol, benchmark: Symbol) -> Option<Symbol> {
+        let old = self.engine.rebind_tracked_symbol(&tracked, benchmark)?;
+        self.engine.rs_store.clear_live(&tracked);
+        self.health.benchmark_symbols = self
+            .engine
+            .required_benchmark_symbols()
+            .iter()
+            .map(|s| s.as_str().to_string())
+            .collect();
+        Some(old)
+    }
+
+    pub fn replace_symbol_rs_series(
+        &mut self,
+        symbol: Symbol,
+        samples: impl IntoIterator<Item = (MinuteIndex, RS1mSample)>,
+    ) -> usize {
+        let changed = self.engine.rs_store.replace_series(symbol, samples);
+        self.update_store_health();
+        changed
+    }
+
+    pub fn store_revision(&self) -> u64 {
+        self.engine.rs_store.revision()
+    }
+
+    pub fn symbol_store_revision(&self, symbol: &Symbol) -> u64 {
+        self.engine.rs_store.symbol_revision(symbol)
+    }
+
+    pub fn tracked_symbols_for_benchmark(&self, benchmark: &Symbol) -> Vec<Symbol> {
+        self.engine
+            .tracked_symbols
+            .iter()
+            .filter(|(_, b)| b == benchmark)
+            .map(|(t, _)| t.clone())
+            .collect()
+    }
+
+    pub fn tracked_benchmark(&self, symbol: &Symbol) -> Option<Symbol> {
+        self.engine
+            .tracked_symbols
+            .iter()
+            .find(|(tracked, _)| tracked == symbol)
+            .map(|(_, benchmark)| benchmark.clone())
+    }
+
+    /// Atomically activate a prepared one-symbol replacement after fencing the
+    /// installed pair and store revision. Validation happens before mutation.
+    pub fn inject_rebind_failure(&mut self, point: RebindFailurePoint) {
+        self.rebind_failure = Some(point);
+    }
+
+    pub fn commit_symbol_rs_rebind(
+        &mut self,
+        candidate: &crate::app::runtime::rs_hydration_batch::SymbolRsRebindCandidate,
+        policy_generation: u64,
+    ) -> Result<usize, String> {
+        if !candidate.validate() {
+            return Err("invalid RS rebind candidate".into());
+        }
+        if !candidate.ownership_acquired {
+            return Err("target benchmark dependency was not acquired".into());
+        }
+        if candidate.expected_policy_generation != policy_generation.wrapping_add(1).max(1) {
+            return Err("RS policy generation changed while candidate was prepared".into());
+        }
+        let current = self
+            .tracked_benchmark(&candidate.symbol)
+            .ok_or_else(|| "tracked symbol is no longer installed".to_string())?;
+        if current != *candidate.old_benchmark.symbol() {
+            return Err("installed RS benchmark changed while candidate was prepared".into());
+        }
+        if self.store_revision() != candidate.expected_store_revision {
+            return Err("RSStore revision changed while candidate was prepared".into());
+        }
+        let snapshot = self
+            .engine
+            .transaction_snapshot(&candidate.symbol)
+            .ok_or_else(|| "unable to snapshot selected RS runtime state".to_string())?;
+        let result = (|| {
+            self.engine
+                .rebind_tracked_symbol(
+                    &candidate.symbol,
+                    candidate.target_benchmark.symbol().clone(),
+                )
+                .ok_or_else(|| "tracked symbol disappeared during RS commit".to_string())?;
+            if self.rebind_failure == Some(RebindFailurePoint::TargetPair) {
+                return Err("injected target pair failure".into());
+            }
+            for bar in candidate
+                .tracked_bars
+                .iter()
+                .chain(candidate.benchmark_bars.iter())
+            {
+                if let Some(cache) = self.engine.session_cache.as_mut() {
+                    let _ = cache.insert_bar(bar.clone());
+                }
+            }
+            let changed = self
+                .engine
+                .rs_store
+                .replace_series(candidate.symbol.clone(), candidate.samples.clone());
+            if self.rebind_failure == Some(RebindFailurePoint::StoreReplace) {
+                return Err("injected store replacement failure".into());
+            }
+            let prepared = candidate
+                .prepared_cumulative_state
+                .ok_or_else(|| "candidate has no prepared cumulative state".to_string())?;
+            self.engine.install_prepared_cumulative_state(
+                &candidate.symbol,
+                candidate.target_benchmark.symbol(),
+                prepared,
+            );
+            if self.rebind_failure == Some(RebindFailurePoint::PreparedState) {
+                return Err("injected prepared state failure".into());
+            }
+            if self.rebind_failure == Some(RebindFailurePoint::DependencyTransfer) {
+                return Err("injected dependency transfer failure".into());
+            }
+            for (minute, _) in &candidate.samples {
+                self.engine.pair_states.insert(
+                    (
+                        candidate.symbol.clone(),
+                        candidate.target_benchmark.symbol().clone(),
+                        *minute,
+                    ),
+                    PairState::Computed,
+                );
+            }
+            if self.rebind_failure == Some(RebindFailurePoint::OldPairRetirement) {
+                return Err("injected old pair retirement failure".into());
+            }
+            // The old envelope is derived from the retired benchmark pair;
+            // invalidate it only after the atomic rebind has committed.
+            self.engine.rs_store.clear_live(&candidate.symbol);
+            self.update_store_health();
+            Ok(changed)
+        })();
+        if result.is_err() {
+            self.engine.restore_transaction_snapshot(snapshot);
+            self.update_store_health();
+        }
+        result
+    }
+
     /// Canonical benchmark symbols required by this runtime (unique, sorted).
     pub fn required_benchmark_symbols(&self) -> Vec<Symbol> {
         self.engine.required_benchmark_symbols()
+    }
+
+    pub fn benchmark_ownership(&self, benchmark: &Symbol) -> usize {
+        self.engine.benchmark_ownership(benchmark)
+    }
+
+    pub fn cumulative_value(&self, tracked: &Symbol, benchmark: &Symbol) -> Option<f64> {
+        self.engine
+            .cumulative_states
+            .get(&(tracked.clone(), benchmark.clone()))
+            .map(|state| state.last_value)
     }
 
     /// Current state of a (tracked, benchmark, minute) pair, if reconciled.
@@ -533,6 +712,26 @@ impl RSPipelineRuntime {
     ///
     /// Test/diagnostics surface only — the UI renderer must consume
     /// immutable `snapshot()` data instead (audit-enforced).
+    pub fn install_live_rs(
+        &mut self,
+        symbol: Symbol,
+        envelope: crate::rs_store::core::LiveRsEnvelope,
+    ) {
+        self.engine.rs_store.install_live(symbol, envelope);
+    }
+
+    pub fn clear_live_rs(&mut self, symbol: &Symbol) {
+        self.engine.rs_store.clear_live(symbol);
+    }
+
+    pub fn live_rs(&self, symbol: &Symbol) -> Option<&crate::rs_store::core::LiveRsEnvelope> {
+        self.engine.rs_store.live(symbol)
+    }
+
+    pub fn rs_provenance(&self, symbol: &Symbol) -> Option<&moo_domain::RsCanonicalProvenance> {
+        self.engine.rs_store.provenance(symbol)
+    }
+
     pub fn rs_series(&self, symbol: &Symbol) -> Option<&moo_domain::DaySeries<RS1mSample>> {
         self.engine.rs_store.series(symbol)
     }
@@ -912,7 +1111,8 @@ mod b06_tests {
 #[cfg(test)]
 mod b07_tests {
     use super::*;
-    use moo_domain::MarketDate;
+    use crate::app::runtime::rs_hydration_batch::{SymbolRsRebindCandidate, SymbolRsSeries};
+    use moo_domain::{calculate_cumulative_rs1m, BenchmarkId, MarketDate};
 
     fn bars(sym: &str, sid: SessionId, count: u16, base: f64) -> Vec<moo_domain::OneMinuteBar> {
         (0..count)
@@ -939,6 +1139,371 @@ mod b07_tests {
         r.add_tracked_symbol(aapl.clone(), qqq.clone()).unwrap();
         r.start_session(sid);
         r
+    }
+
+    #[test]
+    fn live_routing_after_rebind_is_exact_and_stale_pair_is_rejected() {
+        let sid = SessionId::new(MarketDate::new(2024, 1, 2));
+        let pairs = [
+            ("US.GTLB", "US.SPY"),
+            ("US.NOW", "US.SPY"),
+            ("US.PATH", "US.IWM"),
+            ("US.ORCL", "US.QQQ"),
+        ];
+        let mut runtime = RSPipelineRuntime::new();
+        for (tracked, benchmark) in pairs {
+            runtime
+                .add_tracked_symbol(
+                    Symbol::parse(tracked).unwrap(),
+                    Symbol::parse(benchmark).unwrap(),
+                )
+                .unwrap();
+        }
+        runtime.start_session(sid);
+        let event = |security: &str, minute: u16, price: f64| NormalizedMarketEvent {
+            security: security.to_string(),
+            sub_type: "basicquote".into(),
+            timestamp_ms: sid
+                .timestamp_for_index(MinuteIndex::try_new(minute).unwrap())
+                .as_unix_millis() as u64,
+            payload: crate::normalizer::NormalizedPayload::QuoteData {
+                last_price: Some(format!("{price}")),
+                volume: Some(100),
+                change_rate: None,
+            },
+        };
+        // Seed minute zero for every tracked/benchmark side.
+        for (tracked, benchmark) in pairs {
+            runtime.process_normalized_event(&event(tracked, 0, 100.0));
+            runtime.process_normalized_event(&event(benchmark, 0, 200.0));
+        }
+        runtime.rebind_tracked_symbol(
+            Symbol::parse("US.GTLB").unwrap(),
+            Symbol::parse("US.DIA").unwrap(),
+        );
+        let spy_before = runtime.symbol_store_revision(&Symbol::parse("US.NOW").unwrap());
+        let gtlb_before = runtime.symbol_store_revision(&Symbol::parse("US.GTLB").unwrap());
+        runtime.process_normalized_event(&event("US.NOW", 1, 101.0));
+        runtime.process_normalized_event(&event("US.SPY", 1, 201.0));
+        runtime.process_normalized_event(&event("US.NOW", 2, 102.0));
+        runtime.process_normalized_event(&event("US.SPY", 2, 201.1));
+        assert!(runtime.symbol_store_revision(&Symbol::parse("US.NOW").unwrap()) > spy_before);
+        assert_eq!(
+            runtime.symbol_store_revision(&Symbol::parse("US.GTLB").unwrap()),
+            gtlb_before
+        );
+        let dia_before = runtime.symbol_store_revision(&Symbol::parse("US.GTLB").unwrap());
+        runtime.process_normalized_event(&event("US.GTLB", 1, 101.0));
+        runtime.process_normalized_event(&event("US.DIA", 1, 201.0));
+        runtime.process_normalized_event(&event("US.GTLB", 2, 102.0));
+        runtime.process_normalized_event(&event("US.DIA", 2, 201.1));
+        assert!(runtime.symbol_store_revision(&Symbol::parse("US.GTLB").unwrap()) > dia_before);
+        let path_before = runtime.symbol_store_revision(&Symbol::parse("US.PATH").unwrap());
+        runtime.process_normalized_event(&event("US.PATH", 1, 101.0));
+        runtime.process_normalized_event(&event("US.IWM", 1, 201.0));
+        runtime.process_normalized_event(&event("US.PATH", 2, 102.0));
+        runtime.process_normalized_event(&event("US.IWM", 2, 201.1));
+        assert!(runtime.symbol_store_revision(&Symbol::parse("US.PATH").unwrap()) > path_before);
+        let orcl_before = runtime.symbol_store_revision(&Symbol::parse("US.ORCL").unwrap());
+        runtime.process_normalized_event(&event("US.ORCL", 1, 101.0));
+        runtime.process_normalized_event(&event("US.QQQ", 1, 201.0));
+        runtime.process_normalized_event(&event("US.ORCL", 2, 102.0));
+        runtime.process_normalized_event(&event("US.QQQ", 2, 201.1));
+        assert!(runtime.symbol_store_revision(&Symbol::parse("US.ORCL").unwrap()) > orcl_before);
+        assert_eq!(
+            runtime.tracked_benchmark(&Symbol::parse("US.GTLB").unwrap()),
+            Some(Symbol::parse("US.DIA").unwrap())
+        );
+    }
+
+    #[test]
+    fn injected_runtime_failures_restore_selected_state() {
+        for point in [
+            RebindFailurePoint::TargetPair,
+            RebindFailurePoint::PreparedState,
+            RebindFailurePoint::StoreReplace,
+            RebindFailurePoint::DependencyTransfer,
+            RebindFailurePoint::OldPairRetirement,
+        ] {
+            let sid = SessionId::new(MarketDate::new(2024, 1, 2));
+            let tracked = Symbol::parse("US.GTLB").unwrap();
+            let old = Symbol::parse("US.SPY").unwrap();
+            let target = Symbol::parse("US.DIA").unwrap();
+            let mut runtime = runtime(&tracked, &old, sid);
+            let before_revision = runtime.store_revision();
+            let tracked_bars = bars("US.GTLB", sid, 2, 100.0);
+            let benchmark_bars = bars("US.DIA", sid, 2, 200.0);
+            let samples = tracked_bars
+                .iter()
+                .zip(benchmark_bars.iter())
+                .enumerate()
+                .map(|(i, (a, b))| {
+                    (
+                        MinuteIndex::try_new(i as u16).unwrap(),
+                        calculate_cumulative_rs1m(
+                            a,
+                            b,
+                            tracked_bars[0].close,
+                            benchmark_bars[0].close,
+                        )
+                        .unwrap(),
+                    )
+                })
+                .collect();
+            let candidate = SymbolRsRebindCandidate::from_series(
+                SymbolRsSeries {
+                    symbol: tracked.clone(),
+                    canonical_provenance: moo_domain::RsCanonicalProvenance::legacy_private(
+                        "cumulative-session-v2",
+                    ),
+                    benchmark: target.clone(),
+                    tracked_bars,
+                    benchmark_bars,
+                    samples,
+                },
+                BenchmarkId::parse("US.SPY").unwrap(),
+                BenchmarkId::parse("US.DIA").unwrap(),
+                sid,
+                before_revision,
+                2,
+                RsBenchmarkPolicy::default(),
+            );
+            runtime.inject_rebind_failure(point);
+            assert!(runtime.commit_symbol_rs_rebind(&candidate, 1).is_err());
+            assert_eq!(runtime.tracked_benchmark(&tracked), Some(old.clone()));
+            assert_eq!(runtime.benchmark_ownership(&old), 1);
+            assert_eq!(runtime.benchmark_ownership(&target), 0);
+            assert_eq!(runtime.store_revision(), before_revision);
+        }
+    }
+
+    #[test]
+    fn failed_rebind_candidate_keeps_runtime_and_ownership_unchanged() {
+        let sid = SessionId::new(MarketDate::new(2024, 1, 2));
+        let gtlb = Symbol::parse("US.GTLB").unwrap();
+        let spy = Symbol::parse("US.SPY").unwrap();
+        let dia = Symbol::parse("US.DIA").unwrap();
+        let mut runtime = runtime(&gtlb, &spy, sid);
+        let revision = runtime.store_revision();
+        let candidate = SymbolRsRebindCandidate::from_series(
+            SymbolRsSeries {
+                symbol: gtlb.clone(),
+                canonical_provenance: moo_domain::RsCanonicalProvenance::legacy_private(
+                    "cumulative-session-v2",
+                ),
+                benchmark: dia.clone(),
+                tracked_bars: Vec::new(),
+                benchmark_bars: Vec::new(),
+                samples: Vec::new(),
+            },
+            BenchmarkId::parse("US.SPY").unwrap(),
+            BenchmarkId::parse("US.DIA").unwrap(),
+            sid,
+            revision,
+            2,
+            RsBenchmarkPolicy::default(),
+        );
+        assert!(runtime.commit_symbol_rs_rebind(&candidate, 1).is_err());
+        assert_eq!(runtime.tracked_benchmark(&gtlb), Some(spy.clone()));
+        assert_eq!(runtime.benchmark_ownership(&spy), 1);
+        assert_eq!(runtime.benchmark_ownership(&dia), 0);
+        assert_eq!(runtime.store_revision(), revision);
+    }
+
+    #[test]
+    fn rebind_continuity_uses_prepared_state_for_next_minute() {
+        let sid = SessionId::new(MarketDate::new(2024, 1, 2));
+        let gtlb = Symbol::parse("US.GTLB").unwrap();
+        let spy = Symbol::parse("US.SPY").unwrap();
+        let dia = Symbol::parse("US.DIA").unwrap();
+        let mut runtime = runtime(&gtlb, &spy, sid);
+        let tracked_bars = bars("US.GTLB", sid, 3, 100.0);
+        let benchmark_bars = bars("US.DIA", sid, 3, 200.0);
+        let samples = (0..3u16)
+            .map(|i| {
+                let minute = MinuteIndex::try_new(i).unwrap();
+                let sample = calculate_cumulative_rs1m(
+                    &tracked_bars[i as usize],
+                    &benchmark_bars[i as usize],
+                    tracked_bars[0].close,
+                    benchmark_bars[0].close,
+                )
+                .unwrap();
+                (minute, sample)
+            })
+            .collect();
+        let candidate = SymbolRsRebindCandidate::from_series(
+            SymbolRsSeries {
+                symbol: gtlb.clone(),
+                canonical_provenance: moo_domain::RsCanonicalProvenance::legacy_private(
+                    "cumulative-session-v2",
+                ),
+                benchmark: dia.clone(),
+                tracked_bars,
+                benchmark_bars,
+                samples,
+            },
+            BenchmarkId::parse("US.SPY").unwrap(),
+            BenchmarkId::parse("US.DIA").unwrap(),
+            sid,
+            0,
+            2,
+            RsBenchmarkPolicy::default(),
+        );
+        assert_eq!(runtime.commit_symbol_rs_rebind(&candidate, 1), Ok(3));
+        let next = MinuteIndex::try_new(3).unwrap();
+        let tracked_bar = bars("US.GTLB", sid, 4, 100.0).pop().unwrap();
+        let benchmark_bar = bars("US.DIA", sid, 4, 200.0).pop().unwrap();
+        let expected = (tracked_bar.close / 100.5) / (benchmark_bar.close / 200.5);
+        runtime.hydrate_historical(&gtlb, &dia, &[tracked_bar], &[benchmark_bar]);
+        let actual = runtime
+            .snapshot(&gtlb)
+            .unwrap()
+            .sample_at(next)
+            .and_then(|s| s.value)
+            .unwrap()
+            .as_decimal();
+        assert!((actual - expected).abs() < 1e-12);
+        assert_eq!(runtime.snapshot(&gtlb).unwrap().valid_count, 4);
+    }
+
+    #[test]
+    fn mixed_benchmark_provenance_and_symbol_revisions_remain_exact() {
+        let sid = SessionId::new(MarketDate::new(2024, 1, 2));
+        let pairs = [
+            ("US.GTLB", "US.SPY"),
+            ("US.NOW", "US.QQQ"),
+            ("US.PATH", "US.IWM"),
+            ("US.ORCL", "US.DIA"),
+        ];
+        let mut runtime = RSPipelineRuntime::new();
+        for (tracked, benchmark) in pairs {
+            runtime
+                .add_tracked_symbol(
+                    Symbol::parse(tracked).unwrap(),
+                    Symbol::parse(benchmark).unwrap(),
+                )
+                .unwrap();
+        }
+        runtime.start_session(sid);
+        for (i, (tracked, benchmark)) in pairs.iter().enumerate() {
+            let tracked_symbol = Symbol::parse(tracked).unwrap();
+            let benchmark_symbol = Symbol::parse(benchmark).unwrap();
+            runtime.hydrate_historical(
+                &tracked_symbol,
+                &benchmark_symbol,
+                &bars(tracked, sid, 4, 100.0 + i as f64),
+                &bars(benchmark, sid, 4, 200.0 + i as f64),
+            );
+            let snapshot = runtime.snapshot(&tracked_symbol).unwrap();
+            assert_eq!(snapshot.benchmark, benchmark_symbol);
+            assert!(runtime
+                .cumulative_value(&tracked_symbol, &benchmark_symbol)
+                .is_some());
+            assert_eq!(runtime.symbol_store_revision(&tracked_symbol), 1);
+        }
+        assert_eq!(runtime.required_benchmark_symbols().len(), 4);
+    }
+
+    #[test]
+    fn four_symbol_rebind_preserves_unrelated_snapshots() {
+        let sid = SessionId::new(MarketDate::new(2024, 1, 2));
+        let pairs = [
+            ("US.GTLB", "US.QQQ"),
+            ("US.NOW", "US.QQQ"),
+            ("US.PATH", "US.IWM"),
+            ("US.ORCL", "US.DIA"),
+        ];
+        let mut runtime = RSPipelineRuntime::new();
+        for (tracked, benchmark) in pairs {
+            runtime
+                .add_tracked_symbol(
+                    Symbol::parse(tracked).unwrap(),
+                    Symbol::parse(benchmark).unwrap(),
+                )
+                .unwrap();
+        }
+        runtime.start_session(sid);
+        for (i, (tracked, benchmark)) in pairs.iter().enumerate() {
+            let tracked = Symbol::parse(tracked).unwrap();
+            let benchmark = Symbol::parse(benchmark).unwrap();
+            runtime.hydrate_historical(
+                &tracked,
+                &benchmark,
+                &bars(tracked.as_str(), sid, 4, 100.0 + i as f64),
+                &bars(benchmark.as_str(), sid, 4, 200.0 + i as f64),
+            );
+        }
+        let before: Vec<_> = pairs
+            .iter()
+            .skip(1)
+            .map(|(tracked, _)| runtime.snapshot(&Symbol::parse(tracked).unwrap()).unwrap())
+            .collect();
+        let unrelated_revisions: Vec<_> = pairs
+            .iter()
+            .skip(1)
+            .map(|(tracked, _)| runtime.symbol_store_revision(&Symbol::parse(tracked).unwrap()))
+            .collect();
+        let candidate_tracked = bars("US.GTLB", sid, 4, 110.0);
+        let candidate_benchmark = bars("US.SPY", sid, 4, 210.0);
+        let candidate_samples = candidate_tracked
+            .iter()
+            .zip(candidate_benchmark.iter())
+            .enumerate()
+            .map(|(i, (tracked, benchmark))| {
+                (
+                    MinuteIndex::try_new(i as u16).unwrap(),
+                    calculate_cumulative_rs1m(
+                        tracked,
+                        benchmark,
+                        candidate_tracked[0].close,
+                        candidate_benchmark[0].close,
+                    )
+                    .unwrap(),
+                )
+            })
+            .collect();
+        let candidate = SymbolRsRebindCandidate::from_series(
+            SymbolRsSeries {
+                symbol: Symbol::parse("US.GTLB").unwrap(),
+                canonical_provenance: moo_domain::RsCanonicalProvenance::legacy_private(
+                    "cumulative-session-v2",
+                ),
+                benchmark: Symbol::parse("US.SPY").unwrap(),
+                tracked_bars: candidate_tracked,
+                benchmark_bars: candidate_benchmark,
+                samples: candidate_samples,
+            },
+            BenchmarkId::parse("US.QQQ").unwrap(),
+            BenchmarkId::parse("US.SPY").unwrap(),
+            sid,
+            runtime.store_revision(),
+            2,
+            RsBenchmarkPolicy::default(),
+        );
+        assert!(runtime.commit_symbol_rs_rebind(&candidate, 1).is_ok());
+        assert_eq!(
+            runtime.tracked_benchmark(&Symbol::parse("US.GTLB").unwrap()),
+            Some(Symbol::parse("US.SPY").unwrap())
+        );
+        for (tracked, benchmark) in pairs.iter().skip(1) {
+            let symbol = Symbol::parse(tracked).unwrap();
+            assert_eq!(
+                runtime.tracked_benchmark(&symbol),
+                Some(Symbol::parse(benchmark).unwrap())
+            );
+        }
+        assert_eq!(before.len(), 3);
+        for (index, (tracked, _)) in pairs.iter().skip(1).enumerate() {
+            assert_eq!(
+                runtime.symbol_store_revision(&Symbol::parse(tracked).unwrap()),
+                unrelated_revisions[index]
+            );
+        }
+        assert_eq!(
+            runtime.symbol_store_revision(&Symbol::parse("US.GTLB").unwrap()),
+            2
+        );
     }
 
     /// 390 historical points produce exactly ONE public revision increment
@@ -1013,8 +1578,30 @@ mod b07_tests {
         assert_eq!(n2, 0, "already-Computed minutes produce no new samples");
     }
 
-    /// The batch result matches the pointwise reference (the live incremental
-    /// path) for the same bars.
+    /// Shared benchmark ownership remains until the last dependent leaves.
+    #[test]
+    fn ownership_rebind_keeps_shared_benchmark_and_releases_last_owner() {
+        let sid = SessionId::new(MarketDate::new(2024, 1, 2));
+        let gtlb = Symbol::parse("US.GTLB").unwrap();
+        let now = Symbol::parse("US.NOW").unwrap();
+        let spy = Symbol::parse("US.SPY").unwrap();
+        let dia = Symbol::parse("US.DIA").unwrap();
+        let qqq = Symbol::parse("US.QQQ").unwrap();
+        let mut r = RSPipelineRuntime::new();
+        r.add_tracked_symbol(gtlb.clone(), spy.clone()).unwrap();
+        r.add_tracked_symbol(now.clone(), spy.clone()).unwrap();
+        r.start_session(sid);
+        assert_eq!(r.benchmark_ownership(&spy), 2);
+        r.rebind_tracked_symbol(gtlb.clone(), dia.clone()).unwrap();
+        assert_eq!(r.benchmark_ownership(&spy), 1);
+        assert_eq!(r.benchmark_ownership(&dia), 1);
+        assert_eq!(r.tracked_benchmark(&now), Some(spy.clone()));
+        r.rebind_tracked_symbol(now.clone(), qqq.clone()).unwrap();
+        assert_eq!(r.benchmark_ownership(&spy), 0);
+        assert_eq!(r.benchmark_ownership(&qqq), 1);
+    }
+
+    /// The batch result matches the pointwise reference for the same bars.
     #[test]
     fn batch_rs_matches_pointwise_reference() {
         let sid = SessionId::new(MarketDate::new(2024, 1, 2));

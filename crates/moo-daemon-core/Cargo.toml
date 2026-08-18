@@ -7,6 +7,9 @@ edition = "2021"
 name = "moo-daemon"
 path = "src/bin/moo-daemon.rs"
 
+[features]
+integration-test-support = []
+
 [dependencies]
 bytes = "1"
 chrono = { version = "0.4", features = ["serde", "clock"] }

@@ -1,9 +1,10 @@
 use std::collections::HashMap;
 
 use crate::{
-    MarketSessionMetadata, Security, TimelineAcquisitionState, TimelineDataset, TimelineDatasetKey,
-    TimelineDatasetSource, TimelinePointView, TimelineRepository, TimelineRepositoryError,
-    TimelineSnapshot, TimelineStatus,
+    CanonicalMinuteSeriesMeta, CanonicalSessionState, MarketSessionMetadata, Security,
+    TimelineAcquisitionState, TimelineDataset, TimelineDatasetKey, TimelineDatasetSource,
+    TimelinePointView, TimelineRepository, TimelineRepositoryError, TimelineSnapshot,
+    TimelineStatus,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,6 +35,28 @@ impl TimelineService {
         generation: u64,
         source: TimelineDatasetSource,
         session: Option<MarketSessionMetadata>,
+        points: Vec<TimelinePointView>,
+    ) -> Result<TimelineSnapshot, TimelineRepositoryError> {
+        self.install_complete_with_bars(
+            repository,
+            key,
+            generation,
+            source,
+            session,
+            Vec::new(),
+            points,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn install_complete_with_bars(
+        &mut self,
+        repository: &mut TimelineRepository,
+        key: TimelineDatasetKey,
+        generation: u64,
+        source: TimelineDatasetSource,
+        session: Option<MarketSessionMetadata>,
+        bars: Vec<crate::CanonicalOhlcvBar>,
         mut points: Vec<TimelinePointView>,
     ) -> Result<TimelineSnapshot, TimelineRepositoryError> {
         validate_points(&points)?;
@@ -53,7 +76,20 @@ impl TimelineService {
         if let Some(pending) = self.pending_updates.remove(&key) {
             merge_points(&mut points, pending);
         }
+        let canonical_key = key.clone();
         let dataset = TimelineDataset {
+            bars,
+            forming_bar: None,
+            completed_revision: 1,
+            live_revision: 0,
+            canonical: CanonicalMinuteSeriesMeta::for_timeline(
+                &canonical_key,
+                CanonicalSessionState::Historical,
+                1,
+                points.last().map(|point| point.time.clone()),
+                format!("timeline:{source:?}"),
+                generation,
+            ),
             key,
             represented_trading_date: represented,
             session,
@@ -209,10 +245,11 @@ mod tests {
         }
     }
     fn service_test_point(t: &str, p: &str) -> TimelinePointView /* fixture */ {
-        let mut point = TimelinePointView::default();
-        point.time = t.into();
-        point.price = p.into();
-        point
+        TimelinePointView {
+            time: t.into(),
+            price: p.into(),
+            ..Default::default()
+        }
     }
     fn session() -> MarketSessionMetadata {
         MarketSessionMetadata {

@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 
 use crate::{
-    MarketSessionMetadata, TimelineAcquisitionState, TimelineDataset, TimelineDatasetKey,
-    TimelineDatasetSource, TimelinePointView,
+    CanonicalMinuteSeriesMeta, CanonicalSessionState, MarketSessionMetadata,
+    TimelineAcquisitionState, TimelineDataset, TimelineDatasetKey, TimelineDatasetSource,
+    TimelinePointView,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,6 +57,168 @@ impl TimelineRepository {
         self.entries.get_mut(key)
     }
 
+    pub fn forming_bar(&self, key: &TimelineDatasetKey) -> Option<&crate::CanonicalFormingBar> {
+        self.entries.get(key)?.forming_bar.as_ref()
+    }
+
+    pub fn apply_forming_update(
+        &mut self,
+        key: &TimelineDatasetKey,
+        generation: u64,
+        minute_identity: impl Into<String>,
+        price: f64,
+        volume: u64,
+        update_ts: crate::UtcMillis,
+    ) -> Result<(), TimelineRepositoryError> {
+        let minute_identity = minute_identity.into();
+        let existing = self
+            .entries
+            .get(key)
+            .ok_or(TimelineRepositoryError::NotFound)?
+            .forming_bar
+            .clone();
+        if let Some(current) = existing.as_ref() {
+            if minute_identity < current.minute_identity {
+                return Ok(());
+            }
+            if minute_identity > current.minute_identity {
+                let completed = crate::CanonicalOhlcvBar {
+                    symbol: current.symbol.clone(),
+                    minute_ts: current.last_update_ts,
+                    session_id: current.market_session.clone(),
+                    open: current.open,
+                    high: current.high,
+                    low: current.low,
+                    close: current.close,
+                    volume: current.volume,
+                };
+                let next = crate::CanonicalFormingBar::first(
+                    key.symbol.clone(),
+                    key.requested_trading_date.clone(),
+                    minute_identity,
+                    price,
+                    volume,
+                    update_ts,
+                );
+                return self.promote_forming_bar(key, generation, completed, Some(next));
+            }
+        }
+        let forming = match existing {
+            Some(mut bar) => {
+                bar.update(price, volume, update_ts);
+                bar
+            }
+            None => crate::CanonicalFormingBar::first(
+                key.symbol.clone(),
+                key.requested_trading_date.clone(),
+                minute_identity,
+                price,
+                volume,
+                update_ts,
+            ),
+        };
+        self.update_forming_bar(key, generation, forming)
+    }
+
+    pub fn update_forming_bar(
+        &mut self,
+        key: &TimelineDatasetKey,
+        generation: u64,
+        forming_bar: crate::CanonicalFormingBar,
+    ) -> Result<(), TimelineRepositoryError> {
+        let dataset = self
+            .entries
+            .get_mut(key)
+            .ok_or(TimelineRepositoryError::NotFound)?;
+        if generation != dataset.generation {
+            return Err(TimelineRepositoryError::StaleGeneration);
+        }
+        if forming_bar.symbol != key.symbol
+            || forming_bar.market_session != key.requested_trading_date
+        {
+            return Err(TimelineRepositoryError::DateMismatch);
+        }
+        dataset.forming_bar = Some(forming_bar);
+        dataset.live_revision = dataset.live_revision.saturating_add(1);
+        dataset.canonical.revision.live_revision = dataset.live_revision;
+        dataset.canonical.forming_minute = dataset
+            .forming_bar
+            .as_ref()
+            .map(|bar| bar.minute_identity.clone());
+        Ok(())
+    }
+
+    pub fn promote_forming_bar(
+        &mut self,
+        key: &TimelineDatasetKey,
+        generation: u64,
+        completed_bar: crate::CanonicalOhlcvBar,
+        next_forming: Option<crate::CanonicalFormingBar>,
+    ) -> Result<(), TimelineRepositoryError> {
+        let dataset = self
+            .entries
+            .get_mut(key)
+            .ok_or(TimelineRepositoryError::NotFound)?;
+        if generation != dataset.generation {
+            return Err(TimelineRepositoryError::StaleGeneration);
+        }
+        if completed_bar.symbol != key.symbol
+            || completed_bar.session_id != key.requested_trading_date
+        {
+            return Err(TimelineRepositoryError::DateMismatch);
+        }
+        let completed_time = dataset
+            .forming_bar
+            .as_ref()
+            .map(|bar| bar.minute_identity.clone());
+        if let Some(existing) = dataset
+            .bars
+            .iter_mut()
+            .find(|bar| bar.minute_ts == completed_bar.minute_ts)
+        {
+            *existing = completed_bar.clone();
+        } else {
+            dataset.bars.push(completed_bar.clone());
+            dataset.bars.sort_by_key(|bar| bar.minute_ts);
+        }
+        if let Some(time) = completed_time {
+            let point = TimelinePointView {
+                time: time.clone(),
+                price: completed_bar.close.to_string(),
+                volume: Some(completed_bar.volume as i64),
+                avg_price: None,
+                previous_close: None,
+            };
+            if let Some(existing) = dataset.points.iter_mut().find(|point| point.time == time) {
+                *existing = point;
+            } else {
+                dataset.points.push(point);
+                dataset.points.sort_by(|a, b| a.time.cmp(&b.time));
+            }
+        }
+        dataset.completed_revision = dataset.completed_revision.saturating_add(1);
+        dataset.live_revision = dataset.live_revision.saturating_add(1);
+        dataset.forming_bar = next_forming;
+        dataset.canonical.revision.completed_revision = dataset.completed_revision;
+        dataset.canonical.revision.live_revision = dataset.live_revision;
+        dataset.canonical.forming_minute = dataset
+            .forming_bar
+            .as_ref()
+            .map(|bar| bar.minute_identity.clone());
+        Ok(())
+    }
+
+    pub fn completed_bars(
+        &self,
+        key: &TimelineDatasetKey,
+    ) -> Option<crate::CanonicalCompletedSeries> {
+        let dataset = self.entries.get(key)?;
+        Some(crate::CanonicalCompletedSeries {
+            meta: dataset.canonical.clone(),
+            bars: dataset.bars.clone(),
+        })
+    }
+
     pub fn insert(&mut self, dataset: TimelineDataset) -> Result<(), TimelineRepositoryError> {
         self.store(dataset)
     }
@@ -81,6 +244,18 @@ impl TimelineRepository {
         self.entries.insert(
             key.clone(),
             TimelineDataset {
+                bars: Vec::new(),
+                forming_bar: None,
+                completed_revision: 0,
+                live_revision: 0,
+                canonical: CanonicalMinuteSeriesMeta::for_timeline(
+                    &key,
+                    CanonicalSessionState::Historical,
+                    0,
+                    None,
+                    format!("timeline:{source:?}"),
+                    generation,
+                ),
                 key,
                 represented_trading_date: None,
                 session: None,
@@ -117,6 +292,18 @@ impl TimelineRepository {
         key: TimelineDatasetKey,
         generation: u64,
         session: Option<MarketSessionMetadata>,
+        points: Vec<TimelinePointView>,
+        source: TimelineDatasetSource,
+    ) -> Result<(), TimelineRepositoryError> {
+        self.install_with_bars(key, generation, session, Vec::new(), points, source)
+    }
+
+    pub fn install_with_bars(
+        &mut self,
+        key: TimelineDatasetKey,
+        generation: u64,
+        session: Option<MarketSessionMetadata>,
+        bars: Vec<crate::CanonicalOhlcvBar>,
         mut points: Vec<TimelinePointView>,
         source: TimelineDatasetSource,
     ) -> Result<(), TimelineRepositoryError> {
@@ -145,6 +332,18 @@ impl TimelineRepository {
         self.entries.insert(
             key.clone(),
             TimelineDataset {
+                bars,
+                forming_bar: None,
+                completed_revision: revision,
+                live_revision: 0,
+                canonical: CanonicalMinuteSeriesMeta::for_timeline(
+                    &key,
+                    CanonicalSessionState::Historical,
+                    revision,
+                    points.last().map(|point| point.time.clone()),
+                    format!("timeline:{source:?}"),
+                    generation,
+                ),
                 key,
                 represented_trading_date: represented,
                 session,
@@ -220,8 +419,11 @@ impl TimelineRepository {
     pub fn snapshot(&self, key: &TimelineDatasetKey) -> Option<crate::TimelineSnapshot> {
         self.entries.get(key).map(|d| crate::TimelineSnapshot {
             symbol: d.key.symbol.clone(),
+            canonical: Some(d.canonical.clone()),
             session: d.session.clone(),
             points: d.points.clone(),
+            completed_bars: d.bars.clone(),
+            forming_bar: d.forming_bar.clone(),
             status: match d.acquisition_state {
                 TimelineAcquisitionState::Ready => crate::TimelineStatus::Ready,
                 TimelineAcquisitionState::Empty => crate::TimelineStatus::ReadyEmpty,
@@ -231,6 +433,8 @@ impl TimelineRepository {
             },
             generation: d.generation,
             revision: d.revision,
+            completed_revision: d.completed_revision,
+            live_revision: d.live_revision,
             requested_trading_date: Some(d.key.requested_trading_date.clone()),
             source: Some(d.source),
             acquisition_state: Some(d.acquisition_state),
@@ -258,6 +462,18 @@ mod tests {
     }
     fn dataset(key: TimelineDatasetKey) -> TimelineDataset {
         TimelineDataset {
+            bars: Vec::new(),
+            forming_bar: None,
+            completed_revision: 1,
+            live_revision: 0,
+            canonical: CanonicalMinuteSeriesMeta::for_timeline(
+                &key,
+                CanonicalSessionState::Historical,
+                1,
+                None,
+                "timeline:HistoricalKline",
+                1,
+            ),
             represented_trading_date: Some(key.requested_trading_date.clone()),
             session: None,
             key,
@@ -285,6 +501,187 @@ mod tests {
         assert!(r.get(&k).is_some());
         assert!(r.get(&key("2026-07-21")).is_none());
     }
+    #[test]
+    fn p076_forming_update_rollover_and_live_revisions() {
+        let mut repository = TimelineRepository::default();
+        let key = key("2026-08-17");
+        repository.store(dataset(key.clone())).unwrap();
+        repository
+            .apply_forming_update(
+                &key,
+                1,
+                "2026-08-17 10:00:00",
+                100.0,
+                10,
+                crate::UtcMillis::from_unix_millis(1_700_000_000_000),
+            )
+            .unwrap();
+        let c0 = repository
+            .snapshot(&key)
+            .unwrap()
+            .canonical
+            .unwrap()
+            .revision;
+        repository
+            .apply_forming_update(
+                &key,
+                1,
+                "2026-08-17 10:00:00",
+                102.0,
+                12,
+                crate::UtcMillis::from_unix_millis(1_700_000_001_000),
+            )
+            .unwrap();
+        let c1 = repository
+            .snapshot(&key)
+            .unwrap()
+            .canonical
+            .unwrap()
+            .revision;
+        assert_eq!(c0.completed_revision, c1.completed_revision);
+        assert!(c1.live_revision > c0.live_revision);
+        repository
+            .apply_forming_update(
+                &key,
+                1,
+                "2026-08-17 10:01:00",
+                103.0,
+                3,
+                crate::UtcMillis::from_unix_millis(1_700_000_060_000),
+            )
+            .unwrap();
+        let snap = repository.snapshot(&key).unwrap();
+        assert_eq!(snap.points.len(), 1);
+        assert_eq!(repository.completed_bars(&key).unwrap().bars.len(), 1);
+        assert_eq!(
+            repository.forming_bar(&key).unwrap().minute_identity,
+            "2026-08-17 10:01:00"
+        );
+    }
+
+    #[test]
+    fn p076_forming_update_rollover_and_live_revisions_again() {
+        let mut repository = TimelineRepository::default();
+        let key = key("2026-08-17");
+        repository.store(dataset(key.clone())).unwrap();
+        repository
+            .apply_forming_update(
+                &key,
+                1,
+                "2026-08-17 10:00:00",
+                100.0,
+                10,
+                crate::UtcMillis::from_unix_millis(1_700_000_000_000),
+            )
+            .unwrap();
+        repository
+            .apply_forming_update(
+                &key,
+                1,
+                "2026-08-17 10:01:00",
+                101.0,
+                11,
+                crate::UtcMillis::from_unix_millis(1_700_000_060_000),
+            )
+            .unwrap();
+        repository
+            .apply_forming_update(
+                &key,
+                1,
+                "2026-08-17 10:00:00",
+                99.0,
+                9,
+                crate::UtcMillis::from_unix_millis(1_700_000_001_000),
+            )
+            .unwrap();
+        assert_eq!(repository.completed_bars(&key).unwrap().bars.len(), 1);
+        assert_eq!(
+            repository.forming_bar(&key).unwrap().minute_identity,
+            "2026-08-17 10:01:00"
+        );
+    }
+
+    #[test]
+    fn p075_out_of_order_forming_update_does_not_move_minute_backwards() {
+        let mut repository = TimelineRepository::default();
+        let key = key("2026-08-17");
+        repository.store(dataset(key.clone())).unwrap();
+        repository
+            .apply_forming_update(
+                &key,
+                1,
+                "2026-08-17 10:01:00",
+                101.0,
+                10,
+                crate::UtcMillis::from_unix_millis(1_700_000_060_000),
+            )
+            .unwrap();
+        repository
+            .apply_forming_update(
+                &key,
+                1,
+                "2026-08-17 10:00:00",
+                99.0,
+                9,
+                crate::UtcMillis::from_unix_millis(1_700_000_000_000),
+            )
+            .unwrap();
+        assert_eq!(
+            repository.forming_bar(&key).unwrap().minute_identity,
+            "2026-08-17 10:01:00"
+        );
+    }
+
+    #[test]
+    fn p073_forming_revision_and_reconciliation_are_atomic() {
+        let mut repository = TimelineRepository::default();
+        let key = key("2026-08-17");
+        repository.store(dataset(key.clone())).unwrap();
+        let symbol = Security::new(Market::Us, "AAPL");
+        let first = crate::CanonicalFormingBar::first(
+            symbol.clone(),
+            "2026-08-17",
+            "2026-08-17 10:00:00",
+            100.0,
+            10,
+            crate::UtcMillis::from_unix_millis(1_700_000_000_000),
+        );
+        repository
+            .update_forming_bar(&key, 1, first.clone())
+            .unwrap();
+        let snap = repository.snapshot(&key).unwrap();
+        assert_eq!(snap.canonical.unwrap().revision.live_revision, 1);
+        let mut second = first;
+        second.update(
+            102.0,
+            12,
+            crate::UtcMillis::from_unix_millis(1_700_000_001_000),
+        );
+        repository.update_forming_bar(&key, 1, second).unwrap();
+        let snap = repository.snapshot(&key).unwrap();
+        assert_eq!(snap.canonical.unwrap().revision.live_revision, 2);
+        let completed = crate::CanonicalOhlcvBar {
+            symbol: symbol.clone(),
+            minute_ts: crate::UtcMillis::from_unix_millis(1_700_000_000_000),
+            session_id: "2026-08-17".into(),
+            open: 100.0,
+            high: 102.0,
+            low: 100.0,
+            close: 102.0,
+            volume: 12,
+        };
+        repository
+            .promote_forming_bar(&key, 1, completed.clone(), None)
+            .unwrap();
+        repository
+            .promote_forming_bar(&key, 1, completed, None)
+            .unwrap();
+        assert_eq!(repository.completed_bars(&key).unwrap().bars.len(), 1);
+        let snap = repository.snapshot(&key).unwrap();
+        assert!(snap.canonical.unwrap().revision.completed_revision >= 3);
+        assert!(repository.forming_bar(&key).is_none());
+    }
+
     #[test]
     fn ready_dataset_must_match_requested_date() {
         let mut r = TimelineRepository::default();

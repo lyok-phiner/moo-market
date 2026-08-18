@@ -294,7 +294,7 @@ impl DaemonService {
                 return false;
             }
         };
-        let (session, points) = match normalized {
+        let (session, bars, points) = match normalized {
             Some(result) => {
                 let previous_close = self
                     .inner
@@ -318,6 +318,7 @@ impl DaemonService {
                         timezone: result.session.timezone.into(),
                         previous_close,
                     }),
+                    result.bars.clone(),
                     result
                         .points
                         .into_iter()
@@ -328,14 +329,16 @@ impl DaemonService {
             None => {
                 if allow_compatibility_fallback {
                     match self.client.get_timeline(security.clone()).await {
-                        Ok(result) if !result.points.is_empty() => (result.session, result.points),
+                        Ok(result) if !result.points.is_empty() => {
+                            (result.session, Vec::new(), result.points)
+                        }
                         _ => {
                             self.publish_timeline_error(security).await;
                             return false;
                         }
                     }
                 } else {
-                    (None, Vec::new())
+                    (None, Vec::new(), Vec::new())
                 }
             }
         };
@@ -343,10 +346,11 @@ impl DaemonService {
             target: "timeline_evidence",
             symbol = %moo::api::helpers::format_symbol(security),
             points = points.len(),
+            bars = bars.len(),
             has_session = session.is_some(),
             "TIMELINE_DAEMON_BASELINE_READY_TO_APPLY"
         );
-        self.apply_timeline_completion(security, session, points)
+        self.apply_timeline_completion(security, session, bars, points)
             .await;
         true
     }
@@ -438,13 +442,14 @@ impl DaemonService {
         security: &Security,
         result: GetTimelineResult,
     ) {
-        self.apply_timeline_completion(security, result.session, result.points)
+        self.apply_timeline_completion(security, result.session, Vec::new(), result.points)
             .await;
     }
     async fn apply_timeline_completion(
         &self,
         security: &Security,
         session: Option<moo::api::MarketSessionMetadata>,
+        bars: Vec<moo::CanonicalOhlcvBar>,
         points: Vec<moo::TimelinePointView>,
     ) {
         let point_count = points.len();
@@ -453,12 +458,13 @@ impl DaemonService {
         let key = Self::timeline_key(security, session.as_ref());
         let mut service = std::mem::take(&mut inner.timeline_service);
         let accepted = service
-            .install_complete(
+            .install_complete_with_bars(
                 &mut inner.timeline_repository,
                 key.clone(),
                 generation,
                 moo::TimelineDatasetSource::CurrentGetRt,
                 session,
+                bars,
                 points,
             )
             .is_ok();
@@ -586,6 +592,15 @@ impl DaemonService {
             }),
             false,
         ))
+    }
+
+    pub async fn canonical_completed_series(
+        &self,
+        symbol: moo::Security,
+    ) -> Option<moo::CanonicalCompletedSeries> {
+        let inner = self.inner.lock().await;
+        let key = inner.timeline_repository.key_for_symbol(&symbol)?;
+        inner.timeline_repository.completed_bars(&key)
     }
 
     pub async fn timeline_snapshot_by_key(

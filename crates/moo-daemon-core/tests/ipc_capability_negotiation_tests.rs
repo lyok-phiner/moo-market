@@ -285,11 +285,16 @@ fn timeline_key(symbol: Security) -> TimelineDatasetKey {
 fn legacy_snapshot(symbol: Security) -> TimelineSnapshot {
     TimelineSnapshot {
         symbol,
+        canonical: None,
         session: None,
         points: Vec::new(),
+        completed_bars: Vec::new(),
         status: TimelineStatus::Ready,
         generation: 1,
         revision: 1,
+        completed_revision: 1,
+        live_revision: 0,
+        forming_bar: None,
         requested_trading_date: None,
         source: None,
         acquisition_state: None,

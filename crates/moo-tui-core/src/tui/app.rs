@@ -223,6 +223,20 @@ pub(crate) fn sanitize_watchlist_group(group: Option<String>) -> Option<String> 
     })
 }
 
+#[cfg(test)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct RsStaticCounters {
+    pub selected_computes: u32,
+    pub unrelated_computes: u32,
+    pub full_hydration: u32,
+    pub runtime_rebuilds: u32,
+    pub whole_store_operations: u32,
+    pub global_cache_clears: u32,
+    pub membership_restarts: u32,
+    pub startup_generation_changes: u32,
+    pub intraday_rebuilds: u32,
+}
+
 pub struct App {
     client: TuiIpcClient,
     request_timeout: std::time::Duration,
@@ -241,6 +255,9 @@ pub struct App {
     current_group: Option<String>,
     group_picker: Option<GroupPickerState>,
     benchmark_picker: Option<BenchmarkPickerState>,
+    /// A modal close can expose Kitty image placements hidden by popup cells.
+    /// Repaint the complete frame once so underlying content is restored.
+    force_full_redraw_once: bool,
     rs_policy_generation: u64,
     state: ScreenState,
     process_started_at: Instant,
@@ -270,6 +287,8 @@ pub struct App {
         std::cell::RefCell<crate::tui::presentation::timeline::TimelineWidgetCache>,
     pub(crate) active_custom_group_members: std::collections::HashSet<moo::Security>,
     live_event_diagnostics: LiveEventDiagnostics,
+    latest_live_rs_recompute_outcome: Option<LiveRsRecomputeOutcome>,
+    latest_live_rs_lifecycle_invalidation: Option<crate::tui::data::TimelineStatusInput>,
     data_integrity: DataIntegrity,
     price_flash: PriceFlashState,
     main_panel_focus: MainPanelFocus,
@@ -321,7 +340,17 @@ pub struct App {
     /// Populated by `init_rs_pipeline`; non-empty means explicit degradation.
     pub rs_benchmark_missing: Vec<String>,
     pub(crate) rs_policy: moo_domain::RsBenchmarkPolicy,
+    #[allow(dead_code)]
     pub(crate) rs_policy_persisted: bool,
+    pub(crate) rs_policy_inconsistent: bool,
+    #[cfg(test)]
+    pub(crate) rs_static_counters: RsStaticCounters,
+    #[cfg(test)]
+    pub(crate) rs_inject_persistence_failure: bool,
+    #[cfg(test)]
+    pub(crate) rs_inject_rollback_failure: bool,
+    #[cfg(test)]
+    pub(crate) rs_inject_commit_failure: bool,
     pub selected_industry_code: Option<String>,
     /// RS1m pipeline runtime
     pub rs_runtime: RSPipelineRuntime,
@@ -334,7 +363,268 @@ pub struct App {
     stock_detail_tx: ::std::sync::mpsc::Sender<app_stock_detail::StockDetailEvent>,
     stock_detail_rx: ::std::sync::mpsc::Receiver<app_stock_detail::StockDetailEvent>,
 }
+#[allow(dead_code)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LiveRsRecomputeOutcome {
+    Installed,
+    TrackedSnapshotMissing,
+    BenchmarkSnapshotMissing,
+    TrackedAnchorMissing,
+    BenchmarkAnchorMissing,
+    TrackedFormingMissing,
+    BenchmarkFormingMissing,
+    FormingMinuteMismatch,
+    SessionMismatch,
+    BenchmarkUnresolved,
+    ComputeRejected,
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LiveRsSupportReason {
+    LiveCurrent,
+    LifecycleInvalidated,
+    StaleProvenanceSuppressed,
+    BenchmarkNotReady,
+    ComputeRejected,
+    WaitingForLiveInputs,
+    Reconnecting,
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct LiveRsSupportSnapshot {
+    pub health: crate::tui::live_diagnostics::LiveSessionHealth,
+    pub reason: LiveRsSupportReason,
+    pub symbol: Option<moo_domain::Symbol>,
+    pub benchmark: Option<moo_domain::Symbol>,
+    pub live_envelope_present: bool,
+    pub live_tail_present: bool,
+    pub recompute_outcome: Option<LiveRsRecomputeOutcome>,
+}
+
 impl App {
+    #[cfg(test)]
+    pub(crate) fn recompute_live_rs_for_test(&mut self, symbol: moo::Security) {
+        self.last_synced_timeline_symbol = Some(symbol);
+        let outcome =
+            self.recompute_live_rs_from_timeline(&moo::IpcEvent::Heartbeat { unix_ms: 0 });
+        self.latest_live_rs_recompute_outcome = Some(outcome);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn live_rs_support_snapshot_for_test(
+        &self,
+        symbol: &moo_domain::Symbol,
+    ) -> LiveRsSupportSnapshot {
+        let health = self.live_event_diagnostics_snapshot().health;
+        let envelope = self.rs_runtime.live_rs(symbol);
+        let benchmark = self.rs_runtime.tracked_benchmark(symbol);
+        let live_tail_present = self
+            .data_store
+            .timeline_key_for_symbol(&moo::Security::new(
+                moo::Market::Us,
+                symbol
+                    .as_str()
+                    .split_once('.')
+                    .map_or(symbol.as_str(), |(_, c)| c),
+            ))
+            .and_then(|key| self.data_store.timeline_snapshot_by_key(&key))
+            .and_then(|_| {
+                crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(self, symbol)
+            })
+            .and_then(|model| model.live_tail)
+            .is_some();
+        let reason = if health == crate::tui::live_diagnostics::LiveSessionHealth::Reconnecting {
+            LiveRsSupportReason::Reconnecting
+        } else if self.latest_live_rs_lifecycle_invalidation.is_some() && envelope.is_none() {
+            LiveRsSupportReason::LifecycleInvalidated
+        } else if envelope.is_some() && live_tail_present {
+            LiveRsSupportReason::LiveCurrent
+        } else if envelope.is_some() && !live_tail_present {
+            LiveRsSupportReason::StaleProvenanceSuppressed
+        } else if self
+            .latest_live_rs_recompute_outcome
+            .is_some_and(|o| matches!(o, LiveRsRecomputeOutcome::ComputeRejected))
+        {
+            LiveRsSupportReason::ComputeRejected
+        } else if benchmark.is_none() {
+            LiveRsSupportReason::BenchmarkNotReady
+        } else {
+            LiveRsSupportReason::WaitingForLiveInputs
+        };
+        LiveRsSupportSnapshot {
+            health,
+            reason,
+            symbol: Some(symbol.clone()),
+            benchmark,
+            live_envelope_present: envelope.is_some(),
+            live_tail_present,
+            recompute_outcome: None,
+        }
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn reverse_benchmark_dependents_for_test(
+        &self,
+        benchmark: &moo_domain::Symbol,
+    ) -> Vec<moo_domain::Symbol> {
+        self.rs_runtime.tracked_symbols_for_benchmark(benchmark)
+    }
+
+    pub(crate) fn recompute_live_rs_for_event(
+        &mut self,
+        event_symbol: moo::Security,
+    ) -> Vec<(moo_domain::Symbol, LiveRsRecomputeOutcome)> {
+        let Ok(symbol) =
+            moo_domain::Symbol::parse_qualified(moo::api::helpers::format_symbol(&event_symbol))
+        else {
+            return Vec::new();
+        };
+        let mut targets = self.rs_runtime.tracked_symbols_for_benchmark(&symbol);
+        if self.rs_runtime.tracked_benchmark(&symbol).is_some() {
+            targets.push(symbol);
+        }
+        targets.sort();
+        targets.dedup();
+        targets
+            .into_iter()
+            .filter_map(|target| {
+                let (_, code) = target.as_str().split_once('.')?;
+                Some((
+                    target.clone(),
+                    self.recompute_live_rs_outcome(moo::Security::new(moo::Market::Us, code)),
+                ))
+            })
+            .collect()
+    }
+
+    #[allow(dead_code)]
+    #[allow(dead_code)]
+    pub(crate) fn recompute_live_rs_outcome(
+        &mut self,
+        symbol: moo::Security,
+    ) -> LiveRsRecomputeOutcome {
+        self.last_synced_timeline_symbol = Some(symbol);
+        let outcome =
+            self.recompute_live_rs_from_timeline(&moo::IpcEvent::Heartbeat { unix_ms: 0 });
+        self.latest_live_rs_recompute_outcome = Some(outcome);
+        if outcome == LiveRsRecomputeOutcome::Installed {
+            self.latest_live_rs_lifecycle_invalidation = None;
+        }
+        outcome
+    }
+
+    fn recompute_live_rs_from_timeline(
+        &mut self,
+        _event: &moo::IpcEvent,
+    ) -> LiveRsRecomputeOutcome {
+        let Some(symbol) = self.last_synced_timeline_symbol.clone() else {
+            return LiveRsRecomputeOutcome::TrackedSnapshotMissing;
+        };
+        let Some(key) = self.data_store.timeline_key_for_symbol(&symbol) else {
+            return LiveRsRecomputeOutcome::TrackedSnapshotMissing;
+        };
+        let Some(tracked) = self.data_store.timeline_snapshot_by_key(&key).cloned() else {
+            return LiveRsRecomputeOutcome::TrackedSnapshotMissing;
+        };
+        let Ok(tracked_symbol) =
+            moo_domain::Symbol::parse_qualified(moo::api::helpers::format_symbol(&symbol))
+        else {
+            return LiveRsRecomputeOutcome::ComputeRejected;
+        };
+        let Some(forming) = tracked.forming_bar.as_ref() else {
+            self.rs_runtime.clear_live_rs(&tracked_symbol);
+            return LiveRsRecomputeOutcome::ComputeRejected;
+        };
+
+        let Some(benchmark) = self.rs_runtime.tracked_benchmark(&tracked_symbol) else {
+            return LiveRsRecomputeOutcome::BenchmarkUnresolved;
+        };
+        let Some((_, code)) = benchmark.as_str().split_once('.') else {
+            return LiveRsRecomputeOutcome::ComputeRejected;
+        };
+        let benchmark_security = moo::Security::new(moo::Market::Us, code);
+        let Some(benchmark_key) = self.data_store.timeline_key_for_symbol(&benchmark_security)
+        else {
+            return LiveRsRecomputeOutcome::ComputeRejected;
+        };
+        let Some(benchmark_snapshot) = self
+            .data_store
+            .timeline_snapshot_by_key(&benchmark_key)
+            .cloned()
+        else {
+            return LiveRsRecomputeOutcome::TrackedFormingMissing;
+        };
+        let Some(benchmark_forming) = benchmark_snapshot.forming_bar.as_ref() else {
+            self.rs_runtime.clear_live_rs(&tracked_symbol);
+            return LiveRsRecomputeOutcome::BenchmarkFormingMissing;
+        };
+        if forming.market_session.len() < 10 {
+            return LiveRsRecomputeOutcome::ComputeRejected;
+        }
+        let (Ok(year), Ok(month), Ok(day)) = (
+            forming.market_session[0..4].parse(),
+            forming.market_session[5..7].parse(),
+            forming.market_session[8..10].parse(),
+        ) else {
+            return LiveRsRecomputeOutcome::ComputeRejected;
+        };
+        let session = moo_domain::SessionId::new(moo_domain::MarketDate::new(year, month, day));
+        if forming.market_session != benchmark_forming.market_session {
+            return LiveRsRecomputeOutcome::SessionMismatch;
+        }
+        if forming.minute_identity != benchmark_forming.minute_identity {
+            return LiveRsRecomputeOutcome::FormingMinuteMismatch;
+        }
+        if tracked.completed_bars.is_empty() {
+            return LiveRsRecomputeOutcome::TrackedAnchorMissing;
+        }
+        if benchmark_snapshot.completed_bars.is_empty() {
+            return LiveRsRecomputeOutcome::BenchmarkAnchorMissing;
+        }
+        let tracked_bars: Vec<moo_domain::OneMinuteBar> = tracked
+            .completed_bars
+            .iter()
+            .filter_map(|bar| {
+                moo::app::runtime::rs_hydration_batch::canonical_bar_to_one_minute_bar(bar).ok()
+            })
+            .collect();
+        let benchmark_bars: Vec<moo_domain::OneMinuteBar> = benchmark_snapshot
+            .completed_bars
+            .iter()
+            .filter_map(|bar| {
+                moo::app::runtime::rs_hydration_batch::canonical_bar_to_one_minute_bar(bar).ok()
+            })
+            .collect();
+        let Ok((minute, sample)) =
+            moo::app::runtime::rs_hydration_batch::compute_live_rs_sample_from_canonical(
+                session,
+                &tracked_bars,
+                &benchmark_bars,
+                forming,
+                benchmark_forming,
+            )
+        else {
+            return LiveRsRecomputeOutcome::ComputeRejected;
+        };
+        let envelope = moo::LiveRsEnvelope {
+            symbol: tracked_symbol.clone(),
+            benchmark: benchmark.clone(),
+            sample,
+            tracked_completed_revision: tracked.completed_revision,
+            tracked_live_revision: tracked.live_revision,
+            benchmark_completed_revision: benchmark_snapshot.completed_revision,
+            benchmark_live_revision: benchmark_snapshot.live_revision,
+            forming_minute: minute.value().to_string(),
+            market_session: forming.market_session.clone(),
+            calculation_version: "cumulative_session_v2".into(),
+        };
+        tracing::info!(target: "p093_acceptance", symbol=%tracked_symbol, benchmark=%benchmark, tracked_live_revision=tracked.live_revision, benchmark_live_revision=benchmark_snapshot.live_revision, forming_minute=%forming.minute_identity, "P093_RS_LIVE_OUTPUT");
+        self.rs_runtime.install_live_rs(tracked_symbol, envelope);
+        LiveRsRecomputeOutcome::Installed
+    }
+
     /// One-shot: emit `chart_first_render` once the selected symbol's
     /// timeline chart has a ready snapshot with points on screen.
     pub fn emit_chart_first_render_if_ready(&mut self) {
@@ -355,6 +645,46 @@ impl App {
     /// Start or restart the RS pipeline with a new session.
     pub fn rs_start_session(&mut self, session_id: moo_domain::SessionId) {
         self.rs_runtime.start_session(session_id);
+    }
+
+    /// Apply an authoritative keyed timeline lifecycle transition before any
+    /// later live-RS recomputation. Non-ready lifecycle states invalidate only
+    /// derived live envelopes for the affected tracked symbol/dependents; the
+    /// completed RS store remains intact.
+    pub(crate) fn apply_timeline_lifecycle_transition(
+        &mut self,
+        key: &moo::TimelineDatasetKey,
+        status: crate::tui::data::TimelineStatusInput,
+        generation: u64,
+        revision: Option<u64>,
+    ) -> bool {
+        let accepted =
+            self.data_store
+                .dispatch(crate::tui::data::TuiDataEvent::TimelineKeyStatus {
+                    key: key.clone(),
+                    status,
+                    generation,
+                    revision,
+                });
+        if !accepted {
+            return false;
+        }
+        self.latest_live_rs_lifecycle_invalidation = Some(status);
+        let Ok(symbol) =
+            moo_domain::Symbol::parse_qualified(moo::api::helpers::format_symbol(&key.symbol))
+        else {
+            return true;
+        };
+        let mut affected = self.rs_runtime.tracked_symbols_for_benchmark(&symbol);
+        if self.rs_runtime.tracked_benchmark(&symbol).is_some() {
+            affected.push(symbol);
+        }
+        affected.sort();
+        affected.dedup();
+        for tracked in affected {
+            self.rs_runtime.clear_live_rs(&tracked);
+        }
+        true
     }
 
     /// Feed a SymbolView through the RS pipeline.
@@ -488,6 +818,16 @@ impl App {
         let before_samples = self.rs_runtime.health.store_total_samples.get();
         let rs_apply = crate::tui::startup_trace::milestone_begin("RS_BATCH_APPLY_BEGIN");
         let changed = self.rs_runtime.install_rs_batch(&batch);
+        if crate::tui::startup::p072_acceptance_trace_enabled() {
+            for result in &batch.results {
+                let tracked_symbol = result.symbol.clone();
+                if let Some(provenance) = self.rs_runtime.rs_provenance(&tracked_symbol) {
+                    tracing::info!(target: "p072_acceptance", "P072_RS_PROVENANCE symbol={} trust={:?} tracked_key={:?} tracked_revision={} benchmark={} benchmark_key={:?} benchmark_revision={} market_session={:?} last_completed_minute={:?} calculation_version={}", tracked_symbol, provenance.trust, provenance.tracked_series_key, provenance.tracked_revision.completed_revision, result.benchmark, provenance.benchmark_series_key, provenance.benchmark_revision.completed_revision, provenance.market_session, provenance.last_completed_minute, provenance.calculation_version);
+                }
+            }
+            crate::tui::startup::p072_emit_private_fetch_counts();
+            crate::tui::startup::p072_emit_canonical_acquisition_counts();
+        }
         rs_apply.end();
         crate::tui::startup_trace::milestone("RS_BATCH_APPLY_END");
         tracing::info!(
@@ -669,20 +1009,24 @@ impl App {
 
         // Resolve one immutable benchmark policy for both live registration
         // and the background historical worker.
-        let subject = moo_domain::Symbol::parse_qualified("US.AAPL").expect("canonical subject");
-        let benchmark_id = self.rs_policy.resolve(&subject);
-        let benchmark = benchmark_id.symbol().clone();
-        let qqq = benchmark_id.security();
-        if !self.rs_benchmark_symbols.contains(&qqq) {
-            self.rs_benchmark_symbols.push(qqq);
-        }
-
         let securities: Vec<moo::Security> = self
             .current_model()
             .map(|model| model.rows.iter().map(|row| row.security.clone()).collect())
             .unwrap_or_default();
 
         for security in securities {
+            let subject = match moo_domain::Symbol::parse_qualified(
+                moo::api::helpers::format_symbol(&security),
+            ) {
+                Ok(subject) => subject,
+                Err(_) => continue,
+            };
+            let benchmark_id = self.rs_policy.resolve_benchmark_for(&subject);
+            let benchmark = benchmark_id.symbol().clone();
+            let benchmark_security = benchmark_id.security();
+            if !self.rs_benchmark_symbols.contains(&benchmark_security) {
+                self.rs_benchmark_symbols.push(benchmark_security);
+            }
             let tracked = match moo::api::helpers::canonical_symbol(&security) {
                 Ok(tracked) => tracked,
                 Err(err) => {
@@ -937,6 +1281,9 @@ impl App {
                             tracing::warn!(?err, "background core quote hydration failed");
                         }
                     }
+                }
+                StartupEvent::RsRebind(result) => {
+                    changed |= self.apply_rs_rebind_result(*result);
                 }
                 StartupEvent::RsBatch(result) => {
                     // Background hydration (BUGFIX-B05/B08): the full RS
@@ -1211,6 +1558,15 @@ impl App {
             if let Some(reasons) = draw_scheduler.take() {
                 let frame_timer =
                     moo::performance::Timer::start(moo::performance::Metric::FrameRender);
+                let force_full_redraw = self.take_force_full_redraw_once();
+                if force_full_redraw {
+                    terminal.clear()?;
+                    tracing::info!(
+                        target: "tui_render_trace",
+                        event = "BENCHMARK_OVERLAY_FULL_REDRAW",
+                        "forced one-shot terminal repaint after benchmark overlay close"
+                    );
+                }
                 let terminal_draw =
                     crate::tui::startup_trace::milestone_begin("TERMINAL_DRAW_BEGIN");
                 terminal.draw(|frame| render::draw(frame, self))?;
@@ -1247,13 +1603,47 @@ impl App {
             if event::poll(poll_timeout)? {
                 if let Event::Key(key) = event::read()? {
                     input_events += 1;
+                    let picker_open = self.picker_open();
+                    let benchmark_picker_open = self.benchmark_picker_open();
+                    let help_open = self.show_help;
+                    let manual_add_open = self.manual_add_open();
+                    if self.input_trace_enabled() {
+                        tracing::info!(
+                            target: "tui_input_trace",
+                            event = "RAW_KEY_EVENT",
+                            key_code = ?key.code,
+                            character = match key.code { crossterm::event::KeyCode::Char(ch) => Some(ch.to_string()), _ => None },
+                            modifiers = ?key.modifiers,
+                            key_kind = ?key.kind,
+                            terminal_event_type = "Key",
+                            modal_state = self.input_trace_modal_state(),
+                            focused_panel = ?self.main_panel_focus,
+                            selected_symbol = %self.input_trace_selected_symbol(),
+                            benchmark_picker_open,
+                            "production raw key event"
+                        );
+                    }
                     let action = crate::tui::input::map_key_event_with_benchmark_picker(
                         key,
-                        self.picker_open(),
-                        self.benchmark_picker_open(),
-                        self.show_help,
-                        self.manual_add_open(),
+                        picker_open,
+                        benchmark_picker_open,
+                        help_open,
+                        manual_add_open,
                     );
+                    if self.input_trace_enabled() {
+                        tracing::info!(
+                            target: "tui_input_trace",
+                            event = "KEY_ACTION_MAPPING",
+                            key_code = ?key.code,
+                            modifiers = ?key.modifiers,
+                            key_kind = ?key.kind,
+                            mapped_action = ?action,
+                            modal_state = self.input_trace_modal_state(),
+                            focused_panel = ?self.main_panel_focus,
+                            selected_symbol = %self.input_trace_selected_symbol(),
+                            "production key mapping result"
+                        );
+                    }
 
                     if let Some(action) = action {
                         if self.apply(action) {
@@ -1279,6 +1669,22 @@ impl App {
             }
         }
     }
+    pub(crate) fn request_full_redraw_once(&mut self, reason: &'static str) {
+        self.force_full_redraw_once = true;
+        tracing::info!(
+            target: "tui_render_trace",
+            event = "BENCHMARK_OVERLAY_REDRAW_REQUESTED",
+            reason,
+            "requested one-shot full repaint"
+        );
+    }
+
+    pub(crate) fn take_force_full_redraw_once(&mut self) -> bool {
+        let requested = self.force_full_redraw_once;
+        self.force_full_redraw_once = false;
+        requested
+    }
+
     pub fn detail_visible_body_rows(&self) -> usize {
         self.detail_visible_body_rows.get()
     }
@@ -1299,6 +1705,25 @@ impl App {
     }
     pub fn drain_live_updates_for_probe(&mut self) -> bool {
         self.drain_live_updates()
+    }
+
+    #[cfg(any(test, feature = "integration-test-support"))]
+    pub(crate) fn forwarded_live_event_count_for_probe(&self) -> usize {
+        self.live_updates
+            .as_ref()
+            .map(|updates| updates.forwarded_count())
+            .unwrap_or(0)
+    }
+
+    #[cfg(any(test, feature = "integration-test-support"))]
+    pub(crate) fn install_live_updates_from_event_receiver(
+        &mut self,
+        generation: u64,
+        events: tokio::sync::broadcast::Receiver<moo::IpcEvent>,
+    ) {
+        self.live_updates = Some(crate::tui::ipc::TuiLiveUpdates::from_event_receiver(
+            generation, events,
+        ));
     }
     pub fn set_visible_group_viewport_width(&self, width: usize) {
         self.visible_group_viewport_width.set(width.max(1));

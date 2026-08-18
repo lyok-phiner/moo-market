@@ -246,7 +246,25 @@ impl App {
                     if let Some(data_event) =
                         crate::tui::ipc_adapter::timeline::event_to_data_event(&event)
                     {
-                        let accepted = self.data_store.dispatch(data_event);
+                        let accepted = match data_event {
+                            crate::tui::data::TuiDataEvent::TimelineKeyStatus {
+                                key,
+                                status,
+                                generation,
+                                revision,
+                            } => self.apply_timeline_lifecycle_transition(
+                                &key, status, generation, revision,
+                            ),
+                            other => {
+                                let accepted = self.data_store.dispatch(other);
+                                if accepted {
+                                    if let Some(event_symbol) = timeline_event_symbol(&event) {
+                                        let _ = self.recompute_live_rs_for_event(event_symbol);
+                                    }
+                                }
+                                accepted
+                            }
+                        };
                         crate::tui::startup_trace::emit(
                             if accepted {
                                 "timeline_event_applied"
@@ -278,6 +296,13 @@ impl App {
                                         crate::tui::data::TimelineClientStatus::Ready
                                     )
                                 {
+                                    tracing::info!(target: "tui_attach_trace", symbol = %moo::api::helpers::format_symbol(symbol.as_ref().unwrap()), generation = snapshot.generation, revision = snapshot.revision, points = snapshot.points.len(), "TUI_TIMELINE_STORE_INSTALLED");
+                                    if crate::tui::startup::p072_acceptance_trace_enabled() {
+                                        if let Some(canonical) = snapshot.canonical.as_ref() {
+                                            tracing::info!(target: "p072_acceptance", "P072_INTRADAY_CANONICAL symbol={} canonical_key={:?} completed_revision={} market_session={} point_count={}", moo::api::helpers::format_symbol(symbol.as_ref().unwrap()), canonical.key, canonical.revision.completed_revision, canonical.key.market_session, snapshot.points.len());
+                                        }
+                                    }
+                                    tracing::info!(target: "tui_attach_trace", symbol = %moo::api::helpers::format_symbol(symbol.as_ref().unwrap()), "TUI_INTRADAY_MODEL_READY");
                                     crate::tui::startup_trace::emit(
                                         "chart_state_ready",
                                         Some(self.live_session_generation),
@@ -579,8 +604,21 @@ fn coalesce_symbol_view_updates(updates: &mut Vec<TuiLiveUpdate>) {
 #[cfg(test)]
 pub(crate) mod test_support {
     use super::*;
+    use crate::tui::app::LiveRsRecomputeOutcome;
 
     pub(crate) fn apply_live_update_for_test(app: &mut App, update: TuiLiveUpdate) -> bool {
         app.apply_live_update(update)
+    }
+    pub(crate) fn apply_live_update_and_outcome_for_test(
+        app: &mut App,
+        update: TuiLiveUpdate,
+    ) -> Option<LiveRsRecomputeOutcome> {
+        let symbol = match &update {
+            TuiLiveUpdate::Event(event) => super::timeline_event_symbol(event),
+            _ => None,
+        };
+        let changed = app.apply_live_update(update);
+        let _ = changed;
+        symbol.map(|s| app.recompute_live_rs_outcome(s.into()))
     }
 }

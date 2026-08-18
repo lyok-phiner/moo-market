@@ -60,6 +60,7 @@ impl App {
             current_group: None,
             group_picker: None,
             benchmark_picker: None,
+            force_full_redraw_once: false,
             rs_policy_generation: 1,
             state: ScreenState::Loading,
             process_started_at: std::time::Instant::now(),
@@ -87,6 +88,8 @@ impl App {
             ),
             active_custom_group_members: std::collections::HashSet::new(),
             live_event_diagnostics: LiveEventDiagnostics::default(),
+            latest_live_rs_recompute_outcome: None,
+            latest_live_rs_lifecycle_invalidation: None,
             data_integrity: DataIntegrity::default(),
             price_flash: PriceFlashState::default(),
             main_panel_focus: MainPanelFocus::Watchlist,
@@ -127,6 +130,15 @@ impl App {
             rs_benchmark_missing: Vec::new(),
             rs_policy: rs_policy.clone(),
             rs_policy_persisted: false,
+            rs_policy_inconsistent: false,
+            #[cfg(test)]
+            rs_static_counters: Default::default(),
+            #[cfg(test)]
+            rs_inject_persistence_failure: false,
+            #[cfg(test)]
+            rs_inject_rollback_failure: false,
+            #[cfg(test)]
+            rs_inject_commit_failure: false,
             selected_industry_code: None,
             rs_runtime: RSPipelineRuntime::with_policy(rs_policy),
             opend: OpenDLifecycle::new(),

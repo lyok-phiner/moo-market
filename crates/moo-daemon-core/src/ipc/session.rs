@@ -41,6 +41,7 @@ where
         .map_err(|err| moo::MooError::Internal(err.to_string()))?;
     let subscriber_id = lease.subscriber_id;
     tracing::info!(?subscriber_id, "IPC client connected");
+    tracing::info!(target: "tui_attach_trace", subscriber_id = ?subscriber_id, "DAEMON_TIMELINE_LEASE_ACQUIRED");
     let interests = Arc::new(Mutex::new(HashSet::<SubscriptionKey>::new()));
 
     // Single outbound channel: requests and events share one writer.
@@ -101,6 +102,7 @@ where
     writer_task.abort();
     scoped_event_task.abort();
     let cleanup_result = subscription.remove_subscriber(subscriber_id).await;
+    tracing::info!(target: "tui_attach_trace", subscriber_id = ?subscriber_id, "DAEMON_TIMELINE_LEASE_RELEASED");
     tracing::info!(
         ?subscriber_id,
         "IPC client disconnected and subscriber cleaned up"
