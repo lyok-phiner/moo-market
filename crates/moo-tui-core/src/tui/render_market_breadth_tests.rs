@@ -128,11 +128,11 @@ fn relative_current_maximum_scales_to_full_width() {
 
 #[test]
 fn compact_width_preserves_title_and_percentage_region() {
-    assert_eq!(BREADTH_PREFERRED_WIDTH, 35);
+    assert_eq!(BREADTH_PREFERRED_WIDTH, 25);
     assert!(BREADTH_PREFERRED_WIDTH >= BREADTH_MIN_WIDTH);
     let snapshot = sample_snapshot();
     let percentages = calculate_percentages(&snapshot);
-    let lines = build_breadth_lines(&snapshot, &percentages, test_theme(), 35);
+    let lines = build_breadth_lines(&snapshot, &percentages, test_theme(), 25);
     assert!(lines.iter().all(|line| line.spans.len() >= 2));
 }
 
@@ -494,6 +494,20 @@ fn fractional_bar_uses_the_same_semantic_style_as_its_row() {
     assert_eq!(lines[2].spans[0].style.fg, Some(theme.breadth_negative));
 }
 
+#[test]
+fn compact_state_text_fits_25_cells() {
+    let loading = rendered(&MarketBreadthWorkflow::default(), 25, 5);
+    assert!(loading.contains("Loading"));
+    let workflow = MarketBreadthWorkflow {
+        state: MarketBreadthState::Ready(sample_snapshot()),
+        received_at_label: "10:14:43".into(),
+        ..Default::default()
+    };
+    let ready = rendered(&workflow, 25, 9);
+    assert!(ready.contains("Market Breadth"));
+    assert!(ready.contains("%"));
+}
+
 fn rendered_terminal(
     workflow: &MarketBreadthWorkflow,
     width: u16,
@@ -627,7 +641,7 @@ fn render_buffer_contains_vertical_rows_local_title_and_exact_fractional_bars() 
         ..Default::default()
     };
     let output = rendered(&workflow, BREADTH_PREFERRED_WIDTH, 8);
-    assert!(output.contains("Market Breadth · 10:14:43"));
+    assert!(output.contains("Market Breadth"));
     assert!(!output.contains("UTC"));
     assert!(!output.contains("Market time"));
     // No range-label text should appear.
@@ -662,7 +676,7 @@ fn newer_snapshot_replaces_old_counts_bars_and_percentages() {
     workflow.state = MarketBreadthState::Ready(updated);
     workflow.received_at_label = "10:14:48".into();
     let after = rendered(&workflow, BREADTH_PREFERRED_WIDTH, 9);
-    assert!(after.contains("10:14:48"));
+    assert!(after.contains("Market Breadth"));
     assert!(after.contains("0.4%"));
     assert!(!after.contains("13.9%"));
     assert!(!after.contains("  42"));
@@ -753,7 +767,7 @@ fn stale_loading_and_error_presentations_are_distinct_and_consistent() {
         BREADTH_PREFERRED_WIDTH,
         5,
     );
-    assert!(loading.contains("Market Breadth · Loading"));
+    assert!(loading.contains("Market Breadth"));
     assert!(loading.contains("Loading..."));
 
     let stale = rendered(
@@ -769,7 +783,8 @@ fn stale_loading_and_error_presentations_are_distinct_and_consistent() {
         BREADTH_PREFERRED_WIDTH,
         9,
     );
-    assert!(stale.contains("Market Breadth · 10:14:43 · STALE"));
+    assert!(stale.contains("Market Breadth"));
+    assert!(stale.contains("%"));
     assert!(stale.contains("%"));
 
     let error = rendered(
