@@ -38,6 +38,16 @@ pub enum DomainError {
     },
     BarSessionMismatch,
     MissingBothBars,
+    InvalidCandleInterval {
+        value: u16,
+    },
+    InvalidCandle {
+        reason: &'static str,
+    },
+    CandleSessionMismatch,
+    DuplicateCandleMinute {
+        minute: u16,
+    },
 }
 
 impl std::fmt::Display for DomainError {
@@ -78,12 +88,22 @@ impl std::fmt::Display for DomainError {
             ),
             Self::BarSessionMismatch => write!(f, "bar belongs to a different session"),
             Self::MissingBothBars => write!(f, "both bars are missing"),
+            Self::InvalidCandleInterval { value } => write!(
+                f,
+                "unsupported candle interval: {value} minutes (must be 1..=30 and divide 390)"
+            ),
+            Self::InvalidCandle { reason } => write!(f, "invalid canonical candle: {reason}"),
+            Self::CandleSessionMismatch => write!(f, "candles belong to different sessions"),
+            Self::DuplicateCandleMinute { minute } => {
+                write!(f, "duplicate canonical candle minute: {minute}")
+            }
         }
     }
 }
 impl std::error::Error for DomainError {}
 
 mod benchmark_registry;
+pub mod candles;
 pub mod canonical_minute;
 #[cfg(test)]
 mod canonical_minute_tests;
@@ -109,6 +129,9 @@ mod types_watchlist;
 mod watchlist_publication;
 
 pub use benchmark_registry::BenchmarkRegistry;
+pub use candles::{
+    aggregate_session, AggregatedCandle, CandleCompleteness, CandleIntervalMinutes, CanonicalCandle,
+};
 pub use canonical_minute::{
     CanonicalCompletedSeries, CanonicalFormingBar, CanonicalMinuteProvenance,
     CanonicalMinuteRevision, CanonicalMinuteSeriesMeta, CanonicalOhlcvBar,
