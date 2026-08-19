@@ -137,6 +137,22 @@ impl CandleKittyPixelRenderer {
             width,
             height,
         );
+        if std::env::var("MOO_TRACE_CANDLES")
+            .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+        {
+            tracing::info!(
+                target = "candle.runtime",
+                symbol,
+                session = %state.session,
+                canonical_unique_sessions = 1usize,
+                first_minute = ?state.candles.keys().next(),
+                last_minute = ?state.candles.keys().next_back(),
+                first_bucket = ?candles.first().map(|candle| candle.bucket),
+                last_bucket = ?candles.last().map(|candle| candle.bucket),
+                expected_bucket_count = 130usize,
+                "candle.runtime.coverage"
+            );
+        }
         if candles.is_empty() {
             return;
         }
