@@ -278,6 +278,9 @@ pub struct App {
     pub(crate) data_store: TuiStore,
     pub(crate) candle_universe: moo_domain::CandleChartUniverse,
     pub(crate) kitty_pixel_renderer: PixelRendererSlot,
+    pub(crate) candle_pixel_renderer: std::cell::RefCell<
+        Option<crate::tui::watchlist_charts::candle_pixel_renderer::CandleKittyPixelRenderer>,
+    >,
     /// RS1m chart: separate instance of the same pixel renderer type.
     pub(crate) rs_kitty_pixel_renderer: PixelRendererSlot,
     /// 000P.5: RS render-model cache — rebuild the series/model/raster only
@@ -1416,6 +1419,7 @@ impl App {
         let make_pixel =
             crate::tui::watchlist_charts::pixel_renderer::KittyPixelRenderer::from_picker;
         *self.kitty_pixel_renderer.borrow_mut() = picker.clone().and_then(make_pixel);
+        *self.candle_pixel_renderer.borrow_mut() = picker.clone().and_then(crate::tui::watchlist_charts::candle_pixel_renderer::CandleKittyPixelRenderer::from_picker);
         *self.rs_kitty_pixel_renderer.borrow_mut() = picker.and_then(make_pixel);
         tracing::info!(
             renderer = if self.kitty_pixel_renderer.borrow().is_some() {

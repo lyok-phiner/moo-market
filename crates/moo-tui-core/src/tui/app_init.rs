@@ -80,6 +80,7 @@ impl App {
             data_store: crate::tui::data::TuiStore::default(),
             candle_universe: moo_domain::CandleChartUniverse::new(Vec::new()),
             kitty_pixel_renderer: std::cell::RefCell::new(None),
+            candle_pixel_renderer: std::cell::RefCell::new(None),
             rs_kitty_pixel_renderer: std::cell::RefCell::new(None),
             rs_render_cache: std::cell::RefCell::new(
                 crate::tui::watchlist_charts::rs_render_cache::RsRenderCache::new(),

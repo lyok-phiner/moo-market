@@ -375,7 +375,18 @@ pub(crate) fn render_top4_chart_panel(frame: &mut Frame<'_>, app: &App, area: Re
                 }
 
                 let candle_state = app.data_store.candles.get(&row_data.security);
-                render_candles(frame, theme, row_rects.intraday_chart, candle_state);
+                if let Some(renderer) = app.candle_pixel_renderer.borrow_mut().as_mut() {
+                    renderer.render(
+                        frame,
+                        row_rects.intraday_chart,
+                        i,
+                        candle_state,
+                        &format_symbol(&row_data.security),
+                        theme,
+                    );
+                } else {
+                    render_candles(frame, theme, row_rects.intraday_chart, candle_state);
+                }
             }
             RowView::Placeholder => {
                 render_empty_slot(frame, theme, row_rects.info);

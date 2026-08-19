@@ -9,6 +9,7 @@
 
 #![allow(dead_code)]
 
+pub(crate) mod candle_pixel_renderer;
 pub(crate) mod candle_renderer;
 pub mod layout;
 pub mod model;
