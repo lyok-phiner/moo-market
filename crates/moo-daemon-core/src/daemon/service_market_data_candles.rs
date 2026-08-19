@@ -69,7 +69,13 @@ impl DaemonService {
                 }
                 inner.market_data.mirror_k1m(&get_candles_result);
                 if candle_trace_enabled() {
-                    tracing::info!(target = "candle.runtime", stage = "history_complete", symbol = %moo::api::helpers::format_symbol(security), raw_count, session_filtered_count = get_candles_result.candles.len(), canonical_ingested_count = get_candles_result.candles.len(), "candle.runtime.history_complete");
+                    let (first_time, last_time) = get_candles_result
+                        .candles
+                        .first()
+                        .zip(get_candles_result.candles.last())
+                        .map(|(first, last)| (first.time.clone(), last.time.clone()))
+                        .unwrap_or_default();
+                    tracing::info!(target = "candle.runtime", stage = "history_complete", symbol = %moo::api::helpers::format_symbol(security), raw_count, session_filtered_count = get_candles_result.candles.len(), canonical_ingested_count = get_candles_result.candles.len(), first_time = %first_time, last_time = %last_time, "candle.runtime.history_complete");
                 }
                 drop(inner);
                 self.publish_canonical_candle_snapshot(&get_candles_result)

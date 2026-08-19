@@ -13,6 +13,37 @@ use ratatui_image::{
 };
 use std::collections::HashMap;
 
+fn color_to_rgba(color: ratatui::style::Color) -> Rgba<u8> {
+    match color {
+        ratatui::style::Color::Rgb(r, g, b) => Rgba([r, g, b, 255]),
+        ratatui::style::Color::Black => Rgba([0, 0, 0, 255]),
+        ratatui::style::Color::Red => Rgba([170, 0, 0, 255]),
+        ratatui::style::Color::Green => Rgba([0, 170, 0, 255]),
+        ratatui::style::Color::Yellow => Rgba([170, 170, 0, 255]),
+        ratatui::style::Color::Blue => Rgba([0, 0, 170, 255]),
+        ratatui::style::Color::Magenta => Rgba([170, 0, 170, 255]),
+        ratatui::style::Color::Cyan => Rgba([0, 170, 170, 255]),
+        ratatui::style::Color::Gray => Rgba([170, 170, 170, 255]),
+        ratatui::style::Color::DarkGray => Rgba([85, 85, 85, 255]),
+        ratatui::style::Color::LightRed => Rgba([255, 85, 85, 255]),
+        ratatui::style::Color::LightGreen => Rgba([85, 255, 85, 255]),
+        ratatui::style::Color::LightYellow => Rgba([255, 255, 85, 255]),
+        ratatui::style::Color::LightBlue => Rgba([85, 85, 255, 255]),
+        ratatui::style::Color::LightMagenta => Rgba([255, 85, 255, 255]),
+        ratatui::style::Color::LightCyan => Rgba([85, 255, 255, 255]),
+        ratatui::style::Color::White => Rgba([255, 255, 255, 255]),
+        ratatui::style::Color::Indexed(index) => {
+            let v = if index < 16 {
+                index.saturating_mul(16)
+            } else {
+                index
+            };
+            Rgba([v, v, v, 255])
+        }
+        ratatui::style::Color::Reset => Rgba([255, 255, 255, 255]),
+    }
+}
+
 use crate::tui::{
     data::CandleClientState,
     theme::{StatusRole, TuiTheme},
@@ -186,11 +217,85 @@ fn candle_trace(
     }
 }
 
+#[cfg(test)]
+fn raster_color_counts(
+    width: u32,
+    height: u32,
+    candles: &[AggregatedCandle],
+    theme: &TuiTheme,
+) -> (usize, usize, usize) {
+    let image = draw_candles(width, height, candles, theme);
+    let rgba = image.as_rgba8().expect("rgba image");
+    let positive = color_to_rgba(theme.positive);
+    let negative = color_to_rgba(theme.negative);
+    let neutral = color_to_rgba(theme.warning);
+    (
+        rgba.pixels().filter(|pixel| **pixel == positive).count(),
+        rgba.pixels().filter(|pixel| **pixel == negative).count(),
+        rgba.pixels().filter(|pixel| **pixel == neutral).count(),
+    )
+}
+
 fn hash_symbol(symbol: &str) -> u64 {
     symbol
         .bytes()
         .fold(1469598103934665603, |h, b| h ^ u64::from(b))
         .wrapping_mul(1099511628211)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use moo::{CandleIntervalMinutes, CanonicalCandle};
+    use moo_domain::{aggregate_session, MarketDate, MinuteIndex, SessionId, Symbol};
+
+    fn fixture(count: u16) -> Vec<AggregatedCandle> {
+        let sid = SessionId::new(MarketDate::new(2024, 1, 2));
+        let sym = Symbol::parse_qualified("US.TEST").unwrap();
+        let input = (0..count * 3)
+            .map(|minute| {
+                let open = 100.0 + f64::from(minute % 2);
+                let close = if (minute / 3) % 2 == 0 {
+                    open + 1.0
+                } else {
+                    open - 1.0
+                };
+                CanonicalCandle::try_new(
+                    sym.clone(),
+                    sid,
+                    MinuteIndex::try_new(minute).unwrap(),
+                    open,
+                    open + 2.0,
+                    open - 2.0,
+                    close,
+                    1,
+                    None,
+                )
+                .unwrap()
+            })
+            .collect::<Vec<_>>();
+        aggregate_session(&input, CandleIntervalMinutes::DEFAULT).unwrap()
+    }
+
+    #[test]
+    fn full_session_raster_reaches_both_edges_and_has_direction_colors() {
+        let theme = crate::tui::theme::active_theme();
+        let candles = fixture(130);
+        let image = draw_candles(520, 160, &candles, theme);
+        let rgba = image.as_rgba8().unwrap();
+        assert!(rgba.pixels().any(|pixel| pixel[3] > 0));
+        assert!(rgba.enumerate_pixels().any(|(x, _, p)| x < 8 && p[3] > 0));
+        assert!(rgba.enumerate_pixels().any(|(x, _, p)| x > 511 && p[3] > 0));
+        let (up, down, _) = raster_color_counts(520, 160, &candles, theme);
+        assert!(up > 0 || down > 0);
+        assert_ne!(color_to_rgba(theme.positive), color_to_rgba(theme.negative));
+    }
+
+    #[test]
+    fn color_conversion_preserves_theme_direction_colors() {
+        let theme = crate::tui::theme::active_theme();
+        assert_ne!(color_to_rgba(theme.positive), color_to_rgba(theme.negative));
+    }
 }
 
 fn draw_candles(
@@ -235,20 +340,17 @@ fn draw_candles(
             CandleDirection::Up => theme
                 .status_style(StatusRole::Positive)
                 .fg
-                .unwrap_or(ratatui::style::Color::Green),
+                .unwrap_or(theme.positive),
             CandleDirection::Down => theme
                 .status_style(StatusRole::Negative)
                 .fg
-                .unwrap_or(ratatui::style::Color::Red),
+                .unwrap_or(theme.negative),
             CandleDirection::Flat => theme
                 .status_style(StatusRole::Pending)
                 .fg
-                .unwrap_or(ratatui::style::Color::White),
+                .unwrap_or(theme.warning),
         };
-        let rgba = match color {
-            ratatui::style::Color::Rgb(r, g, b) => Rgba([r, g, b, 255]),
-            _ => Rgba([220, 220, 220, 255]),
-        };
+        let rgba = color_to_rgba(color);
         for y in high.min(low)..=high.max(low) {
             image.put_pixel(x, y.min(height - 1), rgba);
         }
