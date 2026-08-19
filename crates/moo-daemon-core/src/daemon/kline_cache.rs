@@ -12,6 +12,11 @@ use moo_domain::{
     CandleDataStatus, CanonicalCandle, CanonicalCandleSnapshot, MarketDate, SessionId,
 };
 
+fn candle_verify_enabled() -> bool {
+    std::env::var("MOO_VERIFY_CANDLES")
+        .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+}
+
 /// A normalized K-line candle from OpenD data, before conversion to the TUI
 /// relative-strength domain model.
 #[derive(Debug, Clone, PartialEq)]
@@ -244,6 +249,24 @@ impl KlineCache {
                     result.period,
                 )
             {
+                if candle_verify_enabled() {
+                    tracing::info!(
+                        target = "candle.verify",
+                        record = "MOOMOO_SOURCE",
+                        symbol = %moo::api::helpers::format_symbol(&result.security),
+                        session_date = %format!("{:04}-{:02}-{:02}", session.market_date.year, session.market_date.month, session.market_date.day),
+                        native_time_key = %candle.time,
+                        slot = canonical.minute.value() / 3,
+                        source = ?source,
+                        open = canonical.open,
+                        high = canonical.high,
+                        low = canonical.low,
+                        close = canonical.close,
+                        volume = canonical.volume,
+                        turnover = ?canonical.turnover,
+                        "candle.verify.source"
+                    );
+                }
                 self.upsert_canonical(canonical, result.period, source);
             }
         }
@@ -269,11 +292,33 @@ impl KlineCache {
         revision: u64,
         max_slot: Option<u16>,
     ) -> Option<CanonicalCandleSnapshot> {
-        let candles = self
+        let candles: Vec<CanonicalCandle> = self
             .canonical_snapshot(security, period, session)?
             .into_iter()
             .filter(|candle| max_slot.is_none_or(|max| candle.minute.value() / 3 <= max))
             .collect();
+        if candle_verify_enabled() {
+            for candle in &candles {
+                tracing::info!(
+                    target = "candle.verify",
+                    record = "APP_NATIVE_STATE",
+                    symbol = %moo::api::helpers::format_symbol(security),
+                    session_date = %format!("{:04}-{:02}-{:02}", session.market_date.year, session.market_date.month, session.market_date.day),
+                    native_time_key = ?candle.minute.value(),
+                    slot = candle.minute.value() / 3,
+                    source = "snapshot",
+                    open = candle.open,
+                    high = candle.high,
+                    low = candle.low,
+                    close = candle.close,
+                    volume = candle.volume,
+                    turnover = ?candle.turnover,
+                    generation,
+                    revision,
+                    "candle.verify.app"
+                );
+            }
+        }
         Some(CanonicalCandleSnapshot {
             symbol: security.clone(),
             session: format!(

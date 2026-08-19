@@ -214,6 +214,13 @@ impl TuiStore {
         {
             tracing::info!(target = "candle.runtime", stage = "store_update", accepted = true, symbol = %moo::api::helpers::format_symbol(&update.symbol), revision = update.revision, time_key = ?update_minute, "candle.runtime.store_update");
         }
+        if std::env::var("MOO_VERIFY_CANDLES")
+            .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+        {
+            if let Some(candle) = update_minute.and_then(|minute| state.candles.get(&minute)) {
+                tracing::info!(target = "candle.verify", record = "TUI_STATE", symbol = %moo::api::helpers::format_symbol(&update.symbol), session_date = %state.session, slot = candle.minute.value() / 3, open = candle.open, high = candle.high, low = candle.low, close = candle.close, volume = candle.volume, turnover = ?candle.turnover, generation = state.generation, revision = state.revision, "candle.verify.tui");
+            }
+        }
         true
     }
 
