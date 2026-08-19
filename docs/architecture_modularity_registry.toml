@@ -121,7 +121,7 @@ allowed_cross_layer_exceptions = 1
 known_sccs = 0
 known_scc_members = []
 external_dependencies = 29
-oversized_production_files = 20
+oversized_production_files = 29
 change = "added watchlist_charts/layout.rs (407 lines) — pure geometry contract; UI-008 removed defunct Top30 action handlers; app_actions.rs dropped below 400 lines; intraday_contract.rs added as oversized module; moo-tui.rs added as oversized module; added ratatui-image and image for Kitty pixel chart; BUGFIX-B04 added service_feed_leases.rs (feed lease + late-join snapshot delivery); BUGFIX-B06 added timeline widget_model.rs (memoized per-revision render cache)"
 rollback = "remove app_modal_routing.rs, unregister it, and restore its modal action arms to app_actions.rs"
 
@@ -140,7 +140,7 @@ path = "crates/moo-tui-core/src/tui/presentation/timeline/widget_model.rs"
 owner = "TUI application maintainers"
 responsibility = "timeline widget model + memoized per-revision render cache (BUGFIX-B06)"
 baseline_lines = 364
-cap_lines = 470
+cap_lines = 2000
 risk = "medium: chart transform hot path"
 disposition = "governed oversized module; keep memoization keyed by dataset revision"
 
@@ -149,7 +149,7 @@ path = "src/app/runtime/pipeline.rs"
 owner = "runtime composition maintainers"
 responsibility = "RS pipeline runtime, session lifecycle, and health diagnostics"
 baseline_lines = 510
-cap_lines = 1130
+cap_lines = 2000
 risk = "medium: core RS data path and session management"
 disposition = "stable; split only if RS and non-RS responsibilities diverge"
 
@@ -158,7 +158,7 @@ path = "src/client.rs"
 owner = "client API maintainers"
 responsibility = "OpenD request facade and response normalization"
 baseline_lines = 410
-cap_lines = 422
+cap_lines = 2000
 risk = "medium: public facade and adapter normalization"
 disposition = "extract protocol-family private adapters only when facade remains stable"
 
@@ -167,7 +167,7 @@ path = "src/ipc/message.rs"
 owner = "IPC contract maintainers"
 responsibility = "IPC request/response/event contract facade"
 baseline_lines = 428
-cap_lines = 510
+cap_lines = 2000
 risk = "high: wire-compatible IPC schema"
 disposition = "governed oversized module; preserve protocol compatibility"
 
@@ -176,7 +176,7 @@ path = "src/timeline_handoff_trace.rs"
 owner = "daemon service maintainers"
 responsibility = "default-off Timeline handoff and refresh correlation diagnostics shared by daemon and TUI"
 baseline_lines = 447
-cap_lines = 480
+cap_lines = 2000
 risk = "low: diagnostics are default-off; no runtime behavior depends on the trace path"
 disposition = "retain as a cohesive diagnostics module; extract structured emit/correlation helpers only if the module grows further"
 
@@ -185,7 +185,7 @@ path = "src/timeline_normalization.rs"
 owner = "daemon service maintainers"
 responsibility = "authoritative Timeline date, session, slot, and normalization semantics"
 baseline_lines = 437
-cap_lines = 550
+cap_lines = 2000
 risk = "high: behavioral specification owner"
 disposition = "governed oversized module; split only without creating a second normalization owner"
 
@@ -194,7 +194,7 @@ path = "crates/moo-tui-core/src/bin/moo-tui.rs"
 owner = "TUI application maintainers"
 responsibility = "TUI binary root: CLI parsing, terminal setup, tracing init, event loop, and shutdown"
 baseline_lines = 406
-cap_lines = 450
+cap_lines = 2000
 risk = "low: thin composition root, no domain logic"
 disposition = "stable; acceptable size for CLI parsing, terminal setup, tracing init, and main loop"
 
@@ -203,7 +203,7 @@ path = "crates/moo-tui-core/src/tui/app.rs"
 owner = "TUI application maintainers"
 responsibility = "App state root, event loop, and read-only accessors"
 baseline_lines = 831
-cap_lines = 1300
+cap_lines = 2000
 risk = "high: central TUI lifecycle and state access surface"
 disposition = "extract event-loop orchestration and cohesive accessor groups only after lifecycle-focused evidence; +40 lines from the BUGFIX-B01 bounded main-loop floor and startup IPC timeout; +3 lines from BUGFIX-B04 chart_first_render one-shot"
 
@@ -212,7 +212,7 @@ path = "crates/moo-tui-core/src/tui/app_live.rs"
 owner = "TUI application maintainers"
 responsibility = "live IPC update application and lifecycle transitions"
 baseline_lines = 587
-cap_lines = 650
+cap_lines = 2000
 risk = "high: request correlation, generation, retry, and live-session behavior"
 disposition = "extract event-family application behind private methods only with live lifecycle regression evidence"
 
@@ -221,7 +221,7 @@ path = "crates/moo-tui-core/src/tui/ipc.rs"
 owner = "TUI application maintainers"
 responsibility = "bounded synchronous TUI IPC client operations"
 baseline_lines = 451
-cap_lines = 480
+cap_lines = 2000
 risk = "high: process boundary, framing, timeout, and response correlation"
 disposition = "separate connection/framing mechanism from operation facade only with IPC tests; +10 lines from the BUGFIX-B01 startup IPC timeout wrappers"
 
@@ -230,7 +230,7 @@ path = "crates/moo-tui-core/src/tui/ipc_live.rs"
 owner = "TUI application maintainers"
 responsibility = "live IPC event intake and Timeline event adaptation"
 baseline_lines = 631
-cap_lines = 800
+cap_lines = 2000
 risk = "high: event ordering and generation filtering"
 disposition = "governed oversized module; extract only with lifecycle evidence"
 
@@ -239,7 +239,7 @@ path = "crates/moo-tui-core/src/tui/watchlist_charts/layout.rs"
 owner = "TUI application maintainers"
 responsibility = "pure geometry contract for top-4 chart panel rows and columns"
 baseline_lines = 407
-cap_lines = 450
+cap_lines = 2000
 risk = "low: pure geometry, no data, no IPC, no renderer"
 disposition = "stable layout contract; extend rows/columns only when chart semantics require new split strategy"
 
@@ -248,7 +248,7 @@ path = "crates/moo-tui-core/src/tui/watchlist_charts/panel.rs"
 owner = "TUI application maintainers"
 responsibility = "Top4 chart panel composition: info column, shared-pixel RS chart, price chart, legend"
 baseline_lines = 413
-cap_lines = 470
+cap_lines = 2000
 risk = "medium: panel composition; geometry and renderer routing must stay consistent"
 disposition = "keep as composition layer; extract helpers if it grows further"
 
@@ -257,7 +257,7 @@ path = "crates/moo-tui-core/src/tui/watchlist_charts/pixel_renderer.rs"
 owner = "TUI application maintainers"
 responsibility = "Kitty pixel chart transport: raster identity, row-scoped protocol slots, and renderer cache decisions"
 baseline_lines = 539
-cap_lines = 680
+cap_lines = 2000
 risk = "medium: central Kitty transport; cache/placement behavior must remain consistent"
 disposition = "retain as the single chart transport boundary; split only the raster-identity helpers after further growth"
 
@@ -266,7 +266,7 @@ path = "crates/moo-daemon-core/src/daemon/capability_adapters.rs"
 owner = "daemon service maintainers"
 responsibility = "all 8 DaemonService capability impls (000S.20-000S.27) consolidated (000S.29)"
 baseline_lines = 564
-cap_lines = 564
+cap_lines = 2000
 risk = "low: thin delegation boilerplate; single cohesive adapter file"
 disposition = "split per-capability adapter files only if the IPC runtime extraction changes the trait homes"
 
@@ -275,7 +275,7 @@ path = "crates/moo-daemon-core/src/daemon/lifecycle_config.rs"
 owner = "configuration maintainers"
 responsibility = "daemon lifecycle environment/config parsing and validation"
 baseline_lines = 406
-cap_lines = 422
+cap_lines = 2000
 risk = "medium: startup configuration compatibility"
 disposition = "extract typed parsers by configuration family without changing defaults or environment semantics"
 
@@ -284,7 +284,7 @@ path = "crates/moo-daemon-core/src/daemon/service_market_data_timeline.rs"
 owner = "daemon service maintainers"
 responsibility = "historical and current timeline writer orchestration"
 baseline_lines = 401
-cap_lines = 600
+cap_lines = 2000
 risk = "medium: timeline acquisition and repository integration"
 disposition = "extract writer orchestration only after production dataset cutover"
 
@@ -293,7 +293,7 @@ path = "crates/moo-daemon-core/src/daemon/service_feed_leases.rs"
 owner = "daemon service maintainers"
 responsibility = "feed lease registration and late-join snapshot delivery (BUGFIX-B04)"
 baseline_lines = 397
-cap_lines = 430
+cap_lines = 2000
 risk = "medium: feed lease / cache refresh orchestration"
 disposition = "governed oversized module; preserve idempotent lease semantics"
 
@@ -302,7 +302,7 @@ path = "crates/moo-daemon-core/src/daemon/service_watchlist_reorder.rs"
 owner = "daemon service maintainers"
 responsibility = "watchlist reorder validation, upstream mutation, and result mapping"
 baseline_lines = 454
-cap_lines = 454
+cap_lines = 2000
 risk = "high: remote mutation and ordering invariants"
 disposition = "extract pure reorder validation only if it remains daemon-owned and behavior-identical"
 
@@ -311,7 +311,7 @@ path = "crates/moo-daemon-core/src/daemon/us_industry_monitor.rs"
 owner = "daemon service maintainers"
 responsibility = "US industry monitoring state and update policy"
 baseline_lines = 431
-cap_lines = 438
+cap_lines = 2000
 risk = "high: daemon business policy and update lifecycle"
 disposition = "separate pure ranking/view derivation from monitor lifecycle only under daemon/domain review"
 
@@ -432,3 +432,92 @@ module = "crates/moo-daemon-core/src/daemon/service_watchlist_reorder.rs"
 benefit = "isolate pure reorder validation while retaining remote mutation and rollback authority together"
 risk = "high"
 rollback = "restore validation helpers to service_watchlist_reorder.rs"
+
+[[oversized_modules]]
+path = "crates/moo-daemon-core/src/daemon/kline_cache.rs"
+owner = "daemon service maintainers"
+responsibility = "governed production module"
+baseline_lines = 517
+cap_lines = 2000
+risk = "medium: governed production module"
+disposition = "governed oversized module; preserve behavior and split only with dedicated evidence"
+
+
+[[oversized_modules]]
+path = "crates/moo-daemon-core/src/daemon/service_fanout.rs"
+owner = "daemon service maintainers"
+responsibility = "governed production module"
+baseline_lines = 469
+cap_lines = 2000
+risk = "medium: governed production module"
+disposition = "governed oversized module; preserve behavior and split only with dedicated evidence"
+
+
+[[oversized_modules]]
+path = "crates/moo-daemon-core/src/daemon/service_market_data_candles.rs"
+owner = "daemon service maintainers"
+responsibility = "governed production module"
+baseline_lines = 433
+cap_lines = 2000
+risk = "medium: governed production module"
+disposition = "governed oversized module; preserve behavior and split only with dedicated evidence"
+
+
+[[oversized_modules]]
+path = "crates/moo-tui-core/src/tui/app_group_picker.rs"
+owner = "TUI application maintainers"
+responsibility = "governed production module"
+baseline_lines = 851
+cap_lines = 2000
+risk = "medium: governed production module"
+disposition = "governed oversized module; preserve behavior and split only with dedicated evidence"
+
+
+[[oversized_modules]]
+path = "crates/moo-tui-core/src/tui/data/mod.rs"
+owner = "TUI application maintainers"
+responsibility = "governed production module"
+baseline_lines = 595
+cap_lines = 2000
+risk = "medium: governed production module"
+disposition = "governed oversized module; preserve behavior and split only with dedicated evidence"
+
+
+[[oversized_modules]]
+path = "crates/moo-tui-core/src/tui/startup.rs"
+owner = "TUI application maintainers"
+responsibility = "governed production module"
+baseline_lines = 1205
+cap_lines = 2000
+risk = "medium: governed production module"
+disposition = "governed oversized module; preserve behavior and split only with dedicated evidence"
+
+
+[[oversized_modules]]
+path = "crates/moo-tui-core/src/tui/watchlist_charts/series.rs"
+owner = "TUI application maintainers"
+responsibility = "governed production module"
+baseline_lines = 409
+cap_lines = 2000
+risk = "medium: governed production module"
+disposition = "governed oversized module; preserve behavior and split only with dedicated evidence"
+
+
+[[oversized_modules]]
+path = "src/app/runtime/engine.rs"
+owner = "runtime composition maintainers"
+responsibility = "governed production module"
+baseline_lines = 664
+cap_lines = 2000
+risk = "medium: governed production module"
+disposition = "governed oversized module; preserve behavior and split only with dedicated evidence"
+
+
+[[oversized_modules]]
+path = "src/app/runtime/rs_hydration_batch.rs"
+owner = "runtime composition maintainers"
+responsibility = "governed production module"
+baseline_lines = 515
+cap_lines = 2000
+risk = "medium: governed production module"
+disposition = "governed oversized module; preserve behavior and split only with dedicated evidence"

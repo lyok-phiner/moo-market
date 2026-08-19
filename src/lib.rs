@@ -68,8 +68,7 @@ pub use moo_daemon_models::{
     StartupFeedFailureKind, StartupFeedStatus, TickerPolicyStats, TimelinePolicyStats,
 };
 pub use moo_domain::{
-    aggregate_snapshot, AggregatedCandle, BenchmarkId, CandleChartUniverse, CandleCompleteness,
-    CandleDataStatus, CandleIntervalMinutes, CandleResourceDiff, CanonicalCandle,
+    BenchmarkId, CandleChartUniverse, CandleDataStatus, CandleResourceDiff, CanonicalCandle,
     CanonicalCandleSnapshot, CanonicalCandleUpdate, CanonicalCompletedSeries, CanonicalFormingBar,
     CanonicalMinuteProvenance, CanonicalMinuteRevision, CanonicalMinuteSeriesMeta,
     CanonicalOhlcvBar, CanonicalProvenanceTrust, CanonicalSeriesKey, CanonicalSessionState,

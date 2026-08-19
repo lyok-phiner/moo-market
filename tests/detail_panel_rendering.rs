@@ -247,6 +247,7 @@ fn market_bar_time_label_renders() {
             symbol: us("AAPL"),
             period: KlinePeriod::Min1,
             items: vec![CandleView {
+                is_blank: false,
                 time: "2026-07-13 11:21:00".into(),
                 open: "150.0".into(),
                 high: "151.0".into(),
@@ -370,6 +371,7 @@ fn candle_data_present_in_detail() {
             symbol: us("AAPL"),
             period: KlinePeriod::Min1,
             items: vec![CandleView {
+                is_blank: false,
                 time: "2026-07-13 11:21:00".into(),
                 open: "150.0".into(),
                 high: "151.0".into(),
@@ -416,6 +418,7 @@ fn candle_data_present_in_detail() {
 fn candle_model_rebuild_refreshes_rendered_detail() {
     let items_before: Vec<CandleView> = (1..=20)
         .map(|i| CandleView {
+            is_blank: false,
             time: format!("2026-07-13 11:{:02}:00", i),
             open: "150.0".into(),
             high: "151.0".into(),
@@ -451,6 +454,7 @@ fn candle_model_rebuild_refreshes_rendered_detail() {
     };
     let items_after: Vec<CandleView> = (1..=21)
         .map(|i| CandleView {
+            is_blank: false,
             time: format!("2026-07-13 11:{:02}:00", i),
             open: "151.0".into(),
             high: "152.0".into(),

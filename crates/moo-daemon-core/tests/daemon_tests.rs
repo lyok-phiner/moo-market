@@ -166,6 +166,7 @@ fn quote_for_with_timestamp(
 
 fn candle(time: &str, close: &str) -> CandleView {
     CandleView {
+        is_blank: false,
         time: time.to_string(),
         open: close.to_string(),
         high: close.to_string(),
@@ -5277,6 +5278,7 @@ async fn kline_push_updates_cache_and_broadcasts_event() {
         security: us_aapl(),
         period: KlinePeriod::Min1,
         candles: vec![moo::CandleView {
+            is_blank: false,
             time: today_candle_time("10:00:00"),
             open: "100.500000".into(),
             high: "101.250000".into(),
@@ -5323,6 +5325,7 @@ async fn kline_push_no_lease_no_event() {
         security: us_aapl(),
         period: KlinePeriod::Min1,
         candles: vec![moo::CandleView {
+            is_blank: false,
             time: today_candle_time("09:30:00"),
             open: "100.000000".into(),
             high: "101.000000".into(),
@@ -5431,6 +5434,7 @@ async fn kline_push_e2e_session_receives_event() {
         security: us_aapl(),
         period: KlinePeriod::Min1,
         candles: vec![moo::CandleView {
+            is_blank: false,
             time: "2026-06-22".into(),
             open: "100.000000".into(),
             high: "101.000000".into(),
@@ -5471,6 +5475,7 @@ async fn candles_view_cache_hit_does_not_fetch() {
         security: us_aapl(),
         period: KlinePeriod::Min3,
         candles: vec![moo::CandleView {
+            is_blank: false,
             time: today_candle_time("09:33:00"),
             open: "150.00".into(),
             high: "151.00".into(),

@@ -6,6 +6,7 @@ pub fn security() -> Security {
 
 pub fn candle(timestamp: &str, close: &str, volume: i64) -> CandleView {
     CandleView {
+        is_blank: false,
         time: timestamp.into(),
         open: close.into(),
         high: close.into(),

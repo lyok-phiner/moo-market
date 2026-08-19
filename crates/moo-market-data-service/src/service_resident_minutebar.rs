@@ -129,6 +129,7 @@ mod tests {
 
     fn candle(time: &str, close: &str) -> moo_domain::CandleView {
         moo_domain::CandleView {
+            is_blank: false,
             time: time.into(),
             open: "100".into(),
             high: "101".into(),

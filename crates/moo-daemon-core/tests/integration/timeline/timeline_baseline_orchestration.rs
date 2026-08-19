@@ -21,6 +21,7 @@ impl TimelineClock for FixedClock {
 
 fn bar(date: NaiveDate, close: &str) -> CandleView {
     CandleView {
+        is_blank: false,
         time: format!("{date} 09:30:00"),
         open: close.into(),
         high: close.into(),

@@ -226,6 +226,7 @@ fn us_aapl() -> Security {
 
 fn candle(time: &str) -> CandleView {
     CandleView {
+        is_blank: false,
         time: time.into(),
         open: "100.000000".into(),
         high: "101.000000".into(),

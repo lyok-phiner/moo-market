@@ -1,7 +1,4 @@
-use crate::{
-    aggregate_session, AggregatedCandle, CandleIntervalMinutes, CanonicalCandle, DomainError,
-    Security,
-};
+use crate::{CanonicalCandle, Security};
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum CandleDataStatus {
@@ -94,71 +91,12 @@ impl CandleChartUniverse {
     }
 }
 
-pub fn aggregate_snapshot(
-    snapshot: &CanonicalCandleSnapshot,
-    interval: CandleIntervalMinutes,
-) -> Result<Vec<AggregatedCandle>, DomainError> {
-    aggregate_session(&snapshot.candles, interval)
-}
-
-/// Development comparison report for validating local aggregation against a
-/// vendor/native interval oracle. This is not a production source-selection
-/// mechanism.
-#[derive(Debug, Clone, PartialEq)]
-pub struct CandleOracleDiff {
-    pub bucket: u16,
-    pub local: Option<AggregatedCandle>,
-    pub native: Option<AggregatedCandle>,
-    pub matches: bool,
-}
-
-pub fn compare_aggregated_candles(
-    local: &[AggregatedCandle],
-    native: &[AggregatedCandle],
-    tolerance: f64,
-) -> Vec<CandleOracleDiff> {
-    let max = local.len().max(native.len());
-    (0..max)
-        .map(|index| {
-            let left = local.get(index).cloned();
-            let right = native.get(index).cloned();
-            let matches = match (&left, &right) {
-                (Some(a), Some(b)) => {
-                    a.bucket == b.bucket
-                        && (a.open - b.open).abs() <= tolerance
-                        && (a.high - b.high).abs() <= tolerance
-                        && (a.low - b.low).abs() <= tolerance
-                        && (a.close - b.close).abs() <= tolerance
-                }
-                (None, None) => true,
-                _ => false,
-            };
-            CandleOracleDiff {
-                bucket: left
-                    .as_ref()
-                    .or(right.as_ref())
-                    .map(|candle| candle.bucket)
-                    .unwrap_or(index as u16),
-                local: left,
-                native: right,
-                matches,
-            }
-        })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn security(code: &str) -> Security {
         Security::new(crate::Market::Us, code)
-    }
-
-    #[test]
-    fn native_oracle_comparison_reports_exact_and_mismatched_buckets() {
-        let empty: Vec<AggregatedCandle> = Vec::new();
-        assert!(compare_aggregated_candles(&empty, &empty, 1e-9).is_empty());
     }
 
     #[test]

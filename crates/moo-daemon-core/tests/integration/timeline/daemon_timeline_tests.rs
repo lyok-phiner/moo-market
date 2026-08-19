@@ -158,6 +158,7 @@ fn quote_for_with_timestamp(
 
 fn candle(time: &str, close: &str) -> CandleView {
     CandleView {
+        is_blank: false,
         time: time.to_string(),
         open: close.to_string(),
         high: close.to_string(),

@@ -182,6 +182,7 @@ fn up(app: &mut App, code: &str, price: &str, time: &str) {
 fn entry_with_candles(code: &str, candle_count: u32) -> MarketDataViewEntry {
     let items: Vec<CandleView> = (1..=candle_count)
         .map(|i| CandleView {
+            is_blank: false,
             time: format!("2026-07-13 11:{:02}:00", i),
             open: "150.0".into(),
             high: "151.0".into(),
@@ -225,6 +226,7 @@ fn entry_with_many_candles(code: &str, candle_views: u32) -> MarketDataViewEntry
     for i in 0..candle_views {
         let items: Vec<CandleView> = (1..=3)
             .map(|j| CandleView {
+                is_blank: false,
                 time: format!("2026-07-13 11:{:02}:00", i * 3 + j),
                 open: "150.0".into(),
                 high: "151.0".into(),

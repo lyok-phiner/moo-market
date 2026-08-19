@@ -116,6 +116,7 @@ fn candle_latest_time_equals_exact_raw_time_key() {
         symbol: security.clone(),
         period: KlinePeriod::Min1,
         items: vec![CandleView {
+            is_blank: false,
             time: "2026-07-13 11:21:00".into(),
             open: "150.0".into(),
             high: "151.0".into(),

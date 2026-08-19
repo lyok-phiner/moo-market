@@ -43,6 +43,7 @@ fn candle_time(hhmmss: &str) -> String {
 fn bars(_security: &Security) -> Vec<CandleView> {
     vec![
         CandleView {
+            is_blank: false,
             time: candle_time("09:31:00"),
             open: "100.0".into(),
             high: "101.0".into(),
@@ -52,6 +53,7 @@ fn bars(_security: &Security) -> Vec<CandleView> {
             turnover: None,
         },
         CandleView {
+            is_blank: false,
             time: candle_time("09:32:00"),
             open: "100.5".into(),
             high: "102.0".into(),
@@ -61,6 +63,7 @@ fn bars(_security: &Security) -> Vec<CandleView> {
             turnover: None,
         },
         CandleView {
+            is_blank: false,
             time: candle_time("09:33:00"),
             open: "101.5".into(),
             high: "103.0".into(),
