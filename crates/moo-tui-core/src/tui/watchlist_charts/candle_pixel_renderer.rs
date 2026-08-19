@@ -35,6 +35,7 @@ struct Slot {
 pub(crate) struct CandleKittyPixelRenderer {
     picker: Picker,
     slots: HashMap<usize, Slot>,
+    pub(crate) last_rendered_key: Option<(u64, u64)>,
 }
 
 impl CandleKittyPixelRenderer {
@@ -42,6 +43,7 @@ impl CandleKittyPixelRenderer {
         (picker.protocol_type() == ProtocolType::Kitty).then_some(Self {
             picker,
             slots: HashMap::new(),
+            last_rendered_key: None,
         })
     }
 
@@ -84,6 +86,7 @@ impl CandleKittyPixelRenderer {
             let image = draw_candles(width, height, &candles, theme);
             slot.protocol = Some(self.picker.new_resize_protocol(image));
             slot.key = Some(key);
+            self.last_rendered_key = Some((state.generation, state.revision));
         }
         if let Some(protocol) = slot.protocol.as_mut() {
             frame.render_stateful_widget(

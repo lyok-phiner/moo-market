@@ -356,9 +356,6 @@ impl FanoutState for Inner {
                 1000,
             );
             let _ = self.event_broadcast.send(IpcEvent::CandlesViewUpdated(cv));
-            // Canonical snapshots remain an additive transport alongside the
-            // legacy CandlesView contract; chart-generation wiring is owned by
-            // the future Top-4 resource coordinator.
             if let Some(parsed) = result
                 .candles
                 .first()

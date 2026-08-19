@@ -1,4 +1,5 @@
 use crate::daemon::view::{candles_view, order_book_view, ticker_view};
+use chrono::Datelike;
 use moo::{
     api::{
         CandlesView, GetCandlesResult, GetTickerResult, KlinePeriod, OrderBookSnapshot,
@@ -57,6 +58,9 @@ impl DaemonService {
                     );
                 }
                 inner.market_data.mirror_k1m(&get_candles_result);
+                drop(inner);
+                self.publish_canonical_candle_snapshot(&get_candles_result)
+                    .await;
             }
             Err(err) => {
                 tracing::warn!(
@@ -67,6 +71,56 @@ impl DaemonService {
                 );
             }
         }
+    }
+
+    pub(crate) async fn publish_canonical_candle_snapshot(&self, result: &GetCandlesResult) {
+        if result.period != KlinePeriod::Min1 || result.candles.is_empty() {
+            return;
+        }
+        let Some(parsed) = result
+            .candles
+            .iter()
+            .find_map(|candle| moo::timeline_normalization::parse_timestamp(&candle.time).ok())
+        else {
+            return;
+        };
+        let session = moo_domain::SessionId::new(moo_domain::MarketDate::new(
+            parsed.exchange_date.year(),
+            parsed.exchange_date.month() as u8,
+            parsed.exchange_date.day() as u8,
+        ));
+        let inner = self.inner.lock().await;
+        if !inner.feed_leases.has_active_lease(
+            &result.security,
+            &moo::MarketDataFeed::Kline {
+                period: KlinePeriod::Min1,
+            },
+        ) {
+            return;
+        }
+        let Some(snapshot) = inner.kline_cache.canonical_transport_snapshot(
+            &result.security,
+            session,
+            inner.candle_universe.generation,
+            inner.candle_revision,
+        ) else {
+            tracing::warn!(
+                symbol = %moo::api::helpers::format_symbol(&result.security),
+                "canonical candle history populated no transport snapshot"
+            );
+            return;
+        };
+        tracing::info!(
+            target = "candle_lifecycle",
+            symbol = %moo::api::helpers::format_symbol(&result.security),
+            generation = snapshot.generation,
+            revision = snapshot.revision,
+            candle_count = snapshot.candles.len(),
+            "CANONICAL_CANDLE_HISTORY_SNAPSHOT_PUBLISHED"
+        );
+        let _ = inner
+            .event_broadcast
+            .send(moo::IpcEvent::CanonicalCandleSnapshot(snapshot));
     }
 
     #[doc(hidden)]
@@ -90,6 +144,8 @@ impl DaemonService {
             );
         }
         inner.market_data.mirror_k1m(&result);
+        drop(inner);
+        self.publish_canonical_candle_snapshot(&result).await;
     }
 
     #[doc(hidden)]
