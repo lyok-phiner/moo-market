@@ -219,6 +219,28 @@ impl TuiIpcClient {
             })
         })
     }
+    pub(crate) fn ensure_candle_resource(
+        &self,
+        request: &crate::tui::candle_resources::CandleResourceRequest,
+        index: usize,
+    ) -> Result<(), String> {
+        let socket_path = self.socket_path.clone();
+        let codec = self.codec;
+        let symbol = request.symbol.clone();
+        with_ipc_runtime(|rt| {
+            rt.block_on(async move {
+                moo::client::send_recv(
+                    &socket_path,
+                    &codec,
+                    crate::tui::ipc_live::build_ensure_candle_request(symbol, index),
+                )
+                .await
+                .map(|_| ())
+                .map_err(|error| error.to_string())
+            })
+        })
+    }
+
     pub fn start_live_quote_updates(
         &self,
         session_generation: u64,

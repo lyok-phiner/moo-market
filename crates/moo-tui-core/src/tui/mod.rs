@@ -1,4 +1,5 @@
 pub mod app;
+mod candle_resources;
 mod components;
 pub mod core_symbols;
 pub mod curve_widget;

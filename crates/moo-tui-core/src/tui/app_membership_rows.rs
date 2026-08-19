@@ -16,6 +16,17 @@ impl App {
         let chart_symbols = symbols.iter().take(4).cloned().collect::<Vec<_>>();
         let chart_diff = self.candle_universe.transition(chart_symbols);
         let candle_resources_added = !chart_diff.added.is_empty();
+        if candle_resources_added {
+            let requests = crate::tui::candle_resources::reconcile_added(
+                &chart_diff.added,
+                self.candle_universe.generation,
+                self.live_updates.is_some(),
+            );
+            let _ = crate::tui::candle_resources::dispatch_added(
+                requests,
+                self.client.socket_path().to_string(),
+            );
+        }
         tracing::info!(
             target = "candle_lifecycle",
             generation = self.candle_universe.generation,
@@ -110,15 +121,10 @@ impl App {
             self.clamp_selection_to_rows();
         }
         // Restart only when membership actually introduced or removed symbols.
-        if new_quote_missing_count > 0
-            || removed_count > 0
-            || (candle_resources_added && self.live_updates.is_none())
-        {
-            // The initial live handshake may have completed while the
-            // authoritative candle universe was still empty. Re-run the
-            // existing idempotent handshake when Top-4 adds resources and no
-            // live session is active yet. An active session already owns the
-            // current resources; unchanged membership must not restart it.
+        if new_quote_missing_count > 0 || removed_count > 0 {
+            // Quote/membership changes still use the existing full-session
+            // restart path. Candle-only additions are reconciled directly
+            // above, without restarting an active live session.
             self.restart_live_updates_for_current_model();
         }
     }
