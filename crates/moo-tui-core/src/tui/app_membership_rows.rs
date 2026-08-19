@@ -15,8 +15,6 @@ impl App {
         let symbols = snapshot.ordered_symbols.clone();
         let chart_symbols = symbols.iter().take(4).cloned().collect::<Vec<_>>();
         let chart_diff = self.candle_universe.transition(chart_symbols);
-        let candle_resources_changed =
-            !chart_diff.added.is_empty() || !chart_diff.removed.is_empty();
         // Candle feeds are owned by the persistent live-session connection.
         // Do not open a short-lived EnsureSymbolFeeds connection here: its
         // session owner is released on disconnect, which immediately drops
@@ -122,7 +120,7 @@ impl App {
             self.clamp_selection_to_rows();
         }
         // Restart only when membership actually introduced or removed symbols.
-        if new_quote_missing_count > 0 || removed_count > 0 || candle_resources_changed {
+        if new_quote_missing_count > 0 || removed_count > 0 {
             // Quote/membership changes still use the existing full-session
             // restart path. Candle-only additions are reconciled directly
             // above, without restarting an active live session.
