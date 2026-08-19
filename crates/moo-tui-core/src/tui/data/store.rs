@@ -199,6 +199,7 @@ impl TuiStore {
         {
             return false;
         }
+        let update_minute = update.candle.as_ref().map(|c| c.minute.value());
         if let Some(candle) = update.candle {
             let minute = candle.minute.value();
             state.candles.insert(minute, candle);
@@ -208,6 +209,11 @@ impl TuiStore {
             state.blank_minutes.insert(minute, ());
         }
         state.revision = update.revision;
+        if std::env::var("MOO_TRACE_CANDLES")
+            .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+        {
+            tracing::info!(target = "candle.runtime", stage = "store_update", accepted = true, symbol = %moo::api::helpers::format_symbol(&update.symbol), revision = update.revision, time_key = ?update_minute, "candle.runtime.store_update");
+        }
         true
     }
 

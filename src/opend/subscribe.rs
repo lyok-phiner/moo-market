@@ -268,6 +268,7 @@ fn kl_type_to_kline_period(kl_type: i32) -> Result<KlinePeriod, MooError> {
     use proto::qot_common::KlType;
     match kl_type {
         x if x == KlType::KlType1min as i32 => Ok(KlinePeriod::Min1),
+        x if x == KlType::KlType3min as i32 => Ok(KlinePeriod::Min3),
         x if x == KlType::KlType5min as i32 => Ok(KlinePeriod::Min5),
         x if x == KlType::KlType15min as i32 => Ok(KlinePeriod::Min15),
         x if x == KlType::KlType30min as i32 => Ok(KlinePeriod::Min30),
@@ -316,6 +317,21 @@ pub fn decode_kline_push(
         update_time: s2c.name.filter(|n| !n.is_empty()),
         freshness: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::kl_type_to_kline_period;
+    use crate::proto::qot_common::KlType;
+    use crate::KlinePeriod;
+
+    #[test]
+    fn native_min3_updatekl_mapping_is_preserved() {
+        assert_eq!(
+            kl_type_to_kline_period(KlType::KlType3min as i32).unwrap(),
+            KlinePeriod::Min3
+        );
+    }
 }
 
 // ---- Timeline/RT push decoder (Phase 063) ----

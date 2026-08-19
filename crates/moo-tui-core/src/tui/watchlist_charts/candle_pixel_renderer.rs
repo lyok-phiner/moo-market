@@ -159,6 +159,18 @@ impl CandleKittyPixelRenderer {
             slot.protocol = Some(self.picker.new_resize_protocol(image));
             slot.key = Some(key);
             self.last_rendered_key = Some((state.generation, state.revision));
+            if std::env::var("MOO_TRACE_CANDLES")
+                .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+            {
+                tracing::info!(
+                    target = "candle.runtime",
+                    stage = "renderer_key_changed",
+                    symbol,
+                    generation = state.generation,
+                    revision = state.revision,
+                    "candle.runtime.renderer_key"
+                );
+            }
             candle_trace(
                 "raster",
                 symbol,

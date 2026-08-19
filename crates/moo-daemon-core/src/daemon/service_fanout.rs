@@ -324,6 +324,7 @@ impl FanoutState for Inner {
         self.market_data.mirror_k1m(&result);
 
         let mut blank_minutes = Vec::new();
+        let is_chart_min3 = result.period == KlinePeriod::Min3;
         if matches!(result.period, KlinePeriod::Min1 | KlinePeriod::Min3) {
             self.kline_cache.ingest_canonical_result_with_blanks(
                 &result,
@@ -331,6 +332,11 @@ impl FanoutState for Inner {
                 &mut blank_minutes,
             );
             self.candle_revision = self.candle_revision.saturating_add(1);
+            if std::env::var("MOO_TRACE_CANDLES")
+                .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+            {
+                tracing::info!(target = "candle.runtime", stage = "updatekl_route", symbol = %moo::api::helpers::format_symbol(&result.security), period = ?result.period, accepted = true, time_key = ?result.candles.first().map(|c| c.time.as_str()), revision = self.candle_revision, "candle.runtime.updatekl_route");
+            }
             for candle in &result.candles {
                 if let Some(normalized) = crate::daemon::kline_cache::normalize_candle(
                     &result.security,
@@ -382,6 +388,12 @@ impl FanoutState for Inner {
                     let _ = self
                         .event_broadcast
                         .send(IpcEvent::CanonicalCandleSnapshot(snapshot));
+                    if is_chart_min3
+                        && std::env::var("MOO_TRACE_CANDLES")
+                            .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+                    {
+                        tracing::info!(target = "candle.runtime", stage = "realtime_publication", symbol = %moo::api::helpers::format_symbol(&key.0), period = ?key.1, revision = self.candle_revision, "candle.runtime.realtime_publication");
+                    }
                 }
             }
         }
