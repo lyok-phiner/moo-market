@@ -49,16 +49,43 @@ DAEMON_PID=$!
 for _ in $(seq 1 80); do [[ -S "$SOCKET" ]] && break; sleep 0.25; done
 [[ -S "$SOCKET" ]] || { echo "daemon did not become ready; see $DAEMON_LOG" >&2; exit 1; }
 
-MOO_IPC_SOCKET_PATH="$SOCKET" MOO_VERIFY_CANDLES=1 MOO_TRACE_CANDLES=1 MOO_TRACE_LIVE=1 RUST_LOG=info \
-cargo run -p moo-tui-core --bin moo-tui -- --socket "$SOCKET" --group "$GROUP" >"$TUI_LOG" 2>&1 &
+# Allocate a real pseudo-terminal so the interactive TUI performs normal
+# startup/rendering while remaining fully unattended.
+export TERM="${TERM:-xterm-256color}"
+export MOO_IPC_SOCKET_PATH="$SOCKET" MOO_VERIFY_CANDLES=1 MOO_TRACE_CANDLES=1 MOO_TRACE_LIVE=1 RUST_LOG=info
+script -qefc "cargo run -p moo-tui-core --bin moo-tui -- --socket '$SOCKET' --group '$GROUP'" "$TUI_LOG" &
 TUI_PID=$!
+READY_DEADLINE=$((SECONDS + 120))
+while (( SECONDS < READY_DEADLINE )); do
+  if grep -q 'candle.verify.source\|MOOMOO_SOURCE' "$DAEMON_LOG" 2>/dev/null \
+    && grep -q 'candle.verify.app\|APP_NATIVE_STATE' "$DAEMON_LOG" 2>/dev/null \
+    && grep -q 'candle.verify.tui\|TUI_STATE' "$TUI_LOG" 2>/dev/null; then break; fi
+  if ! kill -0 "$TUI_PID" 2>/dev/null; then break; fi
+  if ! kill -0 "$TUI_PID" 2>/dev/null; then break; fi
+  sleep 1
+done
+if ! kill -0 "$TUI_PID" 2>/dev/null; then
+  echo "CAPTURE INCOMPLETE — STARTUP READINESS FAILED" > "$SUMMARY"
+  echo "TUI exited before verification readiness; inspect $TUI_LOG" >> "$SUMMARY"
+  exit 1
+fi
 END=$((SECONDS + DURATION))
 while (( SECONDS < END )); do kill -0 "$TUI_PID" 2>/dev/null || break; sleep 1; done
 kill -TERM "$TUI_PID" 2>/dev/null || true
 wait "$TUI_PID" 2>/dev/null || true
 printf 'end=%s\ndaemon_pid=%s\ntui_pid=%s\n' "$(date -Is)" "$DAEMON_PID" "$TUI_PID" >> "$META"
 
-cat "$DAEMON_LOG" "$DAEMON_LOG_REAL" "$TUI_LOG" 2>/dev/null | grep -E 'candle\.verify|candle\.runtime|live\.runtime' > "$FILTERED" || true
-python3 "$ROOT/scripts/verify-live-candles.py" "$DAEMON_LOG_REAL" "$TUI_LOG" "$SYMBOL" > "$SUMMARY" 2>&1 || true
+cat "$DAEMON_LOG" "$DAEMON_LOG_REAL" "$TUI_LOG" 2>/dev/null | grep -E 'candle\.verify|candle\.runtime|live\.runtime|WATCHLIST_SOURCE_STAGE' > "$FILTERED" || true
+python3 "$ROOT/scripts/verify-live-candles.py" "$DAEMON_LOG" "$TUI_LOG" "$SYMBOL" > "$ARTIFACT/candle.matches.tsv" 2>&1 || true
+if [[ ! -s "$ARTIFACT/candle.matches.tsv" ]]; then
+  echo "CAPTURE INVALID — SOURCE RECORDS MISSING" > "$SUMMARY"
+elif grep -q '^MISMATCH' "$ARTIFACT/candle.matches.tsv"; then
+  echo "LIVE MISMATCH — NOT ACCEPTED" > "$SUMMARY"
+elif grep -q '^MATCH' "$ARTIFACT/candle.matches.tsv"; then
+  echo "LIVE VERIFIED PASS" > "$SUMMARY"
+else
+  echo "CAPTURE INVALID — SOURCE RECORDS MISSING" > "$SUMMARY"
+fi
+cat "$ARTIFACT/candle.matches.tsv" >> "$SUMMARY"
 printf 'artifact=%s\n' "$ARTIFACT"
 cat "$SUMMARY"

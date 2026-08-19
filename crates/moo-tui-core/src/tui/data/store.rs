@@ -178,6 +178,16 @@ impl TuiStore {
         {
             tracing::info!(target: "candle.runtime", event = "store_snapshot", accepted, symbol = %moo::api::helpers::format_symbol(&incoming_symbol), chart_generation = incoming_generation, revision = incoming_revision, candle_count = incoming_count, active_generation = self.candle_generation, "candle.runtime.store_decision");
         }
+        if accepted
+            && std::env::var("MOO_VERIFY_CANDLES")
+                .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+        {
+            if let Some(state) = self.candles.get(&incoming_symbol) {
+                for candle in state.candles.values() {
+                    tracing::info!(target = "candle.verify", record = "TUI_STATE", symbol = %moo::api::helpers::format_symbol(&incoming_symbol), session_date = %state.session, native_time_key = ?candle.minute.value(), slot = candle.minute.value() / 3, open = candle.open, high = candle.high, low = candle.low, close = candle.close, volume = candle.volume, turnover = ?candle.turnover, generation = state.generation, revision = state.revision, "candle.verify.tui");
+                }
+            }
+        }
         if std::env::var("MOO_TRACE_CANDLES")
             .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
         {

@@ -19,6 +19,7 @@ impl App {
         // Do not open a short-lived EnsureSymbolFeeds connection here: its
         // session owner is released on disconnect, which immediately drops
         // the Min3 lease and can race the quote/RS session handshake.
+        let candle_resources_added = !chart_diff.added.is_empty();
         tracing::info!(
             target = "live.runtime",
             stage = "candle_plan_changed",
@@ -120,7 +121,7 @@ impl App {
             self.clamp_selection_to_rows();
         }
         // Restart only when membership actually introduced or removed symbols.
-        if new_quote_missing_count > 0 || removed_count > 0 {
+        if new_quote_missing_count > 0 || removed_count > 0 || candle_resources_added {
             // Quote/membership changes still use the existing full-session
             // restart path. Candle-only additions are reconciled directly
             // above, without restarting an active live session.
