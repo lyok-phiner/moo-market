@@ -82,10 +82,21 @@ pub fn candle_to_canonical_candle(
         return Err(HydrationReject::CrossSession);
     }
     let spec = TimelineSessionSpec::for_date(candle_date);
+    // Moomoo K-line labels are closing-minute timestamps: the first RTH
+    // candle is labelled 09:31 and represents the 09:30 start-minute slot.
+    // Normalize the vendor label to the product's start-minute grid before
+    // applying the shared session mapper.
+    let normalized_timestamp = if candle_time >= chrono::NaiveTime::from_hms_opt(9, 31, 0).unwrap()
+        && candle_time <= chrono::NaiveTime::from_hms_opt(16, 0, 0).unwrap()
+    {
+        candle_ts - chrono::Duration::minutes(1)
+    } else {
+        candle_ts
+    };
     let parsed_for_slot = crate::timeline_normalization::ParsedTimelineTimestamp {
-        exchange_datetime: candle_ts,
-        exchange_date: candle_date,
-        exchange_time: candle_time,
+        exchange_datetime: normalized_timestamp,
+        exchange_date: normalized_timestamp.date_naive(),
+        exchange_time: normalized_timestamp.time(),
     };
     let slot = map_slot(&parsed_for_slot, &spec).map_err(|_| HydrationReject::OutsideSession)?;
     let open = candle
@@ -241,6 +252,14 @@ mod tests {
             volume: 100,
             turnover: None,
         }
+    }
+
+    #[test]
+    fn vendor_closing_minute_label_maps_first_rth_candle_to_minute_zero() {
+        let sec = crate::Security::new(crate::Market::Us, "AAPL");
+        let c = candle("2024-01-02 09:31:00", "100.0", "101.0", "99.0", "100.5");
+        let canonical = candle_to_canonical_candle(&sec, &c, session()).unwrap();
+        assert_eq!(canonical.minute.value(), 0);
     }
 
     #[test]

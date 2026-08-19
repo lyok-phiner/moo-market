@@ -385,16 +385,16 @@ mod tests {
             security: security.clone(),
             period: KlinePeriod::Min1,
             candles: vec![
-                canonical_view("2024-01-02 09:30:00", 100.0),
-                canonical_view("2024-01-02 09:31:00", 101.0),
-                canonical_view("2024-01-02 09:32:00", 102.0),
+                canonical_view("2024-01-02 09:31:00", 100.0),
+                canonical_view("2024-01-02 09:32:00", 101.0),
+                canonical_view("2024-01-02 09:33:00", 102.0),
             ],
             update_time: None,
             freshness: None,
         };
         cache.ingest_canonical_result(&historical, CanonicalCandleSource::Historical);
         let realtime = moo::GetCandlesResult {
-            candles: vec![canonical_view("2024-01-02 09:32:00", 105.0)],
+            candles: vec![canonical_view("2024-01-02 09:33:00", 105.0)],
             ..historical.clone()
         };
         cache.ingest_canonical_result(&realtime, CanonicalCandleSource::Realtime);

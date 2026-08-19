@@ -37,6 +37,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         request_timeout_ms: config.daemon.request_timeout_ms,
     })
     .await?;
+    client
+        .init_connect()
+        .await
+        .map_err(|error| format!("OpenD initialization failed: {error}"))?;
     let begin = format!("{date} 09:30:00");
     let end = format!("{date} 16:00:00");
     let one = client
@@ -78,6 +82,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .iter()
             .take(6)
             .map(|c| c.time.as_str())
+            .collect::<Vec<_>>()
+    );
+    println!(
+        "native_1m_first6_ohlc={:?}",
+        one.candles
+            .iter()
+            .take(6)
+            .map(|c| (&c.time, &c.open, &c.high, &c.low, &c.close))
+            .collect::<Vec<_>>()
+    );
+    println!(
+        "native_3m_first3_ohlc={:?}",
+        three
+            .candles
+            .iter()
+            .take(3)
+            .map(|c| (&c.time, &c.open, &c.high, &c.low, &c.close))
             .collect::<Vec<_>>()
     );
     if let Some(diff) = mismatches.first() {
