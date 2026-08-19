@@ -219,6 +219,7 @@ impl TuiIpcClient {
             })
         })
     }
+    #[allow(dead_code)]
     pub(crate) fn ensure_candle_resource(
         &self,
         request: &crate::tui::candle_resources::CandleResourceRequest,

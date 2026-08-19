@@ -7,6 +7,11 @@ use crate::tui::{
 use moo::{IpcEvent, Security};
 
 use super::{App, ScreenState, UiMessageSeverity, UiMessageSource};
+fn live_trace_enabled() -> bool {
+    std::env::var("MOO_TRACE_LIVE")
+        .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+}
+
 impl App {
     pub(super) fn restart_live_updates_for_current_model(&mut self) {
         self.live_session_generation = self.live_session_generation.saturating_add(1);
@@ -29,6 +34,16 @@ impl App {
         // Candle K_1M ownership is derived only from the authoritative
         // reconciled membership, never from provisional model rows.
         let candle_symbols = self.candle_universe.symbols.clone();
+        if live_trace_enabled() {
+            tracing::info!(
+                target = "live.runtime",
+                stage = "live_session_start",
+                generation = self.live_session_generation,
+                quote_count = quote_securities.len(),
+                candle_count = candle_symbols.len(),
+                "live.runtime.session"
+            );
+        }
         self.live_updates = Some(self.client.start_live_quote_updates(
             self.live_session_generation,
             quote_securities,
@@ -228,12 +243,26 @@ impl App {
                     // request a draw for an unchanged snapshot.
                     return false;
                 }
+                if live_trace_enabled() {
+                    tracing::info!(target = "live.runtime", stage = "quote_event", symbol = %moo::api::helpers::format_symbol(&view.symbol), "live.runtime.quote_event");
+                }
                 self.apply_symbol_view_update(&view)
             }
             TuiLiveUpdate::Event(
                 event @ (IpcEvent::CanonicalCandleSnapshot(_) | IpcEvent::CanonicalCandleUpdate(_)),
-            ) => crate::tui::ipc_adapter::timeline::event_to_data_event(&event)
-                .is_some_and(|data_event| self.data_store.dispatch(data_event)),
+            ) => {
+                let accepted = crate::tui::ipc_adapter::timeline::event_to_data_event(&event)
+                    .is_some_and(|data_event| self.data_store.dispatch(data_event));
+                if live_trace_enabled() {
+                    tracing::info!(
+                        target = "live.runtime",
+                        stage = "candle_event",
+                        accepted,
+                        "live.runtime.candle_update"
+                    );
+                }
+                accepted
+            }
             update @ TuiLiveUpdate::Event(IpcEvent::TimelineSnapshotUpdated(_))
             | update @ TuiLiveUpdate::Event(IpcEvent::TimelineReplacement(_))
             | update @ TuiLiveUpdate::Event(IpcEvent::TimelineStatus(_))
@@ -266,6 +295,9 @@ impl App {
                             other => {
                                 let accepted = self.data_store.dispatch(other);
                                 if accepted {
+                                    if live_trace_enabled() {
+                                        tracing::info!(target = "live.runtime", stage = "rs_input_accepted", symbol = ?timeline_event_symbol(&event), "live.runtime.rs_update");
+                                    }
                                     if let Some(event_symbol) = timeline_event_symbol(&event) {
                                         let _ = self.recompute_live_rs_for_event(event_symbol);
                                     }

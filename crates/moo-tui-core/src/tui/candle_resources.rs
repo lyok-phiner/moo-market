@@ -10,6 +10,7 @@ pub(crate) struct CandleResourceRequest {
     pub(crate) live_session_active: bool,
 }
 
+#[allow(dead_code)]
 pub(crate) fn reconcile_added(
     symbols: &[Security],
     generation: u64,
@@ -38,6 +39,7 @@ pub(crate) fn to_ipc_request(request: &CandleResourceRequest, index: usize) -> I
     }
 }
 
+#[allow(dead_code)]
 pub(crate) fn dispatch_added(
     requests: Vec<CandleResourceRequest>,
     socket_path: String,

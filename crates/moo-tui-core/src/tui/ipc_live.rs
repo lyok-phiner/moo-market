@@ -428,20 +428,26 @@ async fn live_watchlist_update_loop(
             write_request(&mut writer, &codec, timeline_request).await?;
         }
     }
+    // Send chart leases without waiting for their acknowledgements. The live
+    // socket must become event-driven immediately; waiting for four Min3
+    // history/bootstrap acks here starves quote, Timeline, and RS delivery.
     for (index, security) in plan.candle_symbols.iter().cloned().enumerate() {
         if stop.load(Ordering::Relaxed) {
             return Ok(());
         }
+        tracing::info!(
+            target = "live.runtime",
+            stage = "candle_resource_request",
+            symbol = %moo::api::helpers::format_symbol(&security),
+            period = ?moo::KlinePeriod::Min3,
+            "live.runtime.resource_plan"
+        );
         write_request(
             &mut writer,
             &codec,
-            build_ensure_candle_request(security.clone(), index),
+            build_ensure_candle_request(security, index),
         )
         .await?;
-        let (_view, buffered_events) = expect_symbol_feeds_ack(&mut reader, &codec).await?;
-        for event in buffered_events {
-            let _ = tx.send(TuiLiveUpdate::Event(event));
-        }
     }
     let _ = tx.send(TuiLiveUpdate::Connected);
     crate::tui::startup_trace::milestone("LIVE_CONNECTED");
@@ -463,6 +469,7 @@ async fn live_watchlist_update_loop(
         {
             Ok(Ok(bytes)) => match codec.decode(&bytes).map_err(|err| err.to_string())? {
                 IpcMessage::Event(event) => {
+                    tracing::debug!(target = "live.runtime", stage = "event_received", event_kind = ?ipc_event_kind(&event), "live.runtime.event");
                     // Drop legacy (non-keyed) timeline events: the TUI data
                     // adapter only processes ByKey variants.  Dropping them
                     // here avoids the channel send, pattern match, and
