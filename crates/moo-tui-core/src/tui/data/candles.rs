@@ -56,9 +56,11 @@ impl CandleClientState {
     pub(crate) fn replace_snapshot(&mut self, snapshot: CanonicalCandleSnapshot) -> bool {
         if snapshot.generation == 0
             || snapshot.symbol != self.symbol
-            || snapshot.session != self.session
             || snapshot.generation < self.generation
-            || (snapshot.generation == self.generation && snapshot.revision <= self.revision)
+            || (snapshot.generation == self.generation && snapshot.session < self.session)
+            || (snapshot.generation == self.generation
+                && snapshot.session == self.session
+                && snapshot.revision <= self.revision)
         {
             return false;
         }

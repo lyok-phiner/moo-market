@@ -99,7 +99,7 @@ pub fn candle_to_canonical_candle_for_period(
         && candle_time <= chrono::NaiveTime::from_hms_opt(16, 0, 0).unwrap()
     {
         let minutes = match period {
-            crate::KlinePeriod::Min3 => 3,
+            crate::KlinePeriod::Min3 => 0,
             _ => 1,
         };
         candle_ts - chrono::Duration::minutes(minutes)

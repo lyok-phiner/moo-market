@@ -36,6 +36,17 @@ fn snapshot_replaces_and_stale_generation_is_rejected() {
 }
 
 #[test]
+fn newer_session_replaces_prior_full_session() {
+    let mut state = CandleClientState::from_snapshot(snapshot(1, 10, 100.0));
+    let mut today = snapshot(1, 11, 101.0);
+    today.session = "2024-01-03".into();
+    today.candles.truncate(1);
+    assert!(state.replace_snapshot(today));
+    assert_eq!(state.session, "2024-01-03");
+    assert_eq!(state.candles.len(), 1);
+}
+
+#[test]
 fn same_minute_update_replaces_and_native_projection_is_available() {
     let mut state = CandleClientState::from_snapshot(snapshot(1, 1, 100.0));
     let mut update = snapshot(1, 2, 105.0);

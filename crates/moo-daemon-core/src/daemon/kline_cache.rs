@@ -267,8 +267,13 @@ impl KlineCache {
         session: SessionId,
         generation: u64,
         revision: u64,
+        max_slot: Option<u16>,
     ) -> Option<CanonicalCandleSnapshot> {
-        let candles = self.canonical_snapshot(security, period, session)?;
+        let candles = self
+            .canonical_snapshot(security, period, session)?
+            .into_iter()
+            .filter(|candle| max_slot.is_none_or(|max| candle.minute.value() / 3 <= max))
+            .collect();
         Some(CanonicalCandleSnapshot {
             symbol: security.clone(),
             session: format!(

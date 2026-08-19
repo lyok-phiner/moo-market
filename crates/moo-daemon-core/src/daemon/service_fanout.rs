@@ -372,6 +372,7 @@ impl FanoutState for Inner {
                     session,
                     self.candle_universe.generation,
                     self.candle_revision,
+                    None,
                 ) {
                     snapshot.blank_minutes = blank_minutes
                         .iter()

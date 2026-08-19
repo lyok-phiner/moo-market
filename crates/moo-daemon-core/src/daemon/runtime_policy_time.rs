@@ -4,6 +4,88 @@
 
 use std::time::SystemTime;
 
+use chrono::{DateTime, Datelike, NaiveDate, Timelike, Utc};
+use chrono_tz::America::New_York;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NativeMin3SessionContext {
+    pub date: NaiveDate,
+    pub active: bool,
+    pub current_slot: Option<u16>,
+}
+
+/// Select one authoritative US regular session for the native Min3 chart.
+/// During RTH this is today's session and the slot cutoff includes the forming
+/// native bar. Outside RTH it is the latest weekday session.
+pub fn native_min3_session_context(now: DateTime<Utc>) -> NativeMin3SessionContext {
+    let et = now.with_timezone(&New_York);
+    let today = et.date_naive();
+    let minutes = et.time().hour() * 60 + et.time().minute();
+    let open = 9 * 60 + 30;
+    let close = 16 * 60;
+    let weekday = et.weekday().number_from_monday() <= 5;
+    if weekday && (open..close).contains(&minutes) {
+        return NativeMin3SessionContext {
+            date: today,
+            active: true,
+            current_slot: Some(((minutes - open) / 3).min(129) as u16),
+        };
+    }
+
+    let date = if weekday && minutes >= close {
+        today
+    } else {
+        previous_weekday(today)
+    };
+    NativeMin3SessionContext {
+        date,
+        active: false,
+        current_slot: None,
+    }
+}
+
+fn previous_weekday(mut date: NaiveDate) -> NaiveDate {
+    loop {
+        date = date.pred_opt().expect("date before year zero");
+        if date.weekday().number_from_monday() <= 5 {
+            return date;
+        }
+    }
+}
+
+#[cfg(test)]
+mod native_min3_tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    fn utc_at(value: &str) -> DateTime<Utc> {
+        New_York
+            .with_ymd_and_hms(2026, 8, 18, 0, 0, 0)
+            .single()
+            .unwrap()
+            .with_timezone(&Utc)
+            + chrono::Duration::hours(value[0..2].parse::<i64>().unwrap())
+            + chrono::Duration::minutes(value[3..5].parse::<i64>().unwrap())
+    }
+
+    #[test]
+    fn active_session_uses_today_and_elapsed_forming_slot() {
+        let context = native_min3_session_context(utc_at("09:42"));
+        assert!(context.active);
+        assert_eq!(context.current_slot, Some(4));
+        assert_eq!(context.date, NaiveDate::from_ymd_opt(2026, 8, 18).unwrap());
+    }
+
+    #[test]
+    fn premarket_uses_previous_weekday_and_after_close_keeps_today() {
+        let pre = native_min3_session_context(utc_at("08:00"));
+        assert!(!pre.active);
+        assert_eq!(pre.date, NaiveDate::from_ymd_opt(2026, 8, 17).unwrap());
+        let close = native_min3_session_context(utc_at("16:10"));
+        assert_eq!(close.date, NaiveDate::from_ymd_opt(2026, 8, 18).unwrap());
+    }
+}
+
 /// Convert UTC timestamp to Eastern Time, with heuristic DST.
 /// DST: 2nd Sun Mar -> 1st Sun Nov. Uses month heuristic.
 pub(crate) fn utc_to_et_timestamp(utc_secs: u64) -> u64 {

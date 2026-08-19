@@ -1,5 +1,7 @@
 use crate::daemon::view::{candles_view, order_book_view, ticker_view};
-use chrono::Datelike;
+use chrono::{Datelike, Timelike, Utc};
+
+use crate::daemon::runtime_policy_time::{native_min3_session_context, NativeMin3SessionContext};
 
 fn candle_trace_enabled() -> bool {
     std::env::var("MOO_TRACE_CANDLES")
@@ -19,12 +21,39 @@ use super::DaemonService;
 // orchestrated by service_market_data_timeline; candle loading remains separate.
 // Compatibility marker: pub(super) async fn refresh_timeline_cache_if_missing
 
+pub(super) fn filter_native_min3_result(
+    result: GetCandlesResult,
+    context: NativeMin3SessionContext,
+) -> GetCandlesResult {
+    let date = context.date.format("%Y-%m-%d").to_string();
+    let candles = result
+        .candles
+        .into_iter()
+        .filter(|candle| candle.time.starts_with(&date))
+        .filter(|candle| {
+            !context.active
+                || moo::timeline_normalization::parse_timestamp(&candle.time)
+                    .ok()
+                    .and_then(|parsed| {
+                        let minutes = parsed.exchange_time.hour() as i32 * 60
+                            + parsed.exchange_time.minute() as i32
+                            - 9 * 60
+                            - 30;
+                        (minutes >= 0).then_some((minutes / 3).min(129) as u16)
+                    })
+                    .is_some_and(|slot| Some(slot) <= context.current_slot)
+        })
+        .collect();
+    GetCandlesResult { candles, ..result }
+}
+
 impl DaemonService {
     pub(super) async fn refresh_candles_cache_if_missing(
         &self,
         security: &Security,
         period: KlinePeriod,
     ) {
+        let context = native_min3_session_context(Utc::now());
         let cached = {
             let inner = self.inner.lock().await;
             inner
@@ -33,16 +62,26 @@ impl DaemonService {
                 .cloned()
         };
         if let Some(cached) = cached {
-            // A warm daemon may already have history while a newly connected
-            // TUI still needs the chart-facing bootstrap event.
-            self.publish_canonical_candle_snapshot(&cached).await;
-            return;
+            let cached = if period == KlinePeriod::Min3 {
+                filter_native_min3_result(cached, context)
+            } else {
+                cached
+            };
+            if period != KlinePeriod::Min3 || !cached.candles.is_empty() {
+                self.publish_canonical_candle_snapshot(&cached).await;
+                return;
+            }
         }
 
-        // Use Qot_RequestHistoryKL (3103) with dynamic date range
+        // Use Qot_RequestHistoryKL (3103) with an explicit authoritative session range
         let now = crate::daemon::runtime_policy::today_date_string();
-        let lookback = crate::daemon::runtime_policy::default_lookback_days_for_period(period);
-        let (begin, end) = crate::daemon::runtime_policy::history_kline_date_range(&now, lookback);
+        let (begin, end) = if period == KlinePeriod::Min3 {
+            let date = context.date.format("%Y-%m-%d");
+            (format!("{date} 09:30:00"), format!("{date} 16:00:00"))
+        } else {
+            let lookback = crate::daemon::runtime_policy::default_lookback_days_for_period(period);
+            crate::daemon::runtime_policy::history_kline_date_range(&now, lookback)
+        };
         match self
             .client
             .request_history_kline(security.clone(), period, &begin, &end, 200)
@@ -50,14 +89,27 @@ impl DaemonService {
         {
             Ok(result) => {
                 let raw_count = result.candles.len();
-                let candles: Vec<moo::CandleView> = result.candles;
-                let get_candles_result = moo::GetCandlesResult {
-                    security: security.clone(),
-                    period,
-                    candles,
-                    update_time: None,
-                    freshness: result.freshness,
+                let result = if period == KlinePeriod::Min3 {
+                    filter_native_min3_result(
+                        moo::GetCandlesResult {
+                            security: security.clone(),
+                            period,
+                            candles: result.candles,
+                            update_time: None,
+                            freshness: result.freshness,
+                        },
+                        context,
+                    )
+                } else {
+                    moo::GetCandlesResult {
+                        security: security.clone(),
+                        period,
+                        candles: result.candles,
+                        update_time: None,
+                        freshness: result.freshness,
+                    }
                 };
+                let get_candles_result = result;
                 let key = (security.clone(), period);
                 let mut inner = self.inner.lock().await;
                 inner.candles_cache.insert(key, get_candles_result.clone());
@@ -75,7 +127,7 @@ impl DaemonService {
                         .zip(get_candles_result.candles.last())
                         .map(|(first, last)| (first.time.clone(), last.time.clone()))
                         .unwrap_or_default();
-                    tracing::info!(target = "candle.runtime", stage = "history_complete", symbol = %moo::api::helpers::format_symbol(security), raw_count, session_filtered_count = get_candles_result.candles.len(), canonical_ingested_count = get_candles_result.candles.len(), first_time = %first_time, last_time = %last_time, "candle.runtime.history_complete");
+                    tracing::info!(target = "candle.runtime", stage = "history_complete", symbol = %moo::api::helpers::format_symbol(security), period = ?period, source_session_date = %context.date, current_exchange_time = %Utc::now().with_timezone(&chrono_tz::America::New_York).format("%Y-%m-%d %H:%M:%S"), current_expected_slot = ?context.current_slot, raw_count, session_filtered_count = get_candles_result.candles.len(), canonical_ingested_count = get_candles_result.candles.len(), first_time = %first_time, last_time = %last_time, native_3m_count = get_candles_result.candles.len(), "candle.runtime.history_complete");
                 }
                 drop(inner);
                 self.publish_canonical_candle_snapshot(&get_candles_result)
@@ -93,21 +145,36 @@ impl DaemonService {
     }
 
     pub(crate) async fn publish_canonical_candle_snapshot(&self, result: &GetCandlesResult) {
+        let context = native_min3_session_context(Utc::now());
+        let filtered = if result.period == KlinePeriod::Min3 {
+            filter_native_min3_result(result.clone(), context)
+        } else {
+            result.clone()
+        };
+        let result = &filtered;
         if result.period != KlinePeriod::Min3 || result.candles.is_empty() {
             return;
         }
-        let Some(parsed) = result
-            .candles
-            .iter()
-            .find_map(|candle| moo::timeline_normalization::parse_timestamp(&candle.time).ok())
-        else {
-            return;
-        };
-        let session = moo_domain::SessionId::new(moo_domain::MarketDate::new(
-            parsed.exchange_date.year(),
-            parsed.exchange_date.month() as u8,
-            parsed.exchange_date.day() as u8,
-        ));
+        let context = native_min3_session_context(Utc::now());
+        let session =
+            if result.period == KlinePeriod::Min3 {
+                moo_domain::SessionId::new(moo_domain::MarketDate::new(
+                    context.date.year(),
+                    context.date.month() as u8,
+                    context.date.day() as u8,
+                ))
+            } else {
+                let Some(parsed) = result.candles.iter().find_map(|candle| {
+                    moo::timeline_normalization::parse_timestamp(&candle.time).ok()
+                }) else {
+                    return;
+                };
+                moo_domain::SessionId::new(moo_domain::MarketDate::new(
+                    parsed.exchange_date.year(),
+                    parsed.exchange_date.month() as u8,
+                    parsed.exchange_date.day() as u8,
+                ))
+            };
         let inner = self.inner.lock().await;
         if !inner.feed_leases.has_active_lease(
             &result.security,
@@ -123,6 +190,7 @@ impl DaemonService {
             session,
             inner.candle_universe.generation,
             inner.candle_revision,
+            context.current_slot,
         ) else {
             tracing::warn!(
                 symbol = %moo::api::helpers::format_symbol(&result.security),
@@ -137,6 +205,9 @@ impl DaemonService {
                 generation = inner.candle_universe.generation,
                 revision = inner.candle_revision,
                 session = %format!("{:04}-{:02}-{:02}", session.market_date.year, session.market_date.month, session.market_date.day),
+                snapshot_session_date = %format!("{:04}-{:02}-{:02}", session.market_date.year, session.market_date.month, session.market_date.day),
+                first_time_key = ?snapshot.candles.first().map(|c| c.minute.value()),
+                last_time_key = ?snapshot.candles.last().map(|c| c.minute.value()),
                 canonical_count = snapshot.candles.len(),
                 native_3m_count = snapshot.candles.len(),
                 status = "ready",
@@ -408,6 +479,34 @@ mod tests {
             update_time: None,
             freshness: None,
         }
+    }
+
+    #[test]
+    fn native_min3_filter_keeps_only_active_session_elapsed_slots() {
+        let security = moo::Security::new(moo::Market::Us, "AAPL");
+        let result = moo::GetCandlesResult {
+            security,
+            period: moo::KlinePeriod::Min3,
+            candles: vec![
+                candle("2026-08-17 09:30:00"),
+                candle("2026-08-18 09:30:00"),
+                candle("2026-08-18 09:42:00"),
+                candle("2026-08-18 15:57:00"),
+            ],
+            update_time: None,
+            freshness: None,
+        };
+        let context = NativeMin3SessionContext {
+            date: chrono::NaiveDate::from_ymd_opt(2026, 8, 18).unwrap(),
+            active: true,
+            current_slot: Some(4),
+        };
+        let filtered = filter_native_min3_result(result, context);
+        assert_eq!(filtered.candles.len(), 2);
+        assert!(filtered
+            .candles
+            .iter()
+            .all(|c| c.time.starts_with("2026-08-18")));
     }
 
     #[test]
