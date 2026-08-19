@@ -131,8 +131,8 @@ mod watchlist_publication;
 
 pub use benchmark_registry::BenchmarkRegistry;
 pub use candle_transport::{
-    aggregate_snapshot, CandleChartUniverse, CandleDataStatus, CandleResourceDiff,
-    CanonicalCandleSnapshot, CanonicalCandleUpdate,
+    aggregate_snapshot, compare_aggregated_candles, CandleChartUniverse, CandleDataStatus,
+    CandleResourceDiff, CanonicalCandleSnapshot, CanonicalCandleUpdate,
 };
 pub use candles::{
     aggregate_session, AggregatedCandle, CandleCompleteness, CandleIntervalMinutes, CanonicalCandle,
