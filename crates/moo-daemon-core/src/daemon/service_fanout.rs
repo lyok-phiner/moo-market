@@ -324,7 +324,7 @@ impl FanoutState for Inner {
         self.market_data.mirror_k1m(&result);
 
         let mut blank_minutes = Vec::new();
-        if result.period == KlinePeriod::Min1 {
+        if matches!(result.period, KlinePeriod::Min1 | KlinePeriod::Min3) {
             self.kline_cache.ingest_canonical_result_with_blanks(
                 &result,
                 crate::daemon::kline_cache::CanonicalCandleSource::Realtime,
@@ -334,12 +334,12 @@ impl FanoutState for Inner {
             for candle in &result.candles {
                 if let Some(normalized) = crate::daemon::kline_cache::normalize_candle(
                     &result.security,
-                    KlinePeriod::Min1,
+                    result.period,
                     candle,
                     result.update_time.clone(),
                 ) {
                     self.kline_cache
-                        .upsert(result.security.clone(), KlinePeriod::Min1, normalized);
+                        .upsert(result.security.clone(), result.period, normalized);
                 }
             }
         }
@@ -368,6 +368,7 @@ impl FanoutState for Inner {
                 ));
                 if let Some(mut snapshot) = self.kline_cache.canonical_transport_snapshot(
                     &key.0,
+                    key.1,
                     session,
                     self.candle_universe.generation,
                     self.candle_revision,

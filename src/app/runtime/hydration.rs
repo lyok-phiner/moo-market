@@ -70,6 +70,15 @@ pub fn candle_to_canonical_candle(
     candle: &crate::CandleView,
     session: SessionId,
 ) -> Result<CanonicalCandle, HydrationReject> {
+    candle_to_canonical_candle_for_period(security, candle, session, crate::KlinePeriod::Min1)
+}
+
+pub fn candle_to_canonical_candle_for_period(
+    security: &crate::Security,
+    candle: &crate::CandleView,
+    session: SessionId,
+    period: crate::KlinePeriod,
+) -> Result<CanonicalCandle, HydrationReject> {
     let (candle_date, candle_time, candle_ts) =
         parse_candle_time(&candle.time).ok_or(HydrationReject::Parse)?;
     let session_date = chrono::NaiveDate::from_ymd_opt(
@@ -89,7 +98,11 @@ pub fn candle_to_canonical_candle(
     let normalized_timestamp = if candle_time >= chrono::NaiveTime::from_hms_opt(9, 31, 0).unwrap()
         && candle_time <= chrono::NaiveTime::from_hms_opt(16, 0, 0).unwrap()
     {
-        candle_ts - chrono::Duration::minutes(1)
+        let minutes = match period {
+            crate::KlinePeriod::Min3 => 3,
+            _ => 1,
+        };
+        candle_ts - chrono::Duration::minutes(minutes)
     } else {
         candle_ts
     };

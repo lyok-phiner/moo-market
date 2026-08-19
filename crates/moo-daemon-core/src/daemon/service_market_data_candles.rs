@@ -61,7 +61,7 @@ impl DaemonService {
                 let key = (security.clone(), period);
                 let mut inner = self.inner.lock().await;
                 inner.candles_cache.insert(key, get_candles_result.clone());
-                if period == KlinePeriod::Min1 {
+                if matches!(period, KlinePeriod::Min1 | KlinePeriod::Min3) {
                     inner.kline_cache.ingest_canonical_result(
                         &get_candles_result,
                         crate::daemon::kline_cache::CanonicalCandleSource::Historical,
@@ -93,7 +93,7 @@ impl DaemonService {
     }
 
     pub(crate) async fn publish_canonical_candle_snapshot(&self, result: &GetCandlesResult) {
-        if result.period != KlinePeriod::Min1 || result.candles.is_empty() {
+        if result.period != KlinePeriod::Min3 || result.candles.is_empty() {
             return;
         }
         let Some(parsed) = result
@@ -112,13 +112,14 @@ impl DaemonService {
         if !inner.feed_leases.has_active_lease(
             &result.security,
             &moo::MarketDataFeed::Kline {
-                period: KlinePeriod::Min1,
+                period: result.period,
             },
         ) {
             return;
         }
         let Some(snapshot) = inner.kline_cache.canonical_transport_snapshot(
             &result.security,
+            result.period,
             session,
             inner.candle_universe.generation,
             inner.candle_revision,
@@ -137,7 +138,7 @@ impl DaemonService {
                 revision = inner.candle_revision,
                 session = %format!("{:04}-{:02}-{:02}", session.market_date.year, session.market_date.month, session.market_date.day),
                 canonical_count = snapshot.candles.len(),
-                aggregate_count = 0usize,
+                native_3m_count = snapshot.candles.len(),
                 status = "ready",
                 "candle.runtime.daemon_snapshot"
             );
@@ -169,7 +170,7 @@ impl DaemonService {
         let key = (result.security.clone(), result.period);
         let mut inner = self.inner.lock().await;
         inner.candles_cache.insert(key, result.clone());
-        if result.period == KlinePeriod::Min1 {
+        if matches!(result.period, KlinePeriod::Min1 | KlinePeriod::Min3) {
             inner.kline_cache.ingest_canonical_result(
                 &result,
                 crate::daemon::kline_cache::CanonicalCandleSource::Historical,

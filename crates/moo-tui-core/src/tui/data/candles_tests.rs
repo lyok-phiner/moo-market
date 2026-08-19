@@ -36,7 +36,7 @@ fn snapshot_replaces_and_stale_generation_is_rejected() {
 }
 
 #[test]
-fn same_minute_update_replaces_and_projection_is_available() {
+fn same_minute_update_replaces_and_native_projection_is_available() {
     let mut state = CandleClientState::from_snapshot(snapshot(1, 1, 100.0));
     let mut update = snapshot(1, 2, 105.0);
     update.candles.push(
@@ -55,9 +55,7 @@ fn same_minute_update_replaces_and_projection_is_available() {
     );
     assert!(state.upsert_snapshot(update));
     assert_eq!(state.candles.len(), 2);
-    let projection = state
-        .aggregated(moo::CandleIntervalMinutes::DEFAULT)
-        .unwrap();
-    assert_eq!(projection.len(), 1);
-    assert_eq!(projection[0].volume, 30);
+    let projection = state.native_candles();
+    assert_eq!(projection.len(), 2);
+    assert_eq!(projection[1].volume, 20);
 }

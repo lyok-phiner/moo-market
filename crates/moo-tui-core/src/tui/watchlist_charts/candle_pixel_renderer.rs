@@ -4,7 +4,7 @@
 
 use super::candle_renderer::CandleDirection;
 use image::{DynamicImage, Rgba, RgbaImage};
-use moo::{AggregatedCandle, CandleCompleteness, CandleIntervalMinutes};
+use moo::CanonicalCandle;
 use ratatui::{layout::Rect, Frame};
 use ratatui_image::{
     picker::{Picker, ProtocolType},
@@ -112,20 +112,7 @@ impl CandleKittyPixelRenderer {
             );
             return;
         }
-        let Ok(candles) = state.aggregated(CandleIntervalMinutes::DEFAULT) else {
-            candle_trace(
-                "render",
-                symbol,
-                Some(state),
-                state.candles.len(),
-                0,
-                "aggregation_error",
-                area,
-                width,
-                height,
-            );
-            return;
-        };
+        let candles = state.native_candles();
         candle_trace(
             "render",
             symbol,
@@ -147,8 +134,8 @@ impl CandleKittyPixelRenderer {
                 canonical_unique_sessions = 1usize,
                 first_minute = ?state.candles.keys().next(),
                 last_minute = ?state.candles.keys().next_back(),
-                first_bucket = ?candles.first().map(|candle| candle.bucket),
-                last_bucket = ?candles.last().map(|candle| candle.bucket),
+                first_slot = ?candles.first().map(|candle| candle.minute.value() / 3),
+                last_slot = ?candles.last().map(|candle| candle.minute.value() / 3),
                 expected_bucket_count = 130usize,
                 "candle.runtime.coverage"
             );
@@ -220,7 +207,7 @@ fn candle_trace(
             chart_generation = state.map(|s| s.generation).unwrap_or(0),
             revision = state.map(|s| s.revision).unwrap_or(0),
             canonical_count = canonical,
-            aggregated_3m_count = aggregate,
+            native_3m_count = aggregate,
             status,
             panel_x = area.x,
             panel_y = area.y,
@@ -237,7 +224,7 @@ fn candle_trace(
 fn raster_color_counts(
     width: u32,
     height: u32,
-    candles: &[AggregatedCandle],
+    candles: &[CanonicalCandle],
     theme: &TuiTheme,
 ) -> (usize, usize, usize) {
     let image = draw_candles(width, height, candles, theme);
@@ -262,10 +249,10 @@ fn hash_symbol(symbol: &str) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use moo::{CandleIntervalMinutes, CanonicalCandle};
-    use moo_domain::{aggregate_session, MarketDate, MinuteIndex, SessionId, Symbol};
+    use moo::CanonicalCandle;
+    use moo_domain::{MarketDate, MinuteIndex, SessionId, Symbol};
 
-    fn fixture(count: u16) -> Vec<AggregatedCandle> {
+    fn fixture(count: u16) -> Vec<CanonicalCandle> {
         let sid = SessionId::new(MarketDate::new(2024, 1, 2));
         let sym = Symbol::parse_qualified("US.TEST").unwrap();
         let input = (0..count * 3)
@@ -290,7 +277,7 @@ mod tests {
                 .unwrap()
             })
             .collect::<Vec<_>>();
-        aggregate_session(&input, CandleIntervalMinutes::DEFAULT).unwrap()
+        input.into_iter().step_by(3).collect()
     }
 
     #[test]
@@ -317,7 +304,7 @@ mod tests {
 fn draw_candles(
     width: u32,
     height: u32,
-    candles: &[AggregatedCandle],
+    candles: &[CanonicalCandle],
     theme: &TuiTheme,
 ) -> DynamicImage {
     let mut image = RgbaImage::from_pixel(width.max(1), height.max(1), Rgba([0, 0, 0, 0]));
@@ -335,11 +322,11 @@ fn draw_candles(
         max += pad;
     }
     let denom = (max - min).max(f64::EPSILON);
-    let x_of = |bucket: u16| {
+    let x_of = |slot: u16| {
         if width <= 1 {
             0
         } else {
-            ((u32::from(bucket) * (width - 1)) / 129).min(width - 1)
+            ((u32::from(slot) * (width - 1)) / 129).min(width - 1)
         }
     };
     let y_of = |price: f64| {
@@ -347,7 +334,7 @@ fn draw_candles(
             .round() as u32
     };
     for candle in candles {
-        let x = x_of(candle.bucket);
+        let x = x_of(candle.minute.value() / 3);
         let high = y_of(candle.high);
         let low = y_of(candle.low);
         let open = y_of(candle.open);
@@ -385,7 +372,6 @@ fn draw_candles(
                 image.put_pixel(px, body_min, rgba);
             }
         }
-        let _ = CandleCompleteness::Complete;
     }
     DynamicImage::ImageRgba8(image)
 }

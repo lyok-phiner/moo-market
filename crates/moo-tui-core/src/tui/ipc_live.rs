@@ -663,7 +663,7 @@ pub fn build_ensure_candle_request(security: Security, index: usize) -> IpcReque
         request_id: Some(REQUEST_ID_CANDLE_BASE + index as u64),
         symbol: security,
         feeds: vec![moo::MarketDataFeed::Kline {
-            period: moo::KlinePeriod::Min1,
+            period: moo::KlinePeriod::Min3,
         }],
     }
 }

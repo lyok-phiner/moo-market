@@ -1,4 +1,4 @@
-//! Normalized K_1M candle cache.
+//! Normalized native K-line cache for chart candles and RS data.
 //!
 //! Stores per-security, per-interval normalized `KlineCandle` entries
 //! from GetKL history and UpdateKL pushes. Bounded to 1000 entries per
@@ -9,8 +9,7 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 use chrono::{Datelike, TimeZone};
 use moo::api::{CandleView, GetCandlesResult, KlinePeriod, Security};
 use moo_domain::{
-    aggregate_session, AggregatedCandle, CandleDataStatus, CandleIntervalMinutes, CanonicalCandle,
-    CanonicalCandleSnapshot, MarketDate, SessionId,
+    CandleDataStatus, CanonicalCandle, CanonicalCandleSnapshot, MarketDate, SessionId,
 };
 
 /// A normalized K-line candle from OpenD data, before conversion to the TUI
@@ -83,7 +82,7 @@ struct CanonicalEntry {
 
 pub struct KlineCache {
     series: HashMap<(Security, KlinePeriod), VecDeque<KlineCandle>>,
-    canonical: HashMap<(String, SessionId), BTreeMap<u16, CanonicalEntry>>,
+    canonical: HashMap<(String, KlinePeriod, SessionId), BTreeMap<u16, CanonicalEntry>>,
 }
 
 impl KlineCache {
@@ -146,10 +145,15 @@ impl KlineCache {
     /// Replace the canonical candle for one session minute. The caller is
     /// responsible for generation fencing; this store guarantees only one
     /// candle per `(security, session, minute)` identity.
-    pub fn upsert_canonical(&mut self, candle: CanonicalCandle, source: CanonicalCandleSource) {
+    pub fn upsert_canonical(
+        &mut self,
+        candle: CanonicalCandle,
+        period: KlinePeriod,
+        source: CanonicalCandleSource,
+    ) {
         let entry = self
             .canonical
-            .entry((candle.symbol.as_str().to_string(), candle.session))
+            .entry((candle.symbol.as_str().to_string(), period, candle.session))
             .or_default();
         match entry.get(&candle.minute.value()) {
             Some(existing)
@@ -179,7 +183,7 @@ impl KlineCache {
         source: CanonicalCandleSource,
         blank_minutes: &mut Vec<(SessionId, u16)>,
     ) {
-        if result.period != KlinePeriod::Min1 {
+        if !matches!(result.period, KlinePeriod::Min1 | KlinePeriod::Min3) {
             return;
         }
         for candle in &result.candles {
@@ -232,12 +236,15 @@ impl KlineCache {
                 parsed.exchange_date.month() as u8,
                 parsed.exchange_date.day() as u8,
             ));
-            if let Ok(canonical) = moo::app::runtime::hydration::candle_to_canonical_candle(
-                &result.security,
-                candle,
-                session,
-            ) {
-                self.upsert_canonical(canonical, source);
+            if let Ok(canonical) =
+                moo::app::runtime::hydration::candle_to_canonical_candle_for_period(
+                    &result.security,
+                    candle,
+                    session,
+                    result.period,
+                )
+            {
+                self.upsert_canonical(canonical, result.period, source);
             }
         }
     }
@@ -245,21 +252,23 @@ impl KlineCache {
     pub fn canonical_snapshot(
         &self,
         security: &Security,
+        period: KlinePeriod,
         session: SessionId,
     ) -> Option<Vec<CanonicalCandle>> {
         self.canonical
-            .get(&(moo::api::helpers::format_symbol(security), session))
+            .get(&(moo::api::helpers::format_symbol(security), period, session))
             .map(|series| series.values().map(|entry| entry.candle.clone()).collect())
     }
 
     pub fn canonical_transport_snapshot(
         &self,
         security: &Security,
+        period: KlinePeriod,
         session: SessionId,
         generation: u64,
         revision: u64,
     ) -> Option<CanonicalCandleSnapshot> {
-        let candles = self.canonical_snapshot(security, session)?;
+        let candles = self.canonical_snapshot(security, period, session)?;
         Some(CanonicalCandleSnapshot {
             symbol: security.clone(),
             session: format!(
@@ -272,18 +281,6 @@ impl KlineCache {
             candles,
             blank_minutes: Vec::new(),
         })
-    }
-
-    pub fn canonical_aggregate(
-        &self,
-        security: &Security,
-        session: SessionId,
-        interval: CandleIntervalMinutes,
-    ) -> Result<Vec<AggregatedCandle>, moo_domain::DomainError> {
-        let candles = self
-            .canonical_snapshot(security, session)
-            .unwrap_or_default();
-        aggregate_session(&candles, interval)
     }
 
     pub fn len(&self) -> usize {
@@ -377,38 +374,28 @@ mod tests {
     }
 
     #[test]
-    fn ingest_history_and_realtime_feeds_p154_aggregation() {
+    fn ingest_native_min3_history_and_realtime_replaces_same_slot() {
         let security = Security::new(moo::Market::Us, "AAPL");
         let session = SessionId::new(moo_domain::MarketDate::new(2024, 1, 2));
-        let mut cache = KlineCache::new();
         let historical = moo::GetCandlesResult {
             security: security.clone(),
-            period: KlinePeriod::Min1,
-            candles: vec![
-                canonical_view("2024-01-02 09:31:00", 100.0),
-                canonical_view("2024-01-02 09:32:00", 101.0),
-                canonical_view("2024-01-02 09:33:00", 102.0),
-            ],
+            period: KlinePeriod::Min3,
+            candles: vec![canonical_view("2024-01-02 09:33:00", 100.0)],
             update_time: None,
             freshness: None,
         };
+        let mut cache = KlineCache::new();
         cache.ingest_canonical_result(&historical, CanonicalCandleSource::Historical);
         let realtime = moo::GetCandlesResult {
             candles: vec![canonical_view("2024-01-02 09:33:00", 105.0)],
-            ..historical.clone()
+            ..historical
         };
         cache.ingest_canonical_result(&realtime, CanonicalCandleSource::Realtime);
         let output = cache
-            .canonical_aggregate(
-                &security,
-                session,
-                CandleIntervalMinutes::try_from_minutes(3).unwrap(),
-            )
+            .canonical_snapshot(&security, KlinePeriod::Min3, session)
             .unwrap();
         assert_eq!(output.len(), 1);
         assert_eq!(output[0].close, 105.0);
-        assert_eq!(output[0].volume, 30);
-        assert_eq!(output[0].turnover, Some(300.0));
     }
 
     #[test]
@@ -432,10 +419,24 @@ mod tests {
             .unwrap()
         };
         let mut cache = KlineCache::new();
-        cache.upsert_canonical(make(101.0), CanonicalCandleSource::Historical);
-        cache.upsert_canonical(make(103.0), CanonicalCandleSource::Realtime);
-        cache.upsert_canonical(make(101.5), CanonicalCandleSource::Historical);
-        let snapshot = cache.canonical_snapshot(&security, session).unwrap();
+        cache.upsert_canonical(
+            make(101.0),
+            KlinePeriod::Min1,
+            CanonicalCandleSource::Historical,
+        );
+        cache.upsert_canonical(
+            make(103.0),
+            KlinePeriod::Min1,
+            CanonicalCandleSource::Realtime,
+        );
+        cache.upsert_canonical(
+            make(101.5),
+            KlinePeriod::Min1,
+            CanonicalCandleSource::Historical,
+        );
+        let snapshot = cache
+            .canonical_snapshot(&security, KlinePeriod::Min1, session)
+            .unwrap();
         assert_eq!(snapshot.len(), 1);
         assert_eq!(snapshot[0].close, 103.0);
     }

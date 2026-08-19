@@ -4,7 +4,7 @@ use crate::tui::{
     data::{CandleClientState, CandleClientStatus},
     theme::{StatusRole, TuiTheme},
 };
-use moo::{AggregatedCandle, CandleCompleteness, CandleIntervalMinutes};
+use moo::CanonicalCandle;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CandleDirection {
@@ -34,7 +34,6 @@ pub(crate) struct CandleGeometry {
     pub(crate) body_top: f64,
     pub(crate) body_bottom: f64,
     pub(crate) direction: CandleDirection,
-    pub(crate) completeness: CandleCompleteness,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -43,7 +42,7 @@ pub(crate) struct CandlePriceRange {
     pub(crate) max: f64,
 }
 
-pub(crate) fn price_range(candles: &[AggregatedCandle]) -> Option<CandlePriceRange> {
+pub(crate) fn price_range(candles: &[CanonicalCandle]) -> Option<CandlePriceRange> {
     let min = candles.iter().map(|c| c.low).reduce(f64::min)?;
     let max = candles.iter().map(|c| c.high).reduce(f64::max)?;
     let (min, max) = if (max - min).abs() < f64::EPSILON {
@@ -58,7 +57,7 @@ pub(crate) fn price_range(candles: &[AggregatedCandle]) -> Option<CandlePriceRan
 }
 
 pub(crate) fn candle_geometry(
-    candles: &[AggregatedCandle],
+    candles: &[CanonicalCandle],
     width: u16,
     height: u16,
 ) -> Vec<CandleGeometry> {
@@ -75,21 +74,20 @@ pub(crate) fn candle_geometry(
             let x = if width <= 1 {
                 0.0
             } else {
-                f64::from(c.bucket) * f64::from(width - 1) / 129.0
+                f64::from(c.minute.value() / 3) * f64::from(width - 1) / 129.0
             };
             let y = |price: f64| {
                 (1.0 - (price - range.min) / denom).clamp(0.0, 1.0)
                     * f64::from(height.saturating_sub(1))
             };
             CandleGeometry {
-                bucket: c.bucket,
+                bucket: c.minute.value() / 3,
                 x,
                 wick_top: y(c.high),
                 wick_bottom: y(c.low),
                 body_top: y(c.open.max(c.close)),
                 body_bottom: y(c.open.min(c.close)),
                 direction: CandleDirection::from_ohlc(c.open, c.close),
-                completeness: c.completeness,
             }
         })
         .collect()
@@ -118,13 +116,7 @@ pub(crate) fn render_candles(
         render_status(frame, theme, area, label, role);
         return;
     }
-    let candles = match state.aggregated(CandleIntervalMinutes::DEFAULT) {
-        Ok(v) => v,
-        Err(_) => {
-            render_status(frame, theme, area, "error", StatusRole::Error);
-            return;
-        }
-    };
+    let candles = state.native_candles();
     if candles.is_empty() {
         render_status(frame, theme, area, "no candles", StatusRole::Warning);
         return;
@@ -174,10 +166,10 @@ fn render_status(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use moo::{CandleIntervalMinutes, CanonicalCandle};
-    use moo_domain::{aggregate_session, MarketDate, MinuteIndex, SessionId, Symbol};
+    use moo::CanonicalCandle;
+    use moo_domain::{MarketDate, MinuteIndex, SessionId, Symbol};
 
-    fn candles() -> Vec<AggregatedCandle> {
+    fn candles() -> Vec<CanonicalCandle> {
         let sid = SessionId::new(MarketDate::new(2024, 1, 2));
         let sym = Symbol::parse_qualified("US.TEST").unwrap();
         let one = |minute: u16, open: f64, high: f64, low: f64, close: f64| {
@@ -194,15 +186,7 @@ mod tests {
             )
             .unwrap()
         };
-        aggregate_session(
-            &[
-                one(0, 100.0, 110.0, 90.0, 105.0),
-                one(1, 105.0, 108.0, 95.0, 100.0),
-                one(2, 100.0, 104.0, 96.0, 103.0),
-            ],
-            CandleIntervalMinutes::try_from_minutes(3).unwrap(),
-        )
-        .unwrap()
+        vec![one(0, 100.0, 110.0, 90.0, 105.0)]
     }
 
     #[test]
@@ -240,7 +224,6 @@ mod tests {
             None,
         )
         .unwrap();
-        let out = aggregate_session(&[c], CandleIntervalMinutes::DEFAULT).unwrap();
-        assert!(!candle_geometry(&out, 10, 5).is_empty());
+        assert!(!candle_geometry(&[c], 10, 5).is_empty());
     }
 }

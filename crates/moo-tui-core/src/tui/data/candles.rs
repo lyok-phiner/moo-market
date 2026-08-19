@@ -1,9 +1,6 @@
 use std::collections::BTreeMap;
 
-use moo::{
-    aggregate_snapshot, CandleDataStatus, CandleIntervalMinutes, CanonicalCandle,
-    CanonicalCandleSnapshot, Security,
-};
+use moo::{CandleDataStatus, CanonicalCandle, CanonicalCandleSnapshot, Security};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CandleClientStatus {
@@ -93,26 +90,7 @@ impl CandleClientState {
         true
     }
 
-    pub(crate) fn aggregated(
-        &self,
-        interval: CandleIntervalMinutes,
-    ) -> Result<Vec<moo::AggregatedCandle>, moo::DomainError> {
-        aggregate_snapshot(
-            &CanonicalCandleSnapshot {
-                symbol: self.symbol.clone(),
-                session: self.session.clone(),
-                generation: self.generation,
-                revision: self.revision,
-                status: match self.status {
-                    CandleClientStatus::Loading => CandleDataStatus::Loading,
-                    CandleClientStatus::Ready => CandleDataStatus::Ready,
-                    CandleClientStatus::Stale => CandleDataStatus::Stale,
-                    CandleClientStatus::Error => CandleDataStatus::Error,
-                },
-                candles: self.candles.values().cloned().collect(),
-                blank_minutes: self.blank_minutes.keys().copied().collect(),
-            },
-            interval,
-        )
+    pub(crate) fn native_candles(&self) -> Vec<CanonicalCandle> {
+        self.candles.values().cloned().collect()
     }
 }

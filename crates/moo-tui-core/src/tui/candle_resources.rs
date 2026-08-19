@@ -33,7 +33,7 @@ pub(crate) fn to_ipc_request(request: &CandleResourceRequest, index: usize) -> I
         request_id: Some(5000 + index as u64),
         symbol: request.symbol.clone(),
         feeds: vec![MarketDataFeed::Kline {
-            period: moo::KlinePeriod::Min1,
+            period: moo::KlinePeriod::Min3,
         }],
     }
 }
@@ -60,7 +60,7 @@ mod tests {
     use moo::{CandleChartUniverse, Market};
 
     #[test]
-    fn active_session_added_top4_emits_four_min1_requests_without_restart() {
+    fn active_session_added_top4_emits_four_min3_requests_without_restart() {
         let mut universe = CandleChartUniverse::new(Vec::new());
         let symbols = ["GTLB", "NOW", "PATH", "ORCL"]
             .into_iter()
@@ -74,7 +74,7 @@ mod tests {
             .iter()
             .all(|request| request.reason == "added_to_candle_universe"));
         assert!(
-            matches!(to_ipc_request(&requests[0], 0), IpcRequest::EnsureSymbolFeeds { feeds, .. } if feeds == vec![MarketDataFeed::Kline { period: moo::KlinePeriod::Min1 }])
+            matches!(to_ipc_request(&requests[0], 0), IpcRequest::EnsureSymbolFeeds { feeds, .. } if feeds == vec![MarketDataFeed::Kline { period: moo::KlinePeriod::Min3 }])
         );
     }
 }
