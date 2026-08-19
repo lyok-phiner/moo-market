@@ -14,11 +14,11 @@ use crate::tui::app::App;
 use crate::tui::model::MainPanelFocus;
 use crate::tui::presentation::list_row::MarketListRow;
 use crate::tui::presentation::timeline::{
-    rs_chart_header, rs_header_visible, rs_intraday_render_model, select_timeline_widget_cached,
-    RsChartHeader, TimelineGeometryAdapter, TimelinePresentationPolicy, TimelineRenderModel,
-    ViewportSize, RS_HEADER_ROWS,
+    rs_chart_header, rs_header_visible, rs_intraday_render_model, RsChartHeader,
+    TimelineRenderModel, ViewportSize, RS_HEADER_ROWS,
 };
 use crate::tui::theme::{BorderRole, SelectionRole, StatusRole, TextRole, TuiTheme};
+use crate::tui::watchlist_charts::candle_renderer::render_candles;
 use crate::tui::watchlist_charts::layout::{compute_chart_panel_layout, RowDisplayMode};
 use crate::tui::watchlist_charts::model::top4_from;
 use crate::tui::watchlist_charts::model::RowView;
@@ -374,37 +374,8 @@ pub(crate) fn render_top4_chart_panel(frame: &mut Frame<'_>, app: &App, area: Re
                     Err(_) => render_empty_slot(frame, theme, row_rects.rs_chart),
                 }
 
-                let row_key = app.data_store.timeline_key_for_symbol(&row_data.security);
-                let widget = select_timeline_widget_cached(
-                    &mut app.timeline_widget_cache.borrow_mut(),
-                    &app.data_store,
-                    &row_data.security,
-                    row_key.as_ref(),
-                );
-                let spec = TimelinePresentationPolicy::default().derive(&widget);
-                let render_model = TimelineGeometryAdapter.layout(
-                    &widget,
-                    &spec,
-                    ViewportSize {
-                        width: row_rects.intraday_chart.width,
-                        height: row_rects.intraday_chart.height,
-                    },
-                );
-
-                let mut kitty = app.kitty_pixel_renderer.borrow_mut();
-                if let Some(renderer) = kitty.as_mut() {
-                    renderer.render(
-                        frame,
-                        row_rects.intraday_chart,
-                        i,
-                        &render_model,
-                        &format_symbol(&row_data.security),
-                        "intraday",
-                        theme,
-                    );
-                } else {
-                    render_timeline(frame, theme, row_rects.intraday_chart, &render_model);
-                }
+                let candle_state = app.data_store.candles.get(&row_data.security);
+                render_candles(frame, theme, row_rects.intraday_chart, candle_state);
             }
             RowView::Placeholder => {
                 render_empty_slot(frame, theme, row_rects.info);
