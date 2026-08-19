@@ -1,4 +1,7 @@
-use moo::{CanonicalFormingBar, CanonicalMinuteSeriesMeta, Security, TimelineDatasetKey};
+use moo::{
+    CanonicalCandleSnapshot, CanonicalCandleUpdate, CanonicalFormingBar, CanonicalMinuteSeriesMeta,
+    Security, TimelineDatasetKey,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TimelineStatusInput {
@@ -68,6 +71,12 @@ pub(crate) enum TuiDataEvent {
     TimelineKeyResetRequired {
         key: TimelineDatasetKey,
         reset: TimelineResetInput,
+    },
+    CandleSnapshot(CanonicalCandleSnapshot),
+    CandleUpdate(CanonicalCandleUpdate),
+    CandleRelease {
+        symbol: Security,
+        generation: u64,
     },
     IpcConnected {
         client_generation: u64,

@@ -85,6 +85,8 @@ impl Default for Inner {
             ticker_cache: HashMap::new(),
             candles_cache: HashMap::new(),
             kline_cache: KlineCache::new(),
+            candle_universe: moo_domain::CandleChartUniverse::new(Vec::new()),
+            candle_revision: 0,
             timeline_repository: TimelineRepository::default(),
             market_data: MarketDataService::default(),
             timeline_service: TimelineService::default(),
@@ -177,6 +179,8 @@ pub(crate) struct Inner {
     pub(super) ticker_cache: HashMap<Security, GetTickerResult>,
     pub(super) candles_cache: HashMap<(Security, KlinePeriod), GetCandlesResult>,
     pub(super) kline_cache: KlineCache,
+    pub(super) candle_universe: moo_domain::CandleChartUniverse,
+    pub(super) candle_revision: u64,
     pub(super) timeline_repository: TimelineRepository,
     /// Unified Product/session ownership core. Legacy stores remain runtime
     /// authority until individually accepted dual-run promotion.

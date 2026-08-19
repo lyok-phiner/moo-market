@@ -43,7 +43,25 @@ impl DaemonService {
         };
         let snapshot =
             build_watchlist_snapshot(self.client.as_ref(), &groups, max_groups, mode).await?;
-        self.inner.lock().await.watchlist_snapshot = snapshot.clone();
+        {
+            let mut inner = self.inner.lock().await;
+            inner.watchlist_snapshot = snapshot.clone();
+            let top4 = snapshot
+                .items
+                .iter()
+                .take(4)
+                .map(|item| item.security.clone())
+                .collect();
+            let diff = inner.candle_universe.transition(top4);
+            tracing::info!(
+                target = "candle_lifecycle",
+                generation = inner.candle_universe.generation,
+                added = diff.added.len(),
+                removed = diff.removed.len(),
+                order_changed = diff.order_changed,
+                "CANDLE_RUNTIME_UNIVERSE_TRANSITION"
+            );
+        }
 
         // Step 2: Build candidate universe from refreshed watchlist + persisted intent
         let mut symbols: Vec<moo::Security> = snapshot

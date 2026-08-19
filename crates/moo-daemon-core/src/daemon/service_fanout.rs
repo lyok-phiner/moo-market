@@ -323,11 +323,14 @@ impl FanoutState for Inner {
         self.candles_cache.insert(key.clone(), result.clone());
         self.market_data.mirror_k1m(&result);
 
+        let mut blank_minutes = Vec::new();
         if result.period == KlinePeriod::Min1 {
-            self.kline_cache.ingest_canonical_result(
+            self.kline_cache.ingest_canonical_result_with_blanks(
                 &result,
                 crate::daemon::kline_cache::CanonicalCandleSource::Realtime,
+                &mut blank_minutes,
             );
+            self.candle_revision = self.candle_revision.saturating_add(1);
             for candle in &result.candles {
                 if let Some(normalized) = crate::daemon::kline_cache::normalize_candle(
                     &result.security,
@@ -366,12 +369,17 @@ impl FanoutState for Inner {
                     parsed.exchange_date.month() as u8,
                     parsed.exchange_date.day() as u8,
                 ));
-                if let Some(snapshot) = self.kline_cache.canonical_transport_snapshot(
+                if let Some(mut snapshot) = self.kline_cache.canonical_transport_snapshot(
                     &key.0,
                     session,
-                    0,
-                    result.candles.len() as u64,
+                    self.candle_universe.generation,
+                    self.candle_revision,
                 ) {
+                    snapshot.blank_minutes = blank_minutes
+                        .iter()
+                        .filter(|(blank_session, _)| *blank_session == session)
+                        .map(|(_, minute)| *minute)
+                        .collect();
                     let _ = self
                         .event_broadcast
                         .send(IpcEvent::CanonicalCandleSnapshot(snapshot));

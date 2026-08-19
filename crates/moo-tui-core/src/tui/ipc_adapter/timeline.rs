@@ -59,6 +59,10 @@ pub(crate) fn event_to_data_event(event: &IpcEvent) -> Option<TuiDataEvent> {
                 },
             })
         }
+        IpcEvent::CanonicalCandleSnapshot(snapshot) => {
+            Some(TuiDataEvent::CandleSnapshot(snapshot.clone()))
+        }
+        IpcEvent::CanonicalCandleUpdate(update) => Some(TuiDataEvent::CandleUpdate(update.clone())),
         _ => None,
     };
     if result.is_none() {

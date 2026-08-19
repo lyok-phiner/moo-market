@@ -225,6 +225,7 @@ impl TuiIpcClient {
         quote_securities: Vec<Security>,
         core_securities: Vec<Security>,
         timeline_symbols: Option<Vec<Security>>,
+        candle_symbols: Option<Vec<Security>>,
         priority_symbol: Option<Security>,
     ) -> TuiLiveUpdates {
         let diag_path = std::env::var("MOO_BENCHMARK_DIAGNOSTIC_PATH").unwrap_or_default();
@@ -235,6 +236,7 @@ impl TuiIpcClient {
             quote_securities,
             core_securities,
             timeline_symbols.unwrap_or_default(),
+            candle_symbols.unwrap_or_default(),
             priority_symbol,
             diag_path,
         )

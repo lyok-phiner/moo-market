@@ -276,6 +276,7 @@ pub struct App {
     live_updates: Option<TuiLiveUpdates>,
     #[allow(dead_code)]
     pub(crate) data_store: TuiStore,
+    pub(crate) candle_universe: moo_domain::CandleChartUniverse,
     pub(crate) kitty_pixel_renderer: PixelRendererSlot,
     /// RS1m chart: separate instance of the same pixel renderer type.
     pub(crate) rs_kitty_pixel_renderer: PixelRendererSlot,

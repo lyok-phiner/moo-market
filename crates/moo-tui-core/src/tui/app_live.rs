@@ -26,11 +26,15 @@ impl App {
         // BasicQuote transport may include independent feature symbols. Their
         // events are routed to feature-owned state and cannot create Watchlist rows.
         crate::tui::startup_trace::milestone("LIVE_SESSION_START");
+        // Candle K_1M ownership is derived only from the authoritative
+        // reconciled membership, never from provisional model rows.
+        let candle_symbols = self.candle_universe.symbols.clone();
         self.live_updates = Some(self.client.start_live_quote_updates(
             self.live_session_generation,
             quote_securities,
             self.core_symbols.clone(),
             Some(timeline_symbols),
+            Some(candle_symbols),
             priority_symbol,
         ));
     }
@@ -226,6 +230,10 @@ impl App {
                 }
                 self.apply_symbol_view_update(&view)
             }
+            TuiLiveUpdate::Event(
+                event @ (IpcEvent::CanonicalCandleSnapshot(_) | IpcEvent::CanonicalCandleUpdate(_)),
+            ) => crate::tui::ipc_adapter::timeline::event_to_data_event(&event)
+                .is_some_and(|data_event| self.data_store.dispatch(data_event)),
             update @ TuiLiveUpdate::Event(IpcEvent::TimelineSnapshotUpdated(_))
             | update @ TuiLiveUpdate::Event(IpcEvent::TimelineReplacement(_))
             | update @ TuiLiveUpdate::Event(IpcEvent::TimelineStatus(_))

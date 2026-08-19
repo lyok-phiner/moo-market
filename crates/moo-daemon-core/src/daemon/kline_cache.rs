@@ -170,10 +170,43 @@ impl KlineCache {
         result: &GetCandlesResult,
         source: CanonicalCandleSource,
     ) {
+        self.ingest_canonical_result_with_blanks(result, source, &mut Vec::new());
+    }
+
+    pub fn ingest_canonical_result_with_blanks(
+        &mut self,
+        result: &GetCandlesResult,
+        source: CanonicalCandleSource,
+        blank_minutes: &mut Vec<(SessionId, u16)>,
+    ) {
         if result.period != KlinePeriod::Min1 {
             return;
         }
         for candle in &result.candles {
+            if candle.is_blank {
+                if let Ok(parsed) = moo::timeline_normalization::parse_timestamp(&candle.time) {
+                    if let Ok(minute) = moo_domain::MinuteIndex::from_session_timestamp(
+                        SessionId::new(MarketDate::new(
+                            parsed.exchange_date.year(),
+                            parsed.exchange_date.month() as u8,
+                            parsed.exchange_date.day() as u8,
+                        )),
+                        moo_domain::UtcMillis::from_unix_millis(
+                            parsed.exchange_datetime.timestamp_millis(),
+                        ),
+                    ) {
+                        blank_minutes.push((
+                            SessionId::new(MarketDate::new(
+                                parsed.exchange_date.year(),
+                                parsed.exchange_date.month() as u8,
+                                parsed.exchange_date.day() as u8,
+                            )),
+                            minute.value(),
+                        ));
+                    }
+                }
+                continue;
+            }
             let Some(parsed) = moo::timeline_normalization::parse_timestamp(&candle.time)
                 .or_else(|_| {
                     chrono::NaiveDateTime::parse_from_str(&candle.time, "%Y-%m-%d %H:%M")

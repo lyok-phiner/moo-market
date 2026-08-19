@@ -13,6 +13,16 @@ impl App {
             .and_then(|model| model.details.get(self.selected()))
             .map(|detail| detail.security.clone());
         let symbols = snapshot.ordered_symbols.clone();
+        let chart_symbols = symbols.iter().take(4).cloned().collect::<Vec<_>>();
+        let chart_diff = self.candle_universe.transition(chart_symbols);
+        tracing::info!(
+            target = "candle_lifecycle",
+            generation = self.candle_universe.generation,
+            added = ?chart_diff.added.iter().map(moo::api::helpers::format_symbol).collect::<Vec<_>>(),
+            removed = ?chart_diff.removed.iter().map(moo::api::helpers::format_symbol).collect::<Vec<_>>(),
+            order_changed = chart_diff.order_changed,
+            "CANDLE_TOP4_UNIVERSE_TRANSITION"
+        );
         self.active_custom_group_members = symbols.iter().cloned().collect();
         tracing::info!(
             target: "watchlist_source_trace",

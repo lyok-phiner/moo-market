@@ -7,6 +7,8 @@ use super::{event::TuiDataEvent, timeline::TimelineClientState};
 #[derive(Debug, Default, Clone, PartialEq)]
 pub(crate) struct TuiStore {
     pub(crate) timelines: HashMap<TimelineDatasetKey, TimelineClientState>,
+    pub(crate) candles: HashMap<moo::Security, super::candles::CandleClientState>,
+    pub(crate) candle_generation: u64,
     pub(crate) active_timeline_key: Option<TimelineDatasetKey>,
     pub(crate) timeline_watch_keys: HashSet<TimelineDatasetKey>,
     pub(crate) timeline_resync_keys: HashSet<TimelineDatasetKey>,
@@ -120,6 +122,16 @@ impl TuiStore {
                 );
                 true
             }
+            TuiDataEvent::CandleSnapshot(snapshot) => self.apply_candle_snapshot(snapshot),
+            TuiDataEvent::CandleUpdate(update) => self.apply_candle_update(update),
+            TuiDataEvent::CandleRelease { symbol, generation } => {
+                if generation >= self.candle_generation {
+                    self.candles.remove(&symbol);
+                    true
+                } else {
+                    false
+                }
+            }
             TuiDataEvent::IpcConnected { client_generation } => {
                 for state in self.timelines.values_mut() {
                     state.connected(client_generation);
@@ -135,6 +147,53 @@ impl TuiStore {
         };
         tracing::info!(target: "timeline_evidence", accepted, active_key = ?self.active_timeline_key, "TIMELINE_TUI_STORE_UPDATE");
         accepted
+    }
+
+    fn apply_candle_snapshot(&mut self, snapshot: moo::CanonicalCandleSnapshot) -> bool {
+        if snapshot.generation == 0 || snapshot.generation < self.candle_generation {
+            return false;
+        }
+        if snapshot.generation > self.candle_generation {
+            self.candle_generation = snapshot.generation;
+            self.candles
+                .retain(|_, state| state.generation == self.candle_generation);
+        }
+        match self.candles.get_mut(&snapshot.symbol) {
+            Some(state) => state.replace_snapshot(snapshot),
+            None => {
+                let symbol = snapshot.symbol.clone();
+                self.candles.insert(
+                    symbol,
+                    super::candles::CandleClientState::from_snapshot(snapshot),
+                );
+                true
+            }
+        }
+    }
+
+    fn apply_candle_update(&mut self, update: moo::CanonicalCandleUpdate) -> bool {
+        if update.generation == 0 || update.generation != self.candle_generation {
+            return false;
+        }
+        let Some(state) = self.candles.get_mut(&update.symbol) else {
+            return false;
+        };
+        if state.generation != update.generation
+            || state.session != update.session
+            || update.revision <= state.revision
+        {
+            return false;
+        }
+        if let Some(candle) = update.candle {
+            let minute = candle.minute.value();
+            state.candles.insert(minute, candle);
+            state.blank_minutes.remove(&minute);
+        } else if let Some(minute) = update.blank_minute {
+            state.candles.remove(&minute);
+            state.blank_minutes.insert(minute, ());
+        }
+        state.revision = update.revision;
+        true
     }
 
     fn state_for(&mut self, key: TimelineDatasetKey) -> &mut TimelineClientState {

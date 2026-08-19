@@ -14,6 +14,7 @@ use moo::{
 
 const REQUEST_ID_SUBSCRIBE_EVENTS: u64 = 3001;
 const REQUEST_ID_ENSURE_BASE: u64 = 4000;
+const REQUEST_ID_CANDLE_BASE: u64 = 5000;
 #[path = "ipc_live_timeline.rs"]
 mod ipc_live_timeline;
 use ipc_live_timeline::build_watch_timeline_request;
@@ -25,6 +26,7 @@ struct LiveSubscriptionPlan {
     watchlist: Vec<Security>,
     independent: Vec<Security>,
     timeline: Vec<Security>,
+    candle_symbols: Vec<Security>,
     /// Selected-symbol-first (BUGFIX-B05): the selected row's quote/timeline
     /// interest is registered before the rest of the watchlist.
     priority: Option<Security>,
@@ -171,6 +173,7 @@ pub fn start_live_watchlist_updates_with_timeline_and_independent(
         quote_securities,
         independent_securities,
         timeline_symbols.unwrap_or_default(),
+        Vec::new(),
         None,
         diag_path,
     )
@@ -186,6 +189,7 @@ pub fn start_live_plan(
     quote_securities: Vec<Security>,
     independent_securities: Vec<Security>,
     timeline_symbols: Vec<Security>,
+    candle_symbols: Vec<Security>,
     priority: Option<Security>,
     diag_path: String,
 ) -> TuiLiveUpdates {
@@ -213,6 +217,7 @@ pub fn start_live_plan(
                     watchlist: quote_securities,
                     independent: independent_securities,
                     timeline: timeline_symbols,
+                    candle_symbols,
                     priority,
                 },
                 session_generation,
@@ -423,6 +428,21 @@ async fn live_watchlist_update_loop(
             write_request(&mut writer, &codec, timeline_request).await?;
         }
     }
+    for (index, security) in plan.candle_symbols.iter().cloned().enumerate() {
+        if stop.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        write_request(
+            &mut writer,
+            &codec,
+            build_ensure_candle_request(security.clone(), index),
+        )
+        .await?;
+        let (_view, buffered_events) = expect_symbol_feeds_ack(&mut reader, &codec).await?;
+        for event in buffered_events {
+            let _ = tx.send(TuiLiveUpdate::Event(event));
+        }
+    }
     let _ = tx.send(TuiLiveUpdate::Connected);
     crate::tui::startup_trace::milestone("LIVE_CONNECTED");
 
@@ -628,6 +648,16 @@ pub fn build_subscribe_events_request() -> IpcRequest {
     IpcRequest::SubscribeEventsWithCapabilities {
         request_id: Some(REQUEST_ID_SUBSCRIBE_EVENTS),
         event_capabilities: vec![moo::IpcEventCapability::TimelineByKey],
+    }
+}
+
+pub fn build_ensure_candle_request(security: Security, index: usize) -> IpcRequest {
+    IpcRequest::EnsureSymbolFeeds {
+        request_id: Some(REQUEST_ID_CANDLE_BASE + index as u64),
+        symbol: security,
+        feeds: vec![moo::MarketDataFeed::Kline {
+            period: moo::KlinePeriod::Min1,
+        }],
     }
 }
 
