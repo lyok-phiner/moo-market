@@ -481,6 +481,13 @@ async fn live_watchlist_update_loop(
                         tracing::info!(target: "tui_attach_trace", attach_id = %attach_id, "TUI_TIMELINE_SNAPSHOT_ACCEPTED");
                     }
                     tracing::info!(target: "timeline_evidence", event = ?event, "TIMELINE_TUI_EVENT_RECEIVED");
+                    if std::env::var("MOO_TRACE_CANDLES")
+                        .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+                    {
+                        if let IpcEvent::CanonicalCandleSnapshot(snapshot) = &event {
+                            tracing::info!(target = "candle.runtime", stage = "ipc_receipt", symbol = %moo::api::helpers::format_symbol(&snapshot.symbol), chart_generation = snapshot.generation, revision = snapshot.revision, candle_count = snapshot.candles.len(), status = ?snapshot.status, "candle.runtime.ipc_receipt");
+                        }
+                    }
                     if tx.send(TuiLiveUpdate::Event(event)).is_err() {
                         return Ok(());
                     }

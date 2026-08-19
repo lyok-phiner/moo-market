@@ -61,13 +61,51 @@ impl CandleKittyPixelRenderer {
         }
         let width = u32::from(area.width) * u32::from(self.picker.font_size().width);
         let height = u32::from(area.height) * u32::from(self.picker.font_size().height);
-        let Some(state) = state else { return };
+        let Some(state) = state else {
+            candle_trace(
+                "render", symbol, None, 0, 0, "no_state", area, width, height,
+            );
+            return;
+        };
         if !matches!(state.status, crate::tui::data::CandleClientStatus::Ready) {
+            candle_trace(
+                "render",
+                symbol,
+                Some(state),
+                state.candles.len(),
+                0,
+                "not_ready",
+                area,
+                width,
+                height,
+            );
             return;
         }
         let Ok(candles) = state.aggregated(CandleIntervalMinutes::DEFAULT) else {
+            candle_trace(
+                "render",
+                symbol,
+                Some(state),
+                state.candles.len(),
+                0,
+                "aggregation_error",
+                area,
+                width,
+                height,
+            );
             return;
         };
+        candle_trace(
+            "render",
+            symbol,
+            Some(state),
+            state.candles.len(),
+            candles.len(),
+            "ready",
+            area,
+            width,
+            height,
+        );
         if candles.is_empty() {
             return;
         }
@@ -87,6 +125,17 @@ impl CandleKittyPixelRenderer {
             slot.protocol = Some(self.picker.new_resize_protocol(image));
             slot.key = Some(key);
             self.last_rendered_key = Some((state.generation, state.revision));
+            candle_trace(
+                "raster",
+                symbol,
+                Some(state),
+                candles.len(),
+                candles.len(),
+                "protocol_created",
+                area,
+                width,
+                height,
+            );
         }
         if let Some(protocol) = slot.protocol.as_mut() {
             frame.render_stateful_widget(
@@ -99,6 +148,41 @@ impl CandleKittyPixelRenderer {
 
     pub(crate) fn clear_invisible_rows(&mut self, visible: usize) {
         self.slots.retain(|row, _| *row < visible);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn candle_trace(
+    stage: &str,
+    symbol: &str,
+    state: Option<&CandleClientState>,
+    canonical: usize,
+    aggregate: usize,
+    status: &str,
+    area: Rect,
+    width: u32,
+    height: u32,
+) {
+    if std::env::var("MOO_TRACE_CANDLES")
+        .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+    {
+        tracing::info!(
+            target = "candle.runtime",
+            stage,
+            symbol,
+            chart_generation = state.map(|s| s.generation).unwrap_or(0),
+            revision = state.map(|s| s.revision).unwrap_or(0),
+            canonical_count = canonical,
+            aggregated_3m_count = aggregate,
+            status,
+            panel_x = area.x,
+            panel_y = area.y,
+            panel_width = area.width,
+            panel_height = area.height,
+            pixel_width = width,
+            pixel_height = height,
+            "candle.runtime.renderer"
+        );
     }
 }
 

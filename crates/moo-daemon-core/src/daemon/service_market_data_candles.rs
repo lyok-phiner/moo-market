@@ -1,5 +1,10 @@
 use crate::daemon::view::{candles_view, order_book_view, ticker_view};
 use chrono::Datelike;
+
+fn candle_trace_enabled() -> bool {
+    std::env::var("MOO_TRACE_CANDLES")
+        .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+}
 use moo::{
     api::{
         CandlesView, GetCandlesResult, GetTickerResult, KlinePeriod, OrderBookSnapshot,
@@ -20,14 +25,18 @@ impl DaemonService {
         security: &Security,
         period: KlinePeriod,
     ) {
-        {
+        let cached = {
             let inner = self.inner.lock().await;
-            if inner
+            inner
                 .candles_cache
-                .contains_key(&(security.clone(), period))
-            {
-                return;
-            }
+                .get(&(security.clone(), period))
+                .cloned()
+        };
+        if let Some(cached) = cached {
+            // A warm daemon may already have history while a newly connected
+            // TUI still needs the chart-facing bootstrap event.
+            self.publish_canonical_candle_snapshot(&cached).await;
+            return;
         }
 
         // Use Qot_RequestHistoryKL (3103) with dynamic date range
@@ -40,6 +49,7 @@ impl DaemonService {
             .await
         {
             Ok(result) => {
+                let raw_count = result.candles.len();
                 let candles: Vec<moo::CandleView> = result.candles;
                 let get_candles_result = moo::GetCandlesResult {
                     security: security.clone(),
@@ -58,6 +68,9 @@ impl DaemonService {
                     );
                 }
                 inner.market_data.mirror_k1m(&get_candles_result);
+                if candle_trace_enabled() {
+                    tracing::info!(target = "candle.runtime", stage = "history_complete", symbol = %moo::api::helpers::format_symbol(security), raw_count, session_filtered_count = get_candles_result.candles.len(), canonical_ingested_count = get_candles_result.candles.len(), "candle.runtime.history_complete");
+                }
                 drop(inner);
                 self.publish_canonical_candle_snapshot(&get_candles_result)
                     .await;
@@ -110,6 +123,19 @@ impl DaemonService {
             );
             return;
         };
+        if candle_trace_enabled() {
+            tracing::info!(
+                target = "candle.runtime",
+                symbol = %moo::api::helpers::format_symbol(&result.security),
+                generation = inner.candle_universe.generation,
+                revision = inner.candle_revision,
+                session = %format!("{:04}-{:02}-{:02}", session.market_date.year, session.market_date.month, session.market_date.day),
+                canonical_count = snapshot.candles.len(),
+                aggregate_count = 0usize,
+                status = "ready",
+                "candle.runtime.daemon_snapshot"
+            );
+        }
         tracing::info!(
             target = "candle_lifecycle",
             symbol = %moo::api::helpers::format_symbol(&result.security),

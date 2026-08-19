@@ -150,6 +150,10 @@ impl TuiStore {
     }
 
     fn apply_candle_snapshot(&mut self, snapshot: moo::CanonicalCandleSnapshot) -> bool {
+        let incoming_symbol = snapshot.symbol.clone();
+        let incoming_generation = snapshot.generation;
+        let incoming_revision = snapshot.revision;
+        let incoming_count = snapshot.candles.len();
         if snapshot.generation == 0 || snapshot.generation < self.candle_generation {
             return false;
         }
@@ -158,7 +162,7 @@ impl TuiStore {
             self.candles
                 .retain(|_, state| state.generation == self.candle_generation);
         }
-        match self.candles.get_mut(&snapshot.symbol) {
+        let accepted = match self.candles.get_mut(&snapshot.symbol) {
             Some(state) => state.replace_snapshot(snapshot),
             None => {
                 let symbol = snapshot.symbol.clone();
@@ -168,7 +172,18 @@ impl TuiStore {
                 );
                 true
             }
+        };
+        if std::env::var("MOO_TRACE_CANDLES")
+            .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+        {
+            tracing::info!(target: "candle.runtime", event = "store_snapshot", accepted, symbol = %moo::api::helpers::format_symbol(&incoming_symbol), chart_generation = incoming_generation, revision = incoming_revision, candle_count = incoming_count, active_generation = self.candle_generation, "candle.runtime.store_decision");
         }
+        if std::env::var("MOO_TRACE_CANDLES")
+            .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+        {
+            tracing::info!(target = "candle.runtime", stage = "store_snapshot", accepted, symbol = %moo::api::helpers::format_symbol(&incoming_symbol), chart_generation = incoming_generation, revision = incoming_revision, candle_count = incoming_count, active_generation = self.candle_generation, "candle.runtime.store_decision");
+        }
+        accepted
     }
 
     fn apply_candle_update(&mut self, update: moo::CanonicalCandleUpdate) -> bool {

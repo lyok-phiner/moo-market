@@ -236,6 +236,11 @@ impl DaemonService {
         security: &Security,
         period: KlinePeriod,
     ) {
+        if std::env::var("MOO_TRACE_CANDLES")
+            .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+        {
+            tracing::info!(target = "candle.runtime", stage = "k1m_resource_request", symbol = %moo::api::helpers::format_symbol(security), period = ?period, "candle.runtime.resource_request");
+        }
         let key = (security.clone(), period);
         if self
             .ensure_subscription_ready(security, SubType::Kline(period))
