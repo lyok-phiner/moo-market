@@ -121,7 +121,7 @@ allowed_cross_layer_exceptions = 1
 known_sccs = 0
 known_scc_members = []
 external_dependencies = 29
-oversized_production_files = 38
+oversized_production_files = 39
 change = "added watchlist_charts/layout.rs (407 lines) — pure geometry contract; UI-008 removed defunct Top30 action handlers; app_actions.rs dropped below 400 lines; intraday_contract.rs added as oversized module; moo-tui.rs added as oversized module; added ratatui-image and image for Kitty pixel chart; BUGFIX-B04 added service_feed_leases.rs (feed lease + late-join snapshot delivery); BUGFIX-B06 added timeline widget_model.rs (memoized per-revision render cache)"
 rollback = "remove app_modal_routing.rs, unregister it, and restore its modal action arms to app_actions.rs"
 
@@ -605,3 +605,12 @@ baseline_lines = 653
 cap_lines = 2000
 risk = "medium: generation-fenced RS data path"
 disposition = "GOV-005 extraction from app.rs; future split candidate"
+
+[[oversized_modules]]
+path = "crates/moo-tui-core/src/tui/app_event_loop.rs"
+owner = "TUI application maintainers"
+responsibility = "TUI single-writer event loop: drain order, input dispatch timing, draw scheduling, poll cadence"
+baseline_lines = 469
+cap_lines = 2000
+risk = "high: single-writer orchestration core"
+disposition = "GOV-007 extraction from app.rs; pure structural move, no redesign"

@@ -204,6 +204,7 @@ fn diagnostics_exist_for_all_acceptance_conditions() {
         "src/app/runtime/hydration.rs",
         "crates/moo-tui-core/src/tui/app.rs",
         "crates/moo-tui-core/src/tui/app_rs_pipeline.rs",
+        "crates/moo-tui-core/src/tui/app_event_loop.rs",
         "crates/moo-tui-core/src/tui/startup.rs",
         "crates/moo-tui-core/src/tui/watchlist_charts/panel.rs",
     ];

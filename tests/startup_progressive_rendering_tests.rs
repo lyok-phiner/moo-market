@@ -98,7 +98,9 @@ fn selected_symbol_first_and_stages_measured() {
             "startup trace missing {event}"
         );
     }
-    let app = read("crates/moo-tui-core/src/tui/app.rs");
+    // GOV-007: these loop-stage tokens live in app_event_loop.rs now.
+    let app = read("crates/moo-tui-core/src/tui/app.rs")
+        + &read("crates/moo-tui-core/src/tui/app_event_loop.rs");
     assert!(app.contains("\"background_hydration_complete\""));
 }
 
@@ -111,6 +113,8 @@ fn independent_startup_requests_run_in_parallel() {
     // in the same background thread; the main loop drains them independently.
     assert!(startup.contains("let _ = tx.send(StartupEvent::Membership"));
     // No milestone waits on CoreQuotes/RsCandles before rendering.
-    let app = read("crates/moo-tui-core/src/tui/app.rs");
+    // GOV-007: same — StartupEvent::RsBatch dispatch lives in the event loop.
+    let app = read("crates/moo-tui-core/src/tui/app.rs")
+        + &read("crates/moo-tui-core/src/tui/app_event_loop.rs");
     assert!(app.contains("StartupEvent::RsBatch"));
 }

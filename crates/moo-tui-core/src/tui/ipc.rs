@@ -610,11 +610,20 @@ mod refresh_consumer_tests {
         let wait_path = path.clone();
         let seen = Arc::new(AtomicUsize::new(0));
         let seen2 = Arc::clone(&seen);
+        // GOV-007 deterministic-flake fix: bind+listen synchronously on the
+        // test thread BEFORE spawning (and register with the reactor while in
+        // its context), so the socket is guaranteed accepting when start_mock
+        // returns — the file-exists wait alone could still hit the bind→listen
+        // window and yield ECONNREFUSED.
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let std_listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        std_listener.set_nonblocking(true).unwrap();
+        let _guard = rt.enter();
+        let listener = tokio::net::UnixListener::from_std(std_listener).unwrap();
+        drop(_guard);
         std::thread::Builder::new()
             .spawn(move || {
-                let rt = tokio::runtime::Runtime::new().unwrap();
                 rt.block_on(async move {
-                    let listener = tokio::net::UnixListener::bind(&path).unwrap();
                     for resp in responses {
                         let (stream, _) = listener.accept().await.unwrap();
                         let (mut reader, mut writer) = stream.into_split();

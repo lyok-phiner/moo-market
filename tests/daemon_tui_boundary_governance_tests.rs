@@ -368,7 +368,13 @@ fn private_tui_connection_layer_stays_transport_only_and_group_activation_keeps_
 #[test]
 fn tui_app_event_loop_audit_retains_single_writer_and_composition_loop_boundaries() {
     let audit = fs::read_to_string(root().join("docs/tui_app_event_loop_ownership.md")).unwrap();
-    let app = fs::read_to_string(root().join("crates/moo-tui-core/src/tui/app.rs")).unwrap();
+    // GOV-007: the loop orchestration moved to app_event_loop.rs; scan BOTH
+    // files (app.rs keeps state ownership + call glue, event loop keeps the
+    // ordered steps) so the single-writer invariant stays equally strict.
+    let app_source = fs::read_to_string(root().join("crates/moo-tui-core/src/tui/app.rs")).unwrap();
+    let event_loop =
+        fs::read_to_string(root().join("crates/moo-tui-core/src/tui/app_event_loop.rs")).unwrap();
+    let app = format!("{app_source}\n{event_loop}");
 
     for heading in [
         "## App responsibility inventory",

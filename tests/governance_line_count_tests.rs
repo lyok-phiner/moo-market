@@ -29,9 +29,10 @@ const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[
         438,
     ),
     ("crates/moo-tui-core/src/tui/ipc.rs", 470), // 000P.1 K_1M reconstruction IPC
-    // v0.0.6/GOV-005: RS pipeline application moved to app_rs_pipeline.rs;
-    // app.rs cap aligned to post-extraction actual (1169 lines).
-    ("crates/moo-tui-core/src/tui/app.rs", 1200),
+    // v0.0.6/GOV-005+GOV-007: RS pipeline moved to app_rs_pipeline.rs and the
+    // event loop to app_event_loop.rs; app.rs cap aligned to post-move actual.
+    ("crates/moo-tui-core/src/tui/app.rs", 760),
+    ("crates/moo-tui-core/src/tui/app_event_loop.rs", 490), // GOV-007 event-loop orchestration
     ("crates/moo-tui-core/src/tui/app_rs_pipeline.rs", 670), // GOV-005 RS pipeline application layer
     ("crates/moo-tui-core/src/tui/ipc_live.rs", 800),
     ("crates/moo-tui-core/src/tui/app_live.rs", 650), // Diagnostics pipeline instrumentation

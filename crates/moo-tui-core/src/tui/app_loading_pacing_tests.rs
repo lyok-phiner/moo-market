@@ -6,7 +6,8 @@
 
 use std::time::{Duration, Instant};
 
-use super::{main_loop_remaining_sleep, startup_retry_due, App};
+use super::app_event_loop::{main_loop_remaining_sleep, startup_retry_due};
+use super::App;
 
 #[test]
 fn loading_state_waits_without_busy_spin() {
@@ -27,7 +28,7 @@ fn loading_state_waits_without_busy_spin() {
 
 #[test]
 fn startup_loop_has_bounded_wakeup_rate() {
-    let floor = super::MAIN_LOOP_MIN_PERIOD;
+    let floor = super::app_event_loop::MAIN_LOOP_MIN_PERIOD;
     assert!(floor >= Duration::from_millis(1), "floor must exist");
     let started = Instant::now();
     for _ in 0..20 {
@@ -43,7 +44,7 @@ fn startup_loop_has_bounded_wakeup_rate() {
 #[test]
 fn loading_screen_remains_responsive() {
     assert!(
-        super::MAIN_LOOP_MIN_PERIOD <= Duration::from_millis(10),
+        super::app_event_loop::MAIN_LOOP_MIN_PERIOD <= Duration::from_millis(10),
         "floor must stay small"
     );
 }
