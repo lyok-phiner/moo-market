@@ -129,7 +129,9 @@ fn relative_current_maximum_scales_to_full_width() {
 #[test]
 fn compact_width_preserves_title_and_percentage_region() {
     assert_eq!(BREADTH_PREFERRED_WIDTH, 25);
-    assert!(BREADTH_PREFERRED_WIDTH >= BREADTH_MIN_WIDTH);
+    const {
+        assert!(BREADTH_PREFERRED_WIDTH >= BREADTH_MIN_WIDTH);
+    }
     let snapshot = sample_snapshot();
     let percentages = calculate_percentages(&snapshot);
     let lines = build_breadth_lines(&snapshot, &percentages, test_theme(), 25);

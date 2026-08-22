@@ -158,8 +158,10 @@ fn r12_etf_ready_and_unavailable_transitions() {
     let _ = (Arc::new(AtomicBool::new(true)), Ordering::Relaxed);
 
     // Unavailable: ETF custom group absent -> no selectable rows, not loading.
-    let mut st = EtfMarketState::default();
-    st.loading = false;
+    let mut st = EtfMarketState {
+        loading: false,
+        ..EtfMarketState::default()
+    };
     st.members.clear();
     assert!(!st.has_selectable_rows());
     assert!(!st.loading, "ETF must not remain Loading when group absent");

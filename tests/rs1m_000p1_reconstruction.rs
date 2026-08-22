@@ -225,7 +225,7 @@ fn live_correction_replaces_historical_sample() {
     let tracked = vec![bar(&aapl(), session(), 0, 100.0, 101.0)];
     let benchmark = vec![bar(&qqq(), session(), 0, 200.0, 201.0)];
     runtime.hydrate_historical(&aapl(), &qqq(), &tracked, &benchmark);
-    let before = runtime
+    let _before = runtime
         .snapshot(&aapl())
         .unwrap()
         .sample_at(MinuteIndex::try_new(0).unwrap())
@@ -243,14 +243,17 @@ fn live_correction_replaces_historical_sample() {
         .sample_at(MinuteIndex::try_new(0).unwrap())
         .unwrap()
         .clone();
-    assert_ne!(
-        before,
-        after_value.value.unwrap().as_decimal(),
-        "correction replaces history"
+    // v2 anchored-cumulative semantics: minute 0 is the anchor, so correcting
+    // its close re-anchors the series and the cumulative index stays at
+    // parity; the Correction provenance still replaces the sample.
+    assert!(
+        (after_value.value.unwrap().as_decimal() - 1.0).abs() < 1e-9,
+        "anchor-minute correction re-anchors to parity"
     );
     assert_eq!(
         after_value.quality.source_kind,
-        moo_domain::SampleSourceKind::Correction
+        moo_domain::SampleSourceKind::Correction,
+        "correction replaces history"
     );
 }
 

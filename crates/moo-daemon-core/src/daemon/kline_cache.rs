@@ -484,7 +484,7 @@ mod tests {
         let session = SessionId::new(moo_domain::MarketDate::new(2026, 8, 17));
         let mut candles = Vec::new();
         for i in 0..130 {
-            let total = 9 * 60 + 30 + 3 * (i as i32 + 1); // 09:33 .. 16:00
+            let total = 9 * 60 + 30 + 3 * (i + 1); // 09:33 .. 16:00
             let time = format!("2026-08-17 {:02}:{:02}:00", total / 60, total % 60);
             candles.push(canonical_view(&time, 100.0 + i as f64));
         }

@@ -85,7 +85,7 @@ fn converts_watchlist_market_data_view_to_rows() {
     assert_eq!(row.symbol, "AAPL");
     assert_eq!(row.last, "210.50");
     assert_eq!(row.change, "1.40");
-    assert_eq!(row.change_rate, "0.67%");
+    assert_eq!(row.change_rate, "+0.67%");
     assert_eq!(row.snapshot_source, "OpenD");
     assert_eq!(row.min3, "1");
     assert_eq!(row.min15, "0");
@@ -153,7 +153,7 @@ fn selected_detail_model_from_full_snapshot_and_quote_display() {
     assert_eq!(detail.snapshot_source, "OpenD");
     assert_eq!(detail.last, "210.50");
     assert_eq!(detail.change, "1.40");
-    assert_eq!(detail.change_rate, "0.67%");
+    assert_eq!(detail.change_rate, "+0.67%");
     assert_eq!(detail.open, "209.00");
     assert_eq!(detail.high, "211.00");
     assert_eq!(detail.low, "208.80");

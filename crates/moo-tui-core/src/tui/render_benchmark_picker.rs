@@ -23,7 +23,12 @@ pub(crate) fn render(frame: &mut Frame<'_>, app: &App, modal: Rect) {
         .min(max_offset);
     let end = (offset + page_size).min(picker.items.len());
 
-    tracing::info!(
+    // Observability governance: renderer diagnostics must be env-gated
+    // (default-off), matching render.rs's MOO_TRACE_RENDER convention.
+    let trace_enabled = std::env::var("MOO_TRACE_RENDER")
+        .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"));
+    if trace_enabled {
+        tracing::info!(
         target: "tui_render_trace",
         event = "BENCHMARK_OVERLAY_RENDER",
         x = modal.x,
@@ -34,7 +39,8 @@ pub(crate) fn render(frame: &mut Frame<'_>, app: &App, modal: Rect) {
         visible_start = offset,
         visible_end = end,
         "benchmark overlay rendered"
-    );
+        );
+    }
     frame.render_widget(Clear, modal);
     let mut lines = vec![
         Line::from(format!("RS Benchmark for {}", picker.symbol)),

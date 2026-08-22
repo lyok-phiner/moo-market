@@ -5,7 +5,7 @@ implementation_authorized = false
 ui_optimization_roadmap = "docs/tui_ui_optimization_roadmap.md"
 ui_optimization_phase = "Phase-070"
 ui_optimization_implementation_authorized = false
-oversized_module_count = 20
+oversized_module_count = 37
 known_scc_count = 0
 finalization_phase = 98
 feature_readiness_phase = 101
@@ -177,6 +177,276 @@ focused_tests = ["config_tests", "config_hardening_tests", "daemon_lifecycle_tes
 desired_outcome = "configuration projection remains cohesive and under its existing owner"
 
 [[candidates]]
+order = 31
+wave = 5
+path = "crates/moo-daemon-core/src/daemon/rolling_3m.rs"
+owner = "daemon service maintainers"
+responsibility = "rolling 3-minute store and cumulative computation"
+extraction = "incremental seam extraction preserving public contracts (GOV-003)"
+target_modules = ["crates/moo-daemon-core/src/daemon/rolling_3m_split.rs"]
+risk = "medium"
+prerequisites = ["focused characterization tests", "owner sign-off on extraction boundary"]
+compatibility = "no public API, IPC contract, or rendering behavior change"
+rollback = "restore the pre-split single-module implementation"
+focused_tests = ["governance_line_count_tests", "architecture_boundary_tests"]
+desired_outcome = "v0.0.6 freeze inventory entry; decompose only with dedicated GOV-003 evidence"
+
+[[candidates]]
+order = 32
+wave = 5
+path = "crates/moo-daemon-core/src/daemon/service_core.rs"
+owner = "daemon service maintainers"
+responsibility = "service wiring shared by the daemon command surface"
+extraction = "incremental seam extraction preserving public contracts (GOV-003)"
+target_modules = ["crates/moo-daemon-core/src/daemon/service_core_split.rs"]
+risk = "medium"
+prerequisites = ["focused characterization tests", "owner sign-off on extraction boundary"]
+compatibility = "no public API, IPC contract, or rendering behavior change"
+rollback = "restore the pre-split single-module implementation"
+focused_tests = ["governance_line_count_tests", "architecture_boundary_tests"]
+desired_outcome = "v0.0.6 freeze inventory entry; decompose only with dedicated GOV-003 evidence"
+
+[[candidates]]
+order = 33
+wave = 5
+path = "crates/moo-daemon-core/src/daemon/service_watchlist_remote.rs"
+owner = "daemon service maintainers"
+responsibility = "remote watchlist mutation application"
+extraction = "incremental seam extraction preserving public contracts (GOV-003)"
+target_modules = ["crates/moo-daemon-core/src/daemon/service_watchlist_remote_split.rs"]
+risk = "medium"
+prerequisites = ["focused characterization tests", "owner sign-off on extraction boundary"]
+compatibility = "no public API, IPC contract, or rendering behavior change"
+rollback = "restore the pre-split single-module implementation"
+focused_tests = ["governance_line_count_tests", "architecture_boundary_tests"]
+desired_outcome = "v0.0.6 freeze inventory entry; decompose only with dedicated GOV-003 evidence"
+
+[[candidates]]
+order = 34
+wave = 5
+path = "crates/moo-daemon-core/src/daemon/static_metadata.rs"
+owner = "daemon service maintainers"
+responsibility = "L1/L2 static metadata repository: mutations, refresh cooldown, persistence health"
+extraction = "incremental seam extraction preserving public contracts (GOV-003)"
+target_modules = ["crates/moo-daemon-core/src/daemon/static_metadata_split.rs"]
+risk = "medium"
+prerequisites = ["focused characterization tests", "owner sign-off on extraction boundary"]
+compatibility = "no public API, IPC contract, or rendering behavior change"
+rollback = "restore the pre-split single-module implementation"
+focused_tests = ["governance_line_count_tests", "architecture_boundary_tests"]
+desired_outcome = "v0.0.6 freeze inventory entry; decompose only with dedicated GOV-003 evidence"
+
+[[candidates]]
+order = 35
+wave = 5
+path = "src/opend/subscribe.rs"
+owner = "OpenD adapter maintainers"
+responsibility = "subscription negotiation with OpenD feeds"
+extraction = "incremental seam extraction preserving public contracts (GOV-003)"
+target_modules = ["src/opend/subscribe_split.rs"]
+risk = "medium"
+prerequisites = ["focused characterization tests", "owner sign-off on extraction boundary"]
+compatibility = "no public API, IPC contract, or rendering behavior change"
+rollback = "restore the pre-split single-module implementation"
+focused_tests = ["governance_line_count_tests", "architecture_boundary_tests"]
+desired_outcome = "v0.0.6 freeze inventory entry; decompose only with dedicated GOV-003 evidence"
+
+[[candidates]]
+order = 36
+wave = 5
+path = "crates/moo-tui-core/src/tui/app_actions.rs"
+owner = "TUI application maintainers"
+responsibility = "action application incl. chart slot binding and candle universe reconcile"
+extraction = "incremental seam extraction preserving public contracts (GOV-003)"
+target_modules = ["crates/moo-tui-core/src/tui/app_actions_split.rs"]
+risk = "medium"
+prerequisites = ["focused characterization tests", "owner sign-off on extraction boundary"]
+compatibility = "no public API, IPC contract, or rendering behavior change"
+rollback = "restore the pre-split single-module implementation"
+focused_tests = ["governance_line_count_tests", "architecture_boundary_tests"]
+desired_outcome = "v0.0.6 freeze inventory entry; decompose only with dedicated GOV-003 evidence"
+
+[[candidates]]
+order = 37
+wave = 5
+path = "crates/moo-tui-core/src/tui/presentation/list_row.rs"
+owner = "TUI application maintainers"
+responsibility = "watchlist row presentation model and column layout"
+extraction = "incremental seam extraction preserving public contracts (GOV-003)"
+target_modules = ["crates/moo-tui-core/src/tui/presentation/list_row_split.rs"]
+risk = "medium"
+prerequisites = ["focused characterization tests", "owner sign-off on extraction boundary"]
+compatibility = "no public API, IPC contract, or rendering behavior change"
+rollback = "restore the pre-split single-module implementation"
+focused_tests = ["governance_line_count_tests", "architecture_boundary_tests"]
+desired_outcome = "v0.0.6 freeze inventory entry; decompose only with dedicated GOV-003 evidence"
+
+[[candidates]]
+order = 38
+wave = 5
+path = "crates/moo-tui-core/src/tui/presentation/timeline/geometry.rs"
+owner = "TUI renderer maintainers"
+responsibility = "shared pixel geometry mapping (map_segments)"
+extraction = "incremental seam extraction preserving public contracts (GOV-003)"
+target_modules = ["crates/moo-tui-core/src/tui/presentation/timeline/geometry_split.rs"]
+risk = "medium"
+prerequisites = ["focused characterization tests", "owner sign-off on extraction boundary"]
+compatibility = "no public API, IPC contract, or rendering behavior change"
+rollback = "restore the pre-split single-module implementation"
+focused_tests = ["governance_line_count_tests", "architecture_boundary_tests"]
+desired_outcome = "v0.0.6 freeze inventory entry; decompose only with dedicated GOV-003 evidence"
+
+[[candidates]]
+order = 39
+wave = 5
+path = "crates/moo-tui-core/src/tui/watchlist_charts/candle_pixel_renderer.rs"
+owner = "TUI renderer maintainers"
+responsibility = "candle kitty-pixel raster pipeline (CHDR-002 4px stroke contract)"
+extraction = "incremental seam extraction preserving public contracts (GOV-003)"
+target_modules = ["crates/moo-tui-core/src/tui/watchlist_charts/candle_pixel_renderer_split.rs"]
+risk = "medium"
+prerequisites = ["focused characterization tests", "owner sign-off on extraction boundary"]
+compatibility = "no public API, IPC contract, or rendering behavior change"
+rollback = "restore the pre-split single-module implementation"
+focused_tests = ["governance_line_count_tests", "architecture_boundary_tests"]
+desired_outcome = "v0.0.6 freeze inventory entry; decompose only with dedicated GOV-003 evidence"
+
+[[candidates]]
+order = 40
+wave = 5
+path = "crates/moo-daemon-core/src/daemon/kline_cache.rs"
+owner = "daemon service maintainers"
+responsibility = "Min3 kline cache: session aggregation, persistence, and late-join replay"
+extraction = "incremental seam extraction preserving public contracts (GOV-003)"
+target_modules = ["crates/moo-daemon-core/src/daemon/kline_cache_split.rs"]
+risk = "medium"
+prerequisites = ["focused characterization tests", "owner sign-off on extraction boundary"]
+compatibility = "no public API, IPC contract, or rendering behavior change"
+rollback = "restore the pre-split single-module implementation"
+focused_tests = ["governance_line_count_tests", "architecture_boundary_tests"]
+desired_outcome = "v0.0.6 freeze inventory entry; decompose only with dedicated GOV-003 evidence"
+
+[[candidates]]
+order = 41
+wave = 5
+path = "crates/moo-daemon-core/src/daemon/service_fanout.rs"
+owner = "daemon service maintainers"
+responsibility = "quote/timeline event fanout to IPC subscribers"
+extraction = "incremental seam extraction preserving public contracts (GOV-003)"
+target_modules = ["crates/moo-daemon-core/src/daemon/service_fanout_split.rs"]
+risk = "medium"
+prerequisites = ["focused characterization tests", "owner sign-off on extraction boundary"]
+compatibility = "no public API, IPC contract, or rendering behavior change"
+rollback = "restore the pre-split single-module implementation"
+focused_tests = ["governance_line_count_tests", "architecture_boundary_tests"]
+desired_outcome = "v0.0.6 freeze inventory entry; decompose only with dedicated GOV-003 evidence"
+
+[[candidates]]
+order = 42
+wave = 5
+path = "crates/moo-daemon-core/src/daemon/service_market_data_candles.rs"
+owner = "daemon service maintainers"
+responsibility = "candle request orchestration across OpenD history and live min3"
+extraction = "incremental seam extraction preserving public contracts (GOV-003)"
+target_modules = ["crates/moo-daemon-core/src/daemon/service_market_data_candles_split.rs"]
+risk = "medium"
+prerequisites = ["focused characterization tests", "owner sign-off on extraction boundary"]
+compatibility = "no public API, IPC contract, or rendering behavior change"
+rollback = "restore the pre-split single-module implementation"
+focused_tests = ["governance_line_count_tests", "architecture_boundary_tests"]
+desired_outcome = "v0.0.6 freeze inventory entry; decompose only with dedicated GOV-003 evidence"
+
+[[candidates]]
+order = 43
+wave = 5
+path = "crates/moo-tui-core/src/tui/app_group_picker.rs"
+owner = "TUI application maintainers"
+responsibility = "group picker modal, activation, membership routing"
+extraction = "incremental seam extraction preserving public contracts (GOV-003)"
+target_modules = ["crates/moo-tui-core/src/tui/app_group_picker_split.rs"]
+risk = "medium"
+prerequisites = ["focused characterization tests", "owner sign-off on extraction boundary"]
+compatibility = "no public API, IPC contract, or rendering behavior change"
+rollback = "restore the pre-split single-module implementation"
+focused_tests = ["governance_line_count_tests", "architecture_boundary_tests"]
+desired_outcome = "v0.0.6 freeze inventory entry; decompose only with dedicated GOV-003 evidence"
+
+[[candidates]]
+order = 44
+wave = 5
+path = "crates/moo-tui-core/src/tui/data/mod.rs"
+owner = "TUI application maintainers"
+responsibility = "typed data store: timeline/candle snapshots keyed by dataset identity"
+extraction = "incremental seam extraction preserving public contracts (GOV-003)"
+target_modules = ["crates/moo-tui-core/src/tui/data/mod_split.rs"]
+risk = "medium"
+prerequisites = ["focused characterization tests", "owner sign-off on extraction boundary"]
+compatibility = "no public API, IPC contract, or rendering behavior change"
+rollback = "restore the pre-split single-module implementation"
+focused_tests = ["governance_line_count_tests", "architecture_boundary_tests"]
+desired_outcome = "v0.0.6 freeze inventory entry; decompose only with dedicated GOV-003 evidence"
+
+[[candidates]]
+order = 45
+wave = 5
+path = "crates/moo-tui-core/src/tui/startup.rs"
+owner = "TUI application maintainers"
+responsibility = "bootstrap sequencing: load, warm bootstrap, RS hydration dispatch"
+extraction = "incremental seam extraction preserving public contracts (GOV-003)"
+target_modules = ["crates/moo-tui-core/src/tui/startup_split.rs"]
+risk = "medium"
+prerequisites = ["focused characterization tests", "owner sign-off on extraction boundary"]
+compatibility = "no public API, IPC contract, or rendering behavior change"
+rollback = "restore the pre-split single-module implementation"
+focused_tests = ["governance_line_count_tests", "architecture_boundary_tests"]
+desired_outcome = "v0.0.6 freeze inventory entry; decompose only with dedicated GOV-003 evidence"
+
+[[candidates]]
+order = 46
+wave = 5
+path = "crates/moo-tui-core/src/tui/watchlist_charts/series.rs"
+owner = "TUI application maintainers"
+responsibility = "chart series view models"
+extraction = "incremental seam extraction preserving public contracts (GOV-003)"
+target_modules = ["crates/moo-tui-core/src/tui/watchlist_charts/series_split.rs"]
+risk = "medium"
+prerequisites = ["focused characterization tests", "owner sign-off on extraction boundary"]
+compatibility = "no public API, IPC contract, or rendering behavior change"
+rollback = "restore the pre-split single-module implementation"
+focused_tests = ["governance_line_count_tests", "architecture_boundary_tests"]
+desired_outcome = "v0.0.6 freeze inventory entry; decompose only with dedicated GOV-003 evidence"
+
+[[candidates]]
+order = 47
+wave = 5
+path = "src/app/runtime/engine.rs"
+owner = "runtime composition maintainers"
+responsibility = "RS engine: session cache, tracked pairs, pair-state machine"
+extraction = "incremental seam extraction preserving public contracts (GOV-003)"
+target_modules = ["src/app/runtime/engine_split.rs"]
+risk = "medium"
+prerequisites = ["focused characterization tests", "owner sign-off on extraction boundary"]
+compatibility = "no public API, IPC contract, or rendering behavior change"
+rollback = "restore the pre-split single-module implementation"
+focused_tests = ["governance_line_count_tests", "architecture_boundary_tests"]
+desired_outcome = "v0.0.6 freeze inventory entry; decompose only with dedicated GOV-003 evidence"
+
+[[candidates]]
+order = 48
+wave = 5
+path = "src/app/runtime/rs_hydration_batch.rs"
+owner = "runtime composition maintainers"
+responsibility = "multi-symbol RS hydration batch construction and canonical conversion"
+extraction = "incremental seam extraction preserving public contracts (GOV-003)"
+target_modules = ["src/app/runtime/rs_hydration_batch_split.rs"]
+risk = "medium"
+prerequisites = ["focused characterization tests", "owner sign-off on extraction boundary"]
+compatibility = "no public API, IPC contract, or rendering behavior change"
+rollback = "restore the pre-split single-module implementation"
+focused_tests = ["governance_line_count_tests", "architecture_boundary_tests"]
+desired_outcome = "v0.0.6 freeze inventory entry; decompose only with dedicated GOV-003 evidence"
+
+[[candidates]]
 order = 4
 wave = 4
 path = "src/client.rs"
@@ -205,21 +475,6 @@ compatibility = "no ranking semantics, state ownership, event, or update schedul
 rollback = "restore derivation into monitor module"
 focused_tests = ["domain_model_governance_tests", "daemon_tests", "performance_benchmark_governance_tests"]
 desired_outcome = "explicit pure derivation and lifecycle boundaries under daemon ownership"
-
-[[candidates]]
-order = 7
-wave = 5
-path = "crates/moo-daemon-core/src/daemon/service_watchlist_reorder.rs"
-owner = "daemon service maintainers"
-responsibility = "watchlist reorder validation, upstream mutation, and result mapping"
-extraction = "pure reorder validation under daemon owner; retain mutation orchestration together"
-target_modules = ["crates/moo-daemon-core/src/daemon/watchlist_reorder_validation.rs"]
-risk = "high"
-prerequisites = ["freeze ordering invariants and upstream errors"]
-compatibility = "no remote mutation sequence, validation, ordering, or result mapping change"
-rollback = "restore validation to service_watchlist_reorder.rs"
-focused_tests = ["daemon_tests", "phase329_watchlist_runtime_tests", "state_ownership_governance_tests"]
-desired_outcome = "pure validation isolated without fragmenting mutation authority"
 
 [[candidates]]
 order = 8

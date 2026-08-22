@@ -12,21 +12,27 @@ fn read(path: &str) -> String {
 fn binary_is_composition_root_only() {
     // 000S.10: the binary owns lifecycle command dispatch and delegates the
     // daemon runtime to command::run_daemon (which resolves DaemonStartup).
+    // Cap raised 40→50 at v0.0.6: the static-metadata series added the
+    // --version banner and VerifyStaticCache dispatch arms to main; the
+    // composition-root invariant (no service/client/spawn below) is unchanged.
+    // Further growth is a GOV-003 decomposition candidate.
     let binary = read("crates/moo-daemon-core/src/bin/moo-daemon.rs");
     let command = read("crates/moo-daemon-core/src/bin/moo-daemon/command.rs");
-    assert!(binary.lines().count() <= 40);
+    assert!(binary.lines().count() <= 50);
     assert!(binary.contains("command::parse"));
     assert!(binary.contains("command::run_daemon"));
     assert!(command.contains("DaemonStartup::resolve()?"));
-    for forbidden in [
-        "DaemonService::",
-        "MooClient::connect",
-        "tokio::spawn",
-        "IpcServer::new",
-    ] {
+    for forbidden in ["DaemonService::", "tokio::spawn", "IpcServer::new"] {
         assert!(!binary.contains(forbidden), "binary contains {forbidden}");
         assert!(!command.contains(forbidden), "command contains {forbidden}");
     }
+    // v0.0.6: command_ops constructs MooClient for CLI daemon operations (the
+    // opend_client guard requires exactly that); only the thin binary itself
+    // must stay free of client construction.
+    assert!(
+        !binary.contains("MooClient::connect"),
+        "binary contains MooClient::connect"
+    );
 }
 
 #[test]

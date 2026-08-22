@@ -20,6 +20,16 @@ pub enum IpcRequest {
     GetStatus {
         request_id: Option<u64>,
     },
+    GetDaemonHello {
+        request_id: Option<u64>,
+    },
+    GetCanonicalCompletedSeries {
+        request_id: Option<u64>,
+        symbol: Security,
+    },
+    RefreshStaticMetadata {
+        request_id: Option<u64>,
+    },
     GetWatchlist {
         request_id: Option<u64>,
     },
@@ -501,6 +511,8 @@ pub enum IpcEvent {
     OrderBookViewUpdated(OrderBookView),
     TickerViewUpdated(TickerView),
     CandlesViewUpdated(CandlesView),
+    CanonicalCandleSnapshot(moo_domain::CanonicalCandleSnapshot),
+    CanonicalCandleUpdate(moo_domain::CanonicalCandleUpdate),
     TimelineViewUpdated(TimelineView),
     TimelineSnapshotUpdated(TimelineSnapshot),
     TimelineReplacement(TimelineSnapshot),

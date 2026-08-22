@@ -90,6 +90,10 @@ The executable governance test requires every production public type whose name 
 | `GraphicsRuntime` | TUI App | Graphics worker plus UI result application | TUI process; worker lifetime | Generation replacement, slot clear, worker shutdown |
 | `SlotState` | GraphicsRuntime | GraphicsRuntime UI result application | One Top-4 slot for the TUI process | Generation/key replacement, slot clear, runtime shutdown |
 | `EtfMarketState` | TUI App | TUI App main thread | TUI process | Membership/quote reconciliation |
+| `CanonicalCandleSnapshot` | `moo-domain` (candle_transport) | Daemon candle service (`service_market_data_candles`) | TUI data store (`data/store.rs`) via IPC event | Per IPC snapshot; TUI keeps per-symbol state keyed by dataset identity | OpenD kline history + live min3 | Generation/revision fenced store per symbol | Symbol rebind, universe transition, session rollover |
+| `StaticRepositoryState` | Daemon static-metadata repository (`static_metadata.rs`) | Repository mutations (`apply_mutation`) and refresh flow | Daemon status/view + TUI static-metadata reads | Daemon process | Explicit refresh/mutation commands | In-memory L1 over persisted L2 | Persist failure keeps fresh L1; cooldown expiry |
+| `StaticMetadataSnapshot` | Daemon static-metadata repository | Repository mutations/refresh | TUI (IPC static metadata views) | Snapshot value per request | Rebuilt on accepted revision advance | Immutable snapshot per revision | Superseded by newer accepted revision |
+| `PersistenceHealthSnapshot` | Daemon static-metadata repository (`persistence_health()`) | Computed on demand from repository state | Daemon diagnostics + TUI persistence-health indicator | Per call | Derived from current repository state | None (computed) | Recomputed on every read |
 | `PriceFlashState` | TUI App | TUI App main thread | TUI process | Timed expiry/new quote |
 | `MarketBreadthState` | TUI App breadth workflow | TUI App main thread | TUI process | Refresh success/failure/stale |
 | `MarketBreadthWorkflow` | TUI App | TUI App main thread | TUI process | Scheduled refresh/result |
@@ -101,6 +105,10 @@ The executable governance test requires every production public type whose name 
 | `CurveDashboardState` | TUI curve dashboard widget (`tui/curve_widget`) | Widget owner (App main thread) | TUI process | `set_data()`, `clear()`, TUI exit |
 | `DataState` | TUI App view model (`model_watchlist.rs`) | TUI App model builder | Current model | Rebuilt/replaced from accepted data |
 | `GroupPickerState` | TUI App (`model_picker.rs`) | TUI App main thread | Picker/TUI lifetime | Group refresh/action/close |
+| `ChartSymbolPickerState` | TUI App (`model_picker.rs`) | TUI App main thread | Picker/TUI lifetime | Apply/cancel/slot retarget |
+| `ChartViewState` | TUI App (`chart_view.rs`) | TUI App main thread (set_security_for / switch_active) | Slot renderers + pickers | TUI process | Watchlist reconcile, explicit bind/switch | None (authoritative binding state) | Symbol rebinding via reconcile |
+| `CandleChartUniverse` | `moo-domain` (`candle_transport.rs`) | TUI App main thread via single `transition()` reconcile | Candle resources + live session restarts | Generation-fenced desired set | Watchlist ∪ bound slots | Per-symbol generation fence | Transition diff (add/remove), symbol rebind |
+
 | `WatchlistMembershipSnapshot` | TUI App membership workflow | TUI App after fenced IPC result | TTL/current group | TTL, group/generation/reconnect/mutation |
 | `WatchlistMembershipState` | TUI App membership workflow | TUI App main thread | TUI process | Explicit loading/ready/stale/error transitions |
 | `IndustryDetailLoadState` | TUI App detail workflow | TUI App main thread | Detail page | Request result/page close |

@@ -72,18 +72,24 @@ fn snapshot_to_series_is_deterministic() {
 fn valid_samples_become_points() {
     let snap = build_snapshot(
         &[
-            (0, sample("US.AAPL", RS1mSampleStatus::Valid, Some(0.001))),
-            (1, sample("US.AAPL", RS1mSampleStatus::Valid, Some(-0.002))),
+            // v2 storage: cumulative INDEX (1.0 = parity) → projected points
+            // +0.001 / −0.002 after the 1.0 anchor subtraction.
+            (0, sample("US.AAPL", RS1mSampleStatus::Valid, Some(1.001))),
+            (1, sample("US.AAPL", RS1mSampleStatus::Valid, Some(0.998))),
         ],
         1,
     );
     let series = RSIntradaySeries::from_snapshot(&snap);
 
     assert_eq!(series.points[0].kind, SeriesPointKind::Valid);
-    assert_eq!(series.points[0].value, Some(0.001));
+    // The 1.0 anchor subtraction introduces ~1e-16 float error; compare with
+    // a tight tolerance.
+    let p0 = series.points[0].value.unwrap();
+    assert!((p0 - 0.001).abs() < 1e-12, "p0={p0}");
     assert!(series.points[0].is_point());
     assert_eq!(series.points[1].kind, SeriesPointKind::Valid);
-    assert_eq!(series.points[1].value, Some(-0.002));
+    let p1 = series.points[1].value.unwrap();
+    assert!((p1 - (-0.002)).abs() < 1e-12, "p1={p1}");
     assert_eq!(series.completed_minute, Some(1));
 }
 
@@ -197,8 +203,9 @@ fn zero_axis_always_present() {
 fn symmetric_vertical_range() {
     let snap = build_snapshot(
         &[
-            (0, sample("US.AAPL", RS1mSampleStatus::Valid, Some(0.002))),
-            (1, sample("US.AAPL", RS1mSampleStatus::Valid, Some(-0.004))),
+            // v2 storage: index form → projected extremes +0.002 / −0.004.
+            (0, sample("US.AAPL", RS1mSampleStatus::Valid, Some(1.002))),
+            (1, sample("US.AAPL", RS1mSampleStatus::Valid, Some(0.996))),
         ],
         1,
     );

@@ -6,9 +6,11 @@
 
 use std::time::Instant;
 
+#[cfg(test)]
+use moo_domain::calculate_rs1m;
 use moo_domain::{
-    calculate_rs1m, CanonicalProductCache, CanonicalProductPayload, CanonicalProductRegistry,
-    ProductCacheScope, ProductCacheWrite, ProductEnvelope, RS1mSample,
+    calculate_cumulative_rs1m, CanonicalProductCache, CanonicalProductPayload,
+    CanonicalProductRegistry, ProductCacheScope, ProductCacheWrite, ProductEnvelope, RS1mSample,
 };
 
 const SHADOW_ENGINE: &str = "MOO_RS1M_PRODUCT_SHADOW";
@@ -32,6 +34,11 @@ pub(crate) struct Rs1mProductShadowEngine {
     cache: CanonicalProductCache<CanonicalProductPayload>,
     revision: u64,
     metrics: Rs1mProductShadowMetrics,
+    /// v2 anchor closes per (tracked, benchmark, session date): the first
+    /// compared minute's close seeds the anchored-cumulative baseline, mirroring
+    /// the authoritative engine's cumulative_session_v2 semantics.
+    anchors:
+        std::collections::HashMap<(moo_domain::Symbol, moo_domain::Symbol, String), (f64, f64)>,
 }
 
 impl Default for Rs1mProductShadowEngine {
@@ -41,6 +48,7 @@ impl Default for Rs1mProductShadowEngine {
             cache: CanonicalProductCache::new(4_096),
             revision: 0,
             metrics: Rs1mProductShadowMetrics::default(),
+            anchors: std::collections::HashMap::new(),
         }
     }
 }
@@ -76,7 +84,27 @@ impl Rs1mProductShadowEngine {
             self.fallback_input(started);
             return;
         };
-        let Ok(output) = calculate_rs1m(&tracked, &benchmark) else {
+        // GOV-002 fix: mirror the authoritative cumulative_session_v2 contract —
+        // anchor at the first aligned completed close and emit an INDEX.
+        let anchor_key = (
+            tracked.symbol.clone(),
+            benchmark.symbol.clone(),
+            date.to_string(),
+        );
+        // Mirror the authoritative re-anchor rule: a zero-return legacy sample
+        // IS the anchor minute, so (re)seed the anchors from the current bars.
+        let is_anchor_minute =
+            legacy.symbol_return == Some(0.0) && legacy.benchmark_return == Some(0.0);
+        let seeded = self
+            .anchors
+            .entry(anchor_key)
+            .or_insert_with(|| (tracked.close, benchmark.close));
+        if is_anchor_minute {
+            *seeded = (tracked.close, benchmark.close);
+        }
+        let anchors = (seeded.0, seeded.1);
+        let Ok(output) = calculate_cumulative_rs1m(&tracked, &benchmark, anchors.0, anchors.1)
+        else {
             self.metrics.mismatches += 1;
             self.metrics.fallbacks += 1;
             self.metrics.latency_us_total += started.elapsed().as_micros() as u64;

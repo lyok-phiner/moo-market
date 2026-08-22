@@ -256,7 +256,7 @@ mod tests {
             Box::pin(async move {
                 let mut m = self.members.lock().unwrap();
                 m.entry(n.clone())
-                    .or_insert_with(AtomicUsize::default)
+                    .or_default()
                     .fetch_add(1, Ordering::Relaxed);
                 Ok(vec![item(&n)])
             })
@@ -796,16 +796,15 @@ mod tests {
         let base = r.get_snapshot().await.unwrap();
         let reads_before = mock.groups.load(Ordering::Relaxed);
         r.inject_persist_failure(true);
-        let res = r
-            .apply_mutation(
-                base.revision,
-                StaticMetadataMutation::AddMember {
-                    group_name: "A".into(),
-                    symbols: vec![Security::new(moo::Market::Us, "ZZ")],
-                },
-            )
-            .await
-            .unwrap();
+        r.apply_mutation(
+            base.revision,
+            StaticMetadataMutation::AddMember {
+                group_name: "A".into(),
+                symbols: vec![Security::new(moo::Market::Us, "ZZ")],
+            },
+        )
+        .await
+        .unwrap();
         let h = r.persistence_health().await;
         assert_eq!(h.runtime_revision, base.revision + 1);
         assert_eq!(h.persisted_revision, Some(base.revision), "L2 stays at N");
@@ -1630,7 +1629,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let r = repo(mock.clone(), &dir.path().join("x"));
         let _ = r.get_snapshot().await.unwrap();
-        r.clear_refresh_cooldown();
+        r.clear_refresh_cooldown().await;
         let groups_before = mock.groups.load(Ordering::Relaxed);
         let before_total: usize = mock
             .members

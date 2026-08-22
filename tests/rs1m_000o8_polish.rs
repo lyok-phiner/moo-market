@@ -61,17 +61,19 @@ fn rs_legend_header_wired() {
         src.contains("RS_HEADER_ROWS"),
         "header row reservation used"
     );
-    assert!(src.contains("render_rs_header("), "legend must be rendered");
+    assert!(
+        src.contains("rs_chart_title_line("),
+        "legend must be rendered"
+    );
 }
 
 #[test]
 fn price_chart_path_unchanged() {
     let src = panel_prod();
-    // BUGFIX-B06: the panel uses the cache-aware selector; the memoized
-    // widget model is keyed by dataset revision.
-    assert!(src.contains("select_timeline_widget_cached("));
-    assert!(src.contains("TimelineGeometryAdapter.layout("));
-    assert!(src.contains("row_rects.intraday_chart"));
+    // v0.0.6 (LCOL/CHDR series): the price intraday block renders through the
+    // canonical candle pipeline — data-store lookup + kitty/text dispatch.
+    assert!(src.contains("render_candle_chart("));
+    assert!(src.contains("app.data_store.candles.get(security)"));
 }
 
 #[test]

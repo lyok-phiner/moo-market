@@ -342,6 +342,75 @@ fn hash_symbol(symbol: &str) -> u64 {
         .wrapping_mul(1099511628211)
 }
 
+fn draw_candles(
+    width: u32,
+    height: u32,
+    candles: &[CanonicalCandle],
+    theme: &TuiTheme,
+) -> DynamicImage {
+    let mut image = RgbaImage::from_pixel(width.max(1), height.max(1), Rgba([0, 0, 0, 0]));
+    let Some((mut min, mut max)) = candles
+        .iter()
+        .map(|c| c.low)
+        .reduce(f64::min)
+        .zip(candles.iter().map(|c| c.high).reduce(f64::max))
+    else {
+        return DynamicImage::ImageRgba8(image);
+    };
+    if (max - min).abs() < f64::EPSILON {
+        let pad = (min.abs() * 0.01).max(0.01);
+        min -= pad;
+        max += pad;
+    }
+    let denom = (max - min).max(f64::EPSILON);
+    let y_of = |price: f64| {
+        ((1.0 - (price - min) / denom).clamp(0.0, 1.0) * f64::from(height.saturating_sub(1)))
+            .round() as u32
+    };
+    for candle in candles {
+        let slot = candle.minute.value() as usize / 3;
+        let g = candle_horizontal_geometry(width, slot, MIN3_SESSION_SLOTS as usize);
+        let x = g.center_x;
+        let left = g.body_left;
+        let right = g.body_right;
+        let high = y_of(candle.high);
+        let low = y_of(candle.low);
+        let open = y_of(candle.open);
+        let close = y_of(candle.close);
+        let color = match CandleDirection::from_ohlc(candle.open, candle.close) {
+            CandleDirection::Up => theme
+                .status_style(StatusRole::Positive)
+                .fg
+                .unwrap_or(theme.positive),
+            CandleDirection::Down => theme
+                .status_style(StatusRole::Negative)
+                .fg
+                .unwrap_or(theme.negative),
+            CandleDirection::Flat => theme
+                .status_style(StatusRole::Pending)
+                .fg
+                .unwrap_or(theme.warning),
+        };
+        let rgba = color_to_rgba(color);
+        for y in high.min(low)..=high.max(low) {
+            image.put_pixel(x, y.min(height - 1), rgba);
+        }
+        let body_min = open.min(close).min(height.saturating_sub(1));
+        let body_max = open.max(close).min(height.saturating_sub(1));
+        for y in body_min..=body_max {
+            for px in left..=right {
+                image.put_pixel(px, y, rgba);
+            }
+        }
+        if body_min == body_max {
+            for px in left..=right {
+                image.put_pixel(px, body_min, rgba);
+            }
+        }
+    }
+    DynamicImage::ImageRgba8(image)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -635,73 +704,4 @@ mod tests {
             "final candle body present at the right edge"
         );
     }
-}
-
-fn draw_candles(
-    width: u32,
-    height: u32,
-    candles: &[CanonicalCandle],
-    theme: &TuiTheme,
-) -> DynamicImage {
-    let mut image = RgbaImage::from_pixel(width.max(1), height.max(1), Rgba([0, 0, 0, 0]));
-    let Some((mut min, mut max)) = candles
-        .iter()
-        .map(|c| c.low)
-        .reduce(f64::min)
-        .zip(candles.iter().map(|c| c.high).reduce(f64::max))
-    else {
-        return DynamicImage::ImageRgba8(image);
-    };
-    if (max - min).abs() < f64::EPSILON {
-        let pad = (min.abs() * 0.01).max(0.01);
-        min -= pad;
-        max += pad;
-    }
-    let denom = (max - min).max(f64::EPSILON);
-    let y_of = |price: f64| {
-        ((1.0 - (price - min) / denom).clamp(0.0, 1.0) * f64::from(height.saturating_sub(1)))
-            .round() as u32
-    };
-    for candle in candles {
-        let slot = candle.minute.value() as usize / 3;
-        let g = candle_horizontal_geometry(width, slot, MIN3_SESSION_SLOTS as usize);
-        let x = g.center_x;
-        let left = g.body_left;
-        let right = g.body_right;
-        let high = y_of(candle.high);
-        let low = y_of(candle.low);
-        let open = y_of(candle.open);
-        let close = y_of(candle.close);
-        let color = match CandleDirection::from_ohlc(candle.open, candle.close) {
-            CandleDirection::Up => theme
-                .status_style(StatusRole::Positive)
-                .fg
-                .unwrap_or(theme.positive),
-            CandleDirection::Down => theme
-                .status_style(StatusRole::Negative)
-                .fg
-                .unwrap_or(theme.negative),
-            CandleDirection::Flat => theme
-                .status_style(StatusRole::Pending)
-                .fg
-                .unwrap_or(theme.warning),
-        };
-        let rgba = color_to_rgba(color);
-        for y in high.min(low)..=high.max(low) {
-            image.put_pixel(x, y.min(height - 1), rgba);
-        }
-        let body_min = open.min(close).min(height.saturating_sub(1));
-        let body_max = open.max(close).min(height.saturating_sub(1));
-        for y in body_min..=body_max {
-            for px in left..=right {
-                image.put_pixel(px, y, rgba);
-            }
-        }
-        if body_min == body_max {
-            for px in left..=right {
-                image.put_pixel(px, body_min, rgba);
-            }
-        }
-    }
-    DynamicImage::ImageRgba8(image)
 }

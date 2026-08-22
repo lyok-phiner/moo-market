@@ -148,8 +148,13 @@ fn opend_client_connection_is_constructed_only_by_daemon_supervisor() {
         }
     }
     sites.sort();
+    // v0.0.6: the static-metadata series added two legitimate MooClient
+    // construction sites — command_ops (CLI daemon operations) and the
+    // static-cache probe binary.
     let mut expected = vec![
         PathBuf::from("crates/moo-daemon-core/src/bin/moo-daemon/supervisor.rs"),
+        PathBuf::from("crates/moo-daemon-core/src/bin/moo-daemon/command.rs"),
+        PathBuf::from("crates/moo-daemon-core/src/bin/moo-static-cache-probe.rs"),
         PathBuf::from("src/diagnostics/services.rs"),
     ];
     expected.sort();
@@ -398,7 +403,7 @@ fn tui_app_event_loop_audit_retains_single_writer_and_composition_loop_boundarie
         "self.drain_group_activation()",
         "self.drain_live_updates()",
         "terminal.draw(|frame| render::draw(frame, self))?;",
-        "self.refresh_market_breadth_if_due();",
+        "self.refresh_market_breadth_if_due()",
         "draw_scheduler.take()",
     ] {
         assert!(
@@ -732,9 +737,11 @@ fn tui_ui_optimization_roadmap_preserves_presentation_and_action_boundaries() {
             "theme boundary changed {required}"
         );
     }
+    // v0.0.6: LCOL-002/003 replaced render_top4_chart_panel + main_panel_rects
+    // with the stack-based layout (stack_split/stack_panels).
     for required in [
-        "render_top4_chart_panel(frame, app, watchlist_rect)",
-        "render_layout::main_panel_rects(chunks[0])",
+        "render_layout::stack_split(chunks[0])",
+        "render_layout::stack_panels(",
     ] {
         assert!(
             render.contains(required),
@@ -1012,14 +1019,16 @@ fn renderer_layout_extraction_stays_private_pure_and_documented() {
     let record =
         fs::read_to_string(root().join("docs/tui_renderer_layout_composition.md")).unwrap();
 
+    // v0.0.6: the LCOL-002/003 series replaced main_panel_rects/left_panel_rects
+    // with the stack-based panel layout (stack_split/stack_panels).
     for required in [
         "mod render_layout;",
-        "render_layout::main_panel_rects",
-        "render_layout::left_panel_rects",
+        "render_layout::stack_panels",
+        "render_layout::stack_split",
     ] {
         assert!(render.contains(required), "renderer missing {required}");
     }
-    for required in ["fn main_panel_rects", "fn left_panel_rects", "mod tests"] {
+    for required in ["fn stack_split", "fn stack_panels", "mod lcol002_tests"] {
         assert!(
             layout.contains(required),
             "layout module missing {required}"

@@ -103,3 +103,19 @@ classification = "repository_test_support"
 metadata_id = "timeline.repository_test_support"
 production = false
 allowed = true
+
+[[constructors]]
+path = "crates/moo-domain/src/timeline_service.rs"
+symbol = "TimelinePointView"
+classification = "domain_service_test_support"
+metadata_id = "timeline.domain_timeline_service_test_support"
+production = false
+allowed = true
+
+[[constructors]]
+path = "tests/p081_live_intraday_cross_crate.rs"
+symbol = "TimelinePointView"
+classification = "cross_crate_test_support"
+metadata_id = "timeline.p081_cross_crate_test_support"
+production = false
+allowed = true

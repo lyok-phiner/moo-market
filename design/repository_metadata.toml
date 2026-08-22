@@ -185,3 +185,31 @@ replacement = ""
 rationale = "Domain repository benchmark fixture for the incremental push burst test."
 production = false
 test_only = true
+
+[[symbols]]
+id = "timeline.domain_timeline_service_test_support"
+symbol = "TimelinePointView"
+path = "crates/moo-domain/src/timeline_service.rs"
+owner = "TimelineDomainServiceTests"
+authority = "TestSupportDomainService"
+specification = "Timeline Behavioral Specification v1.0"
+introduced_phase = "GOV-002"
+status = "active"
+replacement = ""
+rationale = "Domain-service unit-test fixture; not a normalization owner."
+production = false
+test_only = true
+
+[[symbols]]
+id = "timeline.p081_cross_crate_test_support"
+symbol = "TimelinePointView"
+path = "tests/p081_live_intraday_cross_crate.rs"
+owner = "TimelineP081CrossCrateTests"
+authority = "TestSupportP081CrossCrate"
+specification = "Timeline Behavioral Specification v1.0"
+introduced_phase = "GOV-002"
+status = "active"
+replacement = ""
+rationale = "Cross-crate live-timeline integration fixture helper."
+production = false
+test_only = true

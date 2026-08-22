@@ -219,7 +219,7 @@ fn diagnostics_exist_for_all_acceptance_conditions() {
         ("missing historical candles", "hydrate_fetch_failed"),
         ("missing historical candles empty", "candles_received"),
         ("empty snapshot", "snapshot_exists"),
-        ("empty render model", "rs_render_model"),
+        ("empty render model", "rs_intraday_render_model"),
         ("renderer fallback", "fallback"),
         ("reconnect state", "membership"),
         ("active watchlist group", "WATCHLIST_SOURCE_STAGE"),

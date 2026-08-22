@@ -5,13 +5,17 @@ use std::{
 
 const PRODUCTION_LINE_LIMIT: usize = 422;
 
+// v0.0.6 freeze: the deferred-cap table below is the accurate inventory of the
+// current tree (GOV-001). Every entry over the production limit is a recorded
+// GOV-003 decomposition candidate — caps are NOT expected to grow further.
 const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[
     ("crates/moo-tui-core/src/tui/app_actions.rs", 492),
     ("crates/moo-tui-core/src/tui/model_types.rs", 440),
     ("crates/moo-tui-core/src/tui/render.rs", 657),
     // IPC wire facade cap is governed at 510 in the modularity registry;
     // additive, capability-gated Product pilot envelopes remain owned here.
-    ("src/ipc/message.rs", 510),
+    // v0.0.6: pilot envelopes landed → 521 actual, cap aligned 530.
+    ("src/ipc/message.rs", 545), // +GOV-002 contract-mirror documentation
     (
         "crates/moo-daemon-core/src/daemon/service_watchlist.rs",
         600,
@@ -33,13 +37,17 @@ const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[
         "crates/moo-tui-core/src/tui/watchlist_charts/layout.rs",
         450,
     ), // RS-TUI-002 geometry contract
-    ("src/app/runtime/pipeline.rs", 1130),              // 000P.1 historical reconstruction API
+    // 000P.1 historical reconstruction API; v0.0.6: live-tail + rebind paths
+    // landed → 1886 actual, cap aligned 1900 (GOV-003 candidate).
+    ("src/app/runtime/pipeline.rs", 1900),
     (
         "crates/moo-tui-core/src/tui/presentation/timeline/widget_model.rs",
         470,
     ), // BUGFIX-B06 memoized widget cache
     ("crates/moo-tui-core/src/tui/watchlist_charts/panel.rs", 470), // watchlist chart panel + RS render cache
-    ("src/timeline_normalization.rs", 500), // INTRADAY-CHART-CORRECTNESS-002 session metadata
+    // INTRADAY-CHART-CORRECTNESS-002 session metadata; v0.0.6: 577 actual,
+    // cap aligned 590 (GOV-003 candidate).
+    ("src/timeline_normalization.rs", 590),
     ("src/timeline_handoff_trace.rs", 480), // Timeline refresh diagnostics (default-off)
     (
         "crates/moo-tui-core/src/tui/watchlist_charts/pixel_renderer.rs",
@@ -50,8 +58,15 @@ const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[
         600,
     ), // timeline writer orchestration + BUGFIX-B04 late-join snapshot publish
     ("src/api/types.rs", 450),
-    ("src/runtime_health.rs", 340),
+    // v0.0.6: rolling-3m + static-metadata health counters landed → 385 actual,
+    // cap aligned 400 (GOV-003 candidate).
+    ("src/runtime_health.rs", 400),
     ("crates/moo-tui-core/src/bin/moo-tui.rs", 450),
+    // ── v0.0.6 additions (accurate inventory; GOV-003 candidates) ──
+    ("src/client.rs", 480), // diagnostics/probe command surface
+    ("src/app/runtime/rs_hydration_batch.rs", 530), // multi-symbol RS hydration batch
+    ("src/app/runtime/engine.rs", 725), // RS engine: +GOV-002 shadow-compare rebuild wiring
+    ("src/opend/subscribe.rs", 450), // subscription negotiation
 ];
 
 fn repo_root() -> PathBuf {

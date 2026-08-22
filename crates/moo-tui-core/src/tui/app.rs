@@ -1768,6 +1768,7 @@ impl App {
     }
 
     #[cfg(any(test, feature = "integration-test-support"))]
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn forwarded_live_event_count_for_probe(&self) -> usize {
         self.live_updates
             .as_ref()

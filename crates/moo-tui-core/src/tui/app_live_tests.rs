@@ -2236,7 +2236,12 @@ mod p097_live_rs_checkpoint_tests {
             .len(),
             390
         );
-        assert!(app.rs_runtime.snapshot(&symbol).unwrap().samples().len() >= 1);
+        assert!(!app
+            .rs_runtime
+            .snapshot(&symbol)
+            .unwrap()
+            .samples()
+            .is_empty());
         assert_eq!(
             app.recompute_live_rs_outcome(tracked),
             LiveRsRecomputeOutcome::Installed
@@ -2417,9 +2422,8 @@ mod p097_live_rs_checkpoint_tests {
             LiveRsSupportReason::LifecycleInvalidated
         );
         assert!(
-            app.live_rs_support_snapshot_for_test(&symbol)
+            !app.live_rs_support_snapshot_for_test(&symbol)
                 .live_tail_present
-                == false
         );
         app.recompute_live_rs_outcome(tracked);
         assert_eq!(
@@ -3325,7 +3329,7 @@ mod p097_live_rs_checkpoint_tests {
             startup_generation: gen,
             benchmark_policy_generation: policy_gen,
             benchmark: bench.clone(),
-            session_id: session.clone(),
+            session_id: session,
             anchor_date: None,
             benchmark_bars: Vec::new(),
             results: Vec::new(),

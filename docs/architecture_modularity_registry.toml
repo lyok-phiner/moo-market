@@ -121,7 +121,7 @@ allowed_cross_layer_exceptions = 1
 known_sccs = 0
 known_scc_members = []
 external_dependencies = 29
-oversized_production_files = 29
+oversized_production_files = 37
 change = "added watchlist_charts/layout.rs (407 lines) — pure geometry contract; UI-008 removed defunct Top30 action handlers; app_actions.rs dropped below 400 lines; intraday_contract.rs added as oversized module; moo-tui.rs added as oversized module; added ratatui-image and image for Kitty pixel chart; BUGFIX-B04 added service_feed_leases.rs (feed lease + late-join snapshot delivery); BUGFIX-B06 added timeline widget_model.rs (memoized per-revision render cache)"
 rollback = "remove app_modal_routing.rs, unregister it, and restore its modal action arms to app_actions.rs"
 
@@ -296,15 +296,6 @@ baseline_lines = 397
 cap_lines = 2000
 risk = "medium: feed lease / cache refresh orchestration"
 disposition = "governed oversized module; preserve idempotent lease semantics"
-
-[[oversized_modules]]
-path = "crates/moo-daemon-core/src/daemon/service_watchlist_reorder.rs"
-owner = "daemon service maintainers"
-responsibility = "watchlist reorder validation, upstream mutation, and result mapping"
-baseline_lines = 454
-cap_lines = 2000
-risk = "high: remote mutation and ordering invariants"
-disposition = "extract pure reorder validation only if it remains daemon-owned and behavior-identical"
 
 [[oversized_modules]]
 path = "crates/moo-daemon-core/src/daemon/us_industry_monitor.rs"
@@ -521,3 +512,87 @@ baseline_lines = 515
 cap_lines = 2000
 risk = "medium: governed production module"
 disposition = "governed oversized module; preserve behavior and split only with dedicated evidence"
+
+# v0.0.6 governance baseline — accurate inventory additions (GOV-001/GOV-002).
+# All entries are recorded GOV-003 decomposition candidates.
+
+[[oversized_modules]]
+path = "crates/moo-daemon-core/src/daemon/rolling_3m.rs"
+owner = "daemon service maintainers"
+responsibility = "rolling 3-minute store and cumulative computation"
+baseline_lines = 596
+cap_lines = 2000
+risk = "medium: numeric rolling-window state"
+disposition = "new in the rolling-3m/static-metadata series; GOV-003 candidate"
+
+[[oversized_modules]]
+path = "crates/moo-daemon-core/src/daemon/service_core.rs"
+owner = "daemon service maintainers"
+responsibility = "service wiring shared by the daemon command surface"
+baseline_lines = 424
+cap_lines = 2000
+risk = "low: wiring only"
+disposition = "v0.0.6 freeze inventory; marginally over limit"
+
+[[oversized_modules]]
+path = "crates/moo-daemon-core/src/daemon/service_watchlist_remote.rs"
+owner = "daemon service maintainers"
+responsibility = "remote watchlist mutation application"
+baseline_lines = 406
+cap_lines = 2000
+risk = "low: thin remote-apply adapter"
+disposition = "v0.0.6 freeze inventory; marginally over limit"
+
+[[oversized_modules]]
+path = "crates/moo-daemon-core/src/daemon/static_metadata.rs"
+owner = "daemon service maintainers"
+responsibility = "L1/L2 static metadata repository: mutations, refresh cooldown, persistence health"
+baseline_lines = 2331
+cap_lines = 2400
+risk = "high: persistence authority"
+disposition = "largest new module of the static-metadata series; primary GOV-003 candidate; v0.0.6 cap aligned 2000→2400 (actual 2331)"
+
+[[oversized_modules]]
+path = "src/opend/subscribe.rs"
+owner = "OpenD adapter maintainers"
+responsibility = "subscription negotiation with OpenD feeds"
+baseline_lines = 432
+cap_lines = 2000
+risk = "low: negotiation only"
+disposition = "v0.0.6 freeze inventory; slightly over production limit"
+
+[[oversized_modules]]
+path = "crates/moo-tui-core/src/tui/app_actions.rs"
+owner = "TUI application maintainers"
+responsibility = "action application incl. chart slot binding and candle universe reconcile"
+baseline_lines = 661
+cap_lines = 2000
+risk = "medium: action surface"
+disposition = "deferred cap table aligned at v0.0.6; GOV-003 candidate"
+
+[[oversized_modules]]
+path = "crates/moo-tui-core/src/tui/presentation/list_row.rs"
+owner = "TUI application maintainers"
+responsibility = "watchlist row presentation model and column layout"
+baseline_lines = 495
+cap_lines = 2000
+risk = "low: presentation only"
+disposition = "v0.0.6 freeze inventory; GOV-003 candidate"
+
+[[oversized_modules]]
+path = "crates/moo-tui-core/src/tui/presentation/timeline/geometry.rs"
+owner = "TUI renderer maintainers"
+responsibility = "shared pixel geometry mapping (map_segments)"
+baseline_lines = 458
+cap_lines = 2000
+risk = "medium: chart transform hot path"
+disposition = "v0.0.6 freeze inventory; GOV-003 candidate"
+
+[[oversized_modules]]
+path = "crates/moo-tui-core/src/tui/watchlist_charts/candle_pixel_renderer.rs"
+owner = "TUI renderer maintainers"
+responsibility = "candle kitty-pixel raster pipeline (CHDR-002 4px stroke contract)"
+baseline_lines = 707
+cap_lines = 2000
+risk = "medium: pixel transport hot path"
+disposition = "v0.0.6 freeze inventory; GOV-003 candidate"

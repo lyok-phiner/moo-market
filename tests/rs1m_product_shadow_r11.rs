@@ -77,6 +77,12 @@ fn product_only_shadow_matches_authoritative_legacy_rs1m() {
         .1
         .unwrap();
     assert!(legacy.value.is_some());
+    eprintln!(
+        "DBG env shadow={:?} dual={:?} metrics={:?}",
+        std::env::var_os("MOO_RS1M_PRODUCT_SHADOW"),
+        std::env::var_os("MOO_CANONICAL_MINUTEBAR_DUAL_RUN"),
+        runtime.rs1m_product_shadow_metrics()
+    );
     let metrics = runtime.rs1m_product_shadow_metrics();
     assert_eq!(metrics.attempts, 1);
     assert_eq!(metrics.outputs, 1);

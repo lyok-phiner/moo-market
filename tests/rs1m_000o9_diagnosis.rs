@@ -154,17 +154,17 @@ fn rs_trace_wired_at_all_stages() {
 
     assert!(trace_mod.contains("MOO_RS_TRACE"), "env gate");
     // Stage labels used by the production trace.
+    // v0.0.6: the cumulative_session_v2 rebuild replaced the per-sample
+    // store/geometry/renderer trace stages; renderer selection is traced by
+    // the P241_CHART_RENDER records in the panel.
     for stage in [
         "runtime_init",
         "symbol_registered",
         "minute_rollover",
         "pair_waiting",
         "pair_compute",
-        "sample_stored",
         "snapshot_built",
-        "rs_render_model",
-        "rs_panel_geometry",
-        "rs_renderer_selection",
+        "P241_CHART_RENDER kind=rs",
     ] {
         let wired = pipeline.contains(stage) || engine.contains(stage) || panel.contains(stage);
         assert!(wired, "stage {stage} must be traced");

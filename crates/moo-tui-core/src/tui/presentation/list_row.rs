@@ -26,7 +26,7 @@ pub(crate) struct WatchlistColumns {
 impl WatchlistColumns {
     /// P213 — allocate columns within a given usable inner width. Priority:
     /// 1) marker, 2) Change% minimum, 3) Price minimum, 4) Symbol gets the
-    /// remainder (Symbol shrinks first, Price next, Change% last).
+    ///    remainder (Symbol shrinks first, Price next, Change% last).
     pub(crate) fn for_width(inner_width: usize) -> Self {
         const CHANGE_MIN: usize = 7; // fits "+12.34%"
         const PRICE_MIN: usize = 7; // fits "1234.56"
@@ -130,7 +130,7 @@ impl<'a> MarketListRow<'a> {
                 selection::marker_style(theme),
             ),
             Span::styled(
-                pad_field(&self.symbol, cols.symbol_width),
+                pad_field(self.symbol, cols.symbol_width),
                 market_text::symbol_style(theme),
             ),
         ];
@@ -292,7 +292,7 @@ mod tests {
             .line(&FABLE, &cols);
             let flat: String = row.spans.iter().map(|s| s.content.to_string()).collect();
             assert_eq!(
-                flat.find(price).map(|i| i),
+                flat.find(price),
                 Some(cols.price_start()),
                 "Price start for {sym}/{price}"
             );

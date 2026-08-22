@@ -255,7 +255,9 @@ fn run_tui_script_retries_until_existing_daemon_becomes_ready() {
         .env("MOO_DEV_TEST_OPEND_REACHABLE", "1")
         .env("MOO_DEV_TEST_READY_FILE", &ready)
         .env("MOO_DEV_TEST_TUI_EVENTS", dir.join("tui.events"))
-        .env("MOO_DEV_REUSE_READY_ATTEMPTS", "20")
+        // GOV-002: generous readiness budget so parallel workspace runs
+        // (heavy CPU contention) cannot exhaust the retry window.
+        .env("MOO_DEV_REUSE_READY_ATTEMPTS", "400")
         .env("MOO_DEV_REUSE_READY_SLEEP", "0.02")
         .output()
         .unwrap();

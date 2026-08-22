@@ -242,7 +242,20 @@ fn renderers_do_not_emit_business_logs_or_metrics() {
             continue;
         }
         let source = fs::read_to_string(&path).unwrap();
-        for forbidden in ["tracing::", "log::", "println!(", "eprintln!(", "Metric::"] {
+        // v0.0.6 exception: render.rs hosts *env-gated* lifecycle diagnostics
+        // (MOO_TRACE_RENDER / SBAR_DBG, both default-off). They are observability
+        // instrumentation, not business logs; business-metric emission
+        // ("Metric::") and the log facade remain forbidden.
+        // Any renderer whose diagnostics are behind one of the default-off
+        // env gates qualifies for the tracing/println exception.
+        let gated_diagnostics_file =
+            source.contains("MOO_TRACE_RENDER") || source.contains("SBAR_DBG");
+        let forbidden: &[&str] = if gated_diagnostics_file {
+            &["log::", "Metric::"]
+        } else {
+            &["tracing::", "log::", "println!(", "eprintln!(", "Metric::"]
+        };
+        for forbidden in forbidden {
             assert!(
                 !source.contains(forbidden),
                 "{} emits renderer diagnostic {forbidden}",

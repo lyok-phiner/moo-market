@@ -101,12 +101,17 @@ fn shared_formatter_contracts_are_not_reimplemented_outside_formatter_module() {
 
     for (path, source) in tui_sources_except_formatter() {
         for (pattern, contract) in forbidden {
+            // R3M-005: presentation/rolling_3m.rs owns a DISTINCT rolling-3m
+            // contract (zero renders unsigned "0.00%", non-finite renders "-"),
+            // so it is not a reimplementation of format_signed_percent.
             let distinct_contract_exception = path.ends_with("render_industry_detail.rs")
                 && pattern == "format!(\"{value:.2}\")"
                 && matches!(
                     pattern,
                     "format!(\"{value:.2}\")" | "format!(\"{value:+.2}\")"
-                );
+                )
+                || (path.ends_with("presentation/rolling_3m.rs")
+                    && pattern == "format!(\"{value:+.2}%\")");
             assert!(
                 distinct_contract_exception || !source.contains(pattern),
                 "{} reimplements {contract} with {pattern:?}; use src/tui/formatter.rs",

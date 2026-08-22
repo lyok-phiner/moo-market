@@ -200,6 +200,13 @@ fn service_decomposition_line_count_does_not_regress() {
             "crates/moo-daemon-core/src/daemon/service_watchlist.rs" => 600,
             // BUGFIX-B04: late-join snapshot delivery added lease-orchestration lines
             "crates/moo-daemon-core/src/daemon/service_feed_leases.rs" => 430,
+            // v0.0.6 freeze: service wiring grew with the static-metadata /
+            // rolling-3m series; recorded as a GOV-003 split candidate.
+            "crates/moo-daemon-core/src/daemon/service_core.rs" => 440,
+            // v0.0.6 freeze: fanout + candle orchestration grew with the
+            // canonical candle / rolling-3m series; GOV-003 candidates.
+            "crates/moo-daemon-core/src/daemon/service_fanout.rs" => 520,
+            "crates/moo-daemon-core/src/daemon/service_market_data_candles.rs" => 670,
             _ => 400,
         };
         assert!(

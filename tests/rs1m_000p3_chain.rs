@@ -121,7 +121,6 @@ fn trace_fields_cover_all_chain_stages() {
         "minute_rollover",
         "pair_waiting",
         "pair_compute",
-        "sample_stored",
         // hydration (candle request/response → conversion)
         "hydrate_fetch_failed",
         "hydrate_fetched",
@@ -130,12 +129,10 @@ fn trace_fields_cover_all_chain_stages() {
         "hydrate_reconstructed",
         "rs_chain_probe",
         "hydration_completed",
-        // snapshot / series / render model / panel / renderer
+        // snapshot / series / panel / renderer — v0.0.6: the cumulative_v2
+        // rebuild and per-slot dispatch replaced the old renderer-stage labels.
         "snapshot_built",
-        "rs_render_model",
-        "rs_panel_geometry",
-        "rs_renderer_selection",
-        "rs_renderer_invoked",
+        "P241_CHART_RENDER kind=rs",
     ] {
         assert!(
             source.contains(stage),

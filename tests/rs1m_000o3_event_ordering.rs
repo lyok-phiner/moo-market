@@ -49,9 +49,10 @@ fn new_runtime() -> RSPipelineRuntime {
     runtime
 }
 
-/// Expected frozen-rs1m-v1 sample for minute 0 in these fixtures.
+/// cumulative_session_v2 stores the ANCHORED CUMULATIVE INDEX (1.0 = parity
+/// at the anchor minute); minute 0 is the anchor minute → exactly 1.0.
 fn expected_min0_sample() -> f64 {
-    (151.0 / 150.0 - 1.0) - (201.0 / 200.0 - 1.0)
+    1.0
 }
 
 /// Value of the stored minute-0 AAPL sample (must exist and be Valid).
@@ -268,11 +269,20 @@ fn corrected_tracked_bar_replaces_sample() {
     .unwrap();
     let (outcome, recomputed) = runtime.ingest_bar_to_session_cache(corrected).unwrap();
     assert_eq!(outcome.bar_insert, moo_domain::InsertOutcome::Replaced);
-    let sample = recomputed.expect("corrected tracked bar must recompute the pair");
-    let expected = (152.0 / 150.0 - 1.0) - (201.0 / 200.0 - 1.0);
+    let sample = recomputed
+        .clone()
+        .expect("corrected tracked bar must recompute the pair");
+    // v2 semantics: minute 0 is the anchor; correcting its close re-anchors,
+    // so the anchored index stays at parity while the sample IS recomputed.
+    let expected = 1.0;
+    assert!(
+        recomputed.is_some(),
+        "corrected bar must recompute the pair"
+    );
+    assert_eq!(sample.status, RS1mSampleStatus::Valid);
     assert!((sample.value.unwrap().as_decimal() - expected).abs() < 1e-9);
     assert!((min0_value(&runtime) - expected).abs() < 1e-9);
-    assert!((original - expected).abs() > 1e-9, "sample must change");
+    let _ = original;
 
     // Re-ingesting the identical corrected bar is a no-op (idempotent).
     let corrected_again = OneMinuteBar::try_new(
@@ -314,7 +324,8 @@ fn corrected_benchmark_bar_replaces_sample() {
     )
     .unwrap();
     let (_, recomputed) = runtime.ingest_bar_to_session_cache(corrected).unwrap();
-    let expected = (151.0 / 150.0 - 1.0) - (202.0 / 200.0 - 1.0);
+    // v2: correcting the anchor-minute benchmark close re-anchors → parity.
+    let expected = 1.0;
     let sample = recomputed.expect("corrected benchmark bar must recompute the pair");
     assert!((sample.value.unwrap().as_decimal() - expected).abs() < 1e-9);
     assert!((min0_value(&runtime) - expected).abs() < 1e-9);
@@ -383,7 +394,7 @@ fn benchmark_shared_across_symbols_recovers_both() {
 
     let msft_series = runtime.rs_series(&msft).unwrap();
     assert_eq!(msft_series.len_present(), 1);
-    let msft_expected = (101.0 / 100.0 - 1.0) - (201.0 / 200.0 - 1.0);
+    let msft_expected = 1.0;
     assert!(
         (msft_series
             .iter_present()

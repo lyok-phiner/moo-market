@@ -86,7 +86,10 @@ fn tui_production_path_initializes_rs_runtime() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let app_init =
         std::fs::read_to_string(root.join("crates/moo-tui-core/src/tui/app_init.rs")).unwrap();
-    assert!(app_init.contains("rs_runtime: RSPipelineRuntime::new()"));
+    assert!(
+        app_init.contains("RSPipelineRuntime::with_policy(rs_policy)"),
+        "App owns a policy-resolved RS runtime"
+    );
     let app_reload =
         std::fs::read_to_string(root.join("crates/moo-tui-core/src/tui/app_reload.rs")).unwrap();
     assert!(app_reload.contains("init_rs_pipeline()"));
@@ -223,12 +226,16 @@ fn tui_rs_pixel_renderer_is_invoked() {
 fn tui_price_pixel_renderer_remains_invoked() {
     let src = panel_prod();
     assert!(
-        src.contains("kitty_pixel_renderer"),
+        src.contains("candle_pixel_renderer"),
         "price chart keeps its pixel renderer instance"
     );
     assert!(
-        src.contains("row_rects.intraday_chart"),
-        "price chart renders in the right panel"
+        src.contains("render_rs_chart("),
+        "RS chart keeps its dedicated render path"
+    );
+    assert!(
+        src.contains("chart_rects(inner)"),
+        "per-slot rects computed"
     );
 }
 
@@ -238,9 +245,10 @@ fn tui_rs_and_price_rects_are_disjoint() {
     for width in [65u16, 90, 120, 200] {
         let layout = compute_chart_panel_layout(ratatui::layout::Rect::new(0, 0, width, 23), 24);
         for row in &layout.rows {
+            // v0.0.6 column order: price/intraday left, RS right.
             assert!(
-                row.rs_chart.x + row.rs_chart.width <= row.intraday_chart.x,
-                "RS left panel and price right panel must be disjoint at width {width}"
+                row.intraday_chart.x + row.intraday_chart.width <= row.rs_chart.x,
+                "price left panel and RS right panel must be disjoint at width {width}"
             );
         }
     }

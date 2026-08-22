@@ -339,21 +339,6 @@ pub fn decode_kline_push(
     })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::kl_type_to_kline_period;
-    use crate::proto::qot_common::KlType;
-    use crate::KlinePeriod;
-
-    #[test]
-    fn native_min3_updatekl_mapping_is_preserved() {
-        assert_eq!(
-            kl_type_to_kline_period(KlType::KlType3min as i32).unwrap(),
-            KlinePeriod::Min3
-        );
-    }
-}
-
 // ---- Timeline/RT push decoder (Phase 063) ----
 
 pub const QOT_UPDATE_RT_PROTO_ID: u32 = 3009;
@@ -429,4 +414,19 @@ fn timeline_point_from_proto(
             .filter(|p| p.is_finite())
             .map(|p| format!("{:.6}", p)),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::kl_type_to_kline_period;
+    use crate::proto::qot_common::KlType;
+    use crate::KlinePeriod;
+
+    #[test]
+    fn native_min3_updatekl_mapping_is_preserved() {
+        assert_eq!(
+            kl_type_to_kline_period(KlType::KlType3min as i32).unwrap(),
+            KlinePeriod::Min3
+        );
+    }
 }

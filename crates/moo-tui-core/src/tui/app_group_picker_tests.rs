@@ -631,8 +631,10 @@ fn production_symbol_confirm_event_applies_override_end_to_end() {
     let symbol = moo_domain::Symbol::parse("US.GTLB").unwrap();
     let old = moo_domain::BenchmarkId::us("IGV").unwrap();
     let target = moo_domain::BenchmarkId::us("SPY").unwrap();
-    let mut policy = moo_domain::RsBenchmarkPolicy::default();
-    policy.default = old.clone();
+    let policy = moo_domain::RsBenchmarkPolicy {
+        default: old.clone(),
+        ..moo_domain::RsBenchmarkPolicy::default()
+    };
     let mut app = App::with_benchmark_timeout_and_policy(
         TuiIpcClient::new("/tmp/test.sock"),
         std::time::Duration::from_secs(1),
@@ -728,13 +730,15 @@ fn production_symbol_confirm_event_applies_override_end_to_end() {
 fn persisted_symbol_mapping_reconstructs_after_restart() {
     let path = std::env::temp_dir().join(format!("moo-p048-restart-{}.json", std::process::id()));
     std::env::set_var("MOO_SEMANTIC_SETTINGS_PATH", &path);
-    let mut settings = moo::SemanticUserSettings::default();
-    settings.relative_strength = Some(
-        moo::config::semantic_settings::RelativeStrengthSemanticSettings {
-            default_benchmark: Some("US.QQQ".into()),
-            symbol_benchmarks: [("US.GTLB".into(), "US.SPY".into())].into_iter().collect(),
-        },
-    );
+    let settings = moo::SemanticUserSettings {
+        relative_strength: Some(
+            moo::config::semantic_settings::RelativeStrengthSemanticSettings {
+                default_benchmark: Some("US.QQQ".into()),
+                symbol_benchmarks: [("US.GTLB".into(), "US.SPY".into())].into_iter().collect(),
+            },
+        ),
+        ..moo::SemanticUserSettings::default()
+    };
     moo::save_semantic_settings(&path, &settings).unwrap();
     let loaded = moo::load_semantic_settings(&path).unwrap();
     let policy = moo::resolve_rs_policy(&moo::AppConfig::default(), &loaded).unwrap();

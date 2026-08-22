@@ -313,8 +313,9 @@ fn rs1m_runtime_produces_sample_only_after_completed_minute() {
     let (idx, sample) = series.iter_present().next().unwrap();
     assert_eq!(idx.value(), 0);
     assert_eq!(sample.status, RS1mSampleStatus::Valid);
-    // tracked: 151/150 − 1, benchmark: 201/200 − 1 → spread ≈ 0.0016666667
-    let expected = (151.0 / 150.0 - 1.0) - (201.0 / 200.0 - 1.0);
+    // cumulative_session_v2 stores the ANCHORED CUMULATIVE INDEX (1.0 =
+    // parity at the anchor minute); minute 0 is the anchor → exactly 1.0.
+    let expected = 1.0;
     assert!((sample.value.unwrap().as_decimal() - expected).abs() < 1e-9);
     assert!(
         last.is_some(),
@@ -445,10 +446,12 @@ fn current_intraday_layout_snapshot() {
     assert_eq!(rows[3].info.y, 19);
     assert_eq!(rows[3].info.y + rows[3].info.height, 24); // area bottom
 
-    // Columns: Info (clamped 22..30) + 2 separators + 50/50 RS | Intraday.
+    // Columns: Info (clamped 22..30) + 2 separators + Intraday | RS.
+    // v0.0.6 (LCOL series): the price/intraday chart is the primary (left)
+    // column and RS is the right column; widths are proportional, not 50/50.
     assert_eq!(rows[0].info.width, 24);
-    assert_eq!(rows[0].rs_chart.width, 47);
-    assert_eq!(rows[0].intraday_chart.width, 47);
+    assert_eq!(rows[0].rs_chart.width, 32);
+    assert_eq!(rows[0].intraday_chart.width, 62);
     assert_eq!(
         rows[0].info.width
             + SEPARATOR_WIDTH * 2
@@ -462,14 +465,15 @@ fn current_intraday_layout_snapshot() {
     assert_eq!(INFO_COLUMN_MAX_WIDTH, 30);
     assert_eq!(SEPARATOR_WIDTH, 1);
     for row in rows {
-        assert!(row.info.x < row.rs_chart.x && row.rs_chart.x < row.intraday_chart.x);
+        // v0.0.6 column order: Info | Intraday (primary) | RS.
+        assert!(row.info.x < row.intraday_chart.x && row.intraday_chart.x < row.rs_chart.x);
         assert_eq!(
             row.info.x + row.info.width + SEPARATOR_WIDTH,
-            row.rs_chart.x
+            row.intraday_chart.x
         );
         assert_eq!(
-            row.rs_chart.x + row.rs_chart.width + SEPARATOR_WIDTH,
-            row.intraday_chart.x
+            row.intraday_chart.x + row.intraday_chart.width + SEPARATOR_WIDTH,
+            row.rs_chart.x
         );
         // Four cards share identical column widths.
         assert_eq!(row.info.width, rows[0].info.width);
@@ -489,13 +493,14 @@ fn reserved_left_panel_geometry() {
         FULL_MODE_MIN_WIDTH,
     };
 
-    // The RS region is always the left chart column, price chart right.
+    // v0.0.6 (LCOL series): the price/intraday chart is the left (primary)
+    // column and the RS region is the right column.
     for width in [28u16, 40, 65, 90, 120, 200] {
         let layout = compute_chart_panel_layout(Rect::new(0, 0, width, 20), 24);
         for row in &layout.rows {
             assert!(
-                row.rs_chart.x < row.intraday_chart.x,
-                "RS region must sit left of the price chart at width {width}"
+                row.intraday_chart.x < row.rs_chart.x,
+                "price chart must sit left of the RS region at width {width}"
             );
         }
     }

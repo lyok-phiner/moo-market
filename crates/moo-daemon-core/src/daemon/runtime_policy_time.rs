@@ -58,41 +58,6 @@ fn previous_weekday(mut date: NaiveDate) -> NaiveDate {
     }
 }
 
-#[cfg(test)]
-mod native_min3_tests {
-    use super::*;
-    use chrono::TimeZone;
-
-    fn utc_at(value: &str) -> DateTime<Utc> {
-        New_York
-            .with_ymd_and_hms(2026, 8, 18, 0, 0, 0)
-            .single()
-            .unwrap()
-            .with_timezone(&Utc)
-            + chrono::Duration::hours(value[0..2].parse::<i64>().unwrap())
-            + chrono::Duration::minutes(value[3..5].parse::<i64>().unwrap())
-    }
-
-    #[test]
-    fn active_session_uses_today_and_elapsed_forming_slot() {
-        let context = native_min3_session_context(utc_at("09:42"));
-        assert!(context.active);
-        // 09:42 wall clock: latest forming interval is [09:39,09:42) -> slot 3
-        // under the closing-label normalization (09:30 -> 0).
-        assert_eq!(context.current_slot, Some(3));
-        assert_eq!(context.date, NaiveDate::from_ymd_opt(2026, 8, 18).unwrap());
-    }
-
-    #[test]
-    fn premarket_uses_previous_weekday_and_after_close_keeps_today() {
-        let pre = native_min3_session_context(utc_at("08:00"));
-        assert!(!pre.active);
-        assert_eq!(pre.date, NaiveDate::from_ymd_opt(2026, 8, 17).unwrap());
-        let close = native_min3_session_context(utc_at("16:10"));
-        assert_eq!(close.date, NaiveDate::from_ymd_opt(2026, 8, 18).unwrap());
-    }
-}
-
 /// Convert UTC timestamp to Eastern Time, with heuristic DST.
 /// DST: 2nd Sun Mar -> 1st Sun Nov. Uses month heuristic.
 pub(crate) fn utc_to_et_timestamp(utc_secs: u64) -> u64 {
@@ -220,4 +185,39 @@ fn month_day_from_day_in_year(y: i64, mut doy: i32) -> (i64, i64) {
         doy -= dim;
     }
     (12, 31)
+}
+
+#[cfg(test)]
+mod native_min3_tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    fn utc_at(value: &str) -> DateTime<Utc> {
+        New_York
+            .with_ymd_and_hms(2026, 8, 18, 0, 0, 0)
+            .single()
+            .unwrap()
+            .with_timezone(&Utc)
+            + chrono::Duration::hours(value[0..2].parse::<i64>().unwrap())
+            + chrono::Duration::minutes(value[3..5].parse::<i64>().unwrap())
+    }
+
+    #[test]
+    fn active_session_uses_today_and_elapsed_forming_slot() {
+        let context = native_min3_session_context(utc_at("09:42"));
+        assert!(context.active);
+        // 09:42 wall clock: latest forming interval is [09:39,09:42) -> slot 3
+        // under the closing-label normalization (09:30 -> 0).
+        assert_eq!(context.current_slot, Some(3));
+        assert_eq!(context.date, NaiveDate::from_ymd_opt(2026, 8, 18).unwrap());
+    }
+
+    #[test]
+    fn premarket_uses_previous_weekday_and_after_close_keeps_today() {
+        let pre = native_min3_session_context(utc_at("08:00"));
+        assert!(!pre.active);
+        assert_eq!(pre.date, NaiveDate::from_ymd_opt(2026, 8, 17).unwrap());
+        let close = native_min3_session_context(utc_at("16:10"));
+        assert_eq!(close.date, NaiveDate::from_ymd_opt(2026, 8, 18).unwrap());
+    }
 }

@@ -617,3 +617,7 @@ category = "Governance"
 [[targets]]
 path = "tests/capability_industry_market_governance_s27.rs"
 category = "Governance"
+
+[[targets]]
+path = "tests/p081_live_intraday_cross_crate.rs"
+category = "Integration"

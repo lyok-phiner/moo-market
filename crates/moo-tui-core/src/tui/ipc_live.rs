@@ -48,6 +48,9 @@ pub struct TuiLiveUpdates {
     generation: u64,
     rx: mpsc::Receiver<TuiLiveUpdate>,
     #[cfg(any(test, feature = "integration-test-support"))]
+    // Test-probe instrumentation: written by the live-forwarding task, read
+    // only through `forwarded_count()` from probe/test paths.
+    #[cfg_attr(not(test), allow(dead_code))]
     forwarded: Arc<std::sync::atomic::AtomicUsize>,
     stop: Arc<AtomicBool>,
     handle: Option<thread::JoinHandle<()>>,
@@ -107,6 +110,7 @@ impl TuiLiveUpdates {
     }
 
     #[cfg(any(test, feature = "integration-test-support"))]
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn forwarded_count(&self) -> usize {
         self.forwarded.load(std::sync::atomic::Ordering::Acquire)
     }

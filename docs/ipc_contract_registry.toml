@@ -581,3 +581,53 @@ owner = "daemon"
 delivery = "best_effort"
 persistence = "none"
 replay = "none"
+
+# v0.0.6 governance baseline — static-metadata and canonical-series contracts
+# added by the static-metadata / candle-canonical series (GOV-002 registration).
+
+[[requests]]
+name = "GetDaemonHello"
+owner = "client"
+kind = "query"
+event_relationship = false
+
+[[requests]]
+name = "GetCanonicalCompletedSeries"
+owner = "client"
+kind = "capability_gated_query"
+event_relationship = true
+
+[[requests]]
+name = "RefreshStaticMetadata"
+owner = "client"
+kind = "mutation"
+event_relationship = false
+
+[[responses]]
+name = "DaemonHello"
+owner = "daemon"
+kind = "query"
+
+[[responses]]
+name = "CanonicalCompletedSeries"
+owner = "daemon"
+kind = "snapshot"
+
+[[responses]]
+name = "RefreshStaticMetadataResult"
+owner = "daemon"
+kind = "query"
+
+[[events]]
+name = "CanonicalCandleSnapshot"
+owner = "daemon"
+delivery = "best_effort"
+persistence = "none"
+replay = "none"
+
+[[events]]
+name = "CanonicalCandleUpdate"
+owner = "daemon"
+delivery = "best_effort"
+persistence = "none"
+replay = "none"

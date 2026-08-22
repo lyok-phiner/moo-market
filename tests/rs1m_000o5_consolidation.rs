@@ -126,9 +126,14 @@ fn snapshot_immutable() {
     assert_eq!(before.latest_valid.as_ref().unwrap().value, value_before);
     let after = runtime.snapshot(&sym).unwrap();
     assert_eq!(after.revision, 2, "correction bumps the revision");
-    assert_ne!(
+    // v2 anchored-cumulative semantics: correcting the ANCHOR minute's close
+    // re-anchors the series, so the cumulative index stays at parity (1.0).
+    // Immutability is still proven by `before` remaining at revision 1 with
+    // its original value, and by the revision bump on `after`.
+    assert_eq!(
+        after.latest_valid.as_ref().unwrap().value,
         before.latest_valid.as_ref().unwrap().value,
-        after.latest_valid.as_ref().unwrap().value
+        "anchor-minute correction keeps the anchored index at parity"
     );
 }
 

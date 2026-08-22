@@ -182,8 +182,9 @@ fn market_qualified_live_path_produces_valid_rs1m() {
         "US.QQQ",
         "sample benchmark identity must be the canonical registered benchmark"
     );
-    // Frozen rs1m-v1 formula: (151/150 − 1) − (201/200 − 1)
-    let expected = (151.0 / 150.0 - 1.0) - (201.0 / 200.0 - 1.0);
+    // cumulative_session_v2: anchored cumulative index; minute 0 is the
+    // anchor minute → exactly 1.0 (parity).
+    let expected = 1.0;
     assert!((sample.value.unwrap().as_decimal() - expected).abs() < 1e-9);
     assert_eq!(runtime.health.samples_valid_total, 1);
     assert_eq!(runtime.health.symbol_normalization_failures_total, 0);

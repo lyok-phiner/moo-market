@@ -74,9 +74,12 @@ fn data_subscription_and_ipc_surfaces_are_unchanged() {
     // R7, S2, and S7 add capability-gated bootstrap/snapshot surfaces; the
     // market-breadth renderer itself still owns no IPC surface.
     // B03 adds SubscribeEventsWithCapabilities request and EventsSubscribedWithCapabilities response.
-    assert_eq!(registry.matches("[[requests]]").count(), 47);
-    assert_eq!(registry.matches("[[responses]]").count(), 49);
-    assert_eq!(registry.matches("[[events]]").count(), 15);
+    // v0.0.6/GOV-002 registers the static-metadata + canonical-candle contracts
+    // (RefreshStaticMetadata/GetDaemonHello/GetCanonicalCompletedSeries, their
+    // responses, and CanonicalCandleSnapshot/Update events).
+    assert_eq!(registry.matches("[[requests]]").count(), 50);
+    assert_eq!(registry.matches("[[responses]]").count(), 52);
+    assert_eq!(registry.matches("[[events]]").count(), 17);
 }
 
 #[test]

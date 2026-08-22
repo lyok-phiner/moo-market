@@ -2,7 +2,7 @@
   "version": 2,
   "rs_benchmark": null,
   "relative_strength": {
-    "default_benchmark": "US.QQQ",
+    "default_benchmark": "US.SPY",
     "symbol_benchmarks": {}
   }
 }

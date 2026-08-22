@@ -621,22 +621,21 @@ mod refresh_consumer_tests {
                         let _ = read_framed_message_checked(&mut reader, 1024 * 1024)
                             .await
                             .expect("mock daemon read request");
+                        // Count the request as soon as it has been received —
+                        // before writing the response — so a client that
+                        // observes the response can never race ahead of the
+                        // counter (GOV-002 deterministic-flake fix).
+                        seen2.fetch_add(1, Ordering::SeqCst);
                         let codec = JsonIpcCodec;
                         let bytes = codec.encode(&moo::IpcMessage::Response(resp)).unwrap();
                         write_framed_message_typed(&mut writer, &bytes)
                             .await
                             .unwrap();
-                        seen2.fetch_add(1, Ordering::SeqCst);
                     }
                     // Drain any extra connections with no response (weak client
                     // still completes; used by reconnect-style tests).
-                    loop {
-                        match listener.accept().await {
-                            Ok((mut stream, _)) => {
-                                let _ = read_framed_message_checked(&mut stream, 1024 * 1024).await;
-                            }
-                            Err(_) => break,
-                        }
+                    while let Ok((mut stream, _)) = listener.accept().await {
+                        let _ = read_framed_message_checked(&mut stream, 1024 * 1024).await;
                     }
                 });
             })

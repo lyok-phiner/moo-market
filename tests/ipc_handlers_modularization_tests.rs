@@ -53,7 +53,7 @@ fn exhaustive_dispatch_still_covers_all_v1_requests() {
     // S7 adds a second capability-gated resident snapshot request while every
     // legacy v1 request remains in the same exhaustive dispatch set.
     // B03 adds SubscribeEventsWithCapabilities for IPC event filtering.
-    assert_eq!(expected.len(), 47);
+    assert_eq!(expected.len(), 50);
     assert_eq!(actual, expected);
     let dispatcher =
         fs::read_to_string(root().join("crates/moo-daemon-core/src/ipc/handlers.rs")).unwrap();

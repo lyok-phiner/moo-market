@@ -91,7 +91,7 @@ fn row_displays_daemon_provided_market_snapshot_source_and_quote_time() {
     assert_eq!(row.snapshot_source, "Snapshot");
     assert_eq!(row.last, "123.45");
     assert_eq!(row.change, "3.45");
-    assert_eq!(row.change_rate, "2.88%");
+    assert_eq!(row.change_rate, "+2.88%");
     let detail = &model.details[0];
     assert_eq!(detail.updated_at, "2026-06-26 16:00:00");
     assert_eq!(detail.name, "Apple");
@@ -141,7 +141,7 @@ fn row_uses_backend_quote_display_and_formats_change_rate() {
     let row = &model.rows[0];
     assert_eq!(row.last, "300.00");
     assert_eq!(row.change, "5.00");
-    assert_eq!(row.change_rate, "1.69%");
+    assert_eq!(row.change_rate, "+1.69%");
     assert_eq!(row.snapshot_source, "Cache");
 }
 

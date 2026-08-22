@@ -208,7 +208,7 @@ fn default_layout_hides_header_and_diagnostics() {
     let out = rendered(&app, 100, 30);
     assert!(!out.contains("Header"));
     assert!(!out.contains("Diagnostics"));
-    assert!(out.contains("Watchlist Groups"));
+    assert!(out.contains("Watchlist"));
     assert!(!out.contains("Selected Symbol Detail"));
 }
 
@@ -218,7 +218,7 @@ fn default_watchlist_is_high_density_scanner() {
     app.apply_load_result(Ok(load_result(&["AAPL"], None, true)), None);
     let out = rendered(&app, 100, 24);
     assert!(out.contains("AAPL"));
-    assert!(out.contains("Watchlist Groups"));
+    assert!(out.contains("Watchlist"));
     assert!(!out.contains("Selected Symbol Detail"));
 }
 

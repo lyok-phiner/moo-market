@@ -323,6 +323,14 @@ impl RsEngine {
                 .remove(&(tracked.clone(), benchmark.clone()));
             return Vec::new();
         };
+        // GOV-002 fix: capture which minutes already had stored samples so the
+        // rebuild path reports `replaced_previous` (and the Correction counters)
+        // exactly like the single-sample store path.
+        let previous_minutes: std::collections::HashSet<u16> = self
+            .rs_store
+            .series(tracked)
+            .map(|series| series.iter_present().map(|(idx, _)| idx.value()).collect())
+            .unwrap_or_default();
         let mut samples = Vec::with_capacity(pairs.len());
         for (minute, tracked_bar, benchmark_bar) in &pairs {
             let mut sample = calculate_cumulative_rs1m(
@@ -335,7 +343,7 @@ impl RsEngine {
             sample.quality = RS1mSampleQuality {
                 source_kind,
                 recomputed,
-                replaced_previous: false,
+                replaced_previous: previous_minutes.contains(&minute.value()),
             };
             samples.push((*minute, sample));
         }
@@ -367,6 +375,47 @@ impl RsEngine {
         health.samples_attempted_total = health.samples_attempted_total.saturating_add(count);
         health.samples_valid_total = health.samples_valid_total.saturating_add(count);
         health.rs_batch_points_computed = health.rs_batch_points_computed.saturating_add(count);
+        // GOV-002 fix: keep the Correction / replaced-previous observability
+        // counters consistent with the single-sample store path.
+        // GOV-002/R11: the rebuild path is also a Product-shadow comparison
+        // point — every rebuilt minute compares against canonical Product
+        // envelopes exactly like the incremental compute path.
+        if let Some(cache) = self.session_cache.as_ref() {
+            for (minute, sample) in &samples {
+                if let (Some(tracked_bar), Some(benchmark_bar)) =
+                    (cache.bar(tracked, *minute), cache.bar(benchmark, *minute))
+                {
+                    let tracked_product = self.minutebar_product.current_product(
+                        tracked,
+                        &tracked_bar.session_id,
+                        tracked_bar.minute_ts,
+                    );
+                    let benchmark_product = self.minutebar_product.current_product(
+                        benchmark,
+                        &benchmark_bar.session_id,
+                        benchmark_bar.minute_ts,
+                    );
+                    self.rs1m_product_shadow.compare(
+                        tracked_product,
+                        benchmark_product,
+                        sample,
+                        &tracked_bar.session_id.clone(),
+                    );
+                }
+            }
+        }
+        let replaced_count = samples
+            .iter()
+            .filter(|(minute, _)| previous_minutes.contains(&minute.value()))
+            .count() as u64;
+        if matches!(source_kind, SampleSourceKind::Correction) {
+            health.samples_from_correction_total = health
+                .samples_from_correction_total
+                .saturating_add(replaced_count);
+        }
+        health.samples_replaced_previous_total = health
+            .samples_replaced_previous_total
+            .saturating_add(replaced_count);
         samples
     }
 

@@ -279,9 +279,9 @@ fn event_stream_is_bounded_and_has_declared_backpressure_semantics() {
     assert!(session.contains("remove_subscriber(subscriber_id)"));
 
     let registry = registry();
-    assert_eq!(registry.matches("delivery = \"best_effort\"").count(), 15);
-    assert_eq!(registry.matches("persistence = \"none\"").count(), 15);
-    assert_eq!(registry.matches("replay = \"none\"").count(), 15);
+    assert_eq!(registry.matches("delivery = \"best_effort\"").count(), 17);
+    assert_eq!(registry.matches("persistence = \"none\"").count(), 17);
+    assert_eq!(registry.matches("replay = \"none\"").count(), 17);
 }
 
 #[test]

@@ -101,15 +101,13 @@ fn fallback_matches_price_chart_policy() {
 #[test]
 fn price_chart_visual_baseline_unchanged() {
     let src = panel_prod();
-    // The price intraday block still uses select_timeline_widget_for_key +
-    // TimelinePresentationPolicy + TimelineGeometryAdapter + the shared
-    // renderer on row_rects.intraday_chart.
-    // BUGFIX-B06: the panel uses the cache-aware selector (unchanged
-    // revisions reuse the memoized widget model instead of re-transforming).
-    assert!(src.contains("select_timeline_widget_cached("));
-    assert!(src.contains("TimelinePresentationPolicy::default().derive("));
-    assert!(src.contains("TimelineGeometryAdapter.layout("));
-    assert!(src.contains("row_rects.intraday_chart"));
+    // v0.0.6 (LCOL/CHDR series): the price intraday block renders through the
+    // canonical candle pipeline — data-store lookup + kitty/text dispatch —
+    // and the RS block through the shared rs_intraday_render_model adapter.
+    assert!(src.contains("render_candle_chart("));
+    assert!(src.contains("app.data_store.candles.get(security)"));
+    assert!(src.contains("render_rs_chart("));
+    assert!(src.contains("rs_intraday_render_model("));
 }
 
 // ──────────────────────────────────────────────
@@ -121,12 +119,13 @@ fn rs_panel_does_not_overlap_price_panel() {
     for width in [65u16, 90, 120, 200] {
         let layout = compute_chart_panel_layout(Rect::new(0, 0, width, 20), 24);
         for row in &layout.rows {
+            // v0.0.6 column order: price/intraday left, RS right.
             assert!(
-                row.rs_chart.x + row.rs_chart.width <= row.intraday_chart.x,
-                "RS rect must not overlap the price rect at width {width}"
+                row.intraday_chart.x + row.intraday_chart.width <= row.rs_chart.x,
+                "price rect must not overlap the RS rect at width {width}"
             );
             assert!(
-                row.rs_chart.x + row.rs_chart.width + SEPARATOR_WIDTH == row.intraday_chart.x
+                row.intraday_chart.x + row.intraday_chart.width + SEPARATOR_WIDTH == row.rs_chart.x
                     || row.rs_chart.width == 0,
                 "RS and price rects must be separated by the 1-col separator"
             );

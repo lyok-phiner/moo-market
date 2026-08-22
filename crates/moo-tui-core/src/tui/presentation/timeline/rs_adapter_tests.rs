@@ -477,7 +477,7 @@ fn adaptive_model_uses_vertical_space_for_one_sided_data_and_keeps_zero() {
     let domain = model.y_domain.unwrap();
     let zero_y = (1.0 - (0.0 - domain.min) / (domain.max - domain.min)) * 19.0;
     assert!(
-        zero_y >= 0.0 && zero_y <= 19.0,
+        (0.0..=19.0).contains(&zero_y),
         "zero reference stays visible"
     );
 }
