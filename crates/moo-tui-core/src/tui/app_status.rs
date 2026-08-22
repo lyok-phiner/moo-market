@@ -1,7 +1,7 @@
 use std::time::Instant;
 
 use super::{App, ScreenState, UiMessageSource};
-use crate::tui::status_arbitration::{UiMessageSeverity, UiStatusMessage};
+use crate::tui::status_arbitration::UiMessageSeverity;
 
 impl App {
     /// Publish a status message through the arbitrator and sync to `last_error`.
@@ -41,10 +41,6 @@ impl App {
     }
 
     /// Get the current active status message, if any, for rendering.
-    pub fn active_status(&self, now: Instant) -> Option<&UiStatusMessage> {
-        self.status_arb.active_status(now)
-    }
-
     /// Clear any expired status message. Call periodically from the main loop.
     pub fn clear_expired_status(&mut self, now: Instant) -> bool {
         if self.status_arb.clear_expired(now) {

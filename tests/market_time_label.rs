@@ -19,6 +19,8 @@ use moo_tui_core::tui::model::build_loaded_model;
 fn sample_status() -> moo::DaemonStatus {
     moo::DaemonStatus {
         opend: Default::default(),
+        static_metadata_stale: false,
+        static_metadata_persistence: Default::default(),
         stats: moo_daemon_core::daemon::DaemonStats::default(),
         subscriber_count: 2,
         subscription_count: 4,
@@ -293,6 +295,7 @@ fn duplicate_tick_alarm_includes_market_and_local_labels() {
         },
         freshness: None,
         warnings: vec![],
+        rolling_3m_pct: None,
     };
     let v2 = v1.clone();
 
@@ -384,6 +387,7 @@ fn no_ipc_schema_changes() {
         },
         freshness: None,
         warnings: vec![],
+        rolling_3m_pct: None,
     };
     assert_eq!(
         sv.quote.as_ref().and_then(|q| q.update_time.as_ref()),

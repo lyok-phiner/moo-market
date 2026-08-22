@@ -38,12 +38,15 @@ pub(super) fn format_display_price(value: &str) -> String {
         .unwrap_or_else(|| "-".to_string())
 }
 
-pub(super) fn format_percent(value: &str) -> String {
+pub(crate) fn format_percent(value: &str) -> String {
     value
         .parse::<f64>()
         .ok()
         .filter(|v| v.is_finite())
-        .map(|v| format!("{v:.2}%"))
+        // P208: positive change values render with an explicit `+` so they are
+        // symmetric with negative `-`; zero keeps the project's neutral "0.00%"
+        // (no sign), and negatives keep their `-` from the float format.
+        .map(|v| format!("{}{v:.2}%", if v > 0.0 { "+" } else { "" }))
         .unwrap_or_else(|| "-".to_string())
 }
 
@@ -152,4 +155,25 @@ pub(super) fn error_lines(entry: &MarketDataViewEntry) -> Vec<String> {
         lines.push(format!("fallback: {reason}"));
     }
     lines
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // P208 — positive change values carry an explicit `+`, negatives keep `-`,
+    // and zero stays the project-neutral "0.00%" (no sign).
+    #[test]
+    fn format_percent_explicit_positive_sign() {
+        assert_eq!(format_percent("1.25"), "+1.25%");
+        assert_eq!(format_percent("0.01"), "+0.01%");
+        assert_eq!(format_percent("12.34"), "+12.34%");
+        assert_eq!(format_percent("-1.25"), "-1.25%");
+        assert_eq!(format_percent("-0.01"), "-0.01%");
+        // Neutral zero: no sign prefix.
+        assert_eq!(format_percent("0"), "0.00%");
+        assert_eq!(format_percent("0.00"), "0.00%");
+        // Non-finite/parse failures fall back exactly as before.
+        assert_eq!(format_percent("n/a"), "-");
+    }
 }

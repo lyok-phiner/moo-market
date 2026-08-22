@@ -10,3 +10,11 @@ pub use frame::{
 };
 pub use message::{IpcEvent, IpcMessage, IpcRequest, IpcResponse};
 pub use transport_error::{IpcStage, IpcTransportError};
+
+/// Terminal status of an explicit static metadata refresh (P192).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum StaticMetadataRefreshStatus {
+    Success,
+    RateLimited,
+    Failed,
+}

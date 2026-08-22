@@ -1,49 +1,5 @@
-use crate::tui::theme::{StatusRole, TextRole};
-use ratatui::text::{Line, Span};
-
-use crate::tui::status_arbitration::UiMessageSeverity;
-
 use crate::tui::app::App;
 
-#[allow(dead_code)]
-pub(super) fn render_picker_text(app: &App) -> String {
-    let mut text = String::new();
-    if let Some(picker) = app.picker_state() {
-        if let Some(err) = &picker.last_error {
-            text.push_str(&format!("Group list unavailable: {err}\n"));
-        }
-        for (i, item) in picker.items.iter().enumerate() {
-            let prefix = if i == picker.selected_index {
-                "> "
-            } else {
-                "  "
-            };
-            text.push_str(&format!("{}{}\n", prefix, item.label));
-        }
-    }
-    text
-}
-/// Render the fixed bottom status bar.
-/// Always returns a styled line; never `None`.
-#[allow(dead_code)]
-pub(super) fn render_bottom_status_bar(app: &App) -> Line<'static> {
-    let now = std::time::Instant::now();
-    let style = app.theme();
-    if let Some(status) = app.active_status(now) {
-        let (prefix, msg_style) = match status.severity {
-            UiMessageSeverity::Info => ("INFO", style.text_style(TextRole::Primary)),
-            UiMessageSeverity::Success => ("OK", style.status_style(StatusRole::Positive)),
-            UiMessageSeverity::Warning => ("WARN", style.status_style(StatusRole::Warning)),
-            UiMessageSeverity::Error => ("ERROR", style.status_style(StatusRole::Error)),
-        };
-        return Line::from(Span::styled(format!("{prefix} {}", status.text), msg_style));
-    }
-    // Idle state
-    Line::from(Span::styled(
-        "Ready",
-        style.status_style(StatusRole::Pending),
-    ))
-}
 #[allow(dead_code)]
 pub(super) fn render_expanded_diagnostics_text(
     app: &App,
@@ -108,6 +64,10 @@ pub(super) fn render_expanded_diagnostics_text(
             text.push_str(&format!(" | groups_error={err}"));
         }
     }
+    // P195: L2 persistence health + revision diagnostics. Independent of the
+    // P194 stale marker; shown in the diagnostics view even when stale is also
+    // active (orthogonal facts remain observable).
+    text.push_str(&app.static_metadata_persistence_diag());
     text
 }
 #[allow(dead_code)]
@@ -132,7 +92,7 @@ pub(super) fn render_help_text() -> String {
         "w      focus Watchlist; from Watchlist: toggle Tabs/Symbols".to_string(),
         "z      add selected symbol to configured watchlist".to_string(),
         "x      remove selected symbol from configured watchlist".to_string(),
-        "Enter  selected stock: Stock Detail; Dashboard Industry: Industry Detail; picker/input: apply".to_string(),
+        "Enter  Watchlist: bind selected symbol to Chart Slot B; group tabs: activate; ETF list: Stock Detail; picker/input: apply".to_string(),
         "Esc    cancel picker/help/input; back from Industry or Stock Detail".to_string(),
         "h/?    show/hide help".to_string(),
         String::new(),

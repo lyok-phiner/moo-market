@@ -10,10 +10,14 @@ pub(crate) use policy::{
     AxisLabelDensity, LabelVisibility, NumericRange, PaddingMode, RangeMode, ReferenceLineSpec,
     ReferenceMode, RenderStatus, TimelinePresentationPolicy, TimelinePresentationSpec,
 };
-pub(crate) use render_model::{RenderPoint, RenderSegment, TimelineRenderModel};
+pub(crate) use render_model::{
+    trend_direction, RenderPoint, RenderSegment, TimelineRenderModel, TrendDirection,
+};
 pub(crate) use rs_adapter::{
-    format_rs_value, rs_chart_header, rs_header_visible, rs_intraday_render_model, rs_pixel_rows,
-    RsChartHeader, RS_HEADER_ROWS, RS_SESSION_MINUTES,
+    adaptive_rs_y_domain, aggregate_rs_to_min3, format_rs_value, rs_chart_header,
+    rs_chart_title_data, rs_chart_title_line, rs_header_visible, rs_intraday_render_model,
+    rs_pixel_rows, RsChartHeader, RsChartTitleData, RS_HEADER_ROWS, RS_MIN3_SESSION_SLOTS,
+    RS_SESSION_MINUTES,
 };
 pub(crate) use selector::{select_timeline_widget, select_timeline_widget_for_key};
 pub(crate) use widget_model::{

@@ -1,4 +1,6 @@
 pub mod app;
+mod chart_view;
+pub use chart_view::{ChartSlot, ChartSlotBinding, ChartViewState};
 mod candle_resources;
 mod components;
 pub mod core_symbols;
@@ -32,6 +34,7 @@ pub mod local_time;
 pub mod manual_symbol;
 pub mod market_breadth;
 mod membership_refresh;
+pub(crate) mod modal_geometry;
 pub mod model;
 pub mod output_trace;
 pub mod preferences;

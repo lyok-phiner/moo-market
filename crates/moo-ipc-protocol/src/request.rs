@@ -171,6 +171,11 @@ pub enum IpcRequest {
     GetWatchlistGroups {
         request_id: Option<u64>,
     },
+    /// Explicit user-driven refresh of daemon-owned quasi-static watchlist
+    /// metadata (custom groups only). Daemon single-flight + cooldown guarded.
+    RefreshStaticMetadata {
+        request_id: Option<u64>,
+    },
     GetWatchlistGroupsFromOpend {
         request_id: Option<u64>,
         filter: WatchlistGroupFilter,

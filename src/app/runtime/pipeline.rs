@@ -743,13 +743,17 @@ impl RSPipelineRuntime {
     /// store directly. Returns `None` for unknown symbols or before a session.
     /// Cheap revision lookup for the render cache: no snapshot/series build.
     /// `Some` when the symbol is tracked (its store series may be empty).
+    ///
+    /// P201: returns the **per-symbol** revision (not the aggregate global
+    /// store revision) so an unrelated symbol's update does not invalidate
+    /// this symbol's render cache (symbol-local cache invalidation).
     pub fn snapshot_revision(&self, symbol: &Symbol) -> Option<u64> {
         let tracked = self
             .engine
             .tracked_symbols
             .iter()
             .any(|(tracked, _)| tracked == symbol);
-        tracked.then(|| self.engine.rs_store.revision())
+        tracked.then(|| self.engine.rs_store.symbol_revision(symbol))
     }
 
     pub fn snapshot(&self, symbol: &Symbol) -> Option<RSIntradaySnapshot> {
@@ -1040,6 +1044,79 @@ mod b06_tests {
             60,
             "idempotent recompute preserves the series"
         );
+    }
+
+    // P201 — Cross-symbol cache isolation: updating symbol Y must not change
+    // symbol X's render revision (per-symbol revision, not the aggregate global
+    // store revision).
+    #[test]
+    fn cross_symbol_update_keeps_other_symbol_revision_stable() {
+        let sid = SessionId::new(MarketDate::new(2024, 1, 2));
+        let mut r = RSPipelineRuntime::new();
+        let x = Symbol::parse("US.AAPL").unwrap();
+        let y = Symbol::parse("US.MSFT").unwrap();
+        let bench = Symbol::parse("US.QQQ").unwrap();
+        r.add_tracked_symbol(x.clone(), bench.clone()).unwrap();
+        r.add_tracked_symbol(y.clone(), bench.clone()).unwrap();
+        r.start_session(sid);
+        let x_bars = bars("US.AAPL", sid, 0, 30, 100.0);
+        let y_bars = bars("US.MSFT", sid, 0, 30, 200.0);
+        let b_bars = bars("US.QQQ", sid, 0, 30, 300.0);
+        r.hydrate_historical(&x, &bench, &x_bars, &b_bars);
+        r.hydrate_historical(&y, &bench, &y_bars, &b_bars);
+
+        let x_before = r.snapshot_revision(&x).unwrap();
+        let y_before = r.snapshot_revision(&y).unwrap();
+
+        // Correct a completed Y bar (minute 29) so Y's series changes; X is
+        // independent and must be unaffected.
+        let mut y_bar = y_bars[29].clone();
+        y_bar.close += 5.0;
+        y_bar.high = y_bar.close;
+        r.ingest_bar_to_session_cache(y_bar);
+
+        let x_after = r.snapshot_revision(&x).unwrap();
+        let y_after = r.snapshot_revision(&y).unwrap();
+        assert_eq!(
+            x_before, x_after,
+            "X's render revision must not change when Y updates"
+        );
+        assert_eq!(
+            y_after - y_before,
+            1,
+            "Y's own revision advances by one for its data change"
+        );
+    }
+
+    // P202 — alternating X/Y/X/Y snapshot lookups must each return the correct
+    // symbol's snapshot (no shared "last symbol" corruption under sequential reuse).
+    #[test]
+    fn alternating_tracked_symbol_snapshot_identity_is_stable() {
+        let sid = SessionId::new(MarketDate::new(2024, 1, 2));
+        let mut r = RSPipelineRuntime::new();
+        let x = Symbol::parse("US.AAPL").unwrap();
+        let y = Symbol::parse("US.MSFT").unwrap();
+        let bench = Symbol::parse("US.QQQ").unwrap();
+        r.add_tracked_symbol(x.clone(), bench.clone()).unwrap();
+        r.add_tracked_symbol(y.clone(), bench.clone()).unwrap();
+        r.start_session(sid);
+        r.hydrate_historical(
+            &x,
+            &bench,
+            &bars("US.AAPL", sid, 0, 40, 100.0),
+            &bars("US.QQQ", sid, 0, 40, 300.0),
+        );
+        r.hydrate_historical(
+            &y,
+            &bench,
+            &bars("US.MSFT", sid, 0, 40, 200.0),
+            &bars("US.QQQ", sid, 0, 40, 300.0),
+        );
+
+        for _ in 0..3 {
+            assert_eq!(r.snapshot(&x).unwrap().symbol, x);
+            assert_eq!(r.snapshot(&y).unwrap().symbol, y);
+        }
     }
 
     #[test]

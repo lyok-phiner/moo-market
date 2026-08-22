@@ -1,4 +1,4 @@
-//! RS1m Phase 000O.7 — RS intraday chart adapter to the shared pixel pipeline.
+//! RS3m adapter (Min1 source -> canonical Min3 render timeline) to the shared pixel pipeline.
 //!
 //! Transforms the immutable `RSIntradaySeries` chart-data model into the
 //! shared `TimelineRenderModel` consumed by the same pixel renderer as the
@@ -7,8 +7,8 @@
 //! into renderer input; no second renderer is introduced.
 //!
 //! Axis semantics:
-//! - horizontal: the shared session axis (`map_segments`, same math as the
-//!   price chart: session_minutes = 390, minute → x);
+//! - horizontal: the shared session axis (`map_segments`) over canonical Min3
+//!   slots 0..129 (390 source minutes, slot → x);
 //! - vertical: the zero-centered symmetric `RSVerticalRange` from the series
 //!   (min → bottom pixel, 0.0 → center/zero axis, max → top pixel), with a
 //!   `ReferenceLineSpec { value: 0.0 }` so the pixel/fallback renderers draw
@@ -26,17 +26,19 @@ use crate::tui_rs_data::{RSIntradaySeries, SeriesPointKind};
 /// The shared full regular session length (09:30–15:59, 390 minutes).
 pub(crate) const RS_SESSION_MINUTES: u16 = 390;
 
-/// Header rows reserved above the RS pixel chart for the title/latest-value
-/// text legend (kept outside the shared pixel renderer).
-pub(crate) const RS_HEADER_ROWS: u16 = 2;
+/// P227 — canonical Min3 session timeline: 390 RTH minutes -> 130 Min3 slots
+/// (slot i = minutes 3i..3i+2, matching the Candle K_3M interval grid from P224).
+pub(crate) const RS_MIN3_SESSION_SLOTS: u16 = 130;
 
-/// Text legend for the RS1m chart (title + latest value).
+/// Header rows reserved above the RS pixel chart for the single-line title
+/// legend (kept outside the shared pixel renderer).
+pub(crate) const RS_HEADER_ROWS: u16 = 1;
+
+/// P233 — single-line RS chart title: `<BENCHMARK> <SIGNED_PERCENT>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct RsChartHeader {
-    /// Chart title, e.g. `RS1m vs QQQ`.
+    /// Single-line title, e.g. `QQQ +0.12%`.
     pub title: String,
-    /// Latest valid value formatted as signed percent, e.g. `+0.12%`.
-    pub latest: String,
 }
 
 /// Format the zero-centered cumulative relative-performance projection as a
@@ -45,25 +47,82 @@ pub(crate) fn format_rs_value(value: f64) -> String {
     format!("{:+.2}%", value * 100.0)
 }
 
-/// Build the text legend for a series: `Some` when the series has any valid
-/// point (title always, latest from the newest valid sample); `None` when the
-/// chart has no data at all (the panel keeps the empty state).
-pub(crate) fn rs_chart_header(series: &RSIntradaySeries) -> Option<RsChartHeader> {
+/// RSTTL-001 — canonical RS title inputs derived from the series itself:
+/// the benchmark identity actually used by the RS computation and the latest
+/// valid zero-centered value (`cumulative_index - 1.0`). No duplicate state:
+/// both the plain string header and the styled title line derive from this.
+pub(crate) struct RsChartTitleData {
+    /// Benchmark display code (market prefix stripped), e.g. `SPY`.
+    pub benchmark_code: String,
+    /// Latest valid zero-centered value; 0.0 == benchmark parity baseline.
+    pub latest_value: f64,
+}
+
+/// Latest valid sample + benchmark identity for one series. `None` when the
+/// series has no valid point at all (unavailable → empty slot placeholder).
+pub(crate) fn rs_chart_title_data(series: &RSIntradaySeries) -> Option<RsChartTitleData> {
     let benchmark_code = series
         .benchmark
         .as_str()
         .rsplit('.')
         .next()
         .unwrap_or(series.benchmark.as_str());
-    let title = format!("RS1m vs {}", benchmark_code);
-    let latest = series
+    let latest_value = series
         .points
         .iter()
         .rev()
         .find(|point| point.kind == SeriesPointKind::Valid)
-        .and_then(|point| point.value)
-        .map(format_rs_value);
-    latest.map(|latest| RsChartHeader { title, latest })
+        .and_then(|point| point.value)?;
+    Some(RsChartTitleData {
+        benchmark_code: benchmark_code.to_string(),
+        latest_value,
+    })
+}
+
+/// Build the text legend for a series: `Some` when the series has any valid
+/// point (title always, latest from the newest valid sample); `None` when the
+/// chart has no data at all (the panel keeps the empty state).
+pub(crate) fn rs_chart_header(series: &RSIntradaySeries) -> Option<RsChartHeader> {
+    let data = rs_chart_title_data(series)?;
+    let latest = format_rs_value(data.latest_value);
+    Some(RsChartHeader {
+        title: format!("{} {latest}", data.benchmark_code),
+    })
+}
+
+/// RSTTL-001 — styled single-line RS title built as separate spans so only
+/// the value carries market-direction semantics:
+///
+/// ```text
+/// [RS neutral] [current value directional] [vs neutral] [benchmark neutral]
+/// ```
+///
+/// Direction semantics reuse the project's canonical RS baseline: the plotted
+/// value is the zero-centered projection (`cumulative_index - 1.0`) whose
+/// always-drawn reference line is 0.0 = benchmark parity, i.e. the "ratio
+/// above/below 1.0" state. Styling goes through `TuiTheme::change_style`, the
+/// same helper CHDR-002 uses for Price/Change% (>0 positive, <0 negative,
+/// ==0 secondary-neutral). The tracked slot symbol is intentionally NOT
+/// repeated here (the outer slot block title already shows it).
+pub(crate) fn rs_chart_title_line(
+    theme: &crate::tui::theme::TuiTheme,
+    series: &RSIntradaySeries,
+) -> Option<ratatui::text::Line<'static>> {
+    use crate::tui::theme::TextRole;
+    use ratatui::text::{Line, Span};
+
+    let data = rs_chart_title_data(series)?;
+    let neutral = theme.text_style(TextRole::Secondary);
+    let primary = theme.text_style(TextRole::Primary);
+    Some(Line::from(vec![
+        Span::styled("RS ".to_string(), neutral),
+        Span::styled(
+            format_rs_value(data.latest_value),
+            theme.change_style(Some(data.latest_value)),
+        ),
+        Span::styled(" vs ".to_string(), neutral),
+        Span::styled(data.benchmark_code, primary),
+    ]))
 }
 
 /// Whether the text header fits above the RS pixel chart (needs room for the
@@ -81,38 +140,130 @@ pub(crate) fn rs_pixel_rows(total_height: u16) -> u16 {
     }
 }
 
-/// Build the shared pixel render model for one RS1m intraday chart.
+/// P227 — aggregate a Min1 RS timeline onto the canonical 130-slot Min3
+/// timeline. One semantic point per slot: slot = minute/3, value = the LAST
+/// valid, finite 1-minute observation within that slot (later minute wins, so a
+/// forming interval updates in place). A slot with no valid minute stays blank
+/// (None, false). Fully independent of rendering; pure and testable.
+pub(crate) fn aggregate_rs_to_min3(
+    observations: &[(u16, Option<f64>, bool)],
+) -> Vec<(u16, Option<f64>, bool)> {
+    let mut slots: Vec<(u16, Option<f64>, bool)> = (0..RS_MIN3_SESSION_SLOTS)
+        .map(|slot| (slot, None, false))
+        .collect();
+    for (minute, value, valid) in observations {
+        let minute = *minute;
+        if minute >= RS_MIN3_SESSION_SLOTS * 3 {
+            // Outside the RTH 390-minute grid; ignore (never a separate 131st slot).
+            continue;
+        }
+        let slot = (minute / 3) as usize;
+        if *valid && value.is_some_and(f64::is_finite) {
+            slots[slot].1 = *value;
+            slots[slot].2 = true;
+        }
+    }
+    slots
+}
+
+/// P228 — data-driven RS y-domain. It includes the visible finite data and zero,
+/// pads actual extrema modestly, and does not force symmetry around zero.
+pub(crate) fn adaptive_rs_y_domain<I>(values: I) -> NumericRange
+where
+    I: Iterator<Item = f64>,
+{
+    // Slightly larger than a generic chart pad so normal extrema leave room
+    // for the 4-row primary stroke rather than projecting onto an edge.
+    const DATA_PADDING_RATIO: f64 = 0.12;
+    const ZERO_PADDING_RATIO: f64 = 0.02;
+    const MIN_PADDING: f64 = 1.0e-6;
+
+    let mut min = f64::INFINITY;
+    let mut max = f64::NEG_INFINITY;
+    for value in values.filter(|value| value.is_finite()) {
+        min = min.min(value);
+        max = max.max(value);
+    }
+    if !min.is_finite() || !max.is_finite() {
+        return NumericRange {
+            min: -MIN_PADDING,
+            max: MIN_PADDING,
+        };
+    }
+
+    let span = (max - min).max(0.0);
+    let magnitude = min.abs().max(max.abs()).max(MIN_PADDING);
+    let data_padding = (span * DATA_PADDING_RATIO)
+        .max(magnitude * DATA_PADDING_RATIO)
+        .max(MIN_PADDING);
+    let zero_padding = (span * ZERO_PADDING_RATIO)
+        .max(magnitude * ZERO_PADDING_RATIO)
+        .max(MIN_PADDING);
+
+    let (domain_min, domain_max) = if min > 0.0 {
+        // All-positive: keep zero just below the data, not centered.
+        (-zero_padding, max + data_padding)
+    } else if max < 0.0 {
+        // All-negative: keep zero just above the data, not centered.
+        (min - data_padding, zero_padding)
+    } else if span == 0.0 {
+        // Flat zero (or a degenerate crossing): deterministic finite span.
+        (min - data_padding, max + data_padding)
+    } else {
+        // Crossing zero: preserve the natural asymmetric data extent.
+        (min - data_padding, max + data_padding)
+    };
+
+    NumericRange {
+        min: domain_min,
+        max: domain_max.max(domain_min + MIN_PADDING),
+    }
+}
+
+/// Build the shared pixel render model for one RS3m intraday chart.
 ///
 /// Deterministic and side-effect free: only `series` and `viewport` are read.
 pub(crate) fn rs_intraday_render_model(
     series: &RSIntradaySeries,
     viewport: ViewportSize,
 ) -> TimelineRenderModel {
-    let values: Vec<(u16, f64, bool)> = series
+    // P227 — aggregate the Min1 source onto the semantic Min3 slots so Candle and
+    // RS share the same 3-minute interval grid (one point per slot 0..129).
+    let observations: Vec<(u16, Option<f64>, bool)> = series
         .points
         .iter()
         .map(|point| {
-            let minute = point.minute.as_u16();
-            match point.kind {
-                SeriesPointKind::Valid => (minute, point.value.unwrap_or(f64::NAN), true),
-                // Pending (never a point), Missing/Invalid (break the line)
-                // and Future (blank) all break segments.
-                _ => (minute, 0.0, false),
-            }
+            (
+                point.minute.as_u16(),
+                point.value,
+                point.kind == SeriesPointKind::Valid,
+            )
         })
         .collect();
-
-    let range = NumericRange {
-        min: series.vertical_range.min,
-        max: series.vertical_range.max,
-    };
-    let segments = map_segments(&values, RS_SESSION_MINUTES, Some(range), viewport);
-
-    let first_valid = series
-        .points
+    let aggregated = aggregate_rs_to_min3(&observations);
+    let values: Vec<(u16, f64, bool)> = aggregated
         .iter()
-        .find(|point| point.kind == SeriesPointKind::Valid)
-        .map(|point| point.minute.as_u16());
+        .map(|(slot, value, valid)| (*slot, value.unwrap_or(f64::NAN), *valid))
+        .collect();
+
+    // P228 — derive the domain from visible finite aggregated Min3 values, not
+    // the old symmetric source range. Blank/future slots are excluded.
+    let range = adaptive_rs_y_domain(
+        aggregated
+            .iter()
+            .filter_map(|(_, value, valid)| (*valid).then_some(*value).flatten()),
+    );
+    let segments = map_segments(&values, RS_MIN3_SESSION_SLOTS, Some(range), viewport);
+
+    let first_index = aggregated
+        .iter()
+        .find(|(_, _, valid)| *valid)
+        .map(|(slot, _, _)| *slot);
+    let last_index = aggregated
+        .iter()
+        .rev()
+        .find(|(_, _, valid)| *valid)
+        .map(|(slot, _, _)| *slot);
 
     TimelineRenderModel {
         exact_key: None,
@@ -120,9 +271,9 @@ pub(crate) fn rs_intraday_render_model(
         revision: Some(series.revision),
         plot_width: viewport.width,
         plot_height: viewport.height,
-        session_minutes: RS_SESSION_MINUTES,
-        first_index: first_valid,
-        last_index: series.completed_minute,
+        session_minutes: RS_MIN3_SESSION_SLOTS,
+        first_index,
+        last_index,
         future_slots_blank: true,
         y_domain: Some(range),
         segments,

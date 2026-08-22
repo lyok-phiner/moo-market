@@ -110,7 +110,9 @@ impl App {
                     },
                 ))
             }
-            MainPanelFocus::Industry | MainPanelFocus::DetailPanel => None,
+            MainPanelFocus::Industry | MainPanelFocus::DetailPanel | MainPanelFocus::ChartArea => {
+                None
+            }
         }
     }
 

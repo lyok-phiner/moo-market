@@ -64,6 +64,7 @@ pub fn build_status_summary(connection_label: &str, status: &DaemonStatus) -> St
 
 fn build_row(entry: &MarketDataViewEntry) -> WatchlistTableRow {
     WatchlistTableRow {
+        rolling_3m_pct: None,
         security: entry.security.clone(),
         symbol: format_symbol(&entry.security.market, &entry.security.code),
         last: entry

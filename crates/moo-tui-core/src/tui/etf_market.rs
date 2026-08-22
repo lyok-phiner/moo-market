@@ -42,6 +42,8 @@ pub struct EtfMarketRow {
     pub symbol: String,
     pub last_price: String,
     pub change_rate: String,
+    /// R3M-005 — passthrough for rendering; never used for ranking.
+    pub rolling_3m_pct: Option<f64>,
     /// Parsed numeric change rate for sorting; `f64::NAN` if unavailable.
     pub change_rate_f64: f64,
     pub name: String,
@@ -82,6 +84,9 @@ pub struct EtfQuoteView {
     pub change_rate: Option<String>,
     pub change_rate_f64: Option<f64>,
     pub name: Option<String>,
+    /// R3M-004 — valid Rolling 3-Minute percentage from `SymbolView`.
+    /// Not part of ranking/ordering.
+    pub rolling_3m_pct: Option<f64>,
 }
 
 impl Default for EtfMarketState {
@@ -144,6 +149,7 @@ impl EtfMarketState {
                     symbol: crate::tui::display_code::display_security(security),
                     last_price: qv.last_price.clone().unwrap_or_else(|| "--".to_string()),
                     change_rate: qv.change_rate.clone().unwrap_or_else(|| "--".to_string()),
+                    rolling_3m_pct: qv.rolling_3m_pct,
                     change_rate_f64: qv.change_rate_f64.unwrap_or(f64::NAN),
                     name: qv.name.clone().unwrap_or_else(|| security.code.clone()),
                     navigation_target: Self::navigation_target(security),
@@ -268,6 +274,8 @@ impl EtfMarketState {
             return false;
         }
         let quote = EtfQuoteView {
+            // R3M-004 — direct propagation; not used for ranking/ordering.
+            rolling_3m_pct: view.rolling_3m_pct,
             last_price: view.quote.as_ref().and_then(|q| q.last_price.clone()),
             change_rate: view.quote.as_ref().and_then(|q| q.change_rate.clone()),
             change_rate_f64: view.quote.as_ref().and_then(|q| {
@@ -278,11 +286,19 @@ impl EtfMarketState {
             }),
             name: view.display.name.clone(),
         };
-        let changed = self.quotes.get(&view.symbol).map(|old| {
-            old.last_price != quote.last_price
-                || old.change_rate != quote.change_rate
-                || old.name != quote.name
-        }) != Some(false);
+        // R3M-004: a rolling-only change is a real change (drives redraw) but
+        // never affects ranking/ordering.
+        let rolling_changed = self
+            .quotes
+            .get(&view.symbol)
+            .map(|old| old.rolling_3m_pct != quote.rolling_3m_pct)
+            != Some(false);
+        let changed = rolling_changed
+            || self.quotes.get(&view.symbol).map(|old| {
+                old.last_price != quote.last_price
+                    || old.change_rate != quote.change_rate
+                    || old.name != quote.name
+            }) != Some(false);
         self.quotes.insert(view.symbol.clone(), quote);
         // Ranking is derived only from changed quote payloads. Re-sorting all
         // ETF rows for an unchanged duplicate push was a hidden full-view

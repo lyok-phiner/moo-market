@@ -501,6 +501,51 @@ mod startup_gap_tests {
         );
     }
 
+    /// P191G1 G6: a delayed result produced for an old session generation must
+    /// not affect the new session; a current-generation result is accepted.
+    #[test]
+    fn g6_delayed_old_session_result_cannot_affect_new_session() {
+        let mut store = TuiStore::default();
+        // New session generation N+1 starts after an old session completed.
+        store.dispatch(TuiDataEvent::IpcConnected {
+            client_generation: 2,
+        });
+        // The new session's valid current-generation (2) result is accepted.
+        assert!(store.dispatch(snapshot_event(snapshot_input(
+            "AAPL",
+            2,
+            1,
+            TimelineStatusInput::Ready,
+            4
+        ))));
+        // A delayed result produced for the OLD generation (1) now arrives.
+        // It must be fenced so it cannot overwrite the new session's state.
+        let delayed_old =
+            snapshot_event(snapshot_input("AAPL", 1, 1, TimelineStatusInput::Ready, 3));
+        assert!(
+            !store.dispatch(delayed_old),
+            "old-generation delayed result must be rejected"
+        );
+        // New session state is unchanged by the stale delivery.
+        let state = store.timeline_snapshot_by_key(&key_for("AAPL")).unwrap();
+        assert_eq!(state.points.len(), 4, "new session state must be unchanged");
+        // A further valid current-generation update (gen 2, rev 2) is accepted.
+        assert!(store.dispatch(snapshot_event(snapshot_input(
+            "AAPL",
+            2,
+            2,
+            TimelineStatusInput::Ready,
+            5
+        ))));
+        assert_eq!(
+            store
+                .timeline_snapshot_by_key(&key_for("AAPL"))
+                .unwrap()
+                .revision,
+            2
+        );
+    }
+
     /// A snapshot whose generation equals the client session generation is
     /// current and must not be rejected by a generation fence.
     #[test]

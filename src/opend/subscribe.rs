@@ -310,6 +310,26 @@ pub fn decode_kline_push(
         .into_iter()
         .filter_map(candle_view_from_proto)
         .collect();
+    // P219: raw UpdateKL trace (opt-in; can be per-tick). User sets
+    // MOO_TRACE_CANDLE_PIPELINE=1 for the noisy live trace.
+    if std::env::var("MOO_TRACE_CANDLE_PIPELINE")
+        .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+    {
+        let last = candles.last();
+        tracing::info!(
+            target = "candle.runtime",
+            stage = "CANDLE_PIPELINE",
+            step = "updatekl_raw",
+            security = %crate::api::helpers::format_symbol(&security),
+            kl_type = s2c.kl_type,
+            count = candles.len(),
+            last_time = ?last.map(|c| c.time.as_str()),
+            last_is_blank = ?last.map(|c| c.is_blank),
+            last_close = ?last.map(|c| c.close.as_str()),
+            last_volume = ?last.map(|c| c.volume),
+            "CANDLE_PIPELINE"
+        );
+    }
     Ok(GetCandlesResult {
         security,
         period,

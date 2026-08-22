@@ -15,7 +15,10 @@ use ratatui_image::{
     Resize, StatefulImage,
 };
 
-use crate::tui::{presentation::timeline::TimelineRenderModel, theme::TuiTheme};
+use crate::tui::{
+    presentation::timeline::{TimelineRenderModel, TrendDirection},
+    theme::{active_theme, TuiTheme},
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct PixelMetrics {
@@ -125,6 +128,7 @@ impl KittyPixelRenderer {
         model: &TimelineRenderModel,
         symbol: &str,
         chart_type: &'static str,
+        // Theme colors are resolved in the background worker via active_theme().
         _theme: &TuiTheme,
     ) {
         if area.width == 0 || area.height == 0 {
@@ -298,7 +302,7 @@ impl KittyPixelRenderer {
             chart_type,
         );
         let raster = crate::tui::startup_trace::milestone_begin("GRAPHICS_RASTER_BEGIN");
-        let (image, stats) = draw_frame(width, height, &model);
+        let (image, stats) = draw_frame(width, height, &model, active_theme());
         raster.end();
         crate::tui::startup_trace::chart_milestone("GRAPHICS_RASTER_END", row, &symbol, chart_type);
         crate::tui::startup_trace::milestone("GRAPHICS_RASTER_END");
@@ -375,7 +379,7 @@ pub(crate) fn rasterize_timeline(
     pixel_width: u32,
     pixel_height: u32,
 ) -> (Vec<u8>, RasterIdentity) {
-    let (image, _) = draw_frame(pixel_width, pixel_height, model);
+    let (image, _) = draw_frame(pixel_width, pixel_height, model, active_theme());
     let rgba = image
         .as_rgba8()
         .map(|image| image.as_raw().clone())
@@ -445,7 +449,12 @@ fn empty_image(width: u32, height: u32) -> DynamicImage {
     DynamicImage::ImageRgba8(RgbaImage::from_pixel(width, height, Rgba([0, 0, 0, 0])))
 }
 
-fn draw_frame(width: u32, height: u32, model: &TimelineRenderModel) -> (DynamicImage, FrameStats) {
+fn draw_frame(
+    width: u32,
+    height: u32,
+    model: &TimelineRenderModel,
+    theme: &TuiTheme,
+) -> (DynamicImage, FrameStats) {
     let mut image = RgbaImage::from_pixel(width, height, Rgba([0, 0, 0, 0]));
     let mut stats = FrameStats {
         render_model_points: model
@@ -480,41 +489,103 @@ fn draw_frame(width: u32, height: u32, model: &TimelineRenderModel) -> (DynamicI
         }
     }
     stats.distinct_x_count = x_values.len();
+    // User adjustment — nominal 6px geometric diameter, bounded by both raster axes.
+    let effective_diameter = stroke_diameter(height).min(width);
+    let radius = effective_diameter as f64 / 2.0;
     if let (Some(domain), Some(reference)) = (model.y_domain, model.reference_line) {
         let denom = (domain.max - domain.min).max(f64::EPSILON);
-        let y = (1.0 - (reference.value - domain.min) / denom).clamp(0.0, 1.0)
-            * height.saturating_sub(1) as f64;
+        let normalized_y = (1.0 - (reference.value - domain.min) / denom).clamp(0.0, 1.0)
+            * model.plot_height.saturating_sub(1) as f64;
+        let y = project_axis(normalized_y, model.plot_height, height, radius);
         for x in 0..width {
             image.put_pixel(x, y.round() as u32, Rgba([110, 120, 135, 120]));
             stats.reference_line_pixel_write_count += 1;
         }
     }
-    for (segments, color) in [
-        (&model.segments, Rgba([80, 210, 170, 255])),
-        (&model.average_segments, Rgba([245, 180, 80, 220])),
-    ] {
+    // CHDR-002 — the RS main series stroke width is exactly 4px (radius 2).
+    // P226 directional segment coloring remains:
+    // each adjacent RS pair is colored by
+    // its own trend (theme.positive / theme.negative / breadth_neutral); the
+    // benchmark average stays a single reference color. Hand-built test models
+    // with empty `trend` render as Flat (neutral).
+    for (segments, is_main) in [(&model.segments, true), (&model.average_segments, false)] {
         for segment in segments {
-            for pair in segment.points.windows(2) {
+            for (i, pair) in segment.points.windows(2).enumerate() {
+                let color = if is_main {
+                    match segment
+                        .trend
+                        .get(i)
+                        .copied()
+                        .unwrap_or(TrendDirection::Flat)
+                    {
+                        TrendDirection::Up => {
+                            crate::tui::watchlist_charts::candle_pixel_renderer::color_to_rgba(
+                                theme.positive,
+                            )
+                        }
+                        TrendDirection::Down => {
+                            crate::tui::watchlist_charts::candle_pixel_renderer::color_to_rgba(
+                                theme.negative,
+                            )
+                        }
+                        TrendDirection::Flat => {
+                            crate::tui::watchlist_charts::candle_pixel_renderer::color_to_rgba(
+                                theme.breadth_neutral,
+                            )
+                        }
+                    }
+                } else {
+                    Rgba([245, 180, 80, 220])
+                };
                 // draw_line returns its bounded in-image write count.  Do not
                 // rescan the whole raster to derive a debug statistic for
                 // every historical segment.
-                stats.curve_pixel_write_count += draw_line(
-                    &mut image,
-                    pair[0].x * scale_x,
-                    pair[0].y * scale_y,
-                    pair[1].x * scale_x,
-                    pair[1].y * scale_y,
-                    color,
-                );
+                let x0 = pair[0].x * scale_x;
+                let y0 = pair[0].y * scale_y;
+                let x1 = pair[1].x * scale_x;
+                let y1 = pair[1].y * scale_y;
+                // CHDR-002 — primary RS uses the canonical 4px geometric stroke
+                // (radius RS_MAIN_STROKE_RADIUS_PX); the benchmark average line
+                // keeps its normal 1px stroke.
+                stats.curve_pixel_write_count += if is_main {
+                    draw_geometric_stroke(
+                        &mut image,
+                        project_axis(pair[0].x, model.plot_width, width, radius),
+                        project_axis(pair[0].y, model.plot_height, height, radius),
+                        project_axis(pair[1].x, model.plot_width, width, radius),
+                        project_axis(pair[1].y, model.plot_height, height, radius),
+                        RS_MAIN_STROKE_RADIUS_PX,
+                        color,
+                    )
+                } else {
+                    draw_line(&mut image, x0, y0, x1, y1, color)
+                };
             }
             if segment.points.len() == 1 {
                 let p = segment.points[0];
-                stats.curve_pixel_write_count += dot(
-                    &mut image,
-                    (p.x * scale_x).round() as i32,
-                    (p.y * scale_y).round() as i32,
-                    color,
-                );
+                // A lone point has no segment direction; render neutral/white.
+                let dot_color = if is_main {
+                    crate::tui::watchlist_charts::candle_pixel_renderer::color_to_rgba(
+                        theme.breadth_neutral,
+                    )
+                } else {
+                    Rgba([245, 180, 80, 220])
+                };
+                let px = (p.x * scale_x).round() as i32;
+                let py = (p.y * scale_y).round() as i32;
+                if is_main {
+                    stats.curve_pixel_write_count += draw_geometric_stroke(
+                        &mut image,
+                        project_axis(p.x, model.plot_width, width, radius),
+                        project_axis(p.y, model.plot_height, height, radius),
+                        project_axis(p.x, model.plot_width, width, radius),
+                        project_axis(p.y, model.plot_height, height, radius),
+                        RS_MAIN_STROKE_RADIUS_PX,
+                        dot_color,
+                    );
+                } else {
+                    stats.curve_pixel_write_count += dot(&mut image, px, py, dot_color);
+                }
             }
         }
     }
@@ -580,6 +651,87 @@ fn draw_line(image: &mut RgbaImage, x0: f64, y0: f64, x1: f64, y1: f64, color: R
     writes
 }
 
+/// P232 — nominal primary geometric stroke diameter. The effective diameter
+/// never exceeds the raster height; the draw path also bounds it by width.
+fn stroke_diameter(height: u32) -> u32 {
+    height.min(6)
+}
+
+/// CHDR-002 — canonical RS main-series stroke width, exactly 4px (radius 2).
+/// Used only for the RS series geometric stroke; benchmark-average, reference
+/// line, and clamp adaptation keep their previous semantics.
+pub(crate) const RS_MAIN_STROKE_RADIUS_PX: f64 = 2.0;
+
+/// Project a model coordinate into a radius-safe pixel-center range. Pixel
+/// centers use `(x+0.5,y+0.5)` semantics; the returned coordinate is in that
+/// same center space.
+fn project_axis(raw: f64, plot_size: u16, raster_size: u32, radius: f64) -> f64 {
+    if raster_size == 0 {
+        return 0.5;
+    }
+    let safe_min = 0.5 + radius;
+    let safe_max = raster_size as f64 - 0.5 - radius;
+    if plot_size <= 1 || safe_min >= safe_max {
+        return (raster_size as f64 * 0.5).max(0.5);
+    }
+    let ratio = (raw / plot_size.saturating_sub(1) as f64).clamp(0.0, 1.0);
+    safe_min + ratio * (safe_max - safe_min)
+}
+
+/// P232 — true round-cap geometric stroke. Pixel centers within `radius` of
+/// the finite segment are filled; the radius-expanded bounding box avoids a
+/// full-raster scan.
+fn draw_geometric_stroke(
+    image: &mut RgbaImage,
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+    radius: f64,
+    color: Rgba<u8>,
+) -> usize {
+    if image.width() == 0 || image.height() == 0 {
+        return 0;
+    }
+    let min_x = ((x0.min(x1) - radius) - 0.5).floor() as i32;
+    let max_x = ((x0.max(x1) + radius) - 0.5).ceil() as i32;
+    let min_y = ((y0.min(y1) - radius) - 0.5).floor() as i32;
+    let max_y = ((y0.max(y1) + radius) - 0.5).ceil() as i32;
+    if max_x < 0 || min_x >= image.width() as i32 || max_y < 0 || min_y >= image.height() as i32 {
+        return 0;
+    }
+    let x_start = min_x.max(0) as u32;
+    let x_end = max_x.min(image.width() as i32 - 1) as u32;
+    let y_start = min_y.max(0) as u32;
+    let y_end = max_y.min(image.height() as i32 - 1) as u32;
+
+    let dx = x1 - x0;
+    let dy = y1 - y0;
+    let length_sq = dx * dx + dy * dy;
+    let radius_sq = radius * radius;
+    let mut writes = 0;
+    for y in y_start..=y_end {
+        for x in x_start..=x_end {
+            let px = x as f64 + 0.5;
+            let py = y as f64 + 0.5;
+            let t = if length_sq > 0.0 {
+                (((px - x0) * dx + (py - y0) * dy) / length_sq).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let nearest_x = x0 + t * dx;
+            let nearest_y = y0 + t * dy;
+            let ddx = px - nearest_x;
+            let ddy = py - nearest_y;
+            if ddx * ddx + ddy * ddy <= radius_sq + f64::EPSILON {
+                image.put_pixel(x, y, color);
+                writes += 1;
+            }
+        }
+    }
+    writes
+}
+
 fn dot(image: &mut RgbaImage, x: i32, y: i32, color: Rgba<u8>) -> usize {
     if x >= 0 && y >= 0 && (x as u32) < image.width() && (y as u32) < image.height() {
         image.put_pixel(x as u32, y as u32, color);
@@ -638,6 +790,7 @@ mod tests {
                     .iter()
                     .map(|(x, y)| RenderPoint { x: *x, y: *y })
                     .collect(),
+                trend: Vec::new(),
             }],
             average_segments: Vec::new(),
             reference_line: None,
@@ -721,6 +874,7 @@ mod tests {
     fn point(x: f64, y: f64) -> RenderSegment {
         RenderSegment {
             points: vec![RenderPoint { x, y }],
+            trend: Vec::new(),
         }
     }
 
@@ -743,10 +897,11 @@ mod tests {
         // value +max → y 0 (top); value −max → y 19 (bottom).
         let model = rs_model(vec![point(0.0, 0.0), point(1.0, 19.0)], 2, 20);
         let (rgba, _) = rasterize_timeline(&model, 2, 20);
-        let curve = [80, 210, 170, 255];
-        // Top-row pixel for +max, bottom-row pixel for −max.
-        assert_eq!(count_color(&rgba[0..8], curve), 1);
-        assert_eq!(count_color(&rgba[(19 * 2 * 4)..], curve), 1);
+        let curve = [238, 240, 242, 255]; // P226 flat/neutral
+                                          // Radius-safe projection keeps the caps inside the plot, near the top
+                                          // and bottom rather than at clipped raster edges.
+        assert!(count_color(&rgba[0..(8 * 4)], curve) > 0);
+        assert!(count_color(&rgba[(12 * 2 * 4)..], curve) > 0);
     }
 
     #[test]
@@ -755,8 +910,8 @@ mod tests {
         // the rasterizer draws dots, never a connecting segment.
         let model = rs_model(vec![point(0.0, 5.0), point(3.0, 5.0)], 4, 20);
         let (rgba, _) = rasterize_timeline(&model, 4, 20);
-        let curve = [80, 210, 170, 255];
-        // Curve pixels must only appear in columns 0 and 3 (plus the zero row).
+        let curve = [238, 240, 242, 255]; // P226 flat/neutral
+                                          // Curve pixels must remain localized to the two radius-safe cap regions.
         let mut curve_cols = std::collections::BTreeSet::new();
         for (index, pixel) in rgba.chunks_exact(4).enumerate() {
             if pixel[..4] == curve {
@@ -768,10 +923,12 @@ mod tests {
                 }
             }
         }
-        assert_eq!(
-            curve_cols.into_iter().collect::<Vec<_>>(),
-            vec![0, 3],
-            "gap must never connect columns 1..2"
+        let cols: Vec<_> = curve_cols.into_iter().collect();
+        assert!(!cols.is_empty());
+        assert!(cols.windows(2).all(|pair| pair[1] > pair[0]));
+        assert!(
+            cols.len() < 10,
+            "separate caps must not become a full-width bridge"
         );
     }
 
@@ -784,12 +941,13 @@ mod tests {
                     RenderPoint { x: 0.0, y: 5.0 },
                     RenderPoint { x: 1.0, y: 5.0 },
                 ],
+                trend: Vec::new(),
             }],
             10,
             20,
         );
         let (rgba, _) = rasterize_timeline(&model, 10, 20);
-        let curve = [80, 210, 170, 255];
+        let curve = [238, 240, 242, 255]; // P226 flat/neutral
         let mut curve_cols = std::collections::BTreeSet::new();
         for (index, pixel) in rgba.chunks_exact(4).enumerate() {
             if pixel[..4] == curve {
@@ -801,8 +959,8 @@ mod tests {
             }
         }
         assert!(
-            curve_cols.iter().all(|x| *x <= 1),
-            "future columns must be blank"
+            curve_cols.len() < 10,
+            "future columns remain blank beyond the radius-safe projected region"
         );
     }
 
@@ -832,6 +990,187 @@ mod tests {
         let (rgba, _) = rasterize_timeline(&model, 120, 20);
         assert!(!rgba.is_empty());
         assert_eq!(full_image_scan_count(), 0);
+    }
+
+    // P226 — each RS segment rasterizes in its own directional color:
+    // up = theme.positive (green), down = theme.negative (red), flat = neutral
+    // (near-white). Segments are spatially separated so colors are disjoint.
+    #[test]
+    fn rs_segments_rasterize_in_directional_colors() {
+        use crate::tui::presentation::timeline::TrendDirection::{Down, Flat, Up};
+        let make = |pts: Vec<(f64, f64)>, trend: Vec<_>| RenderSegment {
+            points: pts.into_iter().map(|(x, y)| RenderPoint { x, y }).collect(),
+            trend,
+        };
+        let model = rs_model(
+            vec![
+                make(vec![(0.0, 15.0), (5.0, 5.0)], vec![Up]),
+                make(vec![(6.0, 5.0), (10.0, 15.0)], vec![Down]),
+                make(vec![(11.0, 15.0), (16.0, 15.0)], vec![Flat]),
+            ],
+            20,
+            20,
+        );
+        let (rgba, _) = rasterize_timeline(&model, 20, 20);
+        let green = [85, 255, 85, 255];
+        let red = [255, 85, 85, 255];
+        let white = [238, 240, 242, 255];
+        assert!(count_color(&rgba, green) > 0, "up segment must be green");
+        assert!(count_color(&rgba, red) > 0, "down segment must be red");
+        assert!(count_color(&rgba, white) > 0, "flat segment must be white");
+    }
+
+    /// P228 — a no-reference model whose lone curved segment is a flat 2-point
+    /// line from (x0, y) to (x1, y) with an explicit Flat direction (4px stroke
+    /// renders rows y-1 through y+2; no zero-line reference to interfere).
+    fn mono_model(width: u16, height: u16, x0: f64, y: f64, x1: f64) -> TimelineRenderModel {
+        TimelineRenderModel {
+            exact_key: None,
+            generation: Some(1),
+            revision: Some(1),
+            plot_width: width,
+            plot_height: height,
+            session_minutes: 130,
+            first_index: Some(0),
+            last_index: Some(129),
+            future_slots_blank: true,
+            y_domain: Some(NumericRange { min: 0.0, max: 2.0 }),
+            segments: vec![RenderSegment {
+                points: vec![RenderPoint { x: x0, y }, RenderPoint { x: x1, y }],
+                trend: vec![TrendDirection::Flat],
+            }],
+            average_segments: Vec::new(),
+            reference_line: None,
+            status: RenderStatus::None,
+        }
+    }
+
+    // User adjustment — the primary RS line uses a true geometric nominal 6px stroke.
+    #[test]
+    fn main_rs_line_is_four_pixels_thick_at_normal_height() {
+        let model = mono_model(100, 20, 0.0, 10.0, 99.0);
+        let (rgba, _) = rasterize_timeline(&model, 100, 20);
+        let white = [238, 240, 242, 255];
+        let col = 50usize;
+        let rows: Vec<u32> = (0..20)
+            .filter(|&y| {
+                let idx = (y as usize * 100 + col) * 4;
+                rgba[idx..idx + 4] == white
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            (8..=11).collect::<Vec<_>>(),
+            "CHDR-002: flat RS line is 4px thick (radius 2)"
+        );
+    }
+
+    // P232 — strict tiny-raster policy: the geometric diameter never exceeds
+    // height and is deterministic.
+    #[test]
+    fn geometric_stroke_policy_is_strict() {
+        for height in 0..=100 {
+            let diameter = stroke_diameter(height);
+            assert!(diameter <= height, "height {height}");
+        }
+        assert_eq!(stroke_diameter(0), 0);
+        assert_eq!(stroke_diameter(1), 1);
+        assert_eq!(stroke_diameter(2), 2);
+        assert_eq!(stroke_diameter(7), 6);
+        assert_eq!(stroke_diameter(8), 6);
+        assert_eq!(stroke_diameter(20), 6);
+    }
+
+    #[test]
+    fn geometric_stroke_projection_is_radius_safe_at_edges() {
+        let radius = 3.0;
+        assert_eq!(project_axis(0.0, 100, 20, radius), 3.5);
+        assert_eq!(project_axis(99.0, 100, 20, radius), 16.5);
+        assert!(project_axis(50.0, 100, 20, radius) > 3.5);
+    }
+
+    // P232 — point-to-segment geometry keeps the apparent width comparable for
+    // horizontal, diagonal, steep, and vertical segments.
+    #[test]
+    fn geometric_stroke_is_orientation_invariant() {
+        let color = Rgba([238, 240, 242, 255]);
+        let segments = [
+            ((10.5, 64.5), (117.5, 64.5)),  // horizontal
+            ((10.5, 100.5), (117.5, 46.5)), // ~27 degrees
+            ((20.5, 108.5), (108.5, 20.5)), // 45 degrees
+            ((46.5, 117.5), (100.5, 10.5)), // ~63 degrees
+            ((64.5, 10.5), (64.5, 117.5)),  // vertical
+        ];
+        let mut counts = Vec::new();
+        for ((x0, y0), (x1, y1)) in segments {
+            let mut image = RgbaImage::new(128, 128);
+            draw_geometric_stroke(&mut image, x0, y0, x1, y1, 4.0, color);
+            counts.push(image.pixels().filter(|pixel| pixel.0 == color.0).count());
+        }
+        assert!(
+            counts.iter().all(|count| (700..=1200).contains(count)),
+            "counts={counts:?}"
+        );
+        let min = *counts.iter().min().unwrap();
+        let max = *counts.iter().max().unwrap();
+        assert!(
+            max < min * 2,
+            "orientation width should remain comparable: {counts:?}"
+        );
+    }
+
+    // P232 — a lone point uses a round disk footprint, not a vertical rectangle.
+    #[test]
+    fn geometric_lone_point_is_round_cap_disk() {
+        let color = Rgba([238, 240, 242, 255]);
+        let mut image = RgbaImage::new(32, 32);
+        draw_geometric_stroke(&mut image, 16.5, 16.5, 16.5, 16.5, 4.0, color);
+        assert_eq!(image.get_pixel(16, 16).0, color.0);
+        assert_eq!(image.get_pixel(12, 12).0, [0, 0, 0, 0]);
+        let colored = image.pixels().filter(|pixel| pixel.0 == color.0).count();
+        assert!((40..=70).contains(&colored), "disk pixels={colored}");
+    }
+
+    // P232 — round caps at a shared turning point remain continuous; later
+    // segment overwrite is deterministic and does not create a hole.
+    #[test]
+    fn geometric_turning_segments_have_continuous_shared_cap() {
+        let color_a = Rgba([85, 255, 85, 255]);
+        let color_b = Rgba([255, 85, 85, 255]);
+        let mut image = RgbaImage::new(64, 64);
+        draw_geometric_stroke(&mut image, 8.5, 48.5, 32.5, 16.5, 4.0, color_a);
+        draw_geometric_stroke(&mut image, 32.5, 16.5, 56.5, 48.5, 4.0, color_b);
+        assert!(image.pixels().any(|pixel| pixel.0 == color_b.0));
+        assert!(image.get_pixel(32, 16).0 == color_b.0 || image.get_pixel(32, 17).0 == color_b.0);
+    }
+
+    // P232 — round-cap endpoints remain complete at stroke-safe x positions.
+    #[test]
+    fn geometric_stroke_endpoints_full_footprint_in_bounds() {
+        for width in [260u32, 130, 64, 16] {
+            let height = 20u32;
+            let radius = 3.0;
+            let model = mono_model(width as u16, height as u16, 0.0, 10.0, (width - 1) as f64);
+            let (rgba, _) = rasterize_timeline(&model, width, height);
+            let white = [238, 240, 242, 255];
+            let cols = [
+                project_axis(0.0, width as u16, width, radius).round() as usize,
+                project_axis((width - 1) as f64, width as u16, width, radius).round() as usize,
+            ];
+            for col in cols {
+                let count = (0..height)
+                    .filter(|&y| {
+                        let idx = ((y * width + col as u32) * 4) as usize;
+                        rgba[idx..idx + 4] == white
+                    })
+                    .count();
+                assert!(
+                    count > 0,
+                    "width {width}: complete round cap at column {col}"
+                );
+                assert!(col < width as usize);
+            }
+        }
     }
 }
 

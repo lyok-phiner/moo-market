@@ -24,6 +24,7 @@ fn model(plot_width: u16, plot_height: u16) -> TimelineRenderModel {
         y_domain: None,
         segments: vec![RenderSegment {
             points: vec![RenderPoint { x: 0.0, y: 1.0 }],
+            trend: Vec::new(),
         }],
         average_segments: Vec::new(),
         reference_line: None,
@@ -33,8 +34,7 @@ fn model(plot_width: u16, plot_height: u16) -> TimelineRenderModel {
 
 fn header() -> RsChartHeader {
     RsChartHeader {
-        title: "RS1m vs QQQ".to_string(),
-        latest: "+0.12%".to_string(),
+        title: "QQQ +0.12%".to_string(),
     }
 }
 
@@ -51,7 +51,7 @@ fn unchanged_rs_revision_reuses_render_model() {
         .get(&symbol(), 42, (26, 7))
         .expect("reuse on unchanged revision");
     assert_eq!(entry.model.plot_width, 26);
-    assert_eq!(entry.header.as_ref().unwrap().latest, "+0.12%");
+    assert_eq!(entry.header.as_ref().unwrap().title, "QQQ +0.12%");
 }
 
 #[test]
@@ -152,4 +152,36 @@ fn unchanged_revision_and_viewport_reuse_model_within_budget() {
     assert!(cache.get(&symbol, 7, (20, 5)).is_some());
     assert!(cache.get(&symbol, 7, (21, 5)).is_none());
     assert!(cache.get(&symbol, 8, (20, 5)).is_none());
+}
+
+// P201 — dual-slot: the same symbol rendered at two different viewports keeps
+// independent, non-colliding entries (Slot A and Slot B of the same security
+// never reuse an incompatible raster).
+#[test]
+fn same_symbol_two_viewports_do_not_collide() {
+    let mut cache = RsRenderCache::new();
+    let sym = Security::new(moo::Market::Us, "AAPH");
+    cache.insert(sym.clone(), 1, (60, 20), model(60, 20), None);
+    cache.insert(sym.clone(), 1, (30, 20), model(30, 20), None);
+    // Both viewport entries are independently addressable.
+    assert!(cache.get(&sym, 1, (60, 20)).is_some());
+    assert!(cache.get(&sym, 1, (30, 20)).is_some());
+    assert!(cache.get(&sym, 1, (40, 20)).is_none());
+}
+
+// P202 — different symbols at the SAME viewport must never cross-return each
+// other's model (get X must not return Y's artifact and vice versa).
+#[test]
+fn same_viewport_different_symbols_are_isolated() {
+    let x = Security::new(moo::Market::Us, "AAPL");
+    let y = Security::new(moo::Market::Us, "MSFT");
+    let mut cache = RsRenderCache::new();
+    cache.insert(x.clone(), 1, (60, 20), model(60, 20), None);
+    cache.insert(y.clone(), 1, (60, 20), model(60, 20), None);
+    assert!(cache.get(&x, 1, (60, 20)).is_some());
+    assert!(cache.get(&y, 1, (60, 20)).is_some());
+    // Different symbols are keyed separately even at the same viewport.
+    assert!(cache
+        .get(&Security::new(moo::Market::Us, "NOPE"), 1, (60, 20))
+        .is_none());
 }

@@ -1,6 +1,6 @@
 use super::{
     policy::{NumericRange, TimelinePresentationSpec},
-    render_model::{RenderPoint, RenderSegment, TimelineRenderModel},
+    render_model::{trend_direction, RenderPoint, RenderSegment, TimelineRenderModel},
     TimelineWidgetModel,
 };
 
@@ -124,13 +124,17 @@ pub(crate) fn map_segments(
     let denom = (range.max - range.min).max(f64::EPSILON);
     let mut segments = Vec::new();
     let mut current = Vec::new();
+    let mut current_trend = Vec::new();
+    let mut prev_value: Option<f64> = None;
     for (session_index, value, valid) in values.iter() {
         if !valid || !value.is_finite() {
             if !current.is_empty() {
                 segments.push(RenderSegment {
                     points: std::mem::take(&mut current),
+                    trend: std::mem::take(&mut current_trend),
                 });
             }
+            prev_value = None;
             continue;
         }
         let x = if session_minutes <= 1 {
@@ -142,10 +146,17 @@ pub(crate) fn map_segments(
         };
         let y = (1.0 - (*value - range.min) / denom).clamp(0.0, 1.0)
             * viewport.height.saturating_sub(1) as f64;
+        if let Some(prev) = prev_value {
+            current_trend.push(trend_direction(prev, *value));
+        }
         current.push(RenderPoint { x, y });
+        prev_value = Some(*value);
     }
     if !current.is_empty() {
-        segments.push(RenderSegment { points: current });
+        segments.push(RenderSegment {
+            points: current,
+            trend: current_trend,
+        });
     }
     segments
 }
@@ -335,5 +346,113 @@ mod tests {
             },
         );
         assert_eq!(a, b);
+    }
+
+    // P221 — RS source-count identity: N source points survive projection as N
+    // points and exactly N-1 line windows, with the final window ending on point N-1.
+    #[test]
+    fn map_segments_preserves_all_points_and_final_segment() {
+        let n = 4usize;
+        let values: Vec<(u16, f64, bool)> = (0..n as u16).map(|i| (i, i as f64, true)).collect();
+        let segs = map_segments(
+            &values,
+            390,
+            Some(NumericRange { min: 0.0, max: 3.0 }),
+            ViewportSize {
+                width: 260,
+                height: 40,
+            },
+        );
+        let total_points: usize = segs.iter().map(|s| s.points.len()).sum();
+        let total_windows: usize = segs.iter().map(|s| s.points.len().saturating_sub(1)).sum();
+        assert_eq!(
+            total_points, n,
+            "source point count == projected point count"
+        );
+        assert_eq!(
+            total_windows,
+            n - 1,
+            "N points produce N-1 segments (windows)"
+        );
+        // Final segment endpoint must be point N-1 (the last source point).
+        let last_seg = segs.last().unwrap();
+        let last_point = last_seg.points.last().unwrap();
+        let expected = map_segments(
+            &values,
+            390,
+            Some(NumericRange { min: 0.0, max: 3.0 }),
+            ViewportSize {
+                width: 260,
+                height: 40,
+            },
+        );
+        let last_global = expected.last().unwrap().points.last().unwrap();
+        assert_eq!(
+            (last_point.x, last_point.y),
+            (last_global.x, last_global.y),
+            "final window endpoint equals final source point"
+        );
+    }
+
+    // P221 — x-mapping uses the N-1 denominator (no off-by-one shortfall); a
+    // full-session trailing point maps to the final in-bounds column (width-1),
+    // matching Candle's symmetric right edge.
+    #[test]
+    fn map_segments_full_session_last_point_reaches_right_edge() {
+        let width = 260u32;
+        let session_minutes = 390u16;
+        let values: Vec<(u16, f64, bool)> = vec![(0, 1.0, true), (session_minutes - 1, 2.0, true)];
+        let segs = map_segments(
+            &values,
+            session_minutes,
+            Some(NumericRange { min: 1.0, max: 2.0 }),
+            ViewportSize {
+                width: width as u16,
+                height: 40,
+            },
+        );
+        let pts = segs.last().unwrap().points.clone();
+        assert_eq!(pts.len(), 2, "both endpoints retained");
+        let first_x = pts[0].x;
+        let last_x = pts[1].x;
+        // first index 0 -> x = 0
+        assert!((first_x - 0.0).abs() < 1e-6);
+        // last index = session_minutes-1 -> x = width-1 (the last in-bounds column).
+        assert!(
+            (last_x - (width - 1) as f64).abs() < 1e-6,
+            "last RS point reaches column width-1, got {last_x}"
+        );
+    }
+
+    // P226 — map_segments emits one direction per adjacent valid pair, changing
+    // at turning points, with length == points.len()-1 within the segment.
+    #[test]
+    fn map_segments_populates_per_pair_directions() {
+        let values: Vec<(u16, f64, bool)> = vec![
+            (0, 1.00, true),
+            (1, 1.10, true),
+            (2, 1.05, true),
+            (3, 1.05, true),
+            (4, 1.20, true),
+        ];
+        let segs = map_segments(
+            &values,
+            390,
+            Some(NumericRange { min: 1.0, max: 1.2 }),
+            ViewportSize {
+                width: 260,
+                height: 40,
+            },
+        );
+        assert_eq!(segs.len(), 1, "contiguous run is a single segment");
+        let seg = &segs[0];
+        assert_eq!(seg.points.len(), 5);
+        assert_eq!(seg.trend.len(), 4);
+        use crate::tui::presentation::timeline::TrendDirection::{Down, Flat, Up};
+        assert_eq!(
+            seg.trend,
+            vec![Up, Down, Flat, Up],
+            "directions change at turning points"
+        );
     }
 }

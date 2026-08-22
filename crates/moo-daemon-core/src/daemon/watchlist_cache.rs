@@ -11,6 +11,7 @@ pub struct CustomGroupCache {
 #[derive(Clone)]
 pub struct GroupMembershipCacheEntry {
     result: GetWatchlistSecuritiesResult,
+    #[allow(dead_code)]
     loaded_at: Instant,
 }
 
@@ -22,8 +23,8 @@ impl GroupMembershipCacheEntry {
         }
     }
 
-    pub fn fresh_result(&self, ttl: std::time::Duration) -> Option<GetWatchlistSecuritiesResult> {
-        (self.loaded_at.elapsed() < ttl).then(|| self.result.clone())
+    pub fn result(&self) -> Option<GetWatchlistSecuritiesResult> {
+        Some(self.result.clone())
     }
 }
 

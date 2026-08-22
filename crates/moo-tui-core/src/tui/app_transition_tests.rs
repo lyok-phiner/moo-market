@@ -27,7 +27,9 @@ fn transition_fixture_watchlist_restores_security_group_and_clamped_scroll_after
     let mut app = app_with_watchlist(&["A", "B", "C"], Some("Tech"));
     app.watchlist_context.move_active_to(1, 3);
     app.detail_scroll.offset = 99;
-    app.apply(Action::Enter);
+    // WSB-001: Watchlist Enter now binds Slot B; the stock-detail transition
+    // is driven directly to keep this lifecycle fixture focused on restore.
+    app.open_stock_detail_from_current_selection();
     let detail = app.stock_detail_state().cloned().expect("detail opens");
     assert_eq!(detail.security, Security::new(Market::Us, "B"));
     assert!(matches!(
@@ -58,7 +60,8 @@ fn transition_fixture_watchlist_restores_security_group_and_clamped_scroll_after
 fn transition_fixture_watchlist_falls_back_to_saved_index_when_security_disappears() {
     let mut app = app_with_watchlist(&["A", "B", "C"], Some("Tech"));
     app.watchlist_context.move_active_to(2, 3);
-    app.apply(Action::Enter);
+    // WSB-001: see note above — direct stock-detail transition.
+    app.open_stock_detail_from_current_selection();
     let detail = app.stock_detail_state().cloned().expect("detail opens");
 
     app.apply_load_result(
@@ -81,6 +84,7 @@ fn transition_fixture_etf_origins_restore_identity_before_index_fallback() {
     etf_app.etf_market.quotes.insert(
         Security::new(Market::Us, "QQQ"),
         crate::tui::etf_market::EtfQuoteView {
+            rolling_3m_pct: None,
             last_price: Some("1".into()),
             change_rate: Some("1".into()),
             change_rate_f64: Some(1.0),
@@ -101,7 +105,8 @@ fn transition_fixture_etf_origins_restore_identity_before_index_fallback() {
 fn transition_fixture_exit_before_worker_and_superseded_or_connection_mismatched_events_are_ignored(
 ) {
     let mut app = app_with_watchlist(&["A", "B"], None);
-    app.apply(Action::Enter);
+    // WSB-001: see note above — direct stock-detail transitions.
+    app.open_stock_detail_from_current_selection();
     let first = app.stock_detail_state().cloned().expect("first detail");
     app.apply(Action::Back);
     send_failed_event(
@@ -117,7 +122,7 @@ fn transition_fixture_exit_before_worker_and_superseded_or_connection_mismatched
     let mut entry_status = sample_status(0, 0);
     entry_status.opend.generation = 1;
     app.daemon_status = Some(entry_status);
-    app.apply(Action::Enter);
+    app.open_stock_detail_from_current_selection();
     let current = app.stock_detail_state().cloned().expect("second detail");
 
     let mut status = sample_status(0, 0);

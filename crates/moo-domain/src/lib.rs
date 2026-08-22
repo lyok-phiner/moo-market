@@ -99,6 +99,7 @@ mod product_bootstrap;
 mod product_cache;
 mod product_registry;
 mod resident_session_cache;
+mod rolling_3m;
 mod rs1m;
 mod rs1m_calculator;
 mod rs_benchmark_policy;
@@ -145,6 +146,9 @@ pub use product_registry::{CanonicalProductPayload, CanonicalProductRegistry};
 pub use resident_session_cache::{
     ResidentCacheWrite, ResidentManifest, ResidentReplay, ResidentReplayEntry,
     ResidentReplayJournal, ResidentSessionCache, ResidentSessionCacheMetrics,
+};
+pub use rolling_3m::{
+    Rolling3mBuffer, Rolling3mSnapshot, Rolling3mUpdateDisposition, ROLLING_WINDOW_MILLIS,
 };
 pub use rs1m::*;
 pub use rs1m_calculator::{

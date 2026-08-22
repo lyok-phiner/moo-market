@@ -3,18 +3,22 @@ use crate::tui::{
     theme::{BorderRole, StatusRole, SurfaceRole},
 };
 use ratatui::{
-    layout::{Constraint, Direction, Layout},
+    layout::{Constraint, Direction, Layout, Rect},
     widgets::{Block, Borders, Paragraph, Wrap},
     Frame,
 };
 #[path = "render_benchmark_picker.rs"]
 mod render_benchmark_picker;
+#[path = "render_chart_symbol_picker.rs"]
+mod render_chart_symbol_picker;
 #[path = "render_core_symbols.rs"]
 mod render_core_symbols;
 #[path = "render_etf_market.rs"]
-mod render_etf_market;
+pub(crate) mod render_etf_market;
+#[path = "render_group_picker.rs"]
+mod render_group_picker;
 #[path = "render_layout.rs"]
-mod render_layout;
+pub(crate) mod render_layout;
 #[path = "render_market_breadth.rs"]
 mod render_market_breadth;
 #[cfg(test)]
@@ -24,14 +28,53 @@ mod render_market_breadth_tests;
 mod render_stock_detail;
 use super::app::{App, ScreenState};
 pub fn draw(frame: &mut Frame<'_>, app: &App) {
+    let frame_area = frame.area();
+    if std::env::var("MOO_TRACE_RENDER")
+        .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+    {
+        tracing::info!(
+            target = "render.lifecycle",
+            stage = "ROOT_RENDER",
+            area_width = frame_area.width,
+            area_height = frame_area.height,
+            "ROOT_RENDER"
+        );
+    }
+
+    // P241 — image-safe modal placement. Placement is computed before any
+    // rendering: Overlay mode keeps charts untouched and anchors the popup in
+    // a region disjoint from all chart image rects; Takeover mode renders an
+    // atomic modal-only screen (chart widgets are not rendered in that frame,
+    // so their placeholders vanish via the normal buffer diff).
+    let exclusions = crate::tui::modal_geometry::chart_image_exclusion_rects(app, frame_area);
+    let placement = crate::tui::modal_geometry::active_modal_kind(app).map(|kind| {
+        let placement = crate::tui::modal_geometry::modal_placement(kind, frame_area, &exclusions);
+        tracing::debug!(
+            target = "kitty_pixel",
+            "P241_MODAL_PLACEMENT kind={kind:?} mode={:?} rect={:?} image_rects={}",
+            placement.mode,
+            placement.rect,
+            exclusions.len()
+        );
+        placement
+    });
+    if let Some(placement) = &placement {
+        if placement.mode == crate::tui::modal_geometry::ModalPlacementMode::Takeover {
+            frame.render_widget(
+                ratatui::widgets::Block::default()
+                    .style(app.theme().surface_style(SurfaceRole::Application)),
+                frame_area,
+            );
+            render_modal_overlays(frame, app, placement.rect);
+            return;
+        }
+    }
+
     frame.render_widget(
         Block::default().style(app.theme().surface_style(SurfaceRole::Application)),
         frame.area(),
     );
     let mut constraints = Vec::new();
-    if app.picker_open() {
-        constraints.push(Constraint::Length(8));
-    }
     if app.manual_add_open() {
         constraints.push(Constraint::Length(3));
     }
@@ -39,21 +82,11 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
         constraints.push(Constraint::Length(4));
     }
     constraints.push(Constraint::Min(8));
-    // Fixed one-row status bar at the bottom.
-    constraints.push(Constraint::Length(1));
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints(constraints)
         .split(frame.area());
     let mut index = 0;
-    if app.picker_open() {
-        let picker = Paragraph::new(render_picker_text(app))
-            .style(app.theme().surface_style(SurfaceRole::Popup))
-            .wrap(Wrap { trim: true })
-            .block(popup_block(app.theme(), "Group Picker"));
-        frame.render_widget(picker, chunks[index]);
-        index += 1;
-    }
     if app.manual_add_open() {
         let input = Paragraph::new(format!(
             "Add Symbol: {}   Enter: Add   Esc: Cancel   Ctrl+U: Clear",
@@ -82,12 +115,31 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
         frame.render_widget(status, chunks[index]);
         index += 1;
     }
+    // SBAR-001: the fixed bottom status-bar surface and its reserved row are
+    // removed; main content reclaims the former bottom row. No replacement
+    // footer exists.
     render_main_content(frame, app, chunks[index]);
-    if app.benchmark_picker_open() {
-        render_benchmark_picker::render(frame, app, frame.area());
+
+    // P238/P241 — single deterministic overlay section at the placement rect.
+    // Overlay popups live in a region disjoint from chart image rects, so no
+    // image suppression is needed and charts render normally underneath.
+    if let Some(placement) = &placement {
+        render_modal_overlays(frame, app, placement.rect);
     }
-    let status_line = render_bottom_status_bar(app);
-    frame.render_widget(Paragraph::new(status_line), chunks[chunks.len() - 1]);
+}
+
+/// Render the active modal popup at the given final rect (P241 shared
+/// placement; renderers own no positioning logic).
+fn render_modal_overlays(frame: &mut Frame<'_>, app: &App, rect: Rect) {
+    if app.picker_open() {
+        render_group_picker::render(frame, app, rect);
+    }
+    if app.chart_symbol_picker_open() {
+        render_chart_symbol_picker::render(frame, app, rect);
+    }
+    if app.benchmark_picker_open() {
+        render_benchmark_picker::render(frame, app, rect);
+    }
 }
 fn render_main_content(frame: &mut Frame<'_>, app: &App, area: ratatui::layout::Rect) {
     if app.show_help() {
@@ -159,24 +211,55 @@ fn render_loaded_content(
         .constraints(constraints)
         .split(area);
 
-    let (breadth_rect, watchlist_rect) = render_layout::main_panel_rects(chunks[0]);
-
-    if let Some(left_area) = breadth_rect {
-        let (breadth_area, etf_area) = render_layout::left_panel_rects(left_area);
-        render_market_breadth::render_market_breadth_panel(
-            frame,
-            breadth_area,
-            app.market_breadth(),
-            app.theme(),
+    // LCOL-001/002 — stacked left column (Watchlist → Market Breadth →
+    // Benchmark) beside the Candle/RS chart area. Watchlist is dense and
+    // content-sized (max 10 visible rows); trailing height stays unused.
+    let (stack_rect, charts_rect) = render_layout::stack_split(chunks[0]);
+    // LCOL-002 — Watchlist height is content-derived: panel overhead (3 rows:
+    // borders + group header) plus min(symbol_count, 10) visible dense rows.
+    let watchlist_symbol_count = app.visible_rows().len();
+    let panels = render_layout::stack_panels(
+        stack_rect,
+        watchlist_symbol_count,
+        render_layout::MARKET_BREADTH_COMPACT_HEIGHT,
+    );
+    let watchlist_rect = panels.watchlist;
+    let breadth_rect = panels.breadth;
+    let benchmark_rect = panels.benchmark;
+    if std::env::var("MOO_TRACE_RENDER")
+        .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+    {
+        tracing::info!(
+            target = "render.lifecycle",
+            stage = "CHART_CONTAINER_RENDER",
+            rows_len = app.current_model().map(|m| m.rows.len()).unwrap_or(0),
+            selected_index = app.selected(),
+            watchlist_width = watchlist_rect.width,
+            watchlist_height = watchlist_rect.height,
+            "CHART_CONTAINER_RENDER"
         );
-        if let Some(etf_area) = etf_area {
-            render_etf_market::render_etf_market_panel(frame, app, etf_area);
-        }
     }
 
-    // Replace old inline watchlist table + RS curve panel with Top4 chart panel
-    // The new panel handles both loading, error, empty, and real states internally
-    crate::tui::watchlist_charts::panel::render_top4_chart_panel(frame, app, watchlist_rect);
+    if std::env::var("SBAR_DBG").is_ok() {
+        eprintln!(
+            "DBGRECTS stack={stack:?} wl={wl:?} br={br:?} bm={bm:?} charts={charts:?}",
+            stack = stack_rect,
+            wl = watchlist_rect,
+            br = breadth_rect,
+            bm = benchmark_rect,
+            charts = charts_rect,
+        );
+    }
+    // LCOL-003 order (top→bottom): Watchlist → ETF Benchmark → Market Breadth.
+    crate::tui::watchlist_charts::panel::render_watchlist_panel(frame, app, watchlist_rect);
+    render_etf_market::render_etf_market_panel(frame, app, benchmark_rect);
+    render_market_breadth::render_market_breadth_panel(
+        frame,
+        breadth_rect,
+        app.market_breadth(),
+        app.theme(),
+    );
+    crate::tui::watchlist_charts::panel::render_chart_area(frame, app, charts_rect);
     if detail_h > 0 {
         super::render_selected_detail::render_selected_detail(frame, app, chunks[1]);
     }

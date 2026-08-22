@@ -42,6 +42,8 @@ pub(super) fn sample_status(subscription_count: usize, subscriber_count: usize) 
         },
         last_refresh: RefreshStatus::NotRun,
         rate_limit_status: vec![],
+        static_metadata_stale: false,
+        static_metadata_persistence: Default::default(),
     }
 }
 

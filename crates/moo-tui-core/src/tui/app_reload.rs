@@ -25,6 +25,32 @@ impl App {
         let model = build_pending_live_model("Connected", &load);
         self.stop_live_updates();
         self.price_flash.clear();
+        // P237: make membership authoritative for the newly activated group
+        // before the candle-universe reconciliation, so the desired candle set
+        // is derived from the final state in one pass.
+        let ordered_symbols = membership_symbols(&load.watchlist, requested_group.as_deref())
+            .into_iter()
+            .map(|entry| entry.symbol.clone())
+            .collect::<Vec<_>>();
+        let group_name = requested_group
+            .clone()
+            .unwrap_or_else(|| "watchlist".into());
+        if let Ok(snapshot) = crate::tui::watchlist_membership::build_snapshot(
+            0,
+            moo::WatchlistGroupName::new(group_name).expect("activation group name"),
+            ordered_symbols,
+            std::time::Instant::now(),
+            1,
+            load.status.opend.generation,
+        ) {
+            self.membership =
+                crate::tui::watchlist_membership::WatchlistMembershipState::Ready(snapshot);
+        }
+        self.active_custom_group_members = model
+            .details
+            .iter()
+            .map(|detail| detail.security.clone())
+            .collect();
         self.watchlist_context
             .clamp_active_selection_to_len(model.rows.len());
         self.current_group = requested_group;
@@ -33,6 +59,9 @@ impl App {
             last_error: None,
         };
         self.clamp_selection_to_rows();
+        // P237: reconcile the authoritative candle universe before the session
+        // starts so live candle demand matches the final desired set.
+        self.reconcile_candle_universe();
         self.restart_live_updates_for_current_model();
     }
 
@@ -133,10 +162,15 @@ impl App {
                     last_error: None,
                 };
                 crate::tui::startup_trace::milestone("MEMBERSHIP_APPLIED");
+                // P200: (re)init/reconcile dual chart-slot bindings.
+                self.reconcile_chart_bindings();
 
                 self.set_core_symbols(load.status.diagnostics.core_symbols.clone());
 
                 self.clamp_selection_to_rows();
+                // P237: reconcile the authoritative candle universe after chart
+                // bindings so the restarted session uses the final desired set.
+                self.reconcile_candle_universe();
                 self.restart_live_updates_for_current_model();
                 // BUGFIX-B05: core-symbol quote refresh and RS1M historical
                 // hydration moved to the background startup worker; the main
@@ -190,6 +224,8 @@ impl App {
 
                 self.clamp_selection_to_rows();
                 self.clamp_detail_scroll();
+                // P200: (re)init/reconcile dual chart-slot bindings.
+                self.reconcile_chart_bindings();
                 // Initialize the RS pipeline to compute chart data
                 self.init_rs_pipeline();
             }
@@ -237,6 +273,7 @@ fn build_pending_live_model(connection_label: &str, load: &TuiMembershipResult) 
             min60: "-".to_string(),
             errors: "waiting".to_string(),
             live_state: crate::tui::model::LiveRowState::Pending,
+            rolling_3m_pct: None,
         })
         .collect::<Vec<_>>();
     let details = symbols

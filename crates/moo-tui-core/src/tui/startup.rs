@@ -222,9 +222,29 @@ impl StartupWorker {
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
             let started = Instant::now();
+            tracing::info!(
+                target = "lifecycle",
+                stage = "STARTUP_WORKER_THREAD_START",
+                generation,
+                "STARTUP_WORKER"
+            );
             let membership_request =
                 crate::tui::startup_trace::milestone_begin("MEMBERSHIP_REQUEST");
+            tracing::info!(
+                target = "lifecycle",
+                stage = "WORKER_GROUP_REQUEST_BEGIN",
+                generation,
+                "STARTUP_WORKER"
+            );
             let membership = client.load_watchlist_membership(group, request_timeout);
+            tracing::info!(
+                target = "lifecycle",
+                stage = "WORKER_GROUP_RESPONSE_END",
+                generation,
+                success = membership.is_ok(),
+                elapsed_ms = started.elapsed().as_millis(),
+                "STARTUP_WORKER"
+            );
             membership_request.end();
             let failed = membership.is_err();
             if failed {
@@ -281,6 +301,14 @@ impl StartupWorker {
                 benchmark_policy_generation,
             )));
             let _ = tx.send(StartupEvent::Complete);
+            tracing::info!(
+                target = "lifecycle",
+                stage = "STARTUP_WORKER_END",
+                generation,
+                status = "success",
+                elapsed_ms = started.elapsed().as_millis(),
+                "STARTUP_WORKER"
+            );
             moo::performance::record(
                 moo::performance::Metric::StartupDataReady,
                 started.elapsed(),

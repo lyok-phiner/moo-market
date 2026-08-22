@@ -7,6 +7,7 @@ use crate::tui::{
 use moo::{IpcEvent, Security};
 
 use super::{App, ScreenState, UiMessageSeverity, UiMessageSource};
+use crate::tui::model::format_percent;
 fn live_trace_enabled() -> bool {
     std::env::var("MOO_TRACE_LIVE")
         .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
@@ -392,6 +393,14 @@ impl App {
                 }
                 self.apply_symbol_view_update(&view)
             }
+            TuiLiveUpdate::Event(IpcEvent::StatusChanged(status)) => {
+                // P194: propagate daemon `ReadyButRefreshRequired` / Ready
+                // transitions live so the persistent stale indicator appears
+                // and clears without re-session load or OpenD access.
+                let changed = self.daemon_status.as_ref() != Some(&status);
+                self.daemon_status = Some(status);
+                changed
+            }
             TuiLiveUpdate::Event(_) => false,
             TuiLiveUpdate::Error(message) => self.set_live_update_error(message),
         }
@@ -515,6 +524,9 @@ fn timeline_event_symbol(event: &IpcEvent) -> Option<Security> {
 }
 
 fn apply_symbol_view_to_row(row: &mut WatchlistTableRow, view: &moo::SymbolView) {
+    // R3M-004 — direct propagation; independent of quote presence so a valid
+    // rolling value is never lost to a quote-less view. Never synthesized.
+    row.rolling_3m_pct = view.rolling_3m_pct;
     if let Some(quote) = &view.quote {
         row.last = quote
             .last_price
@@ -606,15 +618,6 @@ fn format_display_price(value: &str) -> String {
         .unwrap_or_else(|| "-".to_string())
 }
 
-fn format_percent(value: &str) -> String {
-    value
-        .parse::<f64>()
-        .ok()
-        .filter(|value| value.is_finite())
-        .map(|value| format!("{value:.2}%"))
-        .unwrap_or_else(|| "-".to_string())
-}
-
 /// Coalesce SymbolViewUpdated events within a drained batch: when multiple
 /// updates for the same symbol are present, earlier ones are replaced by a
 /// no-op placeholder so only the latest update is applied.  All non-
@@ -644,21 +647,11 @@ fn coalesce_symbol_view_updates(updates: &mut Vec<TuiLiveUpdate>) {
 #[cfg(test)]
 pub(crate) mod test_support {
     use super::*;
-    use crate::tui::app::LiveRsRecomputeOutcome;
-
     pub(crate) fn apply_live_update_for_test(app: &mut App, update: TuiLiveUpdate) -> bool {
         app.apply_live_update(update)
     }
-    pub(crate) fn apply_live_update_and_outcome_for_test(
-        app: &mut App,
-        update: TuiLiveUpdate,
-    ) -> Option<LiveRsRecomputeOutcome> {
-        let symbol = match &update {
-            TuiLiveUpdate::Event(event) => super::timeline_event_symbol(event),
-            _ => None,
-        };
-        let changed = app.apply_live_update(update);
-        let _ = changed;
-        symbol.map(|s| app.recompute_live_rs_outcome(s.into()))
+    /// R3M-003 — test access to the coalescing pass.
+    pub(crate) fn coalesce_symbol_view_updates_for_test(updates: &mut Vec<TuiLiveUpdate>) {
+        coalesce_symbol_view_updates(updates)
     }
 }

@@ -1,8 +1,28 @@
 use super::*;
-use moo::Market;
+use crate::daemon::{
+    static_metadata::{
+        OpenDStaticMetadataRepository, StaticMetadataScope, StaticMetadataSource,
+        STATIC_METADATA_SCHEMA_VERSION,
+    },
+    DaemonWatchlistClient,
+};
+use moo::api::{
+    GetWatchlistSecuritiesResult, WatchlistGroup, WatchlistGroupType, WatchlistItem,
+    WatchlistModifyOp, WatchlistSecurityType,
+};
+use moo::{Market, WatchlistGroupName, WatchlistGroupTypeFilter};
+use std::{
+    collections::HashMap,
+    future::Future,
+    path::Path,
+    pin::Pin,
+    sync::atomic::{AtomicUsize, Ordering},
+};
+
 fn s(code: &str) -> Security {
     Security::new(Market::Us, code)
 }
+
 #[test]
 fn remote_state_classification_covers_failure_shapes() {
     let o = vec![s("A"), s("B"), s("C")];
@@ -23,4 +43,215 @@ fn remote_state_classification_covers_failure_shapes() {
         classify(&[s("C"), s("B"), s("A")], &o, &t),
         RemoteState::UnexpectedOrder
     );
+}
+
+fn item(code: &str) -> WatchlistItem {
+    WatchlistItem {
+        security: s(code),
+        name: None,
+        groups: vec!["MINE".to_string()],
+        security_type: WatchlistSecurityType::Equity,
+        is_us_market: true,
+        eligible_for_auto_subscribe: true,
+    }
+}
+
+/// Mock that serves a deterministic MINE custom group with members so the
+/// repository can cold-bootstrap a known snapshot, and that tracks READ vs
+/// WRITE calls and can fail a WRITE.
+struct ReorderMock {
+    members: Vec<Security>,
+    fail_modify: bool,
+    modify_calls: AtomicUsize,
+    read_calls: AtomicUsize,
+}
+impl ReorderMock {
+    fn abc() -> Self {
+        ReorderMock {
+            members: vec![s("A"), s("B"), s("C")],
+            fail_modify: false,
+            modify_calls: AtomicUsize::new(0),
+            read_calls: AtomicUsize::new(0),
+        }
+    }
+}
+impl DaemonWatchlistClient for ReorderMock {
+    fn get_user_security_groups<'a>(
+        &'a self,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>> {
+        self.get_user_security_groups_by_type(WatchlistGroupTypeFilter::Custom)
+    }
+    fn get_user_security_groups_by_type<'a>(
+        &'a self,
+        _: WatchlistGroupTypeFilter,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>> {
+        Box::pin(async move {
+            self.read_calls.fetch_add(1, Ordering::Relaxed);
+            Ok(vec![WatchlistGroup {
+                name: "MINE".to_string(),
+                group_type: WatchlistGroupType::Custom,
+                raw_name_hex: None,
+            }])
+        })
+    }
+    fn get_user_securities<'a>(
+        &'a self,
+        _: &'a str,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistItem>, MooError>> + Send + 'a>> {
+        let items = self
+            .members
+            .iter()
+            .map(|x| item(&x.code))
+            .collect::<Vec<_>>();
+        Box::pin(async move {
+            self.read_calls.fetch_add(1, Ordering::Relaxed);
+            Ok(items)
+        })
+    }
+    fn modify_user_security<'a>(
+        &'a self,
+        _: &'a str,
+        _: WatchlistModifyOp,
+        _: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>> {
+        self.modify_calls.fetch_add(1, Ordering::Relaxed);
+        let fail = self.fail_modify;
+        Box::pin(async move {
+            if fail {
+                Err(MooError::Internal("write fail".into()))
+            } else {
+                Ok(())
+            }
+        })
+    }
+}
+
+fn repo(
+    mock: &std::sync::Arc<ReorderMock>,
+    dir: &Path,
+) -> std::sync::Arc<OpenDStaticMetadataRepository> {
+    std::sync::Arc::new(OpenDStaticMetadataRepository::new(
+        mock.clone(),
+        dir.join("x"),
+        StaticMetadataScope::default_profile(),
+    ))
+}
+
+// O1 — Repository-only preflight (pure, no I/O).
+#[test]
+fn o1_preflight_from_snapshot_no_read() {
+    let snap = snapshot_mine();
+    let plan = prepare_reorder(&snap, "MINE", &s("B"), WatchlistMoveDirection::Up).unwrap();
+    assert_eq!(plan.original, vec![s("A"), s("B"), s("C")]);
+    assert_eq!(plan.old_index, 1);
+    assert_eq!(plan.new_index, 0);
+    assert_eq!(plan.target.unwrap(), vec![s("B"), s("A"), s("C")]);
+}
+
+// O2 — Invalid reorder (unknown group / missing member) is local, no WRITE.
+#[test]
+fn o2_invalid_reorder_errors_no_write() {
+    let snap = snapshot_mine();
+    assert!(prepare_reorder(&snap, "NO_SUCH", &s("A"), WatchlistMoveDirection::Up).is_err());
+    assert!(prepare_reorder(&snap, "MINE", &s("Z"), WatchlistMoveDirection::Up).is_err());
+}
+
+// O3 — Successful reorder WRITE commits and reconciles the repository, with
+// zero additional static READ after the single cold bootstrap.
+#[tokio::test]
+async fn o3_success_write_no_post_read() {
+    let mock = std::sync::Arc::new(ReorderMock::abc());
+    let dir = tempfile::tempdir().unwrap();
+    let r = repo(&mock, dir.path());
+    let base = r.get_snapshot().await.unwrap();
+    let reads_after_bootstrap = mock.read_calls.load(Ordering::Relaxed);
+
+    let plan = prepare_reorder(&base, "MINE", &s("B"), WatchlistMoveDirection::Up).unwrap();
+    let target = plan.target.clone().unwrap();
+    let (confirmed, writes) =
+        execute_reorder_writes(&r, &base, mock.as_ref(), "MINE", &plan.original, &target)
+            .await
+            .unwrap();
+    assert_eq!(confirmed, vec![s("B"), s("A"), s("C")]);
+    assert_eq!(writes, 2);
+    assert_eq!(mock.modify_calls.load(Ordering::Relaxed), 2);
+    // No additional static READ after the bootstrap.
+    assert_eq!(
+        mock.read_calls.load(Ordering::Relaxed),
+        reads_after_bootstrap
+    );
+    // Repository reconciled to the target order, revision +1.
+    let after = r.get_snapshot().await.unwrap();
+    let order: Vec<Security> = after
+        .members_by_group
+        .get("MINE")
+        .unwrap()
+        .securities
+        .iter()
+        .map(|i| i.security.clone())
+        .collect();
+    assert_eq!(order, vec![s("B"), s("A"), s("C")]);
+}
+
+// O4 — Mutation WRITE failure (first WRITE fails) propagates; no post-write READ;
+// repository unchanged.
+#[tokio::test]
+async fn o4_write_failure_errors_no_post_read() {
+    let mock = std::sync::Arc::new(ReorderMock {
+        fail_modify: true,
+        ..ReorderMock::abc()
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let r = repo(&mock, dir.path());
+    let base = r.get_snapshot().await.unwrap();
+    let reads_after_bootstrap = mock.read_calls.load(Ordering::Relaxed);
+    let rev_before = base.revision;
+
+    let plan = prepare_reorder(&base, "MINE", &s("B"), WatchlistMoveDirection::Up).unwrap();
+    let target = plan.target.clone().unwrap();
+    let res =
+        execute_reorder_writes(&r, &base, mock.as_ref(), "MINE", &plan.original, &target).await;
+    assert!(res.is_err());
+    assert_eq!(mock.modify_calls.load(Ordering::Relaxed), 1);
+    assert_eq!(
+        mock.read_calls.load(Ordering::Relaxed),
+        reads_after_bootstrap
+    );
+    let after = r.get_snapshot().await.unwrap();
+    assert_eq!(after.revision, rev_before);
+    // Order unchanged.
+    let order: Vec<Security> = after
+        .members_by_group
+        .get("MINE")
+        .unwrap()
+        .securities
+        .iter()
+        .map(|i| i.security.clone())
+        .collect();
+    assert_eq!(order, vec![s("A"), s("B"), s("C")]);
+}
+
+fn snapshot_mine() -> StaticMetadataSnapshot {
+    let mut members_by_group = HashMap::new();
+    members_by_group.insert(
+        "MINE".to_string(),
+        GetWatchlistSecuritiesResult {
+            group_name: WatchlistGroupName::new("MINE").unwrap(),
+            securities: vec![item("A"), item("B"), item("C")],
+        },
+    );
+    StaticMetadataSnapshot {
+        schema_version: STATIC_METADATA_SCHEMA_VERSION,
+        scope: StaticMetadataScope::default_profile(),
+        revision: 1,
+        created_at: "0".to_string(),
+        refreshed_at: "0".to_string(),
+        source: StaticMetadataSource::OpenDBootstrap,
+        groups: vec![WatchlistGroup {
+            name: "MINE".to_string(),
+            group_type: WatchlistGroupType::Custom,
+            raw_name_hex: None,
+        }],
+        members_by_group,
+    }
 }

@@ -92,6 +92,7 @@ fn market_event_time_raw_preserved_opend_push() {
         },
         freshness: None,
         warnings: vec![],
+        rolling_3m_pct: None,
     };
 
     // The update_time is a MarketEventTime — it must remain unchanged.
@@ -435,5 +436,6 @@ fn test_view(symbol: &str, price: &str, time: &str) -> SymbolView {
         },
         freshness: None,
         warnings: vec![],
+        rolling_3m_pct: None,
     }
 }

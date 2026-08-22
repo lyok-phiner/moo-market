@@ -168,6 +168,35 @@ pub fn map_slot(
     })
 }
 
+/// US RTH intraday K-line closing-label policy.
+///
+/// Moomoo labels intraday K-lines by their **closing** minute. To recover the
+/// canonical interval **start**, shift the closing label back by the period's
+/// own duration. This is the single source of truth for the shift amount; both
+/// timestamp normalization (hydration) and the daemon's session/filter slot math
+/// derive from the same constants below.
+pub const MIN1_CLOSING_LABEL_SHIFT_MINUTES: i32 = 1;
+pub const MIN3_CLOSING_LABEL_SHIFT_MINUTES: i32 = 3;
+
+/// Map a US-Eastern session **minute offset from the 09:30 RTH open** of a native
+/// Min3 closing label to the canonical Min3 interval-**start** slot (0..=129).
+///
+/// A native label at minute `m` closes interval `[m-3, m)`; its canonical start is
+/// `m-3`, so the slot is `(m-3)/3`:
+/// ```text
+/// 09:33 label (m=3)  -> 09:30 start -> slot 0
+/// 09:36 label (m=6)  -> 09:33 start -> slot 1
+/// 15:57 label (m=387)-> 15:54 start -> slot 128
+/// 16:00 label (m=390)-> 15:57 start -> slot 129
+/// ```
+/// Pre-open session minutes return `None`; the `.min(129)` is only a defensive
+/// upper bound after correct normalization (a genuine 16:00 label lands on 129,
+/// not a clamped overflow).
+pub fn min3_slot_from_session_minutes(session_minutes: i32) -> Option<u16> {
+    (session_minutes >= 0)
+        .then(|| ((session_minutes - MIN3_CLOSING_LABEL_SHIFT_MINUTES).max(0) / 3).min(129) as u16)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum RejectionReason {
     InvalidTimestamp,

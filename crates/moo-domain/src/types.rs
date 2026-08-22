@@ -155,7 +155,7 @@ pub struct GetTimelineResult {
     pub session: Option<MarketSessionMetadata>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct SymbolView {
     pub symbol: Security,
     pub display: SymbolDisplay,
@@ -163,6 +163,12 @@ pub struct SymbolView {
     pub feed_status: SymbolFeedStatus,
     pub freshness: Option<DataFreshness>,
     pub warnings: Vec<SymbolViewWarning>,
+    /// R3M-003 — valid Rolling 3-Minute percentage published by the daemon.
+    /// `None` when no rolling state exists, it is still warming up, or the
+    /// producing quote could not update rolling history. Numeric on purpose:
+    /// formatting belongs to presentation.
+    #[serde(default)]
+    pub rolling_3m_pct: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -456,4 +462,70 @@ pub struct MarketBreadthSnapshot {
     pub ranges: Vec<RiseFallRange>,
     pub total_count: u64,
     pub received_at: std::time::SystemTime,
+}
+
+#[cfg(test)]
+mod rolling_3m_publication_tests {
+    use super::*;
+
+    fn sample_view(rolling_3m_pct: Option<f64>) -> SymbolView {
+        SymbolView {
+            symbol: Security::new(crate::Market::Us, "SPY"),
+            display: SymbolDisplay {
+                market: "US".to_string(),
+                code: "SPY".to_string(),
+                name: None,
+                label: "US.SPY".to_string(),
+            },
+            quote: None,
+            feed_status: SymbolFeedStatus {
+                basic_quote: crate::FeedDataStatus::Live,
+                order_book: crate::FeedDataStatus::NotRequested,
+                ticker: crate::FeedDataStatus::NotRequested,
+                timeline: crate::FeedDataStatus::NotRequested,
+                kline: Vec::new(),
+            },
+            freshness: None,
+            warnings: Vec::new(),
+            rolling_3m_pct,
+        }
+    }
+
+    /// R3M-003 §8 — the value survives the actual IPC serde format (JSON).
+    #[test]
+    fn rolling_3m_pct_survives_ipc_json_round_trip() {
+        let view = sample_view(Some(1.25));
+        let json = serde_json::to_string(&view).expect("serialize");
+        assert!(json.contains("rolling_3m_pct"));
+        let decoded: SymbolView = serde_json::from_str(&json).expect("deserialize");
+        assert_eq!(decoded.rolling_3m_pct, Some(1.25));
+    }
+
+    /// R3M-003 §9 — older messages without the field deserialize as `None`
+    /// via `#[serde(default)]`.
+    #[test]
+    fn missing_rolling_3m_field_deserializes_as_none() {
+        let json = serde_json::json!({
+            "symbol": { "market": "Us", "code": "SPY", "security_type": "Unknown" },
+            "display": {
+                "market": "Us",
+                "code": "SPY",
+                "name": null,
+                "label": "US.SPY"
+            },
+            "quote": null,
+            "feed_status": {
+                "basic_quote": "Live",
+                "order_book": "NotRequested",
+                "ticker": "NotRequested",
+                "timeline": "NotRequested",
+                "kline": []
+            },
+            "freshness": null,
+            "warnings": []
+        });
+        let decoded: SymbolView =
+            serde_json::from_value(json).expect("older payload must deserialize");
+        assert_eq!(decoded.rolling_3m_pct, None);
+    }
 }

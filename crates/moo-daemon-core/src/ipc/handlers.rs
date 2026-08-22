@@ -201,5 +201,56 @@ pub async fn handle_request(
             )
             .await
         }
+        IpcRequest::RefreshStaticMetadata { request_id } => {
+            handle_refresh_static_metadata(outbound, service, request_id).await
+        }
     }
+}
+
+/// P192: explicit user-driven static metadata refresh.
+pub(crate) async fn handle_refresh_static_metadata(
+    outbound: &mpsc::Sender<IpcMessage>,
+    service: &DaemonService,
+    request_id: Option<u64>,
+) -> Result<(), MooError> {
+    tracing::info!(
+        target = "static_cache",
+        stage = "STATIC_REFRESH_REQUEST",
+        request_id = ?request_id,
+        "STATIC_REFRESH_REQUEST"
+    );
+    let result = service.refresh_static_metadata().await;
+    use crate::daemon::static_metadata::StaticMetadataRefreshOutcome;
+    let (status, retry_after_ms, error) = match &result.outcome {
+        StaticMetadataRefreshOutcome::Success => {
+            (moo::ipc::StaticMetadataRefreshStatus::Success, None, None)
+        }
+        StaticMetadataRefreshOutcome::RateLimited { retry_after_ms } => (
+            moo::ipc::StaticMetadataRefreshStatus::RateLimited,
+            Some(*retry_after_ms),
+            None,
+        ),
+        StaticMetadataRefreshOutcome::Failed { kind } => (
+            moo::ipc::StaticMetadataRefreshStatus::Failed,
+            None,
+            Some(kind.clone()),
+        ),
+    };
+    // P194: an authoritative successful refresh clears `ReadyButRefreshRequired`;
+    // push status so connected TUI clients drop the persistent stale indicator.
+    if matches!(result.outcome, StaticMetadataRefreshOutcome::Success) {
+        service.broadcast_status().await;
+    }
+    send_response(
+        outbound,
+        IpcMessage::Response(IpcResponse::RefreshStaticMetadataResult {
+            request_id,
+            revision: result.revision,
+            status,
+            retry_after_ms,
+            refresh_required_cleared: result.refresh_required_cleared,
+            error,
+        }),
+    )
+    .await
 }

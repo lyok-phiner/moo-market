@@ -31,7 +31,8 @@ pub struct CanonicalCandleUpdate {
 
 #[derive(Debug, Clone, PartialEq)]
 /// Generation-fenced authoritative chart universe. The caller supplies the
-/// shared Watchlist Top-4 order; this type owns only candle-resource identity.
+/// authoritative desired symbol order; this type owns only candle-resource
+/// identity.
 pub struct CandleChartUniverse {
     pub generation: u64,
     pub symbols: Vec<Security>,
@@ -100,7 +101,7 @@ mod tests {
     }
 
     #[test]
-    fn top4_diff_retain_add_remove_and_order_only_without_churn() {
+    fn diff_retain_add_remove_and_order_only_without_churn() {
         let mut universe =
             CandleChartUniverse::new(["A", "B", "C", "D"].into_iter().map(security).collect());
         let first_generation = universe.generation;

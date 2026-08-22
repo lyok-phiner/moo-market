@@ -74,6 +74,7 @@ pub(crate) fn symbol_view(
     order_book_present: bool,
     ticker_present: bool,
     timeline_present: bool,
+    rolling_3m_pct: Option<f64>,
     feed_requested: impl Fn(&MarketDataFeed) -> bool,
 ) -> SymbolView {
     let display = symbol_display(&security, quote.as_ref().and_then(|q| q.name.clone()));
@@ -116,6 +117,9 @@ pub(crate) fn symbol_view(
         },
         freshness,
         warnings: Vec::<SymbolViewWarning>::new(),
+        // R3M-003 — valid Rolling 3-Minute percentage resolved by the caller
+        // from the daemon rolling store for this same quote.
+        rolling_3m_pct,
     }
 }
 
@@ -326,12 +330,20 @@ fn symbol_display(security: &Security, name: Option<String>) -> SymbolDisplay {
     }
 }
 
-fn basic_quote_freshness(quote: &BasicQuote) -> Option<DataFreshness> {
-    let update_timestamp = quote.update_timestamp?;
+/// Canonical MOOMOO market-timestamp conversion shared by freshness and the
+/// Rolling 3-Minute store (R3M-002): epoch-seconds `f64` → integer
+/// milliseconds. Returns `None` for missing/non-finite/negative inputs;
+/// out-of-range finite values saturate on the cast like the original
+/// freshness expression.
+pub(crate) fn basic_quote_market_timestamp_ms(update_timestamp: f64) -> Option<i64> {
     if !update_timestamp.is_finite() || update_timestamp < 0.0 {
         return None;
     }
-    let last_update_ms = (update_timestamp * 1000.0).round() as i64;
+    Some((update_timestamp * 1000.0).round() as i64)
+}
+
+fn basic_quote_freshness(quote: &BasicQuote) -> Option<DataFreshness> {
+    let last_update_ms = basic_quote_market_timestamp_ms(quote.update_timestamp?)?;
     let now_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .ok()

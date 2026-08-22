@@ -123,6 +123,7 @@ mod tests {
 
     fn make_row(symbol: &str) -> WatchlistTableRow {
         WatchlistTableRow {
+            rolling_3m_pct: None,
             symbol: symbol.to_string(),
             security: Security::new(Market::Us, symbol),
             last: "150.00".to_string(),

@@ -3,13 +3,12 @@
 //! This module owns configured cache policy, rate-limited remote group/member reads,
 //! and configured-group resolution. It does not perform mutations or feed refreshes.
 
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use crate::daemon::{
     view::{is_basic_subscribed, watchlist_view_from_snapshot},
     watchlist_cache::CustomGroupCache,
-    watchlist_custom_groups::list_custom_groups,
-    WatchlistBootstrapMode, WatchlistGroupSelection,
+    DaemonWatchlistClient, WatchlistBootstrapMode, WatchlistGroupSelection,
 };
 use moo::{
     api::{Security, WatchlistGroup, WatchlistSnapshot, WatchlistView},
@@ -19,6 +18,13 @@ use moo::{
 use super::DaemonService;
 
 impl DaemonService {
+    pub(crate) async fn static_metadata_snapshot(
+        &self,
+    ) -> Result<Arc<crate::daemon::static_metadata::StaticMetadataSnapshot>, MooError> {
+        let repository = self.static_metadata.clone();
+        repository.get_snapshot().await
+    }
+
     pub async fn configure_watchlist(
         &self,
         groups: WatchlistGroupSelection,
@@ -37,7 +43,8 @@ impl DaemonService {
         self.inner.lock().await.custom_group_cache = None;
     }
 
-    /// Returns a copy of the cached group list if fresh, else fetches and caches.
+    /// Returns the daemon-authoritative cached group list. Static metadata is
+    /// not TTL-refreshed: only an explicit force refresh may call OpenD.
     pub(crate) async fn list_custom_groups_cached(
         &self,
         force_refresh: bool,
@@ -46,15 +53,26 @@ impl DaemonService {
             let inner = self.inner.lock().await;
             if !force_refresh {
                 if let Some(ref cache) = inner.custom_group_cache {
-                    if cache.is_fresh(inner.custom_group_cache_ttl) {
-                        return Ok(cache.groups().to_vec());
-                    }
+                    tracing::debug!(
+                        target = "static_cache",
+                        stage = "STATIC_CACHE_L1_HIT",
+                        groups = cache.groups().len(),
+                        "STATIC_CACHE_L1_HIT"
+                    );
+                    return Ok(cache.groups().to_vec());
                 }
             }
         }
         let groups = list_custom_groups(self.client.as_ref()).await?;
         let mut inner = self.inner.lock().await;
         inner.custom_group_cache = Some(CustomGroupCache::new(groups.clone()));
+        tracing::info!(
+            target = "static_cache",
+            stage = "OPEND_STATIC_FETCH_ACTUAL",
+            kind = "group_list",
+            groups = groups.len(),
+            "OPEND_STATIC_FETCH_ACTUAL"
+        );
         Ok(groups)
     }
 
@@ -208,16 +226,17 @@ impl DaemonService {
         group_name: moo::WatchlistGroupName,
     ) -> Result<moo::GetWatchlistSecuritiesResult, MooError> {
         // Check the one-daemon-lifetime cache first.
-        let ttl = self.inner.lock().await.custom_group_cache_ttl;
+        let _ttl = self.inner.lock().await.custom_group_cache_ttl;
         if let Some(cached) = self
             .inner
             .lock()
             .await
             .custom_group_membership_cache
             .get(group_name.as_str())
-            .and_then(|entry| entry.fresh_result(ttl))
+            .and_then(|entry| entry.result())
         {
             tracing::debug!(
+                target = "static_cache",
                 group_name = group_name.as_str(),
                 cache_hit = true,
                 "get_watchlist_securities_from_opend cache hit"
@@ -375,4 +394,13 @@ impl DaemonService {
         self.inner.lock().await.watchlist_group = Some(resolved.name.clone());
         Ok(resolved)
     }
+}
+
+/// Group list from OpenD, owned by the remote cache module (non-mutation).
+async fn list_custom_groups(
+    client: &dyn DaemonWatchlistClient,
+) -> Result<Vec<WatchlistGroup>, MooError> {
+    client
+        .get_user_security_groups_by_type(moo::WatchlistGroupTypeFilter::Custom)
+        .await
 }

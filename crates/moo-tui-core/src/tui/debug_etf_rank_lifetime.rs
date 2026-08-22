@@ -61,6 +61,7 @@ pub fn run() -> Result<(), String> {
 
 fn quote(value: f64) -> EtfQuoteView {
     EtfQuoteView {
+        rolling_3m_pct: None,
         last_price: Some("1".into()),
         change_rate: Some(value.to_string()),
         change_rate_f64: Some(value),

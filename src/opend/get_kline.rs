@@ -172,6 +172,25 @@ fn candles_result_from_proto(
         rejected_count = 0usize,
         "PHASE016 stage=GETKL_DECODE"
     );
+    if std::env::var("MOO_TRACE_CANDLES")
+        .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+    {
+        let last = candles.last();
+        tracing::info!(
+            target = "candle.runtime",
+            stage = "CANDLE_PIPELINE",
+            step = "getkl_raw",
+            security = %crate::api::helpers::format_symbol(&security),
+            period = ?period,
+            count = candles.len(),
+            first_time = ?candles.first().map(|c| c.time.as_str()),
+            last_time = ?last.map(|c| c.time.as_str()),
+            last_is_blank = ?last.map(|c| c.is_blank),
+            last_close = ?last.map(|c| c.close.as_str()),
+            last_volume = ?last.map(|c| c.volume),
+            "CANDLE_PIPELINE"
+        );
+    }
     Ok(GetCandlesResult {
         security,
         period,
@@ -221,6 +240,21 @@ mod tests {
         assert_eq!(c2s.kl_type, proto::qot_common::KlType::Day as i32);
         assert_eq!(c2s.req_num, 100);
         assert_eq!(c2s.security.code, "AAPL");
+    }
+
+    #[test]
+    fn min3_maps_to_native_3min_kl_type() {
+        // P204 test 9 — K_3M identity is preserved end-to-end: the Min3 period
+        // maps to KlType3min in the GetKL request (no accidental K_1M mismatch).
+        assert_eq!(
+            kline_period_to_kl_type(KlinePeriod::Min3).unwrap(),
+            KL_TYPE_3MIN
+        );
+        assert_eq!(
+            kline_period_to_kl_type(KlinePeriod::Min1).unwrap(),
+            KL_TYPE_1MIN
+        );
+        assert_ne!(KL_TYPE_3MIN, KL_TYPE_1MIN);
     }
 
     #[test]

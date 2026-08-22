@@ -13,9 +13,14 @@ mod model_watchlist;
 
 pub use model_build::{build_loaded_model, build_status_summary, data_state_summary};
 
+// P225 — share the single signed-percent formatter (P208) so the live Watchlist
+// row path (`app_live`) renders explicit `+` for positive Change% instead of a
+// local unsigned duplicate.
+pub(crate) use model_format::format_percent;
+
 pub use model_picker::{
     build_benchmark_picker, build_group_picker, BenchmarkPickerItem, BenchmarkPickerState,
-    GroupPickerItem, GroupPickerState,
+    ChartSymbolPickerState, GroupPickerItem, GroupPickerState,
 };
 pub use model_stock_detail::{StockDetailLoadState, StockDetailOrigin, StockDetailPageState};
 pub use model_types::{

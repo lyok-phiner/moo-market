@@ -10,19 +10,11 @@ use ratatui::{
     Frame,
 };
 
-pub(crate) fn render(frame: &mut Frame<'_>, app: &App, area: Rect) {
+pub(crate) fn render(frame: &mut Frame<'_>, app: &App, modal: Rect) {
     let Some(picker) = app.benchmark_picker_state() else {
         return;
     };
-    let width = area.width.clamp(34, 64);
-    let height = area.height.clamp(10, 20);
-    let modal = Rect::new(
-        area.x + area.width.saturating_sub(width) / 2,
-        area.y + area.height.saturating_sub(height) / 2,
-        width,
-        height,
-    );
-    let inner_height = height.saturating_sub(2) as usize;
+    let inner_height = modal.height.saturating_sub(2) as usize;
     let page_size = inner_height.saturating_sub(6).max(1);
     let max_offset = picker.items.len().saturating_sub(page_size);
     let offset = picker
@@ -80,11 +72,12 @@ pub(crate) fn render(frame: &mut Frame<'_>, app: &App, area: Rect) {
 
 #[cfg(test)]
 mod tests {
+    use crate::tui::chart_view::ChartSlot;
     use crate::tui::model::build_benchmark_picker;
 
     #[test]
     fn modal_page_keeps_selected_row_visible() {
-        let mut picker = build_benchmark_picker("US.GTLB", "US.IGV", "US.IGV");
+        let mut picker = build_benchmark_picker("US.GTLB", "US.IGV", "US.IGV", ChartSlot::A);
         picker.selected_index = picker.items.len().saturating_sub(1);
         let state = &picker;
         let page_size = 14usize;
@@ -98,7 +91,7 @@ mod tests {
 
     #[test]
     fn picker_rows_keep_label_and_internal_value_identical() {
-        let picker = build_benchmark_picker("US.GTLB", "US.IGV", "US.IGV");
+        let picker = build_benchmark_picker("US.GTLB", "US.IGV", "US.IGV", ChartSlot::A);
         for item in picker.items {
             if item.label.starts_with("Use default") {
                 assert_eq!(item.benchmark, "US.IGV");

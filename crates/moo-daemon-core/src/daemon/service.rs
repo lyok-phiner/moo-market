@@ -43,6 +43,8 @@ mod service_product_cache_mirror_tests;
 mod service_product_timeline_view;
 #[path = "service_refresh.rs"]
 mod service_refresh;
+#[path = "service_rolling_3m.rs"]
+mod service_rolling_3m;
 #[path = "service_snapshot.rs"]
 mod service_snapshot;
 #[path = "service_startup.rs"]
@@ -64,8 +66,8 @@ mod service_watchlist_reorder;
 #[path = "us_industry_monitor.rs"]
 mod us_industry_monitor;
 
-pub use service_core::DaemonService;
 pub(crate) use service_core::Inner;
+pub use service_core::{DaemonService, StaticMetadataRepositoryConfig};
 pub use service_etf_bootstrap::EtfBootstrapResult;
 #[cfg(feature = "integration-test-support")]
 pub use service_fanout::ProductionDaemonTimelineHarness;

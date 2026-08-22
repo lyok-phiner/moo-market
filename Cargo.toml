@@ -11,6 +11,7 @@ build = "build.rs"
 name = "moo"
 path = "src/bin/moo.rs"
 
+
 # Explicitly declared integration-test targets that live in nested
 # directories (Cargo only auto-discovers top-level tests/*.rs). Target
 # names are preserved so governance references by test name remain valid.

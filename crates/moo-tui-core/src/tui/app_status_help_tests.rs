@@ -104,6 +104,7 @@ fn app_with_core_quote(symbol: &str, price: &str, change: &str) -> App {
         },
         freshness: None,
         warnings: Vec::new(),
+        rolling_3m_pct: None,
     };
     super::app_live::test_support::apply_live_update_for_test(
         &mut app,
@@ -257,10 +258,13 @@ fn hidden_diagnostics_consumes_no_layout_height_and_watchlist_expands() {
 
 #[test]
 fn small_terminal_layout_remains_safe() {
+    // LCOL-001: on tiny heights the flexible Watchlist collapses first
+    // (Breadth/Benchmark keep compact heights); the frame must simply remain
+    // safe and non-empty.
     let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
     app.apply_load_result(Ok(load_result(&["AAPL"], None, true)), None);
     let out = rendered(&app, 40, 6);
-    assert!(out.contains("Watchlist") || out.contains("Selected"));
+    assert!(!out.trim().is_empty(), "tiny layout must still draw");
 }
 
 #[test]

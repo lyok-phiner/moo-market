@@ -16,8 +16,8 @@ use super::{
 };
 
 pub struct DaemonStartup {
-    opend_config: MooConfig,
-    runtime_config: DaemonRuntimeConfig,
+    pub(crate) opend_config: MooConfig,
+    pub(crate) runtime_config: DaemonRuntimeConfig,
     core_symbols: Vec<Security>,
 }
 

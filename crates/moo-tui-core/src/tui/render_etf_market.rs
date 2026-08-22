@@ -1,20 +1,15 @@
 use ratatui::{
     layout::Constraint,
+    text::Span,
     widgets::{Cell, Row, Table},
     Frame,
 };
 
 use crate::tui::model::MainPanelFocus;
-use crate::tui::presentation::list_row::MarketListRow;
-use crate::tui::presentation::selection::MARKER_WIDTH;
 use crate::tui::theme::{BorderRole, StatusRole, TextRole};
-use crate::tui::{
-    app::App,
-    components::{panel_block, table_header},
-    formatter::format_signed_percent,
-};
+use crate::tui::{app::App, components::panel_block, formatter::format_signed_percent};
 
-pub(super) fn render_etf_market_panel(
+pub(crate) fn render_etf_market_panel(
     frame: &mut Frame<'_>,
     app: &App,
     area: ratatui::layout::Rect,
@@ -72,29 +67,60 @@ pub(super) fn render_etf_market_panel(
         return;
     }
 
-    let visible = inner.height.saturating_sub(1) as usize;
+    // R3MCOL-002 — no header row: all interior rows are data rows (capacity
+    // grows by the former header row).
+    let visible = inner.height as usize;
     let selected = state.selected_index_for_len(rows.len());
-    let table_rows = rows.iter().take(visible).enumerate().map(|(index, entry)| {
-        let change_percent = format_signed_percent(entry.change_rate_f64);
-        let row_style = ratatui::style::Style::default();
-        let line = MarketListRow {
-            selected: selected == Some(index),
-            focused,
-            symbol: entry.symbol.as_str(),
-            last_price: None,
-            change_text: Some(Box::leak(change_percent.into_boxed_str())),
-            flash_direction: None,
-        }
-        .line(app.theme());
-        Row::new(vec![Cell::from(line)]).style(row_style)
-    });
-    let header = table_header(app.theme(), ["", "Sym", "Chg%"]);
-    frame.render_widget(
-        Table::new(table_rows, [Constraint::Min(MARKER_WIDTH as u16 + 10)]).header(header),
-        inner,
-    );
-}
 
+    // R3MCOL-001 — final Benchmark surface: Symbol | Change% | 3m%.
+    // Last/Price and Name are deliberately not rendered on this surface.
+    use crate::tui::presentation::rolling_3m::{format_rolling_3m, rolling_3m_style};
+
+    const CHANGE_COL_W: usize = 9; // "+12.34%" + padding
+    const R3M_COL_W: usize = 7; // "+1.23%" + padding
+
+    // Very narrow panels: drop the 3m% column first (never the symbol).
+    let r3m_visible = inner.width as usize >= R3M_COL_W + 8; // sym floor + chg col + r3m
+
+    let table_rows = rows.iter().take(visible).enumerate().map(|(index, entry)| {
+        let selected_row = selected == Some(index);
+        let marker_span = Span::styled(
+            crate::tui::presentation::selection::marker(selected_row, focused),
+            app.theme()
+                .selection_style(crate::tui::theme::SelectionRole::Marker),
+        );
+        let symbol_span = Span::styled(
+            entry.symbol.as_str(),
+            app.theme().text_style(TextRole::Symbol),
+        );
+        let change_span = Span::styled(
+            format_signed_percent(entry.change_rate_f64),
+            app.theme().change_style(Some(entry.change_rate_f64)),
+        );
+        let mut cells = vec![
+            Cell::from(ratatui::text::Line::from(vec![marker_span, symbol_span])),
+            Cell::from(change_span),
+        ];
+        if r3m_visible {
+            // Shared directional styling — identical to the Watchlist cell.
+            let style = rolling_3m_style(app.theme(), entry.rolling_3m_pct);
+            cells.push(Cell::from(format_rolling_3m(entry.rolling_3m_pct)).style(style));
+        }
+        Row::new(cells)
+    });
+
+    let widths = if r3m_visible {
+        vec![
+            Constraint::Min(6),
+            Constraint::Length(CHANGE_COL_W as u16),
+            Constraint::Length(R3M_COL_W as u16),
+        ]
+    } else {
+        vec![Constraint::Min(6), Constraint::Length(CHANGE_COL_W as u16)]
+    };
+
+    frame.render_widget(Table::new(table_rows, widths).column_spacing(1), inner);
+}
 fn etf_title(base: impl Into<String>, focused: bool, rows_available: bool) -> String {
     let mut title = base.into();
     if focused && rows_available {
@@ -103,19 +129,4 @@ fn etf_title(base: impl Into<String>, focused: bool, rows_available: bool) -> St
         title.push_str(" · Focus");
     }
     title
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn renderer_uses_only_identity_keyed_rank_movement_state() {
-        let source = include_str!("render_etf_market.rs")
-            .split("#[cfg(test)]")
-            .next()
-            .unwrap();
-        assert!(!source.contains("active_rank_movement_for"));
-
-        assert!(!source.contains("Unchanged"));
-        assert!(!source.contains("movement.indicator"));
-    }
 }

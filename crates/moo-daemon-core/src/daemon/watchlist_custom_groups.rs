@@ -1,45 +1,52 @@
-use std::collections::HashSet;
+use std::{collections::HashSet, sync::Arc};
 
 use crate::daemon::{
+    static_metadata::{
+        OpenDStaticMetadataRepository, StaticMetadataMutation, StaticMetadataSnapshot,
+    },
     watchlist_validation::{dedup_securities, security_key, validate_custom_group},
     DaemonWatchlistClient,
 };
 use moo::{
     api::{
         CustomGroupMutationResult, CustomGroupMutationStatus, CustomGroupSetResult,
-        CustomGroupSymbolOp, Security, WatchlistGroup, WatchlistGroupTypeFilter, WatchlistItem,
-        WatchlistModifyOp, WatchlistWarning,
+        CustomGroupSymbolOp, Security, WatchlistItem, WatchlistModifyOp, WatchlistWarning,
     },
     MooError,
 };
 
-pub(crate) async fn list_custom_groups(
-    client: &dyn DaemonWatchlistClient,
-) -> Result<Vec<WatchlistGroup>, MooError> {
-    client
-        .get_user_security_groups_by_type(WatchlistGroupTypeFilter::Custom)
-        .await
-}
-
+/// Membership lookup from the immutable metadata snapshot (no OpenD READ).
 pub(crate) async fn get_custom_group_symbols(
-    client: &dyn DaemonWatchlistClient,
+    snapshot: &StaticMetadataSnapshot,
     group_name: &str,
 ) -> Result<Vec<WatchlistItem>, MooError> {
-    validate_custom_group(client, group_name).await?;
-    client.get_user_securities(group_name).await
+    validate_custom_group(snapshot, group_name)?;
+    snapshot
+        .members_by_group
+        .get(group_name)
+        .map(|r| r.securities.clone())
+        .ok_or_else(|| {
+            MooError::UnexpectedResponse(format!("group membership unavailable: {group_name}"))
+        })
 }
 
 pub(crate) async fn add_symbols_to_custom_group(
+    repo: &Arc<OpenDStaticMetadataRepository>,
+    base: &StaticMetadataSnapshot,
     client: &dyn DaemonWatchlistClient,
     group_name: &str,
     symbols: Vec<Security>,
 ) -> Result<CustomGroupMutationResult, MooError> {
-    validate_custom_group(client, group_name).await?;
-    let deduped = dedup_securities(symbols);
-    let before = client.get_user_securities(group_name).await?;
+    validate_custom_group(base, group_name)?;
+    let before: Vec<WatchlistItem> = base
+        .members_by_group
+        .get(group_name)
+        .map(|r| r.securities.clone())
+        .unwrap_or_default();
     let before_set: HashSet<String> = before.iter().map(|i| security_key(&i.security)).collect();
 
-    if deduped.is_empty() {
+    let requested = dedup_securities(symbols);
+    if requested.is_empty() {
         return Ok(CustomGroupMutationResult {
             group_name: group_name.to_string(),
             operation: CustomGroupSymbolOp::Add,
@@ -57,12 +64,12 @@ pub(crate) async fn add_symbols_to_custom_group(
         });
     }
 
-    let already_present: Vec<Security> = deduped
+    let already_present: Vec<Security> = requested
         .iter()
         .filter(|s| before_set.contains(&security_key(s)))
         .cloned()
         .collect();
-    let to_add: Vec<Security> = deduped
+    let to_add: Vec<Security> = requested
         .iter()
         .filter(|s| !before_set.contains(&security_key(s)))
         .cloned()
@@ -72,7 +79,7 @@ pub(crate) async fn add_symbols_to_custom_group(
         return Ok(CustomGroupMutationResult {
             group_name: group_name.to_string(),
             operation: CustomGroupSymbolOp::Add,
-            requested_symbols: deduped,
+            requested_symbols: requested,
             before_items: before.clone(),
             after_items: before,
             changed_symbols: Vec::new(),
@@ -86,10 +93,26 @@ pub(crate) async fn add_symbols_to_custom_group(
         });
     }
 
+    // Mutation WRITE.
     client
         .modify_user_security(group_name, WatchlistModifyOp::Add, to_add.clone())
         .await?;
-    let after = client.get_user_securities(group_name).await?;
+
+    // Deterministic reconcile from the snapshot base (no post-write READ).
+    let new_snapshot = repo
+        .apply_mutation(
+            base.revision,
+            StaticMetadataMutation::AddMember {
+                group_name: group_name.to_string(),
+                symbols: to_add.clone(),
+            },
+        )
+        .await?;
+    let after: Vec<WatchlistItem> = new_snapshot
+        .members_by_group
+        .get(group_name)
+        .map(|r| r.securities.clone())
+        .unwrap_or(before.clone());
     let after_set: HashSet<String> = after.iter().map(|i| security_key(&i.security)).collect();
     let changed: Vec<Security> = to_add
         .iter()
@@ -99,11 +122,6 @@ pub(crate) async fn add_symbols_to_custom_group(
     let missing: Vec<Security> = to_add
         .iter()
         .filter(|s| !after_set.contains(&security_key(s)))
-        .cloned()
-        .collect();
-    let unchanged: Vec<Security> = deduped
-        .iter()
-        .filter(|s| before_set.contains(&security_key(s)))
         .cloned()
         .collect();
     let status = if missing.is_empty() {
@@ -117,11 +135,11 @@ pub(crate) async fn add_symbols_to_custom_group(
     Ok(CustomGroupMutationResult {
         group_name: group_name.to_string(),
         operation: CustomGroupSymbolOp::Add,
-        requested_symbols: deduped,
+        requested_symbols: requested,
         before_items: before,
         after_items: after,
         changed_symbols: changed,
-        unchanged_symbols: unchanged,
+        unchanged_symbols: already_present,
         missing_symbols: missing,
         status,
         warnings: Vec::new(),
@@ -129,16 +147,22 @@ pub(crate) async fn add_symbols_to_custom_group(
 }
 
 pub(crate) async fn remove_symbols_from_custom_group(
+    repo: &Arc<OpenDStaticMetadataRepository>,
+    base: &StaticMetadataSnapshot,
     client: &dyn DaemonWatchlistClient,
     group_name: &str,
     symbols: Vec<Security>,
 ) -> Result<CustomGroupMutationResult, MooError> {
-    validate_custom_group(client, group_name).await?;
-    let deduped = dedup_securities(symbols);
-    let before = client.get_user_securities(group_name).await?;
+    validate_custom_group(base, group_name)?;
+    let before: Vec<WatchlistItem> = base
+        .members_by_group
+        .get(group_name)
+        .map(|r| r.securities.clone())
+        .unwrap_or_default();
     let before_set: HashSet<String> = before.iter().map(|i| security_key(&i.security)).collect();
 
-    if deduped.is_empty() {
+    let requested = dedup_securities(symbols);
+    if requested.is_empty() {
         return Ok(CustomGroupMutationResult {
             group_name: group_name.to_string(),
             operation: CustomGroupSymbolOp::MoveOut,
@@ -156,12 +180,12 @@ pub(crate) async fn remove_symbols_from_custom_group(
         });
     }
 
-    let missing_from_before: Vec<Security> = deduped
+    let missing_from_before: Vec<Security> = requested
         .iter()
         .filter(|s| !before_set.contains(&security_key(s)))
         .cloned()
         .collect();
-    let to_remove: Vec<Security> = deduped
+    let to_remove: Vec<Security> = requested
         .iter()
         .filter(|s| before_set.contains(&security_key(s)))
         .cloned()
@@ -171,7 +195,7 @@ pub(crate) async fn remove_symbols_from_custom_group(
         return Ok(CustomGroupMutationResult {
             group_name: group_name.to_string(),
             operation: CustomGroupSymbolOp::MoveOut,
-            requested_symbols: deduped,
+            requested_symbols: requested,
             before_items: before.clone(),
             after_items: before,
             changed_symbols: Vec::new(),
@@ -185,10 +209,26 @@ pub(crate) async fn remove_symbols_from_custom_group(
         });
     }
 
+    // Mutation WRITE.
     client
         .modify_user_security(group_name, WatchlistModifyOp::MoveOut, to_remove.clone())
         .await?;
-    let after = client.get_user_securities(group_name).await?;
+
+    // Deterministic reconcile from the snapshot base (no post-write READ).
+    let new_snapshot = repo
+        .apply_mutation(
+            base.revision,
+            StaticMetadataMutation::RemoveMember {
+                group_name: group_name.to_string(),
+                symbols: to_remove.clone(),
+            },
+        )
+        .await?;
+    let after: Vec<WatchlistItem> = new_snapshot
+        .members_by_group
+        .get(group_name)
+        .map(|r| r.securities.clone())
+        .unwrap_or_default();
     let after_set: HashSet<String> = after.iter().map(|i| security_key(&i.security)).collect();
     let removed: Vec<Security> = to_remove
         .iter()
@@ -211,7 +251,7 @@ pub(crate) async fn remove_symbols_from_custom_group(
     Ok(CustomGroupMutationResult {
         group_name: group_name.to_string(),
         operation: CustomGroupSymbolOp::MoveOut,
-        requested_symbols: deduped,
+        requested_symbols: requested,
         before_items: before,
         after_items: after,
         changed_symbols: removed,
@@ -223,12 +263,18 @@ pub(crate) async fn remove_symbols_from_custom_group(
 }
 
 pub(crate) async fn set_custom_group_symbols_without_validation(
+    repo: &Arc<OpenDStaticMetadataRepository>,
+    base: &StaticMetadataSnapshot,
     client: &dyn DaemonWatchlistClient,
     group_name: &str,
     desired_symbols: Vec<Security>,
 ) -> Result<CustomGroupSetResult, MooError> {
     let desired = dedup_securities(desired_symbols);
-    let before = client.get_user_securities(group_name).await?;
+    let before: Vec<WatchlistItem> = base
+        .members_by_group
+        .get(group_name)
+        .map(|r| r.securities.clone())
+        .unwrap_or_default();
     let before_set: HashSet<String> = before.iter().map(|i| security_key(&i.security)).collect();
     let desired_set: HashSet<String> = desired.iter().map(security_key).collect();
 
@@ -272,7 +318,35 @@ pub(crate) async fn set_custom_group_symbols_without_validation(
         }
     }
 
-    let after = client.get_user_securities(group_name).await?;
+    // Deterministic reconcile: the exact final membership is fully determined by
+    // the WRITE responses (added / removed). Apply one ReplaceMembers mutation so
+    // the repository revision advances exactly once for this logical set operation.
+    let mut keep: Vec<Security> = before.iter().map(|i| i.security.clone()).collect();
+    if !added.is_empty() {
+        for sec in &added {
+            if !keep.iter().any(|k| security_key(k) == security_key(sec)) {
+                keep.push(sec.clone());
+            }
+        }
+    }
+    if !removed.is_empty() {
+        let removed_keys: HashSet<String> = removed.iter().map(security_key).collect();
+        keep.retain(|k| !removed_keys.contains(&security_key(k)));
+    }
+    let reconciled = repo
+        .apply_mutation(
+            base.revision,
+            StaticMetadataMutation::ReplaceMembers {
+                group_name: group_name.to_string(),
+                symbols: keep,
+            },
+        )
+        .await?;
+    let after: Vec<WatchlistItem> = reconciled
+        .members_by_group
+        .get(group_name)
+        .map(|r| r.securities.clone())
+        .unwrap_or_default();
     let after_set: HashSet<String> = after.iter().map(|i| security_key(&i.security)).collect();
     let missing_after_set: Vec<Security> = desired
         .iter()
@@ -311,10 +385,13 @@ pub(crate) async fn set_custom_group_symbols_without_validation(
 
 #[allow(dead_code)]
 pub(crate) async fn set_custom_group_symbols(
+    repo: &Arc<OpenDStaticMetadataRepository>,
+    base: &StaticMetadataSnapshot,
     client: &dyn DaemonWatchlistClient,
     group_name: &str,
     desired_symbols: Vec<Security>,
 ) -> Result<CustomGroupSetResult, MooError> {
-    validate_custom_group(client, group_name).await?;
-    set_custom_group_symbols_without_validation(client, group_name, desired_symbols).await
+    validate_custom_group(base, group_name)?;
+    set_custom_group_symbols_without_validation(repo, base, client, group_name, desired_symbols)
+        .await
 }

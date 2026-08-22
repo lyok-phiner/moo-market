@@ -162,6 +162,7 @@ impl TuiStore {
             self.candles
                 .retain(|_, state| state.generation == self.candle_generation);
         }
+        let incoming_last = snapshot.candles.last().map(|c| c.minute.value());
         let accepted = match self.candles.get_mut(&snapshot.symbol) {
             Some(state) => state.replace_snapshot(snapshot),
             None => {
@@ -173,6 +174,44 @@ impl TuiStore {
                 true
             }
         };
+        // P219: TUI receive (pre-gate) and apply-decision (post-gate) diagnostics.
+        if std::env::var("MOO_TRACE_CANDLES")
+            .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+        {
+            let store_last = self
+                .candles
+                .get(&incoming_symbol)
+                .and_then(|s| s.candles.keys().next_back().copied());
+            tracing::info!(
+                target = "candle.runtime",
+                stage = "CANDLE_PIPELINE",
+                step = "tui_recv",
+                symbol = %moo::api::helpers::format_symbol(&incoming_symbol),
+                generation = incoming_generation,
+                revision = incoming_revision,
+                count = incoming_count,
+                last_time = ?incoming_last,
+                "CANDLE_PIPELINE"
+            );
+            tracing::info!(
+                target = "candle.runtime",
+                stage = "CANDLE_PIPELINE",
+                step = "tui_apply",
+                symbol = %moo::api::helpers::format_symbol(&incoming_symbol),
+                accepted,
+                reason = if !accepted { "revision_not_greater_or_generation_stale" } else { "ok" },
+                incoming_generation,
+                incoming_revision,
+                current_generation = self.candle_generation,
+                current_revision = self
+                    .candles
+                    .get(&incoming_symbol)
+                    .map(|s| s.revision)
+                    .unwrap_or(0),
+                final_store_last_time = ?store_last,
+                "CANDLE_PIPELINE"
+            );
+        }
         if std::env::var("MOO_TRACE_CANDLES")
             .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
         {

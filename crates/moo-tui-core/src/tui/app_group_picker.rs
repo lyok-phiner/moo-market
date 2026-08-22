@@ -498,14 +498,18 @@ impl App {
     }
 
     pub(super) fn open_benchmark_picker(&mut self) {
-        let Some(symbol) = self
-            .current_model()
-            .and_then(|m| m.rows.get(self.selected()).map(|r| r.security.clone()))
-        else {
+        // P242: the benchmark picker targets the ACTIVE chart slot, mirroring
+        // the proven symbol-picker pattern. The slot and its bound symbol are
+        // captured here and remain immutable for the picker lifetime.
+        let target_slot = self.chart_view.active();
+        let Some(symbol) = self.chart_view.security(target_slot).cloned().or_else(|| {
+            self.current_model()
+                .and_then(|m| m.rows.get(self.selected()).map(|r| r.security.clone()))
+        }) else {
             self.publish_status(
                 super::UiMessageSeverity::Info,
                 super::UiMessageSource::System,
-                "No selected symbol for RS benchmark".into(),
+                "No symbol bound to the active chart slot".into(),
             );
             return;
         };
@@ -517,6 +521,7 @@ impl App {
             subject.as_str(),
             effective.as_str(),
             self.rs_policy.default.as_str(),
+            target_slot,
         ));
         self.trace_benchmark_event(
             "BENCHMARK_PICKER_OPEN",
@@ -548,7 +553,6 @@ impl App {
             picker.open = false;
         }
         if was_open {
-            self.request_full_redraw_once("picker_cancel");
             tracing::info!(
                 target: "tui_render_trace",
                 event = "BENCHMARK_OVERLAY_CLOSED",
@@ -610,7 +614,6 @@ impl App {
         } else {
             Some(id)
         };
-        self.request_full_redraw_once("picker_apply");
         tracing::info!(
             target: "tui_render_trace",
             event = "BENCHMARK_OVERLAY_CLOSED",

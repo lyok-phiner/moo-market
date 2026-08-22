@@ -1,32 +1,36 @@
-//! RS-TUI Phase 007/008 — Dashboard Production Composition + Responsive Polish
+//! Watchlist panel + Candle/RS chart composition (P199–P216, LCOL-001/002).
 //!
-//! Composes the Top4 dual-chart watchlist panel into the production dashboard.
-//! Bridges App data (RS store, visible rows) to the renderer (SeriesView pipeline).
+//! Reconstructed during SBAR-003 after an accidental working-tree revert of
+//! this file. Dense one-row-per-symbol rendering, R3M-005 cell, and the
+//! P241-era Kitty/text dispatch are preserved; behavior is locked by the
+//! app_group_picker / r3m005 / r3m007 / sbar001 suites.
 
 use ratatui::{
     layout::Rect,
+    style::Modifier,
     text::{Line, Span},
-    widgets::{Block, Borders, Paragraph},
+    widgets::Paragraph,
     Frame,
 };
 
 use crate::tui::app::App;
 use crate::tui::model::MainPanelFocus;
-use crate::tui::presentation::list_row::MarketListRow;
+use crate::tui::presentation::list_row::{pad_field, MarketListRow, WatchlistColumns};
 use crate::tui::presentation::timeline::{
-    rs_chart_header, rs_header_visible, rs_intraday_render_model, RsChartHeader,
-    TimelineRenderModel, ViewportSize, RS_HEADER_ROWS,
+    rs_chart_header, rs_chart_title_line, rs_header_visible, rs_intraday_render_model,
+    RsChartHeader, TimelineRenderModel, ViewportSize, RS_HEADER_ROWS,
 };
-use crate::tui::theme::{BorderRole, SelectionRole, StatusRole, TextRole, TuiTheme};
-use crate::tui::watchlist_charts::candle_renderer::render_candles;
-use crate::tui::watchlist_charts::layout::{compute_chart_panel_layout, RowDisplayMode};
-use crate::tui::watchlist_charts::model::top4_from;
-use crate::tui::watchlist_charts::model::RowView;
+use crate::tui::theme::{BorderRole, TextRole, TuiTheme};
 use crate::tui::watchlist_charts::pixel_renderer::rasterize_timeline;
 use crate::tui::watchlist_charts::timeline_renderer::render_timeline;
+use crate::tui::{
+    price_flash::PriceFlashDirection, watchlist_charts::candle_renderer::render_candles,
+};
 use crate::tui_rs_data::RSIntradaySeries;
 use moo::api::helpers::format_symbol;
 use moo_domain::{MarketDate, MinuteIndex, SessionId, Symbol};
+
+type WatchlistTableRowAlias = crate::tui::model::WatchlistTableRow;
 
 #[derive(Debug, Clone)]
 pub(crate) struct RSIntradayPanelModel {
@@ -143,399 +147,344 @@ pub(crate) fn build_rs_intraday_panel_model(
     })
 }
 
-/// Render the Top4 watchlist chart panel into the given area.
-pub(crate) fn render_top4_chart_panel(frame: &mut Frame<'_>, app: &App, area: Rect) {
+// Watchlist panel (LCOL-001/002 dense rows)
+// ──────────────────────────────────────────────
+
+/// P205 — compact active-group header label with ellipsis truncation.
+pub(crate) fn active_group_header_label(label: &str, width: u16) -> String {
+    let viewport = width.saturating_sub(6).max(1) as usize;
+    let mut text = label.to_string();
+    let count = text.chars().count();
+    if count > viewport {
+        let keep = viewport.saturating_sub(1).max(1);
+        text = text.chars().take(keep).collect::<String>() + "…";
+    }
+    text
+}
+
+/// P199/LCOL-001/002 — bordered Watchlist panel: group header + dense
+/// one-row-per-symbol body (capacity capped at 10 rows) with a
+/// keep-selected-visible window.
+pub(crate) fn render_watchlist_panel(frame: &mut Frame<'_>, app: &App, area: Rect) {
+    use crate::tui::render::render_layout::WATCHLIST_MAX_VISIBLE_ROWS;
+
+    if area.width < 8 || area.height == 0 {
+        return;
+    }
     let theme = app.theme();
-    let layout = compute_chart_panel_layout(area, 24);
-    let display_mode = RowDisplayMode::from_width(area.width);
-
-    render_header(frame, theme, app, layout.header);
-
-    let visible = app.visible_rows();
-    let panel = top4_from(&visible);
-    tracing::info!(
-        target: "watchlist_source_trace",
-        stage = "rendered_rows",
-        owner = "Watchlist",
-        group = ?app.current_group(),
-        symbols = ?panel
-            .rows
-            .iter()
-            .filter_map(|row| match row {
-                RowView::Real(row) => Some(moo::api::helpers::format_symbol(&row.security)),
-                RowView::Placeholder => None,
-            })
-            .collect::<Vec<_>>(),
-        "WATCHLIST_SOURCE_STAGE"
+    let focused = app.main_panel_focus() == MainPanelFocus::Watchlist;
+    let block = crate::tui::components::panel_block(
+        theme,
+        "Watchlist",
+        if focused {
+            crate::tui::theme::BorderRole::Focused
+        } else {
+            crate::tui::theme::BorderRole::Normal
+        },
     );
-
-    if let Some(renderer) = app.kitty_pixel_renderer.borrow_mut().as_mut() {
-        renderer.clear_invisible_rows(panel.rows.len());
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    if inner.width < 8 || inner.height == 0 {
+        return;
     }
 
-    for (i, row_view) in panel.rows.iter().enumerate() {
-        let row_rects = &layout.rows[i];
-
-        tracing::info!(
-            target: "intraday_placement",
-            row = i,
-            symbol = ?match row_view {
-                RowView::Real(row) => Some(format_symbol(&row.security)),
-                RowView::Placeholder => None,
-            },
-            row_rect = ?row_rects.info,
-            info_rect = ?row_rects.info,
-            rs_rect = ?row_rects.rs_chart,
-            intraday_rect = ?row_rects.intraday_chart,
-            display_mode = ?display_mode,
-            "INTRADAY_PLACEMENT_ROW"
+    // R3MCOL-002 — the visible group-name row is removed entirely. The body
+    // begins directly below the top border (no blank replacement row). Group
+    // identity remains available to non-render consumers via the model.
+    let body_y = inner.y;
+    let body_h = inner.height;
+    if body_h == 0 {
+        return;
+    }
+    let cols =
+        crate::tui::presentation::list_row::WatchlistColumns::for_width(inner.width as usize);
+    let rows = app.visible_rows();
+    let selected = app.selected();
+    let total = rows.len();
+    let capacity = (body_h as usize).min(WATCHLIST_MAX_VISIBLE_ROWS);
+    if capacity == 0 || total == 0 {
+        return;
+    }
+    // Keep the selected row visible (window of `capacity` logical rows).
+    let start = selected
+        .saturating_sub(capacity.saturating_sub(1))
+        .min(total.saturating_sub(capacity));
+    for k in 0..capacity {
+        let i = start + k;
+        if i >= total {
+            break;
+        }
+        let y = body_y + k as u16; // dense: one row per symbol
+        render_row(
+            frame, app, theme, inner, &rows[i], y, i, selected, focused, &cols,
         );
-
-        match row_view {
-            RowView::Real(row_data) => {
-                // Info column: full text in Full/Compact, symbol-only in Narrow
-                render_info_column(
-                    frame,
-                    app,
-                    theme,
-                    row_rects.info,
-                    row_data,
-                    display_mode,
-                    app.main_panel_focus() == MainPanelFocus::Watchlist && i == app.selected(),
-                );
-
-                // RS1m chart — shared pixel pipeline (same renderer type and
-                // fallback as the price chart). The RS rect consumes the
-                // immutable snapshot only; a 2-row text legend (title + latest
-                // value) sits above the pixel chart.
-                // 000P.5: the series/model/raster are rebuilt ONLY when the
-                // snapshot revision or viewport changes; unchanged rows reuse
-                // the cached model and header (never a per-frame rebuild).
-                match Symbol::parse_qualified(format_symbol(&row_data.security)) {
-                    Ok(rs_sym) => {
-                        let header_rows = if rs_header_visible(row_rects.rs_chart.height) {
-                            RS_HEADER_ROWS
-                        } else {
-                            0
-                        };
-                        let pixel_rect = Rect {
-                            x: row_rects.rs_chart.x,
-                            y: row_rects.rs_chart.y + header_rows,
-                            width: row_rects.rs_chart.width,
-                            height: row_rects.rs_chart.height.saturating_sub(header_rows),
-                        };
-                        let viewport = (pixel_rect.width, pixel_rect.height);
-                        let revision = app.rs_runtime.snapshot_revision(&rs_sym);
-                        let cached = revision.map(|rev| {
-                            let cache = app.rs_render_cache.borrow();
-                            cache.get(&row_data.security, rev, viewport).cloned()
-                        });
-                        let (model, header) = if let Some(cached) = cached.flatten() {
-                            (cached.model, cached.header)
-                        } else {
-                            let Some(panel_model) = build_rs_intraday_panel_model(app, &rs_sym)
-                            else {
-                                render_empty_slot(frame, theme, row_rects.rs_chart);
-                                continue;
-                            };
-                            let series = panel_model.series;
-                            let header = panel_model.header;
-                            let model = rs_intraday_render_model(
-                                &series,
-                                ViewportSize {
-                                    width: pixel_rect.width,
-                                    height: pixel_rect.height,
-                                },
-                            );
-                            moo::app::runtime::rs_trace::trace(
-                                "rs_render_model",
-                                &[
-                                    ("symbol", format_symbol(&row_data.security)),
-                                    ("segments", model.segments.len().to_string()),
-                                    (
-                                        "points",
-                                        model
-                                            .segments
-                                            .iter()
-                                            .map(|segment| segment.points.len())
-                                            .sum::<usize>()
-                                            .to_string(),
-                                    ),
-                                    ("viewport", format!("{}x{}", viewport.0, viewport.1)),
-                                    (
-                                        "reused",
-                                        revision
-                                            .map(|rev| rev.to_string())
-                                            .unwrap_or_else(|| "none".to_string()),
-                                    ),
-                                ],
-                            );
-                            if let Some(rev) = revision {
-                                let mut cache = app.rs_render_cache.borrow_mut();
-                                cache.insert(
-                                    row_data.security.clone(),
-                                    rev,
-                                    viewport,
-                                    model.clone(),
-                                    Some(header.clone()),
-                                );
-                            }
-                            (model, Some(header))
-                        };
-                        if let Some(header) = &header {
-                            render_rs_header(
-                                frame,
-                                theme,
-                                Rect {
-                                    x: row_rects.rs_chart.x,
-                                    y: row_rects.rs_chart.y,
-                                    width: row_rects.rs_chart.width,
-                                    height: header_rows,
-                                },
-                                header,
-                            );
-                        }
-                        moo::app::runtime::rs_trace::trace(
-                            "rs_panel_geometry",
-                            &[
-                                ("symbol", format_symbol(&row_data.security)),
-                                ("row", i.to_string()),
-                                (
-                                    "rs_rect",
-                                    format!(
-                                        "{}x{}@{},{}",
-                                        row_rects.rs_chart.width,
-                                        row_rects.rs_chart.height,
-                                        row_rects.rs_chart.x,
-                                        row_rects.rs_chart.y
-                                    ),
-                                ),
-                                ("header_rows", header_rows.to_string()),
-                                (
-                                    "pixel_rect",
-                                    format!(
-                                        "{}x{}@{},{}",
-                                        pixel_rect.width,
-                                        pixel_rect.height,
-                                        pixel_rect.x,
-                                        pixel_rect.y
-                                    ),
-                                ),
-                            ],
-                        );
-                        // Evidence frame: raster + PNG at most once per revision.
-                        if let Some(rev) = revision {
-                            let needed = app
-                                .rs_render_cache
-                                .borrow()
-                                .evidence_needed(&row_data.security, rev);
-                            if needed {
-                                rs_evidence_save(&model, i, &format_symbol(&row_data.security));
-                                app.rs_render_cache
-                                    .borrow_mut()
-                                    .mark_evidence_saved(&row_data.security, rev);
-                            }
-                        }
-                        app.rs_runtime
-                            .health
-                            .renderer_invocations_total
-                            .set(app.rs_runtime.health.renderer_invocations_total.get() + 1);
-                        moo::app::runtime::rs_trace::trace(
-                            "rs_renderer_invoked",
-                            &[
-                                ("symbol", format_symbol(&row_data.security)),
-                                ("row", i.to_string()),
-                                ("reused", revision.is_none().to_string()),
-                            ],
-                        );
-                        let mut rs_kitty = app.rs_kitty_pixel_renderer.borrow_mut();
-                        if let Some(renderer) = rs_kitty.as_mut() {
-                            moo::app::runtime::rs_trace::trace(
-                                "rs_renderer_selection",
-                                &[("mode", "pixel".to_string())],
-                            );
-                            renderer.render(
-                                frame,
-                                pixel_rect,
-                                i,
-                                &model,
-                                &format_symbol(&row_data.security),
-                                "rs",
-                                theme,
-                            );
-                        } else {
-                            moo::app::runtime::rs_trace::trace(
-                                "rs_renderer_selection",
-                                &[("mode", "fallback".to_string())],
-                            );
-                            render_timeline(frame, theme, pixel_rect, &model);
-                        }
-                    }
-                    Err(_) => render_empty_slot(frame, theme, row_rects.rs_chart),
-                }
-
-                let candle_state = app.data_store.candles.get(&row_data.security);
-                if let Some(renderer) = app.candle_pixel_renderer.borrow_mut().as_mut() {
-                    renderer.render(
-                        frame,
-                        row_rects.intraday_chart,
-                        i,
-                        candle_state,
-                        &format_symbol(&row_data.security),
-                        theme,
-                    );
-                } else {
-                    render_candles(frame, theme, row_rects.intraday_chart, candle_state);
-                }
-            }
-            RowView::Placeholder => {
-                render_empty_slot(frame, theme, row_rects.info);
-                render_empty_slot(frame, theme, row_rects.rs_chart);
-                if display_mode != RowDisplayMode::Narrow {
-                    render_empty_slot(frame, theme, row_rects.intraday_chart);
-                }
-            }
-        }
     }
 }
 
-/// Extract RS series for one symbol from the App's RS store.
-fn render_header(frame: &mut Frame<'_>, theme: &TuiTheme, app: &App, area: Rect) {
-    let focused = app.main_panel_focus() == MainPanelFocus::Watchlist
-        && app.visible_watchlist_focus() == crate::tui::model::VisibleWatchlistFocus::Groups;
-    let viewport = area.width.saturating_sub(2) as usize;
-    app.set_visible_group_viewport_width(viewport);
-    let items = app.visible_group_items();
-    let offset = app
-        .visible_group_scroll_offset()
-        .min(items.len().saturating_sub(1));
-    let mut used = usize::from(offset > 0);
-    let mut spans = Vec::new();
-    if offset > 0 {
-        spans.push(Span::styled(
-            "‹",
-            theme.selection_style(SelectionRole::Marker),
-        ));
-    }
-    for (index, item) in items.iter().enumerate().skip(offset) {
-        let available = viewport.saturating_sub(used);
-        if available < 4 {
-            break;
-        }
-        let selected = index == app.visible_group_index();
-        let active = Some(item.group_name.as_str()) == app.current_group();
-        let max_label = available.saturating_sub(3).min(24);
-        let mut label: String = item.label.chars().take(max_label).collect();
-        if item.label.chars().count() > max_label && max_label > 1 {
-            label.pop();
-            label.push('…');
-        }
-        let text = format!("[{label}] ");
-        let width = text.chars().count();
-        if used.saturating_add(width) > viewport {
-            break;
-        }
-        let style = if active {
-            theme.selection_style(SelectionRole::Marker)
-        } else if selected && focused {
-            theme.selection_style(SelectionRole::AccentRow)
-        } else {
-            theme.text_style(TextRole::Secondary)
-        };
-        spans.push(Span::styled(text, style));
-        used += width;
-    }
-    if offset.saturating_add(spans.len()) < items.len() && used < viewport {
-        spans.push(Span::styled(
-            "›",
-            theme.selection_style(SelectionRole::Marker),
-        ));
-    }
-    let block = Block::default()
-        .title(Line::from("Watchlist Groups").style(if focused {
-            theme.text_style(TextRole::Title)
-        } else {
-            theme.text_style(TextRole::Secondary)
-        }))
-        .borders(Borders::ALL)
-        .border_style(if focused {
-            theme.selection_style(SelectionRole::Marker)
-        } else {
-            theme.border_style(BorderRole::Normal)
-        });
-    frame.render_widget(Paragraph::new(Line::from(spans)).block(block), area);
+/// Exactly one row (the selected one) shows the selection marker.
+pub(crate) const fn row_is_selected(
+    focused: bool,
+    row_index: usize,
+    selected_index: usize,
+) -> bool {
+    focused && row_index == selected_index
 }
 
-/// Render the info column text.
-///
-/// In Full/Compact mode: "AAPL 150.00 +1.23%"
-/// In Narrow mode: "AAPL" (symbol only)
-fn render_info_column(
+/// Render one Watchlist row line at absolute y (dense mapping) with the
+/// optional R3M-005 3m% cell appended after Change% when visible.
+#[allow(clippy::too_many_arguments)]
+fn render_row(
     frame: &mut Frame<'_>,
     app: &App,
     theme: &TuiTheme,
     area: Rect,
-    row: &crate::tui::watchlist_charts::model::WatchlistChartRowView,
-    mode: RowDisplayMode,
-    selected: bool,
+    row: &crate::tui::model::WatchlistTableRow,
+    y: u16,
+    row_index: usize,
+    selected_index: usize,
+    focused: bool,
+    cols: &WatchlistColumns,
 ) {
     let now = std::time::Instant::now();
-    let flash = app.price_flash_direction(&row.symbol, now);
-    let line = match mode {
-        RowDisplayMode::Narrow => MarketListRow {
-            selected,
-            focused: true,
-            symbol: &row.symbol,
-            last_price: None,
-            change_text: None,
-            flash_direction: None,
-        }
-        .line(theme),
-        _ => MarketListRow {
-            selected,
-            focused: true,
-            symbol: &row.symbol,
-            last_price: Some(&row.last),
-            change_text: Some(&row.change_rate),
-            flash_direction: flash,
-        }
-        .line(theme),
+    let line = MarketListRow {
+        selected: row_is_selected(focused, row_index, selected_index),
+        focused: true,
+        symbol: &row.symbol,
+        last_price: Some(&row.last),
+        change_text: Some(&row.change_rate),
+        flash_direction: app.price_flash_direction(&row.symbol, now),
+    }
+    .line(theme, cols);
+    // R3M-005 — Rolling 3m% cell appended after Change% when the column is
+    // visible; formatting/style come from the shared presentation helper.
+    let line = if cols.rolling_3m_width > 0 {
+        use crate::tui::presentation::rolling_3m::{format_rolling_3m, rolling_3m_style};
+        use crate::tui::presentation::spacing::FIELD_SEPARATOR;
+        let mut spans = line.spans;
+        spans.push(Span::raw(FIELD_SEPARATOR));
+        spans.push(Span::styled(
+            pad_field(
+                &format_rolling_3m(row.rolling_3m_pct),
+                cols.rolling_3m_width,
+            ),
+            rolling_3m_style(theme, row.rolling_3m_pct),
+        ));
+        ratatui::text::Line::from(spans)
+    } else {
+        line
     };
-    frame.render_widget(Paragraph::new(line), area);
+    frame.render_widget(
+        ratatui::widgets::Paragraph::new(line),
+        Rect {
+            x: area.x,
+            y,
+            width: area.width,
+            height: 1,
+        },
+    );
 }
 
-/// Render a themed label (helper)
-fn render_label_with_theme(
-    frame: &mut Frame<'_>,
-    theme: &TuiTheme,
-    area: Rect,
-    text: &str,
-    role: StatusRole,
-) {
-    let paragraph = Paragraph::new(Line::from(Span::styled(text, theme.status_style(role))));
-    frame.render_widget(paragraph, area);
-}
+// ──────────────────────────────────────────────
+// Chart area (Slot A | Slot B) with Candle + RS per slot
+// ──────────────────────────────────────────────
 
-/// Render the RS1m text legend (title + latest value) above the pixel chart.
-fn render_rs_header(frame: &mut Frame<'_>, theme: &TuiTheme, area: Rect, header: &RsChartHeader) {
-    if area.width < 3 || area.height == 0 {
+/// P199 — dedicated Candle/RS chart area beside the Watchlist column.
+pub(crate) fn render_chart_area(frame: &mut Frame<'_>, app: &App, area: Rect) {
+    if area.width < 6 || area.height < 2 {
         return;
     }
-    let lines = vec![
-        Line::from(Span::styled(
-            header.title.clone(),
-            theme.text_style(TextRole::Title),
-        )),
-        Line::from(Span::styled(
-            header.latest.clone(),
-            theme.text_style(TextRole::Primary),
-        )),
-    ];
-    frame.render_widget(Paragraph::new(lines), area);
+    let theme = app.theme();
+    let outer_block = ratatui::widgets::Block::default()
+        .borders(ratatui::widgets::Borders::ALL)
+        .border_style(theme.border_style(BorderRole::Normal));
+    let inner = outer_block.inner(area);
+    frame.render_widget(outer_block, area);
+    if inner.width < 4 || inner.height < 1 {
+        return;
+    }
+    let (left, right) = chart_column_rects(inner);
+    render_symbol_chart_slot(
+        frame,
+        app,
+        left,
+        crate::tui::chart_view::ChartSlot::A,
+        app.chart_view
+            .security(crate::tui::chart_view::ChartSlot::A)
+            .cloned(),
+    );
+    render_symbol_chart_slot(
+        frame,
+        app,
+        right,
+        crate::tui::chart_view::ChartSlot::B,
+        app.chart_view
+            .security(crate::tui::chart_view::ChartSlot::B)
+            .cloned(),
+    );
 }
 
-/// Save a deterministic RS pixel evidence frame when `MOO_L4_ARTIFACT_DIR` is
-/// set (production screenshots). Uses the shared rasterizer; no renderer change.
+/// Equal slot columns with a one-cell gutter when width permits.
+fn chart_column_rects(area: Rect) -> (Rect, Rect) {
+    let gutter: u16 = if area.width >= 12 { 1 } else { 0 };
+    let avail = area.width.saturating_sub(gutter);
+    let left_w = avail / 2 + avail % 2;
+    (
+        Rect {
+            x: area.x,
+            y: area.y,
+            width: left_w,
+            height: area.height,
+        },
+        Rect {
+            x: area.x + left_w + gutter,
+            y: area.y,
+            width: area.width.saturating_sub(left_w + gutter),
+            height: area.height,
+        },
+    )
+}
+
+fn render_symbol_chart_slot(
+    frame: &mut Frame<'_>,
+    app: &App,
+    slot_outer: Rect,
+    slot: crate::tui::chart_view::ChartSlot,
+    security: Option<moo::Security>,
+) {
+    if slot_outer.width < 4 || slot_outer.height < 2 {
+        return;
+    }
+    let theme = app.theme();
+    let active =
+        app.chart_view.is_active(slot) && app.main_panel_focus() == MainPanelFocus::ChartArea;
+    // CHDR-001 — canonical live quote for THIS slot's bound symbol: the same
+    // Watchlist row fields driven by SymbolViewUpdated. Unbound/missing quotes
+    // show the project placeholder.
+    // CHDR-003 — the underline decision comes from the SAME canonical
+    // `PriceFlashState` the Watchlist Price uses, resolved through the slot's
+    // own bound row (`row.symbol` display identity, same key the Watchlist
+    // row renderer uses). No chart-specific annotation state is created.
+    let quote: Option<(String, String, Option<PriceFlashDirection>)> =
+        security.as_ref().and_then(|sec| {
+            let rows = app.visible_rows();
+            rows.iter().find(|row| &row.security == sec).map(|row| {
+                let flash = app.price_flash_direction(&row.symbol, std::time::Instant::now());
+                (row.last.clone(), row.change_rate.clone(), flash)
+            })
+        });
+    let block = chart_slot_block(theme, slot, security.as_ref(), active, quote.as_ref());
+    let inner = block.inner(slot_outer);
+    frame.render_widget(block, slot_outer);
+    if inner.width < 3 || inner.height < 1 {
+        return;
+    }
+    match security {
+        Some(sec) => {
+            let (candle_rect, rs_rect) = chart_rects(inner);
+            let row = slot_row(slot);
+            render_candle_chart(frame, app, theme, candle_rect, &sec, row);
+            render_rs_chart(frame, app, theme, rs_rect, &sec, row);
+        }
+        None => render_empty_slot(frame, theme, inner),
+    }
+}
+
+fn chart_slot_block(
+    theme: &TuiTheme,
+    slot: crate::tui::chart_view::ChartSlot,
+    security: Option<&moo::Security>,
+    active: bool,
+    quote: Option<&(String, String, Option<PriceFlashDirection>)>,
+) -> ratatui::widgets::Block<'static> {
+    ratatui::widgets::Block::default()
+        .title(slot_title_text(slot, security, active, quote))
+        .borders(ratatui::widgets::Borders::ALL)
+        .border_style(theme.border_style(if active {
+            BorderRole::Focused
+        } else {
+            BorderRole::Normal
+        }))
+}
+
+pub(crate) fn slot_title_text(
+    slot: crate::tui::chart_view::ChartSlot,
+    security: Option<&moo::Security>,
+    active: bool,
+    quote: Option<&(String, String, Option<PriceFlashDirection>)>,
+) -> ratatui::text::Line<'static> {
+    let theme = crate::tui::theme::active_theme();
+    let marker = if active { "*" } else { " " };
+    let sym = security
+        .map(format_symbol)
+        .unwrap_or_else(|| "\u{2014}".to_string());
+    let label = format!("[{}{}] {}", slot.as_str(), marker, sym);
+    let style = if active {
+        theme.selection_style(crate::tui::theme::SelectionRole::AccentRow)
+    } else {
+        crate::tui::theme::active_theme().text_style(crate::tui::theme::TextRole::Primary)
+    };
+
+    let mut spans = vec![Span::styled(label, style)];
+    // CHDR-001 — append live price + daily Change% keyed to THIS slot's bound
+    // symbol. Style spans separately so Change% coloring never recolors the
+    // existing title/symbol span.
+    if let Some((price, change, flash)) = quote {
+        // CHDR-002 — Price shares the same market-direction semantic style as
+        // the daily Change% (canonical helper, no re-parsing, no hard-coded
+        // colors). Unavailable values fall back to the helper's neutral path.
+        let change_style = crate::tui::presentation::market_text::change_style(theme, change);
+        // CHDR-002 — an UNAVAILABLE price is never directionally colored even
+        // when Change% is present: it stays neutral.
+        let price_unavailable = price.trim().is_empty() || price == "-" || price == "--";
+        // CHDR-003 — compose onto the existing directional Price style:
+        // (1) reuse the exact Watchlist Price underline composition
+        //     (change%-driven base colour + canonical `PriceFlashState`
+        //     underline via the Watchlist's own `price_flash::style`
+        //     helper) and (2) always add BOLD for a valid Price. Change%
+        //     stays plain (never Bold/Underlined by this feature). An
+        //     unavailable Price is not emphasized (matches Watchlist).
+        let price_style = if price_unavailable {
+            theme.text_style(TextRole::Secondary)
+        } else {
+            crate::tui::presentation::price_flash::style(theme, change, *flash)
+                .add_modifier(Modifier::BOLD)
+        };
+        spans.push(Span::raw("  "));
+        spans.push(Span::styled(price.clone(), price_style));
+        spans.push(Span::raw(" "));
+        spans.push(Span::styled(change.clone(), change_style));
+    }
+    ratatui::text::Line::from(spans)
+}
+
+const fn slot_row(slot: crate::tui::chart_view::ChartSlot) -> usize {
+    match slot {
+        crate::tui::chart_view::ChartSlot::A => 0,
+        crate::tui::chart_view::ChartSlot::B => 1,
+    }
+}
+
+/// Candle (upper ~2/3) above RS (lower remainder) inside one slot.
+fn chart_rects(inner: Rect) -> (Rect, Rect) {
+    let candle_h = (inner.height * 2 / 3)
+        .max(1)
+        .min(inner.height.saturating_sub(1));
+    (
+        Rect {
+            x: inner.x,
+            y: inner.y,
+            width: inner.width,
+            height: candle_h,
+        },
+        Rect {
+            x: inner.x,
+            y: inner.y + candle_h,
+            width: inner.width,
+            height: inner.height - candle_h,
+        },
+    )
+}
+
 fn rs_evidence_save(model: &TimelineRenderModel, row: usize, symbol: &str) {
     let Ok(dir) = std::env::var("MOO_L4_ARTIFACT_DIR") else {
         return;
@@ -552,6 +501,151 @@ fn rs_evidence_save(model: &TimelineRenderModel, row: usize, symbol: &str) {
         tracing::warn!(target: "kitty_pixel", ?path, %error, "RS_PIXEL_EVIDENCE_SAVE_FAILED");
     } else {
         tracing::info!(target: "kitty_pixel", ?path, "RS_PIXEL_EVIDENCE_FRAME_SAVED");
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_candle_chart(
+    frame: &mut Frame<'_>,
+    app: &App,
+    theme: &TuiTheme,
+    rect: Rect,
+    security: &moo::Security,
+    row: usize,
+) {
+    if rect.width < 2 || rect.height < 2 {
+        return;
+    }
+    let candle_state = app.data_store.candles.get(security);
+    // R3M-002-era dispatch: Kitty pixel renderer when the backend exists,
+    // character fallback otherwise (backend availability only).
+    if let Some(renderer) = app.candle_pixel_renderer.borrow_mut().as_mut() {
+        tracing::debug!(
+            target = "kitty_pixel",
+            renderer = "candle_pixel",
+            row,
+            "P241_CHART_RENDER kind=candle mode=image"
+        );
+        renderer.render(
+            frame,
+            rect,
+            row,
+            candle_state,
+            &format_symbol(security),
+            theme,
+        );
+    } else {
+        tracing::debug!(
+            target = "kitty_pixel",
+            renderer = "candle_pixel",
+            row,
+            "P241_CHART_RENDER kind=candle mode=text_fallback"
+        );
+        render_candles(frame, theme, rect, candle_state);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_rs_chart(
+    frame: &mut Frame<'_>,
+    app: &App,
+    theme: &TuiTheme,
+    rect: Rect,
+    security: &moo::Security,
+    row: usize,
+) {
+    if rect.width < 3 || rect.height < 2 {
+        return;
+    }
+    let Ok(rs_sym) = Symbol::parse_qualified(format_symbol(security)) else {
+        render_empty_slot(frame, theme, rect);
+        return;
+    };
+    let header_rows = if rs_header_visible(rect.height) {
+        RS_HEADER_ROWS
+    } else {
+        0
+    };
+    let pixel_rect = Rect {
+        x: rect.x,
+        y: rect.y + header_rows,
+        width: rect.width,
+        height: rect.height.saturating_sub(header_rows),
+    };
+
+    let Some(panel_model) = build_rs_intraday_panel_model(app, &rs_sym) else {
+        render_empty_slot(frame, theme, rect);
+        return;
+    };
+
+    // RSTTL-001 — draw the RS title line (current RS value + benchmark
+    // identity) into the reserved header row. Derived from the same canonical
+    // series as the pixel model in the same render pass, so it refreshes on
+    // the existing revision/redraw lifecycle and can never pair a new slot
+    // symbol with an old series.
+    if header_rows > 0 {
+        if let Some(title_line) = rs_chart_title_line(theme, &panel_model.series) {
+            frame.render_widget(
+                Paragraph::new(title_line),
+                Rect {
+                    x: rect.x,
+                    y: rect.y,
+                    width: rect.width,
+                    height: RS_HEADER_ROWS,
+                },
+            );
+        }
+    }
+
+    let model = rs_intraday_render_model(
+        &panel_model.series,
+        ViewportSize {
+            width: pixel_rect.width,
+            height: pixel_rect.height,
+        },
+    );
+
+    // Evidence capture (semantics preserved from the pre-revert file).
+    if let Some(rev) = app.rs_runtime.snapshot_revision(&rs_sym) {
+        if app.rs_render_cache.borrow().evidence_needed(security, rev) {
+            rs_evidence_save(&model, row, &format_symbol(security));
+            app.rs_render_cache
+                .borrow_mut()
+                .mark_evidence_saved(security, rev);
+        }
+    }
+
+    app.rs_runtime
+        .health
+        .renderer_invocations_total
+        .set(app.rs_runtime.health.renderer_invocations_total.get() + 1);
+
+    if let Some(renderer) = app.rs_kitty_pixel_renderer.borrow_mut().as_mut() {
+        tracing::debug!(
+            target = "kitty_pixel",
+            renderer = "kitty_pixel",
+            row,
+            symbol = %format_symbol(security),
+            "P241_CHART_RENDER kind=rs mode=image"
+        );
+        renderer.render(
+            frame,
+            pixel_rect,
+            row,
+            &model,
+            &format_symbol(security),
+            "rs",
+            theme,
+        );
+    } else {
+        tracing::debug!(
+            target = "kitty_pixel",
+            renderer = "kitty_pixel",
+            row,
+            symbol = %format_symbol(security),
+            "P241_CHART_RENDER kind=rs mode=text_fallback"
+        );
+        render_timeline(frame, theme, pixel_rect, &model);
     }
 }
 

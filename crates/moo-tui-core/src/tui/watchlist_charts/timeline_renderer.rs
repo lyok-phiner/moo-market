@@ -6,7 +6,7 @@ use ratatui::{
 };
 
 use crate::tui::{
-    presentation::timeline::{RenderStatus, TimelineRenderModel},
+    presentation::timeline::{RenderStatus, TimelineRenderModel, TrendDirection},
     theme::{StatusRole, SurfaceRole, TuiTheme},
 };
 
@@ -61,9 +61,11 @@ fn render_segments(
     let buffer = frame.buffer_mut();
     let origin_x = area.x;
     let origin_y = area.y;
-    for segments in [&model.segments, &model.average_segments] {
+    // P226 — directional segment coloring (theme.positive / negative / neutral);
+    // the benchmark average stays a single reference style.
+    for (segments, is_main) in [(&model.segments, true), (&model.average_segments, false)] {
         for segment in segments.iter() {
-            for pair in segment.points.windows(2) {
+            for (i, pair) in segment.points.windows(2).enumerate() {
                 let a = screen_point(pair[0].x, pair[0].y, area);
                 let b = screen_point(pair[1].x, pair[1].y, area);
                 let dy = b.1 - a.1;
@@ -74,6 +76,21 @@ fn render_segments(
                 } else {
                     '╲'
                 };
+                let fg = if is_main {
+                    match segment
+                        .trend
+                        .get(i)
+                        .copied()
+                        .unwrap_or(TrendDirection::Flat)
+                    {
+                        TrendDirection::Up => theme.positive,
+                        TrendDirection::Down => theme.negative,
+                        TrendDirection::Flat => theme.breadth_neutral,
+                    }
+                } else {
+                    theme.secondary_text
+                };
+                let style = theme.surface_style(SurfaceRole::Panel).fg(fg);
                 let x0 = a.0.min(b.0).round() as u16;
                 let x1 = a.0.max(b.0).round() as u16;
                 for x in x0..=x1 {
@@ -87,7 +104,7 @@ fn render_segments(
                         if y < area.height {
                             if let Some(cell) = buffer.cell_mut((origin_x + x, origin_y + y)) {
                                 cell.set_symbol(glyph.encode_utf8(&mut [0; 4]));
-                                cell.set_style(theme.surface_style(SurfaceRole::Panel));
+                                cell.set_style(style);
                             }
                         }
                     }
@@ -135,6 +152,7 @@ mod tests {
                     RenderPoint { x: 0.0, y: 3.0 },
                     RenderPoint { x: 7.0, y: 0.0 },
                 ],
+                trend: Vec::new(),
             }],
             average_segments: Vec::new(),
             reference_line: Some(ReferenceLineSpec { value: 1.0 }),
@@ -227,15 +245,67 @@ mod tests {
                     RenderPoint { x: 0.0, y: 0.0 },
                     RenderPoint { x: 1.0, y: 0.0 },
                 ],
+                trend: Vec::new(),
             },
             RenderSegment {
                 points: vec![
                     RenderPoint { x: 6.0, y: 3.0 },
                     RenderPoint { x: 7.0, y: 3.0 },
                 ],
+                trend: Vec::new(),
             },
         ];
         let text = rendered_text(RenderStatus::None, value);
         assert!(!text.contains('╲') && !text.contains('╱'));
+    }
+
+    // P226 — the terminal-cell fallback colors each segment directionally:
+    // up = theme.positive, down = theme.negative, flat = breadth_neutral.
+    #[test]
+    fn segments_render_in_directional_cell_styles() {
+        use crate::tui::presentation::timeline::TrendDirection::{Down, Flat, Up};
+        let make = |pts: Vec<(f64, f64)>, trend: Vec<_>| RenderSegment {
+            points: pts.into_iter().map(|(x, y)| RenderPoint { x, y }).collect(),
+            trend,
+        };
+        let mut value = model(RenderStatus::None);
+        value.reference_line = None;
+        value.segments = vec![
+            make(vec![(0.0, 7.0), (4.0, 0.0)], vec![Up]),
+            make(vec![(5.0, 0.0), (9.0, 7.0)], vec![Down]),
+            make(vec![(10.0, 4.0), (15.0, 4.0)], vec![Flat]),
+        ];
+        let backend = TestBackend::new(16, 8);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let theme = crate::tui::theme::active_theme();
+        terminal
+            .draw(|frame| render_timeline(frame, theme, Rect::new(0, 0, 16, 8), &value))
+            .unwrap();
+        let mut saw_green = false;
+        let mut saw_red = false;
+        let mut saw_white = false;
+        for cell in terminal.backend().buffer().content().iter() {
+            if cell.symbol() == " " {
+                continue;
+            }
+            let Some(fg) = cell.style().fg else {
+                continue;
+            };
+            if fg == theme.positive {
+                saw_green = true;
+            }
+            if fg == theme.negative {
+                saw_red = true;
+            }
+            if fg == theme.breadth_neutral {
+                saw_white = true;
+            }
+        }
+        assert!(saw_green, "up segment cells use theme.positive");
+        assert!(saw_red, "down segment cells use theme.negative");
+        assert!(
+            saw_white,
+            "flat segment cells use theme.breadth_neutral (white)"
+        );
     }
 }

@@ -29,6 +29,52 @@ impl App {
         self.live_session_generation
     }
 
+    /// P194: is the daemon-owned static metadata current? `None` status (e.g.
+    /// during initial load) is treated as not stale. Source of truth is the
+    /// daemon `DaemonStatus.static_metadata_stale`, never a TUI heuristic.
+    pub fn static_metadata_stale(&self) -> bool {
+        self.daemon_status
+            .as_ref()
+            .is_some_and(|status| status.static_metadata_stale)
+    }
+
+    /// P195 — whether the daemon reports L2 persistence is currently not healthy
+    /// (`PersistFailed`). Orthogonal to `static_metadata_stale`.
+    ///
+    /// SBAR-003 review: retained — consumed by `app_stale_visibility_tests`
+    /// (persistence-state propagation proofs) alongside
+    /// `static_metadata_persistence_diag()` (diagnostics band).
+    pub fn static_metadata_persist_failed(&self) -> bool {
+        self.daemon_status
+            .as_ref()
+            .is_some_and(|s| !s.static_metadata_persistence.healthy)
+    }
+
+    /// P195 — compact persistence diagnostics for the diagnostics/status view.
+    /// Exposes runtime + persisted revision + health + safe error category.
+    pub fn static_metadata_persistence_diag(&self) -> String {
+        let Some(status) = self.daemon_status.as_ref() else {
+            return String::new();
+        };
+        let p = &status.static_metadata_persistence;
+        let persisted = p
+            .persisted_revision
+            .map_or_else(|| "unknown".to_string(), |r| r.to_string());
+        if p.healthy {
+            format!(
+                " | persist=Healthy runtime_rev={} persisted_rev={}",
+                p.runtime_revision, persisted
+            )
+        } else {
+            format!(
+                " | persist=PersistFailed runtime_rev={} persisted_rev={} last_error={}",
+                p.runtime_revision,
+                persisted,
+                p.failure_kind.as_deref().unwrap_or("unknown")
+            )
+        }
+    }
+
     pub fn rs_benchmark(&self) -> &str {
         self.rs_policy.default.as_str()
     }

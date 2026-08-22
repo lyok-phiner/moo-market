@@ -139,6 +139,9 @@ pub enum MainPanelFocus {
     Watchlist,
     Industry,
     EtfBenchmark,
+    /// P234 — chart area focus: the user can select Slot A/B and open the
+    /// symbol picker.
+    ChartArea,
     DetailPanel,
 }
 

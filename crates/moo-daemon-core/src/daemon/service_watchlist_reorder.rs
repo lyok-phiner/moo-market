@@ -5,28 +5,30 @@ use std::{
 };
 
 use moo::{
-    MooError, Security, WatchlistGroupTypeFilter, WatchlistModifyOp, WatchlistMoveDirection,
-    WatchlistReorderOutcome, WatchlistReorderResult,
+    MooError, Security, WatchlistModifyOp, WatchlistMoveDirection, WatchlistReorderOutcome,
+    WatchlistReorderResult,
 };
 
 use super::DaemonService;
+use crate::daemon::{
+    static_metadata::{
+        OpenDStaticMetadataRepository, StaticMetadataMutation, StaticMetadataSnapshot,
+    },
+    DaemonWatchlistClient,
+};
 
 static NEXT_TRANSACTION_ID: AtomicU64 = AtomicU64::new(1);
-const MAX_RECONCILE_READS: u32 = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum TxnState {
     Preflight,
     RemovingOriginal,
-    AddingTarget,
-    VerifyingTarget,
-    RollingBack,
-    VerifyingRollback,
     Succeeded,
     Failed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)]
 enum RemoteState {
     ExactOriginal,
     ExactTarget,
@@ -90,32 +92,87 @@ impl DaemonService {
         let started = Instant::now();
         let start_generation = self.client.connection_generation().await;
         log_state(transaction_id, TxnState::Preflight, start_generation, 0, 0);
-        let groups = self
-            .client
-            .get_user_security_groups_by_type(WatchlistGroupTypeFilter::All)
-            .await?;
-        let matching: Vec<_> = groups
-            .iter()
-            .filter(|group| group.name == group_name)
-            .collect();
-        if matching.len() != 1 || matching[0].group_type != moo::WatchlistGroupType::Custom {
-            return Err(MooError::UnexpectedResponse(
-                "watchlist reorder requires one unambiguous custom group".into(),
-            ));
-        }
-        let original = self.read_security_order(group_name).await?;
-        let old_index = original
-            .iter()
-            .position(|item| item == &security)
-            .ok_or_else(|| {
-                MooError::UnexpectedResponse("selected security is not in group".into())
-            })?;
-        let new_index = match direction {
-            WatchlistMoveDirection::Up => old_index.saturating_sub(1),
-            WatchlistMoveDirection::Down => (old_index + 1).min(original.len().saturating_sub(1)),
-        };
-        if old_index == new_index {
-            return Ok(result(
+
+        // Acquire the daemon-owned repository snapshot exactly once per operation
+        // and reuse it for the whole reorder preflight (no OpenD static READ).
+        let snapshot = self.static_metadata_snapshot().await?;
+
+        let plan = prepare_reorder(&snapshot, group_name, &security, direction)?;
+        let original = plan.original;
+        let old_index = plan.old_index;
+        let new_index = plan.new_index;
+        if let Some(target) = plan.target {
+            // Mutation WRITE (remove-all then add in target order). No post-write READ.
+            log_state(
+                transaction_id,
+                TxnState::RemovingOriginal,
+                start_generation,
+                0,
+                0,
+            );
+            match execute_reorder_writes(
+                &self.static_metadata,
+                &snapshot,
+                self.client.as_ref(),
+                group_name,
+                &original,
+                &target,
+            )
+            .await
+            {
+                Ok((confirmed_order, writes)) => {
+                    log_final(
+                        transaction_id,
+                        TxnState::Succeeded,
+                        WatchlistReorderOutcome::Succeeded,
+                        0,
+                        writes,
+                        started,
+                    );
+                    Ok(result(
+                        transaction_id,
+                        group_name,
+                        security,
+                        direction,
+                        old_index,
+                        new_index,
+                        WatchlistReorderOutcome::Succeeded,
+                        confirmed_order,
+                        self.client.connection_generation().await,
+                        0,
+                        writes,
+                        None,
+                    ))
+                }
+                Err(e) => {
+                    log_final(
+                        transaction_id,
+                        TxnState::Failed,
+                        WatchlistReorderOutcome::FailedUnavailable,
+                        0,
+                        self.transaction_write_count(&e),
+                        started,
+                    );
+                    // P194: a partial remote mutation failure marks the
+                    // repository `ReadyButRefreshRequired`. Push status so a
+                    // connected TUI shows the persistent stale indicator.
+                    if self.static_metadata.is_stale().await {
+                        self.broadcast_status().await;
+                    }
+                    Err(e)
+                }
+            }
+        } else {
+            // No movement required.
+            log_final(
+                transaction_id,
+                TxnState::Succeeded,
+                WatchlistReorderOutcome::Succeeded,
+                0,
+                0,
+                started,
+            );
+            Ok(result(
                 transaction_id,
                 group_name,
                 security,
@@ -125,244 +182,124 @@ impl DaemonService {
                 WatchlistReorderOutcome::Succeeded,
                 original,
                 start_generation,
-                1,
+                0,
                 0,
                 None,
-            ));
+            ))
         }
-        let mut target = original.clone();
-        target.swap(old_index, new_index);
-        let mut reads = 1;
-        let mut writes = 0;
-        log_state(
-            transaction_id,
-            TxnState::RemovingOriginal,
-            start_generation,
-            reads,
-            writes,
-        );
-        let remove_result = self
-            .client
-            .modify_user_security(group_name, WatchlistModifyOp::MoveOut, original.clone())
-            .await;
-        writes += 1;
-        if remove_result.is_ok() {
-            log_state(
-                transaction_id,
-                TxnState::AddingTarget,
-                start_generation,
-                reads,
-                writes,
-            );
-            let mut add_order = target.clone();
-            add_order.reverse();
-            let _ = self
-                .client
-                .modify_user_security(group_name, WatchlistModifyOp::Add, add_order)
-                .await;
-            writes += 1;
-        }
-        log_state(
-            transaction_id,
-            TxnState::VerifyingTarget,
-            self.client.connection_generation().await,
-            reads,
-            writes,
-        );
-        let observed = self.read_with_budget(group_name, &mut reads).await;
-        if let Some(order) = observed.as_ref() {
-            if classify(order, &original, &target) == RemoteState::ExactTarget {
-                let outcome = if start_generation == self.client.connection_generation().await
-                    && remove_result.is_ok()
-                {
-                    WatchlistReorderOutcome::Succeeded
-                } else {
-                    WatchlistReorderOutcome::SucceededAfterReconnectVerification
-                };
-                log_final(
-                    transaction_id,
-                    TxnState::Succeeded,
-                    outcome,
-                    reads,
-                    writes,
-                    started,
-                );
-                return Ok(result(
-                    transaction_id,
-                    group_name,
-                    security,
-                    direction,
-                    old_index,
-                    new_index,
-                    outcome,
-                    order.clone(),
-                    self.client.connection_generation().await,
-                    reads,
-                    writes,
-                    None,
-                ));
-            }
-            if classify(order, &original, &target) == RemoteState::ExactOriginal {
-                let outcome = WatchlistReorderOutcome::FailedUnchanged;
-                log_final(
-                    transaction_id,
-                    TxnState::Failed,
-                    outcome,
-                    reads,
-                    writes,
-                    started,
-                );
-                return Ok(result(
-                    transaction_id,
-                    group_name,
-                    security,
-                    direction,
-                    old_index,
-                    new_index,
-                    outcome,
-                    order.clone(),
-                    self.client.connection_generation().await,
-                    reads,
-                    writes,
-                    Some("write_uncertain".into()),
-                ));
-            }
-        }
-        self.rollback(
-            group_name,
-            observed.unwrap_or_default(),
-            &original,
-            &target,
-            transaction_id,
-            &mut reads,
-            &mut writes,
-            started,
-            security,
-            direction,
-            old_index,
-            new_index,
-        )
-        .await
     }
 
-    #[allow(clippy::too_many_arguments)]
-    async fn rollback(
-        &self,
-        group_name: &str,
-        observed: Vec<Security>,
-        original: &[Security],
-        target: &[Security],
-        transaction_id: u64,
-        reads: &mut u32,
-        writes: &mut u32,
-        started: Instant,
-        security: Security,
-        direction: WatchlistMoveDirection,
-        old_index: usize,
-        new_index: usize,
-    ) -> Result<WatchlistReorderResult, MooError> {
-        log_state(
-            transaction_id,
-            TxnState::RollingBack,
-            self.client.connection_generation().await,
-            *reads,
-            *writes,
-        );
-        if !observed.is_empty() {
-            let _ = self
-                .client
-                .modify_user_security(group_name, WatchlistModifyOp::MoveOut, observed)
-                .await;
-            *writes += 1;
-        }
-        let mut rollback = original.to_vec();
-        rollback.reverse();
-        let _ = self
-            .client
-            .modify_user_security(group_name, WatchlistModifyOp::Add, rollback)
-            .await;
-        *writes += 1;
-        log_state(
-            transaction_id,
-            TxnState::VerifyingRollback,
-            self.client.connection_generation().await,
-            *reads,
-            *writes,
-        );
-        let confirmed = self.read_with_budget(group_name, reads).await;
-        let (outcome, order, error) = match confirmed {
-            Some(order) if classify(&order, original, target) == RemoteState::ExactOriginal => (
-                WatchlistReorderOutcome::FailedRolledBack,
-                order,
-                Some("original_restored".into()),
-            ),
-            Some(order) if classify(&order, original, target) == RemoteState::ExactTarget => (
-                WatchlistReorderOutcome::SucceededAfterReconnectVerification,
-                order,
-                None,
-            ),
-            Some(order) => (
-                WatchlistReorderOutcome::FailedRemoteDiverged,
-                order,
-                Some("remote_diverged".into()),
-            ),
-            None => (
-                WatchlistReorderOutcome::FailedUnavailable,
-                Vec::new(),
-                Some("opend_unavailable".into()),
-            ),
-        };
-        log_final(
-            transaction_id,
-            if matches!(
-                outcome,
-                WatchlistReorderOutcome::SucceededAfterReconnectVerification
-            ) {
-                TxnState::Succeeded
-            } else {
-                TxnState::Failed
-            },
-            outcome,
-            *reads,
-            *writes,
-            started,
-        );
-        Ok(result(
-            transaction_id,
-            group_name,
-            security,
-            direction,
-            old_index,
-            new_index,
-            outcome,
-            order,
-            self.client.connection_generation().await,
-            *reads,
-            *writes,
-            error,
-        ))
-    }
-
-    async fn read_with_budget(&self, group_name: &str, reads: &mut u32) -> Option<Vec<Security>> {
-        while *reads < MAX_RECONCILE_READS {
-            *reads += 1;
-            if let Ok(order) = self.read_security_order(group_name).await {
-                return Some(order);
-            }
-        }
-        None
-    }
-    async fn read_security_order(&self, group_name: &str) -> Result<Vec<Security>, MooError> {
-        Ok(self
-            .client
-            .get_user_securities(group_name)
-            .await?
-            .into_iter()
-            .map(|item| item.security)
-            .collect())
+    fn transaction_write_count(&self, _err: &MooError) -> u32 {
+        1
     }
 }
 
+#[allow(dead_code)]
+#[derive(Debug, Clone)]
+struct ReorderPlan {
+    original: Vec<Security>,
+    old_index: usize,
+    new_index: usize,
+    target: Option<Vec<Security>>,
+}
+
+/// Pure, I/O-free reorder preflight over an already-acquired metadata snapshot.
+fn prepare_reorder(
+    snapshot: &crate::daemon::static_metadata::StaticMetadataSnapshot,
+    group_name: &str,
+    security: &Security,
+    direction: WatchlistMoveDirection,
+) -> Result<ReorderPlan, MooError> {
+    let matching: Vec<_> = snapshot
+        .groups
+        .iter()
+        .filter(|group| group.name == group_name)
+        .collect();
+    if matching.len() != 1 || matching[0].group_type != moo::WatchlistGroupType::Custom {
+        return Err(MooError::UnexpectedResponse(
+            "watchlist reorder requires one unambiguous custom group".into(),
+        ));
+    }
+    let original: Vec<Security> = snapshot
+        .members_by_group
+        .get(group_name)
+        .map(|r| {
+            r.securities
+                .iter()
+                .map(|item| item.security.clone())
+                .collect()
+        })
+        .unwrap_or_default();
+    let old_index = original
+        .iter()
+        .position(|item| item == security)
+        .ok_or_else(|| MooError::UnexpectedResponse("selected security is not in group".into()))?;
+    let new_index = match direction {
+        WatchlistMoveDirection::Up => old_index.saturating_sub(1),
+        WatchlistMoveDirection::Down => (old_index + 1).min(original.len().saturating_sub(1)),
+    };
+    let target = if old_index == new_index {
+        None
+    } else {
+        let mut target = original.clone();
+        target.swap(old_index, new_index);
+        Some(target)
+    };
+    Ok(ReorderPlan {
+        original,
+        old_index,
+        new_index,
+        target,
+    })
+}
+
+/// Performs the reorder mutation WRITEs (remove-all then add in target order).
+/// Returns the confirmed order and the number of writes issued. No reads.
+async fn execute_reorder_writes(
+    repo: &std::sync::Arc<OpenDStaticMetadataRepository>,
+    base: &StaticMetadataSnapshot,
+    client: &dyn DaemonWatchlistClient,
+    group_name: &str,
+    original: &[Security],
+    target: &[Security],
+) -> Result<(Vec<Security>, u32), MooError> {
+    // WRITE 1: remove-all original.
+    client
+        .modify_user_security(group_name, WatchlistModifyOp::MoveOut, original.to_vec())
+        .await?;
+    let mut add_order = target.to_vec();
+    add_order.reverse();
+    if let Err(e) = client
+        .modify_user_security(group_name, WatchlistModifyOp::Add, add_order)
+        .await
+    {
+        // Partial remote mutation: remove applied, add failed. Final remote
+        // state is not deterministically known. Mark metadata stale/refresh
+        // required; do not fabricate a target, do not auto-read.
+        let _ = repo.mark_metadata_stale().await;
+        return Err(MooError::Internal(format!(
+            "reorder partial remote failure: remove applied, add failed on {group_name} ({e}); metadata refresh required"
+        )));
+    }
+    // Both WRITEs succeeded: deterministically reconcile the accepted order.
+    let reconciled = repo
+        .apply_mutation(
+            base.revision,
+            StaticMetadataMutation::ReorderGroup {
+                group_name: group_name.to_string(),
+                order: target.to_vec(),
+            },
+        )
+        .await?;
+    let confirmed: Vec<Security> = reconciled
+        .members_by_group
+        .get(group_name)
+        .map(|r| r.securities.iter().map(|i| i.security.clone()).collect())
+        .unwrap_or_else(|| target.to_vec());
+    Ok((confirmed, 2))
+}
+
+#[allow(dead_code)]
 fn classify(actual: &[Security], original: &[Security], target: &[Security]) -> RemoteState {
     if exact(actual, original) {
         return RemoteState::ExactOriginal;
@@ -387,6 +324,7 @@ fn classify(actual: &[Security], original: &[Security], target: &[Security]) -> 
         RemoteState::UnexpectedMembership
     }
 }
+#[allow(dead_code)]
 fn exact(left: &[Security], right: &[Security]) -> bool {
     left == right && left.iter().collect::<HashSet<_>>().len() == left.len()
 }

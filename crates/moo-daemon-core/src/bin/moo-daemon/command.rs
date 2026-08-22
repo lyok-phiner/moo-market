@@ -31,6 +31,53 @@ use super::{
 
 /// Build the daemon tokio runtime and run the shared production runtime.
 /// Lifecycle commands never enter a runtime; only the daemon itself does.
+pub fn run_static_verification() -> Result<(), MooError> {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| MooError::Internal(e.to_string()))?;
+    runtime.block_on(async {
+        let startup = DaemonStartup::resolve()?;
+        let client = moo::MooClient::connect(startup.opend_config.clone()).await?;
+        let _init = client.init_connect().await?;
+        let repository =
+            moo_daemon_core::daemon::static_metadata::OpenDStaticMetadataRepository::new(
+                std::sync::Arc::new(client),
+                std::env::var("MOO_STATIC_CACHE_PATH")
+                    .map(std::path::PathBuf::from)
+                    .unwrap_or_else(|_| {
+                        moo_daemon_core::daemon::service::StaticMetadataRepositoryConfig::from_persistence_path(
+                            &startup.runtime_config.subscription_state_path,
+                        ).cache_path
+                    }),
+                moo_daemon_core::daemon::service::StaticMetadataRepositoryConfig::from_persistence_path(
+                    &startup.runtime_config.subscription_state_path,
+                ).scope,
+            );
+        println!("STATIC_VERIFY_BEGIN");
+        println!("STATIC_VERIFY_SCOPE=default");
+        println!("STATIC_VERIFY_CACHE_PATH={}", repository.path().display());
+        match repository.get_snapshot().await {
+            Ok(snapshot) => {
+                println!("STATIC_VERIFY_SOURCE={:?}", snapshot.source);
+                println!("STATIC_VERIFY_REVISION={}", snapshot.revision);
+                println!("STATIC_VERIFY_GROUP_COUNT={}", snapshot.groups.len());
+                println!(
+                    "STATIC_VERIFY_UNIQUE_MEMBERSHIP_GROUPS={}",
+                    snapshot.members_by_group.len()
+                );
+                println!("STATIC_VERIFY_RESULT=PASS");
+            }
+            Err(error) => {
+                println!("STATIC_VERIFY_RESULT=FAIL");
+                return Err(error);
+            }
+        }
+        println!("STATIC_VERIFY_END");
+        Ok(())
+    })
+}
+
 pub fn run_daemon() -> Result<(), MooError> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -45,6 +92,7 @@ pub fn run_daemon() -> Result<(), MooError> {
 }
 
 pub enum Dispatch {
+    VerifyStaticCache,
     /// Run the daemon foreground (bare invocation, `run`, `start --foreground`).
     Daemon,
     /// A lifecycle command already completed with this exit code.
@@ -116,6 +164,7 @@ pub fn parse(args: &[String]) -> Result<Dispatch, MooError> {
         std::env::set_var("MOO_DAEMON_LOG_PATH", path);
     }
     match cli.command.as_str() {
+        "verify-static-cache" => Ok(Dispatch::VerifyStaticCache),
         "" | "run" => Ok(Dispatch::Daemon),
         "start" if cli.foreground => Ok(Dispatch::Daemon),
         "start" => Ok(Dispatch::Completed(cmd_start(cli.socket))),

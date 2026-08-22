@@ -13,28 +13,6 @@ impl App {
             .and_then(|model| model.details.get(self.selected()))
             .map(|detail| detail.security.clone());
         let symbols = snapshot.ordered_symbols.clone();
-        let chart_symbols = symbols.iter().take(4).cloned().collect::<Vec<_>>();
-        let chart_diff = self.candle_universe.transition(chart_symbols);
-        // Candle feeds are owned by the persistent live-session connection.
-        // Do not open a short-lived EnsureSymbolFeeds connection here: its
-        // session owner is released on disconnect, which immediately drops
-        // the Min3 lease and can race the quote/RS session handshake.
-        let candle_resources_added = !chart_diff.added.is_empty();
-        tracing::info!(
-            target = "live.runtime",
-            stage = "candle_plan_changed",
-            added = chart_diff.added.len(),
-            removed = chart_diff.removed.len(),
-            "live.runtime.resource_plan"
-        );
-        tracing::info!(
-            target = "candle_lifecycle",
-            generation = self.candle_universe.generation,
-            added = ?chart_diff.added.iter().map(moo::api::helpers::format_symbol).collect::<Vec<_>>(),
-            removed = ?chart_diff.removed.iter().map(moo::api::helpers::format_symbol).collect::<Vec<_>>(),
-            order_changed = chart_diff.order_changed,
-            "CANDLE_TOP4_UNIVERSE_TRANSITION"
-        );
         self.active_custom_group_members = symbols.iter().cloned().collect();
         tracing::info!(
             target: "watchlist_source_trace",
@@ -120,8 +98,28 @@ impl App {
         } else {
             self.clamp_selection_to_rows();
         }
-        // Restart only when membership actually introduced or removed symbols.
-        if new_quote_missing_count > 0 || removed_count > 0 || candle_resources_added {
+        // P237 — single authoritative candle-universe reconciliation covering
+        // the entire current watchlist plus any chart-bound extras. Runs after
+        // rows and membership markers are rebuilt so that a live-session
+        // restart inside the reconcile observes the final model.
+        let candle_outcome = self.reconcile_candle_universe();
+        tracing::info!(
+            target = "candle.lifecycle",
+            stage = "CANDLE_RECONCILE",
+            desired_symbols = candle_outcome.diff.added.len() + candle_outcome.diff.retained.len(),
+            added = candle_outcome.diff.added.len(),
+            removed = candle_outcome.diff.removed.len(),
+            "CANDLE_RECONCILE"
+        );
+        // Restart only when membership actually introduced or removed symbols,
+        // or when candles were added and the reconcile did not already restart.
+        if new_quote_missing_count > 0
+            || removed_count > 0
+            || (!candle_outcome.restarted
+                && !candle_outcome.diff.added.is_empty()
+                && self.initial_load_started
+                && self.live_updates.is_some())
+        {
             // Quote/membership changes still use the existing full-session
             // restart path. Candle-only additions are reconciled directly
             // above, without restarting an active live session.
@@ -143,6 +141,7 @@ fn pending_row(symbol: &moo::Security) -> WatchlistTableRow {
         min60: "-".into(),
         errors: "waiting".into(),
         live_state: LiveRowState::Pending,
+        rolling_3m_pct: None,
     }
 }
 fn pending_detail(symbol: &moo::Security) -> SelectedSymbolDetail {

@@ -45,6 +45,8 @@ fn spawn_fake_ipc_server(socket_path: &str, ready: Arc<AtomicBool>) -> thread::J
                     },
                     last_refresh: moo_daemon_models::RefreshStatus::NotRun,
                     rate_limit_status: vec![],
+                    static_metadata_stale: false,
+                    static_metadata_persistence: Default::default(),
                 },
             });
             let bytes = codec.encode(&resp).unwrap();

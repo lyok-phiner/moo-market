@@ -1113,6 +1113,8 @@ fn ipc_status_request_response_serializes() {
             },
             last_refresh: moo_daemon_core::daemon::service::RefreshStatus::NotRun,
             rate_limit_status: vec![],
+            static_metadata_stale: false,
+            static_metadata_persistence: Default::default(),
         },
     });
     let decoded = codec.decode(&codec.encode(&response).unwrap()).unwrap();

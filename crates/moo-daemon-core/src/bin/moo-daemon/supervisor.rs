@@ -60,6 +60,18 @@ pub(super) async fn run_opend_supervisor(
         };
         if let Some((client, init)) = connected {
             generation = generation.saturating_add(1);
+            // R3M-006: invalidate Rolling 3-Minute history BEFORE the new
+            // generation's client is installed, so no new-generation Basic
+            // Quote can ever be processed against pre-gap history. Exactly
+            // once per distinct generation (tracked daemon-side).
+            let rolling_invalidated = service
+                .invalidate_rolling_3m_for_generation(generation)
+                .await;
+            tracing::info!(
+                generation,
+                rolling_invalidated,
+                "R3M rolling continuity policy applied"
+            );
             supervised.install(generation, client).await;
             service
                 .set_opend_status(OpenDConnectionStatus {

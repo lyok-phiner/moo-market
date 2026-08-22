@@ -91,18 +91,25 @@ pub fn candle_to_canonical_candle_for_period(
         return Err(HydrationReject::CrossSession);
     }
     let spec = TimelineSessionSpec::for_date(candle_date);
-    // Moomoo K-line labels are closing-minute timestamps: the first RTH
-    // candle is labelled 09:31 and represents the 09:30 start-minute slot.
-    // Normalize the vendor label to the product's start-minute grid before
-    // applying the shared session mapper.
+    // Moomoo intraday K-line labels are closing-minute timestamps: the first
+    // RTH K_1M candle is labelled 09:31 and represents the 09:30 start-minute
+    // slot; a K_3M candle is labelled by the close of its 3-minute interval
+    // (first 09:33, last 16:00). Normalize the vendor closing label to the
+    // product's interval-START grid before applying the shared session mapper.
+    //
+    // The shift amount is the single source of truth in
+    // timeline_normalization::{MIN1,MIN3}_CLOSING_LABEL_SHIFT_MINUTES and is the
+    // same policy the daemon's filter/current-slot math uses.
     let normalized_timestamp = if candle_time >= chrono::NaiveTime::from_hms_opt(9, 31, 0).unwrap()
         && candle_time <= chrono::NaiveTime::from_hms_opt(16, 0, 0).unwrap()
     {
-        let minutes = match period {
-            crate::KlinePeriod::Min3 => 0,
-            _ => 1,
+        let shift_minutes = match period {
+            crate::KlinePeriod::Min3 => {
+                crate::timeline_normalization::MIN3_CLOSING_LABEL_SHIFT_MINUTES
+            }
+            _ => crate::timeline_normalization::MIN1_CLOSING_LABEL_SHIFT_MINUTES,
         };
-        candle_ts - chrono::Duration::minutes(minutes)
+        candle_ts - chrono::Duration::minutes(shift_minutes as i64)
     } else {
         candle_ts
     };

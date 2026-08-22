@@ -29,7 +29,11 @@ pub(crate) struct RsRenderCacheEntry {
 
 #[derive(Debug, Default)]
 pub(crate) struct RsRenderCache {
-    entries: HashMap<Security, RsRenderCacheEntry>,
+    /// Keyed by (Security, viewport) so each visible slot owns an independent
+    /// entry — P201: the same symbol rendered at two different slot sizes must
+    /// not overwrite itself (no cache thrash) and different symbols are keyed
+    /// separately.
+    entries: HashMap<(Security, (u16, u16)), RsRenderCacheEntry>,
 }
 
 impl RsRenderCache {
@@ -47,7 +51,7 @@ impl RsRenderCache {
         viewport: (u16, u16),
     ) -> Option<&RsRenderCacheEntry> {
         self.entries
-            .get(symbol)
+            .get(&(symbol.clone(), viewport))
             .filter(|entry| entry.revision == revision && entry.viewport == viewport)
     }
 
@@ -61,7 +65,7 @@ impl RsRenderCache {
         header: Option<RsChartHeader>,
     ) {
         self.entries.insert(
-            symbol,
+            (symbol, viewport),
             RsRenderCacheEntry {
                 revision,
                 viewport,
@@ -75,19 +79,24 @@ impl RsRenderCache {
     /// Whether the evidence frame still needs rasterizing for this revision.
     pub fn evidence_needed(&self, symbol: &Security, revision: u64) -> bool {
         self.entries
-            .get(symbol)
-            .is_none_or(|entry| entry.evidence_revision != revision)
+            .iter()
+            .filter(|((sym, _), _)| sym == symbol)
+            .any(|(_, entry)| entry.evidence_revision != revision)
     }
 
     /// Record that the evidence frame was saved for this revision.
     pub fn mark_evidence_saved(&mut self, symbol: &Security, revision: u64) {
-        if let Some(entry) = self.entries.get_mut(symbol) {
+        for (_, entry) in self
+            .entries
+            .iter_mut()
+            .filter(|((sym, _), _)| sym == symbol)
+        {
             entry.evidence_revision = revision;
         }
     }
 
     pub fn clear_symbol(&mut self, symbol: &Security) {
-        self.entries.remove(symbol);
+        self.entries.retain(|(sym, _), _| sym != symbol);
     }
 
     pub fn clear(&mut self) {

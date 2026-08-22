@@ -46,6 +46,8 @@ fn status() -> moo::DaemonStatus {
         diagnostics: moo_daemon_core::daemon::DaemonDiagnosticsStatus::default(),
         last_refresh: moo::RefreshStatus::NotRun,
         rate_limit_status: vec![],
+        static_metadata_stale: false,
+        static_metadata_persistence: Default::default(),
     }
 }
 
@@ -132,6 +134,7 @@ fn qt(code: &str, price: &str, update_time: &str) -> SymbolView {
         },
         freshness: None,
         warnings: vec![],
+        rolling_3m_pct: None,
     }
 }
 

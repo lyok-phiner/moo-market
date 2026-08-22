@@ -17,6 +17,30 @@ impl App {
     pub(super) fn rows_len(&self) -> usize {
         self.visible_rows_len()
     }
+    /// P199 — the security of the currently selected Watchlist row, if any.
+    /// This drives the dedicated Candle/RS chart area (charts are no longer
+    /// bound to individual rows).
+    pub fn selected_row_security(&self) -> Option<moo::Security> {
+        self.visible_rows()
+            .get(self.selected())
+            .map(|row| row.security.clone())
+    }
+    /// P200 — (re)initialize/reconcile dual chart-slot bindings from the current
+    /// authoritative Watchlist order. On first load (or after a reset) the slots
+    /// are initialized deterministically; on later refresh, existing valid
+    /// bindings are preserved and only invalid slots are re-resolved.
+    pub(super) fn reconcile_chart_bindings(&mut self) {
+        let rows: Vec<moo::Security> = self
+            .visible_rows()
+            .iter()
+            .map(|row| row.security.clone())
+            .collect();
+        if self.chart_view.is_empty() {
+            self.chart_view.init_from_rows(&rows, self.selected());
+        } else {
+            self.chart_view.reconcile(&rows);
+        }
+    }
     pub fn detail_total_rows(&self) -> Option<usize> {
         let detail = self.current_detail()?;
         let fields: usize = 17;

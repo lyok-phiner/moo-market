@@ -1,8 +1,9 @@
 //! Pure geometry contract for the top-4 watchlist chart panel.
 //!
 //! Splits an inner area (watchlist body, excluding borders/titles) into 4 equal
-//! symbol rows. Each row is further split into Info / RS Chart / Intraday Chart
-//! columns at a strict 50/50 division of the post-info width.
+//! symbol rows. Each row is further split into Info / Intraday Chart / RS Chart
+//! columns at a strict 50/50 division of the post-info width (P197: RS and
+//! Candle/K-line swapped so Candle sits beside Info and RS is rightmost).
 //!
 //! # Single Chart Infrastructure
 //!
@@ -126,19 +127,24 @@ fn split_rows(inner_area: Rect) -> [Rect; 4] {
     rows
 }
 
-/// Compute the Info / RS / Intraday column rects within a single row.
+/// Compute the Info / Intraday / RS column rects within a single row.
 ///
 /// Width allocation:
 /// - Info column: clamped to `[INFO_COLUMN_MIN_WIDTH, INFO_COLUMN_MAX_WIDTH]`
-/// - Remaining width after Info + 2 separators: split 50/50 between RS and Intraday
-/// - Odd remainder (1 column) is assigned to the Intraday side
+/// - Remaining combined chart width after Info + 2 separators is split
+///   2:1 between the Intraday (Candle) chart and the RS chart (P198), with
+///   Candle placed beside Info and RS rightmost (P197); the odd remainder
+///   (if any) is folded into the Candle side.
 fn split_row_columns(row: Rect, info_width: u16) -> RowRects {
     let info_w = info_width.clamp(INFO_COLUMN_MIN_WIDTH, INFO_COLUMN_MAX_WIDTH);
-    let sep_total = SEPARATOR_WIDTH * 2; // one between Info/RS, one between RS/Intraday
+    let sep_total = SEPARATOR_WIDTH * 2; // one between Info/Intraday, one between Intraday/RS
 
     let chart_total = row.width.saturating_sub(info_w + sep_total);
-    let rs_w = chart_total / 2;
-    let intraday_w = chart_total - rs_w; // odd remainder goes to intraday
+    // P198: 2:1 Candle:RS over the combined chart content width. Deterministic
+    // integer split: candle takes floor(2*W/3), RS takes the remainder, so
+    // candle_width + rs_width == chart_total (no lost cells).
+    let candle_w = ((chart_total as u32 * 2) / 3) as u16;
+    let rs_w = chart_total - candle_w;
 
     let mut x = row.x;
 
@@ -151,20 +157,20 @@ fn split_row_columns(row: Rect, info_width: u16) -> RowRects {
     };
     x += info.width + SEPARATOR_WIDTH;
 
-    // RS chart column
+    // Intraday chart column (Candle, ~2/3) beside Info
+    let intraday_chart = Rect {
+        x,
+        y: row.y,
+        width: candle_w,
+        height: row.height,
+    };
+    x += intraday_chart.width + SEPARATOR_WIDTH;
+
+    // RS chart column (~1/3) rightmost
     let rs_chart = Rect {
         x,
         y: row.y,
         width: rs_w,
-        height: row.height,
-    };
-    x += rs_chart.width + SEPARATOR_WIDTH;
-
-    // Intraday chart column
-    let intraday_chart = Rect {
-        x,
-        y: row.y,
-        width: intraday_w,
         height: row.height,
     };
 
@@ -297,43 +303,154 @@ mod tests {
     }
 
     #[test]
-    fn column_split_50_50() {
+    fn column_split_two_to_one() {
         let row = Rect::new(0, 0, 100, 5);
         let cols = split_row_columns(row, 24); // info=24
+                                               // chart_total = 100 - 24 - 2 = 74 → candle = floor(2*74/3)=49, rs = 25
         assert_eq!(cols.info.width, 24);
-        // chart_total = 100 - 24 - 2 = 74
-        // rs = 37, intraday = 37
-        assert!(
-            cols.rs_chart.width == cols.intraday_chart.width
-                || cols.rs_chart.width + 1 == cols.intraday_chart.width
-        );
-        assert_eq!(cols.rs_chart.width + cols.intraday_chart.width, 74);
+        assert_eq!(cols.intraday_chart.width, 49);
+        assert_eq!(cols.rs_chart.width, 25);
+        assert_eq!(cols.intraday_chart.width + cols.rs_chart.width, 74);
     }
 
     #[test]
-    fn odd_remainder_goes_to_intraday() {
+    fn odd_remainder_keeps_candle_2to1_conserved() {
         let row = Rect::new(0, 0, 101, 5);
         let cols = split_row_columns(row, 24); // info=24
-                                               // chart_total = 101 - 24 - 2 = 75
-                                               // rs = 37, intraday = 38
-        assert_eq!(cols.rs_chart.width, 37);
-        assert_eq!(cols.intraday_chart.width, 38);
+                                               // chart_total = 101 - 24 - 2 = 75 → candle=50, rs=25
+        assert_eq!(cols.intraday_chart.width, 50);
+        assert_eq!(cols.rs_chart.width, 25);
+        assert_eq!(cols.intraday_chart.width + cols.rs_chart.width, 75);
     }
 
     #[test]
     fn columns_are_disjoint() {
         let row = Rect::new(5, 3, 100, 5);
         let cols = split_row_columns(row, 24);
-        assert!(cols.info.x < cols.rs_chart.x);
-        assert!(cols.rs_chart.x < cols.intraday_chart.x);
+        // P197: Candle/K-line (intraday) sits beside Info; RS is rightmost.
+        assert!(cols.info.x < cols.intraday_chart.x);
+        assert!(cols.intraday_chart.x < cols.rs_chart.x);
         assert_eq!(
             cols.info.x + cols.info.width + SEPARATOR_WIDTH,
-            cols.rs_chart.x
-        );
-        assert_eq!(
-            cols.rs_chart.x + cols.rs_chart.width + SEPARATOR_WIDTH,
             cols.intraday_chart.x
         );
+        assert_eq!(
+            cols.intraday_chart.x + cols.intraday_chart.width + SEPARATOR_WIDTH,
+            cols.rs_chart.x
+        );
+    }
+
+    // P197 L1/L2 — RS occupies Candle's former (rightmost) visual slot and
+    // Candle occupies RS's former (beside-Info) slot.
+    #[test]
+    fn swapped_columns_place_rs_right_and_intraday_left() {
+        let row = Rect::new(0, 0, 100, 5);
+        let cols = split_row_columns(row, 24);
+        assert!(
+            cols.rs_chart.x > cols.intraday_chart.x,
+            "RS right of Candle"
+        );
+        assert!(cols.intraday_chart.x > cols.info.x, "Candle beside Info");
+        // Both remain disjoint and non-overlapping.
+        assert!(
+            cols.rs_chart.x >= cols.intraday_chart.x + cols.intraday_chart.width,
+            "no overlap between RS and Candle"
+        );
+    }
+
+    // P198 W1 — normal width: Candle ≈ 2 × RS (only integer rounding difference).
+    #[test]
+    fn w1_candle_about_twice_rs() {
+        for width in [65u16, 90, 100, 120, 160] {
+            let row = Rect::new(0, 0, width, 5);
+            let cols = split_row_columns(row, 24);
+            let candle = cols.intraday_chart.width as f64;
+            let rs = cols.rs_chart.width as f64;
+            if candle + rs == 0.0 {
+                continue;
+            }
+            let ratio = candle / rs;
+            assert!(
+                (ratio - 2.0).abs() < 0.11,
+                "width {width}: candle/rs ratio {ratio}"
+            );
+        }
+    }
+
+    // P198 W2 — width conservation: candle + rs == combined chart content width.
+    #[test]
+    fn w2_width_conserved() {
+        for width in [64u16, 65, 66, 89, 90, 101, 120] {
+            let row = Rect::new(0, 0, width, 5);
+            let cols = split_row_columns(row, 24);
+            let chart_total = width.saturating_sub(cols.info.width + SEPARATOR_WIDTH * 2);
+            assert_eq!(
+                cols.intraday_chart.width + cols.rs_chart.width,
+                chart_total,
+                "width {width}"
+            );
+        }
+    }
+
+    // P198 W3 — visual order Info.x < Candle.x < RS.x when there is chart space.
+    #[test]
+    fn w3_visual_order() {
+        let row = Rect::new(0, 0, 120, 5);
+        let cols = split_row_columns(row, 24);
+        assert!(cols.info.x < cols.intraday_chart.x);
+        assert!(cols.intraday_chart.x < cols.rs_chart.x);
+        assert!(cols.intraday_chart.width > 0 && cols.rs_chart.width > 0);
+    }
+
+    // P198 W4 — intraday_chart is Candle, rs_chart is RS (mapping unchanged).
+    #[test]
+    fn w4_mapping_unchanged() {
+        let row = Rect::new(0, 0, 120, 5);
+        let cols = split_row_columns(row, 24);
+        assert_ne!(cols.intraday_chart, cols.rs_chart);
+        assert!(cols.intraday_chart.width >= cols.rs_chart.width);
+    }
+
+    // P198 W5 — odd widths (not divisible by 3): deterministic rounding, no
+    // overlap, no lost cell.
+    #[test]
+    fn w5_odd_widths() {
+        for width in [65u16, 67, 71, 73, 101] {
+            let row = Rect::new(0, 0, width, 5);
+            let cols = split_row_columns(row, 24);
+            let chart_total = width.saturating_sub(cols.info.width + SEPARATOR_WIDTH * 2);
+            assert_eq!(cols.intraday_chart.width + cols.rs_chart.width, chart_total);
+            assert_eq!(
+                cols.rs_chart.x,
+                cols.intraday_chart.x + cols.intraday_chart.width + SEPARATOR_WIDTH
+            );
+        }
+    }
+
+    // P198 W6 — responsive boundaries: no panic, valid rects, no overlap.
+    #[test]
+    fn w6_responsive_boundaries() {
+        for width in [0u16, 1, 30, 64, 65, 89, 90] {
+            let row = Rect::new(0, 0, width, 5);
+            let cols = split_row_columns(row, 22);
+            // Ordering holds even when a chart collapses to zero width.
+            assert!(cols.info.x <= cols.intraday_chart.x);
+            assert!(cols.intraday_chart.x <= cols.rs_chart.x);
+            // Combined visible chart content never exceeds the row.
+            assert!(cols.info.width + cols.intraday_chart.width + cols.rs_chart.width <= row.width);
+            // When both charts render, they are disjoint (no overlap).
+            if cols.intraday_chart.width > 0 && cols.rs_chart.width > 0 {
+                assert_eq!(
+                    cols.rs_chart.x,
+                    cols.intraday_chart.x + cols.intraday_chart.width + SEPARATOR_WIDTH
+                );
+            }
+        }
+        // Zero / single-column panels still do not panic.
+        let area = Rect::new(0, 0, 0, 0);
+        let _ = compute_chart_panel_layout(area, 24);
+        let area2 = Rect::new(0, 0, 1, 4);
+        let _ = compute_chart_panel_layout(area2, 22);
     }
 
     #[test]
@@ -382,12 +499,16 @@ mod tests {
         let layout = compute_chart_panel_layout(area, 24);
         for row in &layout.rows {
             assert_eq!(row.info.width, 24);
-            assert_eq!(row.rs_chart.width, row.intraday_chart.width);
+            // P198: Candle ≈ 2/3, RS ≈ 1/3 of the combined chart width.
+            assert_eq!(
+                row.intraday_chart.width,
+                ((row.intraday_chart.width + row.rs_chart.width) as u32 * 2 / 3) as u16
+            );
             assert_eq!(
                 row.info.width
                     + SEPARATOR_WIDTH * 2
-                    + row.rs_chart.width
-                    + row.intraday_chart.width,
+                    + row.intraday_chart.width
+                    + row.rs_chart.width,
                 area.width
             );
         }

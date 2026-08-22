@@ -335,7 +335,7 @@ impl FanoutState for Inner {
             if std::env::var("MOO_TRACE_CANDLES")
                 .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
             {
-                tracing::info!(target = "candle.runtime", stage = "updatekl_route", symbol = %moo::api::helpers::format_symbol(&result.security), period = ?result.period, accepted = true, time_key = ?result.candles.first().map(|c| c.time.as_str()), revision = self.candle_revision, "candle.runtime.updatekl_route");
+                tracing::info!(target = "candle.runtime", stage = "CANDLE_PIPELINE", step = "updatekl_routed", symbol = %moo::api::helpers::format_symbol(&result.security), period = ?result.period, accepted = true, count = result.candles.len(), last_time = ?result.candles.last().map(|c| c.time.as_str()), revision = self.candle_revision, "CANDLE_PIPELINE");
             }
             for candle in &result.candles {
                 if let Some(normalized) = crate::daemon::kline_cache::normalize_candle(
@@ -445,6 +445,29 @@ impl FanoutState for Inner {
             "BasicQuote push received"
         );
         self.snapshots.update(quote.clone());
+        // R3M-002/R3M-003: update the symbol-centric Rolling 3-Minute state
+        // from the MOOMOO market timestamp before any view construction, and
+        // publish the value for this same quote. Quotes with unusable
+        // timestamps keep the store's existing current value so a single bad
+        // timestamp cannot erase valid derived state.
+        let mut rolling_snapshot = self.rolling_3m.current(&security);
+        if let Some(timestamp_ms) = quote
+            .update_timestamp
+            .and_then(crate::daemon::view::basic_quote_market_timestamp_ms)
+        {
+            let rolling = self
+                .rolling_3m
+                .update(&security, timestamp_ms, quote.cur_price);
+            rolling_snapshot = rolling.snapshot;
+            if rolling.disposition != moo_domain::Rolling3mUpdateDisposition::Accepted {
+                tracing::debug!(
+                    symbol = %moo::api::helpers::format_symbol(&security),
+                    disposition = ?rolling.disposition,
+                    "R3M rolling update not accepted"
+                );
+            }
+        }
+        let rolling_3m_pct = crate::daemon::rolling_3m::valid_pct(rolling_snapshot);
         self.market_data.mirror_quote(&quote);
         tracing::debug!(
             symbol = %moo::api::helpers::format_symbol(&security),
@@ -463,6 +486,7 @@ impl FanoutState for Inner {
                 self.order_books.contains_key(&security),
                 self.ticker_cache.contains_key(&security),
                 self.timeline_repository.has_ready_for_symbol(&security),
+                rolling_3m_pct,
                 |feed| self.feed_leases.has_active_lease(&security, feed),
             );
             let receiver_count = self.event_broadcast.send(IpcEvent::SymbolViewUpdated(view));

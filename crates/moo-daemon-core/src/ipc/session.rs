@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{collections::HashSet, sync::Arc};
 
 use tokio::{
@@ -40,8 +41,16 @@ where
         .await
         .map_err(|err| moo::MooError::Internal(err.to_string()))?;
     let subscriber_id = lease.subscriber_id;
+    let generation = NEXT_GENERATION.fetch_add(1, Ordering::SeqCst);
+    let active_after_start = ACTIVE_SESSIONS.fetch_add(1, Ordering::SeqCst) + 1;
     tracing::info!(?subscriber_id, "IPC client connected");
-    tracing::info!(target: "tui_attach_trace", subscriber_id = ?subscriber_id, "DAEMON_TIMELINE_LEASE_ACQUIRED");
+    tracing::info!(
+        target: "tui_attach_trace",
+        subscriber_id = ?subscriber_id,
+        generation,
+        active_sessions = active_after_start,
+        "TUI_SESSION_START"
+    );
     let interests = Arc::new(Mutex::new(HashSet::<SubscriptionKey>::new()));
 
     // Single outbound channel: requests and events share one writer.
@@ -102,6 +111,16 @@ where
     writer_task.abort();
     scoped_event_task.abort();
     let cleanup_result = subscription.remove_subscriber(subscriber_id).await;
+    let active_after_end = ACTIVE_SESSIONS
+        .fetch_sub(1, Ordering::SeqCst)
+        .saturating_sub(1);
+    tracing::info!(
+        target: "tui_attach_trace",
+        subscriber_id = ?subscriber_id,
+        generation,
+        active_sessions = active_after_end,
+        "TUI_SESSION_END"
+    );
     tracing::info!(target: "tui_attach_trace", subscriber_id = ?subscriber_id, "DAEMON_TIMELINE_LEASE_RELEASED");
     tracing::info!(
         ?subscriber_id,
@@ -298,3 +317,10 @@ fn log_timeline_event_trace(event: &moo::IpcEvent) {
         _ => {}
     }
 }
+
+/// Process-wide count of currently-active daemon TUI/IPC sessions. Each connect
+/// increments, each disconnect decrements; used as a leak-check vector across
+/// repeated TUI reconnect cycles (active count must return to baseline after
+/// every TUI exit).
+static ACTIVE_SESSIONS: AtomicUsize = AtomicUsize::new(0);
+static NEXT_GENERATION: AtomicUsize = AtomicUsize::new(1);

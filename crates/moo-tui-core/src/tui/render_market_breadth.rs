@@ -17,6 +17,9 @@ use moo::RiseFallDistributionType;
 pub const BREADTH_MIN_WIDTH: u16 = 18;
 
 /// Preferred width when horizontal space is available.
+/// LCOL-001: no longer drives the watchlist column width (stack uses
+/// its own 30-col width); retained for potential future tuning.
+#[allow(dead_code)]
 pub const BREADTH_PREFERRED_WIDTH: u16 = 25;
 
 /// Width threshold for showing the percentage column.

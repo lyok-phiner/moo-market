@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use crate::daemon::FeedLeaseOwner;
-use moo::{MarketDataFeed, MooError, Security, WatchlistGroupFilter};
+use moo::{MarketDataFeed, MooError, Security};
 
 use super::DaemonService;
 
@@ -45,43 +45,27 @@ impl DaemonService {
                 "MOO_ETF_GROUP_NAME is empty".into(),
             ));
         }
-        // Check rate-limit state before remote group calls.
-        {
-            let state = self.rate_limit_state.lock().await;
-            let now = std::time::Instant::now();
-            if state.is_rate_limited(&format!("etf_groups:{configured_group}"), now)
-                || state.is_rate_limited("watchlist_groups:Custom", now)
-            {
-                return Err(MooError::RateLimited(
-                    "ETF bootstrap rate-limited".to_string(),
-                ));
-            }
-        }
-        let groups = self
-            .client
-            .get_watchlist_groups(WatchlistGroupFilter::Custom)
-            .await?
-            .groups;
-        resolve_exact_group_count(
-            &groups
-                .iter()
-                .map(|group| group.name.clone())
-                .collect::<Vec<_>>(),
-            configured_group,
-        )?;
-        let membership = match self.client.get_user_securities(configured_group).await {
-            Ok(m) => m,
-            Err(err) => {
-                let msg = format!("{err}");
-                if msg.contains("high frequency") || msg.contains("rate limit") {
-                    self.rate_limit_state.lock().await.record_rate_limit(
-                        &format!("etf_groups:{configured_group}"),
-                        std::time::Instant::now(),
-                    );
-                }
-                return Err(err);
-            }
-        };
+        let snapshot = self.static_metadata_snapshot().await?;
+        // P196A: ETF derives only from the intended Custom ETF group. Resolve
+        // among Custom groups so a System group with a similar name is never
+        // selected and does not make the configured Custom group ambiguous.
+        let custom_names = snapshot
+            .groups
+            .iter()
+            .filter(|group| group.group_type == moo::WatchlistGroupType::Custom)
+            .map(|group| group.name.clone())
+            .collect::<Vec<_>>();
+        resolve_exact_group_count(&custom_names, configured_group)?;
+        let membership = snapshot
+            .members_by_group
+            .get(configured_group)
+            .ok_or_else(|| {
+                MooError::UnexpectedResponse(format!(
+                    "ETF group membership missing: {configured_group}"
+                ))
+            })?
+            .securities
+            .clone();
         let authoritative_member_count = membership.len();
         let unique: HashSet<Security> = membership.into_iter().map(|item| item.security).collect();
         for security in &unique {
@@ -163,6 +147,22 @@ mod tests {
         assert!(resolve_exact_group_count(&[], "ETF").is_err());
         assert!(resolve_exact_group_count(&["ETF".into(), "ETF".into()], "ETF").is_err());
         assert!(resolve_exact_group_count(&["etf".into()], "ETF").is_err());
+    }
+
+    // S10 — P196A: ETF resolution must select the intended Custom ETF group.
+    // A full snapshot may contain a System group with the same name; the service
+    // filters to Custom before resolving, so the Custom ETF resolves exactly
+    // once and the ambiguous unfiltered list is correctly rejected (proving the
+    // filter is what prevents a wrong System-group selection).
+    #[test]
+    fn s10_etf_resolves_custom_between_dual_name() {
+        // Custom-filtered names: the Custom ETF group appears once.
+        let custom_names = vec!["FUND".to_string(), "OTHER".to_string()];
+        assert!(resolve_exact_group_count(&custom_names, "FUND").is_ok());
+        // Unfiltered full list (Custom FUND + System FUND) is ambiguous; this is
+        // why the service resolves only among Custom groups.
+        let full = vec!["FUND".to_string(), "FUND".to_string()];
+        assert!(resolve_exact_group_count(&full, "FUND").is_err());
     }
 
     #[test]

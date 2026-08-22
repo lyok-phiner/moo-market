@@ -12,6 +12,7 @@ pub mod opend_connection;
 pub mod persistence;
 pub(crate) mod rate_limit_state;
 pub(crate) mod request_timeline;
+pub(crate) mod rolling_3m;
 pub mod runtime_policy;
 pub use capabilities::{
     IndustryMarketCapability, StatusHealthCapability, WarmBootstrapCapability, WatchlistCapability,
@@ -24,6 +25,7 @@ mod service_helpers;
 mod service_types;
 pub mod snapshot_cache;
 mod snapshot_query;
+pub mod static_metadata;
 mod supervised_client;
 mod view;
 mod watchlist;
@@ -40,7 +42,7 @@ pub use lifecycle::{
     run_basic_quote_unsub_drain_loop, run_kline_unsub_drain_loop, run_order_book_unsub_drain_loop,
     run_ticker_unsub_drain_loop, run_timeline_unsub_drain_loop, BasicQuotePolicyStats,
     DaemonDiagnosticsStatus, DaemonStats, DaemonStatus, KlinePolicyStats, OrderBookPolicyStats,
-    TickerPolicyStats, TimelinePolicyStats,
+    StaticMetadataPersistenceStatus, TickerPolicyStats, TimelinePolicyStats,
 };
 pub use lifecycle_config::{
     BootstrapSource, DaemonRuntimeConfig, WatchlistBootstrapMode, WatchlistGroupSelection,

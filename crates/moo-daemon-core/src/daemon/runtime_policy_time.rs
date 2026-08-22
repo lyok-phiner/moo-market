@@ -28,7 +28,12 @@ pub fn native_min3_session_context(now: DateTime<Utc>) -> NativeMin3SessionConte
         return NativeMin3SessionContext {
             date: today,
             active: true,
-            current_slot: Some(((minutes - open) / 3).min(129) as u16),
+            // Latest elapsed / forming Min3 interval slot, normalized by the same
+            // closing-label policy as canonical storage (so the filter cutoff and
+            // the stored slots agree).
+            current_slot: moo::timeline_normalization::min3_slot_from_session_minutes(
+                (minutes - open) as i32,
+            ),
         };
     }
 
@@ -72,7 +77,9 @@ mod native_min3_tests {
     fn active_session_uses_today_and_elapsed_forming_slot() {
         let context = native_min3_session_context(utc_at("09:42"));
         assert!(context.active);
-        assert_eq!(context.current_slot, Some(4));
+        // 09:42 wall clock: latest forming interval is [09:39,09:42) -> slot 3
+        // under the closing-label normalization (09:30 -> 0).
+        assert_eq!(context.current_slot, Some(3));
         assert_eq!(context.date, NaiveDate::from_ymd_opt(2026, 8, 18).unwrap());
     }
 

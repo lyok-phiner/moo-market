@@ -33,7 +33,7 @@ impl DaemonService {
         &self,
     ) -> Result<crate::daemon::service::RefreshWatchlistResult, MooError> {
         // Step 1: Refresh watchlist from OpenD
-        let (groups, max_groups, mode) = {
+        let (groups, _max_groups, _mode) = {
             let inner = self.inner.lock().await;
             (
                 inner.watchlist_groups.clone(),
@@ -41,18 +41,48 @@ impl DaemonService {
                 inner.watchlist_bootstrap_mode.clone(),
             )
         };
-        let snapshot =
-            build_watchlist_snapshot(self.client.as_ref(), &groups, max_groups, mode).await?;
+        let snapshot = {
+            let repo = self.static_metadata_snapshot().await?;
+            let selected = repo
+                .groups
+                .iter()
+                .filter(|g| match &groups {
+                    WatchlistGroupSelection::All => true,
+                    WatchlistGroupSelection::Names(names) => names.contains(&g.name),
+                })
+                .cloned()
+                .collect::<Vec<_>>();
+            let items = selected
+                .iter()
+                .flat_map(|g| {
+                    repo.members_by_group
+                        .get(&g.name)
+                        .into_iter()
+                        .flat_map(|r| r.securities.clone())
+                })
+                .collect::<Vec<_>>();
+            moo::WatchlistSnapshot {
+                source: moo::WatchlistSource::SelectedCustomGroups,
+                load_status: moo::WatchlistLoadStatus::Complete,
+                groups: selected,
+                items,
+                ignored_for_subscription: Vec::new(),
+                subscribed_from_watchlist: Vec::new(),
+                warnings: Vec::new(),
+            }
+        };
         {
             let mut inner = self.inner.lock().await;
             inner.watchlist_snapshot = snapshot.clone();
-            let top4 = snapshot
+            // P237: candle universe covers the entire current watchlist — no
+            // first-four truncation. Snapshot fencing generation advances only
+            // when the desired symbol set actually changes.
+            let candle_symbols: Vec<_> = snapshot
                 .items
                 .iter()
-                .take(4)
                 .map(|item| item.security.clone())
                 .collect();
-            let diff = inner.candle_universe.transition(top4);
+            let diff = inner.candle_universe.transition(candle_symbols);
             tracing::info!(
                 target = "candle_lifecycle",
                 generation = inner.candle_universe.generation,
@@ -302,8 +332,8 @@ impl DaemonService {
         max_groups: usize,
         mode: WatchlistBootstrapMode,
     ) -> Result<WatchlistSnapshot, MooError> {
-        let snapshot =
-            build_watchlist_snapshot(self.client.as_ref(), groups, max_groups, mode).await?;
+        let metadata = self.static_metadata_snapshot().await?;
+        let snapshot = build_watchlist_snapshot(&metadata, groups, max_groups, mode)?;
         self.inner.lock().await.watchlist_snapshot = snapshot.clone();
         Ok(snapshot)
     }
@@ -314,8 +344,8 @@ impl DaemonService {
         max_groups: usize,
         mode: WatchlistBootstrapMode,
     ) -> Result<WatchlistSnapshot, MooError> {
-        let snapshot =
-            build_watchlist_snapshot(self.client.as_ref(), groups, max_groups, mode).await?;
+        let metadata = self.static_metadata_snapshot().await?;
+        let snapshot = build_watchlist_snapshot(&metadata, groups, max_groups, mode)?;
         self.restore_global_subscriptions(
             snapshot
                 .subscribed_from_watchlist

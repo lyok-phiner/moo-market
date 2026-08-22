@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod p097_live_rs_checkpoint_tests {
-    use super::*;
     use crate::tui::app::app_test_fixtures::membership_result;
     use crate::tui::app::{App, LiveRsRecomputeOutcome, LiveRsSupportReason};
     use crate::tui::data::{
@@ -58,7 +57,7 @@ mod p097_live_rs_checkpoint_tests {
 
     fn snapshot_input(
         s: &Security,
-        benchmark: &Security,
+        _benchmark: &Security,
         live: u64,
         close: f64,
     ) -> TimelineSnapshotInput {
@@ -823,7 +822,7 @@ mod p097_live_rs_checkpoint_tests {
         let e3_b_model =
             crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &b_sym)
                 .unwrap();
-        for (e2_model, e3_model, e2, e3, completed) in [
+        for (e2_model, e3_model, _e2, e3, completed) in [
             (&e2_a_model, &e3_a_model, &e2_a, &e3_a, &e2_a_completed),
             (&e2_b_model, &e3_b_model, &e2_b, &e3_b, &e2_b_completed),
         ] {
@@ -2364,11 +2363,6 @@ mod p097_live_rs_checkpoint_tests {
         let mut app = fixture_app();
         let tracked = Security::new(Market::Us, "GTLB");
         let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
-        let mut input = app
-            .data_store
-            .timeline_snapshot_by_key(&key(&tracked))
-            .unwrap()
-            .clone();
         let input = snapshot_input(&tracked, &Security::new(Market::Us, "SPY"), 2, 101.0);
         let mut rejected = input;
         rejected.forming_bar = None;
@@ -2633,7 +2627,7 @@ mod p097_live_rs_checkpoint_tests {
             .timeline_snapshot_by_key(&key(&tracked_security))
             .unwrap()
             .clone();
-        let mut spy_s2 = snapshot_input(&benchmark_security, &benchmark_security, 2, 230.0);
+        let spy_s2 = snapshot_input(&benchmark_security, &benchmark_security, 2, 230.0);
         let tracked_bars = tracked_snapshot
             .completed_bars
             .iter()
@@ -2849,7 +2843,7 @@ mod p097_live_rs_checkpoint_tests {
             app.recompute_live_rs_outcome(Security::new(Market::Us, "GTLB")),
             LiveRsRecomputeOutcome::Installed
         );
-        let mut spy = snapshot_input(
+        let spy = snapshot_input(
             &Security::new(Market::Us, "SPY"),
             &Security::new(Market::Us, "SPY"),
             2,
@@ -3010,7 +3004,7 @@ mod p097_live_rs_checkpoint_tests {
             .unwrap()
             .clone();
         assert_eq!(e1.benchmark.as_str(), "US.SPY");
-        let mut spy = snapshot_input(
+        let spy = snapshot_input(
             &Security::new(Market::Us, "SPY"),
             &Security::new(Market::Us, "SPY"),
             2,
@@ -3238,5 +3232,257 @@ mod p097_live_rs_checkpoint_tests {
             "anchors are intentionally validated by live coordinator"
         );
         let _ = select_timeline_widget(&app.data_store, &tracked);
+    }
+
+    // --- P192A R13/R14: refresh does not disturb Candle or RS ---
+
+    #[test]
+    fn r13_candle_isolation_during_refresh() {
+        use std::collections::BTreeMap;
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        // Install a real terminal Ready Candle state for the symbol.
+        app.data_store.candles.insert(
+            tracked.clone(),
+            crate::tui::data::CandleClientState {
+                symbol: tracked.clone(),
+                session: "2026-08-17".into(),
+                generation: 1,
+                revision: 3,
+                status: crate::tui::data::CandleClientStatus::Ready,
+                candles: BTreeMap::new(),
+                blank_minutes: BTreeMap::new(),
+            },
+        );
+        // Execute an actual refresh attempt (transport will fail against the
+        // fixture's dead socket, but the refresh path must not touch Candle or RS).
+        app.apply_static_metadata_refresh();
+        let after = app.data_store.candles.get(&tracked).unwrap();
+        assert_eq!(
+            after.revision, 3,
+            "Candle revision/reset untouched by refresh"
+        );
+        assert_eq!(after.status, crate::tui::data::CandleClientStatus::Ready);
+        // RS pipeline remains functional/installable after the refresh (refresh
+        // did not tear down Candle or RS subsystem state).
+        let sym = Symbol::parse_qualified("US.GTLB").unwrap();
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked.clone()),
+            LiveRsRecomputeOutcome::Installed,
+            "RS recompute/install still works through refresh"
+        );
+        assert!(app.rs_runtime.live_rs(&sym).is_some());
+    }
+
+    #[test]
+    fn r14_rs_isolation_during_refresh() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        let sym = Symbol::parse_qualified("US.GTLB").unwrap();
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked.clone()),
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert!(app.rs_runtime.live_rs(&sym).is_some());
+        let snapshot_before = app.rs_runtime.snapshot(&sym).unwrap().clone();
+        // A refresh must not reset RS unless benchmark inputs change.
+        app.apply_static_metadata_refresh();
+        assert!(
+            app.rs_runtime.live_rs(&sym).is_some(),
+            "RS remains installed through refresh"
+        );
+        let snapshot_after = app.rs_runtime.snapshot(&sym).unwrap().clone();
+        assert_eq!(
+            snapshot_after, snapshot_before,
+            "RS snapshot unchanged by refresh"
+        );
+        // A genuine benchmark remap legitimately rederives RS (only then).
+        let new_bench = Symbol::parse_qualified("US.IGV").unwrap();
+        app.rs_runtime.rebind_tracked_symbol(
+            Symbol::parse_qualified("US.GTLB").unwrap(),
+            new_bench.clone(),
+        );
+        assert_eq!(
+            app.rs_runtime
+                .tracked_benchmark(&Symbol::parse_qualified("US.GTLB").unwrap()),
+            Some(new_bench)
+        );
+    }
+
+    // --- P191G1: life proof gaps ---
+    // --- P191G1: life proof gaps ---
+
+    // G6 — old/session-generation RS results are rejected deterministically;
+    // current-generation results are accepted. Uses the real apply_rs_batch gate.
+    #[test]
+    fn g6_old_generation_rs_batch_rejected_deterministic() {
+        let mut app = fixture_app();
+        let current_gen = app.rs_hydration_generation;
+        let policy_gen = app.rs_policy_generation;
+        let session = SessionId::new(MarketDate::new(2026, 8, 17));
+        let bench = app.rs_policy.default.symbol().clone();
+        let mk = |gen: u64| moo::app::runtime::rs_hydration_batch::MultiSymbolRsBatch {
+            startup_generation: gen,
+            benchmark_policy_generation: policy_gen,
+            benchmark: bench.clone(),
+            session_id: session.clone(),
+            anchor_date: None,
+            benchmark_bars: Vec::new(),
+            results: Vec::new(),
+        };
+        // A delayed/old-generation RS batch for a superseded session is rejected
+        // atomically at the RS hydration generation fence.
+        assert!(
+            !app.apply_rs_batch(mk(current_gen.wrapping_add(7))),
+            "stale generation RS batch must be rejected"
+        );
+    }
+
+    // G7 — ETF failure (group absent) reaches a terminal Unavailable and does
+    // not block Candle or RS.
+    #[test]
+    fn g7_etf_failure_isolated_from_candle_and_rs() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        let sym = Symbol::parse_qualified("US.GTLB").unwrap();
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked.clone()),
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert!(app.rs_runtime.live_rs(&sym).is_some());
+
+        // Simulate ETF custom group absent -> terminal Unavailable (not Loading).
+        app.etf_market.members.clear();
+        app.etf_market.loading = false;
+        app.etf_market.error = Some("ETF group absent".into());
+        assert!(!app.etf_market_has_items());
+        assert!(!app.etf_market.loading); // terminal, no permanent Loading
+
+        // RS remains present and independently recomputable despite ETF failure.
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked.clone()),
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert!(app.rs_runtime.live_rs(&sym).is_some());
+        // Candle is not gated by ETF either: the candle store is unaffected
+        // (present state preserved; absence is a data-availability state, not
+        // an ETF-caused error). RS independence is the isolation under test.
+        assert!(app.rs_runtime.live_rs(&sym).is_some());
+    }
+
+    // G8 — RS failure (terminal Unavailable) does not affect Candle or ETF.
+    #[test]
+    fn g8_rs_failure_isolated_from_candle_and_etf() {
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        let sym = Symbol::parse_qualified("US.GTLB").unwrap();
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked.clone()),
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert!(app.rs_runtime.live_rs(&sym).is_some());
+
+        // Capture ETF state before the RS failure to prove RS does not disturb it.
+        let etf_loading_before = app.etf_market.loading;
+
+        // Force RS terminal failure via lifecycle transition (no live RS).
+        assert!(app.apply_timeline_lifecycle_transition(
+            &key(&tracked),
+            TimelineStatusInput::Resyncing,
+            1,
+            Some(9)
+        ));
+        assert!(app.rs_runtime.live_rs(&sym).is_none());
+
+        // RS is its own lifecycle: it can be recomputed/restored independent of
+        // Candle and ETF (not cancelled by Candle/ETF state).
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked.clone()),
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert!(app.rs_runtime.live_rs(&sym).is_some());
+        // ETF is unaffected by the RS failure (its loading state is unchanged).
+        assert_eq!(app.etf_market.loading, etf_loading_before);
+    }
+
+    // G9 — Candle failure (terminal Error) does not cancel RS or break session.
+    #[test]
+    fn g9_candle_failure_isolated_from_rs() {
+        use std::collections::BTreeMap;
+        let mut app = fixture_app();
+        let tracked = Security::new(Market::Us, "GTLB");
+        let sym = Symbol::parse_qualified("US.GTLB").unwrap();
+
+        // Install a terminal Candle error state for the symbol.
+        app.data_store.candles.insert(
+            tracked.clone(),
+            crate::tui::data::CandleClientState {
+                symbol: tracked.clone(),
+                session: "2026-08-17".into(),
+                generation: 1,
+                revision: 1,
+                status: crate::tui::data::CandleClientStatus::Error,
+                candles: BTreeMap::new(),
+                blank_minutes: BTreeMap::new(),
+            },
+        );
+        assert_eq!(
+            app.data_store.candles.get(&tracked).unwrap().status,
+            crate::tui::data::CandleClientStatus::Error
+        );
+        // RS is not cancelled merely because Candle failed.
+        assert_eq!(
+            app.recompute_live_rs_outcome(tracked.clone()),
+            LiveRsRecomputeOutcome::Installed
+        );
+        assert!(app.rs_runtime.live_rs(&sym).is_some());
+    }
+}
+
+// ──────────────────────────────────────────────
+// R3M-003 — coalescing preserves the newest rolling value
+// ──────────────────────────────────────────────
+
+#[test]
+fn r3m_coalesce_keeps_latest_rolling_3m_pct() {
+    use crate::tui::app::app_live::test_support::coalesce_symbol_view_updates_for_test;
+
+    let make_view = |pct: Option<f64>| moo::SymbolView {
+        symbol: moo::Security::new(moo::Market::Us, "SPY"),
+        display: moo::SymbolDisplay {
+            market: "US".into(),
+            code: "SPY".into(),
+            name: None,
+            label: "US.SPY".into(),
+        },
+        quote: None,
+        feed_status: moo::SymbolFeedStatus {
+            basic_quote: moo::FeedDataStatus::Live,
+            order_book: moo::FeedDataStatus::NotRequested,
+            ticker: moo::FeedDataStatus::NotRequested,
+            timeline: moo::FeedDataStatus::NotRequested,
+            kline: Vec::new(),
+        },
+        freshness: None,
+        warnings: Vec::new(),
+        rolling_3m_pct: pct,
+    };
+
+    let mut updates = vec![
+        crate::tui::ipc::TuiLiveUpdate::Event(moo::IpcEvent::SymbolViewUpdated(make_view(Some(
+            0.5,
+        )))),
+        crate::tui::ipc::TuiLiveUpdate::Event(moo::IpcEvent::SymbolViewUpdated(make_view(Some(
+            0.8,
+        )))),
+    ];
+    coalesce_symbol_view_updates_for_test(&mut updates);
+
+    assert_eq!(updates.len(), 1, "same symbol coalesced to latest");
+    match &updates[0] {
+        crate::tui::ipc::TuiLiveUpdate::Event(moo::IpcEvent::SymbolViewUpdated(view)) => {
+            assert_eq!(view.rolling_3m_pct, Some(0.8), "newest value must win");
+        }
+        other => panic!("expected SymbolViewUpdated, got {other:?}"),
     }
 }

@@ -236,11 +236,16 @@ fn visible_selector_focus_navigation_and_activation_are_independent() {
 }
 
 #[test]
-fn visible_selector_renders_all_groups_without_opening_modal() {
+fn visible_selector_shows_only_active_group_without_opening_modal() {
     let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
-    app.apply_load_result(Ok(load_result(&["AAPL"], None, true)), None);
+    app.apply_load_result(Ok(load_result(&["AAPL"], Some("Tech"), true)), None);
     assert!(!app.picker_open());
-    for (width, height) in [(150, 45), (80, 24), (50, 14)] {
+    let active_label = app.current_group_label().to_string();
+    assert!(!active_label.is_empty());
+    // LCOL-001: at (50,14) the stacked layout collapses the flexible Watchlist
+    // to zero height (Breadth+Benchmark keep their compact heights), so the
+    // title assertion applies only to sizes where the Watchlist is shown.
+    for (width, height) in [(150, 45), (80, 24)] {
         let backend = ratatui::backend::TestBackend::new(width, height);
         let mut terminal = ratatui::Terminal::new(backend).unwrap();
         terminal
@@ -253,9 +258,19 @@ fn visible_selector_renders_all_groups_without_opening_modal() {
             .iter()
             .map(|c| c.symbol())
             .collect();
-        assert!(text.contains("Watchlist Groups"));
-        assert!(text.contains("Tech (2)"));
-        assert!(text.contains("AI (1)"));
+
+        assert!(
+            !text.contains(&active_label),
+            "R3MCOL-002: group name row removed"
+        );
+        assert_eq!(app.current_group_label(), active_label.as_str());
+        // The normal header no longer tiles every group as tabs.
+        assert!(!text.contains("[Tech (2)]"), "tab form removed");
+        assert!(!text.contains("[AI (1)]"), "tab form removed");
+        assert!(
+            !text.contains("AI (1)"),
+            "inactive group not rendered in header"
+        );
         assert!(!text.contains("│Watchlist Groups│Watchlist"));
     }
 }
@@ -523,7 +538,12 @@ fn real_rebind_event_path_marks_inconsistent_when_commit_and_rollback_fail() {
     );
     assert!(!app.apply_rs_rebind_result(Ok(candidate)));
     assert!(app.rs_policy_inconsistent);
-    assert!(app.active_status(std::time::Instant::now()).is_some());
+    assert!(
+        app.status_arb
+            .active_status(std::time::Instant::now())
+            .is_some(),
+        "transient publish reaches arbitration"
+    );
     let generation = app.rs_hydration_generation;
     app.commit_symbol_benchmark_change(symbol, Some(moo_domain::BenchmarkId::us("IWM").unwrap()));
     assert_eq!(app.rs_hydration_generation, generation);
@@ -539,6 +559,7 @@ fn production_key_event_routes_selected_symbol_override() {
 
     let open = crate::tui::input::map_key_event_with_benchmark_picker(
         press(KeyCode::Char('b')),
+        false,
         false,
         false,
         false,
@@ -562,6 +583,7 @@ fn production_key_event_routes_selected_symbol_override() {
             true,
             false,
             false,
+            false,
         )
         .expect("down must navigate benchmark picker");
         app.apply(action);
@@ -574,6 +596,7 @@ fn production_key_event_routes_selected_symbol_override() {
         true,
         false,
         false,
+        false,
     )
     .expect("enter must confirm benchmark picker");
     assert_eq!(confirm, Action::PickerApply);
@@ -583,24 +606,22 @@ fn production_key_event_routes_selected_symbol_override() {
 }
 
 #[test]
-fn benchmark_overlay_close_requests_one_shot_redraw_for_cancel_and_apply() {
+fn benchmark_overlay_close_relies_on_normal_frame_lifecycle() {
+    // P238: closing a modal must not require a popup-specific terminal erase.
+    // The close only flips state; the next scheduled full frame (requested by
+    // the input path) repaints the base UI without the overlay.
     let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
     app.apply_load_result(Ok(load_result(&["GTLB"], None, true)), None);
     app.open_benchmark_picker();
     assert!(app.benchmark_picker_open());
-    assert!(!app.take_force_full_redraw_once());
 
     app.close_benchmark_picker();
     assert!(!app.benchmark_picker_open());
-    assert!(app.take_force_full_redraw_once());
-    assert!(!app.take_force_full_redraw_once());
 
     app.open_benchmark_picker();
     assert!(app.benchmark_picker_open());
     app.apply_benchmark_picker();
     assert!(!app.benchmark_picker_open());
-    assert!(app.take_force_full_redraw_once());
-    assert!(!app.take_force_full_redraw_once());
 }
 
 #[test]
@@ -762,4 +783,95 @@ fn benchmark_switch_preserves_intraday_state_and_group_membership() {
         rs_generation + 1
     );
     assert!(!app.picker_open());
+}
+
+// P205 — underlying commands must not leak through while the group-switcher
+// modal owns input: navigating the modal must not move the watchlist cursor.
+#[test]
+fn modal_input_does_not_move_underlying_watchlist_cursor() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));
+    app.apply_load_result(Ok(load_result(&["AAPL", "MSFT"], None, true)), None);
+    app.apply(Action::OpenPicker);
+    assert!(app.picker_open());
+    let selected_before = app.selected();
+    let picker_before = app.picker_selected_index();
+    app.apply(Action::MoveDown); // moves picker, must NOT move watchlist cursor
+    assert!(app.picker_open());
+    assert_ne!(app.picker_selected_index(), picker_before, "picker moved");
+    assert_eq!(
+        app.selected(),
+        selected_before,
+        "watchlist cursor not leaked through"
+    );
+    // Esc closes without applying a group.
+    app.apply(Action::PickerCancel);
+    assert!(!app.picker_open());
+}
+
+// P210 — exactly one visible row shows the selected marker (regression guard: the
+// bug applied the selected marker to every row). Scans the rendered buffer for the
+// selected-marker glyph.
+#[test]
+fn sparse_watchlist_shows_exactly_one_selected_marker() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/p210.sock"));
+    app.apply_load_result(Ok(load_result(&["AAPL", "NVDA", "GTLB"], None, true)), None);
+    app.apply(Action::FocusWatchlistPanel);
+    // Select the middle row (index 1) via the authoritative context.
+    assert!(app
+        .watchlist_context
+        .move_active_to(1, app.rows_len().max(1)));
+    assert_eq!(app.selected(), 1);
+
+    let backend = ratatui::backend::TestBackend::new(60, 40);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| crate::tui::render::draw(frame, &app))
+        .unwrap();
+    let buf = terminal.backend().buffer();
+    let selected_glyphs = buf.content.iter().filter(|c| c.symbol() == "●").count();
+    assert_eq!(
+        selected_glyphs, 1,
+        "exactly one selected-marker row (not every row)"
+    );
+}
+
+// P212 — the Watchlist is bordered (outer panel border) and sparse rows use fixed
+// stride 2. Uses a narrow layout where breadth is hidden so the Watchlist is
+// leftmost (x in 0..30) and scanning is unambiguous.
+#[test]
+fn watchlist_bordered_and_rows_use_dense_stride_one() {
+    let mut app = App::new(TuiIpcClient::new("/tmp/p212b.sock"));
+    app.apply_load_result(Ok(load_result(&["AAPL", "NVDA", "GTLB"], None, true)), None);
+    app.apply(Action::FocusWatchlistPanel);
+    let backend = ratatui::backend::TestBackend::new(50, 40);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| crate::tui::render::draw(frame, &app))
+        .unwrap();
+    let buf = terminal.backend().buffer();
+    // Outer border: top-left corner of the Watchlist panel is a border glyph.
+    let corner = buf[(0, 0)].symbol().to_string();
+    assert!(
+        matches!(corner.as_str(), "┌" | "┼"),
+        "watchlist panel bordered, got {:?}",
+        corner
+    );
+    // Sparse rows appear at body y 0,2,4 => terminal y differs by 2 between symbols.
+    // R3M-005: at inner width 28 the Rolling 3m% column is visible and the
+    // Symbol column shrinks to its 3-char floor, so match on ticker prefixes.
+    let mut ys = Vec::new();
+    for needle in ["AAP", "NVD", "GTL"] {
+        let mut found = None;
+        for y in 0..buf.area.height {
+            let row: String = (0..30).map(|x| buf[(x, y)].symbol()).collect();
+            if row.contains(needle) {
+                found = Some(y);
+                break;
+            }
+        }
+        ys.push(found.unwrap_or_else(|| panic!("{needle} in watchlist")));
+    }
+    // LCOL-001 — dense rows: consecutive symbols differ by exactly 1 row.
+    assert_eq!(ys[1] as i64 - ys[0] as i64, 1, "AAPL->NVDA dense stride 1");
+    assert_eq!(ys[2] as i64 - ys[1] as i64, 1, "NVDA->GTLB dense stride 1");
 }

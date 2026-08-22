@@ -23,7 +23,7 @@ impl LiveRowState {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct WatchlistTableRow {
     pub security: moo::Security,
     pub symbol: String,
@@ -36,6 +36,9 @@ pub struct WatchlistTableRow {
     pub min60: String,
     pub errors: String,
     pub live_state: LiveRowState,
+    /// R3M-004 — valid Rolling 3-Minute percentage from `SymbolView`.
+    /// `None` = no valid value yet; never synthesized to zero.
+    pub rolling_3m_pct: Option<f64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,7 +101,7 @@ pub struct StatusSummary {
     pub last_refresh: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct LoadedViewModel {
     pub membership_generation: Option<u64>,
     pub rows: Vec<WatchlistTableRow>,

@@ -23,6 +23,12 @@ fn main() {
     }
     match command::parse(&args) {
         Ok(command::Dispatch::Completed(code)) => std::process::exit(code),
+        Ok(command::Dispatch::VerifyStaticCache) => {
+            if let Err(err) = command::run_static_verification() {
+                eprintln!("moo-daemon static verification failed: {err}");
+                std::process::exit(1);
+            }
+        }
         Ok(command::Dispatch::Daemon) => {
             if let Err(err) = command::run_daemon() {
                 eprintln!("moo-daemon failed: {err}");

@@ -286,6 +286,31 @@ impl super::DaemonService {
             diagnostics: inner.diagnostics.clone(),
             last_refresh: inner.last_refresh.clone(),
             rate_limit_status,
+            static_metadata_stale: self.static_metadata.is_stale().await,
+            static_metadata_persistence: {
+                let health = self.static_metadata.persistence_health().await;
+                crate::daemon::StaticMetadataPersistenceStatus {
+                    healthy: health.healthy,
+                    runtime_revision: health.runtime_revision,
+                    persisted_revision: health.persisted_revision,
+                    last_success_at: health.last_success_at,
+                    last_failure_at: health.last_failure_at,
+                    failure_kind: health.failure_kind,
+                }
+            },
         }
+    }
+
+    /// P194: broadcast the current daemon status to all subscribed clients so
+    /// a live session observes `ReadyButRefreshRequired` / Ready transitions
+    /// (and clears a stale indicator) without any OpenD access or polling.
+    pub async fn broadcast_status(&self) {
+        let status = self.status().await;
+        let _ = self
+            .inner
+            .lock()
+            .await
+            .event_broadcast
+            .send(moo::IpcEvent::StatusChanged(status));
     }
 }

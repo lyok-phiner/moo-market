@@ -7,22 +7,24 @@ impl DaemonService {
     pub async fn get_remote_custom_watchlist_groups(
         &self,
     ) -> Result<moo::WatchlistGroupsView, moo::MooError> {
-        let remote = self.list_custom_groups_cached(false).await?;
-        let mut groups = Vec::with_capacity(remote.len());
-        for group in remote {
-            let name = moo::WatchlistGroupName::new(group.name.clone())
-                .map_err(|_| moo::MooError::UnexpectedResponse("invalid group name".into()))?;
-            let count = self
-                .get_exact_custom_watchlist_securities(name)
-                .await?
-                .securities
-                .len();
-            groups.push(moo::WatchlistGroupSummary {
-                name: group.name,
-                symbol_count: count,
-            });
-        }
-        let total: usize = groups.iter().map(|group| group.symbol_count).sum();
+        // Single Repository snapshot for the whole group summary. P196A: even
+        // though the snapshot may hold System groups, this API returns only the
+        // Custom group summary (filtered locally; no OpenD fallback).
+        let snapshot = self.static_metadata_snapshot().await?;
+        let groups: Vec<moo::WatchlistGroupSummary> = snapshot
+            .groups
+            .iter()
+            .filter(|group| group.group_type == moo::WatchlistGroupType::Custom)
+            .map(|group| moo::WatchlistGroupSummary {
+                name: group.name.clone(),
+                symbol_count: snapshot
+                    .members_by_group
+                    .get(&group.name)
+                    .map(|r| r.securities.len())
+                    .unwrap_or(0),
+            })
+            .collect();
+        let total: usize = groups.iter().map(|g| g.symbol_count).sum();
         Ok(group_view(groups, total, total, true))
     }
 
@@ -31,14 +33,14 @@ impl DaemonService {
         group_name: moo::WatchlistGroupName,
     ) -> Result<moo::GetWatchlistSecuritiesResult, moo::MooError> {
         let started = std::time::Instant::now();
-        let ttl = self.inner.lock().await.custom_group_cache_ttl;
+        let _ttl = self.inner.lock().await.custom_group_cache_ttl;
         if let Some(cached) = self
             .inner
             .lock()
             .await
             .custom_group_membership_cache
             .get(group_name.as_str())
-            .and_then(|entry| entry.fresh_result(ttl))
+            .and_then(|entry| entry.result())
         {
             tracing::debug!(
                 group_name = group_name.as_str(),
@@ -48,10 +50,17 @@ impl DaemonService {
             );
             return Ok(cached);
         }
-        let groups = self.list_custom_groups_cached(false).await?;
-        let count = groups
+        // Single Repository snapshot: group existence + membership both derive
+        // from the custom-only authority. P196A: resolve only among Custom groups
+        // so a System group name is not returned as a Custom group. No fallback.
+        let snapshot = self.static_metadata_snapshot().await?;
+        let count = snapshot
+            .groups
             .iter()
-            .filter(|group| group.name == group_name.as_str())
+            .filter(|group| {
+                group.name == group_name.as_str()
+                    && group.group_type == moo::WatchlistGroupType::Custom
+            })
             .count();
         match count {
             0 => Err(moo::MooError::InvalidConfig(format!(
@@ -59,11 +68,14 @@ impl DaemonService {
                 group_name.as_str()
             ))),
             1 => {
-                let opend_started = std::time::Instant::now();
-                let result = self
-                    .get_watchlist_securities_from_opend(group_name.clone())
-                    .await?;
-                let opend_latency = opend_started.elapsed();
+                let result = snapshot
+                    .members_by_group
+                    .get(group_name.as_str())
+                    .cloned()
+                    .unwrap_or_else(|| moo::GetWatchlistSecuritiesResult {
+                        group_name: group_name.clone(),
+                        securities: Vec::new(),
+                    });
                 self.inner
                     .lock()
                     .await
@@ -75,9 +87,8 @@ impl DaemonService {
                 tracing::debug!(
                     group_name = group_name.as_str(),
                     daemon_cache_latency_ms = started.elapsed().as_millis(),
-                    opend_latency_ms = opend_latency.as_millis(),
                     cache_hit = false,
-                    "Watchlist group membership fetched and cached"
+                    "Watchlist group membership derived from static metadata"
                 );
                 Ok(result)
             }

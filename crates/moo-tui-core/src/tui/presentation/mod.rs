@@ -15,6 +15,7 @@
 pub(crate) mod list_row;
 pub(crate) mod market_text;
 pub(crate) mod price_flash;
+pub(crate) mod rolling_3m;
 pub(crate) mod selection;
 pub(crate) mod spacing;
 pub(crate) mod timeline;

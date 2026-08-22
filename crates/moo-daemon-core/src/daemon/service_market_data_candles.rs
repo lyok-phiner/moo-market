@@ -21,6 +21,17 @@ use super::DaemonService;
 // orchestrated by service_market_data_timeline; candle loading remains separate.
 // Compatibility marker: pub(super) async fn refresh_timeline_cache_if_missing
 
+/// P219/P224 — pure K_3M slot normalization from a US-Eastern session minute
+/// offset (from the 09:30 RTH open) of a NATIVE closing label. Under the
+/// closing-label policy this maps the label's interval close to its canonical
+/// interval-start slot (09:33 label → slot 0, 16:00 label → slot 129). Negative
+/// offset → `None` (pre-open). This is intentionally identical to the canonical
+/// path's normalized identity (single source: `timeline_normalization::min3_slot_from_session_minutes`),
+/// so filtering and canonical storage can never disagree on a native bar's slot.
+pub(crate) fn rth_session_minutes_to_k3_bucket(session_minutes: i32) -> Option<u16> {
+    moo::timeline_normalization::min3_slot_from_session_minutes(session_minutes)
+}
+
 pub(super) fn filter_native_min3_result(
     result: GetCandlesResult,
     context: NativeMin3SessionContext,
@@ -39,7 +50,7 @@ pub(super) fn filter_native_min3_result(
                             + parsed.exchange_time.minute() as i32
                             - 9 * 60
                             - 30;
-                        (minutes >= 0).then_some((minutes / 3).min(129) as u16)
+                        rth_session_minutes_to_k3_bucket(minutes)
                     })
                     .is_some_and(|slot| Some(slot) <= context.current_slot)
         })
@@ -130,6 +141,57 @@ impl DaemonService {
                     tracing::info!(target = "candle.runtime", stage = "history_complete", symbol = %moo::api::helpers::format_symbol(security), period = ?period, source_session_date = %context.date, current_exchange_time = %Utc::now().with_timezone(&chrono_tz::America::New_York).format("%Y-%m-%d %H:%M:%S"), current_expected_slot = ?context.current_slot, raw_count, session_filtered_count = get_candles_result.candles.len(), canonical_ingested_count = get_candles_result.candles.len(), first_time = %first_time, last_time = %last_time, native_3m_count = get_candles_result.candles.len(), "candle.runtime.history_complete");
                 }
                 drop(inner);
+                // P204: fetch the real-time current K-line tail via GetKL
+                // (requires subscription) and merge it as Realtime so the
+                // current/forming bar is present immediately rather than only
+                // after the next UpdateKL push. Additive and fail-safe: if the
+                // realtime tail is unavailable, the historical snapshot is still
+                // published unchanged.
+                match self.client.get_candles(security.clone(), period, 200).await {
+                    Ok(rt) => {
+                        let rt = if period == KlinePeriod::Min3 {
+                            filter_native_min3_result(rt, native_min3_session_context(Utc::now()))
+                        } else {
+                            rt
+                        };
+                        let mut inner = self.inner.lock().await;
+                        if matches!(period, KlinePeriod::Min1 | KlinePeriod::Min3) {
+                            inner.kline_cache.ingest_canonical_result(
+                                &rt,
+                                crate::daemon::kline_cache::CanonicalCandleSource::Realtime,
+                            );
+                            // P218/H4: a realtime GetKL tail that changes the latest
+                            // canonical candle must advance the published revision so the
+                            // TUI's `revision > current` gate accepts the bootstrap
+                            // snapshot (otherwise the forming bar is silently ignored).
+                            inner.candle_revision = inner.candle_revision.saturating_add(1);
+                            if std::env::var("MOO_TRACE_CANDLES").is_ok_and(|value| {
+                                value == "1" || value.eq_ignore_ascii_case("true")
+                            }) {
+                                tracing::info!(
+                                    target = "candle.runtime",
+                                    stage = "CANDLE_BOOTSTRAP",
+                                    symbol = %moo::api::helpers::format_symbol(security),
+                                    period = ?period,
+                                    step = "getkl_result",
+                                    revision = inner.candle_revision,
+                                    count = rt.candles.len(),
+                                    last_time = ?rt.candles.last().map(|c| c.time.clone()),
+                                    "CANDLE_BOOTSTRAP"
+                                );
+                            }
+                        }
+                        drop(inner);
+                    }
+                    Err(err) => {
+                        tracing::warn!(
+                            ?security,
+                            ?period,
+                            error = %err,
+                            "GetKL realtime tail unavailable; continuing with historical snapshot"
+                        );
+                    }
+                }
                 self.publish_canonical_candle_snapshot(&get_candles_result)
                     .await;
             }
@@ -224,7 +286,23 @@ impl DaemonService {
         );
         let _ = inner
             .event_broadcast
-            .send(moo::IpcEvent::CanonicalCandleSnapshot(snapshot));
+            .send(moo::IpcEvent::CanonicalCandleSnapshot(snapshot.clone()));
+        if std::env::var("MOO_TRACE_CANDLES")
+            .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+        {
+            tracing::info!(
+                target = "candle.runtime",
+                stage = "CANDLE_PIPELINE",
+                step = "publish",
+                symbol = %moo::api::helpers::format_symbol(&result.security),
+                period = ?result.period,
+                generation = snapshot.generation,
+                revision = snapshot.revision,
+                count = snapshot.candles.len(),
+                last_time = ?snapshot.candles.last().map(|c| c.minute.value()),
+                "CANDLE_PIPELINE"
+            );
+        }
     }
 
     #[doc(hidden)]
@@ -528,5 +606,49 @@ mod tests {
             &result(vec![candle("bad")]),
             "2024-01-02"
         ));
+    }
+}
+
+#[cfg(test)]
+mod bucket_normalization_tests {
+    use super::*;
+
+    // P219/P224 — K_3M closing-label normalization: a native closing label at
+    // session minute m closes interval [m-3, m); its canonical slot is (m-3)/3.
+    // 09:33->0, 09:36->1, 09:39->2 under the closing-label policy.
+    #[test]
+    fn rth_minutes_map_to_distinct_k3_buckets() {
+        let reps = [
+            (0i32, Some(0u16)), // 09:30 (start label / pre-first) -> slot 0
+            (2, Some(0)),       // 09:32 -> still slot 0
+            (3, Some(0)),       // 09:33 closing label -> 09:30 start -> slot 0
+            (6, Some(1)),       // 09:36 -> 09:33 -> slot 1
+            (33, Some(10)),     // 10:03 -> 10:00 -> slot 10
+            (-1, None),         // pre-open
+        ];
+        for (minutes, expected) in reps {
+            assert_eq!(
+                rth_session_minutes_to_k3_bucket(minutes),
+                expected,
+                "minutes={minutes}"
+            );
+        }
+        // Adjacent closing labels are distinct (09:33, 09:36, 09:39 -> 0,1,2).
+        assert_ne!(
+            rth_session_minutes_to_k3_bucket(3),
+            rth_session_minutes_to_k3_bucket(6)
+        );
+        assert_ne!(
+            rth_session_minutes_to_k3_bucket(6),
+            rth_session_minutes_to_k3_bucket(9)
+        );
+    }
+
+    // P224 — normalization removes the 15:57/16:00 collision: the two final
+    // closing labels map to distinct slots (128 and 129), no clamp overflow.
+    #[test]
+    fn rth_minutes_final_1557_1600_are_distinct() {
+        assert_eq!(rth_session_minutes_to_k3_bucket(387), Some(128)); // 15:57 -> 15:54 start
+        assert_eq!(rth_session_minutes_to_k3_bucket(390), Some(129)); // 16:00 -> 15:57 start
     }
 }

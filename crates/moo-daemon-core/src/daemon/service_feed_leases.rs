@@ -43,12 +43,16 @@ impl DaemonService {
                 )
         });
         let requested_security = security.clone();
+        // R3M-003: query path publishes the current stored rolling value.
+        let rolling_3m_pct =
+            crate::daemon::rolling_3m::valid_pct(inner.rolling_3m.current(&security));
         symbol_view(
             security,
             quote,
             order_book_present,
             ticker_present,
             timeline_present,
+            rolling_3m_pct,
             |feed| {
                 inner
                     .feed_leases
@@ -214,7 +218,16 @@ impl DaemonService {
         if should_prepare_ticker {
             self.ensure_ticker_opend_subscription(&security).await;
         }
-        // Refresh candles cache for each requested Kline period
+        // P218: establish K_3M subscription readiness BEFORE the candle bootstrap
+        // (which runs the realtime GetKL tail). GetKL requires subscription first;
+        // running it before the subscription is acked silently fell back to a
+        // historical-only snapshot, leaving the forming bar absent.
+        for period in should_prepare_kline_periods {
+            self.ensure_kline_opend_subscription(&security, period)
+                .await;
+        }
+        // Refresh candles cache for each requested Kline period (history + realtime
+        // GetKL tail) only after the K_3M subscription is ready.
         for feed in &feeds {
             if let MarketDataFeed::Kline { period } = feed {
                 self.refresh_candles_cache_if_missing(&security, *period)
@@ -252,11 +265,6 @@ impl DaemonService {
                 installed,
                 "TIMELINE_LIFECYCLE stage=TIMELINE_CACHE_CHECK"
             );
-        }
-        // Subscribe for first-active Kline periods
-        for period in should_prepare_kline_periods {
-            self.ensure_kline_opend_subscription(&security, period)
-                .await;
         }
         Ok(self.symbol_view(security).await)
     }

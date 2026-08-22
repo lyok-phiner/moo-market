@@ -133,7 +133,8 @@ pub async fn run_timeline_unsub_drain_loop(
 
 pub use moo_daemon_models::{
     BasicQuotePolicyStats, DaemonDiagnosticsStatus, DaemonStats, DaemonStatus, KlinePolicyStats,
-    OpenDConnectionStatus, OrderBookPolicyStats, TickerPolicyStats, TimelinePolicyStats,
+    OpenDConnectionStatus, OrderBookPolicyStats, StaticMetadataPersistenceStatus,
+    TickerPolicyStats, TimelinePolicyStats,
 };
 
 pub fn load_persisted_subscriptions_for_startup(

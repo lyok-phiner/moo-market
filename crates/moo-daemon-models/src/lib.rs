@@ -5,6 +5,53 @@ use std::time::SystemTime;
 mod warm_bootstrap;
 pub use warm_bootstrap::WarmBootstrapSnapshot;
 
+/// P196 — typed identity namespace for one static metadata authority/cache.
+///
+/// This is a strongly-typed cache boundary, not a display label, watchlist
+/// group, market, environment alone, or account number alone. It names the
+/// single profile whose custom-group metadata the repository owns.
+///
+/// Serde is `transparent` so an on-disk L2 `"scope": "default"` remains byte
+/// compatible with the existing representation; no migration is required.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+pub struct StaticMetadataScope(String);
+
+impl StaticMetadataScope {
+    /// Explicit single-profile constructor. Always valid; canonical value is
+    /// `"default"`.
+    pub fn default_profile() -> Self {
+        Self("default".to_string())
+    }
+
+    /// Parse a generic scope string with explicit validation. Currently the
+    /// only non-empty guard is applied; future canonicalization belongs to the
+    /// multi-profile design.
+    pub fn parse(value: impl Into<String>) -> Result<Self, String> {
+        let value = value.into();
+        if value.is_empty() {
+            return Err("static metadata scope must not be empty".to_string());
+        }
+        Ok(Self(value))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Display for StaticMetadataScope {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl From<StaticMetadataScope> for String {
+    fn from(scope: StaticMetadataScope) -> Self {
+        scope.0
+    }
+}
+
 pub use moo_domain::{
     CandlesView, MarketDataView, MarketDataViewEntry, MarketDataViewError, OrderBookView,
     SymbolView, TickerView, TimelineView, WatchlistGroupsView, WatchlistItem,
@@ -141,6 +188,33 @@ pub enum RefreshStatus {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct StaticMetadataPersistenceStatus {
+    pub healthy: bool,
+    /// Current L1 / runtime revision.
+    pub runtime_revision: u64,
+    /// Last revision known to be persisted to L2 (may be stale after a
+    /// persist failure). `None` = unknown.
+    pub persisted_revision: Option<u64>,
+    pub last_success_at: Option<String>,
+    pub last_failure_at: Option<String>,
+    /// Safe category, never a raw path/payload.
+    pub failure_kind: Option<String>,
+}
+impl Default for StaticMetadataPersistenceStatus {
+    /// Neutral default: no recorded failure ⇒ healthy.
+    fn default() -> Self {
+        Self {
+            healthy: true,
+            runtime_revision: 0,
+            persisted_revision: None,
+            last_success_at: None,
+            last_failure_at: None,
+            failure_kind: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DaemonStatus {
     #[serde(default)]
     pub opend: OpenDConnectionStatus,
@@ -157,6 +231,15 @@ pub struct DaemonStatus {
     pub diagnostics: DaemonDiagnosticsStatus,
     pub last_refresh: RefreshStatus,
     pub rate_limit_status: Vec<RateLimitStatus>,
+    /// P194: daemon-owned static metadata repository is in
+    /// `ReadyButRefreshRequired` (last-good served, but external OpenD truth
+    /// may have diverged and explicit F5 refresh is required).
+    #[serde(default)]
+    pub static_metadata_stale: bool,
+    /// P195: L2 persistence health and revision diagnostics, independent of
+    /// `static_metadata_stale`.
+    #[serde(default)]
+    pub static_metadata_persistence: StaticMetadataPersistenceStatus,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]

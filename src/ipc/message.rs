@@ -481,6 +481,15 @@ pub enum IpcResponse {
         request_id: Option<u64>,
         message: String,
     },
+    /// Result of an explicit static metadata refresh (P192).
+    RefreshStaticMetadataResult {
+        request_id: Option<u64>,
+        revision: u64,
+        status: crate::ipc::StaticMetadataRefreshStatus,
+        retry_after_ms: Option<u64>,
+        refresh_required_cleared: bool,
+        error: Option<String>,
+    },
 }
 pub use moo_daemon_models::IpcEvent;
 // Source inventory for contract governance.

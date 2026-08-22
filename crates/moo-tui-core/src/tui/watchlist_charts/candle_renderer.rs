@@ -226,4 +226,75 @@ mod tests {
         .unwrap();
         assert!(!candle_geometry(&[c], 10, 5).is_empty());
     }
+
+    // P203 — the visible-window geometry must include EVERY source bar,
+    // including the newest one; there is no exclusive-range off-by-one that
+    // drops the final candle.
+    // P205 — the newest candle's drawable column must remain inside the Candle
+    // Rect (in-bounds; not clipped beyond the right edge) at normal and narrow
+    // widths. Candles are single-column vertical bars, so "right-edge clipping"
+    // would drop the final bar if its clamped x were >= width.
+    #[test]
+    fn newest_bar_column_stays_in_bounds_across_widths() {
+        let sid = SessionId::new(MarketDate::new(2024, 1, 2));
+        let sym = Symbol::parse_qualified("US.TEST").unwrap();
+        let mk = |minute: u16| {
+            CanonicalCandle::try_new(
+                sym.clone(),
+                sid,
+                MinuteIndex::try_new(minute).unwrap(),
+                100.0,
+                110.0,
+                90.0,
+                105.0,
+                1,
+                None,
+            )
+            .unwrap()
+        };
+        // Candles covering the full session (last belongs to the highest slot).
+        let bars = vec![mk(0), mk(3), mk(6), mk(387), mk(390 - 1 /* clamped slot */)];
+        for width in [10u16, 24, 40, 130] {
+            let geometry = candle_geometry(&bars, width, 12);
+            assert!(!geometry.is_empty());
+            let last = geometry.last().unwrap();
+            let col = last.x.round().clamp(0.0, f64::from(width - 1)) as u16;
+            assert!(
+                col < width,
+                "width {width}: last candle column {col} in-bounds"
+            );
+            // Body/wick rows stay inside the plot height.
+            assert!(last.wick_top >= 0.0 && last.wick_bottom <= 11.0);
+        }
+    }
+
+    #[test]
+    fn geometry_includes_the_newest_bar() {
+        let sid = SessionId::new(MarketDate::new(2024, 1, 2));
+        let sym = Symbol::parse_qualified("US.TEST").unwrap();
+        let mk = |minute: u16| {
+            CanonicalCandle::try_new(
+                sym.clone(),
+                sid,
+                MinuteIndex::try_new(minute).unwrap(),
+                100.0,
+                110.0,
+                90.0,
+                105.0,
+                1,
+                None,
+            )
+            .unwrap()
+        };
+        let bars = vec![mk(0), mk(3), mk(6), mk(9)];
+        let geometry = candle_geometry(&bars, 130, 20);
+        assert_eq!(
+            geometry.len(),
+            bars.len(),
+            "every source bar (incl. the newest) yields a drawn candle"
+        );
+        assert_eq!(geometry.last().map(|g| g.bucket), Some(9 / 3));
+        // The newest bar is not pushed beyond the visible width (clamped in-window).
+        assert!(geometry.last().unwrap().x <= 129.0);
+    }
 }

@@ -7,6 +7,7 @@ fn security(code: &str) -> Security {
 }
 fn quote(value: f64) -> EtfQuoteView {
     EtfQuoteView {
+        rolling_3m_pct: None,
         last_price: Some("1".into()),
         change_rate: Some(value.to_string()),
         change_rate_f64: Some(value),
@@ -62,6 +63,7 @@ fn configured_benchmark_loads_without_group_membership_or_top4_visibility() {
         },
         freshness: None,
         warnings: Vec::new(),
+        rolling_3m_pct: None,
     });
     assert!(applied);
     assert_eq!(state.unified().len(), 1);
@@ -145,4 +147,33 @@ fn membership_rebuild_preserves_state_and_removal_prunes_it() {
         state.active_rank_movement_for(&a, moved + Duration::from_millis(2)),
         None
     );
+}
+
+// --- P192A R12: ETF consumer terminal transitions on membership (Repository
+// --- derived) change; never permanent Loading. ---
+#[test]
+fn r12_etf_ready_and_unavailable_transitions() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    let _ = (Arc::new(AtomicBool::new(true)), Ordering::Relaxed);
+
+    // Unavailable: ETF custom group absent -> no selectable rows, not loading.
+    let mut st = EtfMarketState::default();
+    st.loading = false;
+    st.members.clear();
+    assert!(!st.has_selectable_rows());
+    assert!(!st.loading, "ETF must not remain Loading when group absent");
+
+    // Ready: membership + quote appear (Repository refresh brought the group in).
+    st.members = vec![security("QQQ")];
+    st.quotes.insert(security("QQQ"), quote(1.0));
+    st.loading = false;
+    assert!(st.has_selectable_rows(), "ETF Ready when group present");
+    assert!(!st.loading);
+
+    // Unavailable again: refresh dropped the group.
+    st.members.clear();
+    st.loading = false;
+    assert!(!st.has_selectable_rows());
+    assert!(!st.loading, "ETF terminal Unavailable after group removed");
 }

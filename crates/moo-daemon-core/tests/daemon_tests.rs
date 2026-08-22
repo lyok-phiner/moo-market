@@ -884,11 +884,17 @@ async fn default_bootstrap_calls_custom_only_and_auto_subscribes_eligible_symbol
     assert_eq!(service.subscription_count().await, 3);
     assert_eq!(fake.modify_call_count().await, 0);
     assert_eq!(fake.all_group_call_count(), 0);
+    // P196A: the full-group Repository issues one `All` group-list call and caches
+    // Custom + System memberships; the custom-only watchlist snapshot is derived
+    // locally (single authority, no OpenD fallback).
     assert_eq!(
         fake.group_type_calls().await,
-        vec![WatchlistGroupTypeFilter::Custom]
+        vec![WatchlistGroupTypeFilter::All]
     );
-    assert_eq!(fake.security_reads().await, vec!["RustTest".to_string()]);
+    assert_eq!(
+        fake.security_reads().await,
+        vec!["RustTest".to_string(), "US".to_string()]
+    );
 }
 
 #[tokio::test]
@@ -1155,9 +1161,16 @@ async fn watchlist_view_distinguishes_no_custom_groups_from_empty_custom_group()
         .iter()
         .any(|warning| warning.code == "no_custom_groups_found"));
 
-    fake.set_watchlist(vec![watchlist_group("RustTest")], vec![])
+    // Repository static metadata is not auto-refreshed while a daemon runs
+    // (P188–P191 architecture). A cold restart with the new remote group list is
+    // simulated with a fresh daemon/repository so it bootstraps the empty group.
+    let fake2 = Arc::new(FakeQuoteClient::default());
+    fake2
+        .set_watchlist(vec![watchlist_group("RustTest")], vec![])
         .await;
-    service
+    let service2 =
+        DaemonService::with_quote_client(fake2, std::env::temp_dir(), Duration::from_secs(60));
+    service2
         .refresh_watchlist_and_subscribe(
             &WatchlistGroupSelection::All,
             10,
@@ -1165,7 +1178,7 @@ async fn watchlist_view_distinguishes_no_custom_groups_from_empty_custom_group()
         )
         .await
         .unwrap();
-    let empty_group = service.watchlist_view().await;
+    let empty_group = service2.watchlist_view().await;
     assert_eq!(empty_group.groups.len(), 1);
     assert_eq!(empty_group.groups[0].name, "RustTest");
     assert_eq!(empty_group.groups[0].symbol_count, 0);
@@ -8568,4 +8581,179 @@ async fn watchlist_market_data_view_preserves_kline_requests() {
         .candles
         .iter()
         .all(|view| matches!(view.status, moo::FeedDataStatus::Live)));
+}
+
+// --- P191F: migrated watchlist handlers perform zero OpenD static READs ---
+
+#[tokio::test]
+async fn f_migrated_handlers_do_not_read_opend_static() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_watchlist(
+        vec![watchlist_group("RustTest")],
+        vec![(
+            "RustTest",
+            vec![watchlist_item_in_groups(us_aapl(), vec!["RustTest"])],
+        )],
+    )
+    .await;
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+
+    // Warm the Repository (single cold bootstrap reads groups + membership once).
+    let items = service
+        .get_configured_custom_group_symbols("RustTest")
+        .await
+        .unwrap();
+    assert_eq!(items.len(), 1);
+    let group_calls_base = fake.group_type_calls().await.len();
+    let sec_base = fake.security_reads().await;
+    assert_eq!(group_calls_base, 1);
+    assert_eq!(sec_base, vec!["RustTest".to_string()]);
+
+    // F1: modify_watchlist_foundation on a custom group issues WRITE, no READ.
+    let res = service
+        .modify_watchlist_foundation(moo::ModifyWatchlistRequest {
+            group_name: moo::WatchlistGroupName::new("RustTest").unwrap(),
+            operation: moo::WatchlistModifyOperation::Add,
+            symbols: vec![us_aapl()],
+        })
+        .await;
+    assert!(res.is_ok());
+    assert_eq!(fake.group_type_calls().await.len(), group_calls_base);
+    assert_eq!(fake.security_reads().await, sec_base);
+    assert_eq!(fake.modify_call_count().await, 1);
+
+    // F2/F3: group summary + membership derive from snapshot, no READ.
+    let groups = service.get_remote_custom_watchlist_groups().await.unwrap();
+    assert_eq!(groups.groups.len(), 1);
+    assert_eq!(groups.diagnostics.total_symbols, 1);
+    let members = service
+        .get_exact_custom_watchlist_securities(moo::WatchlistGroupName::new("RustTest").unwrap())
+        .await
+        .unwrap();
+    assert_eq!(members.securities.len(), 1);
+    assert_eq!(fake.group_type_calls().await.len(), group_calls_base);
+    assert_eq!(fake.security_reads().await, sec_base);
+
+    // F4: missing group is a local error, no remote read.
+    let missing = service
+        .get_exact_custom_watchlist_securities(moo::WatchlistGroupName::new("NoSuch").unwrap())
+        .await;
+    assert!(missing.is_err());
+    assert_eq!(fake.group_type_calls().await.len(), group_calls_base);
+    assert_eq!(fake.security_reads().await, sec_base);
+
+    // F9: custom-only product rule — a system group is not in the Repository
+    // and is not fetched remotely (NotFound, no security/groups READ).
+    let sys = service
+        .get_exact_custom_watchlist_securities(moo::WatchlistGroupName::new("System").unwrap())
+        .await;
+    assert!(sys.is_err());
+    assert_eq!(fake.security_reads().await, sec_base);
+    assert_eq!(fake.group_type_calls().await.len(), group_calls_base);
+}
+
+// --- P192A R11: watchlist consumer observes refreshed Repository state with no
+// --- direct OpenD business READ and no daemon restart. ---
+#[tokio::test]
+async fn r11_watchlist_consumer_update_after_refresh() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_watchlist(
+        vec![watchlist_group("G1")],
+        vec![("G1", vec![watchlist_item(us_aapl())])],
+    )
+    .await;
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+
+    // Warm the Repository and read the initial consumer state.
+    let g1 = service.get_remote_custom_watchlist_groups().await.unwrap();
+    assert_eq!(g1.groups.len(), 1);
+    assert_eq!(g1.groups[0].name, "G1");
+    let reads_after_warm = (
+        fake.group_type_calls().await.len(),
+        fake.security_reads().await,
+    );
+
+    // Remote data changes and an explicit refresh reconciles the Repository.
+    fake.set_watchlist(
+        vec![watchlist_group("G2")],
+        vec![("G2", vec![watchlist_item(us_aapl())])],
+    )
+    .await;
+    let res = service.refresh_static_metadata().await;
+    assert!(matches!(
+        res.outcome,
+        moo_daemon_core::daemon::static_metadata::StaticMetadataRefreshOutcome::Success
+    ));
+    assert!(res.revision >= 2);
+    // Baseline includes the refresh's own single OpenD fetch (+1 group read).
+    let reads_after_refresh = (
+        fake.group_type_calls().await.len(),
+        fake.security_reads().await,
+    );
+    assert_eq!(
+        reads_after_refresh.0,
+        reads_after_warm.0 + 1,
+        "one refresh group fetch"
+    );
+
+    // The same service query (no restart) now returns the refreshed state.
+    let g2 = service.get_remote_custom_watchlist_groups().await.unwrap();
+    assert_eq!(g2.groups.len(), 1);
+    assert_eq!(g2.groups[0].name, "G2");
+
+    // No additional OpenD business READ on the consumer query.
+    assert_eq!(fake.group_type_calls().await.len(), reads_after_refresh.0);
+    assert_eq!(fake.security_reads().await, reads_after_refresh.1);
+}
+
+// --- P192A R20: refresh then (session) reconnect uses refreshed state without
+// --- a second refresh transaction or OpenD static read. ---
+#[tokio::test]
+async fn r20_refresh_then_reconnect_uses_refreshed_state() {
+    let fake = Arc::new(FakeQuoteClient::default());
+    fake.set_watchlist(
+        vec![watchlist_group("G1")],
+        vec![("G1", vec![watchlist_item(us_aapl())])],
+    )
+    .await;
+    let service = std::sync::Arc::new(DaemonService::with_quote_client(
+        fake.clone(),
+        std::env::temp_dir(),
+        Duration::from_secs(60),
+    ));
+    let _ = service.get_remote_custom_watchlist_groups().await.unwrap();
+    let groups_before = fake.group_type_calls().await.len();
+
+    // Remote changes; one explicit refresh bumps the revision.
+    fake.set_watchlist(
+        vec![watchlist_group("G2")],
+        vec![("G2", vec![watchlist_item(us_aapl())])],
+    )
+    .await;
+    let res = service.refresh_static_metadata().await;
+    assert!(res.revision >= 2);
+    let groups_after_refresh = fake.group_type_calls().await.len();
+
+    // A "reconnect" (a fresh session query into the same daemon repository)
+    // sees the refreshed state and issues no second refresh transaction.
+    let g = service.get_remote_custom_watchlist_groups().await.unwrap();
+    assert_eq!(g.groups[0].name, "G2");
+    assert_eq!(
+        fake.group_type_calls().await.len(),
+        groups_after_refresh,
+        "reconnect performs no additional OpenD group read"
+    );
+    assert_eq!(
+        groups_after_refresh,
+        groups_before + 1,
+        "one refresh OpenD transaction"
+    );
 }

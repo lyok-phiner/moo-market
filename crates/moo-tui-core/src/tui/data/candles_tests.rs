@@ -70,3 +70,47 @@ fn same_minute_update_replaces_and_native_projection_is_available() {
     assert_eq!(projection.len(), 2);
     assert_eq!(projection[1].volume, 20);
 }
+
+// P203 — the store must retain the newest bar: a snapshot with bars up to the
+// latest minute yields a `native_candles()` whose last entry is that bar (no
+// drop of the final bar at the store boundary).
+#[test]
+fn latest_bar_is_retained_through_native_candles() {
+    let session = SessionId::new(MarketDate::new(2024, 1, 2));
+    let symbol = Symbol::parse_qualified("US.AAPL").unwrap();
+    let candles = vec![0u16, 3, 6]
+        .into_iter()
+        .map(|minute| {
+            CanonicalCandle::try_new(
+                symbol.clone(),
+                session,
+                MinuteIndex::try_new(minute).unwrap(),
+                100.0,
+                110.0,
+                90.0,
+                100.0 + f64::from(minute),
+                10,
+                Some(20.0),
+            )
+            .unwrap()
+        })
+        .collect();
+    let snap = CanonicalCandleSnapshot {
+        symbol: Security::new(Market::Us, "AAPL"),
+        session: "2024-01-02".into(),
+        generation: 1,
+        revision: 1,
+        status: CandleDataStatus::Ready,
+        candles,
+        blank_minutes: Vec::new(),
+    };
+    let state = CandleClientState::from_snapshot(snap);
+    let projection = state.native_candles();
+    assert_eq!(projection.len(), 3, "all bars retained");
+    assert_eq!(
+        projection.last().unwrap().minute.value(),
+        6,
+        "the newest bar is present as the final candle"
+    );
+    assert_eq!(projection.last().unwrap().close, 106.0);
+}

@@ -63,11 +63,10 @@ impl DaemonService {
         request: moo::ModifyWatchlistRequest,
     ) -> Result<moo::ModifyWatchlistResult, MooError> {
         moo::opend::watchlist::validate_modify_request(&request)?;
-        let groups = self
-            .client
-            .get_watchlist_groups(moo::WatchlistGroupFilter::All)
-            .await?;
-        let matches: Vec<_> = groups
+        // Product rule: custom groups only. Resolve the target group from the
+        // single Repository custom-group authority (no OpenD All-groups read).
+        let snapshot = self.static_metadata_snapshot().await?;
+        let matches: Vec<_> = snapshot
             .groups
             .iter()
             .filter(|group| group.name == request.group_name.as_str())
@@ -78,7 +77,7 @@ impl DaemonService {
                     request.group_name.as_str().to_string(),
                 ))
             }
-            [group] => *group,
+            [group] => (*group).clone(),
             _ => {
                 return Err(MooError::WatchlistGroupAmbiguous(
                     request.group_name.as_str().to_string(),
@@ -140,7 +139,8 @@ impl DaemonService {
         &self,
         group_name: &str,
     ) -> Result<Vec<WatchlistItem>, MooError> {
-        get_custom_group_symbols(self.client.as_ref(), group_name).await
+        let snapshot = self.static_metadata_snapshot().await?;
+        get_custom_group_symbols(&snapshot, group_name).await
     }
 
     pub async fn add_symbols_to_configured_custom_group(
@@ -148,7 +148,15 @@ impl DaemonService {
         group_name: &str,
         symbols: Vec<Security>,
     ) -> Result<CustomGroupMutationResult, MooError> {
-        let result = add_symbols_to_custom_group(self.client.as_ref(), group_name, symbols).await?;
+        let snapshot = self.static_metadata_snapshot().await?;
+        let result = add_symbols_to_custom_group(
+            &self.static_metadata,
+            &snapshot,
+            self.client.as_ref(),
+            group_name,
+            symbols,
+        )
+        .await?;
         // Refresh internal watchlist snapshot and run market-state-gated refresh
         self.refresh_watchlist_runtime().await?;
         Ok(result)
@@ -159,8 +167,15 @@ impl DaemonService {
         group_name: &str,
         symbols: Vec<Security>,
     ) -> Result<CustomGroupMutationResult, MooError> {
-        let result =
-            remove_symbols_from_custom_group(self.client.as_ref(), group_name, symbols).await?;
+        let snapshot = self.static_metadata_snapshot().await?;
+        let result = remove_symbols_from_custom_group(
+            &self.static_metadata,
+            &snapshot,
+            self.client.as_ref(),
+            group_name,
+            symbols,
+        )
+        .await?;
         // Refresh internal watchlist snapshot and run market-state-gated refresh
         self.refresh_watchlist_runtime().await?;
         Ok(result)
@@ -171,8 +186,15 @@ impl DaemonService {
         group_name: &str,
         symbols: Vec<Security>,
     ) -> Result<CustomGroupSetResult, MooError> {
-        self.validate_custom_group_cached(group_name, false).await?;
-        set_custom_group_symbols_without_validation(self.client.as_ref(), group_name, symbols).await
+        let snapshot = self.static_metadata_snapshot().await?;
+        set_custom_group_symbols_without_validation(
+            &self.static_metadata,
+            &snapshot,
+            self.client.as_ref(),
+            group_name,
+            symbols,
+        )
+        .await
     }
 
     /// Read-only watchlist-group summary view.

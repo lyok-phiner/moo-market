@@ -423,6 +423,259 @@ mod tests {
         }
     }
 
+    // P204 — bootstrap scenario: the historical snapshot ends at a completed
+    // bar; the GetKL realtime tail (merged as Realtime) must append the current/
+    // forming bar so the canonical snapshot is not a bar behind.
+    #[test]
+    fn realtime_getkl_tail_adds_the_forming_bar_after_history() {
+        let security = Security::new(moo::Market::Us, "AAPL");
+        let session = SessionId::new(moo_domain::MarketDate::new(2024, 1, 2));
+        let mut cache = KlineCache::new();
+
+        // History: completed bars only (times 09:33 = slot 0, 09:36 = slot 1).
+        let historical = moo::GetCandlesResult {
+            security: security.clone(),
+            period: KlinePeriod::Min3,
+            candles: vec![
+                canonical_view("2024-01-02 09:33:00", 100.0),
+                canonical_view("2024-01-02 09:36:00", 101.0),
+            ],
+            update_time: None,
+            freshness: None,
+        };
+        cache.ingest_canonical_result(&historical, CanonicalCandleSource::Historical);
+        let before = cache
+            .canonical_snapshot(&security, KlinePeriod::Min3, session)
+            .unwrap();
+        assert_eq!(
+            before.len(),
+            2,
+            "history-only snapshot ends at completed bars"
+        );
+
+        // GetKL realtime tail: same plus a new forming bucket (09:39 = slot 2).
+        let realtime = moo::GetCandlesResult {
+            candles: vec![
+                canonical_view("2024-01-02 09:33:00", 100.0),
+                canonical_view("2024-01-02 09:36:00", 101.0),
+                canonical_view("2024-01-02 09:39:00", 102.0),
+            ],
+            ..historical.clone()
+        };
+        cache.ingest_canonical_result(&realtime, CanonicalCandleSource::Realtime);
+        let after = cache
+            .canonical_snapshot(&security, KlinePeriod::Min3, session)
+            .unwrap();
+        assert_eq!(after.len(), 3, "GetKL tail appends the current/forming bar");
+        assert_eq!(
+            after.iter().map(|c| c.minute.value() / 3).max(),
+            Some(2),
+            "the newest (forming) slot is the final bar (09:39 -> slot 2)"
+        );
+    }
+
+    // P224 — FULL-SESSION primary acceptance test. A full closing-labeled RTH
+    // Min3 day (09:33 .. 16:00, 130 native bars) must normalize one-to-one to the
+    // 130 canonical interval-start slots 0..129 exactly once (no 16:00 drop, no
+    // slot 0 hole, no 15:57/16:00 collision).
+    #[test]
+    fn min3_closing_label_full_day_maps_to_130_unique_slots() {
+        let security = Security::new(moo::Market::Us, "AAPL");
+        let session = SessionId::new(moo_domain::MarketDate::new(2026, 8, 17));
+        let mut candles = Vec::new();
+        for i in 0..130 {
+            let total = 9 * 60 + 30 + 3 * (i as i32 + 1); // 09:33 .. 16:00
+            let time = format!("2026-08-17 {:02}:{:02}:00", total / 60, total % 60);
+            candles.push(canonical_view(&time, 100.0 + i as f64));
+        }
+        assert_eq!(candles.len(), 130);
+        let result = moo::GetCandlesResult {
+            security: security.clone(),
+            period: KlinePeriod::Min3,
+            candles,
+            update_time: None,
+            freshness: None,
+        };
+        let mut cache = KlineCache::new();
+        cache.ingest_canonical_result(&result, CanonicalCandleSource::Historical);
+        let snapshot = cache
+            .canonical_snapshot(&security, KlinePeriod::Min3, session)
+            .unwrap();
+        assert_eq!(snapshot.len(), 130, "130 native bars -> 130 canonical");
+        let slots: Vec<u16> = snapshot.iter().map(|c| c.minute.value() / 3).collect();
+        let unique: std::collections::BTreeSet<u16> = slots.iter().copied().collect();
+        assert_eq!(unique.len(), 130, "130 unique slots");
+        for expected in 0..130u16 {
+            assert!(
+                unique.contains(&expected),
+                "slot {expected} must be present exactly once"
+            );
+        }
+        assert_eq!(*slots.iter().min().unwrap(), 0, "first slot = 0");
+        assert_eq!(*slots.iter().max().unwrap(), 129, "last slot = 129");
+    }
+
+    // P224 — the two final closing labels are preserved and distinct: 15:57 ->
+    // slot 128, 16:00 -> slot 129 (the realtime 16:00 bar appends, not overwrites).
+    #[test]
+    fn min3_closing_label_last_two_are_1557_and_1600() {
+        let security = Security::new(moo::Market::Us, "AAPL");
+        let session = SessionId::new(moo_domain::MarketDate::new(2026, 8, 17));
+        // Closing labels: 15:57 (interval [15:54,15:57)) then 16:00 ([15:57,16:00)).
+        let result = moo::GetCandlesResult {
+            security: security.clone(),
+            period: KlinePeriod::Min3,
+            candles: vec![
+                canonical_view("2026-08-17 15:57:00", 150.0),
+                canonical_view("2026-08-17 16:00:00", 151.0),
+            ],
+            update_time: None,
+            freshness: None,
+        };
+        let mut cache = KlineCache::new();
+        cache.ingest_canonical_result(&result, CanonicalCandleSource::Historical);
+        let snapshot = cache
+            .canonical_snapshot(&security, KlinePeriod::Min3, session)
+            .unwrap();
+        let slots: Vec<u16> = snapshot.iter().map(|c| c.minute.value() / 3).collect();
+        // 15:57 -> canonical 15:54 (slot 128); 16:00 -> canonical 15:57 (slot 129).
+        assert_eq!(
+            slots,
+            vec![128, 129],
+            "15:57 and 16:00 both preserved as distinct final slots"
+        );
+    }
+
+    // P224 — first-three closing labels map to slots 0/1/2 (start-minute grid).
+    #[test]
+    fn min3_closing_label_first_three_map_to_012() {
+        let security = Security::new(moo::Market::Us, "AAPL");
+        let session = SessionId::new(moo_domain::MarketDate::new(2026, 8, 17));
+        let result = moo::GetCandlesResult {
+            security: security.clone(),
+            period: KlinePeriod::Min3,
+            candles: vec![
+                canonical_view("2026-08-17 09:33:00", 100.0),
+                canonical_view("2026-08-17 09:36:00", 101.0),
+                canonical_view("2026-08-17 09:39:00", 102.0),
+            ],
+            update_time: None,
+            freshness: None,
+        };
+        let mut cache = KlineCache::new();
+        cache.ingest_canonical_result(&result, CanonicalCandleSource::Historical);
+        let snapshot = cache
+            .canonical_snapshot(&security, KlinePeriod::Min3, session)
+            .unwrap();
+        let slots: Vec<u16> = snapshot.iter().map(|c| c.minute.value() / 3).collect();
+        assert_eq!(slots, vec![0, 1, 2], "first three -> slots 0,1,2");
+    }
+
+    // P224 — last-three closing labels map to slots 127/128/129 (no collision).
+    #[test]
+    fn min3_closing_label_last_three_map_to_127_128_129() {
+        let security = Security::new(moo::Market::Us, "AAPL");
+        let session = SessionId::new(moo_domain::MarketDate::new(2026, 8, 17));
+        let result = moo::GetCandlesResult {
+            security: security.clone(),
+            period: KlinePeriod::Min3,
+            candles: vec![
+                canonical_view("2026-08-17 15:54:00", 148.0),
+                canonical_view("2026-08-17 15:57:00", 149.0),
+                canonical_view("2026-08-17 16:00:00", 150.0),
+            ],
+            update_time: None,
+            freshness: None,
+        };
+        let mut cache = KlineCache::new();
+        cache.ingest_canonical_result(&result, CanonicalCandleSource::Historical);
+        let snapshot = cache
+            .canonical_snapshot(&security, KlinePeriod::Min3, session)
+            .unwrap();
+        let slots: Vec<u16> = snapshot.iter().map(|c| c.minute.value() / 3).collect();
+        assert_eq!(
+            slots,
+            vec![127, 128, 129],
+            "last three -> slots 127,128,129"
+        );
+    }
+
+    // P224 — same-time forming UpdateKL replaces in place: repeated pushes of the
+    // same 10:03 closing label update the same canonical 10:00 (slot 10) bar.
+    #[test]
+    fn min3_same_time_forming_label_updates_in_place() {
+        let security = Security::new(moo::Market::Us, "AAPL");
+        let session = SessionId::new(moo_domain::MarketDate::new(2026, 8, 17));
+        let result = moo::GetCandlesResult {
+            security: security.clone(),
+            period: KlinePeriod::Min3,
+            candles: vec![canonical_view("2026-08-17 10:03:00", 100.0)],
+            update_time: None,
+            freshness: None,
+        };
+        let mut cache = KlineCache::new();
+        cache.ingest_canonical_result(&result, CanonicalCandleSource::Realtime);
+        let update = moo::GetCandlesResult {
+            candles: vec![canonical_view("2026-08-17 10:03:00", 101.0)],
+            ..result
+        };
+        cache.ingest_canonical_result(&update, CanonicalCandleSource::Realtime);
+        let snapshot = cache
+            .canonical_snapshot(&security, KlinePeriod::Min3, session)
+            .unwrap();
+        assert_eq!(snapshot.len(), 1, "count unchanged on same-label update");
+        assert_eq!(snapshot[0].close, 101.0, "OHLC updated in place");
+        assert_eq!(
+            snapshot[0].minute.value() / 3,
+            10,
+            "10:03 -> slot 10 (10:00 start)"
+        );
+    }
+
+    // P224 — mixed historical + realtime: the realtime 16:00 final bar must
+    // APPEND as slot 129 beside the historical 15:57 (slot 128), not overwrite.
+    #[test]
+    fn min3_mixed_history_realtime_appends_final_1600() {
+        let security = Security::new(moo::Market::Us, "AAPL");
+        let session = SessionId::new(moo_domain::MarketDate::new(2026, 8, 17));
+        let historical = moo::GetCandlesResult {
+            security: security.clone(),
+            period: KlinePeriod::Min3,
+            candles: vec![canonical_view("2026-08-17 15:57:00", 150.0)],
+            update_time: None,
+            freshness: None,
+        };
+        let mut cache = KlineCache::new();
+        cache.ingest_canonical_result(&historical, CanonicalCandleSource::Historical);
+        let realtime = moo::GetCandlesResult {
+            candles: vec![canonical_view("2026-08-17 16:00:00", 151.0)],
+            ..historical.clone()
+        };
+        cache.ingest_canonical_result(&realtime, CanonicalCandleSource::Realtime);
+        let snapshot = cache
+            .canonical_snapshot(&security, KlinePeriod::Min3, session)
+            .unwrap();
+        let slots: Vec<u16> = snapshot.iter().map(|c| c.minute.value() / 3).collect();
+        assert_eq!(
+            slots,
+            vec![128, 129],
+            "15:57 (128) then 16:00 (129) appended"
+        );
+        assert_eq!(snapshot.len(), 2);
+        // History must not regress the appended realtime slot 129.
+        cache.ingest_canonical_result(&historical, CanonicalCandleSource::Historical);
+        let after = cache
+            .canonical_snapshot(&security, KlinePeriod::Min3, session)
+            .unwrap();
+        assert_eq!(
+            after.len(),
+            2,
+            "history does not drop the realtime final bar"
+        );
+        let slots_after: Vec<u16> = after.iter().map(|c| c.minute.value() / 3).collect();
+        assert_eq!(slots_after, vec![128, 129]);
+    }
+
     #[test]
     fn ingest_native_min3_history_and_realtime_replaces_same_slot() {
         let security = Security::new(moo::Market::Us, "AAPL");
@@ -562,6 +815,69 @@ mod tests {
                 .unwrap()
                 .len(),
             1
+        );
+    }
+
+    // P219 — same-time realtime UpdateKL replaces in place (mirrors official
+    // UpdateKL: repeated pushes with the same timestamp, evolving close).
+    #[test]
+    fn same_time_realtime_update_replaces_close_in_place() {
+        let security = Security::new(moo::Market::Us, "AAPL");
+        let session = SessionId::new(moo_domain::MarketDate::new(2024, 1, 2));
+        let mut cache = KlineCache::new();
+        let first = moo::GetCandlesResult {
+            security: security.clone(),
+            period: KlinePeriod::Min3,
+            candles: vec![canonical_view("2024-01-02 09:33:00", 100.0)],
+            update_time: None,
+            freshness: None,
+        };
+        cache.ingest_canonical_result(&first, CanonicalCandleSource::Realtime);
+        let second = moo::GetCandlesResult {
+            candles: vec![canonical_view("2024-01-02 09:33:00", 101.0)],
+            ..first
+        };
+        cache.ingest_canonical_result(&second, CanonicalCandleSource::Realtime);
+        let out = cache
+            .canonical_snapshot(&security, KlinePeriod::Min3, session)
+            .unwrap();
+        assert_eq!(
+            out.len(),
+            1,
+            "same-time forming update replaces, not appends"
+        );
+        assert!((out[0].close - 101.0).abs() < 0.01, "last close advances");
+    }
+
+    // P219 — a blank K_3M bar is recorded as a blank minute, NOT materialized as a
+    // real OHLC candle (so an apparent missing slot is a blank, not a lost bar).
+    #[test]
+    fn blank_bar_records_blank_minute_and_no_candle() {
+        let security = Security::new(moo::Market::Us, "AAPL");
+        let session = SessionId::new(moo_domain::MarketDate::new(2024, 1, 2));
+        let mut cache = KlineCache::new();
+        let mut blank = canonical_view("2024-01-02 09:33:00", 100.0);
+        blank.is_blank = true;
+        let mut blank_minutes = Vec::new();
+        let result = moo::GetCandlesResult {
+            security: security.clone(),
+            period: KlinePeriod::Min3,
+            candles: vec![blank],
+            update_time: None,
+            freshness: None,
+        };
+        cache.ingest_canonical_result_with_blanks(
+            &result,
+            CanonicalCandleSource::Realtime,
+            &mut blank_minutes,
+        );
+        assert!(!blank_minutes.is_empty(), "blank minute recorded");
+        let out = cache
+            .canonical_snapshot(&security, KlinePeriod::Min3, session)
+            .unwrap_or_default();
+        assert!(
+            out.is_empty(),
+            "no phantom candle materialized from a blank bar"
         );
     }
 }

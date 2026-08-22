@@ -7,8 +7,8 @@ use super::{
     market_breadth::{MarketBreadthState, MarketBreadthWorkflow},
     membership_refresh::MembershipRefreshWorker,
     model::{
-        BenchmarkPickerState, DetailScroll, GroupPickerState, LoadedViewModel, MainPanelFocus,
-        WatchlistContext,
+        BenchmarkPickerState, ChartSymbolPickerState, DetailScroll, GroupPickerState,
+        LoadedViewModel, MainPanelFocus, WatchlistContext,
     },
     model::{StockDetailPageState, TuiPage},
     preferences::{TuiUiPreferences, CURRENT_TUI_PREFS_VERSION},
@@ -195,7 +195,7 @@ mod app_us_industry;
 mod app_visible_groups;
 #[path = "app_warm_bootstrap.rs"]
 mod app_warm_bootstrap;
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 #[allow(clippy::large_enum_variant)]
 pub enum ScreenState {
     Loading,
@@ -253,11 +253,10 @@ pub struct App {
     visible_group_scroll_offset: usize,
     visible_group_viewport_width: std::cell::Cell<usize>,
     current_group: Option<String>,
-    group_picker: Option<GroupPickerState>,
+    pub(crate) group_picker: Option<GroupPickerState>,
     benchmark_picker: Option<BenchmarkPickerState>,
-    /// A modal close can expose Kitty image placements hidden by popup cells.
-    /// Repaint the complete frame once so underlying content is restored.
-    force_full_redraw_once: bool,
+    /// P234 — chart slot symbol picker (shared for Slot A and Slot B).
+    pub(crate) chart_symbol_picker: Option<ChartSymbolPickerState>,
     rs_policy_generation: u64,
     state: ScreenState,
     process_started_at: Instant,
@@ -359,6 +358,8 @@ pub struct App {
     pub selected_industry_code: Option<String>,
     /// RS1m pipeline runtime
     pub rs_runtime: RSPipelineRuntime,
+    /// P200 — explicit dual-slot chart binding state owned by App.
+    pub chart_view: crate::tui::chart_view::ChartViewState,
     /// OpenD connection lifecycle (connection + adapter + normalizer)
     pub opend: OpenDLifecycle,
     pub page: TuiPage,
@@ -771,9 +772,10 @@ impl App {
     ) -> bool {
         tracing::info!(target: "rs_switch_trace", stage = "RS_BATCH_GATE_CHECK", benchmark = %batch.benchmark, batch_rs_hydration_generation = batch.startup_generation, current_rs_hydration_generation = self.rs_hydration_generation, batch_policy_generation = batch.benchmark_policy_generation, current_policy_generation = self.rs_policy_generation, symbol_count = batch.results.len(), sample_count = batch.results.iter().map(|r| r.samples.len()).sum::<usize>(), "RS batch gate check");
         // Stale startup generations are rejected atomically.
-        if batch.startup_generation != self.rs_hydration_generation
-            || !batch.context_matches(&self.rs_policy, self.rs_policy_generation)
-        {
+        let gate_ok = batch.startup_generation == self.rs_hydration_generation
+            && batch.context_matches(&self.rs_policy, self.rs_policy_generation);
+        tracing::info!(target = "rs_switch_trace", stage = "RS_BATCH_GATE", accepted = gate_ok, incoming_generation = batch.startup_generation, current_generation = self.rs_hydration_generation, incoming_symbols = batch.results.len(), current_rows = self.current_model().map(|m| m.rows.len()).unwrap_or(0), benchmark = %batch.benchmark, "RS_BATCH_GATE");
+        if !gate_ok {
             let reason = if batch.startup_generation != self.rs_hydration_generation {
                 "rs_hydration_generation"
             } else if batch.benchmark_policy_generation != self.rs_policy_generation {
@@ -822,6 +824,7 @@ impl App {
         // revision, computed minutes marked for the live path.
         let before_samples = self.rs_runtime.health.store_total_samples.get();
         let rs_apply = crate::tui::startup_trace::milestone_begin("RS_BATCH_APPLY_BEGIN");
+        tracing::info!(target = "rs_switch_trace", stage = "RS_BATCH_APPLY_BEGIN", generation = batch.startup_generation, benchmark = %batch.benchmark, symbols = batch.results.len(), "RS_BATCH_APPLY_BEGIN");
         let changed = self.rs_runtime.install_rs_batch(&batch);
         if crate::tui::startup::p072_acceptance_trace_enabled() {
             for result in &batch.results {
@@ -1150,14 +1153,53 @@ impl App {
         }
     }
     pub fn load_initial(&mut self) {
+        tracing::info!(
+            target = "lifecycle",
+            stage = "LOAD_INITIAL_BEGIN",
+            generation = self.startup_generation,
+            worker_present = self.startup_worker.is_some(),
+            live_present = self.live_updates.is_some(),
+            "TUI_SESSION"
+        );
+        // A reload/re-entry starts a fresh session-local lifecycle. Drop the
+        // previous worker and live receiver before publishing the new
+        // generation; otherwise a completed old worker can be consumed after
+        // the new load, while a stale ETF loading/in-flight state can block
+        // the only completion path forever.
+        if self.startup_worker.is_some() {
+            tracing::info!(
+                target = "lifecycle",
+                stage = "STARTUP_WORKER_DROP",
+                generation = self.startup_generation,
+                "TUI_SESSION"
+            );
+        }
+        self.startup_worker = None;
+        self.startup_worker_is_rs_only = false;
+        self.stop_live_updates();
+        self.etf_market.loading = true;
+        self.etf_market.error = None;
+        self.group_refresh_in_flight = false;
         self.initial_load_started = true;
         self.startup_generation = self.startup_generation.wrapping_add(1).max(1);
+        tracing::info!(
+            target = "lifecycle",
+            stage = "LOAD_INITIAL_RESET_END",
+            generation = self.startup_generation,
+            "TUI_SESSION"
+        );
         self.state = ScreenState::Loading;
         if app_warm_bootstrap::try_warm_bootstrap(self) {
             return;
         }
         self.rs_hydration_generation = self.startup_generation;
         self.startup_worker_is_rs_only = false;
+        tracing::info!(
+            target = "lifecycle",
+            stage = "STARTUP_WORKER_BEGIN",
+            generation = self.rs_hydration_generation,
+            "TUI_SESSION"
+        );
         self.startup_worker = Some(StartupWorker::start(
             self.rs_hydration_generation,
             self.client.clone(),
@@ -1449,6 +1491,11 @@ impl App {
         terminal: &mut Terminal<ratatui::backend::CrosstermBackend<W>>,
     ) -> ::std::io::Result<()> {
         let first_frame_started = Instant::now();
+        tracing::info!(
+            target = "lifecycle",
+            stage = "EVENT_LOOP_START",
+            "EVENT_LOOP_START"
+        );
         let mut draw_scheduler = DrawSchedulerState::new();
         let mut loop_iterations = 0u64;
         let mut frames_drawn = 0u64;
@@ -1461,6 +1508,7 @@ impl App {
         let shell_draw = crate::tui::startup_trace::milestone_begin("FIRST_SHELL_DRAW_BEGIN");
         let terminal_draw = crate::tui::startup_trace::milestone_begin("TERMINAL_DRAW_BEGIN");
         terminal.draw(|frame| render::draw(frame, self))?;
+        tracing::info!(target = "lifecycle", stage = "FIRST_DRAW", "FIRST_DRAW");
         terminal_draw.end();
         crate::tui::startup_trace::milestone("TERMINAL_DRAW_END");
         shell_draw.end();
@@ -1561,18 +1609,23 @@ impl App {
                 live_events_drained += 1;
             }
             self.refresh_groups_if_empty();
+            // P238: visible state mutation implies a redraw request. Market
+            // breadth updates arrive outside the drained-event sources and
+            // previously mutated the model without scheduling a frame.
+            if self.refresh_market_breadth_if_due() {
+                request_draw(
+                    &mut draw_scheduler,
+                    DrawReasons::live_data(),
+                    &mut render_requests,
+                    &mut dirty_state_transitions,
+                );
+            }
             if let Some(reasons) = draw_scheduler.take() {
                 let frame_timer =
                     moo::performance::Timer::start(moo::performance::Metric::FrameRender);
-                let force_full_redraw = self.take_force_full_redraw_once();
-                if force_full_redraw {
-                    terminal.clear()?;
-                    tracing::info!(
-                        target: "tui_render_trace",
-                        event = "BENCHMARK_OVERLAY_FULL_REDRAW",
-                        "forced one-shot terminal repaint after benchmark overlay close"
-                    );
-                }
+                // P238: every presented frame is a complete frame produced by
+                // render::draw. Popup cleanup relies on the buffer diff of the
+                // next full frame; no popup-specific terminal erase exists.
                 let terminal_draw =
                     crate::tui::startup_trace::milestone_begin("TERMINAL_DRAW_BEGIN");
                 terminal.draw(|frame| render::draw(frame, self))?;
@@ -1607,64 +1660,81 @@ impl App {
             }
             let poll_timeout = self.main_poll_timeout_at(Instant::now());
             if event::poll(poll_timeout)? {
-                if let Event::Key(key) = event::read()? {
-                    input_events += 1;
-                    let picker_open = self.picker_open();
-                    let benchmark_picker_open = self.benchmark_picker_open();
-                    let help_open = self.show_help;
-                    let manual_add_open = self.manual_add_open();
-                    if self.input_trace_enabled() {
-                        tracing::info!(
-                            target: "tui_input_trace",
-                            event = "RAW_KEY_EVENT",
-                            key_code = ?key.code,
-                            character = match key.code { crossterm::event::KeyCode::Char(ch) => Some(ch.to_string()), _ => None },
-                            modifiers = ?key.modifiers,
-                            key_kind = ?key.kind,
-                            terminal_event_type = "Key",
-                            modal_state = self.input_trace_modal_state(),
-                            focused_panel = ?self.main_panel_focus,
-                            selected_symbol = %self.input_trace_selected_symbol(),
-                            benchmark_picker_open,
-                            "production raw key event"
-                        );
-                    }
-                    let action = crate::tui::input::map_key_event_with_benchmark_picker(
-                        key,
-                        picker_open,
-                        benchmark_picker_open,
-                        help_open,
-                        manual_add_open,
-                    );
-                    if self.input_trace_enabled() {
-                        tracing::info!(
-                            target: "tui_input_trace",
-                            event = "KEY_ACTION_MAPPING",
-                            key_code = ?key.code,
-                            modifiers = ?key.modifiers,
-                            key_kind = ?key.kind,
-                            mapped_action = ?action,
-                            modal_state = self.input_trace_modal_state(),
-                            focused_panel = ?self.main_panel_focus,
-                            selected_symbol = %self.input_trace_selected_symbol(),
-                            "production key mapping result"
-                        );
-                    }
-
-                    if let Some(action) = action {
-                        if self.apply(action) {
-                            return Ok(());
+                match event::read()? {
+                    Event::Key(key) => {
+                        input_events += 1;
+                        let picker_open = self.picker_open();
+                        let benchmark_picker_open = self.benchmark_picker_open();
+                        let chart_symbol_picker_open = self.chart_symbol_picker_open();
+                        let help_open = self.show_help;
+                        let manual_add_open = self.manual_add_open();
+                        if self.input_trace_enabled() {
+                            tracing::info!(
+                                target: "tui_input_trace",
+                                event = "RAW_KEY_EVENT",
+                                key_code = ?key.code,
+                                character = match key.code { crossterm::event::KeyCode::Char(ch) => Some(ch.to_string()), _ => None },
+                                modifiers = ?key.modifiers,
+                                key_kind = ?key.kind,
+                                terminal_event_type = "Key",
+                                modal_state = self.input_trace_modal_state(),
+                                focused_panel = ?self.main_panel_focus,
+                                selected_symbol = %self.input_trace_selected_symbol(),
+                                benchmark_picker_open,
+                                "production raw key event"
+                            );
                         }
+                        let action = crate::tui::input::map_key_event_with_benchmark_picker(
+                            key,
+                            picker_open,
+                            benchmark_picker_open,
+                            chart_symbol_picker_open,
+                            help_open,
+                            manual_add_open,
+                        );
+                        if self.input_trace_enabled() {
+                            tracing::info!(
+                                target: "tui_input_trace",
+                                event = "KEY_ACTION_MAPPING",
+                                key_code = ?key.code,
+                                modifiers = ?key.modifiers,
+                                key_kind = ?key.kind,
+                                mapped_action = ?action,
+                                modal_state = self.input_trace_modal_state(),
+                                focused_panel = ?self.main_panel_focus,
+                                selected_symbol = %self.input_trace_selected_symbol(),
+                                "production key mapping result"
+                            );
+                        }
+
+                        if let Some(action) = action {
+                            if self.apply(action) {
+                                return Ok(());
+                            }
+                            request_draw(
+                                &mut draw_scheduler,
+                                DrawReasons::input(),
+                                &mut render_requests,
+                                &mut dirty_state_transitions,
+                            );
+                        }
+                    }
+                    Event::Resize(_, _) => {
+                        // P238: non-key terminal events must not be silently
+                        // dropped. A resize changes the visible frame; request
+                        // one complete redraw. Ratatui's autoresize resets its
+                        // buffers on the next draw, so stale cells from any
+                        // size — including popup residue — cannot survive.
                         request_draw(
                             &mut draw_scheduler,
-                            DrawReasons::input(),
+                            DrawReasons::periodic(),
                             &mut render_requests,
                             &mut dirty_state_transitions,
                         );
                     }
+                    _ => {}
                 }
             }
-            self.refresh_market_breadth_if_due();
             // Bounded wakeup rate: under an event flood (poll returning
             // immediately every iteration) this floor keeps the loop at most
             // ~1/MAIN_LOOP_MIN_PERIOD iterations/s, so CPU stays bounded.
@@ -1675,22 +1745,6 @@ impl App {
             }
         }
     }
-    pub(crate) fn request_full_redraw_once(&mut self, reason: &'static str) {
-        self.force_full_redraw_once = true;
-        tracing::info!(
-            target: "tui_render_trace",
-            event = "BENCHMARK_OVERLAY_REDRAW_REQUESTED",
-            reason,
-            "requested one-shot full repaint"
-        );
-    }
-
-    pub(crate) fn take_force_full_redraw_once(&mut self) -> bool {
-        let requested = self.force_full_redraw_once;
-        self.force_full_redraw_once = false;
-        requested
-    }
-
     pub fn detail_visible_body_rows(&self) -> usize {
         self.detail_visible_body_rows.get()
     }
@@ -1759,6 +1813,7 @@ mod app_group_policy_tests;
 #[cfg(test)]
 #[path = "app_live_tests.rs"]
 mod app_live_tests;
+
 #[cfg(test)]
 #[path = "app_load_tests.rs"]
 mod app_load_tests;
@@ -1768,6 +1823,61 @@ mod app_loading_pacing_tests;
 #[cfg(test)]
 #[path = "app_status_help_tests.rs"]
 mod app_status_help_tests;
+#[cfg(test)]
+#[path = "r3m004_model_tests.rs"]
+mod r3m004_model_tests;
+
+#[cfg(test)]
+#[path = "r3m005_render_tests.rs"]
+mod r3m005_render_tests;
+
+#[cfg(test)]
+#[path = "r3m007_acceptance_tests.rs"]
+mod r3m007_acceptance_tests;
+
+#[cfg(test)]
+#[path = "sbar001_removal_tests.rs"]
+mod sbar001_removal_tests;
+
+#[cfg(test)]
+#[path = "r3mcol001_tests.rs"]
+mod r3mcol001_tests;
+
+#[cfg(test)]
+#[path = "r3mcol002_tests.rs"]
+mod r3mcol002_tests;
+
+#[cfg(test)]
+#[path = "chdr001_tests.rs"]
+mod chdr001_tests;
+
+#[cfg(test)]
+#[path = "app_stale_visibility_tests.rs"]
+mod app_stale_visibility_tests;
+
+#[cfg(test)]
+#[path = "app_chart_picker_tests.rs"]
+mod app_chart_picker_tests;
+
+#[cfg(test)]
+#[path = "p238_redraw_tests.rs"]
+mod p238_redraw_tests;
+
+#[cfg(test)]
+#[path = "p239_placement_tests.rs"]
+mod p239_placement_tests;
+
+#[cfg(test)]
+#[path = "p240_suppression_tests.rs"]
+mod p240_suppression_tests;
+
+#[cfg(test)]
+#[path = "p241_placement_tests.rs"]
+mod p241_placement_tests;
+
+#[cfg(test)]
+#[path = "p242_benchmark_target_tests.rs"]
+mod p242_benchmark_target_tests;
 
 #[cfg(test)]
 mod draw_scheduler_tests {
@@ -1814,3 +1924,15 @@ mod app_test_fixtures;
 #[cfg(test)]
 #[path = "app_transition_tests.rs"]
 mod app_transition_tests;
+
+#[cfg(test)]
+#[path = "wsb001_tests.rs"]
+mod wsb001_tests;
+
+#[cfg(test)]
+#[path = "rsttl001_tests.rs"]
+mod rsttl001_tests;
+
+#[cfg(test)]
+#[path = "chdr003_tests.rs"]
+mod chdr003_tests;

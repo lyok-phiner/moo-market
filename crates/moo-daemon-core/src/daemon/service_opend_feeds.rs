@@ -249,6 +249,18 @@ impl DaemonService {
             let mut inner = self.inner.lock().await;
             inner.kline_opend_subscribed.insert(key.clone());
             inner.kline_subscribe_failed.remove(&key);
+            if std::env::var("MOO_TRACE_CANDLES")
+                .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+            {
+                tracing::info!(
+                    target = "candle.runtime",
+                    stage = "CANDLE_BOOTSTRAP",
+                    symbol = %moo::api::helpers::format_symbol(security),
+                    period = ?period,
+                    step = "sub_ack",
+                    "CANDLE_BOOTSTRAP"
+                );
+            }
         } else {
             self.inner.lock().await.kline_subscribe_failed.insert(key);
         }

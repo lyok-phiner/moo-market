@@ -6,6 +6,7 @@ pub enum Action {
     Back,
     Reload,
     RefreshConfiguredMembership,
+    RefreshStaticMetadata,
     ToggleStatus,
     OpenBenchmarkPicker,
     ToggleDetail,
@@ -28,6 +29,10 @@ pub enum Action {
     PickerCancel,
     ToggleHelp,
     ToggleDiagnostics,
+    /// P200 — assign the currently selected Watchlist symbol to the active chart slot.
+    AssignChartSymbol,
+    /// P200 — switch the active chart slot between A and B.
+    CycleChartSlot,
 
     BeginManualAdd,
     ManualAddChar(char),
@@ -44,13 +49,14 @@ pub fn map_key_event(
     help_open: bool,
     manual_add_open: bool,
 ) -> Option<Action> {
-    map_key_event_inner(event, picker_open, false, help_open, manual_add_open)
+    map_key_event_inner(event, picker_open, false, false, help_open, manual_add_open)
 }
 
 pub fn map_key_event_with_benchmark_picker(
     event: KeyEvent,
     picker_open: bool,
     benchmark_picker_open: bool,
+    chart_symbol_picker_open: bool,
     help_open: bool,
     manual_add_open: bool,
 ) -> Option<Action> {
@@ -58,6 +64,7 @@ pub fn map_key_event_with_benchmark_picker(
         event,
         picker_open,
         benchmark_picker_open,
+        chart_symbol_picker_open,
         help_open,
         manual_add_open,
     )
@@ -67,6 +74,7 @@ fn map_key_event_inner(
     event: KeyEvent,
     picker_open: bool,
     benchmark_picker_open: bool,
+    chart_symbol_picker_open: bool,
     help_open: bool,
     manual_add_open: bool,
 ) -> Option<Action> {
@@ -86,6 +94,16 @@ fn map_key_event_inner(
         };
     }
     if benchmark_picker_open {
+        return match event.code {
+            KeyCode::Enter => Some(Action::PickerApply),
+            KeyCode::Esc => Some(Action::PickerCancel),
+            KeyCode::Up => Some(Action::MoveUp),
+            KeyCode::Down => Some(Action::MoveDown),
+            _ => None,
+        };
+    }
+    // P234: chart symbol picker consumes its own modal keys.
+    if chart_symbol_picker_open {
         return match event.code {
             KeyCode::Enter => Some(Action::PickerApply),
             KeyCode::Esc => Some(Action::PickerCancel),
@@ -126,6 +144,7 @@ fn map_key_event_inner(
         (KeyCode::Char('q'), _) => Some(Action::Quit),
         (KeyCode::Esc, _) => Some(Action::Back),
         (KeyCode::Char('r'), _) => Some(Action::Reload),
+        (KeyCode::F(5), _) => Some(Action::RefreshStaticMetadata),
         (KeyCode::Char('u'), _) => Some(Action::RefreshConfiguredMembership),
         (KeyCode::Char('s'), _) => Some(Action::ToggleStatus),
         (KeyCode::Char('b'), _) => Some(Action::OpenBenchmarkPicker),
@@ -136,6 +155,8 @@ fn map_key_event_inner(
         (KeyCode::Char('x'), _) => Some(Action::RemoveSelectedSymbolFromWatchlist),
         (KeyCode::Char('h'), _) | (KeyCode::Char('?'), _) => Some(Action::ToggleHelp),
         (KeyCode::Char('/'), _) => Some(Action::BeginManualAdd),
+        (KeyCode::Char('['), _) => Some(Action::AssignChartSymbol),
+        (KeyCode::Char(']'), _) => Some(Action::CycleChartSlot),
 
         (KeyCode::Tab, _) => Some(Action::TogglePanelFocus),
 
@@ -228,6 +249,7 @@ mod tests {
                 false,
                 false,
                 false,
+                false,
             ),
             Some(Action::OpenBenchmarkPicker)
         );
@@ -243,6 +265,7 @@ mod tests {
                     false,
                     false,
                     false,
+                    false,
                 ),
                 None
             );
@@ -250,6 +273,7 @@ mod tests {
         assert_eq!(
             map_key_event_with_benchmark_picker(
                 KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE),
+                false,
                 false,
                 false,
                 false,
@@ -268,6 +292,7 @@ mod tests {
                 true,
                 false,
                 false,
+                false,
             ),
             None
         );
@@ -275,6 +300,7 @@ mod tests {
             map_key_event_with_benchmark_picker(
                 press(KeyCode::Char('b')),
                 true,
+                false,
                 false,
                 false,
                 false,
@@ -296,15 +322,30 @@ mod tests {
                 false,
                 false,
                 false,
+                false,
             ),
             Some(Action::OpenBenchmarkPicker)
         );
         assert_eq!(
-            map_key_event_with_benchmark_picker(press(KeyCode::Enter), false, true, false, false,),
+            map_key_event_with_benchmark_picker(
+                press(KeyCode::Enter),
+                false,
+                true,
+                false,
+                false,
+                false,
+            ),
             Some(Action::PickerApply)
         );
         assert_eq!(
-            map_key_event_with_benchmark_picker(press(KeyCode::Down), false, true, false, false,),
+            map_key_event_with_benchmark_picker(
+                press(KeyCode::Down),
+                false,
+                true,
+                false,
+                false,
+                false,
+            ),
             Some(Action::MoveDown)
         );
         assert_eq!(

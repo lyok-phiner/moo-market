@@ -711,6 +711,7 @@ mod tests {
             },
             freshness: None,
             warnings: Vec::new(),
+            rolling_3m_pct: None,
         }
     }
 

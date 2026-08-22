@@ -31,8 +31,29 @@ use super::{
     us_industry_monitor::UsIndustryMonitor, DaemonEvent, DaemonQuoteClient, RefreshStatus,
     StartupFeedStatus,
 };
+use crate::daemon::static_metadata::OpenDStaticMetadataRepository;
 use crate::daemon::OpenDConnectionStatus;
+use moo_daemon_models::StaticMetadataScope;
 use moo_market_data_service::MarketDataService;
+
+#[derive(Debug, Clone)]
+pub struct StaticMetadataRepositoryConfig {
+    pub scope: StaticMetadataScope,
+    pub cache_path: PathBuf,
+}
+
+impl StaticMetadataRepositoryConfig {
+    pub fn from_persistence_path(path: impl Into<PathBuf>) -> Self {
+        let path: PathBuf = path.into();
+        Self {
+            scope: StaticMetadataScope::default_profile(),
+            cache_path: path
+                .parent()
+                .unwrap_or_else(|| std::path::Path::new("."))
+                .join("static-metadata.json"),
+        }
+    }
+}
 
 pub struct DaemonService {
     pub(super) client: Arc<dyn DaemonQuoteClient>,
@@ -55,6 +76,7 @@ pub struct DaemonService {
     /// Structured request timeline for 3213/3222 requests.
     pub(super) request_timeline:
         tokio::sync::Mutex<crate::daemon::request_timeline::RequestTimeline>,
+    pub(super) static_metadata: Arc<OpenDStaticMetadataRepository>,
 }
 
 impl Default for Inner {
@@ -64,6 +86,8 @@ impl Default for Inner {
             event_broadcast: event_tx,
             table: SubscriptionTable::default(),
             snapshots: SnapshotCache::default(),
+            rolling_3m: crate::daemon::rolling_3m::Rolling3mStore::new(),
+            rolling_3m_last_generation: None,
             subscriber_senders: HashMap::new(),
             restored_subscriptions: HashSet::new(),
             subscribed_at: HashMap::new(),
@@ -157,8 +181,10 @@ pub(super) struct SubscriptionRecord {
 pub(crate) struct Inner {
     pub(super) table: SubscriptionTable,
     pub(super) snapshots: SnapshotCache,
+    pub(crate) rolling_3m: crate::daemon::rolling_3m::Rolling3mStore,
+    pub(crate) rolling_3m_last_generation: Option<u64>,
     pub(super) subscriber_senders: HashMap<SubscriberId, mpsc::Sender<DaemonEvent>>,
-    pub(super) event_broadcast: tokio::sync::broadcast::Sender<IpcEvent>,
+    pub(crate) event_broadcast: tokio::sync::broadcast::Sender<IpcEvent>,
     pub(super) restored_subscriptions: HashSet<SubscriptionKey>,
     pub(super) subscribed_at: HashMap<SubscriptionKey, Instant>,
     pub(super) pending_unsubscribes: HashMap<SubscriptionKey, JoinHandle<()>>,
@@ -174,7 +200,7 @@ pub(crate) struct Inner {
     pub(super) custom_group_cache: Option<CustomGroupCache>,
     pub(super) custom_group_membership_cache: HashMap<String, GroupMembershipCacheEntry>,
     pub(super) custom_group_cache_ttl: Duration,
-    pub(super) feed_leases: FeedLeaseTable,
+    pub(crate) feed_leases: FeedLeaseTable,
     pub(super) order_books: HashMap<Security, OrderBookSnapshot>,
     pub(super) ticker_cache: HashMap<Security, GetTickerResult>,
     pub(super) candles_cache: HashMap<(Security, KlinePeriod), GetCandlesResult>,
@@ -232,6 +258,14 @@ pub(crate) struct Inner {
 }
 
 impl DaemonService {
+    /// Explicit user-driven static metadata refresh (P192). Delegates to the
+    /// daemon-owned Repository (single-flight + cooldown guarded).
+    pub async fn refresh_static_metadata(
+        &self,
+    ) -> crate::daemon::static_metadata::StaticMetadataRefreshResult {
+        self.static_metadata.refresh_static_metadata().await
+    }
+
     pub fn new(client: Arc<MooClient>, persistence_path: impl Into<PathBuf>) -> Self {
         Self::with_min_subscription_duration(client, persistence_path, Duration::from_secs(60))
     }
@@ -347,8 +381,9 @@ impl DaemonService {
         kline_unsub_delay: Duration,
         timeline_unsub_delay: Duration,
     ) -> Self {
+        let persistence_path: PathBuf = persistence_path.into();
         Self {
-            client,
+            client: client.clone(),
             inner: Arc::new(Mutex::new(Inner {
                 watchlist_snapshot: WatchlistSnapshot::empty(),
                 watchlist_max_groups: 10,
@@ -357,7 +392,7 @@ impl DaemonService {
                 ..Inner::default()
             })),
             min_subscription_duration,
-            persistence_path: persistence_path.into(),
+            persistence_path: persistence_path.clone(),
             basic_quote_unsub_delay,
             order_book_unsub_delay,
             ticker_unsub_delay,
@@ -375,6 +410,15 @@ impl DaemonService {
             request_timeline: tokio::sync::Mutex::new(
                 crate::daemon::request_timeline::RequestTimeline::new(),
             ),
+            static_metadata: Arc::new({
+                let repository_config =
+                    StaticMetadataRepositoryConfig::from_persistence_path(&persistence_path);
+                OpenDStaticMetadataRepository::new(
+                    client,
+                    repository_config.cache_path,
+                    repository_config.scope,
+                )
+            }),
         }
     }
 }

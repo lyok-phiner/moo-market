@@ -32,6 +32,7 @@ fn rs_model(points: &[(f64, f64)], width: u16, height: u16) -> TimelineRenderMod
                 .iter()
                 .map(|(x, y)| RenderPoint { x: *x, y: *y })
                 .collect(),
+            trend: Vec::new(),
         }],
         average_segments: Vec::new(),
         reference_line: Some(ReferenceLineSpec { value: 0.0 }),
@@ -157,19 +158,16 @@ fn representative_390_point_raster_is_fast_and_scan_free() {
     );
 }
 
-/// Pixel-buffer sanity: full session has curve pixels and a zero line, and no
-/// NaN artifacts (transparent background elsewhere).
+/// Pixel-buffer sanity: full session has curve pixels and no NaN artifacts.
+/// The dedicated zero-axis test below covers thin reference-line visibility;
+/// with the 16px primary stroke it may be fully overlapped by the curve.
 #[test]
 fn full_session_frame_has_no_artifacts() {
     let model = full_session_model(120, 20);
     let (rgba, identity) = rasterize_timeline(&model, 120, 20);
     assert!(identity.non_background_pixels > 0);
-    let curve = [80, 210, 170, 255];
+    let curve = [238, 240, 242, 255]; // P226 flat/neutral
     assert!(count_color(&rgba, curve) > 0, "curve pixels must exist");
-    assert!(
-        count_color(&rgba, [110, 120, 135, 120]) >= 120,
-        "zero line must span the chart width"
-    );
     // No opaque pixels outside the two known colors (no garbage channels).
     for pixel in rgba.chunks_exact(4) {
         if pixel[3] == 0 {
@@ -189,11 +187,12 @@ fn first_completed_minute_produces_visible_curve() {
         identity.non_background_pixels >= 2,
         "one point + the zero line must be visible"
     );
-    let curve = [80, 210, 170, 255];
-    assert_eq!(
-        count_color(&rgba, curve),
-        1,
-        "exactly one curve pixel (the point)"
+    let curve = [238, 240, 242, 255]; // P226 flat/neutral
+                                      // CHDR-002 — the main lone point renders a
+                                      // 4px geometric disk (radius 2) footprint.
+    assert!(
+        count_color(&rgba, curve) >= 10,
+        "one point renders a disk-like stroke footprint"
     );
 }
 
@@ -219,4 +218,104 @@ fn evidence_frames_written_when_dir_set() {
 
     assert!(dir.join("rs-first-minute.png").exists());
     assert!(dir.join("rs-full-session.png").exists());
+}
+
+// ══════════════════════════════════════════════
+// P239 — terminal image placement lifecycle
+// ══════════════════════════════════════════════
+
+/// P239 root-cause proof: the Kitty transport stuffs a whole-row unicode
+/// placeholder escape into the first cell of each image row and marks every
+/// remaining cell `CellDiffOption::Skip`. Skip cells are never emitted by the
+/// buffer diff, so any later widget (a modal popup) that renders over those
+/// cells in the same frame is silently dropped from the terminal output.
+#[test]
+fn p239_kitty_render_marks_skip_cells() {
+    let mut picker = ratatui_image::picker::Picker::halfblocks();
+    picker.set_protocol_type(ratatui_image::picker::ProtocolType::Kitty);
+    let mut renderer = KittyPixelRenderer::from_picker(picker).expect("kitty renderer");
+
+    let model = rs_model(&[(0.0, 0.001), (100.0, -0.001)], 40, 12);
+    let area = ratatui::layout::Rect::new(5, 3, 20, 6);
+    let theme = active_theme();
+
+    let backend = ratatui::backend::TestBackend::new(60, 20);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+
+    // Frame 1: enqueues the pending raster (no protocol yet).
+    terminal
+        .draw(|frame| renderer.render(frame, area, 0, &model, "SYM", "rs", theme))
+        .unwrap();
+    assert!(
+        renderer.prepare_next(),
+        "first render must enqueue protocol"
+    );
+
+    // Frame 2: protocol exists → StatefulImage places the image and marks
+    // trailing cells Skip. The completed frame exposes the rendered buffer
+    // (the backend never receives Skip cells — that is exactly the problem).
+    let completed = terminal
+        .draw(|frame| renderer.render(frame, area, 0, &model, "SYM", "rs", theme))
+        .unwrap();
+    let buf = completed.buffer;
+
+    let mut skip_count = 0;
+    for y in area.top()..area.bottom() {
+        for x in (area.left() + 1)..area.right() {
+            if matches!(
+                buf[(x, y)].diff_option,
+                ratatui::buffer::CellDiffOption::Skip
+            ) {
+                skip_count += 1;
+            }
+        }
+    }
+    assert!(
+        skip_count > 0,
+        "kitty placement must mark trailing cells Skip (root cause of modal corruption)"
+    );
+}
+
+/// P239 §17.11–13: while a modal suppresses the placement, the renderer is not
+/// called at all; when the modal closes, the next render with a changed model
+/// must regenerate from the LATEST revision, never restore a stale pre-modal
+/// raster.
+#[test]
+fn p239_restore_uses_latest_revision_not_stale_pre_modal_raster() {
+    let mut picker = ratatui_image::picker::Picker::halfblocks();
+    picker.set_protocol_type(ratatui_image::picker::ProtocolType::Kitty);
+    let mut renderer = KittyPixelRenderer::from_picker(picker).expect("kitty renderer");
+
+    let area = ratatui::layout::Rect::new(0, 0, 16, 6);
+    let theme = active_theme();
+    let backend = ratatui::backend::TestBackend::new(40, 12);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+
+    let v1 = rs_model(&[(0.0, 0.001), (100.0, -0.001)], 40, 12);
+    terminal
+        .draw(|frame| renderer.render(frame, area, 0, &v1, "SYM", "rs", theme))
+        .unwrap();
+    assert!(renderer.prepare_next());
+    terminal
+        .draw(|frame| renderer.render(frame, area, 0, &v1, "SYM", "rs", theme))
+        .unwrap();
+    let placed_fingerprint = renderer.slots[&0].fingerprint;
+    let placed_digest = renderer.slots[&0].raster_digest;
+
+    // Modal open: renderer is NOT called while the model advances to v2.
+    let v2 = rs_model(&[(0.0, -0.002), (100.0, 0.002)], 40, 12);
+
+    // Modal closed: normal render path resumes with the latest model.
+    terminal
+        .draw(|frame| renderer.render(frame, area, 0, &v2, "SYM", "rs", theme))
+        .unwrap();
+    assert!(renderer.prepare_next(), "changed model must re-encode");
+    assert_ne!(
+        renderer.slots[&0].fingerprint, placed_fingerprint,
+        "restored placement must reflect the new model identity"
+    );
+    assert_ne!(
+        renderer.slots[&0].raster_digest, placed_digest,
+        "restored placement must carry fresh raster content, not the stale pre-modal raster"
+    );
 }

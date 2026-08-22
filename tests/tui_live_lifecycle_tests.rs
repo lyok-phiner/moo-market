@@ -64,6 +64,7 @@ fn symbol_view(symbol: Security, price: &str, update_time: &str) -> SymbolView {
         },
         freshness: None,
         warnings: Vec::new(),
+        rolling_3m_pct: None,
     }
 }
 
