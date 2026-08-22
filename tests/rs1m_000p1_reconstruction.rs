@@ -319,13 +319,18 @@ fn price_visible_implies_rs_reconstruction_attempted() {
     // -> `apply_rs_batch` atomic install), so the first price chart is never
     // blocked by synchronous history IPC.
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let app = std::fs::read_to_string(root.join("crates/moo-tui-core/src/tui/app.rs")).unwrap();
+    // GOV-009 sync: apply_rs_batch moved to app_rs_pipeline.rs (GOV-005).
+    let pipeline =
+        std::fs::read_to_string(root.join("crates/moo-tui-core/src/tui/app_rs_pipeline.rs"))
+            .unwrap();
     assert!(
-        app.contains("apply_rs_batch"),
+        pipeline.contains("apply_rs_batch"),
         "App must apply the RS batch on the canonical startup path"
     );
+    // GOV-009 sync: init_rs_pipeline moved to app_rs_pipeline.rs with the
+    // rest of the RS pipeline application layer.
     assert!(
-        app.contains("init_rs_pipeline"),
+        pipeline.contains("init_rs_pipeline"),
         "RS session init runs from the membership path"
     );
     let startup =

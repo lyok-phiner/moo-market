@@ -8,7 +8,9 @@ fn root() -> PathBuf {
 
 #[test]
 fn first_frame_precedes_startup_network_work() {
-    let source = fs::read_to_string(root().join("crates/moo-tui-core/src/tui/app.rs")).unwrap();
+    // GOV-009 sync: run() moved to app_event_loop.rs; scan there.
+    let source =
+        fs::read_to_string(root().join("crates/moo-tui-core/src/tui/app_event_loop.rs")).unwrap();
     // Structural contract: inside `run<W: …>` the very first `terminal.draw(`
     // (first frame) must precede `self.load_initial();` (startup IPC).
     let run = source
@@ -71,10 +73,11 @@ fn startup_timing_uses_monotonic_clock_and_is_opt_in() {
 
 #[test]
 fn event_loop_drains_startup_without_waiting_on_worker() {
-    let source = fs::read_to_string(root().join("crates/moo-tui-core/src/tui/app.rs")).unwrap();
-    // Structural contract: the event loop drains startup events through the
-    // non-blocking `drain_startup_events()` call (used as an if-condition) and
-    // never joins/waits on the startup worker thread.
+    // GOV-009 sync: drain_startup_events moved to app_event_loop.rs (GOV-007);
+    // scan there. Structural contract unchanged: non-blocking drain via
+    // `drain_startup_events()` as an if-condition, never joining the worker.
+    let source =
+        fs::read_to_string(root().join("crates/moo-tui-core/src/tui/app_event_loop.rs")).unwrap();
     assert!(
         source.contains("drain_startup_events()"),
         "event loop must drain startup events"

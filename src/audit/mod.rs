@@ -86,10 +86,15 @@ mod calculator_stateless {
 mod renderer_consumes_snapshots_only {
     #[test]
     fn chart_panel_consumes_snapshots_only() {
+        // GOV-009 sync: RS panel-model derivation moved to rs_panel_model.rs
+        // (GOV-006); the immutable-snapshot consumption token lives there now.
         let source = include_str!("../../crates/moo-tui-core/src/tui/watchlist_charts/panel.rs");
+        let model =
+            include_str!("../../crates/moo-tui-core/src/tui/watchlist_charts/rs_panel_model.rs");
         let prod = source.split("#[cfg(test)]").next().unwrap_or(source);
+        let model_prod = model.split("#[cfg(test)]").next().unwrap_or(model);
         assert!(
-            prod.contains("snapshot("),
+            prod.contains("snapshot(") || model_prod.contains("snapshot("),
             "panel must consume the immutable snapshot API"
         );
         assert!(

@@ -48,11 +48,18 @@ fn shared_renderer_preserved_and_no_fork() {
 
 #[test]
 fn rs_legend_header_wired() {
-    let src = panel_prod();
+    // GOV-009 sync: rs_chart_header( moved to rs_panel_model.rs with the
+    // panel-model derivation; rendering tokens stay in panel_prod().
+    let model_src = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("crates/moo-tui-core/src/tui/watchlist_charts/rs_panel_model.rs"),
+    )
+    .unwrap();
     assert!(
-        src.contains("rs_chart_header("),
+        model_src.contains("rs_chart_header("),
         "legend header must be built"
     );
+    let src = panel_prod();
     assert!(
         src.contains("rs_header_visible("),
         "header visibility threshold used"

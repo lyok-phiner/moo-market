@@ -118,8 +118,10 @@ fn tui_modules_do_not_call_unapproved_mutating_ipc_requests() {
 
 #[test]
 fn tui_has_no_polling_timer_loop() {
-    let path = repo_root().join("crates/moo-tui-core/src/tui/app.rs");
-    let source = read(&path);
+    // GOV-009 sync: the bounded wakeup floor moved to app_event_loop.rs
+    // (GOV-007); scan both files for the invariant.
+    let path = repo_root().join("crates/moo-tui-core/src/tui/app_event_loop.rs");
+    let source = read(&path) + &read(&repo_root().join("crates/moo-tui-core/src/tui/app.rs"));
     // No timer-based refresh loops (bounded refresh uses explicit due checks).
     assert!(
         !source.contains("tokio::time::interval") && !source.contains("interval("),

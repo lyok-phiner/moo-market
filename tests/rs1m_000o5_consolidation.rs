@@ -143,20 +143,26 @@ fn renderer_cannot_mutate_runtime() {
     // must call `snapshot(` and must not call `rs_series(` (which exposes a
     // reference into the runtime store) or otherwise touch runtime internals.
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    // GOV-009 sync: the immutable-snapshot consumption token lives in
+    // rs_panel_model.rs after the GOV-006 model/render split.
     let panel =
         std::fs::read_to_string(root.join("crates/moo-tui-core/src/tui/watchlist_charts/panel.rs"))
             .unwrap();
-    let prod = panel.split("#[cfg(test)]").next().unwrap_or(&panel);
+    let model = std::fs::read_to_string(
+        root.join("crates/moo-tui-core/src/tui/watchlist_charts/rs_panel_model.rs"),
+    )
+    .unwrap();
+    let panel_prod = panel.split("#[cfg(test)]").next().unwrap_or(&panel);
     assert!(
-        prod.contains("snapshot("),
-        "panel must consume the immutable snapshot API"
+        model.contains("snapshot("),
+        "panel model must consume the immutable snapshot API"
     );
     assert!(
-        !prod.contains(".rs_series("),
+        !panel_prod.contains(".rs_series("),
         "panel must not read the runtime store directly"
     );
     assert!(
-        !prod.contains("SessionCache"),
+        !panel_prod.contains("SessionCache"),
         "panel must not touch the session cache"
     );
 }
