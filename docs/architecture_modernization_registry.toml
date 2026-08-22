@@ -5,7 +5,7 @@ implementation_authorized = false
 ui_optimization_roadmap = "docs/tui_ui_optimization_roadmap.md"
 ui_optimization_phase = "Phase-070"
 ui_optimization_implementation_authorized = false
-oversized_module_count = 37
+oversized_module_count = 38
 known_scc_count = 0
 finalization_phase = 98
 feature_readiness_phase = 101
@@ -715,3 +715,18 @@ compatibility = "no capability method, boundary, or wire behavior change"
 rollback = "inline adapter impls back into their service files"
 focused_tests = ["capability_timeline_governance_s25", "capability_warm_bootstrap_governance_s26"]
 desired_outcome = "adapter file split into per-capability modules when trait homes change"
+
+[[candidates]]
+order = 50
+wave = 5
+path = "crates/moo-tui-core/src/tui/app_rs_pipeline.rs"
+owner = "TUI application maintainers"
+responsibility = "RS pipeline application layer: live recompute, hydration batch gate, chain diagnostics"
+extraction = "already extracted from app.rs by GOV-005; further split only with dedicated GOV-00x evidence"
+target_modules = ["crates/moo-tui-core/src/tui/app_rs_pipeline_recompute.rs", "crates/moo-tui-core/src/tui/app_rs_pipeline_hydration.rs"]
+risk = "medium"
+prerequisites = ["focused characterization tests", "owner sign-off on extraction boundary"]
+compatibility = "no public API, IPC contract, or rendering behavior change"
+rollback = "rejoin the impl blocks back into app.rs"
+focused_tests = ["governance_line_count_tests", "app_live_tests"]
+desired_outcome = "v0.0.6 freeze inventory entry; decompose only with dedicated evidence"

@@ -29,7 +29,10 @@ const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[
         438,
     ),
     ("crates/moo-tui-core/src/tui/ipc.rs", 470), // 000P.1 K_1M reconstruction IPC
-    ("crates/moo-tui-core/src/tui/app.rs", 1300), // BUGFIX-B04 chart_first_render one-shot
+    // v0.0.6/GOV-005: RS pipeline application moved to app_rs_pipeline.rs;
+    // app.rs cap aligned to post-extraction actual (1169 lines).
+    ("crates/moo-tui-core/src/tui/app.rs", 1200),
+    ("crates/moo-tui-core/src/tui/app_rs_pipeline.rs", 670), // GOV-005 RS pipeline application layer
     ("crates/moo-tui-core/src/tui/ipc_live.rs", 800),
     ("crates/moo-tui-core/src/tui/app_live.rs", 650), // Diagnostics pipeline instrumentation
     ("crates/moo-tui-core/src/tui/etf_market.rs", 450), // Identity-keyed rank movement lifecycle state
