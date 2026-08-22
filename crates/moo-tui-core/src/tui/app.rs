@@ -1,3 +1,4 @@
+use self::app_draw_scheduler::{request_draw, DrawReasons, DrawSchedulerState};
 use super::{
     data::TuiStore,
     data_integrity::DataIntegrity,
@@ -62,105 +63,14 @@ pub(crate) fn startup_retry_due(
     !worker_active && retry_at.is_some_and(|deadline| now >= deadline)
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct DrawReasons(u16);
-
-impl DrawReasons {
-    const INITIAL: u16 = 1 << 0;
-    const INPUT: u16 = 1 << 1;
-    const LIVE_DATA: u16 = 1 << 2;
-    const STARTUP: u16 = 1 << 3;
-    const MEMBERSHIP: u16 = 1 << 4;
-    const GROUP: u16 = 1 << 5;
-    const PERIODIC: u16 = 1 << 6;
-
-    pub(crate) fn initial() -> Self {
-        Self(Self::INITIAL)
-    }
-    pub(crate) fn input() -> Self {
-        Self(Self::INPUT)
-    }
-    pub(crate) fn live_data() -> Self {
-        Self(Self::LIVE_DATA)
-    }
-    pub(crate) fn startup() -> Self {
-        Self(Self::STARTUP)
-    }
-    pub(crate) fn membership() -> Self {
-        Self(Self::MEMBERSHIP)
-    }
-    pub(crate) fn group() -> Self {
-        Self(Self::GROUP)
-    }
-    pub(crate) fn periodic() -> Self {
-        Self(Self::PERIODIC)
-    }
-
-    fn contains(self, other: Self) -> bool {
-        self.0 & other.0 != 0
-    }
-    fn insert(&mut self, other: Self) {
-        self.0 |= other.0;
-    }
-    #[allow(dead_code)]
-    fn is_empty(self) -> bool {
-        self.0 == 0
-    }
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct DrawSchedulerState {
-    dirty: bool,
-    pending_reasons: DrawReasons,
-}
-
-impl DrawSchedulerState {
-    pub(crate) fn new() -> Self {
-        Self {
-            dirty: true,
-            pending_reasons: DrawReasons::initial(),
-        }
-    }
-    pub(crate) fn request(&mut self, reasons: DrawReasons) {
-        self.dirty = true;
-        self.pending_reasons.insert(reasons);
-    }
-    pub(crate) fn take(&mut self) -> Option<DrawReasons> {
-        if !self.dirty {
-            return None;
-        }
-        self.dirty = false;
-        let reasons = self.pending_reasons;
-        self.pending_reasons = DrawReasons::default();
-        Some(reasons)
-    }
-    #[allow(dead_code)]
-    pub(crate) fn is_dirty(&self) -> bool {
-        self.dirty
-    }
-}
-
-/// Record a draw request at the scheduler boundary. Keeping this accounting
-/// next to the coalescing decision makes trace counters describe actual
-/// requests rather than inferred loop iterations.
-fn request_draw(
-    scheduler: &mut DrawSchedulerState,
-    reasons: DrawReasons,
-    render_requests: &mut u64,
-    dirty_state_transitions: &mut u64,
-) {
-    *render_requests = render_requests.saturating_add(1);
-    if !scheduler.is_dirty() {
-        *dirty_state_transitions = dirty_state_transitions.saturating_add(1);
-    }
-    scheduler.request(reasons);
-}
 #[path = "app_accessors.rs"]
 mod app_accessors;
 #[path = "app_actions.rs"]
 mod app_actions;
 #[path = "app_detail_scroll.rs"]
 mod app_detail_scroll;
+#[path = "app_draw_scheduler.rs"]
+mod app_draw_scheduler;
 #[path = "app_etf_market.rs"]
 mod app_etf_market;
 #[path = "app_group_picker.rs"]
@@ -1879,45 +1789,6 @@ mod p241_placement_tests;
 #[cfg(test)]
 #[path = "p242_benchmark_target_tests.rs"]
 mod p242_benchmark_target_tests;
-
-#[cfg(test)]
-mod draw_scheduler_tests {
-    use super::{DrawReasons, DrawSchedulerState};
-
-    #[test]
-    fn initial_state_requests_one_draw() {
-        let mut state = DrawSchedulerState::new();
-        assert!(state.take().is_some());
-        assert!(state.take().is_none());
-    }
-
-    #[test]
-    fn idle_iteration_does_not_draw() {
-        let mut state = DrawSchedulerState::new();
-        let _ = state.take();
-        assert!(state.take().is_none());
-    }
-
-    #[test]
-    fn multiple_updates_coalesce_to_one_draw() {
-        let mut state = DrawSchedulerState::new();
-        let _ = state.take();
-        state.request(DrawReasons::live_data());
-        state.request(DrawReasons::input());
-        let reasons = state.take().expect("coalesced draw");
-        assert!(reasons.contains(DrawReasons::live_data()));
-        assert!(reasons.contains(DrawReasons::input()));
-        assert!(state.take().is_none());
-    }
-
-    #[test]
-    fn resize_like_request_marks_dirty() {
-        let mut state = DrawSchedulerState::new();
-        let _ = state.take();
-        state.request(DrawReasons::periodic());
-        assert!(state.take().is_some());
-    }
-}
 
 #[cfg(test)]
 #[path = "app_test_fixtures.rs"]
