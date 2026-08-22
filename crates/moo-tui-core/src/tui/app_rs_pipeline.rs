@@ -35,7 +35,9 @@ impl App {
             ))
             .and_then(|key| self.data_store.timeline_snapshot_by_key(&key))
             .and_then(|_| {
-                crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(self, symbol)
+                crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                    self, symbol,
+                )
             })
             .and_then(|model| model.live_tail)
             .is_some();

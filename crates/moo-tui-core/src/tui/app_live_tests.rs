@@ -439,14 +439,20 @@ mod p097_live_rs_checkpoint_tests {
         let b_before = app.rs_runtime.live_rs(&b_sym).unwrap().clone();
         let c_before = app.rs_runtime.live_rs(&c_sym).unwrap().clone();
         let a_model_before =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &a_sym)
-                .unwrap();
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &a_sym,
+            )
+            .unwrap();
         let b_model_before =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &b_sym)
-                .unwrap();
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &b_sym,
+            )
+            .unwrap();
         let c_model_before =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &c_sym)
-                .unwrap();
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &c_sym,
+            )
+            .unwrap();
         let c_model_before_points = c_model_before.series.points.clone();
         let completed_a_before = app.rs_runtime.snapshot(&a_sym).unwrap();
         let completed_b_before = app.rs_runtime.snapshot(&b_sym).unwrap();
@@ -536,12 +542,15 @@ mod p097_live_rs_checkpoint_tests {
         assert_eq!(a_after.forming_minute, "2");
         assert_eq!(b_after.forming_minute, "2");
         assert_eq!(c_after, c_before);
-        let a_model =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &a_sym);
-        let b_model =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &b_sym);
-        let c_model =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &c_sym);
+        let a_model = crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+            &app, &a_sym,
+        );
+        let b_model = crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+            &app, &b_sym,
+        );
+        let c_model = crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+            &app, &c_sym,
+        );
         let a_model = a_model.expect("GTLB production model");
         let b_model = b_model.expect("NOW production model");
         let c_model = c_model.expect("PATH production model");
@@ -663,8 +672,10 @@ mod p097_live_rs_checkpoint_tests {
         let b_sym = Symbol::parse_qualified("US.NOW").unwrap();
         let c_sym = Symbol::parse_qualified("US.PATH").unwrap();
         let path_baseline =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &c_sym)
-                .unwrap();
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &c_sym,
+            )
+            .unwrap();
         let path_envelope = app.rs_runtime.live_rs(&c_sym).unwrap().clone();
         let path_completed = app.rs_runtime.snapshot(&c_sym).unwrap().clone();
         let x2 = snapshot_input(&x, &x, 2, 250.0);
@@ -714,11 +725,15 @@ mod p097_live_rs_checkpoint_tests {
         let e2_a = app.rs_runtime.live_rs(&a_sym).unwrap().clone();
         let e2_b = app.rs_runtime.live_rs(&b_sym).unwrap().clone();
         let e2_a_model =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &a_sym)
-                .unwrap();
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &a_sym,
+            )
+            .unwrap();
         let e2_b_model =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &b_sym)
-                .unwrap();
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &b_sym,
+            )
+            .unwrap();
         let e2_a_completed = app.rs_runtime.snapshot(&a_sym).unwrap().clone();
         let e2_b_completed = app.rs_runtime.snapshot(&b_sym).unwrap().clone();
         assert_eq!(e2_a.sample, expected_gtlb_e2);
@@ -728,8 +743,10 @@ mod p097_live_rs_checkpoint_tests {
         assert_eq!(app.rs_runtime.live_rs(&c_sym).unwrap(), &path_envelope);
         assert_eq!(app.rs_runtime.snapshot(&c_sym).unwrap(), path_completed);
         let path_s2_model =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &c_sym)
-                .unwrap();
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &c_sym,
+            )
+            .unwrap();
         assert_eq!(path_s2_model.series.points, path_baseline.series.points);
         assert_eq!(
             path_s2_model.completed_points,
@@ -817,11 +834,15 @@ mod p097_live_rs_checkpoint_tests {
             assert_eq!(e3.calculation_version, "cumulative_session_v2");
         }
         let e3_a_model =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &a_sym)
-                .unwrap();
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &a_sym,
+            )
+            .unwrap();
         let e3_b_model =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &b_sym)
-                .unwrap();
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &b_sym,
+            )
+            .unwrap();
         for (e2_model, e3_model, _e2, e3, completed) in [
             (&e2_a_model, &e3_a_model, &e2_a, &e3_a, &e2_a_completed),
             (&e2_b_model, &e3_b_model, &e2_b, &e3_b, &e2_b_completed),
@@ -859,8 +880,10 @@ mod p097_live_rs_checkpoint_tests {
         }
         let path_after = app.rs_runtime.live_rs(&c_sym).unwrap();
         let path_model_after =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &c_sym)
-                .unwrap();
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &c_sym,
+            )
+            .unwrap();
         assert_eq!(path_after, &path_envelope);
         assert_eq!(app.rs_runtime.snapshot(&c_sym).unwrap(), path_completed);
         assert_eq!(path_model_after.completed_len, path_baseline.completed_len);
@@ -924,14 +947,20 @@ mod p097_live_rs_checkpoint_tests {
         let before_gtlb_completed = app.rs_runtime.snapshot(&gtlb_sym).unwrap().clone();
         let before_now_completed = app.rs_runtime.snapshot(&now_sym).unwrap().clone();
         let before_path_model =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &path_sym)
-                .unwrap();
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &path_sym,
+            )
+            .unwrap();
         let before_gtlb_model =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &gtlb_sym)
-                .unwrap();
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &gtlb_sym,
+            )
+            .unwrap();
         let before_now_model =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &now_sym)
-                .unwrap();
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &now_sym,
+            )
+            .unwrap();
         let path_input = app
             .data_store
             .timeline_snapshot_by_key(&key(&path))
@@ -999,9 +1028,10 @@ mod p097_live_rs_checkpoint_tests {
             app.rs_runtime.snapshot(&now_sym).unwrap(),
             before_now_completed
         );
-        let model =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &path_sym)
-                .unwrap();
+        let model = crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+            &app, &path_sym,
+        )
+        .unwrap();
         assert!(model.live_tail.is_some());
         assert_eq!(model.completed_len, 1);
         assert!(model.series.points.len() >= model.completed_len);
@@ -1025,11 +1055,15 @@ mod p097_live_rs_checkpoint_tests {
             before_path_completed
         );
         let after_gtlb_model =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &gtlb_sym)
-                .unwrap();
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &gtlb_sym,
+            )
+            .unwrap();
         let after_now_model =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &now_sym)
-                .unwrap();
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &now_sym,
+            )
+            .unwrap();
         assert_eq!(
             after_gtlb_model.series.points,
             before_gtlb_model.series.points
@@ -1101,11 +1135,13 @@ mod p097_live_rs_checkpoint_tests {
         let ns = Symbol::parse_qualified("US.NOW").unwrap();
         let before_now = app.rs_runtime.live_rs(&ns).cloned();
         let now_model_before =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &ns).unwrap();
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(&app, &ns)
+                .unwrap();
         let now_completed_before = app.rs_runtime.snapshot(&ns).unwrap().clone();
         let gtlb_completed_before = app.rs_runtime.snapshot(&gs).unwrap().clone();
         let gtlb_model_before =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &gs).unwrap();
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(&app, &gs)
+                .unwrap();
         let gtlb_before = app.rs_runtime.live_rs(&gs).unwrap().clone();
         let gtlb_input = app
             .data_store
@@ -1154,7 +1190,8 @@ mod p097_live_rs_checkpoint_tests {
         assert_eq!(gtlb_after.forming_minute, "2");
         assert_eq!(app.rs_runtime.snapshot(&gs).unwrap(), gtlb_completed_before);
         let gtlb_model_after =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &gs).unwrap();
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(&app, &gs)
+                .unwrap();
         assert_eq!(
             gtlb_model_after.completed_points,
             gtlb_model_before.completed_points
@@ -1170,7 +1207,8 @@ mod p097_live_rs_checkpoint_tests {
         assert_eq!(app.rs_runtime.live_rs(&ns).cloned(), before_now);
         assert_eq!(app.rs_runtime.snapshot(&ns).unwrap(), now_completed_before);
         let now_model_after =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &ns).unwrap();
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(&app, &ns)
+                .unwrap();
         assert_eq!(
             now_model_after.completed_len,
             now_model_before.completed_len
@@ -1205,9 +1243,10 @@ mod p097_live_rs_checkpoint_tests {
             Some(3)
         ));
         assert!(app.rs_runtime.live_rs(&symbol).is_none());
-        let model =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
-                .unwrap();
+        let model = crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+            &app, &symbol,
+        )
+        .unwrap();
         assert!(model.live_tail.is_none());
         assert_eq!(app.rs_runtime.snapshot(&symbol).unwrap(), completed_before);
     }
@@ -1282,8 +1321,10 @@ mod p097_live_rs_checkpoint_tests {
         let path = Symbol::parse_qualified("US.PATH").unwrap();
         let path_env = app.rs_runtime.live_rs(&path).unwrap().clone();
         let path_model =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &path)
-                .unwrap();
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &path,
+            )
+            .unwrap();
         assert!(app.apply_timeline_lifecycle_transition(
             &key(&g),
             TimelineStatusInput::Resyncing,
@@ -1296,8 +1337,10 @@ mod p097_live_rs_checkpoint_tests {
             .is_none());
         assert_eq!(app.rs_runtime.live_rs(&path).unwrap(), &path_env);
         let path_after =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &path)
-                .unwrap();
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &path,
+            )
+            .unwrap();
         assert_eq!(path_after.series.points, path_model.series.points);
         assert_eq!(path_after.live_tail, path_model.live_tail);
     }
@@ -1318,9 +1361,10 @@ mod p097_live_rs_checkpoint_tests {
                 snapshot: input,
             },
         ));
-        let model =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
-                .unwrap();
+        let model = crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+            &app, &symbol,
+        )
+        .unwrap();
         assert!(model.live_tail.is_none());
         assert!(!model.completed_points.is_empty());
     }
@@ -1342,17 +1386,20 @@ mod p097_live_rs_checkpoint_tests {
                 snapshot: input,
             },
         ));
-        let model =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
-                .unwrap();
+        let model = crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+            &app, &symbol,
+        )
+        .unwrap();
         assert!(model.live_tail.is_none());
         assert!(!model.completed_points.is_empty());
         assert_eq!(app.recompute_live_rs_for_event(benchmark).len(), 1);
         assert!(
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
-                .unwrap()
-                .live_tail
-                .is_some()
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &symbol
+            )
+            .unwrap()
+            .live_tail
+            .is_some()
         );
     }
 
@@ -1373,9 +1420,10 @@ mod p097_live_rs_checkpoint_tests {
                 snapshot: input,
             },
         ));
-        let model =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
-                .unwrap();
+        let model = crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+            &app, &symbol,
+        )
+        .unwrap();
         assert!(model.live_tail.is_none());
         assert!(!model.completed_points.is_empty());
     }
@@ -1470,10 +1518,12 @@ mod p097_live_rs_checkpoint_tests {
             LiveRsRecomputeOutcome::Installed
         );
         assert!(
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
-                .unwrap()
-                .live_tail
-                .is_some()
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &symbol
+            )
+            .unwrap()
+            .live_tail
+            .is_some()
         );
         assert!(lifecycle_status_event(
             &mut app,
@@ -1483,10 +1533,12 @@ mod p097_live_rs_checkpoint_tests {
             3
         ));
         assert!(
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
-                .unwrap()
-                .live_tail
-                .is_none()
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &symbol
+            )
+            .unwrap()
+            .live_tail
+            .is_none()
         );
     }
 
@@ -1525,10 +1577,12 @@ mod p097_live_rs_checkpoint_tests {
         ));
         assert!(accepted);
         assert!(
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
-                .unwrap()
-                .live_tail
-                .is_none()
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &symbol
+            )
+            .unwrap()
+            .live_tail
+            .is_none()
         );
         assert!(!app
             .rs_runtime
@@ -1555,10 +1609,12 @@ mod p097_live_rs_checkpoint_tests {
             3
         ));
         assert!(
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
-                .unwrap()
-                .live_tail
-                .is_none()
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &symbol
+            )
+            .unwrap()
+            .live_tail
+            .is_none()
         );
         assert!(lifecycle_status_event(
             &mut app,
@@ -1610,10 +1666,12 @@ mod p097_live_rs_checkpoint_tests {
         ));
         assert!(!accepted || app.rs_runtime.live_rs(&symbol).is_none());
         assert!(
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
-                .unwrap()
-                .live_tail
-                .is_none()
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &symbol
+            )
+            .unwrap()
+            .live_tail
+            .is_none()
         );
     }
 
@@ -1649,20 +1707,24 @@ mod p097_live_rs_checkpoint_tests {
         ));
         assert!(app.rs_runtime.live_rs(&symbol).is_none());
         assert!(
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
-                .unwrap()
-                .live_tail
-                .is_none()
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &symbol
+            )
+            .unwrap()
+            .live_tail
+            .is_none()
         );
         assert_eq!(
             app.recompute_live_rs_outcome(tracked),
             LiveRsRecomputeOutcome::Installed
         );
         assert!(
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
-                .unwrap()
-                .live_tail
-                .is_some()
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &symbol
+            )
+            .unwrap()
+            .live_tail
+            .is_some()
         );
     }
 
@@ -1695,10 +1757,12 @@ mod p097_live_rs_checkpoint_tests {
             LiveRsRecomputeOutcome::Installed
         );
         assert!(
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
-                .unwrap()
-                .live_tail
-                .is_some()
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &symbol
+            )
+            .unwrap()
+            .live_tail
+            .is_some()
         );
         assert!(lifecycle_status_event(
             &mut app,
@@ -1708,8 +1772,10 @@ mod p097_live_rs_checkpoint_tests {
             3
         ));
         let completed_only =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
-                .unwrap();
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &symbol,
+            )
+            .unwrap();
         assert!(completed_only.live_tail.is_none());
         assert!(!completed_only.completed_points.is_empty());
         assert_eq!(
@@ -1717,10 +1783,12 @@ mod p097_live_rs_checkpoint_tests {
             LiveRsRecomputeOutcome::Installed
         );
         assert!(
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
-                .unwrap()
-                .live_tail
-                .is_some()
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &symbol
+            )
+            .unwrap()
+            .live_tail
+            .is_some()
         );
     }
 
@@ -1842,9 +1910,10 @@ mod p097_live_rs_checkpoint_tests {
             std::thread::yield_now();
         }
         assert!(invalidated);
-        let model =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
-                .unwrap();
+        let model = crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+            &app, &symbol,
+        )
+        .unwrap();
         assert!(model.live_tail.is_none());
         assert!(!model.completed_points.is_empty());
     }
@@ -1877,10 +1946,12 @@ mod p097_live_rs_checkpoint_tests {
         }
         assert!(invalidated);
         assert!(
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
-                .unwrap()
-                .live_tail
-                .is_none()
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &symbol
+            )
+            .unwrap()
+            .live_tail
+            .is_none()
         );
     }
 
@@ -2126,7 +2197,7 @@ mod p097_live_rs_checkpoint_tests {
             "healthy"
         );
         assert!(
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
                 &app,
                 &Symbol::parse_qualified("US.GTLB").unwrap()
             )
@@ -2146,7 +2217,7 @@ mod p097_live_rs_checkpoint_tests {
             .live_rs(&Symbol::parse_qualified("US.GTLB").unwrap())
             .cloned();
         let diagnostics_before = app.live_event_diagnostics_snapshot();
-        let _ = crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(
+        let _ = crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
             &app,
             &Symbol::parse_qualified("US.GTLB").unwrap(),
         );
@@ -2270,10 +2341,12 @@ mod p097_live_rs_checkpoint_tests {
                 LiveRsRecomputeOutcome::Installed
             );
             assert!(
-                crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
-                    .unwrap()
-                    .live_tail
-                    .is_some()
+                crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                    &app, &symbol
+                )
+                .unwrap()
+                .live_tail
+                .is_some()
             );
         }
         assert_eq!(app.live_event_diagnostics_snapshot().reconnect_count, 32);
@@ -2290,10 +2363,12 @@ mod p097_live_rs_checkpoint_tests {
             "healthy"
         );
         assert!(
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
-                .unwrap()
-                .live_tail
-                .is_some()
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &symbol
+            )
+            .unwrap()
+            .live_tail
+            .is_some()
         );
         app.apply_live_update(crate::tui::ipc::TuiLiveUpdate::Reconnecting(
             "support snapshot".into(),
@@ -2309,10 +2384,12 @@ mod p097_live_rs_checkpoint_tests {
             Some(3),
         );
         assert!(
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
-                .unwrap()
-                .live_tail
-                .is_none()
+            crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+                &app, &symbol
+            )
+            .unwrap()
+            .live_tail
+            .is_none()
         );
     }
 
@@ -2682,7 +2759,7 @@ mod p097_live_rs_checkpoint_tests {
         assert_eq!(e2.sample, expected_e2);
         assert_eq!(e2.tracked_live_revision, e1.tracked_live_revision);
         assert_eq!(e2.benchmark_live_revision, spy_s2.live_revision);
-        let model_e2 = crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(
+        let model_e2 = crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
             &app,
             &tracked_symbol,
         )
@@ -2757,7 +2834,7 @@ mod p097_live_rs_checkpoint_tests {
         assert_eq!(e3.sample, expected_e3);
         assert_eq!(e3.tracked_live_revision, e2.tracked_live_revision);
         assert!(e3.benchmark_live_revision > e2.benchmark_live_revision);
-        let model_e3 = crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(
+        let model_e3 = crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
             &app,
             &tracked_symbol,
         )
@@ -2788,8 +2865,9 @@ mod p097_live_rs_checkpoint_tests {
             LiveRsRecomputeOutcome::Installed
         );
         let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
-        let model =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol);
+        let model = crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+            &app, &symbol,
+        );
         let model = model.expect("production model");
         let envelope = app.rs_runtime.live_rs(&symbol).unwrap();
         assert!(model.completed_len > 0);
@@ -2811,7 +2889,9 @@ mod p097_live_rs_checkpoint_tests {
             LiveRsRecomputeOutcome::Installed
         );
         let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
-        let _ = crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol);
+        let _ = crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+            &app, &symbol,
+        );
     }
     #[test]
     fn p106_s2_exact_canonical_sample() {
@@ -2894,9 +2974,10 @@ mod p097_live_rs_checkpoint_tests {
             LiveRsRecomputeOutcome::Installed
         );
         let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
-        let model =
-            crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol)
-                .expect("production model");
+        let model = crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+            &app, &symbol,
+        )
+        .expect("production model");
         assert!(model.completed_len > 0);
         assert!(model.live_tail.is_some());
     }
@@ -2908,7 +2989,9 @@ mod p097_live_rs_checkpoint_tests {
             LiveRsRecomputeOutcome::Installed
         );
         let symbol = Symbol::parse_qualified("US.GTLB").unwrap();
-        let _ = crate::tui::watchlist_charts::panel::build_rs_intraday_panel_model(&app, &symbol);
+        let _ = crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+            &app, &symbol,
+        );
     }
     #[test]
     fn p106_s3_installs_and_replaces_e2() {

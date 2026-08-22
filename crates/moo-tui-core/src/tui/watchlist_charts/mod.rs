@@ -21,3 +21,5 @@ pub mod series;
 pub(crate) mod timeline_renderer;
 
 pub use layout::*;
+
+pub(crate) mod rs_panel_model;
