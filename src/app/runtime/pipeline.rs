@@ -559,24 +559,13 @@ impl RSPipelineRuntime {
         candidate: &crate::app::runtime::rs_hydration_batch::SymbolRsRebindCandidate,
         policy_generation: u64,
     ) -> Result<usize, String> {
-        if !candidate.validate() {
-            return Err("invalid RS rebind candidate".into());
-        }
-        if !candidate.ownership_acquired {
-            return Err("target benchmark dependency was not acquired".into());
-        }
-        if candidate.expected_policy_generation != policy_generation.wrapping_add(1).max(1) {
-            return Err("RS policy generation changed while candidate was prepared".into());
-        }
-        let current = self
-            .tracked_benchmark(&candidate.symbol)
-            .ok_or_else(|| "tracked symbol is no longer installed".to_string())?;
-        if current != *candidate.old_benchmark.symbol() {
-            return Err("installed RS benchmark changed while candidate was prepared".into());
-        }
-        if self.store_revision() != candidate.expected_store_revision {
-            return Err("RSStore revision changed while candidate was prepared".into());
-        }
+        let current_benchmark = self.tracked_benchmark(&candidate.symbol);
+        crate::app::runtime::rs_rebind_preparation::validate_rebind_candidate(
+            candidate,
+            policy_generation,
+            current_benchmark.as_ref(),
+            self.store_revision(),
+        )?;
         let snapshot = self
             .engine
             .transaction_snapshot(&candidate.symbol)
