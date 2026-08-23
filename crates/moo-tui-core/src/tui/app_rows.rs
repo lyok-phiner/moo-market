@@ -8,10 +8,10 @@ impl App {
     pub fn visible_rows_len(&self) -> usize {
         self.visible_rows().len()
     }
-    pub fn visible_rows(&self) -> Vec<WatchlistTableRow> {
+    pub fn visible_rows(&self) -> &[WatchlistTableRow] {
         match &self.state {
-            ScreenState::Loaded { model, .. } => model.rows.clone(),
-            _ => Vec::new(),
+            ScreenState::Loaded { model, .. } => &model.rows,
+            _ => &[],
         }
     }
     pub(super) fn rows_len(&self) -> usize {
