@@ -1871,6 +1871,50 @@ mod tests {
             "exactly one refresh fetch, no rollback/re-read"
         );
     }
+
+    #[tokio::test]
+    async fn gov054_d0_blocking_measurement() {
+        let mock = Arc::new(Mock::default());
+        let dir = tempfile::tempdir().unwrap();
+        let repo = Arc::new(repo(mock, &dir.path().join("blocking.json")));
+        let base = repo.get_snapshot().await.unwrap();
+        let base_revision = base.revision;
+        let barrier = Arc::new(PersistenceBarrier::new());
+        repo.set_persistence_barrier(barrier.clone());
+        let arrived = barrier.arrived.notified();
+        let first_repo = Arc::clone(&repo);
+        let first = tokio::spawn(async move {
+            first_repo
+                .apply_mutation(
+                    base_revision,
+                    StaticMetadataMutation::AddMember {
+                        group_name: "A".into(),
+                        symbols: vec![Security::new(moo::Market::Us, "T1")],
+                    },
+                )
+                .await
+                .unwrap()
+        });
+        arrived.await;
+        let second_repo = Arc::clone(&repo);
+        let second = tokio::spawn(async move {
+            second_repo
+                .apply_mutation(
+                    base_revision + 1,
+                    StaticMetadataMutation::AddMember {
+                        group_name: "A".into(),
+                        symbols: vec![Security::new(moo::Market::Us, "T2")],
+                    },
+                )
+                .await
+                .unwrap()
+        });
+        tokio::task::yield_now().await;
+        assert!(!second.is_finished());
+        barrier.release.notify_one();
+        first.await.unwrap();
+        second.await.unwrap();
+    }
 }
 
 impl OpenDStaticMetadataRepository {
