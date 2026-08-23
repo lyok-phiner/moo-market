@@ -26,6 +26,7 @@ mod service_types;
 pub mod snapshot_cache;
 mod snapshot_query;
 pub mod static_metadata;
+pub(super) mod static_metadata_mutation;
 mod supervised_client;
 mod view;
 mod watchlist;
