@@ -27,7 +27,6 @@ impl App {
         let mut preserved_quote_count = 0usize;
         let mut new_quote_missing_count = 0usize;
         let mut removed_count = 0usize;
-        let mut row_symbols = Vec::new();
         if let ScreenState::Loaded { model, .. } = &mut self.state {
             let old_rows: HashMap<_, _> = std::mem::take(&mut model.rows)
                 .into_iter()
@@ -56,7 +55,7 @@ impl App {
                     details.push(pending_detail(security));
                 }
             }
-            row_symbols = rows
+            let row_symbols: Vec<String> = rows
                 .iter()
                 .map(|row| moo::api::helpers::format_symbol(&row.security))
                 .collect();
