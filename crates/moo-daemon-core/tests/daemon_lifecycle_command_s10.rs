@@ -92,22 +92,35 @@ fn probe_status(socket: &Path) -> Result<(), String> {
 
 fn wait_ready(env: &TestEnv, timeout: Duration) -> bool {
     let deadline = Instant::now() + timeout;
+    // GOV-036: readiness observation is driven by the OS listener-accept
+    // result (the same contract the daemon itself uses to mark
+    // startup-status ready), verified by the full IPC handshake only once
+    // the socket accepts. Poll quantum is adaptive (5→50ms) instead of a
+    // fixed 50ms sleep; the upper deadline is unchanged.
+    let mut backoff = Duration::from_millis(5);
     while Instant::now() < deadline {
-        if probe_status(&env.socket).is_ok() {
-            return true;
+        if std::os::unix::net::UnixStream::connect(&env.socket).is_ok() {
+            // Stage 2: preserve the full IPC read/verify assertion.
+            if probe_status(&env.socket).is_ok() {
+                return true;
+            }
         }
-        std::thread::sleep(Duration::from_millis(50));
+        std::thread::sleep(backoff);
+        backoff = backoff.saturating_mul(2).min(Duration::from_millis(50));
     }
     false
 }
 
 fn wait_gone(pid: u32, timeout: Duration) -> bool {
     let deadline = Instant::now() + timeout;
+    // GOV-036: same adaptive poll quantum as wait_ready; deadline unchanged.
+    let mut backoff = Duration::from_millis(5);
     while Instant::now() < deadline {
         if !Path::new(&format!("/proc/{pid}")).exists() {
             return true;
         }
-        std::thread::sleep(Duration::from_millis(50));
+        std::thread::sleep(backoff);
+        backoff = backoff.saturating_mul(2).min(Duration::from_millis(50));
     }
     false
 }
