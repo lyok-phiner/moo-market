@@ -454,27 +454,50 @@ fn render_rs_chart(
         height: rect.height.saturating_sub(header_rows),
     };
 
-    // GOV-015 — resolve effective render generation (completed + live output).
+    // GOV-017 — resolve effective render generation (completed + live output)
+    // BEFORE any expensive panel-series construction. Cheap HashMap lookups.
     let generation = app.rs_runtime.render_generation(&rs_sym);
     let viewport = (pixel_rect.width, pixel_rect.height);
-    let gen_tuple = (security.clone(), generation.unwrap_or((0, 0)), viewport);
 
-    // Cache lookup: short immutable borrow.
-    let cached_model = app
+    // Cache-first flow: probe the cache before any expensive work.
+    let cached_entry = app
         .rs_render_cache
         .borrow()
-        .get(&gen_tuple.0, gen_tuple.1 .0, gen_tuple.1 .1, viewport)
-        .map(|e| e.model.clone());
+        .get(
+            security,
+            generation.map(|g| g.0).unwrap_or(0),
+            generation.map(|g| g.1).unwrap_or(0),
+            viewport,
+        )
+        .map(|entry| (entry.model.clone(), entry.title_line.clone()));
 
-    // Always rebuild the panel model for title derivation (cheap; ensures
-    // correctness). The render model below is the expensive part we cache.
+    if let Some((model, title_line)) = cached_entry {
+        // HIT: reuse cached model + title.
+        if header_rows > 0 {
+            if let Some(title) = title_line {
+                frame.render_widget(
+                    Paragraph::new(title),
+                    Rect {
+                        x: rect.x,
+                        y: rect.y,
+                        width: rect.width,
+                        height: RS_HEADER_ROWS,
+                    },
+                );
+            }
+        }
+        render_timeline(frame, theme, pixel_rect, &model);
+        return;
+    }
+
+    // MISS: build panel model from canonical inputs.
     let Some(panel_model) = build_rs_intraday_panel_model(app, &rs_sym) else {
+        app.rs_render_cache.borrow_mut().clear_symbol(security);
         render_empty_slot(frame, theme, rect);
         return;
     };
 
-    // RSTTL-001 — draw the RS title line (current RS value + benchmark
-    // identity) into the reserved header row.
+    // RSTTL-001 — draw the RS title line derived from the same canonical series.
     if header_rows > 0 {
         if let Some(title_line) = rs_chart_title_line(theme, &panel_model.series) {
             frame.render_widget(
@@ -489,12 +512,6 @@ fn render_rs_chart(
         }
     }
 
-    // Cache lookup for the expensive TimelineRenderModel.
-    if let Some(model) = cached_model {
-        render_timeline(frame, theme, pixel_rect, &model);
-        return;
-    }
-
     let model = rs_intraday_render_model(
         &panel_model.series,
         ViewportSize {
@@ -504,13 +521,15 @@ fn render_rs_chart(
     );
 
     // Insert into cache for next frame.
+    let (completed_rev, live_rev) = generation.unwrap_or((0, 0));
+    let title_for_cache = rs_chart_title_line(theme, &panel_model.series);
     app.rs_render_cache.borrow_mut().insert(
-        gen_tuple.0.clone(),
-        gen_tuple.1 .0,
-        gen_tuple.1 .1,
+        security.clone(),
+        completed_rev,
+        live_rev,
         viewport,
         model.clone(),
-        None,
+        title_for_cache,
     );
 
     render_timeline(frame, theme, pixel_rect, &model);
