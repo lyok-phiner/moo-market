@@ -311,211 +311,14 @@ path = "tests/operational_readiness_governance_tests.rs"
 category = "Governance"
 
 [[targets]]
-path = "tests/akg_autonomous.rs"
+path = "tests/gov_akg.rs"
 category = "Integration"
-[[targets]]
-path = "tests/akg_governance.rs"
-category = "Integration"
-[[targets]]
-path = "tests/akg_insights.rs"
-category = "Integration"
-[[targets]]
-path = "tests/akg_planning.rs"
-category = "Integration"
-[[targets]]
-path = "tests/akg_projection_engine.rs"
-category = "Integration"
-[[targets]]
-path = "tests/akg_query_analysis.rs"
-category = "Integration"
-[[targets]]
-path = "tests/akg_schema.rs"
-category = "Integration"
-[[targets]]
-path = "tests/aos_baseline_governance.rs"
-category = "Integration"
-[[targets]]
-path = "tests/aos_global_acceptance.rs"
-category = "Integration"
-[[targets]]
-path = "tests/aos_kernel_schema.rs"
-category = "Integration"
-[[targets]]
-path = "tests/architecture_continuous.rs"
-category = "Integration"
-[[targets]]
-path = "tests/architecture_dashboard.rs"
-category = "Integration"
-[[targets]]
-path = "tests/architecture_intelligence_governance.rs"
-category = "Integration"
-[[targets]]
-path = "tests/architecture_lifecycle.rs"
-category = "Integration"
-[[targets]]
-path = "tests/architecture_metrics_framework.rs"
-category = "Integration"
-[[targets]]
-path = "tests/architecture_operating_intelligence.rs"
-category = "Integration"
-[[targets]]
-path = "tests/architecture_operations.rs"
-category = "Integration"
-[[targets]]
-path = "tests/architecture_platform.rs"
-category = "Integration"
-[[targets]]
-path = "tests/architecture_publishing.rs"
-category = "Integration"
-[[targets]]
-path = "tests/architecture_reporting.rs"
-category = "Integration"
-[[targets]]
-path = "tests/architecture_trends.rs"
-category = "Integration"
-[[targets]]
-path = "tests/ecosystem_architecture.rs"
-category = "Integration"
-[[targets]]
-path = "tests/ecosystem_assurance.rs"
-category = "Integration"
-[[targets]]
-path = "tests/ecosystem_collaboration.rs"
-category = "Integration"
-[[targets]]
-path = "tests/ecosystem_compliance.rs"
-category = "Integration"
-[[targets]]
-path = "tests/ecosystem_federation.rs"
-category = "Integration"
-[[targets]]
-path = "tests/ecosystem_governance.rs"
-category = "Integration"
-[[targets]]
-path = "tests/ecosystem_trust.rs"
-category = "Integration"
-[[targets]]
-path = "tests/governance_compliance.rs"
-category = "Integration"
-[[targets]]
-path = "tests/governance_excellence.rs"
-category = "Integration"
-[[targets]]
-path = "tests/governance_lifecycle.rs"
-category = "Integration"
-[[targets]]
-path = "tests/governance_observability.rs"
-category = "Integration"
-[[targets]]
-path = "tests/governance_optimization.rs"
-category = "Integration"
-[[targets]]
-path = "tests/governance_policy.rs"
-category = "Integration"
+
 [[targets]]
 path = "tests/regression/intraday/intraday_chart_correctness_002.rs"
 category = "Integration"
 [[targets]]
-path = "tests/knowledge_services.rs"
-category = "Integration"
-[[targets]]
-path = "tests/lifecycle_assurance.rs"
-category = "Integration"
-[[targets]]
-path = "tests/lifecycle_coordination.rs"
-category = "Integration"
-[[targets]]
-path = "tests/lifecycle_observability.rs"
-category = "Integration"
-[[targets]]
-path = "tests/lifecycle_optimization.rs"
-category = "Integration"
-[[targets]]
-path = "tests/lifecycle_planning.rs"
-category = "Integration"
-[[targets]]
-path = "tests/lifecycle_scheduling.rs"
-category = "Integration"
-[[targets]]
-path = "tests/operations_coordination.rs"
-category = "Integration"
-[[targets]]
-path = "tests/operations_excellence.rs"
-category = "Integration"
-[[targets]]
-path = "tests/operations_execution.rs"
-category = "Integration"
-[[targets]]
-path = "tests/operations_observability.rs"
-category = "Integration"
-[[targets]]
-path = "tests/operations_optimization.rs"
-category = "Integration"
-[[targets]]
-path = "tests/operations_scheduling.rs"
-category = "Integration"
-[[targets]]
-path = "tests/platform_assurance.rs"
-category = "Integration"
-[[targets]]
-path = "tests/platform_coordination.rs"
-category = "Integration"
-[[targets]]
-path = "tests/platform_ecosystem.rs"
-category = "Integration"
-[[targets]]
-path = "tests/platform_distribution.rs"
-category = "Integration"
-[[targets]]
-path = "tests/platform_excellence.rs"
-category = "Integration"
-[[targets]]
-path = "tests/platform_extensions.rs"
-category = "Integration"
-[[targets]]
-path = "tests/platform_gateway.rs"
-category = "Integration"
-[[targets]]
-path = "tests/platform_integration.rs"
-category = "Integration"
-[[targets]]
-path = "tests/platform_lifecycle.rs"
-category = "Integration"
-[[targets]]
-path = "tests/platform_orchestration.rs"
-category = "Integration"
-[[targets]]
-path = "tests/platform_sdk.rs"
-category = "Integration"
-[[targets]]
-path = "tests/platform_services.rs"
-category = "Integration"
-[[targets]]
-path = "tests/platform_services_integration.rs"
-category = "Integration"
-[[targets]]
 path = "tests/repository_metadata.rs"
-category = "Integration"
-[[targets]]
-path = "tests/unified_assurance.rs"
-category = "Integration"
-[[targets]]
-path = "tests/unified_catalog.rs"
-category = "Integration"
-[[targets]]
-path = "tests/unified_discovery.rs"
-category = "Integration"
-[[targets]]
-path = "tests/unified_excellence.rs"
-category = "Integration"
-[[targets]]
-path = "tests/unified_orchestration.rs"
-category = "Integration"
-[[targets]]
-path = "tests/unified_registry.rs"
-category = "Integration"
-[[targets]]
-path = "tests/unified_services.rs"
 category = "Integration"
 [[targets]]
 path = "tests/regression/intraday/intraday_placement_001.rs"
@@ -624,4 +427,24 @@ category = "Governance"
 
 [[targets]]
 path = "tests/p081_live_intraday_cross_crate.rs"
+category = "Integration"
+
+[[targets]]
+path = "tests/gov_architecture.rs"
+category = "Integration"
+
+[[targets]]
+path = "tests/gov_ecosystem.rs"
+category = "Integration"
+
+[[targets]]
+path = "tests/gov_operations.rs"
+category = "Integration"
+
+[[targets]]
+path = "tests/gov_lifecycle.rs"
+category = "Integration"
+
+[[targets]]
+path = "tests/gov_platform.rs"
 category = "Integration"
