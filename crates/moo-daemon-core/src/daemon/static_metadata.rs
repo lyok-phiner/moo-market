@@ -1675,12 +1675,12 @@ mod tests {
         assert_eq!(after_total - before_total, 2);
     }
 
-    // GOV-050 deterministic refresh/mutation ordering reproducer.
+    // GOV-051: stale attempt is fenced and the same owner refetches once.
     #[tokio::test]
-    async fn gov050_refresh_candidate_can_overwrite_newer_mutation_reproducer() {
+    async fn gov051_stale_refresh_refetches_after_newer_mutation() {
         let mock = Arc::new(Mock::default());
         let dir = tempfile::tempdir().unwrap();
-        let repo = Arc::new(repo(mock, &dir.path().join("x")));
+        let repo = Arc::new(repo(mock.clone(), &dir.path().join("x")));
         let initial = repo.get_snapshot().await.unwrap();
         repo.clear_refresh_cooldown().await;
         let barrier = Arc::new(RefreshFetchBarrier::new());
@@ -1706,14 +1706,76 @@ mod tests {
         barrier.resume.notify_one();
         let refresh_result = refresh.await.unwrap();
         assert_eq!(refresh_result.revision, initial.revision + 2);
+        assert_eq!(
+            mock.groups.load(Ordering::Relaxed),
+            3,
+            "bootstrap + two refresh fetches"
+        );
         let final_snapshot = repo.get_snapshot().await.unwrap();
         assert_eq!(final_snapshot.revision, initial.revision + 2);
         assert!(
             !membership_codes(&final_snapshot, "A")
                 .iter()
                 .any(|code| code == "LOCAL"),
-            "reproducer: stale refresh candidate overwrote newer local mutation"
+            "remote refetch may replace local content, but attempt 1 must not commit"
         );
+    }
+
+    #[tokio::test]
+    async fn gov051_second_conflict_preserves_latest_mutation_and_bounds_fetches() {
+        let mock = Arc::new(Mock::default());
+        let dir = tempfile::tempdir().unwrap();
+        let repo = Arc::new(repo(mock.clone(), &dir.path().join("x")));
+        let initial = repo.get_snapshot().await.unwrap();
+        repo.clear_refresh_cooldown().await;
+        let first_barrier = Arc::new(RefreshFetchBarrier::new());
+        repo.set_refresh_fetch_barrier(first_barrier.clone());
+        let first_fetched = first_barrier.fetched.notified();
+        let refresh_repo = Arc::clone(&repo);
+        let refresh = tokio::spawn(async move { refresh_repo.refresh_static_metadata().await });
+        first_fetched.await;
+        let first_mutation = repo
+            .apply_mutation(
+                initial.revision,
+                StaticMetadataMutation::AddMember {
+                    group_name: "A".into(),
+                    symbols: vec![Security::new(moo::Market::Us, "LOCAL1")],
+                },
+            )
+            .await
+            .unwrap();
+        let second_barrier = Arc::new(RefreshFetchBarrier::new());
+        repo.set_refresh_fetch_barrier(second_barrier.clone());
+        first_barrier.resume.notify_one();
+        let second_fetched = second_barrier.fetched.notified();
+        second_fetched.await;
+        let second_mutation = repo
+            .apply_mutation(
+                first_mutation.revision,
+                StaticMetadataMutation::AddMember {
+                    group_name: "A".into(),
+                    symbols: vec![Security::new(moo::Market::Us, "LOCAL2")],
+                },
+            )
+            .await
+            .unwrap();
+        second_barrier.resume.notify_one();
+        let result = refresh.await.unwrap();
+        assert!(matches!(
+            result.outcome,
+            StaticMetadataRefreshOutcome::Failed { .. }
+        ));
+        assert_eq!(result.revision, second_mutation.revision);
+        assert_eq!(
+            mock.groups.load(Ordering::Relaxed),
+            3,
+            "bootstrap + two refresh fetches"
+        );
+        let final_snapshot = repo.get_snapshot().await.unwrap();
+        assert_eq!(final_snapshot.revision, second_mutation.revision);
+        assert!(membership_codes(&final_snapshot, "A")
+            .iter()
+            .any(|code| code == "LOCAL2"));
     }
 
     #[tokio::test]
@@ -2058,70 +2120,88 @@ impl OpenDStaticMetadataRepository {
 
     /// Perform the actual OpenD fetch + atomic install (no cooldown/single-flight logic).
     async fn perform_refresh(&self) -> StaticMetadataRefreshResult {
-        // Preserve last good snapshot: fetch into a candidate separately.
-        let candidate = match self.fetch_group_metadata().await {
-            Ok(c) => c,
-            Err(e) => {
-                tracing::warn!(
-                    target = "static_cache",
-                    stage = "STATIC_REFRESH_FAILURE",
-                    kind = "fetch",
-                    "STATIC_REFRESH_FAILURE"
-                );
+        for attempt in 0..2 {
+            let base_revision = self.current_revision().await;
+            let candidate = match self.fetch_group_metadata().await {
+                Ok(c) => c,
+                Err(e) => {
+                    tracing::warn!(
+                        target = "static_cache",
+                        stage = "STATIC_REFRESH_FAILURE",
+                        kind = "fetch",
+                        "STATIC_REFRESH_FAILURE"
+                    );
+                    return StaticMetadataRefreshResult {
+                        revision: self.current_revision().await,
+                        refresh_required_cleared: false,
+                        outcome: StaticMetadataRefreshOutcome::Failed {
+                            kind: format!("fetch: {e}"),
+                        },
+                    };
+                }
+            };
+            #[cfg(test)]
+            let refresh_fetch_barrier = self.refresh_fetch_barrier.lock().unwrap().take();
+            #[cfg(test)]
+            if let Some(barrier) = refresh_fetch_barrier {
+                barrier.fetched.notify_waiters();
+                barrier.resume.notified().await;
+            }
+            let mut state = self.state.lock().await;
+            let (current_revision, old_created_at) = match &*state {
+                StaticRepositoryState::Ready(s)
+                | StaticRepositoryState::ReadyButRefreshRequired(s) => {
+                    (s.revision, Some(s.created_at.clone()))
+                }
+                _ => (0, None),
+            };
+            if current_revision != base_revision {
+                drop(state);
+                if attempt == 0 {
+                    continue;
+                }
                 return StaticMetadataRefreshResult {
-                    revision: self.current_revision().await,
+                    revision: current_revision,
                     refresh_required_cleared: false,
                     outcome: StaticMetadataRefreshOutcome::Failed {
-                        kind: format!("fetch: {e}"),
+                        kind: "refresh conflict: canonical revision changed".into(),
                     },
                 };
             }
-        };
-        #[cfg(test)]
-        let refresh_fetch_barrier = self.refresh_fetch_barrier.lock().unwrap().clone();
-        #[cfg(test)]
-        if let Some(barrier) = refresh_fetch_barrier {
-            barrier.fetched.notify_waiters();
-            barrier.resume.notified().await;
-        }
-        let mut state = self.state.lock().await;
-        let (old_rev, old_created_at) = match &*state {
-            StaticRepositoryState::Ready(s) | StaticRepositoryState::ReadyButRefreshRequired(s) => {
-                (s.revision, Some(s.created_at.clone()))
+            let mut snap = candidate;
+            snap.revision = current_revision + 1;
+            if let Some(created_at) = old_created_at {
+                snap.created_at = created_at;
             }
-            _ => (0, None),
-        };
-        let mut snap = candidate;
-        snap.revision = old_rev + 1;
-        if let Some(created_at) = old_created_at {
-            snap.created_at = created_at;
-        }
-        let snap = Arc::new(snap);
-        let persist_result = {
-            #[cfg(test)]
-            let p = if self.persist_override.load(Ordering::Relaxed) {
-                Err(std::io::Error::other("injected persist failure"))
-            } else {
-                snap.persist_atomic(&self.path)
+            let snap = Arc::new(snap);
+            let persist_result = {
+                #[cfg(test)]
+                let p = if self.persist_override.load(Ordering::Relaxed) {
+                    Err(std::io::Error::other("injected persist failure"))
+                } else {
+                    snap.persist_atomic(&self.path)
+                };
+                #[cfg(not(test))]
+                let p = snap.persist_atomic(&self.path);
+                p
             };
-            #[cfg(not(test))]
-            let p = snap.persist_atomic(&self.path);
-            p
-        };
-        *state = StaticRepositoryState::Ready(snap.clone());
-        self.apply_persist_result(snap.revision, persist_result)
-            .await;
-        tracing::info!(
-            target = "static_cache",
-            stage = "STATIC_REFRESH_SUCCESS",
-            revision = snap.revision,
-            "STATIC_REFRESH_SUCCESS"
-        );
-        StaticMetadataRefreshResult {
-            revision: snap.revision,
-            refresh_required_cleared: true,
-            outcome: StaticMetadataRefreshOutcome::Success,
+            *state = StaticRepositoryState::Ready(snap.clone());
+            self.apply_persist_result(snap.revision, persist_result)
+                .await;
+            tracing::info!(
+                target = "static_cache",
+                stage = "STATIC_REFRESH_SUCCESS",
+                revision = snap.revision,
+                attempt,
+                "STATIC_REFRESH_SUCCESS"
+            );
+            return StaticMetadataRefreshResult {
+                revision: snap.revision,
+                refresh_required_cleared: true,
+                outcome: StaticMetadataRefreshOutcome::Success,
+            };
         }
+        unreachable!("refresh attempts are bounded")
     }
 
     /// Explicit user-driven static metadata refresh (authored by the TUI via
