@@ -454,16 +454,27 @@ fn render_rs_chart(
         height: rect.height.saturating_sub(header_rows),
     };
 
+    // GOV-015 — resolve effective render generation (completed + live output).
+    let generation = app.rs_runtime.render_generation(&rs_sym);
+    let viewport = (pixel_rect.width, pixel_rect.height);
+    let gen_tuple = (security.clone(), generation.unwrap_or((0, 0)), viewport);
+
+    // Cache lookup: short immutable borrow.
+    let cached_model = app
+        .rs_render_cache
+        .borrow()
+        .get(&gen_tuple.0, gen_tuple.1 .0, gen_tuple.1 .1, viewport)
+        .map(|e| e.model.clone());
+
+    // Always rebuild the panel model for title derivation (cheap; ensures
+    // correctness). The render model below is the expensive part we cache.
     let Some(panel_model) = build_rs_intraday_panel_model(app, &rs_sym) else {
         render_empty_slot(frame, theme, rect);
         return;
     };
 
     // RSTTL-001 — draw the RS title line (current RS value + benchmark
-    // identity) into the reserved header row. Derived from the same canonical
-    // series as the pixel model in the same render pass, so it refreshes on
-    // the existing revision/redraw lifecycle and can never pair a new slot
-    // symbol with an old series.
+    // identity) into the reserved header row.
     if header_rows > 0 {
         if let Some(title_line) = rs_chart_title_line(theme, &panel_model.series) {
             frame.render_widget(
@@ -478,6 +489,12 @@ fn render_rs_chart(
         }
     }
 
+    // Cache lookup for the expensive TimelineRenderModel.
+    if let Some(model) = cached_model {
+        render_timeline(frame, theme, pixel_rect, &model);
+        return;
+    }
+
     let model = rs_intraday_render_model(
         &panel_model.series,
         ViewportSize {
@@ -485,6 +502,18 @@ fn render_rs_chart(
             height: pixel_rect.height,
         },
     );
+
+    // Insert into cache for next frame.
+    app.rs_render_cache.borrow_mut().insert(
+        gen_tuple.0.clone(),
+        gen_tuple.1 .0,
+        gen_tuple.1 .1,
+        viewport,
+        model.clone(),
+        None,
+    );
+
+    render_timeline(frame, theme, pixel_rect, &model);
 
     // Evidence capture (semantics preserved from the pre-revert file).
     if let Some(rev) = app.rs_runtime.snapshot_revision(&rs_sym) {

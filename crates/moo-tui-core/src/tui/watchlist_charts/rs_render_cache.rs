@@ -20,6 +20,7 @@ use moo::Security;
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct RsRenderCacheEntry {
     pub revision: u64,
+    pub live_output_revision: u64,
     pub viewport: (u16, u16),
     pub model: TimelineRenderModel,
     pub header: Option<RsChartHeader>,
@@ -48,18 +49,25 @@ impl RsRenderCache {
         &self,
         symbol: &Security,
         revision: u64,
+        live_output_revision: u64,
         viewport: (u16, u16),
     ) -> Option<&RsRenderCacheEntry> {
         self.entries
             .get(&(symbol.clone(), viewport))
-            .filter(|entry| entry.revision == revision && entry.viewport == viewport)
+            .filter(|entry| {
+                entry.revision == revision
+                    && entry.live_output_revision == live_output_revision
+                    && entry.viewport == viewport
+            })
     }
 
     /// Store a freshly built model (rebuilt on a revision/viewport change).
+    #[allow(clippy::too_many_arguments)]
     pub fn insert(
         &mut self,
         symbol: Security,
         revision: u64,
+        live_output_revision: u64,
         viewport: (u16, u16),
         model: TimelineRenderModel,
         header: Option<RsChartHeader>,
@@ -68,6 +76,7 @@ impl RsRenderCache {
             (symbol, viewport),
             RsRenderCacheEntry {
                 revision,
+                live_output_revision,
                 viewport,
                 model,
                 header,

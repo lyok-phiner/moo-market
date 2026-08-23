@@ -16,6 +16,10 @@ pub struct RSStore {
     revision: u64,
     /// Per-symbol revisions used by isolated snapshot consumers.
     symbol_revisions: HashMap<Symbol, u64>,
+    /// GOV-015 — monotonic revision of the derived live output (forming-minute
+    /// projection). Bumped on install/clear so render caching can distinguish
+    /// live-tail changes from completed-series changes.
+    pub(crate) live_output_revisions: HashMap<Symbol, u64>,
     live_by_symbol: HashMap<Symbol, LiveRsEnvelope>,
 }
 
@@ -40,6 +44,7 @@ impl RSStore {
             provenance_by_symbol: HashMap::new(),
             revision: 0,
             symbol_revisions: HashMap::new(),
+            live_output_revisions: HashMap::new(),
             live_by_symbol: HashMap::new(),
         }
     }
@@ -51,14 +56,23 @@ impl RSStore {
     }
 
     pub fn clear_live(&mut self, symbol: &Symbol) {
-        self.live_by_symbol.remove(symbol);
+        if self.live_by_symbol.remove(symbol).is_some() {
+            *self
+                .live_output_revisions
+                .entry(symbol.clone())
+                .or_default() += 1;
+        }
     }
 
     pub fn live(&self, symbol: &Symbol) -> Option<&LiveRsEnvelope> {
         self.live_by_symbol.get(symbol)
     }
-    pub fn install_live(&mut self, symbol: Symbol, envelope: LiveRsEnvelope) {
-        self.live_by_symbol.insert(symbol, envelope);
+    pub fn install_live(&mut self, symbol: &Symbol, envelope: LiveRsEnvelope) {
+        self.live_by_symbol.insert(symbol.clone(), envelope);
+        *self
+            .live_output_revisions
+            .entry(symbol.clone())
+            .or_default() += 1;
     }
 
     pub fn provenance(&self, symbol: &Symbol) -> Option<&RsCanonicalProvenance> {
@@ -237,6 +251,7 @@ impl RSStore {
         self.series_by_symbol.clear();
         self.provenance_by_symbol.clear();
         self.symbol_revisions.clear();
+        self.live_output_revisions.clear();
         self.live_by_symbol.clear();
         self.revision = 0;
     }

@@ -717,7 +717,7 @@ impl RSPipelineRuntime {
         symbol: Symbol,
         envelope: crate::rs_store::core::LiveRsEnvelope,
     ) {
-        self.engine.rs_store.install_live(symbol, envelope);
+        self.engine.rs_store.install_live(&symbol, envelope);
     }
 
     pub fn clear_live_rs(&mut self, symbol: &Symbol) {
@@ -747,6 +747,20 @@ impl RSPipelineRuntime {
     /// P201: returns the **per-symbol** revision (not the aggregate global
     /// store revision) so an unrelated symbol's update does not invalidate
     /// this symbol's render cache (symbol-local cache invalidation).
+    /// GOV-015 — composite render-validity generation for one symbol.
+    /// Captures both completed-series and live-tail state changes.
+    pub fn render_generation(&self, symbol: &Symbol) -> Option<(u64, u64)> {
+        let completed = self.engine.rs_store.symbol_revision(symbol);
+        let live_output = self
+            .engine
+            .rs_store
+            .live_output_revisions
+            .get(symbol)
+            .copied()
+            .unwrap_or(0);
+        Some((completed, live_output))
+    }
+
     pub fn snapshot_revision(&self, symbol: &Symbol) -> Option<u64> {
         let tracked = self
             .engine

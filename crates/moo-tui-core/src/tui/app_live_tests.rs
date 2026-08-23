@@ -3699,6 +3699,61 @@ mod p097_live_rs_checkpoint_tests {
         );
         assert!(app.rs_runtime.live_rs(&sym).is_some());
     }
+
+    // ──────────────────────────────────────────────
+    // GOV-015 characterization: cache-key insufficiency
+    // ──────────────────────────────────────────────
+
+    #[test]
+    fn gov015_install_live_does_not_advance_symbol_revision() {
+        let mut app = fixture_app();
+        let gtlb_sym = Symbol::parse_qualified("US.GTLB").unwrap();
+        let before = app.rs_runtime.snapshot_revision(&gtlb_sym).unwrap();
+
+        let env = moo::LiveRsEnvelope {
+            symbol: gtlb_sym.clone(),
+            benchmark: Symbol::parse_qualified("US.SPY").unwrap(),
+            sample: moo_domain::RS1mSample {
+                symbol: gtlb_sym.clone(),
+                benchmark: Symbol::parse_qualified("US.SPY").unwrap(),
+                minute_ts: SessionId::new(MarketDate::new(2026, 8, 17))
+                    .timestamp_for_index(moo_domain::MinuteIndex::try_new(2).unwrap()),
+                value: moo_domain::Rs1mValue::try_new(0.999).ok(),
+                symbol_return: Some(0.001),
+                benchmark_return: Some(0.0),
+                status: moo_domain::RS1mSampleStatus::Valid,
+                quality: Default::default(),
+            },
+            tracked_completed_revision: 3,
+            tracked_live_revision: 1,
+            benchmark_completed_revision: 3,
+            benchmark_live_revision: 1,
+            forming_minute: "2".into(),
+            market_session: "2026-08-17".into(),
+            calculation_version: "cumulative_session_v2".into(),
+        };
+        app.rs_runtime.install_live_rs(gtlb_sym.clone(), env);
+
+        assert_eq!(
+            app.rs_runtime.snapshot_revision(&gtlb_sym).unwrap(),
+            before,
+            "install_live must not change symbol_revision"
+        );
+    }
+
+    #[test]
+    fn gov015_clear_live_does_not_advance_symbol_revision() {
+        let mut app = fixture_app();
+        let gtlb_sym = Symbol::parse_qualified("US.GTLB").unwrap();
+        let before = app.rs_runtime.snapshot_revision(&gtlb_sym).unwrap();
+
+        app.rs_runtime.clear_live_rs(&gtlb_sym);
+        assert_eq!(
+            app.rs_runtime.snapshot_revision(&gtlb_sym).unwrap(),
+            before,
+            "clear_live must not change symbol_revision"
+        );
+    }
 }
 
 // ──────────────────────────────────────────────
