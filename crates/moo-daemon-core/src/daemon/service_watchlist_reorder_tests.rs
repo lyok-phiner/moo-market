@@ -62,16 +62,20 @@ fn item(code: &str) -> WatchlistItem {
 struct ReorderMock {
     members: Vec<Security>,
     fail_modify: bool,
+    fail_on_call: Option<usize>,
     modify_calls: AtomicUsize,
     read_calls: AtomicUsize,
+    write_ops: std::sync::Mutex<Vec<WatchlistModifyOp>>,
 }
 impl ReorderMock {
     fn abc() -> Self {
         ReorderMock {
             members: vec![s("A"), s("B"), s("C")],
             fail_modify: false,
+            fail_on_call: None,
             modify_calls: AtomicUsize::new(0),
             read_calls: AtomicUsize::new(0),
+            write_ops: std::sync::Mutex::new(Vec::new()),
         }
     }
 }
@@ -111,11 +115,12 @@ impl DaemonWatchlistClient for ReorderMock {
     fn modify_user_security<'a>(
         &'a self,
         _: &'a str,
-        _: WatchlistModifyOp,
+        op: WatchlistModifyOp,
         _: Vec<Security>,
     ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>> {
-        self.modify_calls.fetch_add(1, Ordering::Relaxed);
-        let fail = self.fail_modify;
+        let call = self.modify_calls.fetch_add(1, Ordering::Relaxed) + 1;
+        self.write_ops.lock().unwrap().push(op);
+        let fail = self.fail_modify || self.fail_on_call == Some(call);
         Box::pin(async move {
             if fail {
                 Err(MooError::Internal("write fail".into()))
@@ -191,6 +196,37 @@ async fn o3_success_write_no_post_read() {
         .map(|i| i.security.clone())
         .collect();
     assert_eq!(order, vec![s("B"), s("A"), s("C")]);
+}
+
+// GOV-057 — MoveOut succeeds, Add fails: remote state is uncertain and
+// local metadata must not fabricate the target order.
+#[tokio::test]
+async fn gov057_move_out_success_add_failure_marks_stale_without_local_commit() {
+    let mock = std::sync::Arc::new(ReorderMock {
+        fail_on_call: Some(2),
+        ..ReorderMock::abc()
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let r = repo(&mock, dir.path());
+    let base = r.get_snapshot().await.unwrap();
+    let plan = prepare_reorder(&base, "MINE", &s("B"), WatchlistMoveDirection::Up).unwrap();
+    let result = execute_reorder_writes(
+        &r,
+        &base,
+        mock.as_ref(),
+        "MINE",
+        &plan.original,
+        plan.target.as_ref().unwrap(),
+    )
+    .await;
+    assert!(result.is_err());
+    assert_eq!(mock.modify_calls.load(Ordering::Relaxed), 2);
+    assert_eq!(base.revision, r.get_snapshot().await.unwrap().revision);
+    assert!(r.is_stale().await);
+    assert_eq!(
+        *mock.write_ops.lock().unwrap(),
+        vec![WatchlistModifyOp::MoveOut, WatchlistModifyOp::Add]
+    );
 }
 
 // O4 — Mutation WRITE failure (first WRITE fails) propagates; no post-write READ;
