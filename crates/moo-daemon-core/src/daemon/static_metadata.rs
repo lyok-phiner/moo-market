@@ -88,6 +88,22 @@ pub enum StaticRepositoryState {
 }
 
 #[cfg(test)]
+pub(crate) struct PersistenceBarrier {
+    pub(crate) arrived: Notify,
+    pub(crate) release: Notify,
+}
+
+#[cfg(test)]
+impl PersistenceBarrier {
+    pub(crate) fn new() -> Self {
+        Self {
+            arrived: Notify::new(),
+            release: Notify::new(),
+        }
+    }
+}
+
+#[cfg(test)]
 pub(crate) struct RefreshFetchBarrier {
     pub(crate) fetched: Notify,
     pub(crate) resume: Notify,
@@ -118,6 +134,8 @@ pub struct OpenDStaticMetadataRepository {
     persist_override: std::sync::Arc<std::sync::atomic::AtomicBool>,
     #[cfg(test)]
     refresh_fetch_barrier: std::sync::Mutex<Option<Arc<RefreshFetchBarrier>>>,
+    #[cfg(test)]
+    persistence_barrier: std::sync::Mutex<Option<Arc<PersistenceBarrier>>>,
 }
 
 /// Per-repository state for explicit refresh single-flight and cooldown.
@@ -1675,6 +1693,58 @@ mod tests {
         assert_eq!(after_total - before_total, 2);
     }
 
+    #[tokio::test]
+    async fn gov053_d0_second_mutation_waits_for_persistence_barrier() {
+        let mock = Arc::new(Mock::default());
+        let dir = tempfile::tempdir().unwrap();
+        let repo = Arc::new(repo(mock, &dir.path().join("x")));
+        let initial = repo.get_snapshot().await.unwrap();
+        let initial_revision = initial.revision;
+        let barrier = Arc::new(PersistenceBarrier::new());
+        repo.set_persistence_barrier(barrier.clone());
+        let arrived = barrier.arrived.notified();
+        let first_repo = Arc::clone(&repo);
+        let first = tokio::spawn(async move {
+            first_repo
+                .apply_mutation(
+                    initial_revision,
+                    StaticMetadataMutation::AddMember {
+                        group_name: "A".into(),
+                        symbols: vec![Security::new(moo::Market::Us, "FIRST")],
+                    },
+                )
+                .await
+                .unwrap()
+        });
+        arrived.await;
+        let second_repo = Arc::clone(&repo);
+        let second = tokio::spawn(async move {
+            second_repo
+                .apply_mutation(
+                    initial.revision + 1,
+                    StaticMetadataMutation::AddMember {
+                        group_name: "A".into(),
+                        symbols: vec![Security::new(moo::Market::Us, "SECOND")],
+                    },
+                )
+                .await
+                .unwrap()
+        });
+        tokio::task::yield_now().await;
+        assert!(
+            !second.is_finished(),
+            "D0 state lock blocks second mutation"
+        );
+        barrier.release.notify_one();
+        first.await.unwrap();
+        second.await.unwrap();
+        let final_snapshot = repo.get_snapshot().await.unwrap();
+        assert_eq!(final_snapshot.revision, initial_revision + 2);
+        assert!(membership_codes(&final_snapshot, "A")
+            .iter()
+            .any(|c| c == "SECOND"));
+    }
+
     // GOV-051: stale attempt is fenced and the same owner refetches once.
     #[tokio::test]
     async fn gov051_stale_refresh_refetches_after_newer_mutation() {
@@ -1825,6 +1895,8 @@ impl OpenDStaticMetadataRepository {
             persist_override: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             #[cfg(test)]
             refresh_fetch_barrier: std::sync::Mutex::new(None),
+            #[cfg(test)]
+            persistence_barrier: std::sync::Mutex::new(None),
         }
     }
     pub fn path(&self) -> &Path {
@@ -1850,6 +1922,20 @@ impl OpenDStaticMetadataRepository {
     #[cfg(test)]
     pub(crate) fn set_refresh_fetch_barrier(&self, barrier: Arc<RefreshFetchBarrier>) {
         *self.refresh_fetch_barrier.lock().unwrap() = Some(barrier);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_persistence_barrier(&self, barrier: Arc<PersistenceBarrier>) {
+        *self.persistence_barrier.lock().unwrap() = Some(barrier);
+    }
+
+    #[cfg(test)]
+    async fn await_persistence_barrier(&self) {
+        let barrier = self.persistence_barrier.lock().unwrap().take();
+        if let Some(barrier) = barrier {
+            barrier.arrived.notify_waiters();
+            barrier.release.notified().await;
+        }
     }
 
     #[cfg(test)]
@@ -1998,6 +2084,8 @@ impl OpenDStaticMetadataRepository {
             match result {
                 Ok(snapshot) => {
                     let snapshot = Arc::new(snapshot);
+                    #[cfg(test)]
+                    self.await_persistence_barrier().await;
                     #[cfg(test)]
                     let persist_result = if self.persist_override.load(Ordering::Relaxed) {
                         Err(std::io::Error::other("injected persist failure"))
@@ -2174,6 +2262,8 @@ impl OpenDStaticMetadataRepository {
                 snap.created_at = created_at;
             }
             let snap = Arc::new(snap);
+            #[cfg(test)]
+            self.await_persistence_barrier().await;
             let persist_result = {
                 #[cfg(test)]
                 let p = if self.persist_override.load(Ordering::Relaxed) {
@@ -2320,6 +2410,8 @@ impl OpenDStaticMetadataRepository {
         updated.refreshed_at = StaticMetadataSnapshot::now();
         updated.source = StaticMetadataSource::ManualRefresh;
         let updated = Arc::new(updated);
+        #[cfg(test)]
+        self.await_persistence_barrier().await;
         #[cfg(test)]
         let persist_result = if self.persist_override.load(Ordering::Relaxed) {
             Err(std::io::Error::other("injected persist failure"))
