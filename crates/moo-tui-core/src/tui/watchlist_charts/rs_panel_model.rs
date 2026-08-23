@@ -52,15 +52,13 @@ pub(crate) fn build_rs_intraday_panel_model(
         if live.benchmark != benchmark {
             return false;
         }
-        let Some((_, benchmark_code)) = benchmark.as_str().split_once('.') else {
+        let Some(tracked_security) = moo::api::helpers::us_security_from_symbol(rs_sym) else {
             return false;
         };
-        let tracked_code = rs_sym
-            .as_str()
-            .split_once('.')
-            .map_or(rs_sym.as_str(), |(_, code)| code);
-        let tracked_security = moo::Security::new(moo::Market::Us, tracked_code);
-        let benchmark_security = moo::Security::new(moo::Market::Us, benchmark_code);
+        let Some(benchmark_security) = moo::api::helpers::us_security_from_symbol(&benchmark)
+        else {
+            return false;
+        };
         let Some(tracked_key) = app.data_store.timeline_key_for_symbol(&tracked_security) else {
             return false;
         };
@@ -94,13 +92,20 @@ pub(crate) fn build_rs_intraday_panel_model(
         else {
             return false;
         };
-        live.tracked_completed_revision == tracked.completed_revision
-            && live.tracked_live_revision == tracked.live_revision
-            && live.benchmark_completed_revision == benchmark_snapshot.completed_revision
-            && live.benchmark_live_revision == benchmark_snapshot.live_revision
-            && live.forming_minute == minute.value().to_string()
-            && tracked_forming.market_session == benchmark_forming.market_session
-            && tracked_forming.minute_identity == benchmark_forming.minute_identity
+        // GOV-011: alignment + revision-echo parity via the shared contract.
+        moo::app::runtime::rs_hydration_batch::live_pair_alignment_ok(
+            tracked_forming,
+            benchmark_forming,
+        ) && moo::app::runtime::rs_hydration_batch::live_envelope_revisions_match_current(
+            live.tracked_completed_revision,
+            live.tracked_live_revision,
+            live.benchmark_completed_revision,
+            live.benchmark_live_revision,
+            tracked.completed_revision,
+            tracked.live_revision,
+            benchmark_snapshot.completed_revision,
+            benchmark_snapshot.live_revision,
+        ) && live.forming_minute == minute.value().to_string()
     });
     if let Some(live) = current_live {
         series.append_live_tail(live);

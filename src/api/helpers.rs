@@ -30,6 +30,19 @@ pub fn canonical_symbol(
     moo_domain::Symbol::parse_qualified(format_symbol(security))
 }
 
+/// GOV-031 — single canonical US-only Symbol→Security identity boundary.
+///
+/// All Path-B and RS panel-model consumers use this function instead of
+/// independently parsing Symbol suffixes. Rejects non-US qualified prefixes
+/// and malformed input; never reinterprets another market as US.
+pub fn us_security_from_symbol(symbol: &moo_domain::Symbol) -> Option<Security> {
+    let (market, code) = symbol.as_str().split_once('.')?;
+    if market != "US" {
+        return None;
+    }
+    Some(Security::new(Market::Us, code.to_string()))
+}
+
 /// Canonical RS benchmarks that are required by RS1m but absent from the
 /// subscribed security set. Deterministic (sorted, deduplicated).
 ///
@@ -217,5 +230,42 @@ mod tests {
     fn normalize_rejects_empty_input() {
         let err = normalize_watchlist_symbol_input("  ", Market::Us).unwrap_err();
         assert!(!err.is_empty());
+    }
+
+    // ── GOV-031 ID1–ID3: US Symbol→Security identity boundary ──
+
+    #[test]
+    fn id1_us_symbol_converts_to_expected_security() {
+        let sym = moo_domain::Symbol::parse_qualified("US.GTLB").unwrap();
+        assert_eq!(
+            us_security_from_symbol(&sym),
+            Some(Security::new(Market::Us, "GTLB"))
+        );
+        let sym = moo_domain::Symbol::parse_qualified("US.QQQ").unwrap();
+        assert_eq!(
+            us_security_from_symbol(&sym),
+            Some(Security::new(Market::Us, "QQQ"))
+        );
+    }
+
+    #[test]
+    fn id2_malformed_input_follows_none_semantics() {
+        // Unqualified (no market prefix) cannot reach the qualified boundary.
+        let bare = moo_domain::Symbol::parse_qualified("GTLB");
+        assert!(
+            bare.is_err(),
+            "bare code must not be accepted as a qualified Symbol"
+        );
+        // Double separator is malformed even for US.
+        let bad = moo_domain::Symbol::parse_qualified("US..GTLB");
+        assert!(bad.is_err(), "double separator must be rejected");
+    }
+
+    #[test]
+    fn id3_unsupported_qualified_market_is_rejected() {
+        let hk = moo_domain::Symbol::parse_qualified("HK.00700").unwrap();
+        assert_eq!(us_security_from_symbol(&hk), None, "HK must not become US");
+        let cn = moo_domain::Symbol::parse_qualified("CN.000001").unwrap();
+        assert_eq!(us_security_from_symbol(&cn), None, "CN must not become US");
     }
 }
