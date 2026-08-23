@@ -121,7 +121,7 @@ allowed_cross_layer_exceptions = 1
 known_sccs = 0
 known_scc_members = []
 external_dependencies = 29
-oversized_production_files = 39
+oversized_production_files = 40
 change = "added watchlist_charts/layout.rs (407 lines) — pure geometry contract; UI-008 removed defunct Top30 action handlers; app_actions.rs dropped below 400 lines; intraday_contract.rs added as oversized module; moo-tui.rs added as oversized module; added ratatui-image and image for Kitty pixel chart; BUGFIX-B04 added service_feed_leases.rs (feed lease + late-join snapshot delivery); BUGFIX-B06 added timeline widget_model.rs (memoized per-revision render cache)"
 rollback = "remove app_modal_routing.rs, unregister it, and restore its modal action arms to app_actions.rs"
 
@@ -614,3 +614,12 @@ baseline_lines = 469
 cap_lines = 2000
 risk = "high: single-writer orchestration core"
 disposition = "GOV-007 extraction from app.rs; pure structural move, no redesign"
+
+[[oversized_modules]]
+path = "src/rs_store/core.rs"
+owner = "runtime composition maintainers"
+responsibility = "RS store: completed DaySeries, live envelopes, provenance, per-symbol revisions"
+baseline_lines = 415
+cap_lines = 2000
+risk = "medium: authoritative RS data authority"
+disposition = "GOV-016 audit addition; split only if live/completed stores diverge further"
