@@ -48,6 +48,10 @@ path = "tests/frame_codec_tests.rs"
 category = "Boundary"
 
 [[targets]]
+path = "tests/gov031_eligibility_contract.rs"
+category = "Governance"
+
+[[targets]]
 path = "tests/governance_artifact_tests.rs"
 category = "Governance"
 
