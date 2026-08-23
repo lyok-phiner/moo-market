@@ -87,6 +87,22 @@ pub enum StaticRepositoryState {
     FailedNoCache(String),
 }
 
+#[cfg(test)]
+pub(crate) struct RefreshFetchBarrier {
+    pub(crate) fetched: Notify,
+    pub(crate) resume: Notify,
+}
+
+#[cfg(test)]
+impl RefreshFetchBarrier {
+    pub(crate) fn new() -> Self {
+        Self {
+            fetched: Notify::new(),
+            resume: Notify::new(),
+        }
+    }
+}
+
 pub struct OpenDStaticMetadataRepository {
     state: Mutex<StaticRepositoryState>,
     client: Arc<dyn DaemonWatchlistClient>,
@@ -100,6 +116,8 @@ pub struct OpenDStaticMetadataRepository {
     refresh_cooldown: Duration,
     #[cfg(test)]
     persist_override: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    #[cfg(test)]
+    refresh_fetch_barrier: std::sync::Mutex<Option<Arc<RefreshFetchBarrier>>>,
 }
 
 /// Per-repository state for explicit refresh single-flight and cooldown.
@@ -1657,7 +1675,47 @@ mod tests {
         assert_eq!(after_total - before_total, 2);
     }
 
-    // R10 — persistence failure after remote success keeps fresh L1, no re-read.
+    // GOV-050 deterministic refresh/mutation ordering reproducer.
+    #[tokio::test]
+    async fn gov050_refresh_candidate_can_overwrite_newer_mutation_reproducer() {
+        let mock = Arc::new(Mock::default());
+        let dir = tempfile::tempdir().unwrap();
+        let repo = Arc::new(repo(mock, &dir.path().join("x")));
+        let initial = repo.get_snapshot().await.unwrap();
+        repo.clear_refresh_cooldown().await;
+        let barrier = Arc::new(RefreshFetchBarrier::new());
+        repo.set_refresh_fetch_barrier(barrier.clone());
+        let fetched = barrier.fetched.notified();
+        let refresh_repo = Arc::clone(&repo);
+        let refresh = tokio::spawn(async move { refresh_repo.refresh_static_metadata().await });
+        fetched.await;
+        let mutated = repo
+            .apply_mutation(
+                initial.revision,
+                StaticMetadataMutation::AddMember {
+                    group_name: "A".into(),
+                    symbols: vec![Security::new(moo::Market::Us, "LOCAL")],
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(mutated.revision, initial.revision + 1);
+        assert!(membership_codes(&mutated, "A")
+            .iter()
+            .any(|code| code == "LOCAL"));
+        barrier.resume.notify_one();
+        let refresh_result = refresh.await.unwrap();
+        assert_eq!(refresh_result.revision, initial.revision + 2);
+        let final_snapshot = repo.get_snapshot().await.unwrap();
+        assert_eq!(final_snapshot.revision, initial.revision + 2);
+        assert!(
+            !membership_codes(&final_snapshot, "A")
+                .iter()
+                .any(|code| code == "LOCAL"),
+            "reproducer: stale refresh candidate overwrote newer local mutation"
+        );
+    }
+
     #[tokio::test]
     async fn r10_persist_failure_keeps_fresh_l1() {
         let mock = Arc::new(Mock::default());
@@ -1703,6 +1761,8 @@ impl OpenDStaticMetadataRepository {
             refresh_cooldown: Duration::from_secs(30),
             #[cfg(test)]
             persist_override: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            #[cfg(test)]
+            refresh_fetch_barrier: std::sync::Mutex::new(None),
         }
     }
     pub fn path(&self) -> &Path {
@@ -1723,6 +1783,11 @@ impl OpenDStaticMetadataRepository {
     #[cfg(test)]
     pub fn inject_persist_failure(&self, enabled: bool) {
         self.persist_override.store(enabled, Ordering::Relaxed);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_refresh_fetch_barrier(&self, barrier: Arc<RefreshFetchBarrier>) {
+        *self.refresh_fetch_barrier.lock().unwrap() = Some(barrier);
     }
 
     #[cfg(test)]
@@ -2012,6 +2077,13 @@ impl OpenDStaticMetadataRepository {
                 };
             }
         };
+        #[cfg(test)]
+        let refresh_fetch_barrier = self.refresh_fetch_barrier.lock().unwrap().clone();
+        #[cfg(test)]
+        if let Some(barrier) = refresh_fetch_barrier {
+            barrier.fetched.notify_waiters();
+            barrier.resume.notified().await;
+        }
         let mut state = self.state.lock().await;
         let (old_rev, old_created_at) = match &*state {
             StaticRepositoryState::Ready(s) | StaticRepositoryState::ReadyButRefreshRequired(s) => {
