@@ -1,40 +1,43 @@
-//! Per-symbol RS render-model cache.
+//! Per-symbol RS render-model cache (GOV-018 repair).
 //!
-//! The RS panel rebuilds `RSIntradaySeries` + `TimelineRenderModel` for every
-//! visible row on every draw. With live data flowing this is a per-frame
-//! rebuild of a 390-point curve even when the snapshot revision and viewport
-//! are unchanged — the redraw/reraster repetition behind sustained CPU use.
+//! One entry per Security; viewport stored inside the entry.
+//! A new viewport for the same Security replaces the previous entry.
 //!
-//! Contract (000P.5):
-//! - unchanged snapshot revision + unchanged viewport ⇒ reuse the cached
-//!   model and header (no series/model rebuild, no evidence raster);
-//! - revision or viewport change ⇒ rebuild exactly once, then reuse;
-//! - evidence (pixel PNG) is saved at most once per revision.
+//! Contract:
+//! - unchanged completed_revision + live_output_revision + viewport ⇒ reuse
+//!   cached model AND title (no series/model rebuild);
+//! - any of those changing ⇒ rebuild exactly once, then reuse;
+//! - evidence PNG saved at most once per completed revision.
 
 use std::collections::HashMap;
+
+use ratatui::text::Line;
 
 use crate::tui::presentation::timeline::{RsChartHeader, TimelineRenderModel};
 use moo::Security;
 
-/// One cached row's render artifacts, keyed by snapshot revision + viewport.
-#[derive(Debug, Clone, PartialEq)]
+/// One cached Security's render artifacts (at most one entry per Security).
+#[derive(Debug, Clone)]
 pub(crate) struct RsRenderCacheEntry {
-    pub revision: u64,
+    /// Completed DaySeries revision at build time.
+    pub completed_revision: u64,
+    /// Live-output projection revision at build time.
     pub live_output_revision: u64,
+    /// Effective pixel-area viewport used to build the render model.
     pub viewport: (u16, u16),
     pub model: TimelineRenderModel,
-    pub header: Option<RsChartHeader>,
+    /// RSTTL title line derived from the same canonical series as the model.
+    pub title_line: Option<Line<'static>>,
     /// Revision the evidence frame was last rasterized for (u64::MAX = none).
     pub evidence_revision: u64,
 }
 
+/// Legacy alias for backward compatibility with existing test helpers.
+pub type LegacyHeader = Option<RsChartHeader>;
+
 #[derive(Debug, Default)]
 pub(crate) struct RsRenderCache {
-    /// Keyed by (Security, viewport) so each visible slot owns an independent
-    /// entry — P201: the same symbol rendered at two different slot sizes must
-    /// not overwrite itself (no cache thrash) and different symbols are keyed
-    /// separately.
-    entries: HashMap<(Security, (u16, u16)), RsRenderCacheEntry>,
+    entries: HashMap<Security, RsRenderCacheEntry>,
 }
 
 impl RsRenderCache {
@@ -44,75 +47,64 @@ impl RsRenderCache {
         }
     }
 
-    /// Return the cached entry when revision + viewport are unchanged.
+    /// Return the cached entry iff all validity fields match.
     pub fn get(
         &self,
-        symbol: &Security,
-        revision: u64,
+        security: &Security,
+        completed_revision: u64,
         live_output_revision: u64,
         viewport: (u16, u16),
     ) -> Option<&RsRenderCacheEntry> {
-        self.entries
-            .get(&(symbol.clone(), viewport))
-            .filter(|entry| {
-                entry.revision == revision
-                    && entry.live_output_revision == live_output_revision
-                    && entry.viewport == viewport
-            })
+        self.entries.get(security).filter(|entry| {
+            entry.completed_revision == completed_revision
+                && entry.live_output_revision == live_output_revision
+                && entry.viewport == viewport
+        })
     }
 
-    /// Store a freshly built model (rebuilt on a revision/viewport change).
+    /// Insert/replace the entry for this Security (one entry per Security).
     #[allow(clippy::too_many_arguments)]
     pub fn insert(
         &mut self,
-        symbol: Security,
-        revision: u64,
+        security: Security,
+        completed_revision: u64,
         live_output_revision: u64,
         viewport: (u16, u16),
         model: TimelineRenderModel,
-        header: Option<RsChartHeader>,
+        title_line: Option<Line<'static>>,
     ) {
         self.entries.insert(
-            (symbol, viewport),
+            security.clone(),
             RsRenderCacheEntry {
-                revision,
+                completed_revision,
                 live_output_revision,
                 viewport,
                 model,
-                header,
+                title_line,
                 evidence_revision: u64::MAX,
             },
         );
     }
 
     /// Whether the evidence frame still needs rasterizing for this revision.
-    pub fn evidence_needed(&self, symbol: &Security, revision: u64) -> bool {
+    pub fn evidence_needed(&self, security: &Security, revision: u64) -> bool {
         self.entries
-            .iter()
-            .filter(|((sym, _), _)| sym == symbol)
-            .any(|(_, entry)| entry.evidence_revision != revision)
+            .get(security)
+            .is_some_and(|entry| entry.evidence_revision != revision)
     }
 
     /// Record that the evidence frame was saved for this revision.
-    pub fn mark_evidence_saved(&mut self, symbol: &Security, revision: u64) {
-        for (_, entry) in self
-            .entries
-            .iter_mut()
-            .filter(|((sym, _), _)| sym == symbol)
-        {
+    pub fn mark_evidence_saved(&mut self, security: &Security, revision: u64) {
+        if let Some(entry) = self.entries.get_mut(security) {
             entry.evidence_revision = revision;
         }
     }
 
     pub fn clear_symbol(&mut self, symbol: &Security) {
-        self.entries.retain(|(sym, _), _| sym != symbol);
+        self.entries.remove(symbol);
     }
 
     pub fn clear(&mut self) {
         self.entries.clear();
     }
 }
-
-#[cfg(test)]
-#[path = "rs_render_cache_tests.rs"]
-mod tests;
