@@ -232,6 +232,57 @@ pub fn canonical_bar_to_one_minute_bar(
 /// forming bars that feed Intraday. Completed bars provide the session anchor;
 /// neither leg is allowed to be absent or from another minute/session.
 #[allow(clippy::too_many_arguments)]
+/// GOV-011 — shared live-tail eligibility contract.
+///
+/// These pure predicates define the single canonical alignment/echo semantics
+/// shared between the forming-minute envelope producer
+/// (`recompute_live_rs_from_timeline`) and the panel-model live-tail consumer
+/// (`build_rs_intraday_panel_model`). They own no state and perform no I/O.
+/// Session alignment: both sides' forming bars belong to the same market session.
+pub fn live_session_alignment_ok(
+    tracked_forming: &moo_domain::CanonicalFormingBar,
+    benchmark_forming: &moo_domain::CanonicalFormingBar,
+) -> bool {
+    tracked_forming.market_session == benchmark_forming.market_session
+}
+
+/// Minute identity alignment: both sides' forming bars cover the same minute.
+pub fn live_minute_identity_ok(
+    tracked_forming: &moo_domain::CanonicalFormingBar,
+    benchmark_forming: &moo_domain::CanonicalFormingBar,
+) -> bool {
+    tracked_forming.minute_identity == benchmark_forming.minute_identity
+}
+
+/// Convenience: session AND minute identity aligned.
+pub fn live_pair_alignment_ok(
+    tracked_forming: &moo_domain::CanonicalFormingBar,
+    benchmark_forming: &moo_domain::CanonicalFormingBar,
+) -> bool {
+    live_session_alignment_ok(tracked_forming, benchmark_forming)
+        && live_minute_identity_ok(tracked_forming, benchmark_forming)
+}
+
+/// Revision-echo parity: an installed `LiveRsEnvelope` still matches the
+/// CURRENT canonical timeline snapshots. A stale echo must not render as the
+/// live tail (the panel model suppresses it until a recompute re-seeds it).
+#[allow(clippy::too_many_arguments)]
+pub fn live_envelope_revisions_match_current(
+    envelope_tracked_completed_revision: u64,
+    envelope_tracked_live_revision: u64,
+    envelope_benchmark_completed_revision: u64,
+    envelope_benchmark_live_revision: u64,
+    current_tracked_completed_revision: u64,
+    current_tracked_live_revision: u64,
+    current_benchmark_completed_revision: u64,
+    current_benchmark_live_revision: u64,
+) -> bool {
+    envelope_tracked_completed_revision == current_tracked_completed_revision
+        && envelope_tracked_live_revision == current_tracked_live_revision
+        && envelope_benchmark_completed_revision == current_benchmark_completed_revision
+        && envelope_benchmark_live_revision == current_benchmark_live_revision
+}
+
 pub fn compute_live_rs_sample_from_canonical(
     session_id: SessionId,
     tracked_completed: &[moo_domain::OneMinuteBar],

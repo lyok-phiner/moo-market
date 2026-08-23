@@ -119,6 +119,181 @@ mod p097_live_rs_checkpoint_tests {
         }
     }
 
+    // ──────────────────────────────────────────────
+    // GOV-011 characterization: RS live eligibility contract
+    // ──────────────────────────────────────────────
+    //
+    // A1: completed-minute reconcile writes the DaySeries but never
+    //     live_by_symbol. A2: live projection never touches the DaySeries.
+    // B:  stale revision echoes suppress the tail; fresh recompute restores.
+
+    #[test]
+    fn gov011_a1_completed_reconciliation_does_not_write_live_map() {
+        let mut app = fixture_app();
+        let gtlb_sym = moo_domain::Symbol::parse_qualified("US.GTLB").unwrap();
+        assert!(
+            app.rs_runtime.live_rs(&gtlb_sym).is_none(),
+            "fixture precondition: no live envelope yet"
+        );
+        // Benchmark side also needs a cached minute-0 bar so both sides of the
+        // pair exist in the session cache, then the corrected tracked bar
+        // triggers a Correction reconcile (store-only write).
+        app.rs_runtime
+            .ingest_bar_to_session_cache(
+                moo_domain::OneMinuteBar::try_new(
+                    moo_domain::Symbol::parse_qualified("US.SPY").unwrap(),
+                    SessionId::new(MarketDate::new(2026, 8, 17))
+                        .timestamp_for_index(moo_domain::MinuteIndex::try_new(0).unwrap()),
+                    "2026-08-17",
+                    200.0,
+                    201.0,
+                    200.0,
+                    201.0,
+                    10,
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        let corrected = moo_domain::OneMinuteBar::try_new(
+            gtlb_sym.clone(),
+            SessionId::new(MarketDate::new(2026, 8, 17))
+                .timestamp_for_index(moo_domain::MinuteIndex::try_new(0).unwrap()),
+            "2026-08-17",
+            100.0,
+            102.5,
+            100.0,
+            102.5,
+            10,
+        )
+        .unwrap();
+        let (_, recomputed) = app
+            .rs_runtime
+            .ingest_bar_to_session_cache(corrected)
+            .unwrap();
+        assert!(recomputed.is_some(), "correction recomputes the pair");
+
+        let series_after: Vec<(u16, Option<f64>)> = app
+            .rs_runtime
+            .rs_series(&gtlb_sym)
+            .expect("series exists")
+            .iter_present()
+            .map(|(idx, s)| (idx.value(), s.value.map(|v| v.as_decimal())))
+            .collect();
+        assert!(
+            !series_after.is_empty(),
+            "correction updates the completed store"
+        );
+        assert!(
+            app.rs_runtime.live_rs(&gtlb_sym).is_none(),
+            "completed reconciliation must not write live_by_symbol"
+        );
+    }
+
+    #[test]
+    fn gov011_a2_live_projection_does_not_mutate_completed_store() {
+        let mut app = fixture_app();
+        let gtlb_sym = moo_domain::Symbol::parse_qualified("US.GTLB").unwrap();
+        let series_before: Vec<(u16, Option<f64>)> = app
+            .rs_runtime
+            .rs_series(&gtlb_sym)
+            .expect("series exists")
+            .iter_present()
+            .map(|(idx, s)| (idx.value(), s.value.map(|v| v.as_decimal())))
+            .collect();
+        let revision_before = app.rs_runtime.snapshot_revision(&gtlb_sym);
+
+        // Pure forming-minute projection: install a live envelope only.
+        app.rs_runtime
+            .install_live_rs(gtlb_sym.clone(), gov011_envelope());
+        app.recompute_live_rs_for_test(Security::new(Market::Us, "GTLB"));
+
+        let series_after: Vec<(u16, Option<f64>)> = app
+            .rs_runtime
+            .rs_series(&gtlb_sym)
+            .expect("series exists")
+            .iter_present()
+            .map(|(idx, s)| (idx.value(), s.value.map(|v| v.as_decimal())))
+            .collect();
+        assert_eq!(series_before, series_after, "DaySeries untouched");
+        assert_eq!(
+            app.rs_runtime.snapshot_revision(&gtlb_sym),
+            revision_before,
+            "store revision untouched by live projection"
+        );
+    }
+
+    fn gov011_envelope() -> moo::LiveRsEnvelope {
+        let gtlb_sym = moo_domain::Symbol::parse_qualified("US.GTLB").unwrap();
+        let spy_sym = moo_domain::Symbol::parse_qualified("US.SPY").unwrap();
+        moo::LiveRsEnvelope {
+            symbol: gtlb_sym.clone(),
+            benchmark: spy_sym.clone(),
+            sample: moo_domain::RS1mSample {
+                symbol: gtlb_sym.clone(),
+                benchmark: spy_sym,
+                minute_ts: SessionId::new(MarketDate::new(2026, 8, 17))
+                    .timestamp_for_index(moo_domain::MinuteIndex::try_new(2).unwrap()),
+                value: moo_domain::Rs1mValue::try_new(1.0).ok(),
+                symbol_return: Some(0.01),
+                benchmark_return: Some(0.005),
+                status: moo_domain::RS1mSampleStatus::Valid,
+                quality: Default::default(),
+            },
+            tracked_completed_revision: 1,
+            tracked_live_revision: 1,
+            benchmark_completed_revision: 1,
+            benchmark_live_revision: 1,
+            forming_minute: "2".into(),
+            market_session: "2026-08-17".into(),
+            calculation_version: "cumulative_session_v2".into(),
+        }
+    }
+
+    #[test]
+    fn gov011_b_stale_revision_echo_suppresses_live_tail() {
+        let mut app = fixture_app();
+        let gtlb_sym = moo_domain::Symbol::parse_qualified("US.GTLB").unwrap();
+
+        assert_eq!(
+            app.recompute_live_rs_outcome(moo::Security::new(Market::Us, "GTLB")),
+            LiveRsRecomputeOutcome::Installed
+        );
+        let model = crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+            &app, &gtlb_sym,
+        );
+        assert!(
+            model.expect("model").live_tail.is_some(),
+            "fresh echo renders tail"
+        );
+
+        // A newer tracked timeline revision arrives WITHOUT a recompute: the
+        // installed envelope's echoes are now stale → tail suppressed.
+        let x = Security::new(Market::Us, "SPY");
+        let x2 = snapshot_input(&x, &x, 9, 250.0);
+        app.data_store.dispatch(TuiDataEvent::TimelineKeySnapshot(
+            TimelineKeySnapshotInput {
+                key: x2.key.clone(),
+                snapshot: x2,
+            },
+        ));
+        let model2 = crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+            &app, &gtlb_sym,
+        );
+        assert!(
+            model2.expect("model").live_tail.is_none(),
+            "stale revision echo must not render as the live tail"
+        );
+
+        assert_eq!(
+            app.recompute_live_rs_outcome(moo::Security::new(Market::Us, "GTLB")),
+            LiveRsRecomputeOutcome::Installed
+        );
+        let model3 = crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(
+            &app, &gtlb_sym,
+        );
+        assert!(model3.expect("model").live_tail.is_some(), "tail restored");
+    }
+
     #[test]
     fn p097_checkpoint_a_paired_canonical_ready() {
         let mut app = App::new(TuiIpcClient::new("/tmp/test.sock"));

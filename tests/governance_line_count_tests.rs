@@ -68,9 +68,9 @@ const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[
     ("crates/moo-tui-core/src/bin/moo-tui.rs", 450),
     // ── v0.0.6 additions (accurate inventory; GOV-003 candidates) ──
     ("src/client.rs", 480), // diagnostics/probe command surface
-    ("src/app/runtime/rs_hydration_batch.rs", 530), // multi-symbol RS hydration batch
+    ("src/app/runtime/rs_hydration_batch.rs", 580), // multi-symbol RS hydration batch (+GOV-011 eligibility contract)
     ("src/app/runtime/engine.rs", 725), // RS engine: +GOV-002 shadow-compare rebuild wiring
-    ("src/opend/subscribe.rs", 450), // subscription negotiation
+    ("src/opend/subscribe.rs", 450),    // subscription negotiation
 ];
 
 fn repo_root() -> PathBuf {

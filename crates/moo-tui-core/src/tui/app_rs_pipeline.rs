@@ -177,10 +177,17 @@ impl App {
             return LiveRsRecomputeOutcome::ComputeRejected;
         };
         let session = moo_domain::SessionId::new(moo_domain::MarketDate::new(year, month, day));
-        if forming.market_session != benchmark_forming.market_session {
+        // GOV-011: alignment semantics defined once by the shared contract.
+        if !moo::app::runtime::rs_hydration_batch::live_session_alignment_ok(
+            forming,
+            benchmark_forming,
+        ) {
             return LiveRsRecomputeOutcome::SessionMismatch;
         }
-        if forming.minute_identity != benchmark_forming.minute_identity {
+        if !moo::app::runtime::rs_hydration_batch::live_minute_identity_ok(
+            forming,
+            benchmark_forming,
+        ) {
             return LiveRsRecomputeOutcome::FormingMinuteMismatch;
         }
         if tracked.completed_bars.is_empty() {
