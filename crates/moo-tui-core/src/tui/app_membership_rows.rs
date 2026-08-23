@@ -88,7 +88,10 @@ impl App {
             removed_count,
             "merged authoritative Watchlist membership without resetting existing quotes"
         );
-        self.price_flash.retain_symbols(row_symbols);
+        // GOV-013: retain by canonical Security so still-member flashes
+        // survive membership replacement (the old qualified-name strings
+        // could never match the display-code flash keys).
+        self.price_flash.retain_securities(symbols.clone());
         self.current_group = Some(snapshot.group_name.as_str().to_string());
         if let Some(index) = selected_symbol
             .as_ref()

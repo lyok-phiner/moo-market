@@ -15,8 +15,12 @@ impl App {
         crate::tui::theme::active_theme()
     }
 
-    pub fn price_flash_direction(&self, symbol: &str, now: Instant) -> Option<PriceFlashDirection> {
-        self.price_flash.direction_for(symbol, now)
+    pub fn price_flash_direction(
+        &self,
+        security: &moo::Security,
+        now: Instant,
+    ) -> Option<PriceFlashDirection> {
+        self.price_flash.direction_for(security, now)
     }
 
     #[allow(dead_code)]

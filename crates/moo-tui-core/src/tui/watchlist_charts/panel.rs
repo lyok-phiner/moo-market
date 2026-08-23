@@ -133,7 +133,7 @@ fn render_row(
         symbol: &row.symbol,
         last_price: Some(&row.last),
         change_text: Some(&row.change_rate),
-        flash_direction: app.price_flash_direction(&row.symbol, now),
+        flash_direction: app.price_flash_direction(&row.security, now),
     }
     .line(theme, cols);
     // R3M-005 — Rolling 3m% cell appended after Change% when the column is
@@ -249,7 +249,7 @@ fn render_symbol_chart_slot(
         security.as_ref().and_then(|sec| {
             let rows = app.visible_rows();
             rows.iter().find(|row| &row.security == sec).map(|row| {
-                let flash = app.price_flash_direction(&row.symbol, std::time::Instant::now());
+                let flash = app.price_flash_direction(&row.security, std::time::Instant::now());
                 (row.last.clone(), row.change_rate.clone(), flash)
             })
         });

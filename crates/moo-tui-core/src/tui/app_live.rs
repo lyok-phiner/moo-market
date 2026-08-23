@@ -489,8 +489,10 @@ impl App {
         apply_symbol_view_to_detail(&mut model.details[index], view);
         let row_changed = model.rows[index] != before_row;
         if row_changed {
+            // GOV-013: flash identity is the canonical `Security` — display
+            // strings are presentation only.
             self.price_flash.record_change(
-                &symbol,
+                &view.symbol,
                 &before_row.last,
                 &model.rows[index].last,
                 Instant::now(),
