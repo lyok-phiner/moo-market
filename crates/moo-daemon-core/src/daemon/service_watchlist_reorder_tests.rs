@@ -4,19 +4,28 @@ use crate::daemon::{
         OpenDStaticMetadataRepository, StaticMetadataScope, StaticMetadataSource,
         STATIC_METADATA_SCHEMA_VERSION,
     },
-    DaemonWatchlistClient,
+    DaemonQuoteClient, DaemonWatchlistClient,
 };
 use moo::api::{
     GetWatchlistSecuritiesResult, WatchlistGroup, WatchlistGroupType, WatchlistItem,
     WatchlistModifyOp, WatchlistSecurityType,
 };
-use moo::{Market, WatchlistGroupName, WatchlistGroupTypeFilter};
+use moo::{
+    BasicQuoteStream, GetBasicQuoteResult, GetCandlesResult, GetMarketSnapshotResult,
+    GetOrderBookResult, GetPlateSetResult, GetTickerResult, GetTimelineResult, KlinePeriod, Market,
+    MarketBreadthSnapshot, MarketState, PlateSetType, SubType, WatchlistGroupName,
+    WatchlistGroupTypeFilter,
+};
 use std::{
     collections::HashMap,
     future::Future,
     path::Path,
     pin::Pin,
-    sync::atomic::{AtomicUsize, Ordering},
+    sync::{
+        atomic::{AtomicU64, AtomicUsize, Ordering},
+        Arc, Mutex,
+    },
+    time::Duration,
 };
 
 fn s(code: &str) -> Security {
@@ -290,4 +299,226 @@ fn snapshot_mine() -> StaticMetadataSnapshot {
         }],
         members_by_group,
     }
+}
+
+// GOV-062: exhaustive service-level fixture. Reorder methods are real;
+// unrelated quote methods fail loudly so dependency expansion cannot hide.
+struct Gov062Client {
+    generation: AtomicU64,
+    writes: Mutex<Vec<(WatchlistModifyOp, Vec<Security>, u64)>>,
+}
+impl Gov062Client {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            generation: AtomicU64::new(0),
+            writes: Mutex::new(Vec::new()),
+        })
+    }
+}
+impl DaemonWatchlistClient for Gov062Client {
+    fn connection_generation<'a>(
+        &'a self,
+    ) -> Pin<Box<dyn Future<Output = Option<u64>> + Send + 'a>> {
+        let g = self.generation.load(Ordering::SeqCst);
+        Box::pin(async move { Some(g) })
+    }
+    fn get_user_security_groups<'a>(
+        &'a self,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>> {
+        self.get_user_security_groups_by_type(WatchlistGroupTypeFilter::All)
+    }
+    fn get_user_security_groups_by_type<'a>(
+        &'a self,
+        _: WatchlistGroupTypeFilter,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>> {
+        Box::pin(async {
+            Ok(vec![WatchlistGroup {
+                name: "MINE".into(),
+                group_type: WatchlistGroupType::Custom,
+                raw_name_hex: None,
+            }])
+        })
+    }
+    fn get_user_securities<'a>(
+        &'a self,
+        _: &'a str,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistItem>, MooError>> + Send + 'a>> {
+        Box::pin(async { Ok(vec![item("A"), item("B"), item("C")]) })
+    }
+    fn modify_user_security<'a>(
+        &'a self,
+        _: &'a str,
+        op: WatchlistModifyOp,
+        items: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>> {
+        let g = self.generation.load(Ordering::SeqCst);
+        self.writes.lock().unwrap().push((op, items, g));
+        Box::pin(async { Ok(()) })
+    }
+}
+impl DaemonQuoteClient for Gov062Client {
+    fn subscribe_push_stream(&self) -> BasicQuoteStream {
+        panic!("unexpected subscribe_push_stream")
+    }
+    fn subscribe<'a>(
+        &'a self,
+        _: Vec<Security>,
+        _: Vec<SubType>,
+    ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>> {
+        Box::pin(async { panic!("unexpected subscribe") })
+    }
+    fn unsubscribe<'a>(
+        &'a self,
+        _: Vec<Security>,
+        _: Vec<SubType>,
+    ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>> {
+        Box::pin(async { panic!("unexpected unsubscribe") })
+    }
+    fn get_basic_quote<'a>(
+        &'a self,
+        _: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<GetBasicQuoteResult>, MooError>> + Send + 'a>> {
+        Box::pin(async { panic!("unexpected get_basic_quote") })
+    }
+    fn get_market_snapshot<'a>(
+        &'a self,
+        _: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<GetMarketSnapshotResult>, MooError>> + Send + 'a>>
+    {
+        Box::pin(async { panic!("unexpected get_market_snapshot") })
+    }
+    fn get_order_book<'a>(
+        &'a self,
+        _: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<GetOrderBookResult>, MooError>> + Send + 'a>> {
+        Box::pin(async { panic!("unexpected get_order_book") })
+    }
+    fn get_ticker<'a>(
+        &'a self,
+        _: Security,
+        _: i32,
+    ) -> Pin<Box<dyn Future<Output = Result<GetTickerResult, MooError>> + Send + 'a>> {
+        Box::pin(async { panic!("unexpected get_ticker") })
+    }
+    fn get_candles<'a>(
+        &'a self,
+        _: Security,
+        _: KlinePeriod,
+        _: i32,
+    ) -> Pin<Box<dyn Future<Output = Result<GetCandlesResult, MooError>> + Send + 'a>> {
+        Box::pin(async { panic!("unexpected get_candles") })
+    }
+    fn request_history_kline<'a>(
+        &'a self,
+        _: Security,
+        _: KlinePeriod,
+        _: &'a str,
+        _: &'a str,
+        _: i32,
+    ) -> Pin<
+        Box<
+            dyn Future<
+                    Output = Result<
+                        moo::opend::request_history_kline::GetHistoryKlineResult,
+                        MooError,
+                    >,
+                > + Send
+                + 'a,
+        >,
+    > {
+        Box::pin(async { panic!("unexpected request_history_kline") })
+    }
+    fn get_market_state<'a>(
+        &'a self,
+        _: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<MarketState>, MooError>> + Send + 'a>> {
+        Box::pin(async { panic!("unexpected get_market_state") })
+    }
+    fn get_rise_fall_distribution<'a>(
+        &'a self,
+    ) -> Pin<Box<dyn Future<Output = Result<MarketBreadthSnapshot, MooError>> + Send + 'a>> {
+        Box::pin(async { panic!("unexpected get_rise_fall_distribution") })
+    }
+    fn get_timeline<'a>(
+        &'a self,
+        _: Security,
+    ) -> Pin<Box<dyn Future<Output = Result<GetTimelineResult, MooError>> + Send + 'a>> {
+        Box::pin(async { panic!("unexpected get_timeline") })
+    }
+    fn get_subscription_status<'a>(
+        &'a self,
+    ) -> Pin<Box<dyn Future<Output = Result<moo::opend::SubscriptionStatus, MooError>> + Send + 'a>>
+    {
+        Box::pin(async { panic!("unexpected get_subscription_status") })
+    }
+    fn get_plate_security<'a>(
+        &'a self,
+        _: Security,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<Security>, MooError>> + Send + 'a>> {
+        Box::pin(async { panic!("unexpected get_plate_security") })
+    }
+    fn get_plate_set<'a>(
+        &'a self,
+        _: Market,
+        _: PlateSetType,
+    ) -> Pin<Box<dyn Future<Output = Result<GetPlateSetResult, MooError>> + Send + 'a>> {
+        Box::pin(async { panic!("unexpected get_plate_set") })
+    }
+    fn request_history_kline_all_pages<'a>(
+        &'a self,
+        _: Security,
+        _: KlinePeriod,
+        _: &'a str,
+        _: &'a str,
+        _: i32,
+    ) -> Pin<
+        Box<
+            dyn Future<
+                    Output = Result<
+                        moo::opend::request_history_kline::GetHistoryKlineResult,
+                        MooError,
+                    >,
+                > + Send
+                + 'a,
+        >,
+    > {
+        Box::pin(async { panic!("unexpected request_history_kline_all_pages") })
+    }
+}
+
+#[tokio::test]
+async fn gov062_reorder_fixture_bootstrap_reaches_ready_snapshot() {
+    let client = Gov062Client::new();
+    let dir = tempfile::tempdir().unwrap();
+    let service = crate::daemon::DaemonService::with_quote_client(
+        client,
+        dir.path().join("service.json"),
+        Duration::from_secs(60),
+    );
+    let snap = service.static_metadata_snapshot().await.unwrap();
+    assert_eq!(snap.revision, 1);
+    assert_eq!(snap.groups.len(), 1);
+    assert_eq!(snap.members_by_group["MINE"].securities.len(), 3);
+}
+
+#[tokio::test]
+async fn gov062_ready_service_reorder_reaches_both_remote_writes() {
+    let client = Gov062Client::new();
+    let dir = tempfile::tempdir().unwrap();
+    let service = crate::daemon::DaemonService::with_quote_client(
+        client.clone(),
+        dir.path().join("service.json"),
+        Duration::from_secs(60),
+    );
+    let base = service.static_metadata_snapshot().await.unwrap();
+    let result = service
+        .reorder_configured_custom_group("MINE", s("B"), moo::WatchlistMoveDirection::Up)
+        .await;
+    assert!(result.is_ok(), "{result:?}");
+    let writes = client.writes.lock().unwrap().clone();
+    assert_eq!(writes.len(), 2);
+    assert!(matches!(writes[0].0, WatchlistModifyOp::MoveOut));
+    assert!(matches!(writes[1].0, WatchlistModifyOp::Add));
+    let final_snap = service.static_metadata_snapshot().await.unwrap();
+    assert_eq!(final_snap.revision, base.revision + 1);
 }
