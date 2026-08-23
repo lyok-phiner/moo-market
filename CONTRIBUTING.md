@@ -26,6 +26,20 @@ budget requires a new measured baseline + governance review. Do not edit the
 release baseline (`docs/performance/release_baseline_000S.31.toml`) without a
 new measured capture.
 
+## Linux build prerequisites
+
+Linux x86_64 builds use the target-specific LLD configuration in
+`.cargo/config.toml`. Debian/Ubuntu developers need the system packages:
+
+```bash
+sudo apt install clang lld
+clang --version
+ld.lld --version
+```
+
+The repository does not auto-install system packages. CI parity is maintained
+by the build environment rather than by Cargo configuration in this repository.
+
 ## Development loop
 
 ```text
