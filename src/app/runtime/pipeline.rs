@@ -1459,6 +1459,64 @@ mod b07_tests {
     }
 
     #[test]
+    fn gov045b_successful_benchmark_rebind_changes_render_generation() {
+        let sid = SessionId::new(MarketDate::new(2024, 1, 2));
+        let tracked = Symbol::parse("US.GTLB").unwrap();
+        let old_benchmark = Symbol::parse("US.SPY").unwrap();
+        let new_benchmark = Symbol::parse("US.DIA").unwrap();
+        let unrelated = Symbol::parse("US.NOW").unwrap();
+        let unrelated_benchmark = Symbol::parse("US.QQQ").unwrap();
+        let mut runtime = RSPipelineRuntime::new();
+        runtime
+            .add_tracked_symbol(tracked.clone(), old_benchmark.clone())
+            .unwrap();
+        runtime
+            .add_tracked_symbol(unrelated.clone(), unrelated_benchmark)
+            .unwrap();
+        runtime.start_session(sid);
+        let before = runtime.render_generation(&tracked).unwrap();
+        let unrelated_before = runtime.render_generation(&unrelated).unwrap();
+        let tracked_bars = bars("US.GTLB", sid, 2, 100.0);
+        let benchmark_bars = bars("US.DIA", sid, 2, 200.0);
+        let samples = tracked_bars
+            .iter()
+            .zip(benchmark_bars.iter())
+            .enumerate()
+            .map(|(i, (a, b))| {
+                (
+                    MinuteIndex::try_new(i as u16).unwrap(),
+                    calculate_cumulative_rs1m(a, b, tracked_bars[0].close, benchmark_bars[0].close)
+                        .unwrap(),
+                )
+            })
+            .collect();
+        let candidate = SymbolRsRebindCandidate::from_series(
+            SymbolRsSeries {
+                symbol: tracked.clone(),
+                canonical_provenance: moo_domain::RsCanonicalProvenance::legacy_private("test"),
+                benchmark: new_benchmark.clone(),
+                tracked_bars,
+                benchmark_bars,
+                samples,
+            },
+            BenchmarkId::parse("US.SPY").unwrap(),
+            BenchmarkId::parse("US.DIA").unwrap(),
+            sid,
+            0,
+            2,
+            RsBenchmarkPolicy::default(),
+        );
+        assert_eq!(runtime.commit_symbol_rs_rebind(&candidate, 1), Ok(2));
+        assert_eq!(runtime.tracked_benchmark(&tracked), Some(new_benchmark));
+        assert_ne!(runtime.render_generation(&tracked).unwrap(), before);
+        assert_eq!(runtime.live_rs(&tracked), None);
+        assert_eq!(
+            runtime.render_generation(&unrelated).unwrap(),
+            unrelated_before
+        );
+    }
+
+    #[test]
     fn mixed_benchmark_provenance_and_symbol_revisions_remain_exact() {
         let sid = SessionId::new(MarketDate::new(2024, 1, 2));
         let pairs = [

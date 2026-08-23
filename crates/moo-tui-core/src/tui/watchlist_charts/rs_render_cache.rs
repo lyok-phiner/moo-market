@@ -108,3 +108,7 @@ impl RsRenderCache {
         self.entries.clear();
     }
 }
+
+#[cfg(test)]
+#[path = "rs_render_cache_tests.rs"]
+mod rs_render_cache_tests;

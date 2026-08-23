@@ -357,6 +357,102 @@ mod tests {
         assert_eq!(store.len(), 0);
     }
 
+    fn live_envelope(symbol: &Symbol, benchmark: &Symbol) -> LiveRsEnvelope {
+        LiveRsEnvelope {
+            symbol: symbol.clone(),
+            benchmark: benchmark.clone(),
+            sample: sample(symbol.as_str(), 0, 0.01),
+            tracked_completed_revision: 0,
+            tracked_live_revision: 0,
+            benchmark_completed_revision: 0,
+            benchmark_live_revision: 0,
+            forming_minute: "0".into(),
+            market_session: "2024-01-02".into(),
+            calculation_version: "test".into(),
+        }
+    }
+
+    #[test]
+    fn gov045b_effective_and_ineffective_live_clear_revisions() {
+        let x = Symbol::parse("US.AAPL").unwrap();
+        let y = Symbol::parse("US.MSFT").unwrap();
+        let benchmark = Symbol::parse("US.QQQ").unwrap();
+        let mut store = RSStore::new();
+        let completed_before = store.symbol_revision(&x);
+        let y_before = (
+            store.symbol_revision(&y),
+            store.live_output_revisions.get(&y).copied().unwrap_or(0),
+        );
+
+        store.install_live(&x, live_envelope(&x, &benchmark));
+        let live_after_install = store.live_output_revisions[&x];
+        assert_eq!(store.symbol_revision(&x), completed_before);
+        store.clear_live(&x);
+        let live_after_clear = store.live_output_revisions[&x];
+        assert!(live_after_clear > live_after_install);
+        assert_eq!(store.symbol_revision(&x), completed_before);
+        store.clear_live(&x);
+        assert_eq!(store.live_output_revisions[&x], live_after_clear);
+        assert_eq!(
+            (
+                store.symbol_revision(&y),
+                store.live_output_revisions.get(&y).copied().unwrap_or(0)
+            ),
+            y_before
+        );
+    }
+
+    #[test]
+    fn gov045b_noop_completed_insert_preserves_revisions() {
+        let x = Symbol::parse("US.AAPL").unwrap();
+        let minute = MinuteIndex::try_new(0).unwrap();
+        let mut store = RSStore::new();
+        assert_eq!(
+            store.insert_sample(x.clone(), minute, sample("US.AAPL", 0, 0.1)),
+            InsertOutcome::Inserted
+        );
+        let before = (
+            store.symbol_revision(&x),
+            store.live_output_revisions.get(&x).copied().unwrap_or(0),
+        );
+        assert_eq!(
+            store.insert_sample(x.clone(), minute, sample("US.AAPL", 0, 0.1)),
+            InsertOutcome::Unchanged
+        );
+        assert_eq!(
+            (
+                store.symbol_revision(&x),
+                store.live_output_revisions.get(&x).copied().unwrap_or(0)
+            ),
+            before
+        );
+    }
+
+    #[test]
+    fn gov045b_completed_and_live_revisions_are_independent_by_symbol() {
+        let x = Symbol::parse("US.AAPL").unwrap();
+        let y = Symbol::parse("US.MSFT").unwrap();
+        let minute = MinuteIndex::try_new(0).unwrap();
+        let mut store = RSStore::new();
+        store.insert_sample(y.clone(), minute, sample("US.MSFT", 0, 0.2));
+        let y_before = (
+            store.symbol_revision(&y),
+            store.live_output_revisions.get(&y).copied().unwrap_or(0),
+        );
+        store.insert_sample(x.clone(), minute, sample("US.AAPL", 0, 0.1));
+        let x_completed = store.symbol_revision(&x);
+        store.install_live(&x, live_envelope(&x, &Symbol::parse("US.QQQ").unwrap()));
+        assert_eq!(store.symbol_revision(&x), x_completed);
+        assert!(store.live_output_revisions[&x] > 0);
+        assert_eq!(
+            (
+                store.symbol_revision(&y),
+                store.live_output_revisions.get(&y).copied().unwrap_or(0)
+            ),
+            y_before
+        );
+    }
+
     #[test]
     fn series_has_correct_capacity() {
         let mut store = RSStore::new();

@@ -1,5 +1,4 @@
 use super::*;
-use crate::tui::presentation::timeline::TimelineRenderModel;
 use moo::{Market, Security};
 
 fn symbol() -> Security {
@@ -66,6 +65,33 @@ fn securities_are_isolated() {
     assert!(cache.get(&b, 2, 0, vp()).is_some());
 }
 
+#[test]
+fn gov045b_changed_other_generation_preserves_y_hit() {
+    let mut cache = RsRenderCache::new();
+    let x = Security::new(Market::Us, "AAA");
+    let y = Security::new(Market::Us, "BBB");
+    cache.insert(x.clone(), 1, 0, vp(), test_model(), None);
+    cache.insert(y.clone(), 2, 3, vp(), test_model(), None);
+    cache.insert(x.clone(), 4, 1, vp(), test_model(), None);
+    assert!(cache.get(&x, 4, 1, vp()).is_some());
+    assert!(cache.get(&y, 2, 3, vp()).is_some());
+    cache.clear_symbol(&x);
+    assert!(cache.get(&y, 2, 3, vp()).is_some());
+}
+
+#[test]
+fn gov045b_evidence_revision_is_separate_from_model_validity() {
+    let mut cache = RsRenderCache::new();
+    let s = symbol();
+    cache.insert(s.clone(), 42, 7, vp(), test_model(), None);
+    assert!(cache.get(&s, 42, 7, vp()).is_some());
+    assert!(cache.evidence_needed(&s, 100));
+    cache.mark_evidence_saved(&s, 100);
+    assert!(!cache.evidence_needed(&s, 100));
+    assert!(cache.get(&s, 42, 7, vp()).is_some());
+    assert!(cache.evidence_needed(&s, 101));
+}
+
 fn test_model() -> crate::tui::presentation::timeline::TimelineRenderModel {
     crate::tui::presentation::timeline::TimelineRenderModel {
         exact_key: None,
@@ -81,6 +107,6 @@ fn test_model() -> crate::tui::presentation::timeline::TimelineRenderModel {
         segments: Vec::new(),
         average_segments: Vec::new(),
         reference_line: None,
-        status: crate::tui::presentation::timeline::policy::RenderStatus::None,
+        status: crate::tui::presentation::timeline::RenderStatus::None,
     }
 }
