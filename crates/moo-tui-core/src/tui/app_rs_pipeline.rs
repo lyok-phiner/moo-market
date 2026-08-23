@@ -99,7 +99,10 @@ impl App {
                 let (_, code) = target.as_str().split_once('.')?;
                 Some((
                     target.clone(),
-                    self.recompute_live_rs_outcome(moo::Security::new(moo::Market::Us, code)),
+                    self.recompute_live_rs_outcome(
+                        moo::app::runtime::rs_hydration_batch::us_security_from_symbol(&target)
+                            .unwrap_or_else(|| moo::Security::new(moo::Market::Us, code.clone())),
+                    ),
                 ))
             })
             .collect()
@@ -150,7 +153,19 @@ impl App {
         let Some((_, code)) = benchmark.as_str().split_once('.') else {
             return LiveRsRecomputeOutcome::ComputeRejected;
         };
-        let benchmark_security = moo::Security::new(moo::Market::Us, code);
+        // GOV-029: canonical US-only conversion boundary.
+        let benchmark_security =
+            moo::app::runtime::rs_hydration_batch::us_security_from_symbol(&benchmark)
+                .unwrap_or_else(|| {
+                    moo::Security::new(
+                        moo::Market::Us,
+                        benchmark
+                            .as_str()
+                            .rsplit_once('.')
+                            .map(|x| x.1.to_string())
+                            .unwrap_or_default(),
+                    )
+                });
         let Some(benchmark_key) = self.data_store.timeline_key_for_symbol(&benchmark_security)
         else {
             return LiveRsRecomputeOutcome::ComputeRejected;

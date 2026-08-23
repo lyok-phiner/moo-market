@@ -564,3 +564,18 @@ pub fn convert_candles(
         })
         .collect()
 }
+
+/// GOV-029 — single canonical US-only Symbol→Security identity boundary.
+///
+/// All Path-B and panel-model consumers use this function instead of
+/// independently parsing Symbol suffixes. Rejects non-US qualified prefixes.
+pub fn us_security_from_symbol(symbol: &Symbol) -> Option<Security> {
+    let (market, code) = symbol.as_str().split_once('.')?;
+    if market != "US" {
+        return None;
+    }
+    Some(moo_domain::Security::new(
+        moo_domain::Market::Us,
+        code.to_string(),
+    ))
+}

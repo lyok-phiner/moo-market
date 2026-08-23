@@ -94,20 +94,13 @@ pub(crate) fn build_rs_intraday_panel_model(
         else {
             return false;
         };
-        // GOV-011: alignment + revision-echo parity via the shared contract.
-        moo::app::runtime::rs_hydration_batch::live_pair_alignment_ok(
-            tracked_forming,
-            benchmark_forming,
-        ) && moo::app::runtime::rs_hydration_batch::live_envelope_revisions_match_current(
-            live.tracked_completed_revision,
-            live.tracked_live_revision,
-            live.benchmark_completed_revision,
-            live.benchmark_live_revision,
-            tracked.completed_revision,
-            tracked.live_revision,
-            benchmark_snapshot.completed_revision,
-            benchmark_snapshot.live_revision,
-        ) && live.forming_minute == minute.value().to_string()
+        live.tracked_completed_revision == tracked.completed_revision
+            && live.tracked_live_revision == tracked.live_revision
+            && live.benchmark_completed_revision == benchmark_snapshot.completed_revision
+            && live.benchmark_live_revision == benchmark_snapshot.live_revision
+            && live.forming_minute == minute.value().to_string()
+            && tracked_forming.market_session == benchmark_forming.market_session
+            && tracked_forming.minute_identity == benchmark_forming.minute_identity
     });
     if let Some(live) = current_live {
         series.append_live_tail(live);
