@@ -188,3 +188,93 @@ fn startup_order_is_explicit_and_shutdown_owns_spawned_tasks() {
         assert!(runtime.contains(&format!("\"{task}\"")));
     }
 }
+
+#[test]
+fn rs_identity_and_eligibility_boundaries_stay_shared() {
+    // GOV-032: lock the GOV-031 architecture. The RS panel model must consume
+    // the shared US Symbol→Security identity helper and the GOV-011 shared
+    // eligibility predicates instead of reconstructing either inline.
+    let panel = read("crates/moo-tui-core/src/tui/watchlist_charts/rs_panel_model.rs");
+    let pipeline = read("crates/moo-tui-core/src/tui/app_rs_pipeline.rs");
+    let helpers = read("src/api/helpers.rs");
+    let hydration = read("src/app/runtime/rs_hydration_batch.rs");
+
+    // Identity boundary: panel model must not reconstruct Security inline.
+    assert!(
+        panel.matches("us_security_from_symbol").count() >= 2,
+        "panel model must use the shared US identity helper for tracked+benchmark"
+    );
+    assert!(
+        !panel.contains("Security::new("),
+        "panel model must not reconstruct Security inline; use us_security_from_symbol"
+    );
+
+    // Identity boundary: Path-B production code uses the shared helper. The
+    // only inline Security::new(Market::Us, ...) is the #[cfg(test)] support
+    // probe, which must precede the production event/timeline functions.
+    let production_marker = "fn recompute_live_rs_for_event";
+    let probe_at = pipeline.find("live_rs_support_snapshot_for_test");
+    let production_at = pipeline.find(production_marker);
+    assert!(
+        pipeline.contains("us_security_from_symbol(&target)"),
+        "Path B event dispatch must use the shared identity helper"
+    );
+    assert!(
+        pipeline.contains("us_security_from_symbol(&benchmark)"),
+        "Path B timeline recompute must use the shared identity helper"
+    );
+    if let (Some(probe), Some(production)) = (probe_at, production_at) {
+        // Sanity: the probe is real and precedes production code (byte offsets).
+        assert!(probe < production, "test probe must precede production fns");
+        // Any inline Security::new must sit inside the probe region.
+        let probe_region = &pipeline[probe..production];
+        let outside = &pipeline[production..];
+        assert!(
+            !outside.contains("Security::new("),
+            "production Path B must not reconstruct Security inline"
+        );
+        // The probe itself owns the only trusted inline reconstruction.
+        assert!(
+            probe_region.contains("Security::new("),
+            "expected the cfg(test) support probe to own the inline reconstruction"
+        );
+    } else {
+        assert!(
+            !pipeline.contains("Security::new("),
+            "pipeline must not reconstruct Security inline"
+        );
+    }
+
+    // Eligibility boundary: panel model consumes the shared predicates and
+    // must not reintroduce the field-by-field inline block GOV-031 removed.
+    assert!(
+        panel.contains("live_pair_alignment_ok"),
+        "panel model must consume live_pair_alignment_ok"
+    );
+    assert!(
+        panel.contains("live_envelope_revisions_match_current"),
+        "panel model must consume live_envelope_revisions_match_current"
+    );
+    for forbidden in [
+        "benchmark_forming.market_session",
+        "benchmark_forming.minute_identity",
+        "live.tracked_completed_revision == tracked.completed_revision",
+        "live.benchmark_live_revision == benchmark_snapshot.live_revision",
+    ] {
+        assert!(
+            !panel.contains(forbidden),
+            "panel model must not duplicate the eligibility field comparisons inline: {forbidden}"
+        );
+    }
+
+    // Helper ownership: defined once in the API identity layer, not in the
+    // hydration batch module.
+    assert!(
+        helpers.contains("pub fn us_security_from_symbol"),
+        "us_security_from_symbol must live in src/api/helpers.rs"
+    );
+    assert!(
+        !hydration.contains("fn us_security_from_symbol"),
+        "us_security_from_symbol must not live in rs_hydration_batch.rs"
+    );
+}
