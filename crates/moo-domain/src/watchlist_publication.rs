@@ -32,6 +32,9 @@ pub struct WatchlistMembershipPublication {
     pub version: u64,
     pub group: Option<WatchlistGroupName>,
     pub ordered_members: Vec<Security>,
+    /// Connection lifecycle generation current when this local membership was
+    /// confirmed and published. It is freshness metadata, not a MOOMOO remote
+    /// transaction ID or proof that every underlying request used this value.
     pub connection_generation: u64,
     pub source: Option<WatchlistPublicationSource>,
 }

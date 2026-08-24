@@ -99,6 +99,8 @@ impl App {
                 .daemon_status
                 .as_ref()
                 .map_or(0, |status| status.opend.generation);
+            // Compare lifecycle freshness only; this is not a check that all
+            // independent remote writes used the same connection generation.
             let stale = pending.base_membership_generation != self.membership_generation
                 || current_connection_generation > pending.base_connection_generation
                     && outcome

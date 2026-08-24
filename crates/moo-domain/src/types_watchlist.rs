@@ -268,6 +268,9 @@ pub struct WatchlistMutationFence {
     pub base_membership_generation: u64,
     pub confirmed_membership_generation: u64,
     pub base_connection_generation: u64,
+    /// Connection lifecycle generation current when the mutation was locally
+    /// confirmed. This is a freshness/fencing value, not a MOOMOO transaction
+    /// ID or a claim that every underlying request used this generation.
     pub confirmed_connection_generation: u64,
 }
 
@@ -281,6 +284,10 @@ pub struct WatchlistReorderResult {
     pub new_index: usize,
     pub outcome: WatchlistReorderOutcome,
     pub confirmed_order: Vec<Security>,
+    /// Connection lifecycle generation current when the successful reorder was
+    /// locally confirmed. For this multi-request operation, this does not imply
+    /// that MoveOut and Add executed on the same generation, and it is not a
+    /// MOOMOO remote transaction ID.
     pub confirmed_connection_generation: Option<u64>,
     pub read_request_count: u32,
     pub write_request_count: u32,

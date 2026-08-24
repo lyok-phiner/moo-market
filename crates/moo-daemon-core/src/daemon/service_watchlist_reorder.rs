@@ -146,6 +146,9 @@ impl DaemonService {
             .await
             {
                 Ok((confirmed_order, writes)) => {
+                    // This is the lifecycle generation current at local
+                    // confirmation/publication, not a shared generation for
+                    // every independent remote write.
                     log_final(
                         transaction_id,
                         TxnState::Succeeded,
