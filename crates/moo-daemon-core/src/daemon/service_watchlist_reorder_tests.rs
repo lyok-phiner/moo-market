@@ -706,6 +706,70 @@ async fn gov065_happy_path_proves_instance_owned_reconcile_barrier() {
 }
 
 #[tokio::test]
+async fn gov066_remote_success_local_revision_conflict_requires_stale_recovery() {
+    let client = Gov063ETraceClient::new();
+    let dir = tempfile::tempdir().unwrap();
+    let service = Arc::new(crate::daemon::DaemonService::with_quote_client(
+        client.clone(),
+        dir.path().join("service.json"),
+        Duration::from_secs(60),
+    ));
+    let base = service.static_metadata_snapshot().await.unwrap();
+    let base_revision = base.revision;
+    let publication_before = service.watchlist_membership_publication().await;
+    let (entered_tx, entered_rx) = tokio::sync::oneshot::channel();
+    let (release_tx, release_rx) = tokio::sync::oneshot::channel();
+    service.install_reconcile_barrier(super::ReorderReconcileTestBarrier {
+        barrier_id: 66,
+        entered_tx,
+        release_rx,
+    });
+    let reorder_service = Arc::clone(&service);
+    let reorder = tokio::spawn(async move {
+        reorder_service
+            .reorder_configured_custom_group("MINE", s("B"), moo::WatchlistMoveDirection::Up)
+            .await
+    });
+    let evidence = entered_rx.await.expect("barrier entry");
+    assert_eq!(evidence.barrier_id, 66);
+    let updated = service
+        .static_metadata
+        .apply_mutation(
+            base_revision,
+            StaticMetadataMutation::AddMember {
+                group_name: "MINE".into(),
+                symbols: vec![s("LOCAL")],
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(updated.revision, base_revision + 1);
+    assert!(service
+        .static_metadata_snapshot()
+        .await
+        .unwrap()
+        .members_by_group["MINE"]
+        .securities
+        .iter()
+        .any(|item| item.security == s("LOCAL")));
+    release_tx.send(()).unwrap();
+    let result = reorder.await.unwrap();
+    assert!(result.is_err(), "conflicted reorder must fail: {result:?}");
+    let final_snapshot = service.static_metadata_snapshot().await.unwrap();
+    assert_eq!(final_snapshot.revision, updated.revision);
+    assert!(final_snapshot.members_by_group["MINE"]
+        .securities
+        .iter()
+        .any(|item| item.security == s("LOCAL")));
+    assert!(
+        !service.static_metadata.is_stale().await,
+        "GOV-066 reproducer: remote success/local conflict remains ordinary Ready"
+    );
+    let publication_after = service.watchlist_membership_publication().await;
+    assert_eq!(publication_after.version, publication_before.version);
+}
+
+#[tokio::test]
 async fn gov062_reorder_fixture_bootstrap_reaches_ready_snapshot() {
     let client = Gov062Client::new();
     let dir = tempfile::tempdir().unwrap();
