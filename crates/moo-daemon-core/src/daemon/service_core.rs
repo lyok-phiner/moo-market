@@ -77,6 +77,9 @@ pub struct DaemonService {
     pub(super) request_timeline:
         tokio::sync::Mutex<crate::daemon::request_timeline::RequestTimeline>,
     pub(super) static_metadata: Arc<OpenDStaticMetadataRepository>,
+    #[cfg(test)]
+    pub(super) reorder_reconcile_barrier:
+        std::sync::Mutex<Option<super::service_watchlist_reorder::ReorderReconcileTestBarrier>>,
 }
 
 impl Default for Inner {
@@ -410,6 +413,8 @@ impl DaemonService {
             request_timeline: tokio::sync::Mutex::new(
                 crate::daemon::request_timeline::RequestTimeline::new(),
             ),
+            #[cfg(test)]
+            reorder_reconcile_barrier: std::sync::Mutex::new(None),
             static_metadata: Arc::new({
                 let repository_config =
                     StaticMetadataRepositoryConfig::from_persistence_path(&persistence_path);

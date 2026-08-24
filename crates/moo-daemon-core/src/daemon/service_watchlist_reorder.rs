@@ -19,6 +19,19 @@ use crate::daemon::{
 
 static NEXT_TRANSACTION_ID: AtomicU64 = AtomicU64::new(1);
 
+#[cfg(test)]
+#[derive(Debug)]
+pub(super) struct ReorderReconcileBarrierEvidence {
+    pub(super) barrier_id: u64,
+}
+
+#[cfg(test)]
+pub(super) struct ReorderReconcileTestBarrier {
+    pub(super) barrier_id: u64,
+    pub(super) entered_tx: tokio::sync::oneshot::Sender<ReorderReconcileBarrierEvidence>,
+    pub(super) release_rx: tokio::sync::oneshot::Receiver<()>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum TxnState {
     Preflight,
@@ -81,6 +94,13 @@ impl DaemonService {
         Ok(result)
     }
 
+    #[cfg(test)]
+    pub(super) fn install_reconcile_barrier(&self, barrier: ReorderReconcileTestBarrier) {
+        let mut slot = self.reorder_reconcile_barrier.lock().unwrap();
+        assert!(slot.is_none(), "reconcile barrier already installed");
+        *slot = Some(barrier);
+    }
+
     async fn reorder_configured_custom_group_transaction(
         &self,
         group_name: &str,
@@ -110,6 +130,10 @@ impl DaemonService {
                 0,
                 0,
             );
+            #[cfg(test)]
+            let reconcile_barrier = self.reorder_reconcile_barrier.lock().unwrap().take();
+            #[cfg(not(test))]
+            let reconcile_barrier = None;
             match execute_reorder_writes(
                 &self.static_metadata,
                 &snapshot,
@@ -117,6 +141,7 @@ impl DaemonService {
                 group_name,
                 &original,
                 &target,
+                reconcile_barrier,
             )
             .await
             {
@@ -255,6 +280,11 @@ fn prepare_reorder(
 
 /// Performs the reorder mutation WRITEs (remove-all then add in target order).
 /// Returns the confirmed order and the number of writes issued. No reads.
+#[cfg(test)]
+type ReconcileBarrierArg = Option<ReorderReconcileTestBarrier>;
+#[cfg(not(test))]
+type ReconcileBarrierArg = Option<()>;
+
 async fn execute_reorder_writes(
     repo: &std::sync::Arc<OpenDStaticMetadataRepository>,
     base: &StaticMetadataSnapshot,
@@ -262,6 +292,7 @@ async fn execute_reorder_writes(
     group_name: &str,
     original: &[Security],
     target: &[Security],
+    reconcile_barrier: ReconcileBarrierArg,
 ) -> Result<(Vec<Security>, u32), MooError> {
     // WRITE 1: remove-all original.
     client
@@ -282,6 +313,21 @@ async fn execute_reorder_writes(
         )));
     }
     // Both WRITEs succeeded: deterministically reconcile the accepted order.
+    #[cfg(not(test))]
+    let _ = reconcile_barrier;
+    #[cfg(test)]
+    if let Some(barrier) = reconcile_barrier {
+        barrier
+            .entered_tx
+            .send(ReorderReconcileBarrierEvidence {
+                barrier_id: barrier.barrier_id,
+            })
+            .expect("reconcile barrier receiver dropped");
+        barrier
+            .release_rx
+            .await
+            .expect("reconcile barrier release dropped");
+    }
     let reconciled = repo
         .apply_mutation(
             base.revision,

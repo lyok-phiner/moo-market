@@ -182,10 +182,17 @@ async fn o3_success_write_no_post_read() {
 
     let plan = prepare_reorder(&base, "MINE", &s("B"), WatchlistMoveDirection::Up).unwrap();
     let target = plan.target.clone().unwrap();
-    let (confirmed, writes) =
-        execute_reorder_writes(&r, &base, mock.as_ref(), "MINE", &plan.original, &target)
-            .await
-            .unwrap();
+    let (confirmed, writes) = execute_reorder_writes(
+        &r,
+        &base,
+        mock.as_ref(),
+        "MINE",
+        &plan.original,
+        &target,
+        None,
+    )
+    .await
+    .unwrap();
     assert_eq!(confirmed, vec![s("B"), s("A"), s("C")]);
     assert_eq!(writes, 2);
     assert_eq!(mock.modify_calls.load(Ordering::Relaxed), 2);
@@ -226,6 +233,7 @@ async fn gov057_move_out_success_add_failure_marks_stale_without_local_commit() 
         "MINE",
         &plan.original,
         plan.target.as_ref().unwrap(),
+        None,
     )
     .await;
     assert!(result.is_err());
@@ -254,8 +262,16 @@ async fn o4_write_failure_errors_no_post_read() {
 
     let plan = prepare_reorder(&base, "MINE", &s("B"), WatchlistMoveDirection::Up).unwrap();
     let target = plan.target.clone().unwrap();
-    let res =
-        execute_reorder_writes(&r, &base, mock.as_ref(), "MINE", &plan.original, &target).await;
+    let res = execute_reorder_writes(
+        &r,
+        &base,
+        mock.as_ref(),
+        "MINE",
+        &plan.original,
+        &target,
+        None,
+    )
+    .await;
     assert!(res.is_err());
     assert_eq!(mock.modify_calls.load(Ordering::Relaxed), 1);
     assert_eq!(
@@ -488,13 +504,13 @@ impl DaemonQuoteClient for Gov062Client {
 
 struct Gov063ETraceClient {
     inner: Arc<Gov062Client>,
-    events: Mutex<Vec<String>>,
+    events: Arc<Mutex<Vec<String>>>,
 }
 impl Gov063ETraceClient {
     fn new() -> Arc<Self> {
         Arc::new(Self {
             inner: Gov062Client::new(),
-            events: Mutex::new(Vec::new()),
+            events: Arc::new(Mutex::new(Vec::new())),
         })
     }
 }
@@ -536,13 +552,23 @@ impl DaemonWatchlistClient for Gov063ETraceClient {
         op: WatchlistModifyOp,
         v: Vec<Security>,
     ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>> {
-        self.push(if matches!(op, WatchlistModifyOp::MoveOut) {
+        let is_move = matches!(op, WatchlistModifyOp::MoveOut);
+        self.push(if is_move {
             "MoveOutArrived"
         } else {
             "AddArrived"
         });
         let inner = self.inner.clone();
-        Box::pin(async move { inner.modify_user_security(n, op, v).await })
+        let events = self.events.clone();
+        Box::pin(async move {
+            let result = inner.modify_user_security(n, op, v).await;
+            events.lock().unwrap().push(if is_move {
+                "MoveOutReturned".into()
+            } else {
+                "AddReturned".into()
+            });
+            result
+        })
     }
 }
 impl DaemonQuoteClient for Gov063ETraceClient {
@@ -637,23 +663,46 @@ impl DaemonQuoteClient for Gov063ETraceClient {
 }
 
 #[tokio::test]
-async fn gov063e_happy_path_proves_reconcile_barrier_identity_and_order() {
+async fn gov065_happy_path_proves_instance_owned_reconcile_barrier() {
     let client = Gov063ETraceClient::new();
     let dir = tempfile::tempdir().unwrap();
-    let service = crate::daemon::DaemonService::with_quote_client(
+    let service = Arc::new(crate::daemon::DaemonService::with_quote_client(
         client.clone(),
         dir.path().join("service.json"),
         Duration::from_secs(60),
-    );
-    let _ = service.static_metadata_snapshot().await.unwrap();
-    let result = service
-        .reorder_configured_custom_group("MINE", s("B"), moo::WatchlistMoveDirection::Up)
-        .await;
-    assert!(result.is_ok(), "{result:?}");
+    ));
+    service.static_metadata_snapshot().await.unwrap();
+    let (entered_tx, entered_rx) = tokio::sync::oneshot::channel();
+    let (release_tx, release_rx) = tokio::sync::oneshot::channel();
+    let barrier_id = 65u64;
+    service.install_reconcile_barrier(super::ReorderReconcileTestBarrier {
+        barrier_id,
+        entered_tx,
+        release_rx,
+    });
+    let (done_tx, mut done_rx) = tokio::sync::oneshot::channel();
+    client.events.lock().unwrap().push("ReorderStarted".into());
+    let reorder_service = Arc::clone(&service);
+    let reorder = tokio::spawn(async move {
+        let result = reorder_service
+            .reorder_configured_custom_group("MINE", s("B"), moo::WatchlistMoveDirection::Up)
+            .await;
+        let _ = done_tx.send(result.is_ok());
+        result
+    });
+    let evidence = entered_rx.await.expect("reconcile barrier entered");
+    assert_eq!(evidence.barrier_id, barrier_id);
     let events = client.events.lock().unwrap().clone();
-    let mo = events.iter().position(|e| e == "MoveOutArrived").unwrap();
-    let add = events.iter().position(|e| e == "AddArrived").unwrap();
-    assert!(mo < add);
+    let move_returned = events.iter().position(|e| e == "MoveOutReturned").unwrap();
+    let add_returned = events.iter().position(|e| e == "AddReturned").unwrap();
+    assert!(move_returned < add_returned);
+    assert!(
+        done_rx.try_recv().is_err(),
+        "reorder must remain incomplete while held"
+    );
+    release_tx.send(()).unwrap();
+    let result = reorder.await.unwrap();
+    assert!(result.is_ok());
 }
 
 #[tokio::test]
