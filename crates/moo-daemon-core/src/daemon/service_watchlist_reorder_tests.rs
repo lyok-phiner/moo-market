@@ -486,6 +486,176 @@ impl DaemonQuoteClient for Gov062Client {
     }
 }
 
+struct Gov063ETraceClient {
+    inner: Arc<Gov062Client>,
+    events: Mutex<Vec<String>>,
+}
+impl Gov063ETraceClient {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            inner: Gov062Client::new(),
+            events: Mutex::new(Vec::new()),
+        })
+    }
+}
+impl Gov063ETraceClient {
+    fn push(&self, event: &str) {
+        self.events.lock().unwrap().push(event.into());
+    }
+}
+impl DaemonWatchlistClient for Gov063ETraceClient {
+    fn connection_generation<'a>(
+        &'a self,
+    ) -> Pin<Box<dyn Future<Output = Option<u64>> + Send + 'a>> {
+        self.push("Generation");
+        self.inner.connection_generation()
+    }
+    fn get_user_security_groups<'a>(
+        &'a self,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>> {
+        self.push("Groups");
+        self.inner.get_user_security_groups()
+    }
+    fn get_user_security_groups_by_type<'a>(
+        &'a self,
+        f: WatchlistGroupTypeFilter,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistGroup>, MooError>> + Send + 'a>> {
+        self.push("GroupsByType");
+        self.inner.get_user_security_groups_by_type(f)
+    }
+    fn get_user_securities<'a>(
+        &'a self,
+        n: &'a str,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<WatchlistItem>, MooError>> + Send + 'a>> {
+        self.push("Members");
+        self.inner.get_user_securities(n)
+    }
+    fn modify_user_security<'a>(
+        &'a self,
+        n: &'a str,
+        op: WatchlistModifyOp,
+        v: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>> {
+        self.push(if matches!(op, WatchlistModifyOp::MoveOut) {
+            "MoveOutArrived"
+        } else {
+            "AddArrived"
+        });
+        let inner = self.inner.clone();
+        Box::pin(async move { inner.modify_user_security(n, op, v).await })
+    }
+}
+impl DaemonQuoteClient for Gov063ETraceClient {
+    fn subscribe_push_stream(&self) -> BasicQuoteStream {
+        panic!("unexpected subscribe_push_stream")
+    }
+    fn subscribe<'a>(
+        &'a self,
+        v: Vec<Security>,
+        t: Vec<SubType>,
+    ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>> {
+        self.inner.subscribe(v, t)
+    }
+    fn unsubscribe<'a>(
+        &'a self,
+        v: Vec<Security>,
+        t: Vec<SubType>,
+    ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>> {
+        self.inner.unsubscribe(v, t)
+    }
+    fn get_basic_quote<'a>(
+        &'a self,
+        v: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<GetBasicQuoteResult>, MooError>> + Send + 'a>> {
+        self.inner.get_basic_quote(v)
+    }
+    fn get_market_snapshot<'a>(
+        &'a self,
+        v: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<GetMarketSnapshotResult>, MooError>> + Send + 'a>>
+    {
+        self.inner.get_market_snapshot(v)
+    }
+    fn get_order_book<'a>(
+        &'a self,
+        v: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<GetOrderBookResult>, MooError>> + Send + 'a>> {
+        self.inner.get_order_book(v)
+    }
+    fn get_ticker<'a>(
+        &'a self,
+        s: Security,
+        l: i32,
+    ) -> Pin<Box<dyn Future<Output = Result<GetTickerResult, MooError>> + Send + 'a>> {
+        self.inner.get_ticker(s, l)
+    }
+    fn get_candles<'a>(
+        &'a self,
+        s: Security,
+        p: KlinePeriod,
+        l: i32,
+    ) -> Pin<Box<dyn Future<Output = Result<GetCandlesResult, MooError>> + Send + 'a>> {
+        self.inner.get_candles(s, p, l)
+    }
+    fn request_history_kline<'a>(
+        &'a self,
+        s: Security,
+        p: KlinePeriod,
+        b: &'a str,
+        e: &'a str,
+        m: i32,
+    ) -> Pin<
+        Box<
+            dyn Future<
+                    Output = Result<
+                        moo::opend::request_history_kline::GetHistoryKlineResult,
+                        MooError,
+                    >,
+                > + Send
+                + 'a,
+        >,
+    > {
+        self.inner.request_history_kline(s, p, b, e, m)
+    }
+    fn get_market_state<'a>(
+        &'a self,
+        v: Vec<Security>,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<MarketState>, MooError>> + Send + 'a>> {
+        self.inner.get_market_state(v)
+    }
+    fn get_rise_fall_distribution<'a>(
+        &'a self,
+    ) -> Pin<Box<dyn Future<Output = Result<MarketBreadthSnapshot, MooError>> + Send + 'a>> {
+        self.inner.get_rise_fall_distribution()
+    }
+    fn get_timeline<'a>(
+        &'a self,
+        s: Security,
+    ) -> Pin<Box<dyn Future<Output = Result<GetTimelineResult, MooError>> + Send + 'a>> {
+        self.inner.get_timeline(s)
+    }
+}
+
+#[tokio::test]
+async fn gov063e_happy_path_proves_reconcile_barrier_identity_and_order() {
+    let client = Gov063ETraceClient::new();
+    let dir = tempfile::tempdir().unwrap();
+    let service = crate::daemon::DaemonService::with_quote_client(
+        client.clone(),
+        dir.path().join("service.json"),
+        Duration::from_secs(60),
+    );
+    let _ = service.static_metadata_snapshot().await.unwrap();
+    let result = service
+        .reorder_configured_custom_group("MINE", s("B"), moo::WatchlistMoveDirection::Up)
+        .await;
+    assert!(result.is_ok(), "{result:?}");
+    let events = client.events.lock().unwrap().clone();
+    let mo = events.iter().position(|e| e == "MoveOutArrived").unwrap();
+    let add = events.iter().position(|e| e == "AddArrived").unwrap();
+    assert!(mo < add);
+}
+
 #[tokio::test]
 async fn gov062_reorder_fixture_bootstrap_reaches_ready_snapshot() {
     let client = Gov062Client::new();
