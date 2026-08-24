@@ -72,7 +72,7 @@ fn p240_modal_suppression_does_not_render_character_chart() {
 }
 
 #[test]
-fn p240_backend_unavailable_shows_explicit_rs_unavailable_state() {
+fn p240_backend_unavailable_shows_explicit_chart_unavailable_states() {
     let mut app = new_app();
     app.apply_load_result(Ok(load_result(&["AAPL", "MSFT"], None, true)), None);
     let mut terminal = Terminal::new(TestBackend::new(110, 30)).unwrap();
@@ -82,6 +82,11 @@ fn p240_backend_unavailable_shows_explicit_rs_unavailable_state() {
     assert!(
         text.contains("RS unavailable"),
         "backend-unavailable RS state must be explicit:\n{text}"
+    );
+    assert_eq!(
+        text.matches("Candle unavailable").count(),
+        2,
+        "both candle slots must report the explicit unavailable state:\n{text}"
     );
     assert_eq!(
         text.matches("RS unavailable").count(),

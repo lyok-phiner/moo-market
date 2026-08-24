@@ -64,12 +64,12 @@ fn r3m005_style_uses_theme_semantics() {
 
 #[test]
 fn r3m005_column_visible_at_and_above_threshold_hidden_below() {
-    // Documented threshold: marker 2 + symbol floor 3 + gap 1 + price 7 +
-    // gap 1 + change 7 + gap 1 + r3m 6 = 28 inner columns.
-    assert_eq!(WatchlistColumns::for_width(27).rolling_3m_width, 0);
-    let on = WatchlistColumns::for_width(28);
+    // Documented threshold: marker 2 + symbol width 4 + gap 1 + price 7 +
+    // gap 1 + change 7 + gap 1 + r3m 6 = 29 inner columns.
+    assert_eq!(WatchlistColumns::for_width(28).rolling_3m_width, 0);
+    let on = WatchlistColumns::for_width(29);
     assert_eq!(on.rolling_3m_width, 6);
-    assert!(on.total_width() <= 28);
+    assert!(on.total_width() <= 29);
     // Existing fields keep their established minimums when R3M is visible.
     assert!(on.price_width >= 7);
     assert!(on.change_width >= 7);

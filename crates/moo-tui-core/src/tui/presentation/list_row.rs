@@ -5,6 +5,8 @@ use crate::tui::{price_flash::PriceFlashDirection, theme::TuiTheme};
 
 /// Width of the single separator column between fields.
 pub(crate) const FIELD_SEPARATOR_WIDTH: usize = 1;
+/// Standard visible width reserved for the watchlist symbol cell.
+pub(crate) const WATCHLIST_SYMBOL_VISIBLE_WIDTH: usize = 4;
 
 /// P207/P213 — shared Watchlist column layout (one source of truth for column
 /// starts). P213 makes the widths responsive to the bordered inner width so the
@@ -39,7 +41,7 @@ impl WatchlistColumns {
                                     //
                                     // so the visibility threshold is inner_width >= R3M_MIN_INNER_WIDTH.
         const R3M_CELL: usize = crate::tui::presentation::rolling_3m::ROLLING_3M_CELL_WIDTH;
-        const SYMBOL_FLOOR_WITH_R3M: usize = 3;
+        const SYMBOL_FLOOR_WITH_R3M: usize = WATCHLIST_SYMBOL_VISIBLE_WIDTH;
         const R3M_MIN_INNER_WIDTH: usize = selection::MARKER_WIDTH
             + SYMBOL_FLOOR_WITH_R3M
             + FIELD_SEPARATOR_WIDTH
@@ -52,16 +54,14 @@ impl WatchlistColumns {
         let marker = selection::MARKER_WIDTH;
         let r3m_on = inner_width >= R3M_MIN_INNER_WIDTH;
         let separators = 2 * FIELD_SEPARATOR_WIDTH + if r3m_on { FIELD_SEPARATOR_WIDTH } else { 0 };
-        let inner = inner_width.max(marker + separators);
+        let inner = inner_width.max(marker + separators + WATCHLIST_SYMBOL_VISIBLE_WIDTH);
         let avail = inner - marker - separators;
-        let change = CHANGE_MIN.min(avail);
-        let rest = avail - change;
-        let price = PRICE_MIN.min(rest);
-        // When R3M is shown its cell + separator were already reserved via
-        // `separators`/threshold; Symbol absorbs what remains (floor 3 is
-        // guaranteed by the visibility threshold).
         let r3m_cell = if r3m_on { R3M_CELL } else { 0 };
-        let symbol = rest - price - r3m_cell; // >= SYMBOL_FLOOR_WITH_R3M when r3m_on
+        let symbol = WATCHLIST_SYMBOL_VISIBLE_WIDTH;
+        let data_width = avail - symbol;
+        let change = CHANGE_MIN.min(data_width);
+        let price = PRICE_MIN.min(data_width - change);
+        let symbol = avail - price - change - r3m_cell;
         Self {
             marker_width: marker,
             symbol_width: symbol,
@@ -229,6 +229,41 @@ mod tests {
 
     // P206 — row Price and Change% cells are left-aligned (flush spans): the
     // span content equals the exact padded value (no leading padding).
+    #[test]
+    fn four_character_symbol_is_fully_visible() {
+        let cols = cols();
+        let row = MarketListRow {
+            selected: false,
+            focused: false,
+            symbol: "ABCD",
+            last_price: Some("1.00"),
+            change_text: Some("+1.00%"),
+            flash_direction: None,
+        };
+        let symbol = row.line(&FABLE, &cols).spans[1].content.to_string();
+        assert_eq!(symbol.chars().take(4).collect::<String>(), "ABCD");
+        assert!(cols.symbol_width >= WATCHLIST_SYMBOL_VISIBLE_WIDTH);
+    }
+
+    #[test]
+    fn short_symbols_keep_alignment_padding() {
+        let cols = cols();
+        for symbol in ["A", "ABC"] {
+            let row = MarketListRow {
+                selected: false,
+                focused: false,
+                symbol,
+                last_price: Some("1.00"),
+                change_text: Some("+1.00%"),
+                flash_direction: None,
+            };
+            assert_eq!(
+                row.line(&FABLE, &cols).spans[1].content.chars().count(),
+                cols.symbol_width
+            );
+        }
+    }
+
     #[test]
     fn row_price_and_change_cells_are_left_aligned_flush() {
         let row = MarketListRow {

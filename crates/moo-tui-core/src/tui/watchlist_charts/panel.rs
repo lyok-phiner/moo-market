@@ -20,12 +20,10 @@ use crate::tui::presentation::timeline::{
     rs_chart_title_line, rs_header_visible, rs_intraday_render_model, TimelineRenderModel,
     ViewportSize, RS_HEADER_ROWS,
 };
+use crate::tui::price_flash::PriceFlashDirection;
 use crate::tui::theme::{BorderRole, TextRole, TuiTheme};
 use crate::tui::watchlist_charts::pixel_renderer::rasterize_timeline;
 use crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model;
-use crate::tui::{
-    price_flash::PriceFlashDirection, watchlist_charts::candle_renderer::render_candles,
-};
 use moo::api::helpers::format_symbol;
 use moo_domain::Symbol;
 
@@ -397,8 +395,6 @@ fn render_candle_chart(
         return;
     }
     let candle_state = app.data_store.candles.get(security);
-    // R3M-002-era dispatch: Kitty pixel renderer when the backend exists,
-    // character fallback otherwise (backend availability only).
     if let Some(renderer) = app.candle_pixel_renderer.borrow_mut().as_mut() {
         tracing::debug!(
             target = "kitty_pixel",
@@ -415,13 +411,17 @@ fn render_candle_chart(
             theme,
         );
     } else {
-        tracing::debug!(
+        tracing::warn!(
             target = "kitty_pixel",
             renderer = "candle_pixel",
             row,
-            "P241_CHART_RENDER kind=candle mode=text_fallback"
+            "CANDLE_PIXEL_RENDER_UNAVAILABLE"
         );
-        render_candles(frame, theme, rect, candle_state);
+        let message = Paragraph::new(Line::from(Span::styled(
+            "Candle unavailable",
+            theme.status_style(crate::tui::theme::StatusRole::Warning),
+        )));
+        frame.render_widget(message, rect);
     }
 }
 
