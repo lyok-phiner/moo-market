@@ -502,16 +502,55 @@ impl DaemonQuoteClient for Gov062Client {
     }
 }
 
+struct Gov068WriteGate {
+    entered_tx: tokio::sync::oneshot::Sender<()>,
+    release_rx: tokio::sync::oneshot::Receiver<()>,
+}
+
 struct Gov063ETraceClient {
     inner: Arc<Gov062Client>,
     events: Arc<Mutex<Vec<String>>>,
+    before_moveout_gate: Mutex<Option<Gov068WriteGate>>,
+    between_writes_gate: Mutex<Option<Gov068WriteGate>>,
 }
 impl Gov063ETraceClient {
     fn new() -> Arc<Self> {
         Arc::new(Self {
             inner: Gov062Client::new(),
             events: Arc::new(Mutex::new(Vec::new())),
+            before_moveout_gate: Mutex::new(None),
+            between_writes_gate: Mutex::new(None),
         })
+    }
+
+    fn set_generation(&self, generation: u64) {
+        self.inner.generation.store(generation, Ordering::SeqCst);
+    }
+
+    fn writes(&self) -> Vec<(WatchlistModifyOp, Vec<Security>, u64)> {
+        self.inner.writes.lock().unwrap().clone()
+    }
+
+    fn install_before_moveout_gate(
+        &self,
+        entered_tx: tokio::sync::oneshot::Sender<()>,
+        release_rx: tokio::sync::oneshot::Receiver<()>,
+    ) {
+        *self.before_moveout_gate.lock().unwrap() = Some(Gov068WriteGate {
+            entered_tx,
+            release_rx,
+        });
+    }
+
+    fn install_between_writes_gate(
+        &self,
+        entered_tx: tokio::sync::oneshot::Sender<()>,
+        release_rx: tokio::sync::oneshot::Receiver<()>,
+    ) {
+        *self.between_writes_gate.lock().unwrap() = Some(Gov068WriteGate {
+            entered_tx,
+            release_rx,
+        });
     }
 }
 impl Gov063ETraceClient {
@@ -553,14 +592,23 @@ impl DaemonWatchlistClient for Gov063ETraceClient {
         v: Vec<Security>,
     ) -> Pin<Box<dyn Future<Output = Result<(), MooError>> + Send + 'a>> {
         let is_move = matches!(op, WatchlistModifyOp::MoveOut);
-        self.push(if is_move {
-            "MoveOutArrived"
+        let gate = if is_move {
+            self.before_moveout_gate.lock().unwrap().take()
         } else {
-            "AddArrived"
-        });
+            self.between_writes_gate.lock().unwrap().take()
+        };
         let inner = self.inner.clone();
         let events = self.events.clone();
         Box::pin(async move {
+            if let Some(gate) = gate {
+                let _ = gate.entered_tx.send(());
+                gate.release_rx.await.expect("write gate release");
+            }
+            events.lock().unwrap().push(if is_move {
+                "MoveOutArrived".into()
+            } else {
+                "AddArrived".into()
+            });
             let result = inner.modify_user_security(n, op, v).await;
             events.lock().unwrap().push(if is_move {
                 "MoveOutReturned".into()
@@ -703,6 +751,132 @@ async fn gov065_happy_path_proves_instance_owned_reconcile_barrier() {
     release_tx.send(()).unwrap();
     let result = reorder.await.unwrap();
     assert!(result.is_ok());
+}
+
+#[tokio::test]
+async fn gov068_generation_change_before_moveout_characterization() {
+    let client = Gov063ETraceClient::new();
+    let dir = tempfile::tempdir().unwrap();
+    let service = Arc::new(crate::daemon::DaemonService::with_quote_client(
+        client.clone(),
+        dir.path().join("service.json"),
+        Duration::from_secs(60),
+    ));
+    let publication_before = service.watchlist_membership_publication().await;
+    let (entered_tx, entered_rx) = tokio::sync::oneshot::channel();
+    let (release_tx, release_rx) = tokio::sync::oneshot::channel();
+    client.install_before_moveout_gate(entered_tx, release_rx);
+    let reorder_service = Arc::clone(&service);
+    let reorder = tokio::spawn(async move {
+        reorder_service
+            .reorder_configured_custom_group("MINE", s("B"), moo::WatchlistMoveDirection::Up)
+            .await
+    });
+    entered_rx.await.unwrap();
+    client.set_generation(1);
+    release_tx.send(()).unwrap();
+    let result = reorder.await.unwrap();
+    assert!(result.is_ok());
+    let writes = client.writes();
+    assert_eq!(writes.len(), 2);
+    assert_eq!(writes[0].0, WatchlistModifyOp::MoveOut);
+    assert_eq!(writes[1].0, WatchlistModifyOp::Add);
+    assert_eq!(writes[0].2, 1);
+    assert_eq!(writes[1].2, 1);
+    assert_eq!(
+        service
+            .static_metadata_snapshot()
+            .await
+            .unwrap()
+            .members_by_group["MINE"]
+            .securities
+            .iter()
+            .map(|item| item.security.clone())
+            .collect::<Vec<_>>(),
+        vec![s("B"), s("A"), s("C")]
+    );
+    assert!(!service.static_metadata.is_stale().await);
+    let publication_after = service.watchlist_membership_publication().await;
+    assert!(publication_after.version > publication_before.version);
+}
+
+#[tokio::test]
+async fn gov068_generation_change_between_moveout_and_add_characterization() {
+    let client = Gov063ETraceClient::new();
+    let dir = tempfile::tempdir().unwrap();
+    let service = Arc::new(crate::daemon::DaemonService::with_quote_client(
+        client.clone(),
+        dir.path().join("service.json"),
+        Duration::from_secs(60),
+    ));
+    let (entered_tx, entered_rx) = tokio::sync::oneshot::channel();
+    let (release_tx, release_rx) = tokio::sync::oneshot::channel();
+    client.install_between_writes_gate(entered_tx, release_rx);
+    let reorder_service = Arc::clone(&service);
+    let reorder = tokio::spawn(async move {
+        reorder_service
+            .reorder_configured_custom_group("MINE", s("B"), moo::WatchlistMoveDirection::Up)
+            .await
+    });
+    entered_rx.await.unwrap();
+    client.set_generation(1);
+    release_tx.send(()).unwrap();
+    let result = reorder.await.unwrap();
+    assert!(result.is_ok());
+    let writes = client.writes();
+    assert_eq!(writes.len(), 2);
+    assert_eq!(writes[0].0, WatchlistModifyOp::MoveOut);
+    assert_eq!(writes[1].0, WatchlistModifyOp::Add);
+    assert_eq!(writes[0].2, 0);
+    assert_eq!(writes[1].2, 1);
+    assert!(!service.static_metadata.is_stale().await);
+}
+
+#[tokio::test]
+async fn gov068_generation_change_after_add_before_reconcile_characterization() {
+    let client = Gov063ETraceClient::new();
+    let dir = tempfile::tempdir().unwrap();
+    let service = Arc::new(crate::daemon::DaemonService::with_quote_client(
+        client.clone(),
+        dir.path().join("service.json"),
+        Duration::from_secs(60),
+    ));
+    let publication_before = service.watchlist_membership_publication().await;
+    let (entered_tx, entered_rx) = tokio::sync::oneshot::channel();
+    let (release_tx, release_rx) = tokio::sync::oneshot::channel();
+    service.install_reconcile_barrier(super::ReorderReconcileTestBarrier {
+        barrier_id: 680,
+        entered_tx,
+        release_rx,
+    });
+    let reorder_service = Arc::clone(&service);
+    let reorder = tokio::spawn(async move {
+        reorder_service
+            .reorder_configured_custom_group("MINE", s("B"), moo::WatchlistMoveDirection::Up)
+            .await
+    });
+    let evidence = entered_rx.await.unwrap();
+    assert_eq!(evidence.barrier_id, 680);
+    client.set_generation(1);
+    release_tx.send(()).unwrap();
+    let result = reorder.await.unwrap();
+    assert!(result.is_ok());
+    let writes = client.writes();
+    assert_eq!(writes.len(), 2);
+    assert_eq!(writes[0].2, 0);
+    assert_eq!(writes[1].2, 0);
+    assert!(!service.static_metadata.is_stale().await);
+    let snapshot = service.static_metadata_snapshot().await.unwrap();
+    assert_eq!(
+        snapshot.members_by_group["MINE"]
+            .securities
+            .iter()
+            .map(|item| item.security.clone())
+            .collect::<Vec<_>>(),
+        vec![s("B"), s("A"), s("C")]
+    );
+    let publication_after = service.watchlist_membership_publication().await;
+    assert!(publication_after.version > publication_before.version);
 }
 
 #[tokio::test]
