@@ -10,12 +10,29 @@
 
 use std::collections::HashMap;
 
+use chrono::{DateTime, Datelike, NaiveTime, Utc};
+use chrono_tz::America::New_York;
 use moo::api::Security;
 use moo_domain::{Rolling3mBuffer, Rolling3mSnapshot, Rolling3mUpdateDisposition};
 
 /// R3M-003 publication mapping shared by every `SymbolView` constructor:
 /// only a `Valid` snapshot publishes a percentage; warming-up/absent state
 /// publishes `None`.
+pub(crate) fn is_us_rth_timestamp_ms(timestamp_ms: i64) -> bool {
+    let Some(utc) = DateTime::<Utc>::from_timestamp_millis(timestamp_ms) else {
+        return false;
+    };
+    let eastern = utc.with_timezone(&New_York);
+    let weekday = eastern.weekday().number_from_monday();
+    if weekday > 5 {
+        return false;
+    }
+    let time = eastern.time();
+    let open = NaiveTime::from_hms_opt(9, 30, 0).unwrap();
+    let close = NaiveTime::from_hms_opt(16, 0, 0).unwrap();
+    time >= open && time <= close
+}
+
 pub(crate) fn valid_pct(snapshot: Option<Rolling3mSnapshot>) -> Option<f64> {
     match snapshot {
         Some(Rolling3mSnapshot::Valid { pct, .. }) => Some(pct),
@@ -168,7 +185,7 @@ mod tests {
             turnover_rate: 0.0,
             amplitude: 0.0,
             update_time: None,
-            update_timestamp: Some(ts_ms as f64 / 1000.0),
+            update_timestamp: Some((1_767_364_200_000i64 + ts_ms) as f64 / 1000.0),
         }
     }
 
@@ -316,6 +333,50 @@ mod tests {
     }
 
     #[test]
+    fn rth_admission_is_dst_aware_and_session_bounded() {
+        let open = chrono::DateTime::parse_from_rfc3339("2026-01-02T14:30:00Z")
+            .unwrap()
+            .timestamp_millis();
+        assert!(is_us_rth_timestamp_ms(open));
+        assert!(is_us_rth_timestamp_ms(open + 180_000));
+        assert!(!is_us_rth_timestamp_ms(open - 1));
+        assert!(is_us_rth_timestamp_ms(
+            chrono::DateTime::parse_from_rfc3339("2026-01-02T21:00:00Z")
+                .unwrap()
+                .timestamp_millis()
+        ));
+        assert!(!is_us_rth_timestamp_ms(
+            chrono::DateTime::parse_from_rfc3339("2026-01-02T21:00:01Z")
+                .unwrap()
+                .timestamp_millis()
+        ));
+        assert!(!is_us_rth_timestamp_ms(
+            chrono::DateTime::parse_from_rfc3339("2026-01-03T15:00:00Z")
+                .unwrap()
+                .timestamp_millis()
+        ));
+    }
+
+    #[test]
+    fn premarket_and_after_hours_quotes_do_not_seed_or_mutate_rth_state() {
+        let mut inner = Inner::default();
+        let spy = security("SPY");
+        let premarket = quote(&spy, -3_600_000, 99.0);
+        FanoutState::route_basic_quote(&mut inner, premarket);
+        assert_eq!(inner.rolling_3m.current(&spy), None);
+
+        FanoutState::route_basic_quote(&mut inner, quote(&spy, 0, 100.0));
+        FanoutState::route_basic_quote(&mut inner, quote(&spy, 180_000, 101.0));
+        let before_after_hours = inner.rolling_3m.current(&spy);
+        assert!(matches!(
+            before_after_hours,
+            Some(Rolling3mSnapshot::Valid { pct, .. }) if (pct - 1.0).abs() < 1e-9
+        ));
+        FanoutState::route_basic_quote(&mut inner, quote(&spy, 23_400_001, 150.0));
+        assert_eq!(inner.rolling_3m.current(&spy), before_after_hours);
+    }
+
+    #[test]
     fn publication_mapping_covers_all_snapshot_states() {
         use super::valid_pct;
         assert_eq!(valid_pct(None), None);
@@ -351,8 +412,8 @@ mod tests {
                 anchor_timestamp_ms,
                 pct,
             } => {
-                assert_eq!(current_timestamp_ms, 180_000);
-                assert_eq!(anchor_timestamp_ms, 0);
+                assert_eq!(current_timestamp_ms, 1_767_364_380_000);
+                assert_eq!(anchor_timestamp_ms, 1_767_364_200_000);
                 assert!((pct - 1.0).abs() < 1e-9);
             }
             other => panic!("expected Valid after routed quotes, got {other:?}"),
@@ -364,7 +425,7 @@ mod tests {
         assert!(matches!(
             inner.rolling_3m.current(&spy),
             Some(Rolling3mSnapshot::Valid {
-                current_timestamp_ms: 180_000,
+                current_timestamp_ms: 1_767_364_380_000,
                 ..
             })
         ));

@@ -454,6 +454,7 @@ impl FanoutState for Inner {
         if let Some(timestamp_ms) = quote
             .update_timestamp
             .and_then(crate::daemon::view::basic_quote_market_timestamp_ms)
+            .filter(|timestamp_ms| crate::daemon::rolling_3m::is_us_rth_timestamp_ms(*timestamp_ms))
         {
             let rolling = self
                 .rolling_3m
