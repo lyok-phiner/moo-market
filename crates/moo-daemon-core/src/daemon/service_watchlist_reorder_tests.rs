@@ -823,6 +823,10 @@ async fn gov068_generation_change_between_moveout_and_add_characterization() {
     release_tx.send(()).unwrap();
     let result = reorder.await.unwrap();
     assert!(result.is_ok());
+    assert_eq!(
+        result.as_ref().unwrap().confirmed_connection_generation,
+        Some(1)
+    );
     let writes = client.writes();
     assert_eq!(writes.len(), 2);
     assert_eq!(writes[0].0, WatchlistModifyOp::MoveOut);
@@ -861,6 +865,10 @@ async fn gov068_generation_change_after_add_before_reconcile_characterization() 
     release_tx.send(()).unwrap();
     let result = reorder.await.unwrap();
     assert!(result.is_ok());
+    assert_eq!(
+        result.as_ref().unwrap().confirmed_connection_generation,
+        Some(1)
+    );
     let writes = client.writes();
     assert_eq!(writes.len(), 2);
     assert_eq!(writes[0].2, 0);
