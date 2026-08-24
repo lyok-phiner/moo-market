@@ -1,10 +1,8 @@
-//! P240/P241 — character-fallback and image-mode UX guarantees.
+//! P240/P241 — image-mode UX guarantees.
 //!
 //! P240 established that the character chart must never appear due to modal
-//! suppression. P241 goes further: in normal layouts the popup geometry never
-//! intersects chart image rects, so the Kitty renderer stays active with a
-//! modal open and the character fallback appears only when no image backend
-//! exists.
+//! suppression. RS now requires Kitty pixels unconditionally; unavailable
+//! Kitty graphics must remain an explicit unavailable state.
 
 use super::{app_test_fixtures::*, *};
 use crate::tui::chart_view::ChartSlot;
@@ -74,21 +72,20 @@ fn p240_modal_suppression_does_not_render_character_chart() {
 }
 
 #[test]
-fn p240_backend_unavailable_still_uses_character_fallback_under_modal() {
-    // Control: without a Kitty backend there are no Skip cells to protect
-    // against, so the character chart remains valid even under a modal.
+fn p240_backend_unavailable_shows_explicit_rs_unavailable_state() {
     let mut app = new_app();
     app.apply_load_result(Ok(load_result(&["AAPL", "MSFT"], None, true)), None);
-    app.chart_symbol_picker = Some(ChartSymbolPickerState::new(
-        ChartSlot::A,
-        &[sec("AAPL"), sec("MSFT")],
-    ));
     let mut terminal = Terminal::new(TestBackend::new(110, 30)).unwrap();
     terminal.draw(|frame| render::draw(frame, &app)).unwrap();
 
     let text = buffer_text(&terminal);
     assert!(
-        text.contains("loading.."),
-        "backend-unavailable fallback must still render the character chart:\n{text}"
+        text.contains("RS unavailable"),
+        "backend-unavailable RS state must be explicit:\n{text}"
+    );
+    assert_eq!(
+        text.matches("RS unavailable").count(),
+        2,
+        "both RS slots must report the explicit unavailable state:\n{text}"
     );
 }

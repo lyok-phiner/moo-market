@@ -23,7 +23,6 @@ use crate::tui::presentation::timeline::{
 use crate::tui::theme::{BorderRole, TextRole, TuiTheme};
 use crate::tui::watchlist_charts::pixel_renderer::rasterize_timeline;
 use crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model;
-use crate::tui::watchlist_charts::timeline_renderer::render_timeline;
 use crate::tui::{
     price_flash::PriceFlashDirection, watchlist_charts::candle_renderer::render_candles,
 };
@@ -486,14 +485,18 @@ fn render_rs_chart(
                 );
             }
         }
-        render_timeline(frame, theme, pixel_rect, &model);
+        render_rs_pixel_or_unavailable(frame, app, theme, pixel_rect, row, security, &model);
         return;
     }
 
     // MISS: build panel model from canonical inputs.
     let Some(panel_model) = build_rs_intraday_panel_model(app, &rs_sym) else {
         app.rs_render_cache.borrow_mut().clear_symbol(security);
-        render_empty_slot(frame, theme, rect);
+        if app.rs_kitty_pixel_renderer.borrow().is_none() {
+            render_rs_unavailable(frame, theme, rect);
+        } else {
+            render_empty_slot(frame, theme, rect);
+        }
         return;
     };
 
@@ -532,8 +535,6 @@ fn render_rs_chart(
         title_for_cache,
     );
 
-    render_timeline(frame, theme, pixel_rect, &model);
-
     // Evidence capture (semantics preserved from the pre-revert file).
     if let Some(rev) = app.rs_runtime.snapshot_revision(&rs_sym) {
         if app.rs_render_cache.borrow().evidence_needed(security, rev) {
@@ -549,6 +550,22 @@ fn render_rs_chart(
         .renderer_invocations_total
         .set(app.rs_runtime.health.renderer_invocations_total.get() + 1);
 
+    render_rs_pixel_or_unavailable(frame, app, theme, pixel_rect, row, security, &model);
+}
+
+fn render_rs_pixel_or_unavailable(
+    frame: &mut Frame<'_>,
+    app: &App,
+    theme: &TuiTheme,
+    area: Rect,
+    row: usize,
+    security: &moo::Security,
+    model: &TimelineRenderModel,
+) {
+    if app.rs_kitty_pixel_renderer.borrow().is_none() {
+        render_rs_unavailable(frame, theme, area);
+        return;
+    }
     if let Some(renderer) = app.rs_kitty_pixel_renderer.borrow_mut().as_mut() {
         tracing::debug!(
             target = "kitty_pixel",
@@ -559,23 +576,35 @@ fn render_rs_chart(
         );
         renderer.render(
             frame,
-            pixel_rect,
+            area,
             row,
-            &model,
+            model,
             &format_symbol(security),
             "rs",
             theme,
         );
     } else {
-        tracing::debug!(
+        tracing::warn!(
             target = "kitty_pixel",
             renderer = "kitty_pixel",
             row,
             symbol = %format_symbol(security),
-            "P241_CHART_RENDER kind=rs mode=text_fallback"
+            "RS_PIXEL_RENDER_UNAVAILABLE"
         );
-        render_timeline(frame, theme, pixel_rect, &model);
+        let message = Paragraph::new(Line::from(Span::styled(
+            "RS unavailable",
+            theme.status_style(crate::tui::theme::StatusRole::Warning),
+        )));
+        frame.render_widget(message, area);
     }
+}
+
+fn render_rs_unavailable(frame: &mut Frame<'_>, theme: &TuiTheme, area: Rect) {
+    let message = Paragraph::new(Line::from(Span::styled(
+        "RS unavailable",
+        theme.status_style(crate::tui::theme::StatusRole::Warning),
+    )));
+    frame.render_widget(message, area);
 }
 
 fn render_empty_slot(frame: &mut Frame<'_>, theme: &TuiTheme, area: Rect) {
