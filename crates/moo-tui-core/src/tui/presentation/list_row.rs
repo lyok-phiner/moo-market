@@ -58,10 +58,9 @@ impl WatchlistColumns {
         let avail = inner - marker - separators;
         let r3m_cell = if r3m_on { R3M_CELL } else { 0 };
         let symbol = WATCHLIST_SYMBOL_VISIBLE_WIDTH;
-        let data_width = avail - symbol;
+        let data_width = avail.saturating_sub(symbol + r3m_cell);
         let change = CHANGE_MIN.min(data_width);
-        let price = PRICE_MIN.min(data_width - change);
-        let symbol = avail - price - change - r3m_cell;
+        let price = data_width.saturating_sub(change);
         Self {
             marker_width: marker,
             symbol_width: symbol,

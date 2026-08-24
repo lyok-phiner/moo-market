@@ -155,15 +155,15 @@ fn r3m007_event_reaches_both_models_and_both_renderers() {
         "ETF model"
     );
 
-    // Render boundary A — breadth-hidden layout (<58 cols) keeps the watchlist
-    // at its fixed 30-column width (inner 28): watchlist R3M visible.
+    // Render boundary A — the shared stack reserves 31 outer columns (inner
+    // 29), so the standard symbol/price/change/3m fields remain visible.
     let mut terminal = Terminal::new(TestBackend::new(56, 24)).unwrap();
     terminal.draw(|frame| render::draw(frame, &app)).unwrap();
     let watchlist_text = {
         let buf = terminal.backend().buffer().clone();
         let mut t = String::new();
         for y in 0..buf.area.height {
-            for x in 0..30.min(buf.area.width) {
+            for x in 0..31.min(buf.area.width) {
                 t.push(buf[(x, y)].symbol().chars().next().unwrap_or(' '));
             }
             t.push('\n');

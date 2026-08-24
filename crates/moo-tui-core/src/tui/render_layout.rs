@@ -14,7 +14,7 @@ pub(crate) const MARKET_BREADTH_COMPACT_HEIGHT: u16 = 11;
 /// Shared outer width of the stacked column (matches the legacy watchlist
 /// column width so dense rows gain vertical density without narrowing charts
 /// below their usable size).
-pub(crate) const STACK_COLUMN_WIDTH: u16 = 30;
+pub(crate) const STACK_COLUMN_WIDTH: u16 = 31;
 
 /// Minimum width left for the Candle/RS chart area next to the stack.
 const CHARTS_MIN_WIDTH: u16 = 12;

@@ -145,9 +145,8 @@ fn row(code: &str, pct: Option<f64>) -> WatchlistTableRow {
     }
 }
 
-/// Render ONLY the watchlist panel at a generous rect so the R3M column is
-/// visible; the default compact scanner layout (inner ≤23) keeps it hidden by
-/// design — the responsive rule drops R3M before any established column.
+/// Render ONLY the watchlist panel at a width that supplies the normal 29-cell
+/// inner geometry, so all standard fields are visible together.
 fn draw_watchlist_panel(app: &App, width: u16, height: u16) -> String {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     terminal
@@ -160,6 +159,16 @@ fn draw_watchlist_panel(app: &App, width: u16, height: u16) -> String {
         })
         .unwrap();
     buffer_text(&terminal)
+}
+
+#[test]
+fn layout_normal_width_keeps_four_char_symbol_and_r3m_together() {
+    let app = loaded_app(vec![row("ABCD", Some(1.25))]);
+    let text = draw_watchlist_panel(&app, 31, 12);
+    let line = text.lines().find(|line| line.contains("ABCD")).unwrap();
+    assert!(line.contains("ABCD"));
+    assert!(line.contains("+1.25%"));
+    assert_eq!(WatchlistColumns::for_width(29).symbol_width, 4);
 }
 
 #[test]
