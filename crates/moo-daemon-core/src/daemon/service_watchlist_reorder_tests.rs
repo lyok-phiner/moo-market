@@ -706,7 +706,7 @@ async fn gov065_happy_path_proves_instance_owned_reconcile_barrier() {
 }
 
 #[tokio::test]
-async fn gov066_remote_success_local_revision_conflict_requires_stale_recovery() {
+async fn gov067_remote_success_local_revision_conflict_marks_stale() {
     let client = Gov063ETraceClient::new();
     let dir = tempfile::tempdir().unwrap();
     let service = Arc::new(crate::daemon::DaemonService::with_quote_client(
@@ -762,8 +762,8 @@ async fn gov066_remote_success_local_revision_conflict_requires_stale_recovery()
         .iter()
         .any(|item| item.security == s("LOCAL")));
     assert!(
-        !service.static_metadata.is_stale().await,
-        "GOV-066 reproducer: remote success/local conflict remains ordinary Ready"
+        service.static_metadata.is_stale().await,
+        "remote success/local conflict must require refresh"
     );
     let publication_after = service.watchlist_membership_publication().await;
     assert_eq!(publication_after.version, publication_before.version);

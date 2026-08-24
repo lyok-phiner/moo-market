@@ -328,7 +328,7 @@ async fn execute_reorder_writes(
             .await
             .expect("reconcile barrier release dropped");
     }
-    let reconciled = repo
+    let reconciled = match repo
         .apply_mutation(
             base.revision,
             StaticMetadataMutation::ReorderGroup {
@@ -336,7 +336,14 @@ async fn execute_reorder_writes(
                 order: target.to_vec(),
             },
         )
-        .await?;
+        .await
+    {
+        Ok(reconciled) => reconciled,
+        Err(error) => {
+            let _ = repo.mark_metadata_stale().await;
+            return Err(error);
+        }
+    };
     let confirmed: Vec<Security> = reconciled
         .members_by_group
         .get(group_name)
