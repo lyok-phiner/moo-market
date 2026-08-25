@@ -353,7 +353,15 @@ pub(crate) fn slot_title_text(
                                     break;
                                 }
                             }
-                            // In case it's not visible, try to parse it from the change text directly
+                            // Fallback to all watchlist items if not in visible_rows
+                            if bench_change.is_none() {
+                                if let Some(model) = app.current_model() {
+                                    if let Some(r) = model.rows.iter().find(|x| x.security == bench_sec) {
+                                        bench_change = Some(r.change_rate.clone());
+                                    }
+                                }
+                            }
+                            
                             let bench_code = bench_sym.as_str().rsplit('.').next().unwrap_or(bench_sym.as_str());
                             spans.push(Span::raw(" ["));
                             spans.push(Span::styled(bench_code.to_string(), theme.text_style(crate::tui::theme::TextRole::Primary)));
