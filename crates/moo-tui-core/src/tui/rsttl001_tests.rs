@@ -200,7 +200,7 @@ fn title_uses_latest_valid_point_and_canonical_formatting() {
     assert_eq!(data.latest_value, 0.0124);
     // Existing project precision convention ({:+.2}%), not a new format.
     assert_eq!(format_rs_value(data.latest_value), "+1.24%");
-    let line = rs_chart_title_line(theme, &series).expect("title line");
+    let line = rs_chart_title_line(theme, &series, None).expect("title line");
     let text: String = line
         .spans
         .iter()
@@ -213,21 +213,21 @@ fn title_uses_latest_valid_point_and_canonical_formatting() {
 fn positive_negative_neutral_use_project_semantic_styles() {
     let theme = active_theme();
 
-    let positive = rs_chart_title_line(theme, &unit_series(Some(0.02))).unwrap();
+    let positive = rs_chart_title_line(theme, &unit_series(Some(0.02)), None).unwrap();
     assert_eq!(
         positive.spans[1].style.fg,
         Some(FABLE.positive),
         "RS up → positive"
     );
 
-    let negative = rs_chart_title_line(theme, &unit_series(Some(-0.03))).unwrap();
+    let negative = rs_chart_title_line(theme, &unit_series(Some(-0.03)), None).unwrap();
     assert_eq!(
         negative.spans[1].style.fg,
         Some(FABLE.negative),
         "RS down → negative"
     );
 
-    let neutral = rs_chart_title_line(theme, &unit_series(Some(0.0))).unwrap();
+    let neutral = rs_chart_title_line(theme, &unit_series(Some(0.0)), None).unwrap();
     assert_eq!(
         neutral.spans[1].style.fg,
         FABLE.text_style(TextRole::Secondary).fg,
@@ -242,7 +242,7 @@ fn benchmark_span_is_non_directional_and_label_neutral() {
     let primary_style = FABLE.text_style(TextRole::Primary).fg;
 
     for value in [0.02, -0.03] {
-        let line = rs_chart_title_line(theme, &unit_series(Some(value))).unwrap();
+        let line = rs_chart_title_line(theme, &unit_series(Some(value)), None).unwrap();
         assert_eq!(line.spans[0].content.as_ref(), "RS ");
         assert_eq!(line.spans[0].style.fg, neutral_span_style, "label neutral");
         assert_eq!(line.spans[2].content.as_ref(), " vs ");
@@ -259,13 +259,13 @@ fn benchmark_span_is_non_directional_and_label_neutral() {
 fn unavailable_series_has_no_title_line() {
     let theme = active_theme();
     assert!(rs_chart_title_data(&unavailable_series()).is_none());
-    assert!(rs_chart_title_line(theme, &unavailable_series()).is_none());
+    assert!(rs_chart_title_line(theme, &unavailable_series(), None).is_none());
 }
 
 #[test]
 fn title_does_not_duplicate_slot_symbol() {
     let theme = active_theme();
-    let line = rs_chart_title_line(theme, &unit_series(Some(0.0124))).unwrap();
+    let line = rs_chart_title_line(theme, &unit_series(Some(0.0124)), None).unwrap();
     let text: String = line
         .spans
         .iter()

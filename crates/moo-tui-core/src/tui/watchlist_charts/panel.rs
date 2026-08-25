@@ -588,7 +588,7 @@ fn render_rs_chart(
 
     // RSTTL-001 — draw the RS title line derived from the same canonical series.
     if header_rows > 0 {
-        if let Some(title_line) = rs_chart_title_line(theme, &panel_model.series) {
+        if let Some(title_line) = rs_chart_title_line(theme, &panel_model.series, Some(app)) {
             frame.render_widget(
                 Paragraph::new(title_line),
                 Rect {
@@ -611,7 +611,7 @@ fn render_rs_chart(
 
     // Insert into cache for next frame.
     let (completed_rev, live_rev) = generation.unwrap_or((0, 0));
-    let title_for_cache = rs_chart_title_line(theme, &panel_model.series);
+    let title_for_cache = rs_chart_title_line(theme, &panel_model.series, Some(app));
     app.rs_render_cache.borrow_mut().insert(
         security.clone(),
         completed_rev,

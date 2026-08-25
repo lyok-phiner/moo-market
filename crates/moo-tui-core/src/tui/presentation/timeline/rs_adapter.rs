@@ -107,6 +107,7 @@ pub(crate) fn rs_chart_header(series: &RSIntradaySeries) -> Option<RsChartHeader
 pub(crate) fn rs_chart_title_line(
     theme: &crate::tui::theme::TuiTheme,
     series: &RSIntradaySeries,
+    app_ref: Option<&crate::tui::app::App>,
 ) -> Option<ratatui::text::Line<'static>> {
     use crate::tui::theme::TextRole;
     use ratatui::text::{Line, Span};
@@ -114,15 +115,59 @@ pub(crate) fn rs_chart_title_line(
     let data = rs_chart_title_data(series)?;
     let neutral = theme.text_style(TextRole::Secondary);
     let primary = theme.text_style(TextRole::Primary);
-    Some(Line::from(vec![
+    
+    let mut spans = vec![
         Span::styled("RS ".to_string(), neutral),
         Span::styled(
             format_rs_value(data.latest_value),
             theme.change_style(Some(data.latest_value)),
         ),
         Span::styled(" vs ".to_string(), neutral),
-        Span::styled(data.benchmark_code, primary),
-    ]))
+        Span::styled(data.benchmark_code.clone(), primary),
+    ];
+
+    // Phase-008: Audit and inject true benchmark change percent into the RS text header line
+    // Find the true bench change using the system's current canonical view (only reusing existing parsed quote values).
+    if let Some(app) = app_ref {
+        if let Some(bench_sec) = moo::api::helpers::us_security_from_symbol(&series.benchmark) {
+            let mut bench_change = None;
+            
+            // Priority 1: visible rows
+            for r in app.visible_rows() {
+                if r.security == bench_sec {
+                    bench_change = Some(r.change_rate.clone());
+                    break;
+                }
+            }
+            
+            // Priority 2: loaded model
+            if bench_change.is_none() {
+                if let Some(model) = app.current_model() {
+                    if let Some(r) = model.rows.iter().find(|x| x.security == bench_sec) {
+                        bench_change = Some(r.change_rate.clone());
+                    }
+                }
+            }
+            
+            // Priority 3: model details
+            if bench_change.is_none() {
+                if let Some(model) = app.current_model() {
+                    if let Some(detail) = model.details.iter().find(|x| x.security == bench_sec) {
+                        bench_change = Some(detail.change_rate.clone());
+                    }
+                }
+            }
+
+            if let Some(bc) = bench_change {
+                spans.push(Span::styled(" | ", neutral));
+                // Use standard market text styling for directional change coloring
+                let bc_style = crate::tui::presentation::market_text::change_style(theme, &bc);
+                spans.push(Span::styled(bc, bc_style));
+            }
+        }
+    }
+
+    Some(Line::from(spans))
 }
 
 /// Whether the text header fits above the RS pixel chart (needs room for the
