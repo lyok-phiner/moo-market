@@ -285,7 +285,7 @@ fn chart_slot_block(
 }
 
 pub(crate) fn slot_title_text(
-    slot: crate::tui::chart_view::ChartSlot,
+    _slot: crate::tui::chart_view::ChartSlot,
     security: Option<&moo::Security>,
     active: bool,
     quote: Option<&(String, String, Option<PriceFlashDirection>)>,
@@ -295,7 +295,7 @@ pub(crate) fn slot_title_text(
     let sym = security
         .map(format_symbol)
         .unwrap_or_else(|| "\u{2014}".to_string());
-    let label = format!("[{}{}] {}", slot.as_str(), marker, sym);
+    let label = format!("[{}] {}", marker, sym);
     let style = if active {
         theme.selection_style(crate::tui::theme::SelectionRole::AccentRow)
     } else {
@@ -307,7 +307,6 @@ pub(crate) fn slot_title_text(
     // symbol. Style spans separately so Change% coloring never recolors the
     // existing title/symbol span.
     if let Some((price, change, flash)) = quote {
-        // CHDR-002 — Price shares the same market-direction semantic style as
         // the daily Change% (canonical helper, no re-parsing, no hard-coded
         // colors). Unavailable values fall back to the helper's neutral path.
         let change_style = crate::tui::presentation::market_text::change_style(theme, change);
@@ -322,10 +321,10 @@ pub(crate) fn slot_title_text(
         //     stays plain (never Bold/Underlined by this feature). An
         //     unavailable Price is not emphasized (matches Watchlist).
         let price_style = if price_unavailable {
-            theme.text_style(TextRole::Secondary)
+            theme.text_style(crate::tui::theme::TextRole::Secondary)
         } else {
             crate::tui::presentation::price_flash::style(theme, change, *flash)
-                .add_modifier(Modifier::BOLD)
+                .add_modifier(ratatui::style::Modifier::BOLD)
         };
         spans.push(Span::raw("  "));
         spans.push(Span::styled(price.clone(), price_style));
