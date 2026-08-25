@@ -259,7 +259,7 @@ fn slot_segments(text: &str) -> (String, String) {
 #[test]
 fn chdr_slot_titles_show_own_price_and_change_without_cross_contamination() {
     let app = chart_app();
-    let text = draw(&app, 120, 30);
+    let text = draw(&app, 150, 30);
 
     // The slot titles arrive as text regions "┌[A ] US.AAA..." and
     // "┌[B ] US.BBB..."; capture the chart-slot title lines.
@@ -270,10 +270,15 @@ fn chdr_slot_titles_show_own_price_and_change_without_cross_contamination() {
     assert!(a_seg.contains("+1.11%"), "slot A change% appended");
     assert!(a_seg.contains("QQQ"), "slot A benchmark symbol present");
     assert!(a_seg.contains("-3.00%"), "slot A benchmark change% appended");
+    assert!(a_seg.contains("RS -103.00%"), "slot A RS value present");
     
     assert!(b_seg.contains("US.BBB"), "slot B symbol present");
     assert!(b_seg.contains("222.22"), "slot B price appended");
     assert!(b_seg.contains("-2.22%"), "slot B change% appended");
+    assert!(b_seg.contains("QQQ"), "slot B benchmark symbol fallback present"); // In this test, slot B also falls back to QQQ data because its bench is IGV but it matches bench_sec in mock
+    assert!(b_seg.contains("-3.00%"), "slot B benchmark change% fallback appended");
+    assert!(b_seg.contains("RS -98.00%"), "slot B RS value present");
+
     // No cross-contamination between slots.
     assert!(!a_seg.contains("222.22"), "A must not show B price");
     assert!(!b_seg.contains("111.11"), "B must not show A price");

@@ -347,6 +347,7 @@ pub(crate) fn slot_title_text(
                         let bench_sym = rs_model.benchmark;
                         if let Some(bench_sec) = moo::api::helpers::us_security_from_symbol(&bench_sym) {
                             let mut bench_change = None;
+                            let mut rs_value = None;
                             
                             // In a live system, the chart can be tracking ANY valid symbol as a benchmark.
                             // The true, authoritative place for "what is the latest change rate of X" 
@@ -376,19 +377,11 @@ pub(crate) fn slot_title_text(
                                 }
                             }
 
-                            // Phase-006: Final authoritative fallback to the canonical RS data itself!
-                            // If the benchmark is not in the user's watchlist/view, we still must show its relative
-                            // performance. The RS series itself knows its latest tracked benchmark offset value.
-                            // To avoid importing or coupling to the full series logic, if the earlier methods failed, 
-                            // we just lookup the snapshot sample via its latest value or query RS store directly if needed.
-                            if bench_change.is_none() {
-                                // Since we can't easily extract it from RSIntradaySnapshot (which is just metadata),
-                                // we parse it directly from the RS chart header which always knows it.
-                                if let Some(rs_sym_ref) = moo_domain::Symbol::parse_qualified(moo::api::helpers::format_symbol(sec_ref).as_str()).ok() {
-                                    if let Some(panel_model) = crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(app, &rs_sym_ref) {
-                                        if let Some(rs_data) = crate::tui::presentation::timeline::rs_chart_title_data(&panel_model.series) {
-                                            bench_change = Some(crate::tui::presentation::timeline::format_rs_value(rs_data.latest_value));
-                                        }
+                            // Always extract the RS canonical value!
+                            if let Some(rs_sym_ref) = moo_domain::Symbol::parse_qualified(moo::api::helpers::format_symbol(sec_ref).as_str()).ok() {
+                                if let Some(panel_model) = crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(app, &rs_sym_ref) {
+                                    if let Some(rs_data) = crate::tui::presentation::timeline::rs_chart_title_data(&panel_model.series) {
+                                        rs_value = Some(rs_data.latest_value);
                                     }
                                 }
                             }
@@ -396,16 +389,29 @@ pub(crate) fn slot_title_text(
                             let bench_code = bench_sym.as_str().rsplit('.').next().unwrap_or(bench_sym.as_str());
                             
                             // Log the benchmark symbol and change% discovery for diagnostic
-                            tracing::info!(target: "chart_title", bench_sym = %bench_sym, bench_code = %bench_code, bench_change = ?bench_change, "CHART_TITLE_BENCHMARK");
+                            tracing::info!(target: "chart_title", bench_sym = %bench_sym, bench_code = %bench_code, bench_change = ?bench_change, rs_value = ?rs_value, "CHART_TITLE_BENCHMARK");
                             
-                            spans.push(Span::raw(" ["));
+                            let neutral = theme.text_style(crate::tui::theme::TextRole::Secondary);
+                            
+                            spans.push(Span::styled(" [", neutral));
                             spans.push(Span::styled(bench_code.to_string(), theme.text_style(crate::tui::theme::TextRole::Primary)));
+                            
+                            if let Some(rv) = rs_value {
+                                spans.push(Span::styled(" RS ", neutral));
+                                let formatted_rv = crate::tui::presentation::timeline::format_rs_value(rv);
+                                let rv_style = theme.change_style(Some(rv));
+                                spans.push(Span::styled(formatted_rv, rv_style));
+                            }
+                            
                             if let Some(bc) = bench_change {
-                                spans.push(Span::raw(", "));
+                                spans.push(Span::styled(" | ", neutral));
+                                spans.push(Span::styled(bench_code.to_string(), theme.text_style(crate::tui::theme::TextRole::Primary)));
+                                spans.push(Span::raw(" "));
                                 let bc_style = crate::tui::presentation::market_text::change_style(theme, &bc);
                                 spans.push(Span::styled(bc, bc_style));
                             }
-                            spans.push(Span::raw("]"));
+                            
+                            spans.push(Span::styled("]", neutral));
                         }
                     }
                 }
