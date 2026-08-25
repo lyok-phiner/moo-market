@@ -30,12 +30,72 @@ fn buffer_text(terminal: &Terminal<TestBackend>) -> String {
 /// Loaded dashboard with AAA and BBB as watchlist members and chart bindings.
 fn chart_app() -> App {
     let mut app = App::new(TuiIpcClient::new("/tmp/chdr-test.sock"));
-    app.apply_load_result(Ok(load_result(&["AAA", "BBB"], None, true)), None);
+    // We also need QQQ and IGV to exist in the rows so we can get their change rates
+    app.apply_load_result(Ok(load_result(&["AAA", "BBB", "QQQ", "IGV"], None, true)), None);
     // Chart bindings: A=AAA (selected first), B=BBB.
     app.chart_view
         .set_security_for(crate::tui::chart_view::ChartSlot::A, sec("AAA"));
     app.chart_view
         .set_security_for(crate::tui::chart_view::ChartSlot::B, sec("BBB"));
+
+    // Give AAA and BBB dummy benchmark bindings so RS snapshot returns something
+    app.rs_runtime.add_tracked_symbol(moo_domain::Symbol::parse_qualified("US.AAA").unwrap(), moo_domain::Symbol::parse_qualified("US.QQQ").unwrap()).unwrap();
+    app.rs_runtime.add_tracked_symbol(moo_domain::Symbol::parse_qualified("US.BBB").unwrap(), moo_domain::Symbol::parse_qualified("US.IGV").unwrap()).unwrap();
+    
+    // Actually install an RS batch so the generation and snapshot logic succeeds
+    if !app.rs_runtime.is_session_active() {
+        app.rs_start_session(moo_domain::SessionId::new(moo_domain::MarketDate::new(2026, 8, 17)));
+    }
+    let results = vec![
+        moo::app::runtime::rs_hydration_batch::SymbolRsSeries {
+            symbol: moo_domain::Symbol::parse_qualified("US.AAA").unwrap(),
+            canonical_provenance: moo_domain::RsCanonicalProvenance::legacy_private(""),
+            benchmark: moo_domain::Symbol::parse_qualified("US.QQQ").unwrap(),
+            samples: vec![
+                (moo_domain::MinuteIndex::try_new(0).unwrap(), moo_domain::RS1mSample {
+                    symbol: moo_domain::Symbol::parse_qualified("US.AAA").unwrap(),
+                    benchmark: moo_domain::Symbol::parse_qualified("US.QQQ").unwrap(),
+                    minute_ts: moo_domain::SessionId::new(moo_domain::MarketDate::new(2026, 8, 17)).timestamp_for_index(moo_domain::MinuteIndex::try_new(0).unwrap()),
+                    value: moo_domain::Rs1mValue::try_new(-0.03).ok(), // -3.00%
+                    symbol_return: None,
+                    benchmark_return: None,
+                    status: moo_domain::RS1mSampleStatus::Valid,
+                    quality: moo_domain::RS1mSampleQuality::default(),
+                })
+            ],
+            tracked_bars: vec![],
+            benchmark_bars: vec![],
+        },
+        moo::app::runtime::rs_hydration_batch::SymbolRsSeries {
+            symbol: moo_domain::Symbol::parse_qualified("US.BBB").unwrap(),
+            canonical_provenance: moo_domain::RsCanonicalProvenance::legacy_private(""),
+            benchmark: moo_domain::Symbol::parse_qualified("US.IGV").unwrap(),
+            samples: vec![
+                (moo_domain::MinuteIndex::try_new(0).unwrap(), moo_domain::RS1mSample {
+                    symbol: moo_domain::Symbol::parse_qualified("US.BBB").unwrap(),
+                    benchmark: moo_domain::Symbol::parse_qualified("US.IGV").unwrap(),
+                    minute_ts: moo_domain::SessionId::new(moo_domain::MarketDate::new(2026, 8, 17)).timestamp_for_index(moo_domain::MinuteIndex::try_new(0).unwrap()),
+                    value: moo_domain::Rs1mValue::try_new(0.02).ok(), // +2.00%
+                    symbol_return: None,
+                    benchmark_return: None,
+                    status: moo_domain::RS1mSampleStatus::Valid,
+                    quality: moo_domain::RS1mSampleQuality::default(),
+                })
+            ],
+            tracked_bars: vec![],
+            benchmark_bars: vec![],
+        },
+    ];
+    let batch = moo::app::runtime::rs_hydration_batch::MultiSymbolRsBatch {
+        startup_generation: app.rs_hydration_generation,
+        benchmark_policy_generation: app.rs_policy_generation,
+        benchmark: moo_domain::Symbol::parse_qualified("US.SPY").unwrap(),
+        session_id: moo_domain::SessionId::new(moo_domain::MarketDate::new(2026, 8, 17)),
+        anchor_date: None,
+        benchmark_bars: vec![],
+        results,
+    };
+    app.rs_runtime.install_rs_batch(&batch);
 
     // Populate live lookup rows with distinct quote values.
     let details = vec![
@@ -69,6 +129,48 @@ fn chart_app() -> App {
             last: "222.22".into(),
             change: "-2.22".into(),
             change_rate: "-2.22%".into(),
+            open: "-".into(),
+            high: "-".into(),
+            low: "-".into(),
+            prev_close: "-".into(),
+            volume: "-".into(),
+            turnover: "-".into(),
+            turnover_rate: "-".into(),
+            amplitude: "-".into(),
+            updated_at: "-".into(),
+            candles: Vec::new(),
+            errors: vec![],
+        },
+        SelectedSymbolDetail {
+            security: sec("QQQ"),
+            symbol: "QQQ".into(),
+            name: "QQQ".into(),
+            snapshot: "live".into(),
+            snapshot_source: "live".into(),
+            last: "333.33".into(),
+            change: "-3.00".into(),
+            change_rate: "-3.00%".into(),
+            open: "-".into(),
+            high: "-".into(),
+            low: "-".into(),
+            prev_close: "-".into(),
+            volume: "-".into(),
+            turnover: "-".into(),
+            turnover_rate: "-".into(),
+            amplitude: "-".into(),
+            updated_at: "-".into(),
+            candles: Vec::new(),
+            errors: vec![],
+        },
+        SelectedSymbolDetail {
+            security: sec("IGV"),
+            symbol: "IGV".into(),
+            name: "IGV".into(),
+            snapshot: "live".into(),
+            snapshot_source: "live".into(),
+            last: "444.44".into(),
+            change: "+2.00".into(),
+            change_rate: "+2.00%".into(),
             open: "-".into(),
             high: "-".into(),
             low: "-".into(),
@@ -166,10 +268,12 @@ fn chdr_slot_titles_show_own_price_and_change_without_cross_contamination() {
     assert!(a_seg.contains("US.AAA"), "slot A symbol present");
     assert!(a_seg.contains("111.11"), "slot A price appended");
     assert!(a_seg.contains("+1.11%"), "slot A change% appended");
+    assert!(a_seg.contains("QQQ"), "slot A benchmark symbol present");
+    assert!(a_seg.contains("-3.00%"), "slot A benchmark change% appended");
+    
     assert!(b_seg.contains("US.BBB"), "slot B symbol present");
     assert!(b_seg.contains("222.22"), "slot B price appended");
     assert!(b_seg.contains("-2.22%"), "slot B change% appended");
-
     // No cross-contamination between slots.
     assert!(!a_seg.contains("222.22"), "A must not show B price");
     assert!(!b_seg.contains("111.11"), "B must not show A price");

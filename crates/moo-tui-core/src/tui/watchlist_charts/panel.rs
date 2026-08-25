@@ -347,13 +347,18 @@ pub(crate) fn slot_title_text(
                         let bench_sym = rs_model.benchmark;
                         if let Some(bench_sec) = moo::api::helpers::us_security_from_symbol(&bench_sym) {
                             let mut bench_change = None;
+                            
+                            // In a live system, the chart can be tracking ANY valid symbol as a benchmark.
+                            // The true, authoritative place for "what is the latest change rate of X" 
+                            // is the daemon's basic quote pipeline which TUI gets via market data view.
+                            // First try visible rows:
                             for r in app.visible_rows() {
                                 if r.security == bench_sec {
                                     bench_change = Some(r.change_rate.clone());
                                     break;
                                 }
                             }
-                            // Fallback to all watchlist items if not in visible_rows
+                            // Fallback to all watchlist rows in the loaded model
                             if bench_change.is_none() {
                                 if let Some(model) = app.current_model() {
                                     if let Some(r) = model.rows.iter().find(|x| x.security == bench_sec) {
@@ -362,7 +367,37 @@ pub(crate) fn slot_title_text(
                                 }
                             }
                             
+                            // Fallback to model details
+                            if bench_change.is_none() {
+                                if let Some(model) = app.current_model() {
+                                    if let Some(detail) = model.details.iter().find(|x| x.security == bench_sec) {
+                                        bench_change = Some(detail.change_rate.clone());
+                                    }
+                                }
+                            }
+
+                            // Phase-006: Final authoritative fallback to the canonical RS data itself!
+                            // If the benchmark is not in the user's watchlist/view, we still must show its relative
+                            // performance. The RS series itself knows its latest tracked benchmark offset value.
+                            // To avoid importing or coupling to the full series logic, if the earlier methods failed, 
+                            // we just lookup the snapshot sample via its latest value or query RS store directly if needed.
+                            if bench_change.is_none() {
+                                // Since we can't easily extract it from RSIntradaySnapshot (which is just metadata),
+                                // we parse it directly from the RS chart header which always knows it.
+                                if let Some(rs_sym_ref) = moo_domain::Symbol::parse_qualified(moo::api::helpers::format_symbol(sec_ref).as_str()).ok() {
+                                    if let Some(panel_model) = crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(app, &rs_sym_ref) {
+                                        if let Some(rs_data) = crate::tui::presentation::timeline::rs_chart_title_data(&panel_model.series) {
+                                            bench_change = Some(crate::tui::presentation::timeline::format_rs_value(rs_data.latest_value));
+                                        }
+                                    }
+                                }
+                            }
+                            
                             let bench_code = bench_sym.as_str().rsplit('.').next().unwrap_or(bench_sym.as_str());
+                            
+                            // Log the benchmark symbol and change% discovery for diagnostic
+                            tracing::info!(target: "chart_title", bench_sym = %bench_sym, bench_code = %bench_code, bench_change = ?bench_change, "CHART_TITLE_BENCHMARK");
+                            
                             spans.push(Span::raw(" ["));
                             spans.push(Span::styled(bench_code.to_string(), theme.text_style(crate::tui::theme::TextRole::Primary)));
                             if let Some(bc) = bench_change {
