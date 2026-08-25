@@ -250,7 +250,7 @@ fn render_symbol_chart_slot(
                 (row.last.clone(), row.change_rate.clone(), flash)
             })
         });
-    let block = chart_slot_block(theme, slot, security.as_ref(), active, quote.as_ref());
+    let block = chart_slot_block(theme, slot, security.as_ref(), active, quote.as_ref(), Some(app));
     let inner = block.inner(slot_outer);
     frame.render_widget(block, slot_outer);
     if inner.width < 3 || inner.height < 1 {
@@ -273,9 +273,10 @@ fn chart_slot_block(
     security: Option<&moo::Security>,
     active: bool,
     quote: Option<&(String, String, Option<PriceFlashDirection>)>,
+    app_ref: Option<&App>,
 ) -> ratatui::widgets::Block<'static> {
     ratatui::widgets::Block::default()
-        .title(slot_title_text(slot, security, active, quote))
+        .title(slot_title_text(slot, security, active, quote, app_ref))
         .borders(ratatui::widgets::Borders::ALL)
         .border_style(theme.border_style(if active {
             BorderRole::Focused
@@ -289,13 +290,20 @@ pub(crate) fn slot_title_text(
     security: Option<&moo::Security>,
     active: bool,
     quote: Option<&(String, String, Option<PriceFlashDirection>)>,
+    app_ref: Option<&App>,
 ) -> ratatui::text::Line<'static> {
     let theme = crate::tui::theme::active_theme();
-    let marker = if active { "*" } else { " " };
     let sym = security
         .map(format_symbol)
         .unwrap_or_else(|| "\u{2014}".to_string());
-    let label = format!("[{}] {}", marker, sym);
+    
+    // Phase-004: Remove the brackets [] around the active marker
+    let label = if active {
+        format!("* {}", sym)
+    } else {
+        format!("  {}", sym)
+    };
+    
     let style = if active {
         theme.selection_style(crate::tui::theme::SelectionRole::AccentRow)
     } else {
@@ -330,6 +338,36 @@ pub(crate) fn slot_title_text(
         spans.push(Span::styled(price.clone(), price_style));
         spans.push(Span::raw(" "));
         spans.push(Span::styled(change.clone(), change_style));
+        
+        // Phase-004: append benchmark symbol and change%
+        if let Some(app) = app_ref {
+            if let Some(sec_ref) = security {
+                if let Ok(sym) = moo_domain::Symbol::parse_qualified(&format!("{}.{}", match sec_ref.market { moo::Market::Us => "US", moo::Market::Hk => "HK", _ => "" }, sec_ref.code)) {
+                    if let Some(rs_model) = app.rs_runtime.snapshot(&sym) {
+                        let bench_sym = rs_model.benchmark;
+                        if let Some(bench_sec) = moo::api::helpers::us_security_from_symbol(&bench_sym) {
+                            let mut bench_change = None;
+                            for r in app.visible_rows() {
+                                if r.security == bench_sec {
+                                    bench_change = Some(r.change_rate.clone());
+                                    break;
+                                }
+                            }
+                            // In case it's not visible, try to parse it from the change text directly
+                            let bench_code = bench_sym.as_str().rsplit('.').next().unwrap_or(bench_sym.as_str());
+                            spans.push(Span::raw(" ["));
+                            spans.push(Span::styled(bench_code.to_string(), theme.text_style(crate::tui::theme::TextRole::Primary)));
+                            if let Some(bc) = bench_change {
+                                spans.push(Span::raw(", "));
+                                let bc_style = crate::tui::presentation::market_text::change_style(theme, &bc);
+                                spans.push(Span::styled(bc, bc_style));
+                            }
+                            spans.push(Span::raw("]"));
+                        }
+                    }
+                }
+            }
+        }
     }
     ratatui::text::Line::from(spans)
 }

@@ -35,7 +35,7 @@ fn title_spans(
     security: Option<&moo::Security>,
     q: Option<&(String, String, Option<PriceFlashDirection>)>,
 ) -> Vec<ratatui::text::Span<'static>> {
-    crate::tui::watchlist_charts::panel::slot_title_text(slot, security, false, q).spans
+    crate::tui::watchlist_charts::panel::slot_title_text(slot, security, false, q, None).spans
 }
 
 // ────────────────────────────────────────────────
