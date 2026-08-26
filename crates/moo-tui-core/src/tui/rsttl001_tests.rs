@@ -206,7 +206,8 @@ fn title_uses_latest_valid_point_and_canonical_formatting() {
         .iter()
         .map(|span| span.content.as_ref())
         .collect();
-    assert!(text.starts_with("RS +1.24% vs SPY"));
+    // Default structure without app_ref: `SPY | RS +1.24%`
+    assert_eq!(text, "SPY | RS +1.24%");
 }
 
 #[test]
@@ -215,21 +216,21 @@ fn positive_negative_neutral_use_project_semantic_styles() {
 
     let positive = rs_chart_title_line(theme, &unit_series(Some(0.02)), None).unwrap();
     assert_eq!(
-        positive.spans[1].style.fg,
+        positive.spans[2].style.fg,
         Some(FABLE.positive),
         "RS up → positive"
     );
 
     let negative = rs_chart_title_line(theme, &unit_series(Some(-0.03)), None).unwrap();
     assert_eq!(
-        negative.spans[1].style.fg,
+        negative.spans[2].style.fg,
         Some(FABLE.negative),
         "RS down → negative"
     );
 
     let neutral = rs_chart_title_line(theme, &unit_series(Some(0.0)), None).unwrap();
     assert_eq!(
-        neutral.spans[1].style.fg,
+        neutral.spans[2].style.fg,
         FABLE.text_style(TextRole::Secondary).fg,
         "at parity → neutral secondary"
     );
@@ -243,15 +244,17 @@ fn benchmark_span_is_non_directional_and_label_neutral() {
 
     for value in [0.02, -0.03] {
         let line = rs_chart_title_line(theme, &unit_series(Some(value)), None).unwrap();
-        assert_eq!(line.spans[0].content.as_ref(), "RS ");
-        assert_eq!(line.spans[0].style.fg, neutral_span_style, "label neutral");
-        assert_eq!(line.spans[2].content.as_ref(), " vs ");
-        assert_eq!(line.spans[2].style.fg, neutral_span_style, "'vs' neutral");
-        assert_eq!(line.spans[3].content.as_ref(), "SPY");
+        // New structure:
+        // spans[0]: "[Bench]" (primary)
+        // spans[1]: " | RS " (neutral)
+        // spans[2]: "[RsValue]" (directional)
+        assert_eq!(line.spans[0].content.as_ref(), "SPY");
         assert_eq!(
-            line.spans[3].style.fg, primary_style,
+            line.spans[0].style.fg, primary_style,
             "benchmark stays non-directional"
         );
+        assert_eq!(line.spans[1].content.as_ref(), " | RS ");
+        assert_eq!(line.spans[1].style.fg, neutral_span_style, "'| RS' neutral");
     }
 }
 
@@ -406,7 +409,7 @@ fn narrow_rs_area_clips_safely_without_border_corruption() {
 #[test]
 fn benchmark_switch_updates_title_value_and_identity_consistently() {
     let mut app = rsttl_app(&[]);
-    assert!(find(&draw(&app, 120, 30), "vs SPY").is_some());
+    assert!(find(&draw(&app, 120, 30), "SPY [N/A] | RS ").is_some() || find(&draw(&app, 120, 30), "SPY | RS ").is_some());
 
     // Supported benchmark-switch path: canonical tracked-pair rebind + a fresh
     // authoritative series install. The title must follow both identity and
@@ -416,12 +419,15 @@ fn benchmark_switch_updates_title_value_and_identity_consistently() {
     install_rs(&mut app, &[("US.AAA", "US.IGV", 0.98)]);
 
     let text = draw(&app, 120, 30);
-    let (row, col) = find(&text, "-2.00%").expect("new RS value rendered");
+    // Find the new RS value text which should be mapped to -2.00%
+    let (row, _col) = find(&text, "-2.00%").expect("new RS value rendered");
     let line: Vec<char> = text.lines().nth(row).unwrap().chars().collect();
-    let seg: String = line[col..].iter().collect();
+    // We are looking for IGV to precede it in the line, and "RS" just before it.
+    let seg: String = line.into_iter().collect();
     assert!(
-        seg.contains("-2.00% |"),
-        "benchmark follows the rebind"
+        seg.contains("IGV [N/A] | RS -2.00%") || seg.contains("IGV | RS -2.00%") || seg.contains("IGV  | RS -2.00%"),
+        "benchmark follows the rebind: {}",
+        seg
     );
     assert!(!seg.contains("SPY"), "old benchmark cannot linger");
 }

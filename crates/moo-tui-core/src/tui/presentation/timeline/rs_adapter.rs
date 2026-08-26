@@ -92,7 +92,8 @@ pub(crate) fn rs_chart_header(
     // Add true benchmark change here as well if possible, 
     // although this is plain string used somewhere else maybe?
     // Let's keep it structurally identical but inject the true benchmark change.
-    let mut title = format!("{} {latest}", data.benchmark_code);
+    // New format requested by user: [Benchmark] [BenchChange%] | RS [RsValue]
+    let mut title = format!("{} | RS {}", data.benchmark_code, latest);
     
     if let Some(app) = app_ref {
         let mut bench_change = None;
@@ -119,9 +120,10 @@ pub(crate) fn rs_chart_header(
             }
         }
         if let Some(bc) = bench_change {
-            title = format!("{} {latest} | {}", data.benchmark_code, bc);
+            // New format requested by user: [Benchmark] [BenchChange%] | RS [RsValue]
+            title = format!("{} {} | RS {}", data.benchmark_code, bc, latest);
         } else {
-            title = format!("{} {latest} | [N/A]", data.benchmark_code);
+            title = format!("{} [N/A] | RS {}", data.benchmark_code, latest);
         }
     }
 
@@ -154,20 +156,12 @@ pub(crate) fn rs_chart_title_line(
     let neutral = theme.text_style(TextRole::Secondary);
     let primary = theme.text_style(TextRole::Primary);
 
-    let mut spans = vec![
-        Span::styled("RS ".to_string(), neutral),
-        Span::styled(
-            format_rs_value(data.latest_value),
-            theme.change_style(Some(data.latest_value)),
-        ),
-        Span::styled(" vs ".to_string(), neutral),
-        Span::styled(data.benchmark_code.clone(), primary),
-    ];
+    let mut spans = vec![];
 
     // Phase-008: Audit and inject true benchmark change percent into the RS text header line
     // Find the true bench change using the system's current canonical view (only reusing existing parsed quote values).
+    let mut bench_change = None;
     if let Some(app) = app_ref {
-        let mut bench_change = None;
         let bench_code = data.benchmark_code.as_str();
 
         let core_sec = moo::Security {
@@ -223,28 +217,25 @@ pub(crate) fn rs_chart_title_line(
                 }
             }
         }
-
-        // Priority 4: RS title explicit fallback
-        // If the system cached an explicitly resolved fallback representation of the title
-        // (usually the legacy string literal from the daemon fallback), we should use it.
-        // Wait, the system doesn't have it on series. The user wants the benchmark change percent.
-        // Let's just output it if found, else just log and output N/A (but maybe the tests assert exact structure without N/A?)
-        // The issue is `app_ref` is present, but `bench_change` is None because tests don't populate `app.rows` with the mock benchmarks (SPY, QQQ, IGV).
-        // Since tests assert exactly `"RS +1.24% vs SPY"`, the extra ` | [N/A]` fails the tests.
-        if let Some(bc) = bench_change {
-            spans.push(Span::styled(" | ", neutral));
-            // Use standard market text styling for directional change coloring
-            let bc_style = crate::tui::presentation::market_text::change_style(theme, &bc);
-            spans.push(Span::styled(bc.clone(), bc_style));
-        } else {
-            tracing::warn!(target: "chart_title", bench_sym = %series.benchmark, "CHART_TITLE_BENCHMARK_MISSING");
-            spans.push(Span::styled(" | [N/A]", neutral));
-        }
-    } else {
-        // App ref missing entirely
-        tracing::warn!(target: "chart_title", "CHART_TITLE_APP_REF_MISSING");
-        // No suffix injected if app_ref is missing (for pure tests)
     }
+
+    spans.push(Span::styled(data.benchmark_code.clone(), primary));
+    
+    if let Some(bc) = bench_change {
+        spans.push(Span::raw(" "));
+        let bc_style = crate::tui::presentation::market_text::change_style(theme, &bc);
+        spans.push(Span::styled(bc, bc_style));
+        spans.push(Span::styled(" | RS ", neutral));
+    } else {
+        if app_ref.is_some() {
+            spans.push(Span::styled(" [N/A] | RS ", neutral));
+        } else {
+            spans.push(Span::styled(" | RS ", neutral));
+        }
+    }
+
+    let val_style = theme.change_style(Some(data.latest_value));
+    spans.push(Span::styled(format_rs_value(data.latest_value), val_style));
 
     Some(Line::from(spans))
 }

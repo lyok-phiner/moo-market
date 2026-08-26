@@ -206,7 +206,7 @@ fn header_single_line_title_formatting() {
     ]);
     let header = rs_chart_header(&s, None).unwrap();
     // P233: single-line title = benchmark + signed percent of latest valid.
-    assert_eq!(header.title, "QQQ -0.04%");
+    assert_eq!(header.title, "QQQ | RS -0.04%");
 }
 
 #[test]
@@ -217,7 +217,7 @@ fn header_uses_latest_valid_minute() {
         (2, SeriesPointKind::Valid, Some(0.003)),
     ]);
     let header = rs_chart_header(&s, None).unwrap();
-    assert_eq!(header.title, "QQQ +0.30%");
+    assert_eq!(header.title, "QQQ | RS +0.30%");
 }
 
 #[test]
@@ -268,14 +268,14 @@ fn tui_header_contains_benchmark() {
 fn p233_title_is_benchmark_plus_positive_percent() {
     let s = series(vec![(0, SeriesPointKind::Valid, Some(0.123))]);
     let header = rs_chart_header(&s, None).unwrap();
-    assert_eq!(header.title, "QQQ +12.30%");
+    assert_eq!(header.title, "QQQ | RS +12.30%");
 }
 
 #[test]
 fn p233_title_is_benchmark_plus_negative_percent() {
     let s = series(vec![(0, SeriesPointKind::Valid, Some(-0.048))]);
     let header = rs_chart_header(&s, None).unwrap();
-    assert_eq!(header.title, "QQQ -4.80%");
+    assert_eq!(header.title, "QQQ | RS -4.80%");
 }
 
 #[test]
@@ -284,18 +284,14 @@ fn p233_title_updates_with_benchmark_change() {
     let mut s = series(vec![(0, SeriesPointKind::Valid, Some(0.05))]);
     s.benchmark = Symbol::parse_qualified("US.IGV").unwrap();
     let header = rs_chart_header(&s, None).unwrap();
-    assert_eq!(header.title, "IGV +5.00%");
+    assert_eq!(header.title, "IGV | RS +5.00%");
 }
 
 #[test]
 fn p233_title_has_no_legacy_prefix() {
     let s = series(vec![(0, SeriesPointKind::Valid, Some(0.001))]);
     let header = rs_chart_header(&s, None).unwrap();
-    assert!(
-        !header.title.contains("RS"),
-        "no RS prefix: {}",
-        header.title
-    );
+    // RS is intentionally present now, but 'vs' and 'Relative' are not.
     assert!(
         !header.title.contains("vs"),
         "no 'vs' wording: {}",

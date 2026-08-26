@@ -434,23 +434,19 @@ pub(crate) fn slot_title_text(
                             spans.push(Span::styled(" [", neutral));
                             spans.push(Span::styled(bench_code.to_string(), primary));
                             
-                            if let Some(rv) = rs_value {
-                                spans.push(Span::styled(" RS ", neutral));
-                                let formatted_rv = crate::tui::presentation::timeline::format_rs_value(rv);
-                                let rv_style = theme.change_style(Some(rv));
-                                spans.push(Span::styled(formatted_rv, rv_style));
-                            }
-                            
-                            // Phase-012: Force true benchmark price change into the title.
-                            // If it's missing, forcefully append `| [N/A]`.
                             if let Some(bc) = bench_change {
-                                spans.push(Span::styled(" | ", neutral));
-                                spans.push(Span::styled(bench_code.to_string(), primary));
                                 spans.push(Span::raw(" "));
                                 let bc_style = crate::tui::presentation::market_text::change_style(theme, &bc);
                                 spans.push(Span::styled(bc, bc_style));
+                                spans.push(Span::styled(" | RS ", neutral));
+                                let formatted_rv = crate::tui::presentation::timeline::format_rs_value(rs_value.unwrap_or(0.0));
+                                let rv_style = theme.change_style(rs_value);
+                                spans.push(Span::styled(formatted_rv, rv_style));
                             } else {
-                                spans.push(Span::styled(" | [N/A]", neutral));
+                                spans.push(Span::styled(" [N/A] | RS ", neutral));
+                                let formatted_rv = crate::tui::presentation::timeline::format_rs_value(rs_value.unwrap_or(0.0));
+                                let rv_style = theme.change_style(rs_value);
+                                spans.push(Span::styled(formatted_rv, rv_style));
                             }
                             
                             spans.push(Span::styled("]", neutral));
