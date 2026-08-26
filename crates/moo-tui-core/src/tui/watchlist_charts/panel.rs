@@ -358,13 +358,17 @@ pub(crate) fn slot_title_text(
                 if let Ok(sym) = moo_domain::Symbol::parse_qualified(&format!("{}.{}", match sec_ref.market { moo::Market::Us => "US", moo::Market::Hk => "HK", _ => "" }, sec_ref.code)) {
                     if let Some(rs_model) = app.rs_runtime.snapshot(&sym) {
                         let bench_sym = rs_model.benchmark;
-                        if let Some(bench_sec) = moo::api::helpers::us_security_from_symbol(&bench_sym) {
+                        if let Some(_) = moo::api::helpers::us_security_from_symbol(&bench_sym) {
                             let mut bench_change = None;
                             let mut rs_value = None;
                             
+                            // P013 Fix: In Phase-010 we discovered `us_security_from_symbol` creates mismatched Security definitions 
+                            // compared to `r.security`. So we should match `code` string directly.
+                            let bench_code = bench_sym.as_str().rsplit('.').next().unwrap_or(bench_sym.as_str());
+                            
                             // 1. visible rows
                             for r in app.visible_rows() {
-                                if r.security == bench_sec {
+                                if r.security.code == bench_code {
                                     bench_change = Some(r.change_rate.clone());
                                     break;
                                 }
@@ -373,7 +377,7 @@ pub(crate) fn slot_title_text(
                             // 2. loaded model
                             if bench_change.is_none() {
                                 if let Some(model) = app.current_model() {
-                                    if let Some(r) = model.rows.iter().find(|x| x.security == bench_sec) {
+                                    if let Some(r) = model.rows.iter().find(|x| x.security.code == bench_code) {
                                         bench_change = Some(r.change_rate.clone());
                                     }
                                 }
@@ -382,7 +386,7 @@ pub(crate) fn slot_title_text(
                             // 3. model details
                             if bench_change.is_none() {
                                 if let Some(model) = app.current_model() {
-                                    if let Some(detail) = model.details.iter().find(|x| x.security == bench_sec) {
+                                    if let Some(detail) = model.details.iter().find(|x| x.security.code == bench_code) {
                                         bench_change = Some(detail.change_rate.clone());
                                     }
                                 }
@@ -396,8 +400,6 @@ pub(crate) fn slot_title_text(
                                     }
                                 }
                             }
-                            
-                            let bench_code = bench_sym.as_str().rsplit('.').next().unwrap_or(bench_sym.as_str());
                             let neutral = theme.text_style(crate::tui::theme::TextRole::Secondary);
                             let primary = theme.text_style(crate::tui::theme::TextRole::Primary);
                             

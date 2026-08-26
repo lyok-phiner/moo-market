@@ -420,7 +420,7 @@ fn benchmark_switch_updates_title_value_and_identity_consistently() {
     let line: Vec<char> = text.lines().nth(row).unwrap().chars().collect();
     let seg: String = line[col..].iter().collect();
     assert!(
-        seg.contains("-2.00%]"),
+        seg.contains("-2.00% |"),
         "benchmark follows the rebind"
     );
     assert!(!seg.contains("SPY"), "old benchmark cannot linger");
