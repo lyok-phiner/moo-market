@@ -9,9 +9,7 @@ use super::*;
 use crate::curve::{SessionDate, SessionMinute};
 use crate::tui::chart_view::ChartSlot;
 use crate::tui::ipc::TuiIpcClient;
-use crate::tui::presentation::timeline::{
-    format_rs_value, rs_chart_title_data,
-};
+use crate::tui::presentation::timeline::{format_rs_value, rs_chart_title_data};
 use crate::tui::render;
 use crate::tui::theme::active_theme;
 use crate::tui_rs_data::{
@@ -222,7 +220,10 @@ fn unavailable_series_has_no_title_line() {
 #[test]
 fn title_does_not_duplicate_slot_symbol() {
     let data = rs_chart_title_data(&unit_series(Some(0.0124))).unwrap();
-    assert!(!data.benchmark_code.contains("AAA"), "tracked slot symbol must not repeat");
+    assert!(
+        !data.benchmark_code.contains("AAA"),
+        "tracked slot symbol must not repeat"
+    );
     assert!(
         !data.benchmark_code.contains("US."),
         "canonical display code only, no debug identity"
@@ -275,9 +276,9 @@ fn slot_titles_show_own_value_and_benchmark_without_cross_contamination() {
     assert!(a_val_col < b_val_col, "A's value stays left of B's value");
 
     // I suspect that drawing relies on app.rs_render_cache being populated with the latest values
-// wait, we changed the rs_value extraction in panel.rs to rely on `crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model`.
-// Does it find "+1.24%"?
-// Let's print out what the screen looks like.
+    // wait, we changed the rs_value extraction in panel.rs to rely on `crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model`.
+    // Does it find "+1.24%"?
+    // Let's print out what the screen looks like.
     let line: Vec<char> = text.lines().nth(row_a).unwrap().chars().collect();
     let seg = |range: (usize, usize)| -> String {
         line[range.0..range.1.min(line.len())]
@@ -360,7 +361,10 @@ fn narrow_rs_area_clips_safely_without_border_corruption() {
 #[test]
 fn benchmark_switch_updates_title_value_and_identity_consistently() {
     let mut app = rsttl_app(&[]);
-    assert!(find(&draw(&app, 140, 30), "SPY [N/A] | RS ").is_some() || find(&draw(&app, 140, 30), "SPY | RS ").is_some());
+    assert!(
+        find(&draw(&app, 140, 30), "SPY [N/A] | RS ").is_some()
+            || find(&draw(&app, 140, 30), "SPY | RS ").is_some()
+    );
 
     // Supported benchmark-switch path: canonical tracked-pair rebind + a fresh
     // authoritative series install. The title must follow both identity and
@@ -376,7 +380,9 @@ fn benchmark_switch_updates_title_value_and_identity_consistently() {
     // We are looking for IGV to precede it in the line, and "RS" just before it.
     let seg: String = line.into_iter().collect();
     assert!(
-        seg.contains("IGV [N/A] | RS -2.00%") || seg.contains("IGV | RS -2.00%") || seg.contains("IGV  | RS -2.00%"),
+        seg.contains("IGV [N/A] | RS -2.00%")
+            || seg.contains("IGV | RS -2.00%")
+            || seg.contains("IGV  | RS -2.00%"),
         "benchmark follows the rebind: {}",
         seg
     );

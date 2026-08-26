@@ -88,13 +88,13 @@ pub(crate) fn rs_chart_header(
 ) -> Option<RsChartHeader> {
     let data = rs_chart_title_data(series)?;
     let latest = format_rs_value(data.latest_value);
-    
-    // Add true benchmark change here as well if possible, 
+
+    // Add true benchmark change here as well if possible,
     // although this is plain string used somewhere else maybe?
     // Let's keep it structurally identical but inject the true benchmark change.
     // New format requested by user: [Benchmark] [BenchChange%] | RS [RsValue]
     let mut title = format!("{} | RS {}", data.benchmark_code, latest);
-    
+
     if let Some(app) = app_ref {
         let mut bench_change = None;
         let bench_code = data.benchmark_code.as_str();

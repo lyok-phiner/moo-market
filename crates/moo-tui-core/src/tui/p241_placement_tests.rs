@@ -169,14 +169,8 @@ fn p241_overlay_popup_keeps_chart_widgets_rendered() {
         .draw(|frame| render::draw(frame, &baseline_app))
         .unwrap();
     let base_text = buffer_text(&terminal);
-    assert!(
-        base_text.contains("US.AAPL"),
-        "slot A title in baseline"
-    );
-    assert!(
-        base_text.contains("US.MSFT"),
-        "slot B title in baseline"
-    );
+    assert!(base_text.contains("US.AAPL"), "slot A title in baseline");
+    assert!(base_text.contains("US.MSFT"), "slot B title in baseline");
 
     // With popup open: chart slot widgets still render (titles present).
     let mut terminal = Terminal::new(TestBackend::new(110, 30)).unwrap();

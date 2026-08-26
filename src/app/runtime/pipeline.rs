@@ -412,14 +412,17 @@ impl RSPipelineRuntime {
                 if is_benchmark {
                     self.health.qqq_rollover_total += 1;
                 }
-                
+
                 // Session rollover check: When a live minute rollover occurs, ensure the cache
                 // isn't pinned to a PreviousTradingDayHistory fallback by asserting the current session
-                let session_id = crate::app::runtime::session::SessionResolver::for_timestamp(moo_domain::UtcMillis::from_unix_millis(event.timestamp_ms as i64)).session_id();
+                let session_id = crate::app::runtime::session::SessionResolver::for_timestamp(
+                    moo_domain::UtcMillis::from_unix_millis(event.timestamp_ms as i64),
+                )
+                .session_id();
                 if self.engine.session_cache.as_ref().map(|c| c.session_id()) != Some(session_id) {
                     self.start_session(session_id);
                 }
-                
+
                 crate::app::runtime::rs_trace::trace(
                     "minute_rollover",
                     &[
@@ -1947,11 +1950,11 @@ mod b08_tests {
         let aapl = Symbol::parse("US.AAPL").unwrap();
         let qqq = Symbol::parse("US.QQQ").unwrap();
         r.add_tracked_symbol(aapl.clone(), qqq.clone()).unwrap();
-        
+
         // Start runtime with yesterday's fallback
         r.start_session(yesterday);
         assert_eq!(r.session_id(), Some(yesterday));
-        
+
         use crate::normalizer::NormalizedPayload;
         // Intraday push event for today (at 9:30 AM EST)
         let ts_today = 1704205800000;
@@ -1959,23 +1962,31 @@ mod b08_tests {
             security: "US.AAPL".into(),
             sub_type: "basicquote".into(),
             timestamp_ms: ts_today,
-            payload: NormalizedPayload::QuoteData { last_price: Some("150.0".into()), volume: None, change_rate: None },
+            payload: NormalizedPayload::QuoteData {
+                last_price: Some("150.0".into()),
+                volume: None,
+                change_rate: None,
+            },
         };
-        
+
         // Need to simulate a rollover to trigger the aggregate_normalized_event
         // The first point primes the aggregator...
         r.process_normalized_event(&event);
-        
+
         // ...The second point for the NEXT minute forces the rollover
         let ts_today_next_min = ts_today + 60000;
         let event_next = NormalizedMarketEvent {
             security: "US.AAPL".into(),
             sub_type: "basicquote".into(),
             timestamp_ms: ts_today_next_min,
-            payload: NormalizedPayload::QuoteData { last_price: Some("151.0".into()), volume: None, change_rate: None },
+            payload: NormalizedPayload::QuoteData {
+                last_price: Some("151.0".into()),
+                volume: None,
+                change_rate: None,
+            },
         };
         r.process_normalized_event(&event_next);
-        
+
         // Assert that the session rolled over
         assert_eq!(r.session_id(), Some(today));
     }

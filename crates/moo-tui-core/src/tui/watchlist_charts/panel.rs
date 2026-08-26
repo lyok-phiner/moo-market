@@ -16,8 +16,7 @@ use crate::tui::app::App;
 use crate::tui::model::MainPanelFocus;
 use crate::tui::presentation::list_row::{pad_field, MarketListRow, WatchlistColumns};
 use crate::tui::presentation::timeline::{
-    rs_header_visible, rs_intraday_render_model, TimelineRenderModel,
-    ViewportSize, RS_HEADER_ROWS,
+    rs_header_visible, rs_intraday_render_model, TimelineRenderModel, ViewportSize, RS_HEADER_ROWS,
 };
 use crate::tui::price_flash::PriceFlashDirection;
 use crate::tui::theme::{BorderRole, TextRole, TuiTheme};
@@ -249,7 +248,14 @@ fn render_symbol_chart_slot(
                 (row.last.clone(), row.change_rate.clone(), flash)
             })
         });
-    let block = chart_slot_block(theme, slot, security.as_ref(), active, quote.as_ref(), Some(app));
+    let block = chart_slot_block(
+        theme,
+        slot,
+        security.as_ref(),
+        active,
+        quote.as_ref(),
+        Some(app),
+    );
     let inner = block.inner(slot_outer);
     frame.render_widget(block, slot_outer);
     if inner.width < 3 || inner.height < 1 {
@@ -295,14 +301,14 @@ pub(crate) fn slot_title_text(
     let sym = security
         .map(|s| format_symbol(s))
         .unwrap_or_else(|| "\u{2014}".to_string());
-    
+
     // Phase-004: Remove the brackets [] around the active marker
     let label = if active {
         format!("* {}", sym)
     } else {
         format!("  {}", sym)
     };
-    
+
     let style = if active {
         theme.selection_style(crate::tui::theme::SelectionRole::AccentRow)
     } else {
@@ -337,9 +343,9 @@ pub(crate) fn slot_title_text(
         spans.push(Span::styled(price.clone(), price_style));
         spans.push(Span::raw(" "));
         spans.push(Span::styled(change.clone(), change_style));
-        
+
         if let Some(app) = app_ref {
-            // Already handled in the title line via rs_adapter. 
+            // Already handled in the title line via rs_adapter.
             // We just let the title render inside the slot border header.
             // Oh, but the chart frame title also added something in Phase-004.
             // Phase-004 logic was putting the benchmark inside the outer slot brackets.
@@ -355,23 +361,35 @@ pub(crate) fn slot_title_text(
             // That's exactly why the screenshot shows `[IGV RS -0.43%]` and stops!
 
             if let Some(sec_ref) = security {
-                if let Ok(sym) = moo_domain::Symbol::parse_qualified(&format!("{}.{}", match sec_ref.market { moo::Market::Us => "US", moo::Market::Hk => "HK", _ => "" }, sec_ref.code)) {
+                if let Ok(sym) = moo_domain::Symbol::parse_qualified(&format!(
+                    "{}.{}",
+                    match sec_ref.market {
+                        moo::Market::Us => "US",
+                        moo::Market::Hk => "HK",
+                        _ => "",
+                    },
+                    sec_ref.code
+                )) {
                     if let Some(rs_model) = app.rs_runtime.snapshot(&sym) {
                         let bench_sym = rs_model.benchmark;
                         if let Some(_) = moo::api::helpers::us_security_from_symbol(&bench_sym) {
                             let mut bench_change = None;
                             let mut rs_value = None;
-                            
-                            // P013 Fix: In Phase-010 we discovered `us_security_from_symbol` creates mismatched Security definitions 
+
+                            // P013 Fix: In Phase-010 we discovered `us_security_from_symbol` creates mismatched Security definitions
                             // compared to `r.security`. So we should match `code` string directly.
-                            let bench_code = bench_sym.as_str().rsplit('.').next().unwrap_or(bench_sym.as_str());
-                            
+                            let bench_code = bench_sym
+                                .as_str()
+                                .rsplit('.')
+                                .next()
+                                .unwrap_or(bench_sym.as_str());
+
                             let core_sec = moo::Security {
                                 market: moo::Market::Us, // Assuming benchmark is US.
                                 code: bench_code.to_string(),
                                 security_type: moo::SecurityType::Unknown,
                             };
-                            
+
                             // 1. ETF Market State (Existing Correct Change% Pattern)
                             if let Some(etf_quote) = app.etf_market.quotes.get(&core_sec) {
                                 bench_change = etf_quote.change_rate.clone().map(|raw| {
@@ -391,7 +409,7 @@ pub(crate) fn slot_title_text(
                                     }
                                 }
                             }
-                            
+
                             // 3. visible rows
                             if bench_change.is_none() {
                                 for r in app.visible_rows() {
@@ -401,27 +419,35 @@ pub(crate) fn slot_title_text(
                                     }
                                 }
                             }
-                            
+
                             // 4. loaded model
                             if bench_change.is_none() {
                                 if let Some(model) = app.current_model() {
-                                    if let Some(r) = model.rows.iter().find(|x| x.security.code == bench_code) {
+                                    if let Some(r) =
+                                        model.rows.iter().find(|x| x.security.code == bench_code)
+                                    {
                                         bench_change = Some(r.change_rate.clone());
                                     }
                                 }
                             }
-                            
+
                             // 5. model details
                             if bench_change.is_none() {
                                 if let Some(model) = app.current_model() {
-                                    if let Some(detail) = model.details.iter().find(|x| x.security.code == bench_code) {
+                                    if let Some(detail) =
+                                        model.details.iter().find(|x| x.security.code == bench_code)
+                                    {
                                         bench_change = Some(detail.change_rate.clone());
                                     }
                                 }
                             }
 
                             // Extract the RS canonical value
-                            if let Some(rs_sym_ref) = moo_domain::Symbol::parse_qualified(moo::api::helpers::format_symbol(sec_ref).as_str()).ok() {
+                            if let Some(rs_sym_ref) = moo_domain::Symbol::parse_qualified(
+                                moo::api::helpers::format_symbol(sec_ref).as_str(),
+                            )
+                            .ok()
+                            {
                                 if let Some(panel_model) = crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(app, &rs_sym_ref) {
                                     if let Some(rs_data) = crate::tui::presentation::timeline::rs_chart_title_data(&panel_model.series) {
                                         rs_value = Some(rs_data.latest_value);
@@ -430,25 +456,32 @@ pub(crate) fn slot_title_text(
                             }
                             let neutral = theme.text_style(crate::tui::theme::TextRole::Secondary);
                             let primary = theme.text_style(crate::tui::theme::TextRole::Primary);
-                            
+
                             spans.push(Span::styled(" [", neutral));
                             spans.push(Span::styled(bench_code.to_string(), primary));
-                            
+
                             if let Some(bc) = bench_change {
                                 spans.push(Span::raw(" "));
-                                let bc_style = crate::tui::presentation::market_text::change_style(theme, &bc);
+                                let bc_style =
+                                    crate::tui::presentation::market_text::change_style(theme, &bc);
                                 spans.push(Span::styled(bc, bc_style));
                                 spans.push(Span::styled(" | RS ", neutral));
-                                let formatted_rv = crate::tui::presentation::timeline::format_rs_value(rs_value.unwrap_or(0.0));
+                                let formatted_rv =
+                                    crate::tui::presentation::timeline::format_rs_value(
+                                        rs_value.unwrap_or(0.0),
+                                    );
                                 let rv_style = theme.change_style(rs_value);
                                 spans.push(Span::styled(formatted_rv, rv_style));
                             } else {
                                 spans.push(Span::styled(" [N/A] | RS ", neutral));
-                                let formatted_rv = crate::tui::presentation::timeline::format_rs_value(rs_value.unwrap_or(0.0));
+                                let formatted_rv =
+                                    crate::tui::presentation::timeline::format_rs_value(
+                                        rs_value.unwrap_or(0.0),
+                                    );
                                 let rv_style = theme.change_style(rs_value);
                                 spans.push(Span::styled(formatted_rv, rv_style));
                             }
-                            
+
                             spans.push(Span::styled("]", neutral));
                         }
                     }

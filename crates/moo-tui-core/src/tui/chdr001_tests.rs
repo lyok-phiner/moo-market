@@ -31,7 +31,10 @@ fn buffer_text(terminal: &Terminal<TestBackend>) -> String {
 fn chart_app() -> App {
     let mut app = App::new(TuiIpcClient::new("/tmp/chdr-test.sock"));
     // We also need QQQ and IGV to exist in the rows so we can get their change rates
-    app.apply_load_result(Ok(load_result(&["AAA", "BBB", "QQQ", "IGV"], None, true)), None);
+    app.apply_load_result(
+        Ok(load_result(&["AAA", "BBB", "QQQ", "IGV"], None, true)),
+        None,
+    );
     // Chart bindings: A=AAA (selected first), B=BBB.
     app.chart_view
         .set_security_for(crate::tui::chart_view::ChartSlot::A, sec("AAA"));
@@ -39,30 +42,44 @@ fn chart_app() -> App {
         .set_security_for(crate::tui::chart_view::ChartSlot::B, sec("BBB"));
 
     // Give AAA and BBB dummy benchmark bindings so RS snapshot returns something
-    app.rs_runtime.add_tracked_symbol(moo_domain::Symbol::parse_qualified("US.AAA").unwrap(), moo_domain::Symbol::parse_qualified("US.QQQ").unwrap()).unwrap();
-    app.rs_runtime.add_tracked_symbol(moo_domain::Symbol::parse_qualified("US.BBB").unwrap(), moo_domain::Symbol::parse_qualified("US.IGV").unwrap()).unwrap();
-    
+    app.rs_runtime
+        .add_tracked_symbol(
+            moo_domain::Symbol::parse_qualified("US.AAA").unwrap(),
+            moo_domain::Symbol::parse_qualified("US.QQQ").unwrap(),
+        )
+        .unwrap();
+    app.rs_runtime
+        .add_tracked_symbol(
+            moo_domain::Symbol::parse_qualified("US.BBB").unwrap(),
+            moo_domain::Symbol::parse_qualified("US.IGV").unwrap(),
+        )
+        .unwrap();
+
     // Actually install an RS batch so the generation and snapshot logic succeeds
     if !app.rs_runtime.is_session_active() {
-        app.rs_start_session(moo_domain::SessionId::new(moo_domain::MarketDate::new(2026, 8, 17)));
+        app.rs_start_session(moo_domain::SessionId::new(moo_domain::MarketDate::new(
+            2026, 8, 17,
+        )));
     }
     let results = vec![
         moo::app::runtime::rs_hydration_batch::SymbolRsSeries {
             symbol: moo_domain::Symbol::parse_qualified("US.AAA").unwrap(),
             canonical_provenance: moo_domain::RsCanonicalProvenance::legacy_private(""),
             benchmark: moo_domain::Symbol::parse_qualified("US.QQQ").unwrap(),
-            samples: vec![
-                (moo_domain::MinuteIndex::try_new(0).unwrap(), moo_domain::RS1mSample {
+            samples: vec![(
+                moo_domain::MinuteIndex::try_new(0).unwrap(),
+                moo_domain::RS1mSample {
                     symbol: moo_domain::Symbol::parse_qualified("US.AAA").unwrap(),
                     benchmark: moo_domain::Symbol::parse_qualified("US.QQQ").unwrap(),
-                    minute_ts: moo_domain::SessionId::new(moo_domain::MarketDate::new(2026, 8, 17)).timestamp_for_index(moo_domain::MinuteIndex::try_new(0).unwrap()),
+                    minute_ts: moo_domain::SessionId::new(moo_domain::MarketDate::new(2026, 8, 17))
+                        .timestamp_for_index(moo_domain::MinuteIndex::try_new(0).unwrap()),
                     value: moo_domain::Rs1mValue::try_new(-0.03).ok(), // -3.00%
                     symbol_return: None,
                     benchmark_return: None,
                     status: moo_domain::RS1mSampleStatus::Valid,
                     quality: moo_domain::RS1mSampleQuality::default(),
-                })
-            ],
+                },
+            )],
             tracked_bars: vec![],
             benchmark_bars: vec![],
         },
@@ -70,18 +87,20 @@ fn chart_app() -> App {
             symbol: moo_domain::Symbol::parse_qualified("US.BBB").unwrap(),
             canonical_provenance: moo_domain::RsCanonicalProvenance::legacy_private(""),
             benchmark: moo_domain::Symbol::parse_qualified("US.IGV").unwrap(),
-            samples: vec![
-                (moo_domain::MinuteIndex::try_new(0).unwrap(), moo_domain::RS1mSample {
+            samples: vec![(
+                moo_domain::MinuteIndex::try_new(0).unwrap(),
+                moo_domain::RS1mSample {
                     symbol: moo_domain::Symbol::parse_qualified("US.BBB").unwrap(),
                     benchmark: moo_domain::Symbol::parse_qualified("US.IGV").unwrap(),
-                    minute_ts: moo_domain::SessionId::new(moo_domain::MarketDate::new(2026, 8, 17)).timestamp_for_index(moo_domain::MinuteIndex::try_new(0).unwrap()),
+                    minute_ts: moo_domain::SessionId::new(moo_domain::MarketDate::new(2026, 8, 17))
+                        .timestamp_for_index(moo_domain::MinuteIndex::try_new(0).unwrap()),
                     value: moo_domain::Rs1mValue::try_new(0.02).ok(), // +2.00%
                     symbol_return: None,
                     benchmark_return: None,
                     status: moo_domain::RS1mSampleStatus::Valid,
                     quality: moo_domain::RS1mSampleQuality::default(),
-                })
-            ],
+                },
+            )],
             tracked_bars: vec![],
             benchmark_bars: vec![],
         },
@@ -269,14 +288,23 @@ fn chdr_slot_titles_show_own_price_and_change_without_cross_contamination() {
     assert!(a_seg.contains("111.11"), "slot A price appended");
     assert!(a_seg.contains("+1.11%"), "slot A change% appended");
     assert!(a_seg.contains("QQQ"), "slot A benchmark symbol present");
-    assert!(a_seg.contains("-3.00%"), "slot A benchmark change% appended");
+    assert!(
+        a_seg.contains("-3.00%"),
+        "slot A benchmark change% appended"
+    );
     assert!(a_seg.contains("RS -103.00%"), "slot A RS value present");
-    
+
     assert!(b_seg.contains("US.BBB"), "slot B symbol present");
     assert!(b_seg.contains("222.22"), "slot B price appended");
     assert!(b_seg.contains("-2.22%"), "slot B change% appended");
-    assert!(b_seg.contains("QQQ"), "slot B benchmark symbol fallback present"); // In this test, slot B also falls back to QQQ data because its bench is IGV but it matches bench_sec in mock
-    assert!(b_seg.contains("-3.00%"), "slot B benchmark change% fallback appended");
+    assert!(
+        b_seg.contains("QQQ"),
+        "slot B benchmark symbol fallback present"
+    ); // In this test, slot B also falls back to QQQ data because its bench is IGV but it matches bench_sec in mock
+    assert!(
+        b_seg.contains("-3.00%"),
+        "slot B benchmark change% fallback appended"
+    );
     assert!(b_seg.contains("RS -98.00%"), "slot B RS value present");
 
     // No cross-contamination between slots.
@@ -331,7 +359,10 @@ fn chdr_unavailable_quote_uses_placeholders() {
         }
     }
     let text = draw(&app, 120, 30);
-    let a_line = text.lines().find(|l| (l.contains("* US.") || l.contains("  US.")) && l.contains("US.AAA")).unwrap();
+    let a_line = text
+        .lines()
+        .find(|l| (l.contains("* US.") || l.contains("  US.")) && l.contains("US.AAA"))
+        .unwrap();
     assert!(
         a_line.contains("--"),
         "unavailable quote must render placeholders, line: {a_line:?}"
@@ -352,7 +383,10 @@ fn chdr_symbol_switch_drops_old_quote_immediately() {
     // slot title (it still exists only in the watchlist row, also 111.11 —
     // restrict the assertion to the chart title line).
     let lines: Vec<&str> = text.lines().collect();
-    let a_line = lines.iter().find(|l| (l.contains("* US.") || l.contains("  US.")) && l.contains("US.BBB")).unwrap();
+    let a_line = lines
+        .iter()
+        .find(|l| (l.contains("* US.") || l.contains("  US.")) && l.contains("US.BBB"))
+        .unwrap();
     assert!(a_line.contains("US.BBB"), "A rebound to BBB");
     assert!(a_line.contains("222.22"), "A shows BBB price, not AAA");
     assert!(!a_line.contains("US.AAA"), "no stale AAA symbol in A title");

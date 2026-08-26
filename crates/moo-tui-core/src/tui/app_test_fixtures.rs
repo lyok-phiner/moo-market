@@ -100,7 +100,16 @@ pub(super) fn sample_watchlist(
                 quote_display: Some(MarketDataQuoteDisplay {
                     last: Some("100.000000".to_string()),
                     change: Some("1.000000".to_string()),
-                    change_rate: Some(if *code == "QQQ" { "-0.03" } else if *code == "IGV" { "0.02" } else { "0.0111" }.to_string()),
+                    change_rate: Some(
+                        if *code == "QQQ" {
+                            "-0.03"
+                        } else if *code == "IGV" {
+                            "0.02"
+                        } else {
+                            "0.0111"
+                        }
+                        .to_string(),
+                    ),
                 }),
                 quote_source: None,
                 quote_time: None,
