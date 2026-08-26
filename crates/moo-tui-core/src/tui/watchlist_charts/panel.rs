@@ -381,7 +381,7 @@ pub(crate) fn slot_title_text(
                             if bench_change.is_none() {
                                 if let Some(core_quote) = app.core_quote(&core_sec) {
                                     if let Some(pct) = &core_quote.change_percent {
-                                        bench_change = Some(pct.clone());
+                                        bench_change = Some(crate::tui::model::format_percent(pct));
                                     }
                                 }
                             }
