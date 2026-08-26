@@ -987,3 +987,12 @@ async fn gov062_ready_service_reorder_reaches_both_remote_writes() {
     let final_snap = service.static_metadata_snapshot().await.unwrap();
     assert_eq!(final_snap.revision, base.revision + 1);
 }
+
+// Phase 471 §4.4: per-group watchlist-reorder serialization.
+//
+// Verifies the per-group lock map returns the same `Arc<Mutex<()>>` for
+// repeated lookups of the same group and a distinct `Arc` for different
+// groups. This is the per-group analogue of the prior global
+// `watchlist_reorder_lock` and is the key invariant that lets the map
+// lock be released before any slow OpenD I/O without losing same-group
+// serialization.

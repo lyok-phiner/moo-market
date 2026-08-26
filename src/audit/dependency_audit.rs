@@ -121,10 +121,6 @@ mod no_reverse_dependencies {
         );
     }
     #[test]
-    fn rs_pipeline() {
-        check_no_app(include_str!("../rs_pipeline/incremental.rs"), "rs_pipeline");
-    }
-    #[test]
     fn rs_store() {
         check_no_app(include_str!("../rs_store/core.rs"), "rs_store");
     }
@@ -187,12 +183,12 @@ mod dag_check {
     }
 
     #[test]
-    fn rs_pipeline_imports_session_cache_query() {
-        let prod = include_str!("../rs_pipeline/incremental.rs")
-            .split("#[cfg(test)]")
-            .next()
-            .unwrap_or("");
-        assert!(prod.contains("crate::session_cache_query"));
+    fn rs_pipeline_module_exists() {
+        // Phase 471 §4.13: the standalone `IncrementalRSUpdatePipeline`
+        // was removed. The `rs_pipeline` module is retained for any
+        // future RS1m pipeline helpers; this test simply asserts the
+        // module is present.
+        let _ = include_str!("../rs_pipeline/mod.rs");
     }
 
     #[test]

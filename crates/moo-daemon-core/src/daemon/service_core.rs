@@ -67,7 +67,12 @@ pub struct DaemonService {
     pub(super) kline_unsub_delay: Duration,
     pub(super) us_industry_monitor: UsIndustryMonitor,
     pub(super) opend_status: Arc<Mutex<OpenDConnectionStatus>>,
-    pub(super) watchlist_reorder_lock: Mutex<()>,
+    /// Per-group watchlist-reorder serialization locks (Phase 471 §4.4).
+    /// Reorders on the same group serialize through the `Arc<Mutex<()>>`
+    /// stored in this map; reorders on different groups proceed in
+    /// parallel. The map is briefly held to look up the per-group lock and
+    /// is never held across slow OpenD I/O.
+    pub(super) watchlist_reorder_locks: Mutex<std::collections::HashMap<String, Arc<Mutex<()>>>>,
     pub(super) watchlist_membership:
         Mutex<crate::daemon::watchlist_version::WatchlistMembershipPublication>,
     /// Per-group rate-limit state with retry eligibility timing.
@@ -403,7 +408,7 @@ impl DaemonService {
             timeline_unsub_delay,
             us_industry_monitor: UsIndustryMonitor::new(),
             opend_status: Arc::new(Mutex::new(OpenDConnectionStatus::default())),
-            watchlist_reorder_lock: Mutex::new(()),
+            watchlist_reorder_locks: Mutex::new(std::collections::HashMap::new()),
             watchlist_membership: Mutex::new(
                 crate::daemon::watchlist_version::WatchlistMembershipPublication::new_process(),
             ),

@@ -11,6 +11,7 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{tcp::OwnedReadHalf, tcp::OwnedWriteHalf, TcpStream},
     sync::{broadcast, oneshot, Mutex},
+    task::JoinHandle,
     time,
 };
 
@@ -30,6 +31,10 @@ pub struct OpendTransport {
     request_timeout: std::time::Duration,
     next_serial_no: Mutex<u32>,
     closed: Arc<AtomicBool>,
+    /// Explicit task ownership for the read loop. Phase 471 §4.2 requires
+    /// the receiver loop to be abortable by the transport owner so a close
+    /// does not depend on socket-drop side effects alone.
+    read_task: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl OpendTransport {
@@ -48,7 +53,7 @@ impl OpendTransport {
         let pending = Arc::new(Mutex::new(HashMap::new()));
         let (push_tx, _) = broadcast::channel(1024);
         let closed = Arc::new(AtomicBool::new(false));
-        spawn_read_loop(
+        let read_task = spawn_read_loop(
             reader,
             Arc::clone(&pending),
             push_tx.clone(),
@@ -62,6 +67,7 @@ impl OpendTransport {
             request_timeout: config.request_timeout(),
             next_serial_no: Mutex::new(1),
             closed,
+            read_task: Mutex::new(Some(read_task)),
         })
     }
 
@@ -78,6 +84,23 @@ impl OpendTransport {
 
     pub fn is_closed(&self) -> bool {
         self.closed.load(Ordering::Acquire)
+    }
+
+    /// Idempotent close. Marks the transport closed, aborts the read task
+    /// (if still running), and returns. The pending request map is drained by
+    /// the read task itself before it exits; if the task has already exited
+    /// (e.g. socket EOF), this is a no-op.
+    pub async fn close(&self) {
+        if self.closed.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let handle = self.read_task.lock().await.take();
+        if let Some(handle) = handle {
+            handle.abort();
+            // Await the task so the close is fully synchronous; the read task
+            // is bounded by the abort.
+            let _ = handle.await;
+        }
     }
 
     pub async fn request(
@@ -124,7 +147,7 @@ fn spawn_read_loop(
     pending: PendingMap,
     push_tx: broadcast::Sender<OpendPacket>,
     closed: Arc<AtomicBool>,
-) {
+) -> JoinHandle<()> {
     tokio::spawn(async move {
         let mut read_buf = BytesMut::with_capacity(16 * 1024);
         loop {
@@ -157,5 +180,5 @@ fn spawn_read_loop(
         closed.store(true, Ordering::Release);
         let mut pending = pending.lock().await;
         pending.clear();
-    });
+    })
 }

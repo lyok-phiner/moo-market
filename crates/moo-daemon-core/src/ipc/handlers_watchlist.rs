@@ -248,6 +248,16 @@ pub(super) async fn handle_modify_watchlist(
     request_id: Option<u64>,
     request: moo::ModifyWatchlistRequest,
 ) -> Result<(), MooError> {
+    // Capture the authoritative publication state BEFORE the OpenD write so the
+    // returned fence can express `base_*` accurately. The legacy request shape
+    // does not carry a client-supplied `mutation_id` or `base_*`; we therefore
+    // use the current publication version as the base.
+    let base_publication = watchlist_capability
+        .watchlist_membership_publication()
+        .await;
+    let base_membership_generation = base_publication.version;
+    let daemon_epoch = base_publication.daemon_epoch;
+
     match watchlist_capability
         .modify_watchlist_foundation(request)
         .await
@@ -260,6 +270,14 @@ pub(super) async fn handle_modify_watchlist(
                 .into_iter()
                 .map(|item| item.security)
                 .collect();
+            let confirmed_connection_generation =
+                watchlist_capability.opend_connection_generation().await;
+
+            // The legacy path does not call `commit_configured_watchlist_membership`,
+            // so the in-memory publication is not bumped. `confirmed_membership_generation`
+            // therefore equals `base_membership_generation`; this faithfully reports
+            // the legacy path's semantics (no publication commit, only a confirmed
+            // OpenD-confirmed order) rather than fabricating a counter.
             outbound
                 .send(IpcMessage::Response(IpcResponse::WatchlistModified {
                     request_id,
@@ -268,14 +286,12 @@ pub(super) async fn handle_modify_watchlist(
                     symbols: result.symbols,
                     confirmed_order,
                     fence: moo::WatchlistMutationFence {
-                        daemon_epoch: 1,
+                        daemon_epoch,
                         mutation_id: request_id.unwrap_or_default(),
-                        base_membership_generation: 0,
-                        confirmed_membership_generation: 1,
-                        base_connection_generation: 0,
-                        confirmed_connection_generation: watchlist_capability
-                            .opend_connection_generation()
-                            .await,
+                        base_membership_generation,
+                        confirmed_membership_generation: base_membership_generation,
+                        base_connection_generation: confirmed_connection_generation,
+                        confirmed_connection_generation,
                     },
                 }))
                 .await

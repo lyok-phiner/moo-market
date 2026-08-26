@@ -1,6 +1,9 @@
 use std::{
     collections::HashSet,
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc,
+    },
     time::Instant,
 };
 
@@ -107,7 +110,20 @@ impl DaemonService {
         security: Security,
         direction: WatchlistMoveDirection,
     ) -> Result<WatchlistReorderResult, MooError> {
-        let _transaction = self.watchlist_reorder_lock.lock().await;
+        // Phase 471 §4.4: per-group serialization. Briefly hold the
+        // `watchlist_reorder_locks` map to look up (or create) the
+        // per-group lock; release the map before any slow OpenD I/O. The
+        // per-group lock is then held for the rest of the transaction to
+        // serialize concurrent reorders on the same group, matching the
+        // prior global-lock semantics. Reorders on different groups do
+        // not block each other.
+        let group_lock = {
+            let mut map = self.watchlist_reorder_locks.lock().await;
+            map.entry(group_name.to_string())
+                .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(())))
+                .clone()
+        };
+        let _transaction = group_lock.lock().await;
         let transaction_id = NEXT_TRANSACTION_ID.fetch_add(1, Ordering::Relaxed);
         let started = Instant::now();
         let start_generation = self.client.connection_generation().await;

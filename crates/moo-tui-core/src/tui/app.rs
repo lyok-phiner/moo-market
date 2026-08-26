@@ -127,7 +127,6 @@ pub struct App {
     app_id: u64,
     detail_scroll: DetailScroll,
     detail_visible_body_rows: std::cell::Cell<usize>,
-    industry_constituent_visible_rows: std::cell::Cell<usize>,
     watchlist_context: WatchlistContext,
     visible_watchlist_focus: crate::tui::model::VisibleWatchlistFocus,
     visible_group_index: usize,
@@ -574,9 +573,6 @@ impl App {
     }
     pub fn set_detail_visible_body_rows(&self, rows: usize) {
         self.detail_visible_body_rows.set(rows);
-    }
-    pub fn set_industry_constituent_visible_rows(&self, rows: usize) {
-        self.industry_constituent_visible_rows.set(rows);
     }
     pub fn socket_path(&self) -> &str {
         self.client.socket_path()
