@@ -31,8 +31,8 @@ pub(crate) const RS_SESSION_MINUTES: u16 = 390;
 pub(crate) const RS_MIN3_SESSION_SLOTS: u16 = 130;
 
 /// Header rows reserved above the RS pixel chart for the single-line title
-/// legend (kept outside the shared pixel renderer).
-pub(crate) const RS_HEADER_ROWS: u16 = 1;
+/// legend (kept outside the shared pixel renderer). Now 0 since it is merged to border.
+pub(crate) const RS_HEADER_ROWS: u16 = 0;
 
 /// P233 — single-line RS chart title: `<BENCHMARK> <SIGNED_PERCENT>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -130,115 +130,7 @@ pub(crate) fn rs_chart_header(
     Some(RsChartHeader { title })
 }
 
-/// RSTTL-001 — styled single-line RS title built as separate spans so only
-/// the value carries market-direction semantics:
-///
-/// ```text
-/// [RS neutral] [current value directional] [vs neutral] [benchmark neutral]
-/// ```
-///
-/// Direction semantics reuse the project's canonical RS baseline: the plotted
-/// value is the zero-centered projection (`cumulative_index - 1.0`) whose
-/// always-drawn reference line is 0.0 = benchmark parity, i.e. the "ratio
-/// above/below 1.0" state. Styling goes through `TuiTheme::change_style`, the
-/// same helper CHDR-002 uses for Price/Change% (>0 positive, <0 negative,
-/// ==0 secondary-neutral). The tracked slot symbol is intentionally NOT
-/// repeated here (the outer slot block title already shows it).
-pub(crate) fn rs_chart_title_line(
-    theme: &crate::tui::theme::TuiTheme,
-    series: &RSIntradaySeries,
-    app_ref: Option<&crate::tui::app::App>,
-) -> Option<ratatui::text::Line<'static>> {
-    use crate::tui::theme::TextRole;
-    use ratatui::text::{Line, Span};
-
-    let data = rs_chart_title_data(series)?;
-    let neutral = theme.text_style(TextRole::Secondary);
-    let primary = theme.text_style(TextRole::Primary);
-
-    let mut spans = vec![];
-
-    // Phase-008: Audit and inject true benchmark change percent into the RS text header line
-    // Find the true bench change using the system's current canonical view (only reusing existing parsed quote values).
-    let mut bench_change = None;
-    if let Some(app) = app_ref {
-        let bench_code = data.benchmark_code.as_str();
-
-        let core_sec = moo::Security {
-            market: moo::Market::Us, // Assuming benchmark is US.
-            code: data.benchmark_code.clone(),
-            security_type: moo::SecurityType::Unknown,
-        };
-
-        // Priority 1: ETF Market state
-        if let Some(etf_quote) = app.etf_market.quotes.get(&core_sec) {
-            bench_change = etf_quote.change_rate.clone().map(|raw| {
-                if raw.contains('%') {
-                    raw
-                } else {
-                    crate::tui::model::format_percent(&raw)
-                }
-            });
-        }
-
-        // Priority 2: core quotes
-        if bench_change.is_none() {
-            if let Some(core_quote) = app.core_quote(&core_sec) {
-                if let Some(pct) = &core_quote.change_percent {
-                    bench_change = Some(crate::tui::model::format_percent(pct));
-                }
-            }
-        }
-
-        // Priority 3: visible rows
-        if bench_change.is_none() {
-            for r in app.visible_rows() {
-                if r.security.code == bench_code {
-                    bench_change = Some(r.change_rate.clone());
-                    break;
-                }
-            }
-        }
-
-        // Priority 4: loaded model
-        if bench_change.is_none() {
-            if let Some(model) = app.current_model() {
-                if let Some(r) = model.rows.iter().find(|x| x.security.code == bench_code) {
-                    bench_change = Some(r.change_rate.clone());
-                }
-            }
-        }
-
-        // Priority 5: model details
-        if bench_change.is_none() {
-            if let Some(model) = app.current_model() {
-                if let Some(detail) = model.details.iter().find(|x| x.security.code == bench_code) {
-                    bench_change = Some(detail.change_rate.clone());
-                }
-            }
-        }
-    }
-
-    spans.push(Span::styled(data.benchmark_code.clone(), primary));
-    
-    if let Some(bc) = bench_change {
-        spans.push(Span::raw(" "));
-        let bc_style = crate::tui::presentation::market_text::change_style(theme, &bc);
-        spans.push(Span::styled(bc, bc_style));
-        spans.push(Span::styled(" | RS ", neutral));
-    } else {
-        if app_ref.is_some() {
-            spans.push(Span::styled(" [N/A] | RS ", neutral));
-        } else {
-            spans.push(Span::styled(" | RS ", neutral));
-        }
-    }
-
-    let val_style = theme.change_style(Some(data.latest_value));
-    spans.push(Span::styled(format_rs_value(data.latest_value), val_style));
-
-    Some(Line::from(spans))
-}
+// Removed `rs_chart_title_line` as requested.
 
 /// Whether the text header fits above the RS pixel chart (needs room for the
 /// header rows plus a usable pixel area).

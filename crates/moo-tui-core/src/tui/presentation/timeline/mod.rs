@@ -15,7 +15,7 @@ pub(crate) use render_model::{
 };
 pub(crate) use rs_adapter::{
     adaptive_rs_y_domain, aggregate_rs_to_min3, format_rs_value, rs_chart_header,
-    rs_chart_title_data, rs_chart_title_line, rs_header_visible, rs_intraday_render_model,
+    rs_chart_title_data, rs_header_visible, rs_intraday_render_model,
     rs_pixel_rows, RsChartHeader, RsChartTitleData, RS_HEADER_ROWS, RS_MIN3_SESSION_SLOTS,
     RS_SESSION_MINUTES,
 };

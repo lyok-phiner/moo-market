@@ -237,15 +237,10 @@ fn format_rs_value_signed_percent() {
 #[test]
 fn header_rows_thresholds() {
     assert!(!rs_header_visible(0));
-    assert!(!rs_header_visible(2));
-    assert!(rs_header_visible(3), "1 header row + 2 pixel rows minimum");
-    assert_eq!(rs_pixel_rows(3), 2);
-    assert_eq!(rs_pixel_rows(4), 3);
-    assert_eq!(
-        rs_pixel_rows(2),
-        2,
-        "below threshold: full height pixel area"
-    );
+    assert!(!rs_header_visible(1));
+    assert!(rs_header_visible(2), "0 header row + 2 pixel rows minimum");
+    assert_eq!(rs_pixel_rows(2), 2);
+    assert_eq!(rs_pixel_rows(3), 3);
 }
 
 /// TUI legend: the header title always names the benchmark.
@@ -305,8 +300,8 @@ fn p233_title_has_no_legacy_prefix() {
 }
 
 #[test]
-fn p233_header_rows_is_one() {
-    assert_eq!(RS_HEADER_ROWS, 1);
+fn p233_header_rows_is_zero() {
+    assert_eq!(RS_HEADER_ROWS, 0);
 }
 
 // ──────────────────────────────────────────────

@@ -16,7 +16,7 @@ use crate::tui::app::App;
 use crate::tui::model::MainPanelFocus;
 use crate::tui::presentation::list_row::{pad_field, MarketListRow, WatchlistColumns};
 use crate::tui::presentation::timeline::{
-    rs_chart_title_line, rs_header_visible, rs_intraday_render_model, TimelineRenderModel,
+    rs_header_visible, rs_intraday_render_model, TimelineRenderModel,
     ViewportSize, RS_HEADER_ROWS,
 };
 use crate::tui::price_flash::PriceFlashDirection;
@@ -340,7 +340,7 @@ pub(crate) fn slot_title_text(
         
         if let Some(app) = app_ref {
             // Already handled in the title line via rs_adapter. 
-            // We just let rs_chart_title_line do its job in the text header inside the slot.
+            // We just let the title render inside the slot border header.
             // Oh, but the chart frame title also added something in Phase-004.
             // Phase-004 logic was putting the benchmark inside the outer slot brackets.
             // Let's look at the instructions. The user is seeing `[IGV RS -0.43%]`
@@ -625,19 +625,9 @@ fn render_rs_chart(
     };
 
     // RSTTL-001 — draw the RS title line derived from the same canonical series.
-    if header_rows > 0 {
-        if let Some(title_line) = rs_chart_title_line(theme, &panel_model.series, Some(app)) {
-            frame.render_widget(
-                Paragraph::new(title_line),
-                Rect {
-                    x: rect.x,
-                    y: rect.y,
-                    width: rect.width,
-                    height: RS_HEADER_ROWS,
-                },
-            );
-        }
-    }
+    // Wait, the user asked to remove the inner chart text title line entirely since it is redundant.
+    // It's removed from rs_adapter, so we don't render it here anymore.
+    // (We also changed RS_HEADER_ROWS to 0 so header_rows will be 0)
 
     let model = rs_intraday_render_model(
         &panel_model.series,
@@ -649,7 +639,7 @@ fn render_rs_chart(
 
     // Insert into cache for next frame.
     let (completed_rev, live_rev) = generation.unwrap_or((0, 0));
-    let title_for_cache = rs_chart_title_line(theme, &panel_model.series, Some(app));
+    let title_for_cache = None; // No inner title line anymore
     app.rs_render_cache.borrow_mut().insert(
         security.clone(),
         completed_rev,
