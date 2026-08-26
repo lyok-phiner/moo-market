@@ -170,15 +170,37 @@ pub(crate) fn rs_chart_title_line(
         let mut bench_change = None;
         let bench_code = data.benchmark_code.as_str();
 
-        // Priority 1: visible rows
-        for r in app.visible_rows() {
-            if r.security.code == bench_code {
-                bench_change = Some(r.change_rate.clone());
-                break;
+        let core_sec = moo::Security {
+            market: moo::Market::Us, // Assuming benchmark is US.
+            code: data.benchmark_code.clone(),
+            security_type: moo::SecurityType::Unknown,
+        };
+
+        // Priority 1: ETF Market state
+        if let Some(etf_quote) = app.etf_market.quotes.get(&core_sec) {
+            bench_change = etf_quote.change_rate.clone();
+        }
+
+        // Priority 2: core quotes
+        if bench_change.is_none() {
+            if let Some(core_quote) = app.core_quote(&core_sec) {
+                if let Some(pct) = &core_quote.change_percent {
+                    bench_change = Some(pct.clone());
+                }
             }
         }
 
-        // Priority 2: loaded model
+        // Priority 3: visible rows
+        if bench_change.is_none() {
+            for r in app.visible_rows() {
+                if r.security.code == bench_code {
+                    bench_change = Some(r.change_rate.clone());
+                    break;
+                }
+            }
+        }
+
+        // Priority 4: loaded model
         if bench_change.is_none() {
             if let Some(model) = app.current_model() {
                 if let Some(r) = model.rows.iter().find(|x| x.security.code == bench_code) {
@@ -187,7 +209,7 @@ pub(crate) fn rs_chart_title_line(
             }
         }
 
-        // Priority 3: model details
+        // Priority 5: model details
         if bench_change.is_none() {
             if let Some(model) = app.current_model() {
                 if let Some(detail) = model.details.iter().find(|x| x.security.code == bench_code) {
