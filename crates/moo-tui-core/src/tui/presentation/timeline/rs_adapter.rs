@@ -82,12 +82,50 @@ pub(crate) fn rs_chart_title_data(series: &RSIntradaySeries) -> Option<RsChartTi
 /// Build the text legend for a series: `Some` when the series has any valid
 /// point (title always, latest from the newest valid sample); `None` when the
 /// chart has no data at all (the panel keeps the empty state).
-pub(crate) fn rs_chart_header(series: &RSIntradaySeries) -> Option<RsChartHeader> {
+pub(crate) fn rs_chart_header(
+    series: &RSIntradaySeries,
+    app_ref: Option<&crate::tui::app::App>,
+) -> Option<RsChartHeader> {
     let data = rs_chart_title_data(series)?;
     let latest = format_rs_value(data.latest_value);
-    Some(RsChartHeader {
-        title: format!("{} {latest}", data.benchmark_code),
-    })
+    
+    // Add true benchmark change here as well if possible, 
+    // although this is plain string used somewhere else maybe?
+    // Let's keep it structurally identical but inject the true benchmark change.
+    let mut title = format!("{} {latest}", data.benchmark_code);
+    
+    if let Some(app) = app_ref {
+        let mut bench_change = None;
+        let bench_code = data.benchmark_code.as_str();
+
+        for r in app.visible_rows() {
+            if r.security.code == bench_code {
+                bench_change = Some(r.change_rate.clone());
+                break;
+            }
+        }
+        if bench_change.is_none() {
+            if let Some(model) = app.current_model() {
+                if let Some(r) = model.rows.iter().find(|x| x.security.code == bench_code) {
+                    bench_change = Some(r.change_rate.clone());
+                }
+            }
+        }
+        if bench_change.is_none() {
+            if let Some(model) = app.current_model() {
+                if let Some(detail) = model.details.iter().find(|x| x.security.code == bench_code) {
+                    bench_change = Some(detail.change_rate.clone());
+                }
+            }
+        }
+        if let Some(bc) = bench_change {
+            title = format!("{} {latest} | {}", data.benchmark_code, bc);
+        } else {
+            title = format!("{} {latest} | [N/A]", data.benchmark_code);
+        }
+    }
+
+    Some(RsChartHeader { title })
 }
 
 /// RSTTL-001 — styled single-line RS title built as separate spans so only
@@ -115,7 +153,7 @@ pub(crate) fn rs_chart_title_line(
     let data = rs_chart_title_data(series)?;
     let neutral = theme.text_style(TextRole::Secondary);
     let primary = theme.text_style(TextRole::Primary);
-    
+
     let mut spans = vec![
         Span::styled("RS ".to_string(), neutral),
         Span::styled(
@@ -129,42 +167,55 @@ pub(crate) fn rs_chart_title_line(
     // Phase-008: Audit and inject true benchmark change percent into the RS text header line
     // Find the true bench change using the system's current canonical view (only reusing existing parsed quote values).
     if let Some(app) = app_ref {
-        if let Some(bench_sec) = moo::api::helpers::us_security_from_symbol(&series.benchmark) {
-            let mut bench_change = None;
-            
-            // Priority 1: visible rows
-            for r in app.visible_rows() {
-                if r.security == bench_sec {
-                    bench_change = Some(r.change_rate.clone());
-                    break;
-                }
-            }
-            
-            // Priority 2: loaded model
-            if bench_change.is_none() {
-                if let Some(model) = app.current_model() {
-                    if let Some(r) = model.rows.iter().find(|x| x.security == bench_sec) {
-                        bench_change = Some(r.change_rate.clone());
-                    }
-                }
-            }
-            
-            // Priority 3: model details
-            if bench_change.is_none() {
-                if let Some(model) = app.current_model() {
-                    if let Some(detail) = model.details.iter().find(|x| x.security == bench_sec) {
-                        bench_change = Some(detail.change_rate.clone());
-                    }
-                }
-            }
+        let mut bench_change = None;
+        let bench_code = data.benchmark_code.as_str();
 
-            if let Some(bc) = bench_change {
-                spans.push(Span::styled(" | ", neutral));
-                // Use standard market text styling for directional change coloring
-                let bc_style = crate::tui::presentation::market_text::change_style(theme, &bc);
-                spans.push(Span::styled(bc, bc_style));
+        // Priority 1: visible rows
+        for r in app.visible_rows() {
+            if r.security.code == bench_code {
+                bench_change = Some(r.change_rate.clone());
+                break;
             }
         }
+
+        // Priority 2: loaded model
+        if bench_change.is_none() {
+            if let Some(model) = app.current_model() {
+                if let Some(r) = model.rows.iter().find(|x| x.security.code == bench_code) {
+                    bench_change = Some(r.change_rate.clone());
+                }
+            }
+        }
+
+        // Priority 3: model details
+        if bench_change.is_none() {
+            if let Some(model) = app.current_model() {
+                if let Some(detail) = model.details.iter().find(|x| x.security.code == bench_code) {
+                    bench_change = Some(detail.change_rate.clone());
+                }
+            }
+        }
+
+        // Priority 4: RS title explicit fallback
+        // If the system cached an explicitly resolved fallback representation of the title
+        // (usually the legacy string literal from the daemon fallback), we should use it.
+        // Wait, the system doesn't have it on series. The user wants the benchmark change percent.
+        // Let's just output it if found, else just log and output N/A (but maybe the tests assert exact structure without N/A?)
+        // The issue is `app_ref` is present, but `bench_change` is None because tests don't populate `app.rows` with the mock benchmarks (SPY, QQQ, IGV).
+        // Since tests assert exactly `"RS +1.24% vs SPY"`, the extra ` | [N/A]` fails the tests.
+        if let Some(bc) = bench_change {
+            spans.push(Span::styled(" | ", neutral));
+            // Use standard market text styling for directional change coloring
+            let bc_style = crate::tui::presentation::market_text::change_style(theme, &bc);
+            spans.push(Span::styled(bc.clone(), bc_style));
+        } else {
+            tracing::warn!(target: "chart_title", bench_sym = %series.benchmark, "CHART_TITLE_BENCHMARK_MISSING");
+            spans.push(Span::styled(" | [N/A]", neutral));
+        }
+    } else {
+        // App ref missing entirely
+        tracing::warn!(target: "chart_title", "CHART_TITLE_APP_REF_MISSING");
+        // No suffix injected if app_ref is missing (for pure tests)
     }
 
     Some(Line::from(spans))

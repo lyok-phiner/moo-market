@@ -110,7 +110,7 @@ pub(crate) fn build_rs_intraday_panel_model(
     if let Some(live) = current_live {
         series.append_live_tail(live);
     }
-    let header = rs_chart_header(&series)?;
+    let header = rs_chart_header(&series, Some(app))?;
     let live_tail = current_live.and_then(|_| {
         series
             .points

@@ -204,7 +204,7 @@ fn header_single_line_title_formatting() {
         (0, SeriesPointKind::Valid, Some(0.0012)),
         (1, SeriesPointKind::Valid, Some(-0.0004)),
     ]);
-    let header = rs_chart_header(&s).unwrap();
+    let header = rs_chart_header(&s, None).unwrap();
     // P233: single-line title = benchmark + signed percent of latest valid.
     assert_eq!(header.title, "QQQ -0.04%");
 }
@@ -216,14 +216,14 @@ fn header_uses_latest_valid_minute() {
         (1, SeriesPointKind::Missing, None),
         (2, SeriesPointKind::Valid, Some(0.003)),
     ]);
-    let header = rs_chart_header(&s).unwrap();
+    let header = rs_chart_header(&s, None).unwrap();
     assert_eq!(header.title, "QQQ +0.30%");
 }
 
 #[test]
 fn header_none_without_valid_data() {
     let s = series(vec![(0, SeriesPointKind::Pending, None)]);
-    assert!(rs_chart_header(&s).is_none());
+    assert!(rs_chart_header(&s, None).is_none());
 }
 
 #[test]
@@ -252,7 +252,7 @@ fn header_rows_thresholds() {
 #[test]
 fn tui_header_contains_benchmark() {
     let s = series(vec![(0, SeriesPointKind::Valid, Some(0.0012))]);
-    let header = rs_chart_header(&s).unwrap();
+    let header = rs_chart_header(&s, None).unwrap();
     assert!(
         header.title.contains("QQQ"),
         "legend title must name the benchmark: {}",
@@ -267,14 +267,14 @@ fn tui_header_contains_benchmark() {
 #[test]
 fn p233_title_is_benchmark_plus_positive_percent() {
     let s = series(vec![(0, SeriesPointKind::Valid, Some(0.123))]);
-    let header = rs_chart_header(&s).unwrap();
+    let header = rs_chart_header(&s, None).unwrap();
     assert_eq!(header.title, "QQQ +12.30%");
 }
 
 #[test]
 fn p233_title_is_benchmark_plus_negative_percent() {
     let s = series(vec![(0, SeriesPointKind::Valid, Some(-0.048))]);
-    let header = rs_chart_header(&s).unwrap();
+    let header = rs_chart_header(&s, None).unwrap();
     assert_eq!(header.title, "QQQ -4.80%");
 }
 
@@ -283,14 +283,14 @@ fn p233_title_updates_with_benchmark_change() {
     // Build a series with IGV as benchmark to verify dynamic benchmark name.
     let mut s = series(vec![(0, SeriesPointKind::Valid, Some(0.05))]);
     s.benchmark = Symbol::parse_qualified("US.IGV").unwrap();
-    let header = rs_chart_header(&s).unwrap();
+    let header = rs_chart_header(&s, None).unwrap();
     assert_eq!(header.title, "IGV +5.00%");
 }
 
 #[test]
 fn p233_title_has_no_legacy_prefix() {
     let s = series(vec![(0, SeriesPointKind::Valid, Some(0.001))]);
-    let header = rs_chart_header(&s).unwrap();
+    let header = rs_chart_header(&s, None).unwrap();
     assert!(
         !header.title.contains("RS"),
         "no RS prefix: {}",
