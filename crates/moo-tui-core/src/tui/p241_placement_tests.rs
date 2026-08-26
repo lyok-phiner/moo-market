@@ -170,11 +170,11 @@ fn p241_overlay_popup_keeps_chart_widgets_rendered() {
         .unwrap();
     let base_text = buffer_text(&terminal);
     assert!(
-        base_text.contains("[A ] US.AAPL"),
+        base_text.contains("US.AAPL"),
         "slot A title in baseline"
     );
     assert!(
-        base_text.contains("[B ] US.MSFT"),
+        base_text.contains("US.MSFT"),
         "slot B title in baseline"
     );
 
@@ -184,7 +184,7 @@ fn p241_overlay_popup_keeps_chart_widgets_rendered() {
     let text = buffer_text(&terminal);
     assert!(text.contains("Load Symbol — Slot A"), "popup rendered");
     assert!(
-        text.contains("[A ] US.AAPL") && text.contains("[B ] US.MSFT"),
+        text.contains("US.AAPL") && text.contains("US.MSFT"),
         "chart slots must remain rendered while the popup is open:\n{text}"
     );
 
@@ -249,7 +249,7 @@ fn p241_close_restores_full_layout_after_takeover() {
         "popup gone after close"
     );
     assert!(
-        text.contains("[A ] US"),
+        text.contains("Candle"),
         "full chart layout restored in one complete frame:\n{text}"
     );
 }

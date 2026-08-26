@@ -293,7 +293,7 @@ pub(crate) fn slot_title_text(
 ) -> ratatui::text::Line<'static> {
     let theme = crate::tui::theme::active_theme();
     let sym = security
-        .map(format_symbol)
+        .map(|s| format_symbol(s))
         .unwrap_or_else(|| "\u{2014}".to_string());
     
     // Phase-004: Remove the brackets [] around the active marker
@@ -338,8 +338,22 @@ pub(crate) fn slot_title_text(
         spans.push(Span::raw(" "));
         spans.push(Span::styled(change.clone(), change_style));
         
-        // Phase-004: append benchmark symbol and change%
         if let Some(app) = app_ref {
+            // Already handled in the title line via rs_adapter. 
+            // We just let rs_chart_title_line do its job in the text header inside the slot.
+            // Oh, but the chart frame title also added something in Phase-004.
+            // Phase-004 logic was putting the benchmark inside the outer slot brackets.
+            // Let's look at the instructions. The user is seeing `[IGV RS -0.43%]`
+            // and no IGV -1.23%. This implies the brackets are coming from `slot_title_text`.
+            // Wait, yes, the code here pushes:
+            // `spans.push(Span::styled(" [", neutral));`
+            // `spans.push(Span::styled(bench_code.to_string(), ...))`
+            // `spans.push(Span::styled(" RS ", neutral));`
+            // then it pushes `rs_value`
+            // then it pushes `if let Some(bc) = bench_change { spans.push(Span::styled(" | ", neutral)); ... }`
+            // BUT what if `bench_change` is None? It doesn't push `| [N/A]`.
+            // That's exactly why the screenshot shows `[IGV RS -0.43%]` and stops!
+
             if let Some(sec_ref) = security {
                 if let Ok(sym) = moo_domain::Symbol::parse_qualified(&format!("{}.{}", match sec_ref.market { moo::Market::Us => "US", moo::Market::Hk => "HK", _ => "" }, sec_ref.code)) {
                     if let Some(rs_model) = app.rs_runtime.snapshot(&sym) {
@@ -348,17 +362,15 @@ pub(crate) fn slot_title_text(
                             let mut bench_change = None;
                             let mut rs_value = None;
                             
-                            // In a live system, the chart can be tracking ANY valid symbol as a benchmark.
-                            // The true, authoritative place for "what is the latest change rate of X" 
-                            // is the daemon's basic quote pipeline which TUI gets via market data view.
-                            // First try visible rows:
+                            // 1. visible rows
                             for r in app.visible_rows() {
                                 if r.security == bench_sec {
                                     bench_change = Some(r.change_rate.clone());
                                     break;
                                 }
                             }
-                            // Fallback to all watchlist rows in the loaded model
+                            
+                            // 2. loaded model
                             if bench_change.is_none() {
                                 if let Some(model) = app.current_model() {
                                     if let Some(r) = model.rows.iter().find(|x| x.security == bench_sec) {
@@ -367,7 +379,7 @@ pub(crate) fn slot_title_text(
                                 }
                             }
                             
-                            // Fallback to model details
+                            // 3. model details
                             if bench_change.is_none() {
                                 if let Some(model) = app.current_model() {
                                     if let Some(detail) = model.details.iter().find(|x| x.security == bench_sec) {
@@ -376,7 +388,7 @@ pub(crate) fn slot_title_text(
                                 }
                             }
 
-                            // Always extract the RS canonical value!
+                            // Extract the RS canonical value
                             if let Some(rs_sym_ref) = moo_domain::Symbol::parse_qualified(moo::api::helpers::format_symbol(sec_ref).as_str()).ok() {
                                 if let Some(panel_model) = crate::tui::watchlist_charts::rs_panel_model::build_rs_intraday_panel_model(app, &rs_sym_ref) {
                                     if let Some(rs_data) = crate::tui::presentation::timeline::rs_chart_title_data(&panel_model.series) {
@@ -386,14 +398,11 @@ pub(crate) fn slot_title_text(
                             }
                             
                             let bench_code = bench_sym.as_str().rsplit('.').next().unwrap_or(bench_sym.as_str());
-                            
-                            // Log the benchmark symbol and change% discovery for diagnostic
-                            tracing::info!(target: "chart_title", bench_sym = %bench_sym, bench_code = %bench_code, bench_change = ?bench_change, rs_value = ?rs_value, "CHART_TITLE_BENCHMARK");
-                            
                             let neutral = theme.text_style(crate::tui::theme::TextRole::Secondary);
+                            let primary = theme.text_style(crate::tui::theme::TextRole::Primary);
                             
                             spans.push(Span::styled(" [", neutral));
-                            spans.push(Span::styled(bench_code.to_string(), theme.text_style(crate::tui::theme::TextRole::Primary)));
+                            spans.push(Span::styled(bench_code.to_string(), primary));
                             
                             if let Some(rv) = rs_value {
                                 spans.push(Span::styled(" RS ", neutral));
@@ -402,12 +411,16 @@ pub(crate) fn slot_title_text(
                                 spans.push(Span::styled(formatted_rv, rv_style));
                             }
                             
+                            // Phase-012: Force true benchmark price change into the title.
+                            // If it's missing, forcefully append `| [N/A]`.
                             if let Some(bc) = bench_change {
                                 spans.push(Span::styled(" | ", neutral));
-                                spans.push(Span::styled(bench_code.to_string(), theme.text_style(crate::tui::theme::TextRole::Primary)));
+                                spans.push(Span::styled(bench_code.to_string(), primary));
                                 spans.push(Span::raw(" "));
                                 let bc_style = crate::tui::presentation::market_text::change_style(theme, &bc);
                                 spans.push(Span::styled(bc, bc_style));
+                            } else {
+                                spans.push(Span::styled(" | [N/A]", neutral));
                             }
                             
                             spans.push(Span::styled("]", neutral));

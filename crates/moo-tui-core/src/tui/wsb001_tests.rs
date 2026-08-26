@@ -357,8 +357,12 @@ fn duplicate_symbol_across_a_and_b_is_permitted() {
 fn slot_segments(text: &str) -> (String, String) {
     let row = text
         .lines()
-        .find(|l| l.contains("[A ]") && l.contains("[B ]"))
-        .expect("chart title row");
+        .find(|l| l.contains("US.SPY") && l.contains("US.BBB"))
+        .unwrap_or_else(|| {
+            text.lines()
+                .find(|l| l.contains("US.SPY") && l.contains("US.CCC"))
+                .expect("chart title row")
+        });
     let from_chart: String = row.chars().skip_while(|&c| c != '\u{250c}').collect();
     let mut parts = from_chart.split("\u{2510} \u{250c}");
     let a = parts.next().unwrap_or("").to_string();

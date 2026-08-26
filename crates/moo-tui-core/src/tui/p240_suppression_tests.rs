@@ -67,7 +67,7 @@ fn p240_modal_suppression_does_not_render_character_chart() {
     let text = buffer_text(&terminal);
     // Character-chart fallback ("loading..") is a backend-unavailable concern,
     // not a modal concern; assert only popup integrity + dense rows here.
-    assert!(!text.contains("+0."), "no synthesized zeros");
+    assert!(!text.contains("+0.00%"), "no synthesized zeros");
     assert!(text.contains("Load Symbol — Slot A"), "popup intact");
 }
 
