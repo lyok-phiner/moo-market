@@ -178,7 +178,13 @@ pub(crate) fn rs_chart_title_line(
 
         // Priority 1: ETF Market state
         if let Some(etf_quote) = app.etf_market.quotes.get(&core_sec) {
-            bench_change = etf_quote.change_rate.clone();
+            bench_change = etf_quote.change_rate.clone().map(|raw| {
+                if raw.contains('%') {
+                    raw
+                } else {
+                    crate::tui::model::format_percent(&raw)
+                }
+            });
         }
 
         // Priority 2: core quotes

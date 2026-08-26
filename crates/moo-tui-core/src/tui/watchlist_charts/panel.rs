@@ -374,7 +374,13 @@ pub(crate) fn slot_title_text(
                             
                             // 1. ETF Market State (Existing Correct Change% Pattern)
                             if let Some(etf_quote) = app.etf_market.quotes.get(&core_sec) {
-                                bench_change = etf_quote.change_rate.clone();
+                                bench_change = etf_quote.change_rate.clone().map(|raw| {
+                                    if raw.contains('%') {
+                                        raw
+                                    } else {
+                                        crate::tui::model::format_percent(&raw)
+                                    }
+                                });
                             }
 
                             // 2. Core Quotes (Existing Correct Change% Pattern)
