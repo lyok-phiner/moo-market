@@ -6,6 +6,22 @@
 /data/.*.tmp-*
 artifacts/
 
+# Historical phase/process reports are local working documents
+# (future reports must not be re-added; the two Phase-471/471a reports
+# tracked under reports/ remain intentionally committed — see 471a report).
+reports/*_Report.md
+
+# OS / editor noise (precaution for open-source sync)
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# Profiling artifacts local to machines
+flamegraph*.svg
+perf.data*
+
 scripts/__pycache__/
 # Local machine-specific daemon config (never committed; see config/moo.example.toml)
 config/moo.toml
