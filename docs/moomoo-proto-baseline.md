@@ -55,7 +55,7 @@ Protocol `3416` (`Qot_GetPeriodChangeRank`) compiles and was accepted at runtime
 ## OpenD compatibility
 
 ```text
-OpenD executable: /home/phiner/app/openD/OpenD
+OpenD executable: <local install path on the baseline capture machine>
 executable version output: 10.8.6818 (20260703111500)
 InitConnect server_version: 10.8
 InitConnect raw_proto_version: 1008

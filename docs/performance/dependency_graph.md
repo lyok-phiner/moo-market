@@ -1,7 +1,7 @@
 # Workspace Dependency Graph and Fanout Analysis (000S.12)
 
 Generated from `cargo metadata` on the canonical checkout. All measurements are
-from `/home/phiner/projects/moo/code` (primary worktree, canonical `target/`).
+from the primary worktree of this repository with the canonical `target/`.
 
 ## Workspace crate graph (internal edges)
 

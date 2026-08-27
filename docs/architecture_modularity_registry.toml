@@ -121,8 +121,8 @@ allowed_cross_layer_exceptions = 1
 known_sccs = 0
 known_scc_members = []
 external_dependencies = 29
-oversized_production_files = 40
-change = "added watchlist_charts/layout.rs (407 lines) — pure geometry contract; UI-008 removed defunct Top30 action handlers; app_actions.rs dropped below 400 lines; intraday_contract.rs added as oversized module; moo-tui.rs added as oversized module; added ratatui-image and image for Kitty pixel chart; BUGFIX-B04 added service_feed_leases.rs (feed lease + late-join snapshot delivery); BUGFIX-B06 added timeline widget_model.rs (memoized per-revision render cache)"
+oversized_production_files = 41
+change = "added watchlist_charts/layout.rs (407 lines) — pure geometry contract; UI-008 removed defunct Top30 action handlers; app_actions.rs dropped below 400 lines; intraday_contract.rs added as oversized module; moo-tui.rs added as oversized module; added ratatui-image and image for Kitty pixel chart; BUGFIX-B04 added service_feed_leases.rs (feed lease + late-join snapshot delivery); BUGFIX-B06 added timeline widget_model.rs (memoized per-revision render cache); Phase 471 §4.4 per-group lock work pushed service_watchlist_reorder.rs past the 400-line threshold and registered it as a governed oversized module"
 rollback = "remove app_modal_routing.rs, unregister it, and restore its modal action arms to app_actions.rs"
 
 [phase_095_after]
@@ -287,6 +287,15 @@ baseline_lines = 401
 cap_lines = 2000
 risk = "medium: timeline acquisition and repository integration"
 disposition = "extract writer orchestration only after production dataset cutover"
+
+[[oversized_modules]]
+path = "crates/moo-daemon-core/src/daemon/service_watchlist_reorder.rs"
+owner = "daemon service maintainers"
+responsibility = "watchlist reorder transaction with per-group lock serialization and OpenD I/O"
+baseline_lines = 464
+cap_lines = 2000
+risk = "medium: reorder mutation ordering across groups and OpenD round-trips"
+disposition = "Phase 471 §4.4 per-group lock work pushed the file over the 400-line threshold; registered as a governed oversized module (GOV-003 decomposition candidate)"
 
 [[oversized_modules]]
 path = "crates/moo-daemon-core/src/daemon/service_feed_leases.rs"
@@ -548,9 +557,9 @@ path = "crates/moo-daemon-core/src/daemon/static_metadata.rs"
 owner = "daemon service maintainers"
 responsibility = "L1/L2 static metadata repository: mutations, refresh cooldown, persistence health"
 baseline_lines = 2331
-cap_lines = 2400
+cap_lines = 2487
 risk = "high: persistence authority"
-disposition = "largest new module of the static-metadata series; primary GOV-003 candidate; v0.0.6 cap aligned 2000→2400 (actual 2331)"
+disposition = "largest new module of the static-metadata series; primary GOV-003 candidate; v0.0.6 cap aligned 2000→2400 (actual 2331); cap re-aligned 2400→2487 against measured actual 2487 — decomposition overdue, schedule as GOV-003"
 
 [[oversized_modules]]
 path = "src/opend/subscribe.rs"

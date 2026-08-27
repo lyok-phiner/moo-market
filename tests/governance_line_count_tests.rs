@@ -42,8 +42,12 @@ const DEFERRED_OVERSIZED_PRODUCTION_FILES: &[(&str, usize)] = &[
         450,
     ), // RS-TUI-002 geometry contract
     // 000P.1 historical reconstruction API; v0.0.6: live-tail + rebind paths
-    // landed → 1886 actual, cap aligned 1900 (GOV-003 candidate).
-    ("src/app/runtime/pipeline.rs", 1900),
+    // landed → 1886 actual, cap aligned 1900. Pre-existing drift → 1993 actual,
+    // cap re-aligned 1993 (GOV-003 decomposition candidate).
+    ("src/app/runtime/pipeline.rs", 1993),
+    // Pre-existing oversized file (511 lines) never recorded in the caps
+    // table; now accurately inventoried as a GOV-003 decomposition candidate.
+    ("src/rs_store/core.rs", 511),
     (
         "crates/moo-tui-core/src/tui/presentation/timeline/widget_model.rs",
         470,

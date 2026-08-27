@@ -44,7 +44,7 @@ path = "tests/diagnose_runtime_script_tests.rs"
 category = "Smoke"
 
 [[targets]]
-path = "tests/frame_codec_tests.rs"
+path = "tests/opend_transport_close_tests.rs"
 category = "Boundary"
 
 [[targets]]

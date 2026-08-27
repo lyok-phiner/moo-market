@@ -26,7 +26,8 @@ Do not add GUI, TUI, web UI, local market-data calculation, background polling l
 
 Key paths:
 
-- `src/bin/moo-daemon.rs` — daemon entrypoint and startup orchestration.
+- `crates/moo-daemon-core/src/bin/moo-daemon.rs` — daemon entrypoint and startup orchestration.
+- `src/bin/moo.rs` — diagnostics CLI (`moo doctor` / `moo probe`) for system self-inspection.
 - `src/daemon/` — daemon service, lifecycle, runtime policy, fanout, subscription/cache behavior.
 - `src/opend/` — OpenD protocol implementations and protocol-owned constants.
 - `src/ipc/` — IPC request/response schema, frame codec, handlers.
@@ -36,8 +37,9 @@ Key paths:
 - `examples/` — runtime probes only; examples must not become production dependencies.
 - `tests/` — integration and architecture guard tests.
 - `docs/` — architecture decisions and daemon policy documents.
-- `reports/` — required phase completion reports.
+- `reports/` — phase/process reports; local working documents outside version control.
 - `tasks/` — phase task specs.
+- `scripts/` — validation harness (`validate.sh`), acceptance tooling, diagnostics.
 
 ## Crate Ownership and Test Placement (000S.13)
 
@@ -132,11 +134,12 @@ and failure matrix.
 
 ## Agent Workspace and Build Cache Policy
 
-Agents must work only in the canonical checkout `/home/phiner/projects/moo/code`.
+Agents must work only in the repository checkout itself (the git toplevel).
 Git worktrees, detached temporary checkouts, copied repository trees, and
 alternate `CARGO_TARGET_DIR` values are prohibited unless the user explicitly
 approves them. The validation scripts enforce this with a checkout guard that
-fails when validation is launched outside the canonical root, from a linked
+derives the checkout root dynamically from `git rev-parse --show-toplevel` and
+fails when validation is launched outside the checkout root, from a linked
 worktree, or with a redirected target directory (`MOO_VALIDATION_ALLOW_NONCANONICAL=1`
 is the documented opt-in override).
 

@@ -5,7 +5,7 @@ implementation_authorized = false
 ui_optimization_roadmap = "docs/tui_ui_optimization_roadmap.md"
 ui_optimization_phase = "Phase-070"
 ui_optimization_implementation_authorized = false
-oversized_module_count = 40
+oversized_module_count = 41
 known_scc_count = 0
 finalization_phase = 98
 feature_readiness_phase = 101
@@ -760,3 +760,18 @@ compatibility = "no public API change"
 rollback = "restore single-file RS store"
 focused_tests = ["rs1m_000o1_contract_baseline_freeze"]
 desired_outcome = "v0.0.6 freeze inventory entry; decompose only with dedicated evidence"
+
+[[candidates]]
+order = 53
+wave = 5
+path = "crates/moo-daemon-core/src/daemon/service_watchlist_reorder.rs"
+owner = "daemon service maintainers"
+responsibility = "watchlist reorder transaction with per-group lock serialization and OpenD I/O"
+extraction = "split reorder transaction orchestration from per-group lock bookkeeping only if the two evolve independently"
+target_modules = ["crates/moo-daemon-core/src/daemon/service_watchlist_reorder_transaction.rs", "crates/moo-daemon-core/src/daemon/service_watchlist_reorder_locks.rs"]
+risk = "medium"
+prerequisites = ["characterization coverage of reorder epoch/fence semantics", "per-group lock invariant evidence from Phase 471 §4.4"]
+compatibility = "no reorder wire change; per-group serialization and stale-conflict semantics unchanged"
+rollback = "restore single-file reorder transaction"
+focused_tests = ["modify_watchlist_fence_tests", "service_watchlist_reorder"]
+desired_outcome = "Phase 471 §4.4 per-group lock work pushed the module past the 400-line threshold; registered so the oversized inventory matches computed reality"

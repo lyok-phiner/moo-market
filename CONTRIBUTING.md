@@ -10,6 +10,8 @@ The architecture is **frozen**: the 8 capability clusters (000S.20-000S.27) are
 decoupled from `DaemonService`, the workspace was stabilized (000S.29), and
 permanent governance is in place (000S.30-000S.31). No new capabilities,
 feature work, or capability refactoring without an explicit task spec.
+(Phase numbers reference the internal governance ledger; cluster definitions
+live in `docs/architecture/capability_registry.toml`.)
 
 ## Standing gates (always run before committing)
 
@@ -55,8 +57,9 @@ Focused scopes: `capability_subscription`, `capability_watchlist`,
 
 ## Rules
 
-- Canonical checkout only: `/home/phiner/projects/moo/code`; no git worktree,
-  no alternate `CARGO_TARGET_DIR`, no `target/` clean.
+- Work only in the repository checkout itself (the git toplevel); no git worktree,
+  copied repository trees, or alternate `CARGO_TARGET_DIR`. The validation
+  scripts derive the checkout root dynamically, so any clone location works.
 - Zero warnings: `cargo clippy --all-targets --all-features -- -D warnings`.
 - Every `tests/*.rs` file registered in `tests/test_category_registry.toml`.
 - Cross-crate shared contracts live in `moo_domain`/model crates and are

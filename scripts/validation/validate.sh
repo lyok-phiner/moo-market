@@ -283,35 +283,36 @@ run_ci() {
 }
 
 # ---- S11 canonical checkout guard ----
-CANONICAL_ROOT="/home/phiner/projects/moo/code"
+# The canonical root is derived dynamically from `git rev-parse
+# --show-toplevel` so the guard is machine-independent: it pins whatever
+# checkout is actually being validated, then enforces primary-worktree,
+# cwd == root, and canonical target/ rules inside that checkout.
 guard_canonical_checkout() {
   if [[ "${MOO_VALIDATION_ALLOW_NONCANONICAL:-0}" == "1" ]]; then
     echo "[GUARD] non-canonical checkout allowed by MOO_VALIDATION_ALLOW_NONCANONICAL=1"
     return 0
   fi
-  local physical
+  local physical toplevel primary
   physical="$(pwd -P)"
-  if [[ "$physical" != "$CANONICAL_ROOT" ]]; then
-    echo "[GUARD] FAIL: validation must run in the canonical checkout $CANONICAL_ROOT (cwd: $physical)" >&2
-    return 2
-  fi
-  local toplevel
   toplevel="$(git rev-parse --show-toplevel 2>/dev/null || true)"
-  if [[ "$toplevel" != "$CANONICAL_ROOT" ]]; then
-    echo "[GUARD] FAIL: git toplevel is $toplevel, expected $CANONICAL_ROOT" >&2
+  if [[ -z "$toplevel" ]]; then
+    echo "[GUARD] FAIL: not inside a git repository checkout (cwd: $physical)" >&2
     return 2
   fi
-  local primary
+  if [[ "$physical" != "$toplevel" ]]; then
+    echo "[GUARD] FAIL: validation must run in the checkout root $toplevel (cwd: $physical)" >&2
+    return 2
+  fi
   primary="$(git worktree list --porcelain 2>/dev/null | awk 'NR==1{print $2}')"
-  if [[ "$primary" != "$CANONICAL_ROOT" ]]; then
-    echo "[GUARD] FAIL: primary worktree is $primary, expected $CANONICAL_ROOT" >&2
+  if [[ "$primary" != "$toplevel" ]]; then
+    echo "[GUARD] FAIL: primary worktree is $primary, expected $toplevel" >&2
     return 2
   fi
   if [[ -n "${CARGO_TARGET_DIR:-}" ]]; then
     echo "[GUARD] FAIL: CARGO_TARGET_DIR is set ($CARGO_TARGET_DIR); canonical target/ must be used" >&2
     return 2
   fi
-  echo "[GUARD] PASS: canonical checkout $CANONICAL_ROOT (primary worktree, canonical target/)"
+  echo "[GUARD] PASS: canonical checkout $toplevel (primary worktree, canonical target/)"
 }
 
 # ---- S11 step-timing persistence ----
