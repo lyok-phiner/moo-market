@@ -6,10 +6,13 @@
 /data/.*.tmp-*
 artifacts/
 
-# Historical phase/process reports are local working documents
-# (future reports must not be re-added; the two Phase-471/471a reports
-# tracked under reports/ remain intentionally committed — see 471a report).
-reports/*_Report.md
+# All process/phase reports are local working documents under the
+# workspace reports/ tree — nothing under reports/ belongs in version
+# control. (This supersedes the earlier convention of mirroring review-
+# mandated reports into code/reports/: as of this change, Phase-471 and
+# Phase-471a reports are also untracked per Technical Owner direction;
+# the authoritative copies live in workspace moo/reports/.)
+/reports/
 
 # OS / editor noise (precaution for open-source sync)
 .DS_Store
